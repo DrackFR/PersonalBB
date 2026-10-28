@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="1024" height="1024">
+  <!-- PersonalBB app icon: two monitors on one stand, white on black (source for `tauri icon`).
+       The stand's neck is black, so only its foot shows, as the notch in the white base. -->
+  <rect width="400" height="400" fill="#000"/>
+  <rect x="66" y="117" width="127" height="100" rx="7" fill="#fff"/>
+  <rect x="207" y="117" width="127" height="100" rx="7" fill="#fff"/>
+  <ellipse cx="200" cy="265" rx="47" ry="18" fill="#fff"/>
+  <path d="M189 245 h22 v12 a11 5 0 0 1 -22 0 z" fill="#000"/>
+</svg>

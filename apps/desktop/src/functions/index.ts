@@ -29,3 +29,6 @@ import "./macro2";
 import "./tracking";
 import "./quant";
 import "./derivs";
+import "./ai";
+import "./vintages";
+import "./excel";

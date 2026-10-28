@@ -14,7 +14,7 @@ import math
 import re
 import time
 
-from .httpmeta import request_json
+from ..net import request_json
 
 SOURCE = "adsb.lol"
 BASE = "https://api.adsb.lol"

@@ -7,9 +7,9 @@ import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
 import { secLabel } from "../panels";
-import { settings } from "../state";
+import { load, save, settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
-import { MOUNTAIN, chartTools } from "./charttools";
+import { MOUNTAIN, chartTools, closePopover } from "./charttools";
 import { attachDrawings } from "./drawings";
 
 export const PERIODS = ["1M", "3M", "6M", "YTD", "1Y", "2Y", "5Y", "MAX"];
@@ -71,13 +71,19 @@ export function cutoff(p: string): string {
 
 export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+/** "+12.34%" / "-5.00%" coloured by sign (chart legends). */
+const signedPct = (r: number) => el("span", { class: signClass(r) }, `${r > 0 ? "+" : ""}${num(r * 100, 2)}%`);
+
 export function makeChart(v: View, box: HTMLElement): IChartApi {
   const chart = createChart(box, {
     autoSize: true,
     layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary"),
               fontFamily: cssVar("--mono"), attributionLogo: true },
-    grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
-    rightPriceScale: { borderColor: cssVar("--border") },
+    // Dotted grid in both directions, as on the terminal's charts: sparse dots (LineStyle.SparseDotted), light enough
+    // to read on black; the mountain fill is slightly translucent so it shows through. Grid lines sit on the axis
+    // labels, so the price ticks are spaced out (tickMarkDensity) to about the time-label spacing: near-square cells.
+    grid: { vertLines: { color: cssVar("--chart-grid"), style: 4 }, horzLines: { color: cssVar("--chart-grid"), style: 4 } },
+    rightPriceScale: { borderColor: cssVar("--border"), tickMarkDensity: 7.5 },
     // Low minimum spacing so "fit" can show decades of daily bars (MAX) in a narrow panel.
     timeScale: { borderColor: cssVar("--border"), minBarSpacing: 0.02 },
     crosshair: { mode: 0 },
@@ -113,12 +119,12 @@ register({
   name: "CHART",
   title: ["Gráfico de preços", "Price chart"],
   needsSecurity: true,
-  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", ...STYLES, "VS", "MA", "BB", "RSI", "MACD", ...BAR_TAILS],
+  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", ...STYLES, "VS", "PX", "B100", "MA", "BB", "RSI", "MACD", ...BAR_TAILS],
   aliases: ["GP", "G", "GIP"],
-  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [LINE|MTN|CANDLE] [ADJ] [VS <TICKER>]",
+  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [LINE|MTN|CANDLE] [ADJ] [VS <TICKER> [PX|B100]]",
   help: [
-    "Linha de preço diária + volume (MTN = montanha preenchida, CANDLE = candles). Sobre o gráfico: datas de/até, Track (cruz e leitura), Annotate (ferramentas de desenho), News (fatos relevantes e arquivamentos no preço; clique abre o documento) e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada, ambos rebaseados a 100. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico.",
-    "Daily price line + volume (MTN = filled mountain, CANDLE = candles). Above the chart: from/to dates, Track (crosshair and readout), Annotate (drawing tools), News (material facts and filings on the price; click opens the document) and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line, both rebased to 100. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart.",
+    "Linha de preço diária + volume (MTN = montanha preenchida, CANDLE = candles). Sobre o gráfico: datas de/até, Track (cruz e leitura), Annotate (ferramentas de desenho), News (fatos relevantes e arquivamentos no preço; clique abre o documento) e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada: 'Base 100' (B100) rebaseia ambos a 100 para comparar desempenho; 'Preço' (PX) mostra o preço real dos dois no mesmo eixo. A última escolha vira o padrão. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico.",
+    "Daily price line + volume (MTN = filled mountain, CANDLE = candles). Above the chart: from/to dates, Track (crosshair and readout), Annotate (drawing tools), News (material facts and filings on the price; click opens the document) and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line: 'Base 100' (B100) rebases both to 100 to compare performance; 'Price' (PX) shows both real prices on the same axis. Your last choice becomes the default. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
@@ -132,12 +138,7 @@ register({
     const mountain = tails.includes("MTN");
     const vsAt = tails.indexOf("VS");
     const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
-    periodChips(v, period, [
-      el("span", { style: { width: "6px" } }),
-      ...barChips(v, freq),
-      el("span", { style: { width: "6px" } }),
-      ...optionChips(v, false),
-    ]);
+    periodChips(v, period, [el("span", { style: { width: "6px" } }), ...barChips(v, freq)]);
     loading(v, "brapi / COTAHIST");
     try {
       const [d, dv] = await Promise.all([
@@ -154,15 +155,17 @@ register({
       }
       const last = bars[bars.length - 1], first = bars[0];
       const chg = last.close / first.close - 1;
-      const cmp = dv ? dv.bars.filter((b: any) => b.date >= first.date && b.close != null) : [];
-      const norm = cmp.length > 0;
+      const cmp = dv ? dv.bars.filter((b: any) => b.date >= first.date && b.close != null && (range ? b.date <= to : true)) : [];
+      const hasCmp = cmp.length > 0;
+      const norm = hasCmp && vsMode(tails) === "B100";
       const base = norm ? t("base: rebaseado a 100", "base: rebased to 100")
+        : hasCmp ? t("base: preço (os dois no mesmo eixo)", "base: price (both on the same axis)")
         : adj ? t("base: ajustado por proventos (JCP bruto)", "base: dividend-adjusted (gross JCP)") : t("base: não ajustado", "base: unadjusted");
       const legend = el("div", { class: "chart-legend" },
         el("span", { style: { background: "var(--chart-line)", display: "inline-block", width: "8px", height: "8px", marginRight: "4px" } }),
         `${secLabel(v.ctx.security!)}  ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
-        norm ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
-          `${secLabel(vs!)}  ${num(cmp[cmp.length - 1].close)} ${num((cmp[cmp.length - 1].close / cmp[0].close - 1) * 100, 2)}%`) : null,
+        hasCmp ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
+          `${secLabel(vs!)}  ${num(cmp[cmp.length - 1].close)} `, signedPct(cmp[cmp.length - 1].close / cmp[0].close - 1)) : null,
         el("div", { class: "muted" }, `${d.sources.join(" + ")} · ${base} · ${d.security?.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`));
       const box = el("div", { class: "chart-box" });
       const wrap = el("div", { class: "chart-wrap" }, legend, box);
@@ -173,13 +176,16 @@ register({
       if (candle && !norm) {
         const candles = chart.addSeries(CandlestickSeries, {
           upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down"),
+          ...(hasCmp ? { title: v.ctx.security } : {}),
         });
         candles.setData(bars.map((b: any) => ({ time: b.date as Time, open: b.open ?? b.close, high: b.high ?? b.close, low: b.low ?? b.close, close: b.close })));
         mainSeries = candles;
       } else {
+        // In price mode each axis carries its ticker, so the two scales can't be confused.
+        const tag = hasCmp && !norm ? { title: v.ctx.security } : {};
         const line = mountain
-          ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, ...MOUNTAIN })
-          : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
+          ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, ...MOUNTAIN, ...tag })
+          : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, ...tag });
         line.setData(bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) })));
         mainSeries = line;
       }
@@ -187,8 +193,9 @@ register({
       const barTimes = bars.map((b: any) => Date.parse(`${b.date}T00:00:00Z`) / 1000);
       attachDrawings({ v, chart, series: mainSeries, host: wrap, box, times: () => barTimes, scope: "D", enabled: !norm,
                        disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode") });
-      if (norm) {
-        const cl = chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false });
+      if (hasCmp) {
+        // Price mode: both at their real price on the one right axis, each tagged with its ticker.
+        const cl = chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) });
         cl.setData(cmp.map((b: any) => ({ time: b.date as Time, value: scale(b.close, cmp[0].close) })));
       }
       addStudies(chart, tails)(bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) })));
@@ -200,7 +207,7 @@ register({
       vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
       vol.setData(bars.map((b: any) => ({ time: b.date as Time, value: b.volume ?? 0 })));
       const closes = bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) }));
-      chartTools({ v, chart, series: mainSeries, wrap, box, legend, points: () => closes,
+      chartTools({ v, chart, series: mainSeries, wrap, box, legend, points: () => closes, content: contentPanel(v, false),
                    fmtTime: (x) => date(String(x)), valueLabel: norm ? t("Índice (100)", "Index (100)") : undefined,
                    range: { from: first.date, to: last.date,
                             apply: (a, b) => v.retail([...tails.filter((x) => !PERIODS.includes(x) && !RANGE.test(x)), `${a}..${b}`]) },
@@ -319,50 +326,77 @@ function addStudies(chart: IChartApi, tails: string[]): (pts: Pt[]) => void {
 }
 
 /** Chart options shared by daily and intraday modes, so the toolbar never changes shape. */
-function optionChips(v: View, intraday: boolean): HTMLElement[] {
-  const tails = v.ctx.tails;
-  const toggle = (k: string) => v.retail(tails.includes(k) ? tails.filter((x) => x !== k) : [...tails, k]);
-  const vsAt = tails.indexOf("VS");
-  const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
-  const vsInput = el("input", { placeholder: t("vs ticker", "vs ticker"), value: vs ?? "", title: t("Comparar com outro ativo (Enter)", "Compare with another security (Enter)"),
-                                style: { width: "80px", textTransform: "uppercase" } }) as HTMLInputElement;
-  vsInput.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    const base = vsAt >= 0 ? [...tails.slice(0, vsAt), ...tails.slice(vsAt + 2)] : tails;
-    v.retail(vsInput.value.trim() ? [...base, "VS", vsInput.value.trim().toUpperCase()] : base);
-  });
-  const adj = el("button", {
-    class: `chip ${tails.includes("ADJ") && !intraday ? "on" : ""}`,
-    title: intraday ? t("Ajuste por proventos só existe no gráfico diário", "Dividend adjustment applies to daily bars only")
-      : t("Sobrepor série ajustada por proventos", "Overlay dividend-adjusted series"),
-    onclick: intraday ? undefined : () => toggle("ADJ"),
-  }, "ADJ") as HTMLButtonElement;
-  if (intraday) {
-    adj.disabled = true;
-    adj.style.opacity = "0.4";
-    adj.style.cursor = "default";
-  }
-  const style = tails.includes("CANDLE") ? "CANDLE" : tails.includes("MTN") ? "MTN" : "LINE";
-  const setStyle = (s: string) => v.retail([...tails.filter((x) => !STYLES.includes(x)), ...(s === "LINE" ? [] : [s])]);
-  return [
-    ...([["LINE", t("Linha", "Line"), t("Gráfico de linha", "Line chart")], ["MTN", t("Montanha", "Mountain"), t("Linha com área preenchida", "Line with filled area")],
-         ["CANDLE", "Candle", t("Candles", "Candles")]] as const).map(([k, label, title]) =>
-      el("button", { class: `chip ${style === k ? "on" : ""}`, title, onclick: () => setStyle(k) }, label)),
-    adj,
-    ...STUDIES.map(([tail, label, pt, en]) =>
-      el("button", { class: `chip ${tails.includes(tail) ? "on" : ""}`, title: t(pt, en), onclick: () => toggle(tail) }, label)),
-    vsInput,
-    el("button", { class: "chip", title: t("Importar COTAHIST (manual)", "Import COTAHIST (manual)"), onclick: () => v.run("IMPORT") }, "IMPORT"),
-  ];
+/** Compact dark dropdown (the NEWS topic-picker style); `on` paints it blue when it holds a non-default choice. */
+function pick(title: string, options: [value: string, label: string, disabled?: boolean][], value: string, on: boolean,
+              change: (v: string) => void, width?: string): HTMLSelectElement {
+  const s = el("select", { class: `dark-select ${on ? "on" : ""}`, title, style: width ? { width } : {} },
+    ...options.map(([val, label, disabled]) => el("option", { value: val, selected: val === value, disabled: !!disabled }, label))) as HTMLSelectElement;
+  s.addEventListener("change", () => change(s.value));
+  return s;
 }
 
+/** "Chart Content" popover: chart type, studies/overlays and the comparison, each as plain buttons; `active`
+ *  summarises what is on for the toolbar button. */
+function contentPanel(v: View, intraday: boolean): { body: HTMLElement; active?: string } {
+  const tails = v.ctx.tails;
+  const go = (next: string[]) => { closePopover(); v.retail(next); };
+  const toggle = (k: string) => go(tails.includes(k) ? tails.filter((x) => x !== k) : [...tails, k]);
+  const vsAt = tails.indexOf("VS");
+  const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
+  const noVs = vsAt >= 0 ? [...tails.slice(0, vsAt), ...tails.slice(vsAt + 2)] : tails;
+  const vsInput = el("input", { placeholder: t("ticker (Enter)", "ticker (Enter)"), value: vs ?? "", class: "ct-vs",
+                                title: t("Comparar com outro ativo", "Compare with another security") }) as HTMLInputElement;
+  vsInput.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") go(vsInput.value.trim() ? [...noVs, "VS", vsInput.value.trim().toUpperCase()] : noVs);
+  });
+  const chip = (label: string, title: string, on: boolean, click: () => void, disabled = false) => {
+    const b = el("button", { class: `chip ${on ? "on" : ""}`, title, onclick: disabled ? undefined : click }, label) as HTMLButtonElement;
+    if (disabled) { b.disabled = true; b.style.opacity = "0.4"; }
+    return b;
+  };
+  const style = tails.includes("CANDLE") ? "CANDLE" : tails.includes("MTN") ? "MTN" : "LINE";
+  const styles: [string, string, string][] = [["LINE", t("Linha", "Line"), t("Linha de preço", "Price line")],
+    ["MTN", t("Montanha", "Mountain"), t("Linha com área preenchida", "Line with filled area")], ["CANDLE", "Candle", t("Candles", "Candles")]];
+  const studies: [string, string, string, boolean][] = [
+    ["ADJ", "ADJ", intraday ? t("Ajuste por proventos: só no gráfico diário", "Dividend adjustment: daily bars only")
+                            : t("Série ajustada por proventos", "Dividend-adjusted series"), intraday],
+    ...STUDIES.map(([k, label, pt, en]) => [k, label, t(pt, en), false] as [string, string, string, boolean])];
+  const mode = vsMode(tails);
+  const body = el("div", { class: "ct-pop-body" },
+    el("div", { class: "ct-row" }, el("span", { class: "ct-lbl" }, t("Tipo", "Type")),
+      ...styles.map(([k, label, title]) => chip(label, title, style === k, () => go([...tails.filter((x) => !STYLES.includes(x)), ...(k === "LINE" ? [] : [k])])))),
+    el("div", { class: "ct-row" }, el("span", { class: "ct-lbl" }, t("Estudos", "Studies")),
+      ...studies.map(([k, label, title, off]) => chip(label, title, !off && tails.includes(k), () => toggle(k), off))),
+    el("div", { class: "ct-row" }, el("span", { class: "ct-lbl" }, t("Comparar", "Compare")), vsInput,
+      ...(vs ? [chip(t("Base 100", "Base 100"), t("Ambos rebaseados a 100 no início: compara o desempenho", "Both rebased to 100 at the start: compares performance"),
+                     mode === "B100", () => { saveVsMode("B100"); go([...tails.filter((x) => x !== "PX" && x !== "B100"), "B100"]); }),
+                chip(t("Preço", "Price"), t("Preço real dos dois ativos no mesmo eixo", "Both securities' real prices on the same axis"),
+                     mode === "PX", () => { saveVsMode("PX"); go([...tails.filter((x) => x !== "PX" && x !== "B100"), "PX"]); }),
+                chip("×", t("Remover comparação", "Remove comparison"), false, () => go(noVs))] : [])));
+  const on = [style !== "LINE" ? styles.find((x) => x[0] === style)![1] : null,
+              ...studies.filter(([k, , , off]) => !off && tails.includes(k)).map((x) => x[1]),
+              vs ? `VS ${vs}` : null].filter(Boolean);
+  return { body, active: on.join(" · ") || undefined };
+}
+
+/** VS display: rebased to 100 (performance) or each price on its own axis. An explicit tail wins; otherwise the
+ *  user's last choice, so picking "Preço" once makes it the default. */
+function vsMode(tails: string[]): "PX" | "B100" {
+  if (tails.includes("PX")) return "PX";
+  if (tails.includes("B100")) return "B100";
+  return load<string>("pbb.vsmode", "B100") === "PX" ? "PX" : "B100";
+}
+const saveVsMode = (m: "PX" | "B100") => save("pbb.vsmode", m);
+
+/** Bar size in one dropdown: intraday intervals, then daily / weekly / monthly. */
 function barChips(v: View, current: string): HTMLElement[] {
   const set = (tail: string) => v.retail([...v.ctx.tails.filter((x) => !BAR_TAILS.includes(x) && !PERIODS.includes(x) && !(x in IRANGES)), tail]);
-  return [
-    ...INTERVALS.map(([tail, label]) => el("button", { class: `chip ${current === tail ? "on" : ""}`, title: t("Intradiário", "Intraday"), onclick: () => set(tail) }, label)),
-    el("span", { style: { width: "4px" } }),
-    ...FREQS.map(([tail, label]) => el("button", { class: `chip ${current === tail ? "on" : ""}`, onclick: () => set(tail) }, label)),
-  ];
+  const names: Record<string, [string, string]> = { DAILY: ["Diário", "Daily"], WEEKLY: ["Semanal", "Weekly"], MONTHLY: ["Mensal", "Monthly"] };
+  return [pick(t("Tamanho da barra", "Bar size"),
+    [...INTERVALS.map(([tail, label]) => [tail, label.replace(/m$/, " Min").replace(/h$/, " Hora")] as [string, string]),
+     ...FREQS.map(([tail]) => [tail, t(...names[tail])] as [string, string])],
+    current, true, set)];
 }
 
 /** Intraday chart: brapi (Brazil, paid token) or exchange candles (crypto); refreshes every 60 s. */
@@ -371,16 +405,14 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
   const rangeTail = v.ctx.tails.find((x) => x in IRANGES) ?? defRange;
   const vsAt = v.ctx.tails.indexOf("VS");
   const vs = vsAt >= 0 ? v.ctx.tails[vsAt + 1] : undefined;
-  const norm = !!vs;
+  const norm = !!vs && vsMode(v.ctx.tails) === "B100";
   const candle = v.ctx.tails.includes("CANDLE") && !norm;
   const mountain = v.ctx.tails.includes("MTN");
   v.tool.replaceChildren(
     ...Object.keys(IRANGES).map((r) => el("button", { class: `chip ${r === rangeTail ? "on" : ""}`,
       onclick: () => v.retail([...v.ctx.tails.filter((x) => !(x in IRANGES)), r]) }, r)),
     el("span", { style: { width: "6px" } }),
-    ...barChips(v, tail),
-    el("span", { style: { width: "6px" } }),
-    ...optionChips(v, true));
+    ...barChips(v, tail));
   loading(v, "brapi / exchange");
   const q = qs({ interval: apiIv, range: IRANGES[rangeTail] });
   const url = `/api/bars/${v.ctx.security}?${q}`;
@@ -402,7 +434,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       ? chart.addSeries(CandlestickSeries, { upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down") })
       : mountain ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, ...MOUNTAIN })
       : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
-    const cmpLine = norm ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false }) : null;
+    const cmpLine = vs ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
     const studies = addStudies(chart, v.ctx.tails);
     let curBars: any[] = d.bars;
     const layer = attachDrawings({ v, chart, series: main, host: wrap, box, times: () => curBars.map((b: any) => b.time), scope: "I", enabled: !norm,
@@ -412,7 +444,8 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     let pts: { time: Time; value: number }[] = [];
     // Times are UTC shifted into settings.tz, so format them as UTC.
     const hm = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, fmtTime: (x) => hm.format(new Date(Number(x) * 1000)),
+    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, content: contentPanel(v, true),
+                               fmtTime: (x) => hm.format(new Date(Number(x) * 1000)),
                                valueLabel: norm ? t("Índice (100)", "Index (100)") : undefined });
     const paint = (data: any, cmp: any) => {
       const bars = data.bars;
@@ -422,7 +455,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
         : { time: tm(b), value: norm ? (b.close / b0) * 100 : b.close })) as any);
       vol.setData(bars.map((b: any) => ({ time: tm(b), value: b.volume ?? 0 })));
       const cb = cmp?.bars ?? [];
-      if (cmpLine && cb.length) cmpLine.setData(cb.map((b: any) => ({ time: tm(b), value: (b.close / cb[0].close) * 100 })));
+      if (cmpLine && cb.length) cmpLine.setData(cb.map((b: any) => ({ time: tm(b), value: norm ? (b.close / cb[0].close) * 100 : b.close })));
       studies(bars.map((b: any) => ({ time: tm(b), value: norm ? (b.close / b0) * 100 : b.close })));
       curBars = bars;
       pts = bars.map((b: any) => ({ time: tm(b), value: norm ? (b.close / b0) * 100 : b.close }));
@@ -431,20 +464,20 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       const last = bars[bars.length - 1], first = bars[0];
       const chg = last.close / first.open - 1;
       const at = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: settings.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(last.time * 1000));
-      const cmpPart = !norm ? null : cb.length
+      const cmpPart = !vs ? null : cb.length
         ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
-            `${secLabel(vs!)}  ${num(cb[cb.length - 1].close)} `, el("span", { class: signClass(cb[cb.length - 1].close / cb[0].close - 1) },
-              `${num((cb[cb.length - 1].close / cb[0].close - 1) * 100, 2)}%`))
+            `${secLabel(vs!)}  ${num(cb[cb.length - 1].close)} `, signedPct(cb[cb.length - 1].close / cb[0].close - 1))
         : el("span", { class: "down" }, `   ${vs}: ${cmp?.error ?? t("sem barras", "no bars")}`);
       fill(legend,
         el("span", { style: { background: "var(--chart-line)", display: "inline-block", width: "8px", height: "8px", marginRight: "4px" } }),
         `${secLabel(v.ctx.security!)} · ${label} · ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
         cmpPart,
-        el("div", { class: "muted" }, `${data.source}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : ""} · ${t("última barra", "last bar")} ${at} · ${bars.length} ${t("barras", "bars")}`));
+        el("div", { class: "muted" }, `${data.source}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : vs ? ` · ${t("preço (mesmo eixo)", "price (same axis)")}` : ""} · ${t("última barra", "last bar")} ${at} · ${bars.length} ${t("barras", "bars")}`));
       v.status({ source: data.source, ingested: new Date(data.fetched_at * 1000).toISOString(), base: `${label} · ${rangeTail}`, badge: "fresh", badgeText: t("ao vivo 60 s", "live 60 s") });
     };
     paint(d, dv);
     chart.timeScale().fitContent();
+    if (vs && !norm) main.applyOptions({ title: v.ctx.security });
     v.setExport(() => ({ name: `${v.ctx.security}_${label}`, header: ["time_utc", "open", "high", "low", "close", "volume"],
       rows: d.bars.map((b: any) => [new Date(b.time * 1000).toISOString(), b.open, b.high, b.low, b.close, b.volume]) }));
     const timer = setInterval(async () => {

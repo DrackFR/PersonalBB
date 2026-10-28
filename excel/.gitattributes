@@ -1,0 +1,2 @@
+# The VBA editor imports .bas files as ANSI text with CRLF line endings.
+*.bas text eol=crlf

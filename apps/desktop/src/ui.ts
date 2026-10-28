@@ -99,6 +99,10 @@ export function table<T extends Record<string, any>>(
           /** Summary rows under the data (median, mean…): same columns, never sorted; `cols` may re-format them. */
           footer?: { rows: T[]; cols?: Col<T>[]; rowClass?: (r: T) => string }[] } = {},
 ): HTMLTableElement {
+  // Column order: the user's saved arrangement for this table shape (drag a header to move a column).
+  const origCols = cols;
+  const osig = cols.map((c) => c.key).join("|");
+  cols = ordered(cols, load<Record<string, string[]>>("pbb.colorder", {})[osig]);
   let data = rows.slice();
   let sortKey = "";
   let dir = 1;
@@ -122,7 +126,33 @@ export function table<T extends Record<string, any>>(
     }, c.label)));
   thead.append(head);
   tbl.append(thead, tbody, tfoot);
-  resizableColumns(tbl, head, [...(opts.numbered ? ["#"] : []), ...cols.map((c) => c.key)]);
+  resizableColumns(tbl, head, [...(opts.numbered ? ["#"] : []), ...cols.map((c) => c.key)], `${opts.numbered ? "#|" : ""}${osig}`);
+  const rebuild = () => {
+    const fresh = table(rows, origCols, opts);
+    if (sortKey) (fresh as any).resort(sortKey, dir);
+    tbl.replaceWith(fresh);
+  };
+  if (cols.length > 1) {
+    movableColumns(tbl, head, opts.numbered ? 1 : 0, (from, to) => {
+      const order = cols.map((c) => c.key);
+      const [k] = order.splice(from, 1);
+      order.splice(to, 0, k);
+      const all = load<Record<string, string[]>>("pbb.colorder", {});
+      all[osig] = order;
+      save("pbb.colorder", all);
+      rebuild();
+    });
+    head.addEventListener("contextmenu", (e) => {
+      const all = load<Record<string, string[]>>("pbb.colorder", {});
+      if (!all[osig]) return;
+      e.preventDefault();
+      delete all[osig];
+      save("pbb.colorder", all);
+      toast(t("Ordem original das colunas restaurada", "Original column order restored"));
+      rebuild();
+    });
+  }
+  (tbl as any).resort = (key: string, d: number) => { sortKey = key; dir = -d; sortBy(key); };
 
   function sortBy(key: string) {
     if (tbl.dataset.resizing) return; // the click that ends a column drag is not a sort
@@ -163,7 +193,7 @@ export function table<T extends Record<string, any>>(
   }
   tfoot.replaceChildren(...(opts.footer ?? []).flatMap((g) => g.rows.map((r) =>
     el("tr", { class: g.rowClass?.(r) ?? "" }, opts.numbered ? el("td", { class: "rn" }) : null,
-      (g.cols ?? cols).map((c) => cell(c, r))))));
+      (g.cols ? cols.map((c) => g.cols!.find((x) => x.key === c.key) ?? c) : cols).map((c) => cell(c, r))))));
   function select(tr: HTMLElement, r: T) {
     tbody.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel"));
     tr.classList.add("sel");
@@ -184,11 +214,64 @@ export function table<T extends Record<string, any>>(
   return tbl;
 }
 
+/** Columns in a saved order (keys); columns the saved order doesn't know keep their place at the end. */
+function ordered<T>(cols: Col<T>[], order?: string[]): Col<T>[] {
+  if (!order) return cols;
+  const by = new Map(cols.map((c) => [c.key, c]));
+  const out = order.map((k) => by.get(k)).filter((c): c is Col<T> => !!c);
+  return out.length ? [...out, ...cols.filter((c) => !order.includes(c.key))] : cols;
+}
+
+/** Drag a header sideways to move its column; a blue line marks where it will land. A press without movement
+ *  stays a click (sort), and the edge grip keeps resizing. */
+function movableColumns(tbl: HTMLTableElement, head: HTMLElement, offset: number, drop: (from: number, to: number) => void) {
+  const ths = ([...head.children] as HTMLElement[]).slice(offset);
+  ths.forEach((th, i) => {
+    th.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest(".col-grip")) return;
+      const x0 = e.clientX;
+      let dragging = false, target = i;
+      let rects: DOMRect[] = [];
+      const mark = el("div", { class: "col-drop" });
+      const move = (ev: PointerEvent) => {
+        if (!dragging && Math.abs(ev.clientX - x0) < 6) return;
+        if (!dragging) {
+          dragging = true;
+          tbl.dataset.resizing = "1"; // the click that ends the drag is not a sort
+          th.classList.add("col-moving");
+          document.body.classList.add("moving-col");
+          document.body.append(mark);
+          // Measured once: a monitor refresh may replace the table while the header is being dragged.
+          rects = ths.map((h) => h.getBoundingClientRect());
+        }
+        target = rects.findIndex((r) => ev.clientX < r.left + r.width / 2);
+        if (target < 0) target = ths.length;
+        const x = target < ths.length ? rects[target].left : rects[rects.length - 1].right;
+        const box = tbl.isConnected ? tbl.getBoundingClientRect() : null;
+        const view = tbl.closest(".pbody")?.getBoundingClientRect();
+        const bottom = Math.min(box?.bottom ?? rects[0].bottom + 200, view?.bottom ?? Infinity);
+        Object.assign(mark.style, { left: `${x - 1}px`, top: `${rects[0].top}px`, height: `${Math.max(20, bottom - rects[0].top)}px` });
+      };
+      const up = () => {
+        document.removeEventListener("pointermove", move);
+        mark.remove();
+        th.classList.remove("col-moving");
+        document.body.classList.remove("moving-col");
+        if (!dragging) return;
+        setTimeout(() => delete tbl.dataset.resizing, 0);
+        const to = target > i ? target - 1 : target;
+        if (to !== i) drop(i, to);
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up, { once: true });
+    });
+  });
+}
+
 /** Drag the right edge of any column header to resize it; widths are remembered per table shape
  *  (its column keys), and double-clicking an edge goes back to automatic widths. Once sized, the table
  *  uses those exact widths: text cuts with "…" when narrower, the panel scrolls sideways when wider. */
-function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string[]) {
-  const sig = keys.join("|");
+function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string[], sig: string) {
   const ths = [...head.children] as HTMLElement[];
   const original = ths.map((th) => th.style.width);
   const originalMin = tbl.style.minWidth; // fit tables keep text columns from collapsing; restored on reset

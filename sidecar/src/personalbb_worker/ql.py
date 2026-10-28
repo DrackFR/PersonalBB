@@ -204,7 +204,9 @@ def _cell(v, secrets_: list[str]):
 
 # ------------------------------------------------------------------ query
 
-def run(sql: str, limit: int = DEFAULT_ROWS) -> dict:
+def run(sql: str, limit: int = DEFAULT_ROWS, deny_tables: set[str] | None = None) -> dict:
+    """deny_tables: extra tables this caller may not read (the AI assistant passes the private ones —
+    ledger, snapshots, its own conversations — unless the user allowed portfolio access)."""
     stmt = check_sql(sql)
     limit = max(1, min(int(limit or DEFAULT_ROWS), MAX_ROWS))
     conn = _connect()
@@ -216,7 +218,10 @@ def run(sql: str, limit: int = DEFAULT_ROWS) -> dict:
         conn.execute("PRAGMA query_only=ON")
         deadline = time.monotonic() + TIMEOUT_S
         conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 2000)
-        conn.set_authorizer(_authorizer)
+        extra = {t.lower() for t in deny_tables or ()}
+        conn.set_authorizer(_authorizer if not extra else lambda action, a1, a2, dbn, src: (
+            sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and (a1 or "").lower() in extra
+            else _authorizer(action, a1, a2, dbn, src)))
         try:
             cur = conn.execute(stmt)
             columns = [d[0] for d in cur.description or []]

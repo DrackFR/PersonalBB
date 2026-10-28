@@ -25,7 +25,7 @@ while A was idle — A, message personalbb-f1 if you had started any of them).
 | 10 | Financial statements **ratios** | DRE margins only; no ROE/ROIC/leverage/EV-EBITDA | A | done |
 | 11 | Field catalogue / data dictionary (`FLDS`) | `FLDS [busca]`: 124 fields (price, proceeds, returns, risk, fundamentals, multiples, portfolio, BR/US macro, Focus) with unit, freq, markets, source, basis (source/computed/third-party) and the function that shows each; macro read from the owning catalogues | A | done |
 | 12 | Worksheets / watchlists | `W`: named lists (picker, New/Rename/Delete, `W @NAME` per panel; main list keeps `pbb.watch`), refresh 5/15/30/60 s, last price and change flash green/red when they move | A | done |
-| 13 | Economic statistics by country (`ECST`) | `ECON` (alias ECST): BR ≈30 SGS, US via FRED, any country/aggregate = IMF WEO (projections flagged); search over BCB open-data (SGS), Ipeadata, FRED; `SERIES IPEA:`/`IMF:`. No vintages yet (ALFRED) | C | done |
+| 13 | Economic statistics by country (`ECST`) | `ECON` (alias ECST): BR ≈30 SGS, US via FRED, any country/aggregate = IMF WEO (projections flagged); search over BCB open-data (SGS), Ipeadata, FRED; `SERIES IPEA:`/`IMF:`. Vintages: see `VINT` (2026-10-28) | C | done |
 | 14 | Document viewer with "as filed" stamp | DOCS `ver`, CN and NEWS Docs open CVM/SEC filings inside the panel: worker fetches (CVM/SEC hosts only), stores by SHA-256, serves PDF or sandboxed HTML; stamp shows source, filing date, period, version, fetch time, hash, size and flags a file the source changed later; Re-check and open-at-source | A | done |
 | 15 | Detachable panel windows | ⧉ pops a panel into its own window (Tauri WebviewWindow; pop-up in the browser) with its own state; colour groups link across windows (BroadcastChannel); slot shows "Bring back", closing the window returns the panel. Plus: function picker on the panel title and drag-to-resize gaps (sizes per layout, double-click resets) | A | done |
 | 16 | Chart drawing tools (user request): trend/horizontal/vertical lines, rectangle, text, Fibonacci; saved per ticker | none | A | done |
@@ -48,7 +48,7 @@ screening (SCREEN) · DU/252 bond pricing (BOND) · manual ledger and positions 
 | Tesouro Direto list + bond validation + VNA (P0 #6) | B | done |
 | Economic calendar (`ECO`/`WECO`, blueprint row 143): IBGE/BCB/Focus + US releases with times | C (2026-10-28) | done — `CAL` (alias WECO): IBGE calendar API, Copom from the yearly BCB Comunicado (18:30/08:00 BRT), Focus weekly, FRED release dates at agency times (ET, DST-aware), FOMC from federalreserve.gov; prior/actual from SGS/FRED, Focus consensus |
 | Sovereign yields and curves (`WB`/`GC`/`IYC`/`YCRV`, rows 116 + 150): UST, ECB, DI1/Tesouro curves by date | C (2026-10-28) | done — `CURVE` (GC/YCRV/IYC): BR = DI1 (Δ bp, forwards) + TD prefixados (spread vs DI) + IPCA+ + implied inflation (none beyond last DI1); US = Treasury nominal/TIPS/breakeven, Δ 1D/1W/1M/1Y; EU = ECB AAA or all. `YIELDS` (WB): 2y/10y US, EU, JP (MoF), UK (BoE), BR (DI1) |
-| Macro workbench transformations (`ECWB`, row 146): YoY/MoM/diff/MA/rebase/spread on SERIES | C (2026-10-28) | done — `CALC` (alias ECWB): safe expression parser over any SERIES id (+ − × ÷ ^, YOY MOM DIFF LAG MA ACC ANN LOG REBASE), frequency alignment on the lower one; presets. Vintages (ALFRED) still open |
+| Macro workbench transformations (`ECWB`, row 146): YoY/MoM/diff/MA/rebase/spread on SERIES | C (2026-10-28) | done — `CALC` (alias ECWB): safe expression parser over any SERIES id (+ − × ÷ ^, YOY MOM DIFF LAG MA ACC ANN LOG REBASE), frequency alignment on the lower one; presets. Vintages: `VINT` (ALFRED for US, local capture for BR) |
 | World equity indices monitor (`WEI`, row 111) | A (2026-10-28) | done — `WEI` (alias IMAP): 36 instruments in 8 groups (BR, Americas, Europe, Asia-Pac, rates/VIX, FX, commodities, BTC), %1D/%1M/%YTD/%1Y + 60d spark, brapi |
 | Movers / most active (`MOST`, row 112) | A (2026-10-28) | done — `MOST` (MOV/MRR): gainers/losers/most traded among liquid B3 stocks, FII/ETF, BDRs (or Ibovespa only) and crypto top 100 |
 | Custom monitor builder — W columns from FLDS (row 106) | A (2026-10-28) | done — W "Colunas": up to 14 columns per list from price fields + COMP fundamentals/consensus, sector, market cap, traded value |
@@ -79,4 +79,17 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | Aircraft map (185), vessel map (184) | A-sub8 | done — `AIR` (adsb.lol, 500 req/day paced; watchlist + trails; OpenSky only with written permission per its terms), `SHIP` (AISStream WebSocket, BR ports; needs `AISSTREAM_API_KEY`) |
 | Already covered: intraday chart (122 → CHART 1m–90m), options monitor (158 → OPT/OMON), notebook (171 → NB) | — | done |
 | Remote long jobs (175): cloud compute does not fit a local desktop app | — | won't do |
+
+## P3 + AI — claimed 2026-10-28 (A + sub-agents 9–11)
+
+| Item | Owner | Status |
+|---|---|---|
+| AI in the terminal (ASKB-style assistant on the user's Anthropic key) | A | done — `ASK` (tools over the read-only API + QL, sources and dates, suggested screens, workflow shortcuts, portfolio opt-in, daily US$ ceiling); NEWS ✦ brief; QL ✦ plain-language SQL |
+| Summaries of PDF filings (P3) | A | done — DOCS viewer ✦ Resumo IA / ✦ Perguntar: PDF/HTML documents with page citations that jump the viewer, cached per document |
+| Data revision history / vintages (P3) | A-sub10 | done — `VINT`: ALFRED for FRED series, local capture for SGS/Ipeadata/IMF from first use |
+| Excel formulas (P3) | A-sub9 | done — `XL`: `/api/xl/bdp|bdh|bds|flds` (67 fields; text/CSV for WEBSERVICE, Power Query), `excel/PersonalBB.bas` with PBDP/PBDH/PBDS (VBA import not yet tried in Excel) |
+| Paid but inexpensive data sources for the gaps | A-sub11 | done — `docs/paid-data-sources.md` (best bundle: brapi Pro already covers B3 option history/IV; EODHD Fundamentals ~US$ 50/month for estimates, international fundamentals, calendars) |
+| Cleanup: README, one HTTP helper in net.py (request_json/post_json/open_stream) | A | done |
+| Chart: VS Base 100 / Preço, Bloomberg-style toolbar (periods, bar size, Chart Content, tool icons, cog), stats box only in Track, dotted grid, signed legend; app icon | A | done |
+| Tables: drag a header to reorder columns (saved per table; right-click restores) | A | done |
 

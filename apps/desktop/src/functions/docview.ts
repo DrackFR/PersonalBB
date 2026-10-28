@@ -4,6 +4,7 @@ import { API_BASE, api, qs } from "../api";
 import { date, t } from "../format";
 import type { View } from "../types";
 import { el, loading, showError, toast } from "../ui";
+import { docAiButtons } from "./ai";
 
 export interface DocItem { link: string; delivered?: string; reference?: string; category?: string; subject?: string; type?: string; version?: string }
 
@@ -37,13 +38,20 @@ export async function openDoc(v: View, item: DocItem, back: () => void, refresh 
       el("button", { class: "chip", title: t("Baixar de novo e comparar o hash", "Download again and compare the hash"),
                      onclick: () => openDoc(v, item, back, true) }, t("Reconferir", "Re-check")),
       el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", class: "chip" }, t("Abrir na fonte ↗", "Open at source ↗")));
+    // AI summary / questions open in a side pane; their [p. N] links move the PDF viewer to that page.
+    const side = el("div", { class: "ai-side", hidden: true });
+    let frameEl: HTMLIFrameElement | null = null;
+    stamp.append(...docAiButtons(s, item.subject || item.category || item.type || "documento", side,
+                                 (p) => { if (frameEl && s.kind === "pdf") frameEl.src = `${src}#page=${p}`; }));
     const frame = s.kind === "pdf" || s.kind === "html" || s.kind === "txt" || s.kind === "xml"
       // HTML gets an empty sandbox (no script, no forms, no same-origin) on top of the worker's CSP.
       ? el("iframe", { src, title: item.subject || item.category || "documento", ...(s.kind === "pdf" ? {} : { sandbox: "" }),
                        style: { flex: "1", width: "100%", minHeight: "160px", border: "0", background: "#fff" } })
       : el("div", { class: "empty" }, t(`Arquivo ${s.kind.toUpperCase()} — não exibível aqui.`, `${s.kind.toUpperCase()} file — cannot be shown here.`), " ",
           el("a", { href: src, download: `${s.sha256.slice(0, 12)}.${s.kind}` }, t("Baixar", "Download")));
-    v.body.replaceChildren(el("div", { style: { display: "flex", flexDirection: "column", height: "100%" } }, stamp, frame));
+    if (frame instanceof HTMLIFrameElement) frameEl = frame;
+    v.body.replaceChildren(el("div", { style: { display: "flex", flexDirection: "column", height: "100%" } }, stamp,
+      el("div", { style: { display: "flex", flex: "1", minHeight: "0" } }, frame, side)));
     v.subtitle(item.subject || item.category || t("Documento", "Document"));
     v.status({ source: s.source, event: item.reference, published: item.delivered, ingested: s.fetched_at, base: `SHA-256 ${s.sha256.slice(0, 12)}`,
                badge: "fresh", badgeText: t("como arquivado", "as filed") });

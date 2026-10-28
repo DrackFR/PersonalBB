@@ -20,7 +20,7 @@ from datetime import date, timedelta
 
 from .. import store
 from ..net import now_iso
-from .httppost import post_json
+from ..net import post_json
 
 SOURCE = "FINRA"
 URL = "https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"

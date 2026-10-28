@@ -36,7 +36,7 @@
   --stale: #fb8b1e;
   --fixture: #c08cff;
   --focus: #ffa028;
-  --chart-grid: #1f1f1f;
+  --chart-grid: #8a8a8a;
   --chart-volume: #142f57;
   --chart-line: #ffffff;
   --g-a: #ff8a3d;
@@ -346,7 +346,7 @@ table.grid.fit td.wrap .tkchip { display: inline-block; margin: 1px 2px 1px 0; }
 .chart-sub button.mini:hover { background: #2e2e2e; color: var(--text-primary); }
 .chart-sub button.mini.on { background: #2b2b2b; color: #fff; }
 /* Info column: name/return line, then the stats box and the cursor readout */
-.chart-info { position: absolute; left: 6px; top: 25px; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 3px; max-width: 46%; }
+.chart-info { position: absolute; left: 6px; top: 4px; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 3px; max-width: 46%; }
 .chart-info .chart-legend { position: static; }
 .chart-stats, .chart-cursor:not(:empty) { background: rgba(14, 14, 14, .82); border: 1px solid #333; padding: 2px 6px; font-size: 11px; width: max-content; max-width: 100%; }
 .chart-stats > div, .chart-cursor > div { display: flex; gap: 14px; justify-content: space-between; }
@@ -356,7 +356,7 @@ table.grid.fit td.wrap .tkchip { display: inline-block; margin: 1px 2px 1px 0; }
 .zoom-layer { position: absolute; inset: 0; z-index: 4; display: none; cursor: col-resize; }
 .zoom-rect { position: absolute; top: 0; bottom: 0; display: none; background: rgba(90, 169, 255, .18); border-left: 1px solid #5aa9ff; border-right: 1px solid #5aa9ff; }
 /* Drawing tools: a horizontal strip under the sub-bar, only in Annotate mode */
-.chart-wrap.has-sub .draw-tools { flex-direction: row; top: 24px; left: auto; right: 64px; }
+.chart-wrap.has-sub .draw-tools { flex-direction: row; top: 4px; left: auto; right: 64px; }
 .chart-wrap.has-sub .draw-tools .sep { width: 6px; height: auto; }
 .chart-wrap.has-sub:not(.annotate-on) .draw-tools { display: none; }
 .chart-sub .date-in.bad { outline: 1px solid var(--down); background: #f6c37a; }
@@ -416,3 +416,25 @@ table.grid th .col-grip:hover, body.resizing-col table.grid th .col-grip:active 
 table.grid.sized { table-layout: fixed; }
 table.grid.sized th, table.grid.sized td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-select: none; }
+
+/* Chart toolbar (Bloomberg-style): periods + bar size on the left; Chart Content, tool icons and cog on the right */
+.ct-spacer { flex: 1 1 auto; min-width: 8px; }
+.ct-right { display: inline-flex; align-items: center; gap: 2px; }
+.ct-icon, .ct-content { background: transparent; border: 0; color: var(--text-secondary); height: 19px; padding: 0 5px;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font: inherit; font-size: 11.5px; }
+.ct-icon:hover, .ct-content:hover, .ct-icon.open, .ct-content.open { background: #2e2e2e; color: var(--text-primary); }
+.ct-icon.on { background: var(--btn-on); color: #fff; }
+.ct-badge { color: var(--accent); font-size: 10.5px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-pop { position: fixed; z-index: 60; background: #141414; border: 1px solid #3a3a3a; box-shadow: 0 6px 18px rgba(0, 0, 0, .6); padding: 8px 10px; }
+.ct-pop-body { display: flex; flex-direction: column; gap: 8px; min-width: 280px; }
+.ct-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ct-lbl { color: var(--label); min-width: 66px; font-size: 11px; }
+.ct-vs { width: 110px; background: var(--field-bg); color: var(--field-text); border: 0; height: 19px; padding: 0 5px; font-weight: 600; text-transform: uppercase; }
+.date-in { background: #f39f1f; color: #000; border: 0; height: 18px; padding: 0 3px; font: inherit; font-size: 11px; color-scheme: light; }
+.date-in.bad { outline: 1px solid var(--down); background: #f6c37a; }
+
+/* Column reordering: drag a header; the blue line marks the drop position */
+.col-drop { position: fixed; width: 2px; background: var(--accent); z-index: 70; pointer-events: none; }
+table.grid th.col-moving { opacity: .55; }
+body.moving-col, body.moving-col * { cursor: grabbing !important; user-select: none; }
+

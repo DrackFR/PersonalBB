@@ -59,7 +59,12 @@ CONNECTORS = [
      "url": "https://aisstream.io/authenticate", "hint": "chave da conta AISStream (login GitHub)"},
     {"id": "opensky", "name": "OpenSky Network", "region": "GLOBAL", "kinds": "aeronaves (AIR OPENSKY; exige acordo por escrito)",
      "source": "OpenSky", "secret": "OPENSKY_PERMISSION", "required": True, "plain": True, "licence": "termos OpenSky",
-     "url": "https://opensky-network.org/about/terms-of-use", "hint": "referência da permissão (quem concedeu, data)"},
+     "url": "https://opensky-network.org/about/terms-of-use", "hint": "referência da permissão (quem concedeu, data)",
+     "extra": [{"secret": "OPENSKY_CLIENT_ID", "plain": True, "hint": "client id (opcional: conta OpenSky → Account → API client)"},
+               {"secret": "OPENSKY_CLIENT_SECRET", "hint": "client secret (opcional)"}]},
+    {"id": "anthropic", "name": "Anthropic (Claude)", "region": "GLOBAL", "kinds": "IA: ASK, resumos de documentos e notícias, perguntas a filings, SQL em linguagem natural",
+     "source": "Anthropic", "secret": "ANTHROPIC_API_KEY", "required": True, "licence": "termos comerciais Anthropic (pago por uso; o worker limita o gasto diário)",
+     "url": "https://console.anthropic.com/settings/keys", "hint": "chave da API (sk-ant-…)"},
 ]
 
 
@@ -89,19 +94,25 @@ def status() -> list[dict]:
             state = "ok"
         else:
             state = "idle"
-        out.append({**c, "key_origin": origin, "state": state, "stats": st})
+        extra = [{**x, "key_origin": secrets.lookup(x["secret"])[1]} for x in c.get("extra", [])]
+        out.append({**c, "extra": extra, "key_origin": origin, "state": state, "stats": st})
     return out
 
 
-def set_key(cid: str, value: str) -> dict:
+def set_key(cid: str, value: str, name: str | None = None) -> dict:
+    """Store the connector's key (or one of its extra secrets, by name) in the Credential Manager."""
     c = _find(cid)
     if not c["secret"]:
         raise ValueError(f"{c['name']} não usa chave")
+    allowed = [c["secret"]] + [x["secret"] for x in c.get("extra", [])]
+    name = name or c["secret"]
+    if name not in allowed:
+        raise ValueError(f"{c['name']} não usa {name}")
     value = (value or "").strip()
     if c["id"] == "edgar" and value and "@" not in value:
         raise ValueError("a SEC exige um contato com e-mail, ex.: 'Maria Silva maria@exemplo.com'")
-    secrets.put(c["secret"], value)
-    return {"ok": True, "key_origin": secrets.lookup(c["secret"])[1]}
+    secrets.put(name, value)
+    return {"ok": True, "key_origin": secrets.lookup(name)[1]}
 
 
 def test(cid: str) -> dict:
@@ -176,6 +187,12 @@ def test(cid: str) -> dict:
             if st.get("last_error") and not st["connected"]:
                 raise SourceError("AISStream", st["last_error"])
             msg = f"{'conectado' if st['connected'] else 'conectando'} · {st['messages']} mensagens · {st['tracked']} navios"
+        elif cid == "anthropic":
+            from . import ai
+            try:
+                msg = ai.ping()
+            except ValueError as e:
+                raise SourceError("Anthropic", str(e)) from None
         elif cid == "opensky":
             from . import aircraft
             r = aircraft.region({"bbox": "-24,-47.25,-23,-46", "src": "opensky"})

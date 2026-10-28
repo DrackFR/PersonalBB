@@ -17,7 +17,7 @@ PORT = int(os.environ.get("PERSONALBB_PORT", "18100"))
 # read once at import: `config.BRAPI_TOKEN` resolves through secrets.get() on every access,
 # so a key saved from the SOURCES panel or with `setx` takes effect without a restart.
 SECRET_NAMES = {"BRAPI_TOKEN", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT", "COINGECKO_API_KEY", "FINNHUB_API_KEY",
-                "AISSTREAM_API_KEY", "OPENSKY_PERMISSION", "OPENSKY_CLIENT_ID", "OPENSKY_CLIENT_SECRET"}
+                "AISSTREAM_API_KEY", "OPENSKY_PERMISSION", "OPENSKY_CLIENT_ID", "OPENSKY_CLIENT_SECRET", "ANTHROPIC_API_KEY"}
 
 
 def __getattr__(name: str):

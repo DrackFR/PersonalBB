@@ -80,7 +80,7 @@ class ApiDocTest(unittest.TestCase):
         self.assertIn(("POST", "/api/ledger"), by)                      # inline in Handler.do_POST
         self.assertIn(("POST", "/api/ledger/{id}/reverse"), by)
         key = by[("POST", "/api/connectors/{cid}/key")]
-        self.assertEqual((key["handler"], key["body"]), ("<lambda>", ["value"]))
+        self.assertEqual((key["handler"], key["body"]), ("<lambda>", ["value", "secret"]))
         self.assertIn("connectors.set_key", key["calls"])
         for x in r["routes"]:                                           # every example path is served by its own pattern
             self.assertTrue(re.match(x["pattern"], x["example_path"]), x["pattern"])

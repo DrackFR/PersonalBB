@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from .. import config, store
 from ..calendar_br import is_business_day
 from ..net import SourceError, get_json, now_iso
-from .httppost import post_json
+from ..net import post_json
 
 SOURCE = "B3 BDI"
 BASE = "https://arquivos.b3.com.br/bdi"

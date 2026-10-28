@@ -1,4 +1,5 @@
-// Chart toolbar shared by daily and intraday CHART: date range, Track / Annotate / News / Zoom and the
+// Chart toolbar shared by daily and intraday CHART: Chart Content, Track / Annotate / News / Zoom icons, the cog
+// (date range, import) and the
 // Bloomberg-style stats box (last, high with date, average, low with date over what is on screen).
 import { createSeriesMarkers, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { num, t } from "../format";
@@ -8,7 +9,7 @@ import { el } from "../ui";
 import { canView, openDoc, type DocItem } from "./docview";
 
 /** Mountain (area) fill: white price line over a dark navy fill, as on the terminal's line charts. */
-export const MOUNTAIN = { topColor: "rgba(22, 54, 98, 0.95)", bottomColor: "rgba(10, 28, 54, 0.95)" };
+export const MOUNTAIN = { topColor: "rgba(22, 54, 98, 0.78)", bottomColor: "rgba(10, 28, 54, 0.78)" };
 
 type Pt = { time: Time; value: number };
 interface Prefs { track: boolean; annotate: boolean; news: boolean }
@@ -24,6 +25,65 @@ export interface ToolOpts {
   news?: () => Promise<DocItem[]>;
   /** Value label in the stats box ("Último" / "Last Price"; "Índice 100" when rebased). */
   valueLabel?: string;
+  /** "Chart Content" popover: chart type, studies, comparison (built by the chart); `active` labels the button. */
+  content?: { body: HTMLElement; active?: string };
+}
+
+export type IconName = "track" | "annotate" | "news" | "zoom" | "cog" | "content";
+const PATHS: Record<IconName, string> = {
+  track: "M8 1v4M8 11v4M1 8h4M11 8h4M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3",
+  annotate: "M13.5 2.5c-3 0-6.5 2.5-8.5 6.5l-1.5 4.5 4.5-1.5c4-2 6.5-5.5 6.5-8.5zM3.5 13.5l4-4M9 4.5l2.5 2.5",
+  news: "M2.5 3.5h9v9h-9zM11.5 6.5h2v5.5a.5.5 0 0 1-.5.5h-1.5M4.5 6h5M4.5 8.5h5M4.5 11h3",
+  zoom: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3l3.7 3.7M5 7h4M7 5v4",
+  cog: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4",
+  content: "M1.5 13.5h13M2.5 11l3.5-4 3 2.5 4.5-6",
+};
+
+/** 15-px stroke icon in the text colour. */
+export function icon(name: IconName): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "15");
+  svg.setAttribute("height", "15");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", PATHS[name]);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.4");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
+let openPop: { body: HTMLElement; close: () => void } | null = null;
+/** Close the open toolbar popover (before a re-render takes its button away). */
+export const closePopover = () => openPop?.close();
+/** Small panel under a toolbar button; a second click, Escape or a click outside closes it. */
+export function popover(anchor: HTMLElement, body: HTMLElement) {
+  const wasOpen = openPop?.body === body;
+  openPop?.close();
+  if (wasOpen) return;
+  const r = anchor.getBoundingClientRect();
+  const box = el("div", { class: "ct-pop" }, body);
+  document.body.append(box);
+  const left = Math.max(4, Math.min(r.right - box.offsetWidth, window.innerWidth - box.offsetWidth - 4));
+  Object.assign(box.style, { top: `${r.bottom + 3}px`, left: `${left}px` });
+  anchor.classList.add("open");
+  const outside = (e: MouseEvent) => { if (!box.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    box.remove();
+    anchor.classList.remove("open");
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", esc, true);
+    if (openPop?.body === body) openPop = null;
+  };
+  document.addEventListener("mousedown", outside, true);
+  document.addEventListener("keydown", esc, true);
+  openPop = { body, close };
 }
 
 // Only market-moving filings are marked (routine holdings/form filings would cover the line);
@@ -33,7 +93,7 @@ const ALERT = /fato relevante|^8-k/i;
 
 export function chartTools(o: ToolOpts) {
   const { v, chart, series, wrap, box, legend } = o;
-  const prefs = { track: true, annotate: false, news: false, ...load<Partial<Prefs>>("pbb.chart.tools", {}) } as Prefs;
+  const prefs = { track: false, annotate: false, news: false, ...load<Partial<Prefs>>("pbb.chart.tools", {}) } as Prefs;
   const store = () => save("pbb.chart.tools", prefs);
 
   // ---------------------------------------------------------------- layout: sub-bar, info column
@@ -44,8 +104,10 @@ export function chartTools(o: ToolOpts) {
   const cursor = el("div", { class: "chart-cursor" });
   info.append(legend, stats, cursor);
 
-  const btn = (label: string, title: string, on: () => boolean, click: () => void) => {
-    const b = el("button", { class: `mini ${on() ? "on" : ""}`, title, onclick: () => { click(); b.classList.toggle("on", on()); } }, label);
+  // Tool buttons are icons on the right of the panel's own toolbar (no separate strip over the chart).
+  const btn = (name: IconName, title: string, on: () => boolean, click: () => void) => {
+    const b = el("button", { class: `ct-icon ${on() ? "on" : ""}`, title, "aria-label": title,
+                             onclick: () => { click(); b.classList.toggle("on", on()); } }, icon(name));
     return b;
   };
   const dateIn = (value: string) => el("input", { type: "date", class: "date-in", value }) as HTMLInputElement;
@@ -76,21 +138,35 @@ export function chartTools(o: ToolOpts) {
     v.onDispose(() => clearTimeout(timer));
   }
   let zooming = false;
-  const zoomBtn = btn("⌕ Zoom", t("Arraste sobre o gráfico para ampliar um período; duplo clique volta ao período todo",
-                                  "Drag across the chart to zoom into a period; double-click shows the whole period"),
+  const zoomBtn = btn("zoom", t("Zoom: arraste sobre o gráfico para ampliar um período; duplo clique volta ao período todo",
+                                "Zoom: drag across the chart to zoom into a period; double-click shows the whole period"),
                       () => zooming, () => { zooming = !zooming; overlay.style.display = zooming ? "block" : "none"; });
-  const sub = el("div", { class: "chart-sub" },
-    o.range ? el("span", { class: "range" }, fromIn, " – ", toIn) : el("span"),
-    el("span", { class: "minis" },
-      btn("✛ Track", t("Cruz e leitura do valor na data sob o cursor", "Crosshair and value readout at the date under the cursor"),
-          () => prefs.track, () => { prefs.track = !prefs.track; store(); applyTrack(); }),
-      btn("✎ Annotate", t("Ferramentas de desenho (linhas, texto, Fibonacci…)", "Drawing tools (lines, text, Fibonacci…)"),
-          () => prefs.annotate, () => { prefs.annotate = !prefs.annotate; store(); applyAnnotate(); }),
-      o.news ? btn("▤ News", t("Fatos relevantes, comunicados e arquivamentos marcados no preço; clique para abrir",
-                               "Material facts, notices and filings marked on the price; click to open"),
-                   () => prefs.news, () => { prefs.news = !prefs.news; store(); applyNews(); }) : null,
-      zoomBtn));
-  wrap.prepend(sub);
+  // Cog: custom date range, fit, manual COTAHIST import.
+  const cogBody = el("div", { class: "ct-pop-body" },
+    o.range ? el("div", { class: "ct-row" }, el("span", { class: "ct-lbl" }, t("Período", "Range")), fromIn, "–", toIn) : null,
+    el("div", { class: "ct-row" },
+      el("button", { class: "chip", onclick: () => chart.timeScale().fitContent() }, t("Mostrar tudo", "Fit all")),
+      el("button", { class: "chip", onclick: () => v.run("IMPORT") }, t("Importar COTAHIST…", "Import COTAHIST…"))));
+  const cog = el("button", { class: "ct-icon", title: t("Configurações do gráfico", "Chart settings"), "aria-label": "settings" }, icon("cog"));
+  cog.addEventListener("click", () => popover(cog, cogBody));
+  const right: (HTMLElement | null)[] = [];
+  if (o.content) {
+    const cb = el("button", { class: `ct-content ${o.content.active ? "on" : ""}`, title: t("Tipo de gráfico, estudos e comparação", "Chart type, studies and comparison") },
+      icon("content"), el("span", {}, t("Conteúdo", "Chart Content")), o.content.active ? el("span", { class: "ct-badge" }, o.content.active) : null);
+    cb.addEventListener("click", () => popover(cb, o.content!.body));
+    right.push(cb);
+  }
+  right.push(
+    btn("track", t("Track: cruz, leitura do valor e quadro de estatísticas", "Track: crosshair, value readout and stats box"),
+        () => prefs.track, () => { prefs.track = !prefs.track; store(); applyTrack(); }),
+    btn("annotate", t("Anotar: linhas, texto, Fibonacci…", "Annotate: lines, text, Fibonacci…"),
+        () => prefs.annotate, () => { prefs.annotate = !prefs.annotate; store(); applyAnnotate(); }),
+    o.news ? btn("news", t("Notícias: fatos relevantes e arquivamentos marcados no preço; clique para abrir",
+                           "News: material facts and filings marked on the price; click to open"),
+                 () => prefs.news, () => { prefs.news = !prefs.news; store(); applyNews(); }) : null,
+    zoomBtn, cog);
+  v.tool.append(el("span", { class: "ct-spacer" }), el("span", { class: "ct-right" }, ...right));
+  v.onDispose(closePopover);
 
   // ---------------------------------------------------------------- stats over the visible range
   const paintStats = () => {
@@ -115,7 +191,11 @@ export function chartTools(o: ToolOpts) {
   v.onDispose(() => chart.timeScale().unsubscribeVisibleTimeRangeChange(paintStats));
 
   // ---------------------------------------------------------------- Track
-  const applyTrack = () => chart.applyOptions({ crosshair: { mode: prefs.track ? 0 : 2 } });
+  // The stats box (last / high / average / low) belongs to Track too, so the chart stays clean when it is off.
+  const applyTrack = () => {
+    chart.applyOptions({ crosshair: { mode: prefs.track ? 0 : 2 } });
+    stats.style.display = prefs.track ? "" : "none";
+  };
   let docsAt = new Map<string, DocItem[]>();
   const onMove = (p: any) => {
     if (!prefs.track || p.time === undefined) return cursor.replaceChildren();

@@ -1,8 +1,9 @@
 # PersonalBB Terminal
 
-A private, single-user, keyboard-driven research terminal for Brazilian (and US macro) markets, built from
-`Personal Bloomberg style terminal blueprint.md`. This is the **Phase 0–1 core** of the blueprint's roadmap:
-the shell and the first end-to-end workflows over free/official data. It is not affiliated with Bloomberg.
+A private, single-user, keyboard-driven research terminal for Brazilian markets (plus US and global coverage),
+built from `Personal Bloomberg style terminal blueprint.md`. The blueprint's P0, P1 and P2 feature rows are built
+(about 75 functions over free/official data, brapi Pro and optional keyed sources), plus an AI assistant on your own
+Anthropic key. It is not affiliated with Bloomberg.
 
 ## What works
 
@@ -26,14 +27,30 @@ the shell and the first end-to-end workflows over free/official data. It is not 
 | `W [TICKER…]` (`W + X`, `W - X`) | Monitor: last, chg, %1D/%1M/%YTD heat cells, volume, sparklines; click/number links the group | brapi, COTAHIST |
 | `PETR4 GD` | Graphic dashboard tiles: price, 1D %chg, 20D avg vol, 30D vol, 52w range, dividends/yield, mkt cap, last filing | brapi, CVM |
 | `PETR4 CN` / `NEWS` | Company / market-wide headlines from CVM filings; fatos relevantes in red | CVM IPE |
-| `PETR4 CHART 3M VS VALE3` | White line chart, dotted comparison rebased to 100 (`CANDLE` for candles) | brapi, COTAHIST |
-| `SOURCES` | Connectors (BR / US / crypto): status, live test, keys saved to Windows Credential Manager | — |
+| `PETR4 CHART 3M VS VALE3` | White line chart, dotted comparison: Base 100 (performance) or Preço (both real prices, same axis); the last choice sticks | brapi, COTAHIST |
+| `SOURCES` | Connectors (BR / US / crypto / global: Anthropic, OpenSky, AISStream): status, live test, keys saved to Windows Credential Manager | — |
 | `AAPL US DESC`, `BTC CRYPTO CHART`, `ETH-BRL CRYPTO` | Same functions across markets (`.US` = SEC EDGAR + Tiingo, `.CRYPTO` = Coinbase/Binance) | per market |
 | `PETR4 CHART 5MIN` (`1MIN 2MIN 15MIN 30MIN 1H 90MIN`, `WEEKLY`, `MONTHLY`) | Intraday bars, live every 60 s (brapi paid token for B3; exchanges for crypto) | brapi, Coinbase, Binance |
 | `LEDGER` / `PORT` | Append-only ledger (reversals, never edits), weighted-average cost, realised P&L, MWR | local |
 | `IMPORT` | Drop a manually downloaded B3 COTAHIST zip/txt | B3 (manual only) |
 | `FONTS` | Load your own font file or use an installed font; `:theme terminal\|slate` | local |
 | `HELP`, `HELP FIN`, `LAST`, `STATUS` | Catalogue, history, worker/cache status | — |
+
+### More functions (by area)
+
+| Area | Functions |
+|---|---|
+| Markets | `WEI` world indices · `MOST` movers · `GLCO` commodities · `CROSS` FX fixings · `CRYPTO` · `TRA` total return (any market) · `HP` price table · `BETA` · `CORR` |
+| Company / equity research | `DESC` · `FIN` (ratios, as filed) · `COMP` peers · `EST` estimates & surprise · `WACC` · `HDS` holders · `INS` insiders · `MEMB` index members · `RELS` share classes, ADRs, BDRs, debt · `SCREEN` · `ALRT` material facts / 8-K |
+| Macro and rates | `MACRO` · `SERIES` · `ECON` · `CAL` calendar · `FOCUS` · `CURVE` · `YIELDS` · `CALC` workbench · `WIRP` implied Copom/FOMC path · `SWAP` · `CENB` Copom/FOMC documents · `VINT` revisions (ALFRED + local capture) |
+| Fixed income | `BOND` (DU/252, validated on Tesouro) · `TD` Tesouro Direto · `DEB` debentures, CRI/CRA trades · `FUT` DI1/DOL/WIN |
+| Derivatives | `OPT` chains and Greeks · `OBT` option-strategy back-test (model-priced) · `HIVG` implied vs realised vol · `SI` short interest / B3 lending |
+| Funds | `FII`, `FIIS`, `FUNDS` |
+| Portfolio and risk | `LEDGER` · `PORT` · `PERF` (TWR, benchmarks) · `RISK` (VaR/ES, stress) · `ATTR` (Brinson) |
+| Quant | `PORTOPT` optimiser · `BTST` back-tester with costs/FX · `FACT` factors · `QL` read-only SQL (✦ ask in plain language) · `NB` notebooks · `SNAP` reproducible snapshots · `APIDOC` local API · `XL` Excel formulas |
+| News and documents | `NEWS` (✦ AI brief) · `CN` · `DOCS` with the as-filed viewer (✦ AI summary and questions with page links) · `NSE` full-text search · `SALT` price/news alerts |
+| AI | `ASK` research assistant (Claude): answers from the terminal's own data with source and date, suggests screens, workflow shortcuts; your portfolio stays out unless allowed; daily spend ceiling |
+| Tracking | `AIR` aircraft (adsb.lol; OpenSky with written permission) · `SHIP` vessels at BR ports (AISStream key) |
 
 Shell: 4 panels (`LAYOUT 2x2|1+2|3x1|1`), colour-linked groups A–F (a ticker typed in one panel updates the other
 unpinned panels in its group), pin, back (`Alt+←`), `Ctrl+1–4`, `F1`, CSV export (`Ctrl+Shift+E`), `Ctrl+C` copies
@@ -81,8 +98,8 @@ Optional environment: `BRAPI_TOKEN`, `FRED_API_KEY`, `PERSONALBB_MODE=fixtures` 
 - `scripts\dev-storage.ps1 status|plan` reports usage against the budgets (read-only; `plan` is a dry run).
 - Worktrees: plain `git worktree add` gives a source-only checkout; run `pnpm install` there only if you work on the UI.
 
-## Not done yet (next roadmap phases)
-COTAHIST-based adjusted/total-return history beyond brapi's window,
-Supabase/GitHub Actions nightly ingestion, EDGAR/US fundamentals, TWR and risk/attribution, backtesting,
-options/futures, ship/aircraft tracking, frozen (PyInstaller) worker — the packaged app currently needs Python
-on PATH. The bond engine has internal tests but has **not** yet been validated against Tesouro's worked examples.
+## Not done yet
+- **Packaging:** a frozen worker (PyInstaller) and the signed installer from the blueprint's Windows plan; the packaged
+  app still needs Python on PATH. Data refresh while the app is closed (a scheduled task) is also open.
+- **P3 rows:** tax records for Brazil (IRPF/DARF helpers), shared context with other apps, manual credit ratings and
+  M&A tags. Consensus estimates, transcripts and evaluated pricing have no free source — see `docs/paid-data-sources.md`.

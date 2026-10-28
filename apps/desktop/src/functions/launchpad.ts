@@ -6,6 +6,7 @@ import { big, curSym, date, num, pct, sectorName, signClass, t } from "../format
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
+import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
 
 const DEFAULT_WATCH = ["PETR4", "VALE3", "ITUB4", "MGLU3", "DEMO3"];
@@ -174,6 +175,8 @@ register({
       return p == null || r.last == null || p === r.last ? "" : r.last > p ? "flash-up" : "flash-down";
     };
     const paint = async (first: boolean) => {
+      // Don't swap the table out from under a column being dragged or resized; the next tick catches up.
+      if (!first && (document.body.classList.contains("moving-col") || document.body.classList.contains("resizing-col"))) return;
       if (!list.length) {
         if (first) emptyState(v, `Lista ${name} vazia — adicione tickers no campo acima`, `List ${name} is empty — add tickers in the box above`);
         return;
@@ -443,6 +446,8 @@ register({
     const set = (drop: (x: string) => boolean, add?: string) => v.retail([...tails.filter((x) => !drop(x)), ...(add ? [add] : [])]);
     const regionChips = [["BR", "Brasil"], ["US", t("EUA", "US")], ["CRYPTO", t("Cripto", "Crypto")], ["DOCS", "Docs CVM"]].map(([r, l]) =>
       el("button", { class: `chip ${r === region ? "on" : ""}`, onclick: () => v.retail(r === "BR" ? [] : [r]) }, l));
+    if (region === "BR") regionChips.push(el("button", { class: "chip", title: t("Resumo por IA das manchetes das últimas 24 h, por tema, com links", "AI brief of the last 24 h of headlines, by theme, with links"),
+                                                         onclick: () => newsBrief(v) }, t("✦ Resumo IA", "✦ AI brief")));
     loading(v, region === "BR" ? t("feed Brasil", "Brazil feed") : region === "DOCS" ? "CVM IPE" : "Finnhub");
 
     if (region !== "BR") {

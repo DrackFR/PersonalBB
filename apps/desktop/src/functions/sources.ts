@@ -19,19 +19,23 @@ register({
   aliases: ["CONNECT"],
   usage: "SOURCES",
   help: [
-    "Conectores de dados: Brasil (CVM, BCB, brapi, B3 manual), EUA (FRED, SEC EDGAR, Tiingo) e cripto (Coinbase, Binance). Cole a chave no campo laranja e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
-    "Data connectors: Brazil (CVM, BCB, brapi, manual B3), US (FRED, SEC EDGAR, Tiingo) and crypto (Coinbase, Binance). Paste the key in the orange field and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
+    "Conectores de dados: Brasil (CVM, BCB, brapi, B3), EUA (FRED, SEC EDGAR, Tiingo, Finnhub), cripto (Coinbase, Binance) e global (Anthropic para a IA, adsb.lol/OpenSky para aeronaves, AISStream para navios). Cole a chave no campo laranja e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
+    "Data connectors: Brazil (CVM, BCB, brapi, B3), US (FRED, SEC EDGAR, Tiingo, Finnhub), crypto (Coinbase, Binance) and global (Anthropic for AI, adsb.lol/OpenSky for aircraft, AISStream for vessels). Paste the key in the orange field and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
   ],
   async render(v) {
     loading(v, "worker");
     try {
       const d = await api("/api/connectors", { signal: v.signal });
-      const regions = ["BR", "US", "CRYPTO"];
-      const label: Record<string, [string, string]> = { BR: ["Brasil", "Brazil"], US: ["Estados Unidos", "United States"], CRYPTO: ["Cripto", "Crypto"] };
+      const label: Record<string, [string, string]> = { BR: ["Brasil", "Brazil"], US: ["Estados Unidos", "United States"], CRYPTO: ["Cripto", "Crypto"],
+                                                        GLOBAL: ["Global (IA, aeronaves, navios)", "Global (AI, aircraft, vessels)"] };
+      // Known regions first, then any other region a connector declares, so no connector is ever left off the page.
+      const regions = [...new Set(["BR", "US", "CRYPTO", "GLOBAL", ...d.connectors.map((x: any) => x.region)])];
       const body = el("div");
       for (const r of regions) {
-        body.append(el("div", { class: "sect" }, t(...label[r])));
-        for (const c of d.connectors.filter((x: any) => x.region === r)) body.append(row(c));
+        const cs = d.connectors.filter((x: any) => x.region === r);
+        if (!cs.length) continue;
+        body.append(el("div", { class: "sect" }, label[r] ? t(...label[r]) : r));
+        for (const c of cs) body.append(row(c));
       }
       body.append(el("div", { class: "note" }, t(
         "Chaves ficam no Gerenciador de Credenciais do Windows (alvo PersonalBB/<NOME>) ou em variáveis de ambiente. Nada é gravado no repositório nem no banco local. Para remover, salve o campo vazio.",
@@ -57,15 +61,15 @@ register({
           out.className = "down";
         }
       };
-      let keyBox: HTMLElement | null = null;
-      if (c.secret) {
+      // One input per secret: the connector's own key plus any extra ones (e.g. OpenSky's OAuth client id/secret).
+      const keyInput = (k: { secret: string; plain?: boolean; hint?: string; key_origin?: string | null }) => {
         const input = el("input", {
-          type: c.plain ? "text" : "password", autocomplete: "off", spellcheck: "false", style: { width: "260px" },
-          placeholder: c.key_origin ? t(`definida (${c.key_origin}) — digite para trocar`, `set (${c.key_origin}) — type to replace`) : c.hint ?? c.secret,
+          type: k.plain ? "text" : "password", autocomplete: "off", spellcheck: "false", style: { width: "260px" },
+          placeholder: k.key_origin ? t(`definida (${k.key_origin}) — digite para trocar`, `set (${k.key_origin}) — type to replace`) : k.hint ?? k.secret,
         }) as HTMLInputElement;
         const saveKey = async () => {
           try {
-            await post(`/api/connectors/${c.id}/key`, { value: input.value });
+            await post(`/api/connectors/${c.id}/key`, { value: input.value, secret: k.secret });
             input.value = "";
             toast(t("Chave salva no Gerenciador de Credenciais", "Key saved to Credential Manager"));
             v.retail(v.ctx.tails);
@@ -74,9 +78,13 @@ register({
           }
         };
         input.addEventListener("keydown", (e) => e.key === "Enter" && saveKey());
-        keyBox = el("span", { style: { display: "inline-flex", gap: "4px", alignItems: "center" } },
-          el("span", { class: "muted" }, c.secret), input, el("button", { class: "btn", onclick: saveKey }, t("Salvar", "Save")));
-      }
+        return el("span", { style: { display: "inline-flex", gap: "4px", alignItems: "center" } },
+          el("span", { class: "muted" }, k.secret), input, el("button", { class: "btn", onclick: saveKey }, t("Salvar", "Save")));
+      };
+      const keyBox = c.secret
+        ? el("span", { style: { display: "inline-flex", gap: "10px", flexWrap: "wrap" } },
+            keyInput(c), ...(c.extra ?? []).map((x: any) => keyInput(x)))
+        : null;
       const st = c.stats ?? {};
       return el("div", { style: { padding: "4px 8px", borderBottom: "1px solid #1a1a1a" } },
         el("div", { style: { display: "flex", gap: "10px", alignItems: "baseline", flexWrap: "wrap" } },

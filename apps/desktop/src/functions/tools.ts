@@ -7,6 +7,7 @@ import { date, dateTime, num, t } from "../format";
 import { load, save, settings } from "../state";
 import type { ExportData, StatusInfo, View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { nlSql } from "./ai";
 import { canView, openDoc } from "./docview";
 
 const H0 = "\u0002", H1 = "\u0003"; // highlight markers from the worker (NSE)
@@ -405,7 +406,24 @@ register({
         void exec();
       }
     });
-    v.tool.replaceChildren(el("button", { class: "btn primary", onclick: () => exec() }, t("Executar", "Run")), limitSel, exSel);
+    // Plain-language question → SQL written by the AI into the editor (shown, not run: Run executes it read-only).
+    const askIn = el("input", { placeholder: t("✦ pergunte em português (IA escreve o SQL)", "✦ ask in plain language (AI writes the SQL)"),
+                                style: { width: "280px" } }) as HTMLInputElement;
+    askIn.addEventListener("keydown", async (e) => {
+      if (e.key !== "Enter" || !askIn.value.trim()) return;
+      e.stopPropagation();
+      askIn.disabled = true;
+      try {
+        const r = await nlSql(askIn.value);
+        ta.value = r.sql;
+        toast(`${r.explanation}${r.invalid ? ` — ${r.invalid}` : ""} · US$ ${num(r.cost, 4)}`, 8000);
+      } catch (err) {
+        toast(String((err as Error).message));
+      } finally {
+        askIn.disabled = false;
+      }
+    });
+    v.tool.replaceChildren(el("button", { class: "btn primary", onclick: () => exec() }, t("Executar", "Run")), limitSel, exSel, askIn);
 
     try {
       const s = await api("/api/ql/schema", { signal: v.signal });

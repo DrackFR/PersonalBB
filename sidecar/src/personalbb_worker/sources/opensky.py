@@ -22,7 +22,7 @@ import time
 
 from .. import secrets
 from ..net import SourceError
-from .httpmeta import request_json
+from ..net import request_json
 
 SOURCE = "OpenSky"
 BASE = "https://opensky-network.org/api"

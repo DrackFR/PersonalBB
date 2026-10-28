@@ -22,7 +22,7 @@ export function lookup(token: string): FnDef | undefined {
   return undefined;
 }
 
-const looksLikeTicker = (s: string) =>
+export const looksLikeTicker = (s: string) =>
   /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s);
 
 /** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO. */

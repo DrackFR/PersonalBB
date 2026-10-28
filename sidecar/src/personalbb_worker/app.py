@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bonds, comps, config, connectors, estimates, fixtures, intraday, ledger, markets, newsfeed, ratios, notebook, screen, store
+from . import __version__, bonds, comps, config, connectors, estimates, fixtures, intraday, ledger, markets, newsfeed, ratios, notebook, screen, store, vintages
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
@@ -315,6 +315,9 @@ def _series(sid: str, years: int):
     return ecst.series(src, code, years)
 
 
+_series = vintages.wrap(_series)  # VINT: record each fetch -> BR revision history (FRED/PTAX/ECB/daily pass through)
+
+
 def h_series(q, sid):
     return _series(urllib.parse.unquote(sid).upper(), int(q.get("years") or 5))
 
@@ -433,7 +436,7 @@ ROUTES_GET += holders.ROUTES_GET + members.ROUTES_GET + wacc.ROUTES_GET
 ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
     (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
-    (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""))),
+    (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""), body.get("secret"))),
     (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
 ]
 ROUTES_POST += drawings.ROUTES_POST
@@ -450,6 +453,12 @@ from . import backtest, factors, optimiser  # noqa: E402  (PORTOPT optimiser, BT
 ROUTES_GET += optimiser.ROUTES_GET + backtest.ROUTES_GET + factors.ROUTES_GET
 from . import debentures, ivhist, lending, optbacktest, relsec  # noqa: E402  (OBT, HIVG, SI, RELS, DEB)
 ROUTES_GET += optbacktest.ROUTES_GET + ivhist.ROUTES_GET + lending.ROUTES_GET + relsec.ROUTES_GET + debentures.ROUTES_GET
+ROUTES_GET += vintages.ROUTES_GET  # VINT: /api/vint, /api/vint/<id>, /asof, /compare
+from . import xl  # noqa: E402  (XL: Excel BDP/BDH/BDS formulas, PersonalBB.bas download)
+ROUTES_GET += xl.ROUTES_GET
+from . import ai  # noqa: E402  (ASK assistant, document summaries/Q&A, news brief, plain-language SQL)
+ROUTES_GET += ai.ROUTES_GET
+ROUTES_POST += ai.ROUTES_POST
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -486,11 +495,37 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw.body)
 
+    def _send_stream(self, stream):
+        """Newline-delimited JSON events, flushed one by one (the AI assistant streams its answer). HTTP/1.0
+        style: no Content-Length, the connection closes when the generator ends. An error after the headers
+        went out can only be reported in-band, as a final {"type": "error"} event."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self._cors()
+        self.end_headers()
+        try:
+            for ev in stream.events:
+                self.wfile.write((json.dumps(ev, ensure_ascii=False, default=str) + "\n").encode("utf-8"))
+                self.wfile.flush()
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            stream.cancel()
+        except Exception as e:
+            traceback.print_exc()
+            msg = f"{e.source}: {getattr(e, 'detail', None) or e}" if isinstance(e, SourceError) else str(e)
+            try:
+                self.wfile.write((json.dumps({"type": "error", "error": msg}, ensure_ascii=False) + "\n").encode("utf-8"))
+            except OSError:
+                pass
+
     def _run(self, fn, *args):
         try:
             out = fn(*args)
             if isinstance(out, docviewer.Raw):
                 return self._send_raw(out)
+            if isinstance(out, ai.Stream):
+                return self._send_stream(out)
             self._send(200, out)
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             return  # the UI cancelled the request (panel re-rendered); nothing to report

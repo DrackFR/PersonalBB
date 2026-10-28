@@ -12,6 +12,7 @@ import ssl
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -112,6 +113,103 @@ def get_bytes(url: str, source: str, timeout: float = 60, headers: dict | None =
 
 def get_json(url: str, source: str, timeout: float = 30, headers: dict | None = None):
     return json.loads(get_bytes(url, source, timeout, headers).decode("utf-8"))
+
+
+def _retry_after(h) -> float | None:
+    for k in ("X-Rate-Limit-Retry-After-Seconds", "Retry-After"):
+        v = h.get(k) if h is not None else None
+        if v:
+            try:
+                return float(v)
+            except ValueError:
+                continue
+    return None
+
+
+def request_json(url: str, source: str, headers: dict | None = None, data: dict | None = None,
+                 timeout: float = 30, json_body: object = None) -> tuple[object, dict]:
+    """(decoded JSON, lower-cased response headers) — for providers whose quotas live in the headers.
+
+    GET by default; POST with `data` (form fields) or `json_body` (sent as JSON). Same rules as get_bytes:
+    verified TLS, offline in fixtures mode, provider stats and throttling, no URL in error messages. On HTTP
+    errors the SourceError carries .retry_after (the server's wait hint, seconds) and .detail (the API's own
+    error message when the body is JSON with one)."""
+    _require_online(source)
+    _throttle(source)
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})}
+    body = None
+    if json_body is not None:
+        body = json.dumps(json_body).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json")
+    elif data is not None:
+        body = urllib.parse.urlencode(data).encode()
+    req = urllib.request.Request(url, data=body, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
+            raw = resp.read()
+            out_h = {k.lower(): v for k, v in resp.headers.items()}
+    except urllib.error.HTTPError as e:
+        _stat(source, False, f"HTTP {e.code}")
+        err = SourceError(source, f"HTTP {e.code}", e.code)
+        err.retry_after = _retry_after(e.headers)
+        try:
+            j = json.loads(e.read(4096).decode("utf-8"))
+            msg = (j.get("error") or {}).get("message") if isinstance(j.get("error"), dict) else j.get("message") or j.get("error")
+            err.detail = str(msg)[:300] if msg else None
+        except Exception:
+            err.detail = None
+        raise err from e
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        _stat(source, False, "network error")
+        raise SourceError(source, f"network error: {getattr(e, 'reason', e)}") from e
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    try:
+        out = json.loads(raw.decode("utf-8")) if raw.strip() else None
+    except (UnicodeDecodeError, ValueError) as e:
+        _stat(source, False, "invalid JSON")
+        raise SourceError(source, "resposta não é JSON") from e
+    _stat(source, True)
+    return out, out_h
+
+
+def open_stream(url: str, source: str, headers: dict | None = None, json_body: object = None, timeout: float = 600):
+    """POST (or GET) and return the open response for line-by-line reading (server-sent events). The caller
+    closes it and records success with record_ok(source). HTTP errors raise SourceError like request_json."""
+    _require_online(source)
+    _throttle(source)
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "text/event-stream", **(headers or {})}
+    body = None
+    if json_body is not None:
+        body = json.dumps(json_body).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json")
+    req = urllib.request.Request(url, data=body, headers=hdrs)
+    try:
+        return urllib.request.urlopen(req, timeout=timeout, context=_SSL)
+    except urllib.error.HTTPError as e:
+        _stat(source, False, f"HTTP {e.code}")
+        err = SourceError(source, f"HTTP {e.code}", e.code)
+        err.retry_after = _retry_after(e.headers)
+        try:
+            j = json.loads(e.read(4096).decode("utf-8"))
+            msg = (j.get("error") or {}).get("message") if isinstance(j.get("error"), dict) else j.get("message")
+            err.detail = str(msg)[:300] if msg else None
+        except Exception:
+            err.detail = None
+        raise err from e
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        _stat(source, False, "network error")
+        raise SourceError(source, f"network error: {getattr(e, 'reason', e)}") from e
+
+
+def record_ok(source: str, ok: bool = True, error: str | None = None) -> None:
+    """Provider stats for calls made with open_stream (their outcome is known only after reading)."""
+    _stat(source, ok, error)
+
+
+def post_json(url: str, body: dict | None, source: str, timeout: float = 90, headers: dict | None = None):
+    """JSON POST (B3 Boletim Diário and FINRA answer filtered queries on POST only)."""
+    return request_json(url, source, headers=headers, timeout=timeout, json_body=body or {})[0]
 
 
 def cached_file(url: str, source: str, name: str, ttl_seconds: float, headers: dict | None = None) -> tuple[Path, dict]:
