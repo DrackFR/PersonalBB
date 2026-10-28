@@ -10,6 +10,7 @@ import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 import { pickFunction } from "./fnpicker";
 import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, type WinMsg } from "./windows";
+import { at, ids, insert, isQuad, mapIds, moveTo, preset, reconcile, rects, remove, replace, splits, swap, transpose, type Rect, type Side, type Tile } from "./tiling";
 
 /** Display label in the terminal convention: "PETR4 BZ Equity", "AAPL US Equity", "BTC-USD Crypto". */
 export const secLabel = (sec: string) =>
@@ -48,9 +49,6 @@ interface PanelState {
   /** Token of the separate window this panel was popped out to (its slot here shows a placeholder). */
   detached?: string;
 }
-
-/** 2×2 border positions as fractions: cT = 1|2, cB = 3|4, rL = 1/3, rR = 2/4. */
-interface Quad { cT: number; cB: number; rL: number; rR: number }
 
 export interface ViewDef {
   layout: typeof settings.layout;
@@ -100,7 +98,9 @@ class Panel {
         el("button", { title: t("Voltar (Alt+←)", "Back (Alt+←)"), onclick: () => this.goBack() }, "‹"),
         this.pinBtn,
         mgr.solo ? null : el("button", { title: t("Destacar em uma nova janela", "Pop out into a new window"), onclick: () => this.mgr.detach(this) }, "⧉"),
-        mgr.solo ? null : el("button", { title: t("Maximizar / restaurar", "Maximise / restore"), onclick: () => this.mgr.toggleMax(this) }, "□")));
+        mgr.solo ? null : el("button", { title: t("Maximizar / restaurar", "Maximise / restore"), onclick: () => this.mgr.toggleMax(this) }, "□"),
+        el("button", { class: "pclose", title: mgr.solo ? t("Fechar esta janela", "Close this window") : t("Fechar painel", "Close panel"),
+                       onclick: (e: Event) => { e.stopPropagation(); mgr.solo ? closeThisWindow() : this.mgr.closePanel(this); } }, "×")));
     const bar = (n: number, label: string, items: () => MenuItem[]) =>
       el("button", { "data-menu": n, onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, items()) }, `${n}) ${label} ▾`);
     this.actEl = el("div", { class: "pact" },
@@ -115,6 +115,9 @@ class Panel {
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": `Painel ${s.id}`,
                                 onmousedown: () => this.mgr.activate(this) },
       this.titleEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl);
+    this.titleEl.addEventListener("pointerdown", (e) => {
+      if (e.button === 0 && !(e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, input, select")) this.mgr.beginDrag(this, e);
+    });
     this.root.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString() && this.exporter) {
         navigator.clipboard?.writeText(toTsv(this.exporter())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
@@ -147,7 +150,9 @@ class Panel {
       { label: t("Trocar grupo de vínculo", "Change link group"), run: () => this.cycleGroup() },
       { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
       { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
-      ...(this.mgr.solo ? [] : [{ label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) }]),
+      ...(this.mgr.solo ? [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }]
+        : [{ label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
+           { label: t("Fechar painel", "Close panel"), run: () => this.mgr.closePanel(this) }]),
       { label: t("Recarregar", "Refresh"), run: () => this.s.ctx && this.show(this.s.ctx, false) },
       { label: t("Ajuda desta função", "Help on this function"), run: () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`, this) },
       { label: t("Limpar painel", "Clear panel"), run: () => this.showEmpty(), sep: true },
@@ -357,15 +362,22 @@ export class PanelManager {
   constructor(private gridEl: HTMLElement, private onChange: () => void, readonly solo: string | null = null) {
     this.storeKey = solo ? `pbb.solo.${solo}` : "pbb.panels";
     const saved = load<PanelState[] | null>(this.storeKey, null);
-    const states = solo ? (saved?.length ? saved.slice(0, 1) : [P(1, null, "HELP")]) : saved && saved.length === 4 ? saved : VIEWS.Main.panels;
+    const states = solo ? (saved?.length ? saved.slice(0, 1) : [P(1, null, "HELP")]) : saved?.length ? saved : VIEWS.Main.panels;
     for (const s of states) {
       const p = new Panel({ ...s, back: s.back ?? [], ...(solo ? { detached: undefined } : {}) }, this);
       this.panels.push(p);
       gridEl.append(p.root);
     }
+    if (!solo) {
+      const saved = load<Tile | null>("pbb.tree", null);
+      const list = this.panels.map((p) => p.s.id);
+      this.tree = saved && ids(saved).length ? reconcile(saved, list) : preset(settings.layout, list);
+      this.renumber();
+    }
     this.applyLayout();
     this.activate(this.panels[0]);
     for (const p of this.panels) (p.s.detached ? p.showDetached() : p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
+    if (solo && !this.panels[0].s.ctx) setTimeout(() => this.panels[0].pickFn(this.panels[0].titleEl.querySelector(".fn") as HTMLElement), 50);
     channel?.addEventListener("message", (e: MessageEvent<WinMsg>) => this.onMessage(e.data));
     if (solo) window.addEventListener("pagehide", () => post({ type: "closed", token: solo }));
     else {
@@ -380,6 +392,7 @@ export class PanelManager {
     save(`pbb.solo.${token}`, [{ ...p.s, back: [], detached: undefined }]);
     const title = p.s.ctx ? `${ctxToCommand(p.s.ctx)} — PersonalBB` : "PersonalBB";
     if (!(await openPanelWindow(token, title))) {
+      try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       return toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
     }
     p.s.detached = token;
@@ -414,99 +427,246 @@ export class PanelManager {
     } else if (m.type === "closed" && !this.solo) {
       const p = this.panels.find((x) => x.s.detached === m.token);
       if (p) this.reattach(p, false);
+      // A panel created directly in a window just goes away with it.
+      else try { localStorage.removeItem(`pbb.solo.${m.token}`); } catch { /* storage unavailable */ }
+    } else if (m.type === "adopt" && !this.solo) {
+      const p = this.panels.find((x) => x.s.detached === m.token);
+      if (p) return this.reattach(p, false);
+      const s = m.state as PanelState;
+      this.addPanel("grid", { ...s, id: this.nextId(), back: [], detached: undefined });
     }
   }
 
-  // ---------------------------------------------------------------- resizable layout
-  // 1+2 and 3 use grid tracks (every border there already touches only its two panels).
-  // 2×2 places panels absolutely so each border segment moves on its own: 1|2, 3|4, 1/3, 2/4.
-  // Four rectangles can tile the area only if the two vertical segments line up or the two horizontal
-  // ones do, so moving a segment of one axis first straightens the other axis if both were offset.
-  private static DEFAULT_SPLITS: Record<string, { c: number[]; r?: number[] }> = {
-    "1p2": { c: [1.3, 1], r: [1, 1] }, "3x1": { c: [1, 1, 1] },
-  };
-
-  private splits(): Record<string, { c: number[]; r?: number[] }> {
-    return { ...PanelManager.DEFAULT_SPLITS, ...load<Record<string, { c: number[]; r?: number[] }>>("pbb.splits", {}) };
+  // ---------------------------------------------------------------- adding and closing panels
+  nextId() {
+    return this.panels.length + 1;
   }
 
-  /** 2×2 fractions: cT = 1|2, cB = 3|4, rL = 1/3, rR = 2/4 (older saved {c, r} sizes are converted). */
-  private quad(): Quad {
-    const sp: any = load<Record<string, any>>("pbb.splits", {})["2x2"];
-    if (sp && typeof sp.cT === "number") return sp;
-    const c = sp?.c ? sp.c[0] / (sp.c[0] + sp.c[1]) : 0.5, r = sp?.r ? sp.r[0] / (sp.r[0] + sp.r[1]) : 0.5;
-    return { cT: c, cB: c, rL: r, rR: r };
-  }
-
-  private saveQuad(q: Quad) {
-    const all = load<Record<string, any>>("pbb.splits", {});
-    all["2x2"] = Object.fromEntries(Object.entries(q).map(([k, x]) => [k, Math.round(x * 1000) / 1000]));
-    save("pbb.splits", all);
-  }
-
-  private placeQuad(q: Quad | null) {
-    this.gridEl.classList.toggle("free", !!q);
-    if (!q) return this.panels.forEach((p) => ["position", "left", "top", "width", "height"].forEach((k) => p.root.style.removeProperty(k)));
-    // Fractions of the area inside the 3px padding and the 3px gap.
-    const at = (f: number) => `calc(3px + (100% - 9px) * ${f}${f > 0 ? " + 3px" : ""})`;
-    const len = (a: number, b: number) => `calc((100% - 9px) * ${b - a})`;
-    const box = (x0: number, x1: number, y0: number, y1: number) => ({ position: "absolute", left: at(x0), top: at(y0), width: len(x0, x1), height: len(y0, y1) });
-    const rects = [box(0, q.cT, 0, q.rL), box(q.cT, 1, 0, q.rR), box(0, q.cB, q.rL, 1), box(q.cB, 1, q.rR, 1)];
-    this.panels.forEach((p, i) => Object.assign(p.root.style, rects[i]));
-  }
-
-  private applySplits(single: boolean) {
-    const quad = !single && !this.solo && settings.layout === "2x2";
-    this.placeQuad(quad ? this.quad() : null);
-    const sp = this.splits()[settings.layout];
-    if (single || !sp || this.solo || quad) {
-      this.gridEl.style.gridTemplateColumns = this.gridEl.style.gridTemplateRows = "";
+  /** New panel: halves the active panel (no other panel moves), or opens straight into its own window. */
+  async addPanel(where: "grid" | "window", from?: PanelState) {
+    if (this.solo) return;
+    const s: PanelState = from ?? { id: this.nextId(), group: this.active?.s.group ?? null, pinned: false, ctx: null, back: [] };
+    if (where === "window") {
+      const token = `${Date.now().toString(36)}w${s.id}`;
+      save(`pbb.solo.${token}`, [s]);
+      if (!(await openPanelWindow(token, "PersonalBB"))) {
+        try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
+        toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
+      }
       return;
     }
-    this.gridEl.style.gridTemplateColumns = sp.c.map((x) => `minmax(0, ${x}fr)`).join(" ");
-    this.gridEl.style.gridTemplateRows = sp.r ? sp.r.map((x) => `minmax(0, ${x}fr)`).join(" ") : "";
+    s.id = this.nextId();
+    const target = this.active ?? this.panels[this.panels.length - 1];
+    const r = this.tree && rects(this.tree).get(target.s.id);
+    const g = this.gridEl.getBoundingClientRect();
+    const wide = r ? (r.x1 - r.x0) * g.width >= (r.y1 - r.y0) * g.height : true;
+    const p = new Panel(s, this);
+    this.panels.push(p);
+    this.gridEl.append(p.root);
+    this.tree = this.tree ? insert(this.tree, target.s.id, s.id, wide ? "row" : "col") : preset("auto", [s.id]);
+    this.maxed = null;
+    if (settings.layout === "1") settings.layout = "auto";
+    this.renumber();
+    this.applyLayout();
+    s.ctx ? p.show(s.ctx, false) : p.showEmpty();
+    this.activate(p);
+    this.persist();
+    if (!s.ctx) setTimeout(() => p.pickFn(p.titleEl.querySelector(".fn") as HTMLElement), 50);
   }
 
-  /** Drag handles in the gaps between panels; sizes are remembered per layout (double-click resets).
-   *  Placed with the same CSS formulas as the panels, so they stay on the gaps at any window size. */
+  /** Close a panel; its neighbour takes the space (the panel above, when the layout allows) and panels renumber 1…n. */
+  closePanel(p: Panel) {
+    if (this.panels.length <= 1) return toast(t("O último painel não pode ser fechado", "The last panel cannot be closed"));
+    if (p.s.detached) {
+      post({ type: "close", token: p.s.detached });
+      try { localStorage.removeItem(`pbb.solo.${p.s.detached}`); } catch { /* storage unavailable */ }
+    }
+    p.dispose();
+    p.root.remove();
+    this.panels.splice(this.panels.indexOf(p), 1);
+    if (this.tree) this.tree = remove(this.tree, p.s.id) ?? preset("auto", this.panels.map((x) => x.s.id));
+    if (this.maxed === p) this.maxed = null;
+    if (this.active === p) {
+      (this as any).active = null;
+      this.activate(this.panels[0]);
+    }
+    this.renumber();
+    this.applyLayout();
+    this.persist();
+  }
+
+  /** Panel numbers follow reading order (top to bottom, then left to right) and always run 1…n. */
+  private renumber() {
+    if (this.solo || !this.tree) return;
+    const r = rects(this.tree);
+    const pos = (p: Panel) => r.get(p.s.id) ?? { x0: 1, x1: 1, y0: 1, y1: 1 };
+    const order = [...this.panels].sort((a, b) => {
+      const A = pos(a), B = pos(b);
+      return Math.abs(A.y0 - B.y0) > 1e-6 ? A.y0 - B.y0 : A.x0 - B.x0;
+    });
+    const map = new Map(order.map((p, i) => [p.s.id, i + 1]));
+    this.tree = mapIds(this.tree, map);
+    for (const p of order) {
+      p.s.id = map.get(p.s.id)!;
+      p.root.dataset.id = String(p.s.id);
+      p.root.setAttribute("aria-label", `Painel ${p.s.id}`);
+      (p.titleEl.querySelector(".pn") as HTMLElement).textContent = String(p.s.id);
+      this.gridEl.append(p.root); // DOM order = number order (tab order, Ctrl+1…9)
+    }
+    this.panels = order;
+  }
+
+  // ---------------------------------------------------------------- drag and drop
+  /** Drag a panel by its title: drop on another panel's edge to place it beside that panel (the space it
+   *  leaves is filled by its neighbour), or in the middle to swap the two. Panels renumber afterwards. */
+  beginDrag(p: Panel, e: PointerEvent) {
+    if (this.solo || !this.tree || this.maxed || settings.layout === "1" || this.panels.length < 2) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let dragging = false;
+    let drop: { target: Panel; side: Side | "center" } | null = null;
+    const hint = el("div", { class: "drop-hint" });
+    const zoneOf = (ev: PointerEvent) => {
+      const target = this.panels.find((q) => {
+        const r = q.root.getBoundingClientRect();
+        return q !== p && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      });
+      if (!target) return null;
+      const r = target.root.getBoundingClientRect();
+      const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+      // Outer quarter of each side = place beside; the middle = swap.
+      const edge = Math.min(fx, 1 - fx, fy, 1 - fy);
+      const side: Side | "center" = edge > 0.25 ? "center" : edge === fx ? "left" : edge === 1 - fx ? "right" : edge === fy ? "top" : "bottom";
+      return { target, side };
+    };
+    const showHint = () => {
+      if (!drop) return hint.remove();
+      const g = this.gridEl.getBoundingClientRect(), r = drop.target.root.getBoundingClientRect();
+      const box = { left: r.left - g.left, top: r.top - g.top, width: r.width, height: r.height };
+      if (drop.side === "right") box.left += r.width / 2;
+      if (drop.side === "bottom") box.top += r.height / 2;
+      if (drop.side === "left" || drop.side === "right") box.width /= 2;
+      if (drop.side === "top" || drop.side === "bottom") box.height /= 2;
+      Object.assign(hint.style, Object.fromEntries(Object.entries(box).map(([k, v]) => [k, `${v}px`])));
+      hint.textContent = drop.side === "center" ? t("trocar", "swap") : "";
+      if (!hint.isConnected) this.gridEl.append(hint);
+    };
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      if (!dragging) {
+        dragging = true;
+        document.body.classList.add("dragging-panel");
+        p.root.classList.add("dragged");
+      }
+      drop = zoneOf(ev);
+      showHint();
+    };
+    const end = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", end);
+      document.removeEventListener("pointercancel", end);
+      hint.remove();
+      document.body.classList.remove("dragging-panel");
+      p.root.classList.remove("dragged");
+      if (!dragging || !drop || !this.tree) return;
+      this.tree = drop.side === "center" ? swap(this.tree, p.s.id, drop.target.s.id) : moveTo(this.tree, p.s.id, drop.target.s.id, drop.side);
+      this.renumber();
+      this.applyLayout();
+      this.persist();
+      this.activate(p);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
+  }
+
+  /** In a panel window: hand the panel to the main window's grid and close this window. */
+  adoptIntoMain() {
+    if (!this.solo) return;
+    post({ type: "adopt", token: this.solo, state: { ...this.panels[0].s, back: [] } });
+    closeThisWindow();
+  }
+
+  // ---------------------------------------------------------------- tiling layout
+  // Panels are leaves of a split tree (tiling.ts). Each border belongs to one split, so dragging it only
+  // resizes the panels on its two sides. A 2×2 block's middle border is drawn as two segments; dragging one
+  // turns the block the other way first, so only that pair moves (Shift drags the whole line).
+  private tree: Tile | null = null;
+
+  private saveTree() {
+    if (!this.solo) save("pbb.tree", this.tree);
+  }
+
+  /** Absolute position from a fractional rectangle: 3px outer margin, 3px gap shared by both sides. */
+  private place(el: HTMLElement, r: Rect | null) {
+    if (!r) return ["position", "left", "top", "width", "height"].forEach((k) => el.style.removeProperty(k));
+    const start = (v: number) => `calc(3px + (100% - 6px) * ${v}${v > 0 ? " + 1.5px" : ""})`;
+    const size = (a: number, b: number) => `calc((100% - 6px) * ${b - a}${a > 0 ? " - 1.5px" : ""}${b < 1 ? " - 1.5px" : ""})`;
+    Object.assign(el.style, { position: "absolute", left: start(r.x0), top: start(r.y0), width: size(r.x0, r.x1), height: size(r.y0, r.y1) });
+  }
+
+  private placeAll() {
+    const single = this.solo ? this.panels[0] : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] : null);
+    const r = single || !this.tree ? null : rects(this.tree);
+    for (const p of this.panels) this.place(p.root, r?.get(p.s.id) ?? null);
+  }
+
+  /** Border handles: one per split (two segments for a 2×2 block), placed with the same formulas as the panels. */
   paintSplitters() {
     this.gridEl.querySelectorAll(".split").forEach((x) => x.remove());
     const single = this.maxed ?? (settings.layout === "1" ? this.active : null);
-    if (single || this.solo || !["2x2", "1p2", "3x1"].includes(settings.layout)) return;
-    // Fraction f of the area inside the 3px padding and 3px gaps; "gap" = the middle of the gap after f.
-    const at = (f: number) => `calc(3px + (100% - 9px) * ${f})`;
-    const gap = (f: number) => `calc(3px + (100% - 9px) * ${f} + 1.5px)`;
-    const len = (a: number, b: number) => `calc((100% - 9px) * ${b - a} + 3px)`;
-    const v = (f: number, y0: number, y1: number) => ({ left: gap(f), top: at(y0), height: len(y0, y1) });
-    const h = (f: number, x0: number, x1: number) => ({ top: gap(f), left: at(x0), width: len(x0, x1) });
-    if (settings.layout === "2x2") {
-      const q = this.quad();
-      this.quadHandle("cT", v(q.cT, 0, Math.min(q.rL, q.rR)));
-      this.quadHandle("cB", v(q.cB, Math.max(q.rL, q.rR), 1));
-      this.quadHandle("rL", h(q.rL, 0, Math.min(q.cT, q.cB)));
-      this.quadHandle("rR", h(q.rR, Math.max(q.cT, q.cB), 1));
-      return;
-    }
-    const sp = this.splits()[settings.layout];
-    const fr = (a: number[]) => a.map((x) => x / a.reduce((p, c) => p + c, 0));
-    const c = fr(sp.c);
-    if (settings.layout === "3x1") {
-      this.handle("v", 0, v(c[0], 0, 1));
-      this.handle("v", 1, v(c[0] + c[1], 0, 1));
-    } else {
-      this.handle("v", 0, v(c[0], 0, 1));
-      this.handle("h", 0, h(fr(sp.r ?? [1, 1])[0], c[0], 1));
+    if (single || this.solo || !this.tree) return;
+    const pos = (v: number) => `calc(3px + (100% - 6px) * ${v})`;
+    const len = (a: number, b: number) => `calc((100% - 6px) * ${b - a})`;
+    for (const { node, box, path } of splits(this.tree)) {
+      const row = node.dir === "row";
+      const line = row ? box.x0 + (box.x1 - box.x0) * node.r : box.y0 + (box.y1 - box.y0) * node.r;
+      const [p0, p1] = row ? [box.y0, box.y1] : [box.x0, box.x1];
+      const seg = (a: number, b: number): Record<string, string> => (row ? { left: pos(line), top: pos(a), height: len(a, b) } : { top: pos(line), left: pos(a), width: len(a, b) });
+      if (isQuad(node)) {
+        const k = (r: number) => p0 + (p1 - p0) * r;
+        this.borderHandle(path, 0, seg(p0, k(Math.min(node.a.r, node.b.r))));
+        this.borderHandle(path, 1, seg(k(Math.max(node.a.r, node.b.r)), p1));
+      } else this.borderHandle(path, null, seg(p0, p1));
     }
   }
 
+  /** Double-click a border: arrange the panels in the current preset again (equal sizes). */
   private resetSizes() {
-    const all = load<Record<string, any>>("pbb.splits", {});
-    delete all[settings.layout];
-    save("pbb.splits", all);
+    this.tree = preset(settings.layout === "1" ? "auto" : settings.layout, this.panels.map((p) => p.s.id));
+    this.renumber();
     this.applyLayout();
+    this.persist();
   }
 
-  /** Common drag plumbing: pointer capture, live update, repaint the handles when released. */
+  private borderHandle(path: string, seg: 0 | 1 | null, pos: Record<string, string>) {
+    const node = at(this.tree!, path) as Tile & { t: "split" };
+    const dir = node.dir === "row" ? "v" : "h";
+    const h = el("div", { class: `split ${dir}`, title: seg === null
+      ? t("Arraste para redimensionar os painéis vizinhos · duplo clique reorganiza", "Drag to resize the neighbouring panels · double-click re-arranges")
+      : t("Arraste para redimensionar só este par · Shift: a linha inteira · duplo clique reorganiza", "Drag to resize just this pair · Shift: the whole line · double-click re-arranges") });
+    Object.assign(h.style, pos);
+    let target = path;
+    let box: Rect = { x0: 0, x1: 1, y0: 0, y1: 1 };
+    this.dragHandle(h, dir, (shift) => {
+      target = path;
+      if (seg !== null && !shift) {
+        // Turn the 2×2 block so this segment's pair is a split of its own, then move only that pair.
+        this.tree = replace(this.tree!, path, transpose(at(this.tree!, path)));
+        target = path + (seg === 0 ? "a" : "b");
+      }
+      box = splits(this.tree!).find((x) => x.path === target)?.box ?? box;
+    }, (f) => {
+      const n = at(this.tree!, target);
+      if (n.t !== "split") return;
+      const [p0, p1] = n.dir === "row" ? [box.x0, box.x1] : [box.y0, box.y1];
+      const min = Math.min(0.45, 0.06 / (p1 - p0)); // keep every panel at least ~6% of the screen
+      const r = Math.min(Math.max((f - p0) / (p1 - p0), min), 1 - min);
+      this.tree = replace(this.tree!, target, { ...n, r });
+      this.placeAll();
+    });
+  }
+
+  /** Drag plumbing: pointer capture, live update, save and redraw the handles when released. */
   private dragHandle(h: HTMLElement, dir: "v" | "h", onStart: (shift: boolean) => void, onMove: (f: number) => void) {
     h.addEventListener("dblclick", () => this.resetSizes());
     h.addEventListener("pointerdown", (e) => {
@@ -516,8 +676,7 @@ export class PanelManager {
       onStart(e.shiftKey);
       const g = this.gridEl.getBoundingClientRect();
       const move = (ev: PointerEvent) => {
-        const f = dir === "v" ? (ev.clientX - g.left - 3) / (g.width - 9) : (ev.clientY - g.top - 3) / (g.height - 9);
-        onMove(Math.min(Math.max(f, 0.12), 0.88));
+        onMove(dir === "v" ? (ev.clientX - g.left - 3) / (g.width - 6) : (ev.clientY - g.top - 3) / (g.height - 6));
         // Move only the held handle: rebuilding the handles here would drop the pointer capture and end the drag.
         if (dir === "v") h.style.left = `${ev.clientX - g.left}px`;
         else h.style.top = `${ev.clientY - g.top}px`;
@@ -525,6 +684,7 @@ export class PanelManager {
       const up = () => {
         h.removeEventListener("pointermove", move);
         document.body.classList.remove("resizing");
+        this.saveTree();
         window.dispatchEvent(new Event("resize"));
         setTimeout(() => this.paintSplitters(), 0);
       };
@@ -535,61 +695,20 @@ export class PanelManager {
     this.gridEl.append(h);
   }
 
-  /** 2×2 border segment: only the two panels on either side resize (Shift moves the whole line). */
-  private quadHandle(key: keyof Quad, pos: Record<string, string>) {
-    const dir = key[0] === "c" ? "v" : "h";
-    const h = el("div", { class: `split ${dir}`, title: t("Arraste para redimensionar só os dois painéis vizinhos · Shift: a linha inteira · duplo clique restaura",
-                                                       "Drag to resize just the two neighbouring panels · Shift: the whole line · double-click resets") });
-    Object.assign(h.style, pos);
-    let q = this.quad();
-    let whole = false;
-    this.dragHandle(h, dir, (shift) => {
-      q = this.quad();
-      whole = shift;
-      // A vertical segment of its own needs the horizontal line straight (and vice versa).
-      if (dir === "v" && q.rL !== q.rR) q.rL = q.rR = (q.rL + q.rR) / 2;
-      if (dir === "h" && q.cT !== q.cB) q.cT = q.cB = (q.cT + q.cB) / 2;
-    }, (f) => {
-      if (whole) {
-        if (dir === "v") q.cT = q.cB = f;
-        else q.rL = q.rR = f;
-      } else q[key] = f;
-      this.saveQuad(q);
-      this.placeQuad(q);
-    });
-  }
-
-  private handle(dir: "v" | "h", i: number, pos: Record<string, string>) {
-    const h = el("div", { class: `split ${dir}`, title: t("Arraste para redimensionar · duplo clique restaura", "Drag to resize · double-click resets") });
-    Object.assign(h.style, pos);
-    const key = dir === "v" ? "c" : "r";
-    let frac: number[] = [];
-    let sp: { c: number[]; r?: number[] };
-    this.dragHandle(h, dir, () => {
-      sp = this.splits()[settings.layout];
-      const arr = [...(sp[key] ?? [1, 1])];
-      const sum = arr.reduce((a, b) => a + b, 0);
-      frac = arr.map((x) => x / sum);
-    }, (f) => {
-      const before = frac.slice(0, i).reduce((a, b) => a + b, 0);
-      const pair = frac[i] + frac[i + 1];
-      const left = Math.min(Math.max(f - before, 0.12), pair - 0.12);
-      frac[i] = left;
-      frac[i + 1] = pair - left;
-      const all = load<Record<string, any>>("pbb.splits", {});
-      all[settings.layout] = { ...sp, [key]: frac.map((x) => Math.round(x * 1000) / 10) };
-      save("pbb.splits", all);
-      this.applySplits(false);
-    });
-  }
-
-  /** Replace all four panels with a saved view (Launchpad "views"). */
+  /** Replace the panels with a saved view (Launchpad "views"), any number of panels. */
   applyView(view: ViewDef) {
     if (this.solo) return;
     this.maxed = null;
+    // Match the view's panel count: drop extra panels (popped-out ones keep their windows), add missing ones.
+    for (const p of this.panels.slice(view.panels.length)) if (!p.s.detached && this.panels.length > 1) this.closePanel(p);
+    while (this.panels.length < view.panels.length) {
+      const p = new Panel({ id: 1000 + this.panels.length, group: null, pinned: false, ctx: null, back: [] }, this);
+      this.panels.push(p);
+      this.gridEl.append(p.root);
+    }
     this.panels.forEach((p, i) => {
       const s = view.panels[i];
-      if (p.s.detached) return; // a popped-out panel keeps its window
+      if (!s || p.s.detached) return; // a popped-out panel keeps its window
       p.s.group = s.group;
       p.s.pinned = s.pinned;
       p.s.back = [];
@@ -605,6 +724,7 @@ export class PanelManager {
 
   persist() {
     save(this.storeKey, this.panels.map((p) => p.s));
+    this.saveTree();
     this.onChange();
   }
 
@@ -623,22 +743,17 @@ export class PanelManager {
       this.maxed = this.maxed ? p : null;
       this.activate(p);
       this.applyLayout();
-    } else if (p.root.hidden) return;
+    }
     this.activate(p);
     p.bodyEl.focus();
   }
 
-  visibleCount() {
-    return { "2x2": 4, "1p2": 3, "3x1": 3, "1": 1 }[settings.layout];
-  }
-
   applyLayout() {
     const single = this.solo ? this.panels[0] : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] : null);
-    const n = this.visibleCount();
-    this.gridEl.className = `l-${single ? "1" : settings.layout}`;
-    this.applySplits(!!single);
-    this.panels.forEach((p, i) => {
-      p.root.hidden = single ? p !== single : i >= n;
+    this.gridEl.className = single ? "l-1" : "tiled";
+    this.placeAll();
+    this.panels.forEach((p) => {
+      p.root.hidden = !!single && p !== single;
       // Full-screen function look (red numbered action bar) only when a panel fills the screen.
       p.root.classList.toggle("full", p === single);
     });
@@ -646,13 +761,23 @@ export class PanelManager {
     setTimeout(() => this.paintSplitters(), 0);
   }
 
+  /** Presets arrange all panels (2×2 and 3 need their panel count; otherwise Auto); "1" shows the active panel alone. */
   setLayout(l: typeof settings.layout) {
     if (this.solo) return;
+    const need: Record<string, number> = { "2x2": 4, "1p2": 3, "3x1": 3 };
+    if (need[l] && need[l] !== this.panels.length) {
+      toast(t(`Este layout é para ${need[l]} painéis — usando Auto com ${this.panels.length}`, `This layout is for ${need[l]} panels — using Auto with ${this.panels.length}`));
+      l = "auto";
+    }
     settings.layout = l;
     this.maxed = null;
     saveSettings();
+    if (l !== "1") {
+      this.tree = preset(l, this.panels.map((p) => p.s.id));
+      this.renumber();
+      this.saveTree();
+    }
     this.applyLayout();
-    if (this.active.root.hidden) this.activate(this.panels[0]);
     this.onChange();
   }
 
@@ -720,9 +845,9 @@ export class PanelManager {
 
   shell(name: string, args: string[], target: Panel) {
     if (name === "LAYOUT") {
-      const map: Record<string, typeof settings.layout> = { "2X2": "2x2", "1+2": "1p2", "1P2": "1p2", "3": "3x1", "3X1": "3x1", "1": "1" };
+      const map: Record<string, typeof settings.layout> = { "2X2": "2x2", "1+2": "1p2", "1P2": "1p2", "3": "3x1", "3X1": "3x1", "1": "1", AUTO: "auto" };
       const l = map[args[0] ?? ""];
-      return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1");
+      return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1 | AUTO");
     }
     if (name === "GROUP") {
       const g = (args[0] ?? "").toUpperCase();
@@ -733,6 +858,8 @@ export class PanelManager {
     if (name === "PIN") return target.togglePin();
     if (name === "BACK") return target.goBack();
     if (name === "CLEAR") return target.showEmpty();
+    if (name === "NEW") return this.addPanel(/^(WIN|WINDOW|JANELA)$/.test(args[0] ?? "") ? "window" : "grid");
+    if (name === "CLOSE") return this.closePanel(target);
   }
 
   setting(key: string, value: string) {

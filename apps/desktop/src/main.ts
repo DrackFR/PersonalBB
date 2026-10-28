@@ -6,6 +6,7 @@ import { applyFonts } from "./fonts";
 import { t } from "./format";
 import { GROUPS, PanelManager, VIEWS, type ViewDef } from "./panels";
 import { history, load, save, settings } from "./state";
+import { openMenu } from "./menus";
 import { el, fill, toast } from "./ui";
 
 const cmd = document.getElementById("cmd") as HTMLInputElement;
@@ -47,9 +48,17 @@ function paintChrome() {
                    onclick: () => openView(name) }, name)));
   viewTitle.textContent = solo ? t("Painel destacado", "Popped-out panel") : `Launchpad - ${currentView}`;
   if (solo && mgr.active?.s.ctx) document.title = `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn} — PersonalBB`;
-  const layouts: [string, typeof settings.layout][] = [["2×2", "2x2"], ["1+2", "1p2"], ["3", "3x1"], ["1", "1"]];
-  layoutsEl.replaceChildren(...layouts.map(([label, l]) =>
-    el("button", { class: `chip ${settings.layout === l ? "on" : ""}`, title: `LAYOUT ${label}`, onclick: () => mgr.setLayout(l) }, label)));
+  const layouts: [string, typeof settings.layout][] = [["2×2", "2x2"], ["1+2", "1p2"], ["3", "3x1"], ["1", "1"], ["Auto", "auto"]];
+  layoutsEl.replaceChildren(
+    el("button", { class: "chip", id: "newpanel", title: t("Novo painel (NEW · NEW WIN)", "New panel (NEW · NEW WIN)"),
+                   onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, [
+                     { label: t("Novo painel", "New panel"), run: () => mgr.addPanel("grid") },
+                     { label: t("Novo painel em janela", "New panel in a window"), run: () => mgr.addPanel("window") },
+                   ]) }, "＋"),
+    ...layouts.map(([label, l]) =>
+      el("button", { class: `chip ${settings.layout === l ? "on" : ""}`,
+                     title: l === "auto" ? t("Todos os painéis em grade automática", "All panels in an automatic grid") : `LAYOUT ${label}`,
+                     onclick: () => mgr.setLayout(l) }, label)));
   paintStatus();
 }
 
@@ -88,7 +97,7 @@ function paintStatus() {
       health.ok ? `worker · ${health.mode}` : t("worker offline — exibindo cache do navegador", "worker offline")),
     health.universe ? el("span", {}, t("cadastro CVM: ", "CVM registry: ") + health.universe.tickers) : null,
     el("span", {}, `${t("painel", "panel")} ${mgr.active?.s.id ?? ""}`),
-    el("span", { class: "sp" }, "Ctrl+K · F1 · Alt+← · Ctrl+1–4"),
+    el("span", { class: "sp" }, "Ctrl+K · F1 · Alt+← · Ctrl+1–9"),
     el("span", {}, settings.lang === "en" ? "en-US" : "pt-BR"),
     el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
   );
@@ -214,7 +223,7 @@ document.addEventListener("keydown", (e) => {
   } else if (e.altKey && e.key === "ArrowLeft") {
     e.preventDefault();
     mgr.active.goBack();
-  } else if (e.ctrlKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
+  } else if (e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
     e.preventDefault();
     mgr.activateIndex(Number(e.key) - 1);
   } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e") {

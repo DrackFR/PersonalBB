@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node --experimental-strip-types --no-warnings tests/tiling.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

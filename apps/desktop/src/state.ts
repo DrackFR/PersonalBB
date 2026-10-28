@@ -5,7 +5,7 @@ export interface Settings {
   lang: "pt" | "en";
   tz: string;
   aliases: boolean;
-  layout: "2x2" | "1p2" | "3x1" | "1";
+  layout: "2x2" | "1p2" | "3x1" | "1" | "auto";
   theme: "terminal" | "slate";
   fontSource: "default" | "file" | "system";
   fontName: string;

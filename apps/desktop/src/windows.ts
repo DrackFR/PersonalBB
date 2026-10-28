@@ -8,7 +8,8 @@ export const channel: BroadcastChannel | null = "BroadcastChannel" in window ? n
 export type WinMsg =
   | { type: "link"; from: string; group: string; security: string }
   | { type: "close"; token: string }      // main → detached: return the panel
-  | { type: "closed"; token: string };    // detached → main: window closed by the user
+  | { type: "closed"; token: string }     // detached → main: window closed by the user
+  | { type: "adopt"; token: string; state: any }; // window → main: move this panel into the main grid
 
 export const post = (m: WinMsg) => channel?.postMessage(m);
 

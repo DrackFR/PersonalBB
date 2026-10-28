@@ -7,7 +7,7 @@ import type { Ctx, FnDef } from "./types";
 export const registry = new Map<string, FnDef>();
 export const QUALIFIERS = new Set(["EQ", "FX", "FUT", "IDX", "FUND", "BOND", "MACRO"]);
 /** Commands that act on the shell rather than rendering in a panel. */
-export const SHELL = new Set(["LAYOUT", "GROUP", "PIN", "CLEAR", "BACK"]);
+export const SHELL = new Set(["LAYOUT", "GROUP", "PIN", "CLEAR", "BACK", "NEW", "CLOSE"]);
 
 export function register(def: FnDef) {
   registry.set(def.name, def);
