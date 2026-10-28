@@ -136,6 +136,7 @@ def child_env() -> dict:
     env["PERSONALBB_STATE_DIR"] = str(config.STATE_DIR)
     env["PERSONALBB_DATA_DIR"] = str(config.DATA_DIR)
     env["PERSONALBB_MODE"] = config.MODE
+    env["PERSONALBB_URL"] = f"http://127.0.0.1:{config.PORT}"  # notebooks' pbb client talks to this worker
     env["PYTHONPATH"] = os.pathsep.join([str(SRC_DIR), *[p for p in [env.get("PYTHONPATH")] if p]])
     env.pop("PERSONALBB_PORT", None)  # a notebook must never start a second worker on our port by accident
     return env

@@ -1,7 +1,8 @@
 # PersonalBB starter notebook (marimo): price chart + returns for one ticker.
 # Open from the terminal with `NB` or run: uvx marimo edit notebooks/price_returns.py
-# Reads the local store read-only through personalbb_worker.research (stdlib only;
-# no pandas/plotting packages needed â€” the chart is plain SVG).
+# Reads prices through the running worker's API with notebooks/pbb.py, or the local store read-only
+# through personalbb_worker.research when the worker is not running (stdlib only; no pandas/plotting
+# packages needed: the chart is plain SVG).
 import marimo
 
 app = marimo.App(width="medium")
@@ -18,11 +19,13 @@ def _():
     except NameError:  # some runners do not define __file__; the launcher sets cwd=notebooks/
         _root = Path.cwd().parent
     sys.path.insert(0, str(_root / "sidecar" / "src"))
+    sys.path.insert(0, str(_root / "notebooks"))
     import marimo as mo
-    from personalbb_worker import research as r
+    import pbb  # HTTP client for the running worker (notebooks/pbb.py, stdlib only)
+    from personalbb_worker import research as r  # offline fallback + snapshot manifest
 
     nb_dir = _root / "notebooks"
-    return math, mo, nb_dir, r
+    return math, mo, nb_dir, pbb, r
 
 
 @app.cell
@@ -35,14 +38,21 @@ def _(mo):
 
 
 @app.cell
-def _(adjusted, r, start, ticker):
-    bars = r.prices(ticker.value, start=start.value or None, adjusted=adjusted.value)
-    closes = [b.get("adj_close") or b["close"] for b in bars if b["close"] is not None]
-    return bars, closes
+def _(adjusted, pbb, r, start, ticker):
+    # Through the worker API (same bars the terminal shows, refreshed from brapi/COTAHIST); if the
+    # worker is not running, read the local store directly instead.
+    try:
+        bars = pbb.prices(ticker.value, start=start.value or None)
+        via = f"API {pbb.base_url()} (pbb)"
+    except pbb.WorkerNotRunning:
+        bars = r.prices(ticker.value, start=start.value or None, adjusted=adjusted.value)
+        via = "banco local / local store (worker parado / not running)"
+    closes = [(b.get("adj_close") if adjusted.value else None) or b["close"] for b in bars if b["close"] is not None]
+    return bars, closes, via
 
 
 @app.cell
-def _(bars, closes, mo):
+def _(bars, closes, mo, via):
     def svg_line(values, w=760, h=220, color="#f2a900"):
         if len(values) < 2:
             return "<em>sem dados / no data</em>"
@@ -53,8 +63,9 @@ def _(bars, closes, mo):
         return (f'<svg width="{w}" height="{h}" style="background:#111;border:1px solid #333">'
                 f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="1.3"/></svg>')
 
-    _src = sorted({b["source"] for b in bars})
+    _src = sorted({b.get("source") or "—" for b in bars})
     mo.vstack([
+        mo.md(f"via {via}"),
         mo.md(f"**{len(bars)}** barras / bars Â· {bars[0]['date'] if bars else 'â€”'} â†’ {bars[-1]['date'] if bars else 'â€”'} "
               f"Â· fonte / source: {', '.join(_src) or 'â€”'}"),
         mo.Html(svg_line(closes)),

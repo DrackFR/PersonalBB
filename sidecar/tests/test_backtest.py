@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 from personalbb_worker import backtest as B
-from personalbb_worker import quantdata
+from personalbb_worker import pitshares, quantdata
 
 
 def _bdays(start: date, n: int) -> list[str]:
@@ -116,6 +116,81 @@ class NoLookAheadTest(unittest.TestCase):
         b = max(i for i, d in enumerate(s["dates"]) if d <= (d0 - timedelta(days=30)).isoformat())
         score = next(p["score"] for p in pick if p["ticker"] == "AAA3")
         self.assertAlmostEqual(score, s["tr"][b] / s["tr"][a] - 1)
+
+
+def _pit_company(cd: str, ticker: str, shares: float, book: float, ni: float, received: str, dt_refer: str = "2019-12-31"):
+    pitshares.db().execute("INSERT OR REPLACE INTO pit_listing VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                           (f"C{cd}", cd, int(dt_refer[:4]), "ON", "", ticker, "2000-01-01", None, None, None, ticker))
+    pitshares.store_shares([{"cd_cvm": cd, "cnpj": f"C{cd}", "doc": "DFP", "dt_refer": dt_refer, "versao": 1, "dt_receb": received,
+                             "qt_on": shares, "qt_pn": 0.0, "qt_total": shares, "tes_on": 0.0, "tes_pn": 0.0, "tes_total": 0.0}])
+    pitshares.db().execute("INSERT OR REPLACE INTO pit_fund VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (cd, "DFP", dt_refer, 1, received, "con", book, book, ni, ni, f"{dt_refer[:4]}-01-01", "t"))
+
+
+def _reset_pit():
+    conn = pitshares.db()
+    for t in ("pit_shares", "pit_fund", "pit_company", "pit_listing", "pit_loaded"):
+        conn.execute(f"DELETE FROM {t}")
+    conn.commit()
+    pitshares._bump()
+
+
+class FundamentalScreenTest(unittest.TestCase):
+    def setUp(self):
+        _reset_pit()
+        rng = random.Random(4)
+        self.dates = _bdays(date(2019, 1, 1), 600)
+        self.data = {t: _series(t, self.dates, [rng.gauss(0.0003, 0.01) for _ in self.dates[1:]], p0=10.0)
+                     for t in ("AAA3", "BBB3", "CCC3", "DDD3")}
+        # Same price path scale; B/P: CCC3 > BBB3 > AAA3; DDD3 has negative book; EP: AAA3 best.
+        _pit_company("11", "AAA3", 1e6, 2e6, 3e6, "2020-03-10")
+        _pit_company("12", "BBB3", 1e6, 6e6, 1e6, "2020-03-10")
+        _pit_company("13", "CCC3", 1e6, 9e6, -1e6, "2020-03-10")
+        _pit_company("14", "DDD3", 1e6, -5e6, 2e6, "2020-03-10")
+        pitshares.db().commit()
+        pitshares._bump()
+
+    def test_value_and_ep_rank_on_received_figures(self):
+        book = pitshares.pit()
+        day = next(d for d in self.dates if d >= "2020-06-01")
+        v = B.fundamental_scorer("VALUE", self.data, book, {})
+        w, pick = B.screen_weights("VALUE", self.data, day, 2, None, v)
+        self.assertEqual([p["ticker"] for p in pick], ["CCC3", "BBB3"])          # DDD3 (negative book) never scores
+        j = self.dates.index(day) - 1
+        self.assertAlmostEqual(pick[0]["score"], 9e6 / (1e6 * self.data["CCC3"]["close"][j]))
+        e = B.fundamental_scorer("EP", self.data, book, {})
+        _, pick = B.screen_weights("EP", self.data, day, 4, None, e)
+        self.assertEqual([p["ticker"] for p in pick], ["AAA3", "DDD3", "BBB3"])  # CCC3 loss excluded
+        _, pick = B.screen_weights("EP", self.data, day, 4, {"BBB3", "CCC3"}, e)
+        self.assertEqual([p["ticker"] for p in pick], ["BBB3"])                  # the universe on that date only
+        early = next(d for d in self.dates if d >= "2020-03-10")                 # received that day: usable from the next
+        self.assertEqual(B.screen_weights("VALUE", self.data, early, 2, None, v)[0], {})
+
+    def test_value_handler(self):
+        uni = [{"ticker": t, "traded": 1e7, "market_cap": 1e9} for t in self.data]
+        dates = _bdays(date.today() - timedelta(days=3 * 365), 760)
+        rng = random.Random(5)
+        data = {t: _series(t, dates, [rng.gauss(0.0003, 0.01) for _ in dates[1:]]) for t in self.data}
+        for cd, t, bk in (("11", "AAA3", 2e6), ("12", "BBB3", 6e6), ("13", "CCC3", 9e6), ("14", "DDD3", 4e6)):
+            _pit_company(cd, t, 1e6, bk, 1e6, (date.today() - timedelta(days=3 * 365)).isoformat(),
+                         dt_refer=(date.today() - timedelta(days=3 * 365 + 60)).isoformat())
+        for y in range(date.today().year - 3, date.today().year + 1):
+            for cd, t in (("11", "AAA3"), ("12", "BBB3"), ("13", "CCC3"), ("14", "DDD3")):
+                _pit_company(cd, t, 1e6, 5e6, 1e6, f"{y}-03-01", dt_refer=f"{y - 1}-12-31")
+        pitshares.db().commit()
+        pitshares._bump()
+        with mock.patch.object(quantdata, "universe", return_value=uni), \
+                mock.patch.object(quantdata, "class_tickers", return_value=[]), \
+                mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+                mock.patch.object(quantdata, "cdi_rates", return_value={d: 0.0003 for d in dates}), \
+                mock.patch.object(pitshares, "ensure", return_value=[]), \
+                mock.patch("personalbb_worker.factors._events", side_effect=lambda ts: {t: [] for t in ts}):
+            r = B.h_btst({"method": "VALUE", "period": "3Y", "bench": "CDI", "n": "3", "rebal": "A"})
+        self.assertEqual(r["method"], "VALUE")
+        self.assertEqual(r["umode"], "TODAY")
+        self.assertTrue(r["rebalances"])
+        self.assertTrue(all(row["n"] == 3 for row in r["rebalances"]))
+        self.assertTrue(any("VALUE/EP" in b for b in r["biases"]))
 
 
 class HandlerTest(unittest.TestCase):

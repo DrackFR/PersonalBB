@@ -41,13 +41,13 @@ Anthropic key. It is not affiliated with Bloomberg.
 | Area | Functions |
 |---|---|
 | Markets | `WEI` world indices · `MOST` movers · `GLCO` commodities · `CROSS` FX fixings · `CRYPTO` · `TRA` total return (any market) · `HP` price table · `BETA` · `CORR` |
-| Company / equity research | `DESC` · `FIN` (ratios, as filed) · `COMP` peers · `EST` estimates & surprise · `WACC` · `HDS` holders · `INS` insiders · `MEMB` index members · `RELS` share classes, ADRs, BDRs, debt · `SCREEN` · `ALRT` material facts / 8-K |
+| Company / equity research | `DESC` · `FIN` (ratios, as filed) · `COMP` peers · `DCF` valuation (FCFF; residual income for banks) · `ERN` results calendar · `EST` estimates & surprise · `WACC` · `HDS` holders · `INS` insiders · `MEMB` index members · `RELS` share classes, ADRs, BDRs, debt · `SCREEN` · `ALRT` material facts / 8-K |
 | Macro and rates | `MACRO` · `SERIES` · `ECON` · `CAL` calendar · `FOCUS` · `CURVE` · `YIELDS` · `CALC` workbench · `WIRP` implied Copom/FOMC path · `SWAP` · `CENB` Copom/FOMC documents · `VINT` revisions (ALFRED + local capture) |
 | Fixed income | `BOND` (DU/252, validated on Tesouro) · `TD` Tesouro Direto · `DEB` debentures, CRI/CRA trades · `FUT` DI1/DOL/WIN |
-| Derivatives | `OPT` chains and Greeks · `OBT` option-strategy back-test (model-priced) · `HIVG` implied vs realised vol · `SI` short interest / B3 lending |
+| Derivatives | `OPT` chains and Greeks · `OBT` option-strategy back-test (real B3 premiums, model fallback) · `HIVG` implied vs realised vol · `SI` short interest / B3 lending |
 | Funds | `FII`, `FIIS`, `FUNDS` |
 | Portfolio and risk | `LEDGER` · `PORT` · `PERF` (TWR, benchmarks) · `RISK` (VaR/ES, stress) · `ATTR` (Brinson) |
-| Quant | `PORTOPT` optimiser · `BTST` back-tester with costs/FX · `FACT` factors · `QL` read-only SQL (✦ ask in plain language) · `NB` notebooks · `SNAP` reproducible snapshots · `APIDOC` local API · `XL` Excel formulas |
+| Quant | `PORTOPT` optimiser · `BTST` back-tester with costs/FX · `FACT` factors (incl. VALUE/EP, point-in-time universe) · `EVTS` event studies · `QL` read-only SQL (✦ ask in plain language) · `NB` notebooks · `SNAP` reproducible snapshots · `APIDOC` local API · `XL` Excel formulas · `notebooks/pbb.py` Python client |
 | News and documents | `NEWS` (✦ AI brief) · `CN` · `DOCS` with the as-filed viewer (✦ AI summary and questions with page links) · `NSE` full-text search · `SALT` price/news alerts |
 | AI | `ASK` research assistant (Claude): answers from the terminal's own data with source and date, suggests screens, workflow shortcuts; your portfolio stays out unless allowed; daily spend ceiling |
 | Tracking | `AIR` aircraft (adsb.lol; OpenSky with written permission) · `SHIP` vessels at BR ports (AISStream key) |
@@ -98,8 +98,19 @@ Optional environment: `BRAPI_TOKEN`, `FRED_API_KEY`, `PERSONALBB_MODE=fixtures` 
 - `scripts\dev-storage.ps1 status|plan` reports usage against the budgets (read-only; `plan` is a dry run).
 - Worktrees: plain `git worktree add` gives a source-only checkout; run `pnpm install` there only if you work on the UI.
 
+## Installed app and accounts
+
+- **Build the installer:** `powershell -File scripts\package.ps1` (downloads the official Python 3.13 embeddable
+  package once, verified by SHA-256, and runs `tauri build`). The installer is a per-user NSIS setup, no admin rights.
+- **Sign-in:** the installed app asks for a username and a personal key (`XXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX`) once per
+  computer and stays signed in until **Sair** (user menu). Accounts live in the Supabase project `personalbb`; keys are
+  bcrypt hashes there, and each computer gets its own session token (Windows Credential Manager). The first sign-in of
+  the whole system creates the administrator; after that, `USERS` creates users (the key is shown once), resets keys,
+  disables accounts and frees computers. Each user saves their own API keys in SOURCES.
+- A source checkout (`dev.ps1`) never asks for sign-in.
+
 ## Not done yet
-- **Packaging:** a frozen worker (PyInstaller) and the signed installer from the blueprint's Windows plan; the packaged
-  app still needs Python on PATH. Data refresh while the app is closed (a scheduled task) is also open.
+- **Packaging:** code signing for the installer (Windows SmartScreen warns on unsigned setups) and data refresh while
+  the app is closed (a scheduled task).
 - **P3 rows:** tax records for Brazil (IRPF/DARF helpers), shared context with other apps, manual credit ratings and
   M&A tags. Consensus estimates, transcripts and evaluated pricing have no free source — see `docs/paid-data-sources.md`.

@@ -28,7 +28,7 @@ class ChainTest(unittest.TestCase):
     def test_raw_cotahist_restated_in_current_shares(self):
         dates = ["2024-05-22", "2024-05-23", "2024-05-24", "2024-05-27"]
         # 1-for-10 reverse split, last cum date 2024-05-24: raw bars up to it are 10× smaller in today's shares
-        events = [{"date": "2024-05-24", "factor": 0.1}]
+        events = [{"date": "2024-05-24", "factor": 0.1, "label": "GRUPAMENTO"}]
         out = to_current_units(dates, [1.30, 1.35, 1.26, 12.5], [True, True, True, False], events)
         self.assertAlmostEqual(out[0], 13.0)
         self.assertAlmostEqual(out[2], 12.6)

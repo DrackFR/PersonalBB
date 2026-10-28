@@ -10,6 +10,7 @@ import { openMenu } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
 import { startSaltBadge } from "./functions/tools";
 import { el, fill, toast } from "./ui";
+import { licenseGate, session, signOut } from "./login";
 
 const cmd = document.getElementById("cmd") as HTMLInputElement;
 const suggest = document.getElementById("suggest") as HTMLUListElement;
@@ -30,6 +31,9 @@ applyFonts();
 // A popped-out panel opens this same app with ?solo=<token>: one panel, no Launchpad chrome.
 const solo = new URLSearchParams(location.search).get("solo");
 if (solo) document.body.classList.add("solo");
+
+// Installed copies ask for username + personal key once per computer (the worker decides whether it is required).
+licenseGate().then(() => paintChrome());
 
 let ready = false;
 const mgr = new PanelManager(document.getElementById("grid")!, () => ready && paintChrome(), solo);
@@ -60,7 +64,12 @@ function paintChrome() {
     ...layouts.map(([label, l]) =>
       el("button", { class: `chip ${settings.layout === l ? "on" : ""}`,
                      title: l === "auto" ? t("Todos os painéis em grade automática", "All panels in an automatic grid") : `LAYOUT ${label}`,
-                     onclick: () => mgr.setLayout(l) }, label)));
+                     onclick: () => mgr.setLayout(l) }, label)),
+    ...(session?.signed_in ? [el("button", { class: "chip", title: t("Conta neste computador", "Account on this computer"),
+                       onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, [
+                         ...(session?.role === "admin" ? [{ label: t("Usuários e chaves (USERS)", "Users and keys (USERS)"), run: () => mgr.run("USERS") }] : []),
+                         { label: t("Sair (log off)", "Sign out"), run: () => signOut() },
+                       ]) }, `👤 ${session.display_name || session.username}`)] : []));
   paintStatus();
 }
 

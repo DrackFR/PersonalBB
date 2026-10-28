@@ -36,12 +36,26 @@ def check_range(range_: str) -> str:
     return r
 
 
+# brapi's stockDividends list also carries mergers (INCORPORACAO), receipt redemptions (RESG TOTAL RV) and the like,
+# with factors that are not share-count changes (BRAV3 "80.5", HBSA3 "100"). Only these restate prices and proceeds.
+SHARE_EVENTS = ("DESDOBRAMENTO", "GRUPAMENTO", "BONIFICACAO")
+
+
+def share_events(events: list[dict]) -> list[tuple[str, float]]:
+    """(last cum date, factor = new shares per old share) of the splits, reverse splits and bonus issues."""
+    import unicodedata
+    def norm(s):
+        return "".join(c for c in unicodedata.normalize("NFD", (s or "").upper()) if not unicodedata.combining(c))
+    return [(e["date"], float(e["factor"])) for e in events
+            if e.get("date") and e.get("factor") and norm(e.get("label")).startswith(SHARE_EVENTS)]
+
+
 def restate_dividends(divs: list[dict], events: list[dict]) -> list[dict]:
     """Cash proceeds in current-share units, like brapi's closes. brapi quotes cashDividends as declared (per share
     at the time) but restates its price history for every later split, reverse split or bonus; each amount is
     divided by the factors (new shares per old share) of the events whose last cum date is on or after its own.
     The declared amount stays in rate_declared."""
-    evs = [(e["date"], float(e["factor"])) for e in events if e.get("date") and e.get("factor")]
+    evs = share_events(events)
     out = []
     for d in divs:
         f = math.prod(k for dt, k in evs if dt >= d["ex_date"]) if d.get("ex_date") and d.get("rate") else 1.0
@@ -56,7 +70,7 @@ def quote(ticker: str, range_: str | None = None) -> dict:
     """
     range_ = check_range(range_ or DEFAULT_RANGE)
     ttl = TTL if range_ in FREE_RANGES else LONG_TTL
-    cache_key = f"brapi:{ticker}:{range_}:v2"  # v2: dividends restated to current-share units
+    cache_key = f"brapi:{ticker}:{range_}:v3"  # v3: dividends restated by share events only (not mergers)
     cached = store.kv_get(cache_key)
     if cached:
         c = json.loads(cached)

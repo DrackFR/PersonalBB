@@ -6,9 +6,15 @@ Target weights at each rebalance:
     applied to the past);
   - optimised: MINVAR, MAXSHARPE, RP (the PORTOPT solvers) recomputed at every rebalance from the `lookback` daily
     total returns that end on the session BEFORE the rebalance day — no look-ahead;
-  - screen (DY, MOM): top N of today's liquid B3 stocks, equal weight, ranked on information dated on or before the
-    session before the rebalance: DY = cash proceeds with ex date in the last 365 days ÷ that close (brapi proceeds
-    and closes, both in current-share units); MOM = total return from 12 months to 1 month back.
+  - screen (DY, MOM, VALUE, EP): top N of a stock universe, equal weight, ranked on information dated on or before
+    the session before the rebalance day: DY = cash proceeds with ex date in the last 365 days ÷ that close (brapi
+    proceeds and closes, both in current-share units); MOM = total return from 12 months to 1 month back; VALUE = book
+    equity attributable to the parent ÷ point-in-time market cap (B/P); EP = trailing-twelve-month net income
+    attributable to the parent ÷ market cap (E/P) — CVM DFP/ITR figures received (DT_RECEB) on or before that
+    session, share counts from the CVM composição do capital / FRE (pitshares); negative book or income excluded.
+    Universe (umode): TODAY = today's most liquid stocks (look-ahead in the list); PIT = at each rebalance the
+    companies listed on that date per CVM (delisted ones included) ranked by their traded value over the previous
+    92 days, top `universe` — prices from brapi for today's listings and imported COTAHIST for the rest (price only).
 An asset enters only once it has a price (and, for optimised methods, 80% of the lookback); weights are renormalised
 over the eligible assets.
 
@@ -19,9 +25,10 @@ purchase is a trade too. A missing close is carried forward. Calendar = union of
 Rebalance days: the start, then the last session of every month (M), quarter (Q) or year (A).
 Metrics: CAGR, annualised vol (√252), Sharpe = mean daily excess return over the CDI × 252 ÷ vol, max drawdown,
 one-way turnover (½ Σ|Δw| including cash) per year excluding the initial purchase, costs paid, calendar-year returns.
-Biases and simplifications: survivorship (only today's listings have data — names that went bankrupt, were taken over
-or delisted are missing, which flatters results), hindsight in the choice of tickers, no taxes (IR 15%/20% on gains,
-15% on JCP), long-only without borrow, no liquidity limits or market impact beyond the flat bps.
+Biases and simplifications: survivorship (today's listings only, unless umode=PIT with imported COTAHIST — names that
+went bankrupt, were taken over or delisted are otherwise missing, which flatters results; a delisted holding is carried
+at its last close until the next rebalance), hindsight in the choice of tickers, no taxes (IR 15%/20% on gains, 15% on
+JCP), long-only without borrow, no liquidity limits or market impact beyond the flat bps.
 """
 
 import math
@@ -35,7 +42,10 @@ PERIODS = {"3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15, "MAX": 30}
 REBAL = {"M": "mensal", "Q": "trimestral", "A": "anual"}
 FIXED = ("USER", "EW", "CURRENT")
 OPTIMISED = ("MINVAR", "MAXSHARPE", "RP")
-SCREENS = ("DY", "MOM")
+SCREENS = ("DY", "MOM", "VALUE", "EP")
+FUNDAMENTAL = ("VALUE", "EP")
+UMODES = ("TODAY", "PIT")
+POOL = 300
 LOOKBACK = {"6M": 182, "1Y": 365, "2Y": 730, "3Y": 1095}
 MAX_FIXED, MAX_OPT = 40, 20
 MIN_COMMON = 60          # common daily returns needed to optimise at a rebalance (else equal weight)
@@ -193,14 +203,18 @@ def optimised_weights(method: str, data: dict[str, dict], names: list[str], day:
     return {t: x for t, x in zip(names, w) if x > 1e-9}, None
 
 
-def screen_weights(kind: str, data: dict[str, dict], day: str, top: int) -> tuple[dict[str, float], list[dict]]:
-    """Top-N equal weight on information dated before `day` (signal = the previous session's close)."""
+def screen_weights(kind: str, data: dict[str, dict], day: str, top: int, allowed: set[str] | None = None,
+                   value_of=None) -> tuple[dict[str, float], list[dict]]:
+    """Top-N equal weight on information dated before `day` (signal = the previous session's close). allowed: the
+    universe on that date (None = every series); value_of(ticker, session) → B/P or E/P known on that session."""
     d0 = date.fromisoformat(day)
     year_ago = (d0 - timedelta(days=365)).isoformat()
     month_ago = (d0 - timedelta(days=30)).isoformat()
     stale = (d0 - timedelta(days=10)).isoformat()
     scored = []
     for t, s in data.items():
+        if allowed is not None and t not in allowed:
+            continue
         ds = s["dates"]
         j = bisect_left(ds, day) - 1                  # last session strictly before the rebalance day
         if j < 0 or ds[j] < stale or ds[0] > year_ago:
@@ -208,14 +222,43 @@ def screen_weights(kind: str, data: dict[str, dict], day: str, top: int) -> tupl
         if kind == "DY":
             cash = sum(a for d, a in s["divs"] if year_ago < d <= ds[j])
             score = cash / s["close"][j] if s["close"][j] else None
-        else:
+        elif kind == "MOM":
             a, b = bisect_right(ds, year_ago) - 1, bisect_right(ds, month_ago) - 1
             score = s["tr"][b] / s["tr"][a] - 1 if a >= 0 and b > a and s["tr"][a] else None
+        else:
+            score = value_of(t, ds[j]) if value_of else None
         if score is not None:
             scored.append({"ticker": t, "score": score})
     scored.sort(key=lambda r: -r["score"])
     pick = scored[:top]
     return {r["ticker"]: 1 / len(pick) for r in pick} if pick else {}, pick
+
+
+def fundamental_scorer(kind: str, data: dict[str, dict], book, events: dict[str, list], traded=None):
+    """value_of(ticker, session) for the VALUE (B/P) and EP (E/P) screens: CVM figures received on or before the
+    session, market cap from the closes of that session; None when unknown, ≤ 0 or implausible (turnover check with
+    the traded value of the 92 days to the session when `traded` is given)."""
+    def value_of(t: str, day: str):
+        cd = book.cd_of(t)
+        if not cd:
+            return None
+        tv = None
+        if traded is not None:
+            tot, k, _ = traded.window(t, (date.fromisoformat(day) - timedelta(days=92)).isoformat(), day)
+            tv = tot / k if k else None
+
+        def price_of(x):
+            s = data.get(x)
+            if not s:
+                return None
+            k = bisect_right(s["dates"], day) - 1
+            if k < 0 or s["dates"][k] < (date.fromisoformat(day) - timedelta(days=10)).isoformat():
+                return None
+            return s["close"][k], (s.get("events") if s.get("raw") else events.get(x)), bool(s.get("raw"))
+        sig = book.signals(cd, day, day, price_of, tv)
+        v = sig and sig["bp" if kind == "VALUE" else "ep"]
+        return v if v and v > 0 else None
+    return value_of
 
 
 def parse_weights(raw: str | None) -> dict[str, float]:
@@ -269,16 +312,31 @@ def h_btst(q):
         raise ValueError("cov ∈ SAMPLE, LW")
     top = max(3, min(int(q.get("n") or 10), 30))
     uni_n = max(20, min(int(q.get("universe") or 60), 100))
+    umode = (q.get("umode") or "TODAY").upper()
+    if umode not in UMODES:
+        raise ValueError(f"umode ∈ {list(UMODES)}")
+    pit_mode = screen and umode == "PIT"
     notes: list[str] = []
     user_w: dict[str, float] = {}
     current: dict[str, float] = {}
     picks_log: list[dict] = []
+    coverage: list[dict] = []
     source = "input"
+    today = date.today()
+    start = (today - timedelta(days=round(365.25 * PERIODS[period]))).isoformat()
+    book, aux, cvm_notes = None, [], []
 
     if screen:
-        uni = quantdata.universe(uni_n)
+        from . import pitshares
+        uni = quantdata.pit_pool(POOL) if pit_mode else quantdata.universe(uni_n)
         tickers = [r["ticker"] for r in uni]
-        source = "universe"
+        source = "pit" if pit_mode else "universe"
+        if pit_mode or method in FUNDAMENTAL:
+            cvm_notes = pitshares.ensure(pitshares.years_for(start))
+            book = pitshares.pit()
+            book.add_names(uni)
+        if method in FUNDAMENTAL:
+            aux = quantdata.class_tickers(tickers, book, today.isoformat())
     else:
         user_w = parse_weights(q.get("weights")) if method == "USER" else {}
         tickers = list(user_w) if user_w else parse_tickers(q.get("tickers"))
@@ -298,12 +356,22 @@ def h_btst(q):
         if len(tickers) > cap:
             raise ValueError(f"no máximo {cap} ativos para {method}")
 
-    data, errors, load_notes = quantdata.load(tickers, fx)
-    notes += load_notes
+    data, errors, load_notes = quantdata.load(tickers + aux, fx)
+    notes += load_notes + cvm_notes
     if not data:
         raise LookupError("nenhum ativo com histórico: " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
-    today = date.today()
-    start = (today - timedelta(days=round(365.25 * PERIODS[period]))).isoformat()
+    local: dict[str, dict] = {}
+    if pit_mode:
+        local = pitshares.cotahist_series([r["ticker"] for r in pitshares.cotahist_tickers() if r["ticker"] not in data])
+        data.update(local)
+    traded, value_of = None, None
+    if pit_mode or method in FUNDAMENTAL:
+        from .factors import _events
+        events = _events([t for t in data if t not in local])
+        traded = pitshares.Traded(set(data) | (set(book.tickers) | set(book.orphans) if pit_mode else set()), events)
+        if method in FUNDAMENTAL:
+            value_of = fundamental_scorer(method, data, book, events, traded)
+    allowed_today = set(tickers) if screen else None
     cal = sorted({d for s in data.values() for d in s["dates"]})
     i0 = max(1, bisect_left(cal, start))
     if i0 >= len(cal) - 20:
@@ -327,7 +395,13 @@ def h_btst(q):
             if why:
                 fallbacks.append(f"{day}: {why}")
         elif screen:
-            w, pick = screen_weights(method, data, day, top)
+            allowed = allowed_today
+            if pit_mode:
+                u = pitshares.universe_asof(cal[i - 1], uni_n, series=data, traded=traded, book=book)
+                allowed = {r["ticker"] for r in u["rows"]}
+                coverage.append({"date": cal[i - 1], "members": u["members"], "orphans": u["orphans"], "priced": u["priced"],
+                                 "universe": len(u["rows"]), "missing": len(u["missing"])})
+            w, pick = screen_weights(method, data, day, top, allowed, value_of)
             picks_log.append({"date": day, "picks": pick})
         else:
             base = user_w or current or {t: 1.0 for t in data}
@@ -390,18 +464,32 @@ def h_btst(q):
         notes.append(f"entraram depois do início (sem histórico antes): {', '.join(late)}")
     if bench_err:
         notes.append(bench_err)
-    biases = [
-        "Viés de sobrevivência: só existem dados de ativos listados hoje — empresas que quebraram, foram compradas ou "
-        "saíram da bolsa no período não aparecem, o que tende a inflar o resultado.",
-        "Ativos escolhidos hoje (retrospectiva): o back-test não sabe como eles seriam escolhidos no passado."
-        if not screen else
-        "Universo = ações mais líquidas de hoje (liquidez e listagem de hoje aplicadas ao passado: look-ahead no universo).",
-        "Sem impostos (IR sobre ganhos e JCP), sem aluguel, sem limite de liquidez nem impacto de mercado além dos bps.",
-    ]
-    if screen:
-        biases.append("P/L ponto-no-tempo indisponível: o banco tem lucro e PL das DFP da CVM com data de recebimento "
-                      "(DT_RECEB), mas não a quantidade de ações por data; o valor de mercado histórico exigiria a "
-                      "quantidade de hoje (look-ahead). DY e momentum usam só preços e proventos com data ≤ pregão anterior.")
+    if pit_mode:
+        biases = [
+            "Universo ponto-no-tempo: em cada rebalanceamento, as empresas listadas na data segundo o cadastro e o FCA da "
+            "CVM (inclusive as que saíram depois), ranqueadas pelo volume dos 92 dias anteriores. Empresas sem preço "
+            "(sem COTAHIST importado para o ano) ficam de fora — ver cobertura; sem COTAHIST o viés de sobrevivência "
+            "persiste em parte.",
+            "Ações só do COTAHIST: fechamento bruto, sem proventos (DY = 0), desdobramentos detectados pelo salto de "
+            "preço; ao sair da bolsa a posição fica no último preço até o rebalanceamento seguinte.",
+        ]
+    else:
+        biases = [
+            "Viés de sobrevivência: só existem dados de ativos listados hoje — empresas que quebraram, foram compradas ou "
+            "saíram da bolsa no período não aparecem, o que tende a inflar o resultado.",
+            "Ativos escolhidos hoje (retrospectiva): o back-test não sabe como eles seriam escolhidos no passado."
+            if not screen else
+            "Universo = ações mais líquidas de hoje (liquidez e listagem de hoje aplicadas ao passado: look-ahead no "
+            "universo). Use o universo PIT (ponto-no-tempo) para incluir empresas que saíram da bolsa.",
+        ]
+    biases.append("Sem impostos (IR sobre ganhos e JCP), sem aluguel, sem limite de liquidez nem impacto de mercado além dos bps.")
+    if method in FUNDAMENTAL:
+        biases.append("VALUE/EP ponto-no-tempo: patrimônio e lucro (12 meses) dos controladores das DFP/ITR da CVM e "
+                      "ações em circulação por classe (composição do capital; antes de 2020 o Formulário de Referência, "
+                      "uma foto por ano), só com versões recebidas (DT_RECEB) até o pregão anterior — a base aberta da "
+                      "CVM guarda só a última versão de cada documento, válida a partir do seu recebimento.")
+    elif screen:
+        biases.append("DY e momentum usam só preços e proventos com data ≤ pregão anterior.")
     rebal_rows = [{"date": r["date"], "n": r["n"], "turnover": r["turnover"], "cost": r["cost"],
                    "top": ", ".join(f"{t} {w:.0%}" for t, w in sorted(r["weights"].items(), key=lambda x: -x[1])[:6])}
                   for r in log]
@@ -420,6 +508,9 @@ def h_btst(q):
         "picks": picks_log[-1]["picks"] if picks_log else None,
         "max_weight": max_w if method in OPTIMISED else None, "cov": cov if method in OPTIMISED else None,
         "screen_top": top if screen else None, "universe": uni_n if screen else None,
+        "umode": umode if screen else None, "coverage": coverage,
+        "cotahist": ({"years": pitshares.cotahist_years(), "suggest": pitshares.suggest_years(dates[0], dates[-1])}
+                     if pit_mode else None),
         "notes": notes, "biases": biases,
         "cost_note": f"{bps:g} bps por operação sobre o valor negociado (compras + vendas); emolumentos + liquidação da "
                      f"B3 ≈ {B3_FEES_BPS:g} bps (0,030%) para pessoa física — o resto cobre corretagem/spread",

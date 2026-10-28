@@ -1,33 +1,45 @@
-"""Factor research (FACT) on the liquid B3 universe: monthly long–short factor returns and the exposures of the
-current LEDGER portfolio.
+"""Factor research (FACT) on B3 stocks: monthly long–short factor returns and the exposures of the current LEDGER
+portfolio.
 
-Universe: today's most traded B3 stocks (quantdata.universe: the MOST liquidity floor, one share class per company),
-top N by traded value (default 100). Monthly total returns from month-end levels of each stock's total-return index
-(quantdata.series: proceeds reinvested). At each month-end m the stocks with a valid signal are ranked and the factor
-return of month m+1 is the equal-weighted top 30% minus the bottom 30% (at least 20 ranked stocks):
+Universe (mode):
+  - TODAY: today's most traded B3 stocks (quantdata.universe: the MOST liquidity floor, one share class per company),
+    top N by traded value (default 100) — survivorship and look-ahead by construction;
+  - PIT (point in time): at each month-end the companies listed on that date per CVM (pitshares.universe_asof:
+    cadastro registration/cancellation + FCA listing dates — delisted ones included), ranked by mean daily traded
+    value over the 92 days to that date (no later data), top N, one ticker per company. Prices: brapi histories of
+    every stock in today's brapi list (quantdata.pit_pool, no liquidity floor) plus imported COTAHIST bars for any
+    other ticker (raw closes, price only, splits neutralised). The coverage table says, per date, how many members
+    exist, how many have prices, and which COTAHIST years to import for the rest.
+Monthly total returns from month-end levels of each stock's total-return index (quantdata.series: proceeds
+reinvested). At each month-end m the stocks with a valid signal are ranked and the factor return of month m+1 is the
+equal-weighted top 30% minus the bottom 30% (at least 20 ranked stocks):
   - MOM (12-1): total return from m−12 to m−1 (the most recent month skipped), winners minus losers;
   - LOWVOL: annualised volatility of daily total returns over the 365 days to m; low minus high;
-  - SMB (size): market cap at m approximated as today's market cap × close_m ÷ today's close (closes in current-share
-    units, so splits are neutral; the share count is held at today's — buybacks and issuance are a residual
-    look-ahead); small minus big;
+  - SMB (size): market cap at m = Σ over share classes of outstanding shares × close (pitshares: CVM composição do
+    capital / FRE received before m, restated by later stock events to the closes' current-share units); TODAY
+    mode falls back to today's market cap × close_m ÷ today's close for a stock without a CVM count;
+  - VALUE (B/P): book equity attributable to the parent (latest DFP/ITR received before m) ÷ market cap at m; high
+    minus low; negative book excluded;
+  - EP (E/P): trailing-twelve-month net income attributable to the parent (pieces received before m) ÷ market cap
+    at m; high minus low; losses excluded;
   - MKT: Ibovespa (published, a total-return index) minus CDI (BCB SGS 12).
+Point in time: a CVM figure counts from the day after its DT_RECEB (only versions received by then); prices up to m.
 A stock enters month m only with ≥ 150 closes in the 365 days to m (point-in-time trading activity), a close in the
-last 7 days of m, and a close at the end of m+1.
-Value (HML) is not computed: CVM DFP book equity is stored with its receipt date (point in time) but share counts by
-date are not, so book-to-market would need today's share count; there is no free P/L or P/VP history.
+last 7 days of m, and a close at the end of m+1 — in PIT mode a stock whose prices stop during m+1 earns the return
+to its last close (a delisting proxy; takeover premia and bankruptcies are not modelled).
 Exposures: the current LEDGER holdings at today's weights (constant, rebalanced monthly; a month counts when holdings
-worth ≥ 80% of the weight have a return, renormalised). Excess return over CDI is regressed by OLS on MKT, MOM, LOWVOL
-and SMB — classical standard errors, alpha annualised × 12.
-Survivorship and look-ahead: the universe is today's listings ranked by today's liquidity, which biases every factor
-(failed, delisted and taken-over stocks — often small, illiquid losers — are missing). Research-grade, not tradable.
-Runtime: the factor panel is cached for CACHE_TTL; a cold run downloads N price histories (≈ 6 in parallel; about
-20–60 s for 100 stocks), later runs reuse the 12-hour series cache.
+worth ≥ 80% of the weight have a return, renormalised). Excess return over CDI is regressed by OLS on MKT, SMB, VALUE,
+MOM and LOWVOL (VALUE dropped when it has fewer than 24 months) — classical standard errors, alpha annualised × 12.
+Runtime: the factor panel is cached for CACHE_TTL; a cold TODAY run downloads N price histories (≈ 6 in parallel;
+about 20–60 s for 100 stocks); a cold PIT run downloads up to 300 histories plus their stock events, and the CVM
+files (FCA/FRE/DFP/ITR zips, once) — several minutes the first time.
 """
 
 import json
 import math
 import time
 from bisect import bisect_right
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from . import store
@@ -37,14 +49,19 @@ TOP_FRAC = 0.3
 MIN_STOCKS = 20
 MIN_OBS = 150
 WINDOWS = {"5Y": 5, "10Y": 10, "15Y": 15, "MAX": 25}
+MODES = ("TODAY", "PIT")
+POOL = 300
 CACHE_TTL = 6 * 3600
 FACTORS = [  # (id, pt, en)
     ("MKT", "Mercado (Ibovespa − CDI)", "Market (Ibovespa − CDI)"),
     ("MOM", "Momento 12-1 (vencedores − perdedores)", "Momentum 12-1 (winners − losers)"),
     ("LOWVOL", "Baixa volatilidade (baixa − alta)", "Low volatility (low − high)"),
     ("SMB", "Tamanho (pequenas − grandes)", "Size (small − big)"),
+    ("VALUE", "Valor B/P (baratas − caras)", "Value B/P (cheap − expensive)"),
+    ("EP", "Lucro/preço 12m (alto − baixo)", "Earnings yield E/P (high − low)"),
 ]
-LS = ("MOM", "LOWVOL", "SMB")
+LS = ("MOM", "LOWVOL", "SMB", "VALUE", "EP")
+REGRESSORS = ("MKT", "SMB", "VALUE", "MOM", "LOWVOL")
 
 
 # ---------------------------------------------------------------- pure computation
@@ -72,7 +89,7 @@ def month_points(s: dict, month_end: dict[str, str], keep: set[str] | None = Non
         if len(rets) > 20:
             mu = sum(rets) / len(rets)
             vol = math.sqrt(sum((r - mu) ** 2 for r in rets) / (len(rets) - 1) * 252)
-        out[m] = {"tr": tr[i], "close": cl[i], "n": i - a + 1, "vol": vol}
+        out[m] = {"tr": tr[i], "close": cl[i], "date": ds[i], "n": i - a + 1, "vol": vol}
     return out
 
 
@@ -89,27 +106,52 @@ def long_short(signal: dict[str, float], ret: dict[str, float], high_long: bool)
 
 
 def factor_returns(points: dict[str, dict[str, dict]], mcap_now: dict[str, float], close_now: dict[str, float],
-                   months: list[str]) -> list[dict]:
-    """[{month (holding), MOM, LOWVOL, SMB, n_*}] for each holding month months[k+1] formed at months[k]."""
+                   months: list[str], fund: dict[str, dict[str, dict]] | None = None,
+                   members: dict[str, set[str]] | None = None, ends: dict[str, tuple[str, float]] | None = None) -> list[dict]:
+    """[{month (holding), MOM, LOWVOL, SMB, VALUE, EP, n_*}] for each holding month months[k+1] formed at months[k].
+    fund: {ticker: {month: {mcap, bp, ep}}} point-in-time signals at the formation month (SMB falls back to
+    mcap_now × close_m ÷ close_now when there is no CVM market cap); members: {month: tickers allowed}; ends:
+    {ticker: (last date, last total-return level)} — a stock whose prices stop during the holding month earns the
+    return to its last close."""
     out = []
     for m, nxt in zip(months, months[1:]):
-        ret, mom, vol, size = {}, {}, {}, {}
+        ret, mom, vol, size, bp, ep = {}, {}, {}, {}, {}, {}
+        pit_size = 0
+        allowed = members.get(m) if members is not None else None
         for t, p in points.items():
-            a, b = p.get(m), p.get(nxt)
-            if not a or not b or a["n"] < MIN_OBS or not a["tr"]:
+            if allowed is not None and t not in allowed:
                 continue
-            ret[t] = b["tr"] / a["tr"] - 1
+            a, b = p.get(m), p.get(nxt)
+            if not a or a["n"] < MIN_OBS or not a["tr"]:
+                continue
+            if b:
+                ret[t] = b["tr"] / a["tr"] - 1
+            elif ends and t in ends and ends[t][0][:7] == nxt and ends[t][0] > a.get("date", ""):
+                ret[t] = ends[t][1] / a["tr"] - 1
+            else:
+                continue
             p1, p12 = p.get(month_add(m, -1)), p.get(month_add(m, -12))
             if p1 and p12 and p12["tr"]:
                 mom[t] = p1["tr"] / p12["tr"] - 1
             if a["vol"]:
                 vol[t] = a["vol"]
-            if mcap_now.get(t) and close_now.get(t):
+            f = (fund or {}).get(t, {}).get(m)
+            if f and f.get("mcap"):
+                size[t] = f["mcap"]
+                pit_size += 1
+            elif mcap_now.get(t) and close_now.get(t):
                 size[t] = mcap_now[t] * a["close"] / close_now[t]
+            if f and f.get("bp") is not None and f["bp"] > 0:
+                bp[t] = f["bp"]
+            if f and f.get("ep") is not None and f["ep"] > 0:
+                ep[t] = f["ep"]
         row = {"month": nxt}
         row["MOM"], row["n_MOM"] = long_short(mom, ret, True)
         row["LOWVOL"], row["n_LOWVOL"] = long_short(vol, ret, False)
         row["SMB"], row["n_SMB"] = long_short(size, ret, False)
+        row["VALUE"], row["n_VALUE"] = long_short(bp, ret, True)
+        row["EP"], row["n_EP"] = long_short(ep, ret, True)
+        row["n_SMB_pit"] = pit_size
         out.append(row)
     return out
 
@@ -181,44 +223,130 @@ def _market(months: list[str], month_end: dict[str, str]) -> tuple[dict[str, flo
     return ibov, cdi, notes
 
 
-def panel(n: int, years: int) -> dict:
+def _events(tickers: list[str]) -> dict[str, list]:
+    from . import pitshares
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return dict(zip(tickers, pool.map(pitshares.events_of, tickers)))
+
+
+def pit_signals(book, points: dict[str, dict], data: dict[str, dict], events: dict[str, list], months: list[str],
+                month_end: dict[str, str], cand: dict[str, set[str]], traded=None) -> tuple[dict, dict]:
+    """{ticker: {month: {mcap, bp, ep}}} at each formation month for the candidate tickers; figures received before
+    the month-end (cutoff = month-end − 1 day), closes at the month-end; traded (pitshares.Traded) feeds the turnover
+    sanity check. Also counts: with a CVM market cap, without, class/unit price proxies, counts filed in thousands
+    (rescaled from another filing) and unit fixes from the price-to-book / turnover checks."""
+    fund: dict[str, dict] = {}
+    stats = {"pit": 0, "none": 0, "approx": 0, "scaled": 0, "unit_fix": 0}
+    for m in months[:-1]:
+        cutoff = (date.fromisoformat(month_end[m]) - timedelta(days=1)).isoformat()
+        d0 = (date.fromisoformat(month_end[m]) - timedelta(days=92)).isoformat()
+
+        def price_of(t, m=m):
+            pt = points.get(t, {}).get(m)
+            if not pt:
+                return None
+            s = data.get(t) or {}
+            return pt["close"], (s.get("events") if s.get("raw") else events.get(t)), bool(s.get("raw"))
+
+        for t in cand.get(m, ()):
+            a = points.get(t, {}).get(m)
+            cd = book.cd_of(t)
+            if not a or not cd:
+                stats["none"] += 1
+                continue
+            tv = None
+            if traded is not None:
+                tot, k, _ = traded.window(t, d0, month_end[m])
+                tv = tot / k if k else None
+            sig = book.signals(cd, cutoff, a["date"], price_of, tv)
+            if not sig:
+                stats["none"] += 1
+                continue
+            stats["pit"] += 1
+            stats["approx"] += bool(sig["approx"])
+            stats["scaled"] += sig["scale"] != 1.0
+            stats["unit_fix"] += sig["unit_fix"] != 1.0
+            fund.setdefault(t, {})[m] = {"mcap": sig["mcap"], "bp": sig["bp"], "ep": sig["ep"]}
+    return fund, stats
+
+
+def panel(n: int, years: int, mode: str = "TODAY") -> dict:
     """Factor returns over the window (cached CACHE_TTL)."""
-    from . import quantdata
-    key = f"fact:panel:{n}:{years}:{date.today().isoformat()[:7]}"
+    from . import pitshares, quantdata
+    key = f"fact:panel2:{mode}:{n}:{years}:{date.today().isoformat()[:7]}"
     hit = store.kv_get(key)
     if hit and time.time() - json.loads(hit)["epoch"] < CACHE_TTL:
         return json.loads(hit)["data"]
     t0 = time.time()
-    uni = quantdata.universe(n)
-    if len(uni) < MIN_STOCKS * 2:
-        raise LookupError(f"universo líquido pequeno demais ({len(uni)} ações)")
-    data, errors, notes = quantdata.load([r["ticker"] for r in uni], "BRL")
-    mcap = {r["ticker"]: r.get("market_cap") for r in uni}
-    close_now = {t: s["close"][-1] for t, s in data.items() if s["close"]}
-    this_month = date.today().isoformat()[:7]
+    today = date.today()
+    this_month = today.isoformat()[:7]
+    first_hold = month_add(this_month, -12 * years)
+    cvm_notes = pitshares.ensure(pitshares.years_for(month_add(first_hold, -13) + "-01"))
+    book = pitshares.pit()
+    if mode == "PIT":
+        uni = quantdata.pit_pool(POOL)
+    else:
+        uni = quantdata.universe(n)
+        if len(uni) < MIN_STOCKS * 2:
+            raise LookupError(f"universo líquido pequeno demais ({len(uni)} ações)")
+    book.add_names(uni)
+    base = [r["ticker"] for r in uni]
+    aux = quantdata.class_tickers(base, book, today.isoformat())
+    data, errors, notes = quantdata.load(base + aux, "BRL")
+    local = {}
+    if mode == "PIT":
+        local = pitshares.cotahist_series([r["ticker"] for r in pitshares.cotahist_tickers() if r["ticker"] not in data])
+        data.update(local)
+    events = _events([t for t in data if t not in local])
+    for t in data:
+        if t in events and not data[t].get("raw"):
+            data[t] = {**data[t], "events": events[t]}
+    mcap = {r["ticker"]: r.get("market_cap") for r in uni} if mode == "TODAY" else {}
+    close_now = {t: s["close"][-1] for t, s in data.items() if s["close"]} if mode == "TODAY" else {}
     month_end: dict[str, str] = {}
     for s in data.values():
         for d in s["dates"]:
             if d[:7] < this_month and d > month_end.get(d[:7], ""):
                 month_end[d[:7]] = d
-    first_hold = month_add(this_month, -12 * years)
     months = sorted(m for m in month_end if m >= month_add(first_hold, -1))
     if len(months) < 13:
         raise LookupError("histórico mensal curto demais")
     keep = set(months) | {month_add(m, -k) for m in months[:1] for k in range(1, 13)}
     points = {t: month_points(s, month_end, keep) for t, s in data.items()}
-    rows = factor_returns(points, mcap, close_now, months)
+    coverage, members = [], {}
+    traded = pitshares.Traded(set(data) | (set(book.tickers) | set(book.orphans) if mode == "PIT" else set()), events)
+    if mode == "PIT":
+        for m in months[:-1]:
+            u = pitshares.universe_asof(month_end[m], n, series=data, traded=traded, book=book)
+            members[m] = {r["ticker"] for r in u["rows"]}
+            coverage.append({"month": m, "date": month_end[m], "members": u["members"], "orphans": u["orphans"],
+                             "with_ticker": u["with_ticker"], "priced": u["priced"], "universe": len(u["rows"]),
+                             "no_volume": u["no_volume"], "missing": len(u["missing"]),
+                             "missing_sample": [f"{x['name'] or x['cd_cvm']}" + (f" ({'/'.join(x['tickers'])})" if x["tickers"] else "")
+                                                for x in u["missing"][:40]] if m[5:] == "12" or m == months[-2] else None})
+    else:
+        members = {m: set(base) for m in months}
+    fund, fstats = pit_signals(book, points, data, events, months, month_end, members, traded)
+    ends = {t: (s["dates"][-1], s["tr"][-1]) for t, s in data.items()} if mode == "PIT" else None
+    rows = factor_returns(points, mcap, close_now, months, fund, members, ends)
     ibov, cdi, mnotes = _market(months, month_end)
     for r in rows:
         r["MKT"] = ibov[r["month"]] - cdi[r["month"]] if r["month"] in ibov and r["month"] in cdi else None
         r["CDI"] = cdi.get(r["month"])
         r["date"] = month_end[r["month"]]
-    data_out = {"rows": rows, "universe": [{"ticker": r["ticker"], "name": r.get("name"), "sector": r.get("sector"),
-                                            "market_cap": r.get("market_cap"), "traded": r.get("traded"),
-                                            "since": data[r["ticker"]]["dates"][0] if r["ticker"] in data else None}
-                                           for r in uni],
+    if mode == "PIT":
+        last = members.get(months[-2], set())
+        uni_rows = [{"ticker": t, "name": data[t].get("name") or book.name(book.cd_of(t) or ""), "sector": None,
+                     "market_cap": (fund.get(t, {}).get(months[-2]) or {}).get("mcap"), "traded": None,
+                     "since": data[t]["dates"][0], "source": "COTAHIST" if data[t].get("raw") else "brapi"} for t in sorted(last)]
+    else:
+        uni_rows = [{"ticker": r["ticker"], "name": r.get("name"), "sector": r.get("sector"), "market_cap": r.get("market_cap"),
+                     "traded": r.get("traded"), "since": data[r["ticker"]]["dates"][0] if r["ticker"] in data else None}
+                    for r in uni]
+    data_out = {"rows": rows, "universe": uni_rows, "mode": mode, "coverage": coverage, "pool": len(base),
+                "aux": aux, "local": len(local), "fund_stats": fstats, "cvm_notes": cvm_notes,
                 "errors": errors, "notes": notes + mnotes, "seconds": round(time.time() - t0, 1),
-                "month_end": month_end, "computed_at": date.today().isoformat()}
+                "month_end": month_end, "computed_at": today.isoformat()}
     store.kv_set(key, json.dumps({"epoch": time.time(), "data": data_out}))
     return data_out
 
@@ -242,15 +370,19 @@ def exposures(rows: list[dict], month_end: dict[str, str]) -> dict:
         if cw >= 0.8 - 1e-9:
             port[m] = sum(w[t] * r for t, r in got.items()) / cw
             cover[m] = cw
-    use = [r for r in rows if r["month"] in port and all(r.get(f) is not None for f, *_ in FACTORS) and r.get("CDI") is not None]
+    base = [r for r in rows if r["month"] in port and r.get("CDI") is not None]
+    regs = list(REGRESSORS)
+    if sum(1 for r in base if all(r.get(f) is not None for f in regs)) < 24:
+        regs.remove("VALUE")
+    use = [r for r in base if all(r.get(f) is not None for f in regs)]
     y = [port[r["month"]] - r["CDI"] for r in use]
-    X = [[1.0] + [r[f] for f, *_ in FACTORS] for r in use]
+    X = [[1.0] + [r[f] for f in regs] for r in use]
     reg = ols(y, X) if len(use) >= 12 else None
     out = {"weights": w, "n_months": len(use), "since": use[0]["month"] if use else None,
-           "until": use[-1]["month"] if use else None, "errors": errors, "excluded": hold["excluded"],
+           "until": use[-1]["month"] if use else None, "errors": errors, "excluded": hold["excluded"], "regressors": regs,
            "coverage_min": min(cover.values()) if cover else None, "port": [{"month": r["month"], "ret": port[r["month"]]} for r in use]}
     if reg:
-        names = ["ALPHA"] + [f for f, *_ in FACTORS]
+        names = ["ALPHA"] + regs
         out["coef"] = [{"factor": f, "beta": b * (12 if f == "ALPHA" else 1), "t": t, "se": s * (12 if f == "ALPHA" else 1)}
                        for f, b, t, s in zip(names, reg["beta"], reg["t"], reg["se"])]
         out.update(r2=reg["r2"], r2_adj=reg["r2_adj"], resid_vol=reg["resid_vol"])
@@ -259,14 +391,28 @@ def exposures(rows: list[dict], month_end: dict[str, str]) -> dict:
     return out
 
 
+def coverage_summary(coverage: list[dict]) -> list[dict]:
+    """One line per year (its December, or the last month): members, priced, universe size."""
+    by_year: dict[str, dict] = {}
+    for c in coverage:
+        by_year[c["month"][:4]] = c
+    return [by_year[y] for y in sorted(by_year)]
+
+
 # ---------------------------------------------------------------- HTTP handler
 
 def h_fact(q):
+    """Monthly long–short factor returns (MOM, LOWVOL, SMB, VALUE, EP, MKT) on B3 stocks — today's liquid list or a
+    point-in-time universe with delisted names — and the LEDGER portfolio's exposures."""
+    from . import pitshares
     n = max(40, min(int(q.get("n") or 100), 150))
     window = (q.get("window") or "10Y").upper()
     if window not in WINDOWS:
         raise ValueError(f"window ∈ {list(WINDOWS)}")
-    p = panel(n, WINDOWS[window])
+    mode = (q.get("mode") or "TODAY").upper()
+    if mode not in MODES:
+        raise ValueError(f"mode ∈ {list(MODES)}")
+    p = panel(n, WINDOWS[window], mode)
     rows = [r for r in p["rows"] if any(r.get(f) is not None for f in LS)]
     if not rows:
         raise LookupError("nenhum mês com ações suficientes para formar os fatores")
@@ -288,19 +434,45 @@ def h_fact(q):
         expo = exposures(rows, p["month_end"])
     except Exception as e:
         expo = {"error": str(e)}
+    fs = p.get("fund_stats") or {}
+    cov = p.get("coverage") or []
+    biases = []
+    if mode == "PIT":
+        biases.append("Universo ponto-no-tempo: empresas listadas em cada data pelo cadastro e FCA da CVM (inclusive as que "
+                      "saíram depois), ranqueadas pela liquidez dos 92 dias até a data. Preços: históricos brapi das ações "
+                      "listadas hoje e COTAHIST importado para as demais — ver cobertura; sem COTAHIST, empresas que saíram "
+                      "da bolsa ficam sem preço e o viés de sobrevivência persiste em parte.")
+        biases.append("Ações só do COTAHIST: fechamento bruto, sem proventos (retorno = preço), desdobramentos detectados "
+                      "pelo salto de preço; na saída da bolsa o retorno vai até o último negócio (sem prêmio de aquisição "
+                      "nem perda de falência).")
+    else:
+        biases.append("Universo = ações listadas hoje e ranqueadas pela liquidez de hoje: viés de sobrevivência e look-ahead "
+                      "(empresas que quebraram, fecharam o capital ou foram compradas não estão nos dados). Use o modo PIT.")
+    biases += [
+        "Tamanho, valor e lucro/preço usam valor de mercado ponto-no-tempo: ações em circulação por classe (composição do "
+        "capital das ITR/DFP da CVM desde 2020; antes, o Formulário de Referência, uma foto por ano) × fechamento da classe, "
+        "só com documentos recebidos (DT_RECEB) antes do fim do mês.",
+        "Carteiras iguais em peso, terços (30%) superiores e inferiores, rebalanceadas todo mês, sem custos.",
+    ]
     return {
-        "n": n, "window": window, "since": rows[0]["month"], "until": rows[-1]["month"], "months": len(rows),
+        "n": n, "window": window, "mode": mode, "since": rows[0]["month"], "until": rows[-1]["month"], "months": len(rows),
         "rows": [{k: v for k, v in r.items()} for r in rows], "dates": [r["date"] for r in rows], "cum": cum,
         "stats": stats, "corr": corrm, "factors": [f for f, *_ in FACTORS], "exposures": expo,
-        "universe": p["universe"], "errors": p["errors"], "notes": p["notes"], "seconds": p["seconds"],
-        "computed_at": p["computed_at"], "value_note": "Valor (HML) não calculado: sem quantidade de ações por data "
-        "(o PL das DFP da CVM é ponto-no-tempo, mas valor de mercado histórico exigiria a quantidade de hoje) e sem histórico "
-        "gratuito de P/L ou P/VP.",
-        "biases": ["Universo = ações listadas hoje e ranqueadas pela liquidez de hoje: viés de sobrevivência e look-ahead "
-                   "(empresas que quebraram, fecharam o capital ou foram compradas não estão nos dados).",
-                   "Tamanho usa o valor de mercado de hoje × fechamento do mês ÷ fechamento de hoje: a quantidade de ações é "
-                   "a de hoje (recompras e emissões no período são look-ahead residual).",
-                   "Carteiras iguais em peso, terços (30%) superiores e inferiores, rebalanceadas todo mês, sem custos."],
+        "universe": p["universe"], "errors": p["errors"], "notes": p["notes"] + (p.get("cvm_notes") or []),
+        "seconds": p["seconds"], "computed_at": p["computed_at"],
+        "coverage": coverage_summary(cov), "pool": p.get("pool"), "local": p.get("local"),
+        "cotahist": {"years": pitshares.cotahist_years(),
+                     "suggest": pitshares.suggest_years(rows[0]["date"], rows[-1]["date"]) if mode == "PIT" else []},
+        "fund_stats": fs,
+        "value_note": "Valor (B/P) = patrimônio líquido dos controladores (último BPP da DFP/ITR recebido antes do fim do mês) "
+                      "÷ valor de mercado ponto-no-tempo; E/P = lucro dos controladores em 12 meses (ITR acumulada + último "
+                      "ano − mesmo período do ano anterior, cada parte já recebida) ÷ valor de mercado. PL negativo e "
+                      f"prejuízo ficam fora. Sinais CVM: {fs.get('pit', 0)} ação-meses com valor de mercado CVM, "
+                      f"{fs.get('none', 0)} sem (sem código CVM, contagem de ações recente ou com valor implausível), "
+                      f"{fs.get('approx', 0)} com preço de outra classe/unit, {fs.get('scaled', 0)} com contagem enviada em "
+                      f"milhares (corrigida por outro documento) e {fs.get('unit_fix', 0)} corrigidas pelo teste de P/VPA ou "
+                      "giro diário.",
+        "biases": biases,
     }
 
 

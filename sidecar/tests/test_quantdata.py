@@ -12,7 +12,7 @@ class RestateTest(unittest.TestCase):
     def test_divide_by_later_events_only(self):
         dates = ["2024-01-02", "2024-01-03", "2024-04-15", "2024-04-16", "2024-06-03", "2024-06-04"]
         divs = {1: 2.0, 3: 1.0, 5: 0.5}                    # ex dates; cum = previous session
-        events = [{"date": "2024-04-15", "factor": 2}, {"date": "2024-06-03", "factor": 0.5}]   # split, then reverse split
+        events = [{"date": "2024-04-15", "factor": 2, "label": "DESDOBRAMENTO"}, {"date": "2024-06-03", "factor": 0.5, "label": "GRUPAMENTO"}]   # split, then reverse split
         out = quantdata.restate_divs(dates, divs, events)
         self.assertAlmostEqual(out[1], 2.0 / (2 * 0.5))    # both events after its cum date
         self.assertAlmostEqual(out[3], 1.0 / (2 * 0.5))    # cum 2024-04-15 = split's cum date: declared per old share
@@ -21,7 +21,7 @@ class RestateTest(unittest.TestCase):
     def test_series_restates_brazil_and_respects_flag(self):
         rec = {"ticker": "BBAS3", "kind": "br", "dates": ["2024-01-02", "2024-01-03", "2024-01-04"],
                "closes": [20.0, 19.0, 20.0], "divs": {1: 2.0}, "splits": {}, "sources": ["test"], "notes": [], "basis": ""}
-        events = {"items": [{"date": "2024-04-15", "factor": 2}]}
+        events = {"items": [{"date": "2024-04-15", "factor": 2, "label": "DESDOBRAMENTO"}]}
         store.db().execute("DELETE FROM kv WHERE k LIKE 'quant:series%'")
         store.db().commit()
         with mock.patch.object(totalreturn, "record", return_value=rec), mock.patch.object(stats_api, "h_events", return_value=events):

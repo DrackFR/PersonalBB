@@ -1,6 +1,7 @@
 // PORTOPT: portfolio optimisation (min variance, max Sharpe, risk parity, equal weight) with the efficient frontier.
 // BTST: back-test of a periodically rebalanced portfolio (fixed, optimised or screened weights) with costs.
-// FACT: monthly long–short factor returns on the liquid B3 universe and the LEDGER portfolio's exposures.
+// FACT: monthly long–short factor returns (MOM, LOWVOL, SMB, VALUE, EP) on B3 stocks — today's liquid list or a
+//       point-in-time universe with delisted names (CVM cadastro + FCA; prices from brapi and imported COTAHIST).
 import { LineSeries, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { MARKETS, register, withMarket } from "../command";
@@ -18,7 +19,42 @@ const methodName = (id: string) => ({
   MINVAR: t("Mín. variância", "Min variance"), MAXSHARPE: t("Máx. Sharpe", "Max Sharpe"), RP: t("Paridade de risco", "Risk parity"),
   EW: t("Pesos iguais", "Equal weight"), CURRENT: t("Carteira atual", "Current portfolio"), USER: t("Pesos informados", "Typed weights"),
   DY: t("Tela DY 12m", "DY 12m screen"), MOM: t("Tela momento 12-1", "Momentum 12-1 screen"),
+  VALUE: t("Tela valor (B/P)", "Value screen (B/P)"), EP: t("Tela lucro/preço (E/P)", "Earnings-yield screen (E/P)"),
 } as Record<string, string>)[id] ?? id;
+
+/** Point-in-time coverage: members per CVM on each date, how many have prices, and the COTAHIST years to import. */
+function coverageBlock(v: View, cov: any[], cot: { years: Record<string, number>; suggest: number[] } | null | undefined, dateKey = "date") {
+  if (!cov?.length) return [];
+  const cols: Col<any>[] = [
+    { key: dateKey, label: t("Data", "Date"), fmt: (x) => date(x) },
+    { key: "members", label: t("Listadas (CVM)", "Listed (CVM)"), num: true,
+      headTitle: t("Empresas registradas na CVM com ações listadas na data (cadastro + FCA), inclusive as que saíram depois",
+                   "Companies registered at CVM with shares listed on the date (cadastro + FCA), including those that left later") },
+    { key: "priced", label: t("Com preço", "Priced"), num: true, headTitle: t("Um fechamento nos 10 dias até a data (brapi ou COTAHIST)", "A close in the 10 days to the date (brapi or COTAHIST)") },
+    { key: "cover", label: t("Cobertura", "Coverage"), num: true, raw: (r) => (r.members ? (r.priced - (r.orphans ?? 0)) / r.members : null),
+      fmt: (_, r) => (r.members ? pct(Math.max(0, r.priced - (r.orphans ?? 0)) / r.members, 0) : "—"),
+      headTitle: t("Listadas com preço ÷ listadas (sem as órfãs do COTAHIST)", "Listed with a price ÷ listed (COTAHIST orphans excluded)") },
+    { key: "orphans", label: t("Só COTAHIST", "COTAHIST only"), num: true, headTitle: t("Tickers do COTAHIST sem empresa CVM identificada (prefixo do ISIN desconhecido)", "COTAHIST tickers with no CVM company matched (unknown ISIN prefix)") },
+    { key: "universe", label: t("No universo", "In universe"), num: true },
+    { key: "missing", label: t("Sem preço", "No price"), num: true },
+  ];
+  const last = cov.find((c) => c.missing_sample?.length);   // rows come newest first
+  const sug = cot?.suggest ?? [];
+  const have = Object.keys(cot?.years ?? {}).sort();
+  return [
+    el("div", { class: "sect" }, t("Cobertura ponto-no-tempo (empresas listadas × com preço)", "Point-in-time coverage (listed companies × priced)")),
+    table(cov, cols),
+    el("div", { class: "note" },
+      sug.length
+        ? t(`Para cobrir empresas que saíram da bolsa, importe o COTAHIST anual da B3 (download manual: COTAHIST_A${sug[0]}.ZIP …) dos anos ${sug.join(", ")} com IMPORT. `,
+            `To cover companies that left the exchange, import B3's yearly COTAHIST (manual download: COTAHIST_A${sug[0]}.ZIP …) for ${sug.join(", ")} with IMPORT. `)
+        : t("COTAHIST importado cobre o período. ", "Imported COTAHIST covers the period. "),
+      have.length ? t(`Anos de COTAHIST já importados: ${have.join(", ")}. `, `COTAHIST years already imported: ${have.join(", ")}. `) : "",
+      last ? t(`Sem preço em ${date(last[dateKey])}: ${last.missing_sample.join(", ")}${last.missing > last.missing_sample.length ? " …" : ""}.`,
+               `No price on ${date(last[dateKey])}: ${last.missing_sample.join(", ")}${last.missing > last.missing_sample.length ? " …" : ""}.`) : "",
+      " ", el("button", { class: "chip", onclick: () => v.run("IMPORT") }, t("Importar COTAHIST…", "Import COTAHIST…"))),
+  ];
+}
 
 // Panel-local styles (styles.css is shared; keep it untouched).
 function ensureStyle() {
@@ -249,7 +285,8 @@ register({
 
 // ------------------------------------------------------------------ BTST
 
-const METHODS = ["EW", "USER", "CURRENT", "MINVAR", "MAXSHARPE", "RP", "DY", "MOM"];
+const METHODS = ["EW", "USER", "CURRENT", "MINVAR", "MAXSHARPE", "RP", "DY", "MOM", "VALUE", "EP"];
+const SCREEN_METHODS = ["DY", "MOM", "VALUE", "EP"];
 const REBALS = ["M", "Q", "A"];
 const B_PERIODS = ["3Y", "5Y", "10Y", "15Y", "MAX"];
 const LOOKBACKS = ["LB6M", "LB1Y", "LB2Y", "LB3Y"];
@@ -258,34 +295,36 @@ register({
   name: "BTST",
   aliases: ["BACKTEST"],
   title: ["Back-test de carteira", "Portfolio back-test"],
-  tails: [...METHODS, ...REBALS, ...B_PERIODS, ...LOOKBACKS, "CDI", "LOCAL", "LW"],
-  usage: "BTST [TICKER … | TICKER:peso …] [EW|USER|CURRENT|MINVAR|MAXSHARPE|RP|DY|MOM] [M|Q|A] [3Y|5Y|10Y|15Y|MAX] [CDI] [COST<bps>] [LB1Y] [TOP<n>] [LOCAL]",
+  tails: [...METHODS, ...REBALS, ...B_PERIODS, ...LOOKBACKS, "CDI", "LOCAL", "LW", "PIT"],
+  usage: "BTST [TICKER … | TICKER:peso …] [EW|USER|CURRENT|MINVAR|MAXSHARPE|RP|DY|MOM|VALUE|EP] [M|Q|A] [3Y|5Y|10Y|15Y|MAX] [CDI] [COST<bps>] [LB1Y] [TOP<n>] [UNI<n>] [PIT] [LOCAL]",
   help: [
-    "Back-test de uma carteira só compra rebalanceada (M = mensal, Q = trimestral, A = anual) contra o Ibovespa ou o CDI. Pesos: EW (iguais), USER (TICKER:peso), CURRENT (pesos de hoje do LEDGER — retrospectiva), ou recalculados a cada rebalanceamento pelos métodos do PORTOPT (MINVAR, MAXSHARPE, RP) com a janela LB (padrão 1 ano) que termina no pregão anterior — sem olhar o futuro. Telas ponto-no-tempo sobre as ações mais líquidas de hoje (padrão anual): DY = proventos com data ex nos últimos 12 meses ÷ preço; MOM = retorno de 12 meses até 1 mês atrás; TOP<n> melhores, pesos iguais. Simulação diária com retorno total (proventos reinvestidos), negociação no fechamento do dia do rebalanceamento, custo COST<bps> (padrão 5 bps ≈ 3 bps de emolumentos + liquidação da B3 + spread) sobre compras e vendas, inclusive a compra inicial. Ativos em USD convertidos pela PTAX (LOCAL = sem conversão). Mostra curva de patrimônio, drawdown, CAGR, volatilidade, Sharpe (excesso sobre o CDI), queda máxima, giro anual, custos pagos e retornos por ano. Viés de sobrevivência: só existem dados de empresas listadas hoje — o resultado tende a ser otimista. Sem impostos.",
-    "Back-test of a rebalanced long-only portfolio (M = monthly, Q = quarterly, A = annual) against the Ibovespa or the CDI. Weights: EW (equal), USER (TICKER:weight), CURRENT (today's LEDGER weights — hindsight), or recomputed at every rebalance by the PORTOPT methods (MINVAR, MAXSHARPE, RP) from the LB window (default 1 year) ending on the previous session — no look-ahead. Point-in-time screens over today's most liquid stocks (annual by default): DY = proceeds with ex date in the last 12 months ÷ price; MOM = return from 12 months to 1 month ago; TOP<n> best, equal weight. Daily simulation on total return (proceeds reinvested), trading at the rebalance-day close, cost COST<bps> (default 5 bps ≈ 3 bps B3 fees + spread) on buys and sells, the initial purchase included. USD assets converted at PTAX (LOCAL = no conversion). Shows the equity curve, drawdown, CAGR, volatility, Sharpe (excess over CDI), max drawdown, annual turnover, costs paid and yearly returns. Survivorship bias: only companies listed today have data — results tend to be optimistic. No taxes.",
+    "Back-test de uma carteira só compra rebalanceada (M = mensal, Q = trimestral, A = anual) contra o Ibovespa ou o CDI. Pesos: EW (iguais), USER (TICKER:peso), CURRENT (pesos de hoje do LEDGER — retrospectiva), ou recalculados a cada rebalanceamento pelos métodos do PORTOPT (MINVAR, MAXSHARPE, RP) com a janela LB (padrão 1 ano) que termina no pregão anterior — sem olhar o futuro. Telas ponto-no-tempo (padrão anual): DY = proventos com data ex nos últimos 12 meses ÷ preço; MOM = retorno de 12 meses até 1 mês atrás; VALUE = patrimônio líquido dos controladores ÷ valor de mercado (B/P); EP = lucro dos controladores em 12 meses ÷ valor de mercado (E/P) — balanços das DFP/ITR da CVM só a partir da data de recebimento (DT_RECEB), valor de mercado = ações em circulação por classe (composição do capital da CVM; antes de 2020, Formulário de Referência) × preço da classe; PL negativo e prejuízo ficam fora. TOP<n> melhores, pesos iguais. Universo: as UNI<n> (padrão 60) ações mais líquidas de hoje, ou PIT = em cada data as empresas listadas segundo a CVM (inclusive as que saíram depois), ranqueadas pelo volume dos 92 dias anteriores; preços da brapi e do COTAHIST importado (a tabela de cobertura diz quantas têm preço e quais anos importar). Simulação diária com retorno total (proventos reinvestidos), negociação no fechamento do dia do rebalanceamento, custo COST<bps> (padrão 5 bps ≈ 3 bps de emolumentos + liquidação da B3 + spread) sobre compras e vendas, inclusive a compra inicial. Ativos em USD convertidos pela PTAX (LOCAL = sem conversão). Mostra curva de patrimônio, drawdown, CAGR, volatilidade, Sharpe (excesso sobre o CDI), queda máxima, giro anual, custos pagos e retornos por ano. Viés de sobrevivência: com a lista de hoje só existem dados de empresas listadas hoje — o resultado tende a ser otimista; PIT reduz o viés na medida do COTAHIST importado. Sem impostos.",
+    "Back-test of a rebalanced long-only portfolio (M = monthly, Q = quarterly, A = annual) against the Ibovespa or the CDI. Weights: EW (equal), USER (TICKER:weight), CURRENT (today's LEDGER weights — hindsight), or recomputed at every rebalance by the PORTOPT methods (MINVAR, MAXSHARPE, RP) from the LB window (default 1 year) ending on the previous session — no look-ahead. Point-in-time screens (annual by default): DY = proceeds with ex date in the last 12 months ÷ price; MOM = return from 12 months to 1 month ago; VALUE = book equity attributable to the parent ÷ market cap (B/P); EP = trailing-twelve-month parent net income ÷ market cap (E/P) — CVM DFP/ITR figures only from their receipt date (DT_RECEB), market cap = outstanding shares by class (CVM composição do capital; before 2020 the Formulário de Referência) × the class price; negative book and losses left out. TOP<n> best, equal weight. Universe: today's UNI<n> (default 60) most liquid stocks, or PIT = on each date the companies listed per CVM (including those that left later), ranked by traded value over the previous 92 days; prices from brapi and imported COTAHIST (the coverage table says how many have prices and which years to import). Daily simulation on total return (proceeds reinvested), trading at the rebalance-day close, cost COST<bps> (default 5 bps ≈ 3 bps B3 fees + spread) on buys and sells, the initial purchase included. USD assets converted at PTAX (LOCAL = no conversion). Shows the equity curve, drawdown, CAGR, volatility, Sharpe (excess over CDI), max drawdown, annual turnover, costs paid and yearly returns. Survivorship bias: with today's list only companies listed today have data — results tend to be optimistic; PIT reduces it as far as COTAHIST is imported. No taxes.",
   ],
   async render(v) {
     ensureStyle();
     const tails = v.ctx.tails;
     const isOpt = (x: string) => METHODS.includes(x) || REBALS.includes(x) || B_PERIODS.includes(x) || LOOKBACKS.includes(x)
-      || ["CDI", "LOCAL", "LW"].includes(x) || /^(COST|TOP|UNI|MAX|MIN)\d/.test(x) || x.includes(":");
+      || ["CDI", "LOCAL", "LW", "PIT"].includes(x) || /^(COST|TOP|UNI|MAX|MIN)\d/.test(x) || x.includes(":");
     const weights = tails.filter((x) => /^[A-Z0-9.^\-]+:\d+(?:[.,]\d+)?%?$/.test(x));
     const tickers = tickersIn(tails, isOpt);
     const method = tails.find((x) => METHODS.includes(x)) ?? (weights.length ? "USER" : "EW");
-    const screen = method === "DY" || method === "MOM";
+    const screen = SCREEN_METHODS.includes(method);
+    const pit = tails.includes("PIT");
     const optimised = ["MINVAR", "MAXSHARPE", "RP"].includes(method);
     const rebal = tails.find((x) => REBALS.includes(x)) ?? (screen ? "A" : "M");
     const period = tails.find((x) => B_PERIODS.includes(x)) ?? (screen ? "10Y" : "5Y");
     const lb = (tails.find((x) => LOOKBACKS.includes(x)) ?? "LB1Y").slice(2);
     const bench = tails.includes("CDI") ? "CDI" : "^BVSP";
     const cost = numTail(tails, "COST"), top = numTail(tails, "TOP"), uni = numTail(tails, "UNI"), maxW = numTail(tails, "MAX");
-    const keep = tails.filter((x) => !METHODS.includes(x) && !REBALS.includes(x) && !B_PERIODS.includes(x) && !LOOKBACKS.includes(x) && x !== "CDI" && !/^(COST|TOP)\d/.test(x));
-    const go = (o: { method?: string; rebal?: string; period?: string; lb?: string; bench?: string; cost?: string; top?: string; list?: string[] }) => {
-      const m = o.method ?? method, isScreen = m === "DY" || m === "MOM";
+    const keep = tails.filter((x) => !METHODS.includes(x) && !REBALS.includes(x) && !B_PERIODS.includes(x) && !LOOKBACKS.includes(x) && x !== "CDI" && x !== "PIT" && !/^(COST|TOP)\d/.test(x));
+    const go = (o: { method?: string; rebal?: string; period?: string; lb?: string; bench?: string; cost?: string; top?: string; list?: string[]; pit?: boolean }) => {
+      const m = o.method ?? method, isScreen = SCREEN_METHODS.includes(m);
       const rb = o.rebal ?? (o.method && isScreen !== screen ? (isScreen ? "A" : "M") : rebal);
       const c = o.cost ?? cost, n = o.top ?? top;
       v.retail([...(o.list ?? keep), m, rb, o.period ?? period, ...((o.lb ?? lb) !== "1Y" ? [`LB${o.lb ?? lb}`] : []),
-                ...((o.bench ?? bench) === "CDI" ? ["CDI"] : []), ...(c ? [`COST${c}`] : []), ...(n && isScreen ? [`TOP${n}`] : [])]);
+                ...((o.bench ?? bench) === "CDI" ? ["CDI"] : []), ...(c ? [`COST${c}`] : []), ...(n && isScreen ? [`TOP${n}`] : []),
+                ...((o.pit ?? pit) && isScreen ? ["PIT"] : [])]);
     };
     const input = el("input", { class: "wide", value: [...tickers, ...weights].join(" "),
       placeholder: t("tickers ou TICKER:peso (vazio = LEDGER)", "tickers or TICKER:weight (empty = LEDGER)") }) as HTMLInputElement;
@@ -312,14 +351,23 @@ register({
         title: t("Janela de estimação", "Estimation window") }, `LB ${x}`)) : []),
       screen ? gap() : null, screen ? "TOP" : null,
       screen ? numInput(top, "10", t("Quantidade de ações escolhidas", "Number of stocks picked"), (x) => go({ top: x })) : null,
+      screen ? gap() : null,
+      screen ? el("button", { class: `chip ${pit ? "" : "on"}`, onclick: () => go({ pit: false }),
+                              title: t("Ações mais líquidas de hoje (viés de sobrevivência)", "Today's most liquid stocks (survivorship bias)") }, t("Lista de hoje", "Today's list")) : null,
+      screen ? el("button", { class: `chip ${pit ? "on" : ""}`, onclick: () => go({ pit: true }),
+                              title: t("Universo ponto-no-tempo: empresas listadas em cada data segundo a CVM, inclusive as que saíram depois",
+                                       "Point-in-time universe: companies listed on each date per CVM, including those that left later") }, "PIT") : null,
       screen ? null : input];
     v.tool.replaceChildren(...toolItems.filter((x): x is Node | string => x !== null));
-    loading(v, screen ? t("históricos das ações líquidas da B3 (primeira vez ~30 s)", "liquid B3 stock histories (first time ~30 s)")
-                      : t("históricos de retorno total, CDI e benchmark", "total-return histories, CDI and benchmark"));
+    loading(v, screen && pit ? t("universo ponto-no-tempo: arquivos da CVM e históricos de até 300 ações (primeira vez: vários minutos)",
+                                 "point-in-time universe: CVM files and up to 300 stock histories (first time: several minutes)")
+               : screen ? t("históricos das ações líquidas da B3 (primeira vez ~30 s; VALUE/EP baixam também os arquivos da CVM)",
+                            "liquid B3 stock histories (first time ~30 s; VALUE/EP also download the CVM files)")
+               : t("históricos de retorno total, CDI e benchmark", "total-return histories, CDI and benchmark"));
     try {
       const d = await api(`/api/btst?${qs({ tickers: tickers.join(","), weights: weights.join(","), method, rebal, period, bench, cost,
                                              lookback: lb, n: top, universe: uni, max: maxW, fx: tails.includes("LOCAL") ? "LOCAL" : undefined,
-                                             cov: tails.includes("LW") ? "LW" : undefined })}`, { signal: v.signal });
+                                             cov: tails.includes("LW") ? "LW" : undefined, umode: pit && screen ? "PIT" : undefined })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem posições — informe tickers ou registre operações em LEDGER", "No holdings — type tickers or record trades in LEDGER", ["BTST PETR4 VALE3 ITUB4 BOVA11", "BTST DY", "LEDGER"]);
       const m = d.metrics, bm = d.bench_metrics, cm = d.cdi_metrics;
       const benchName = d.bench_label ?? d.bench_id;
@@ -358,7 +406,8 @@ register({
       ];
       const pickCols: Col<any>[] = [
         { key: "ticker", label: "Ticker" },
-        { key: "score", label: d.method === "DY" ? "DY 12m" : t("Retorno 12-1", "12-1 return"), num: true, fmt: (x) => pct(x, 1) },
+        { key: "score", label: ({ DY: "DY 12m", VALUE: "B/P", EP: "E/P" } as Record<string, string>)[d.method] ?? t("Retorno 12-1", "12-1 return"), num: true,
+          fmt: (x) => (d.method === "VALUE" ? num(x, 2) : pct(x, 1)) },
       ];
       const notes = [
         ...d.biases,
@@ -390,13 +439,15 @@ register({
         table(d.assets, aCols, { sortable: true }),
         el("div", { class: "sect" }, t("Rebalanceamentos", "Rebalances")),
         table(rebals, rbCols),
+        ...coverageBlock(v, [...(d.coverage ?? [])].reverse(), d.cotahist),
         el("div", { class: "note" }, notes));
       eq.draw();
       ddc.draw();
       const rows = d.dates.map((dt: string, i: number) => ({ date: dt, port: d.port[i], bench: d.bench?.[i], cdi: d.cdi[i], drawdown: d.drawdown[i] }));
       const exCols: Col<any>[] = [{ key: "date", label: "date" }, { key: "port", label: "port" }, { key: "bench", label: d.bench_id }, { key: "cdi", label: "cdi" }, { key: "drawdown", label: "drawdown" }];
       v.setExport(() => tableExport(`btst_${d.method}_${d.rebal}_${d.period}`, rows, exCols));
-      v.status({ source: screen ? t("retorno total (TRA) · universo brapi (lista de hoje) · CDI: BCB SGS 12", "total return (TRA) · brapi universe (today's list) · CDI: BCB SGS 12")
+      v.status({ source: screen && d.umode === "PIT" ? t("retorno total (TRA) · universo CVM ponto-no-tempo · brapi + COTAHIST · CDI: BCB SGS 12", "total return (TRA) · point-in-time CVM universe · brapi + COTAHIST · CDI: BCB SGS 12")
+                       : screen ? t("retorno total (TRA) · universo brapi (lista de hoje) · CDI: BCB SGS 12", "total return (TRA) · brapi universe (today's list) · CDI: BCB SGS 12")
                                 : t("retorno total (TRA) · CDI: BCB SGS 12 · PTAX", "total return (TRA) · CDI: BCB SGS 12 · PTAX"),
                  base: `${methodName(d.method)} · ${({ M: t("mensal", "monthly"), Q: t("trimestral", "quarterly"), A: t("anual", "annual") } as Record<string, string>)[d.rebal]} · ${d.cost_bps} bps · ${date(d.dates[0])} →`,
                  badge: "fresh", badgeText: t("calculado", "computed") });
@@ -410,32 +461,43 @@ register({
 
 const F_WINDOWS = ["5Y", "10Y", "15Y", "MAX"];
 const F_SIZES = ["N50", "N100", "N150"];
-const F_COLORS: Record<string, string> = { MKT: "#ffb000", MOM: "#4da6ff", LOWVOL: "#e05cff", SMB: "#4caf50" };
+const F_COLORS: Record<string, string> = { MKT: "#ffb000", MOM: "#4da6ff", LOWVOL: "#e05cff", SMB: "#4caf50", VALUE: "#ff6b6b", EP: "#00c8c8" };
 
 register({
   name: "FACT",
   title: ["Pesquisa de fatores (B3)", "Factor research (B3)"],
-  tails: [...F_WINDOWS, ...F_SIZES],
-  usage: "FACT [5Y|10Y|15Y|MAX] [N50|N100|N150]",
+  tails: [...F_WINDOWS, ...F_SIZES, "PIT"],
+  usage: "FACT [5Y|10Y|15Y|MAX] [N50|N100|N150] [PIT]",
   help: [
-    "Retornos mensais de fatores long–short nas ações mais líquidas da B3 (N maiores por volume financeiro de hoje, uma classe por empresa; padrão 100): momento 12-1 (vencedores − perdedores), baixa volatilidade (baixa − alta, vol. diária de 12 meses), tamanho (pequenas − grandes; valor de mercado de hoje × preço do mês ÷ preço de hoje) e mercado (Ibovespa − CDI). Cada mês ordena as ações com sinal válido e compra o terço superior contra o inferior (30%/30%, pesos iguais, retorno total do mês seguinte). Mostra retorno anualizado, volatilidade, Sharpe, estatística t, % de meses positivos, correlações e a exposição da carteira atual do LEDGER (regressão do excesso sobre o CDI nos fatores; alfa anualizado). Valor (HML) não é calculado: falta a quantidade de ações por data para um valor de mercado ponto-no-tempo. Viés de sobrevivência e look-ahead: o universo é a lista e a liquidez de hoje. Primeira execução baixa N históricos (~20–60 s); depois vem do cache.",
-    "Monthly long–short factor returns on the most liquid B3 stocks (top N by today's traded value, one class per company; default 100): momentum 12-1 (winners − losers), low volatility (low − high, 12-month daily vol), size (small − big; today's market cap × month's price ÷ today's price) and market (Ibovespa − CDI). Each month ranks the stocks with a valid signal and buys the top third against the bottom third (30%/30%, equal weight, next month's total return). Shows annualised return, volatility, Sharpe, t-statistic, % positive months, correlations and the exposure of the current LEDGER portfolio (regression of its excess return over CDI on the factors; annualised alpha). Value (HML) is not computed: share counts by date are missing for a point-in-time market cap. Survivorship and look-ahead bias: the universe is today's list and liquidity. The first run downloads N histories (~20–60 s); later runs come from the cache.",
+    "Retornos mensais de fatores long–short em ações da B3: momento 12-1 (vencedores − perdedores), baixa volatilidade (baixa − alta, vol. diária de 12 meses), tamanho (pequenas − grandes), valor B/P (baratas − caras: patrimônio dos controladores ÷ valor de mercado), lucro/preço E/P (lucro dos controladores em 12 meses ÷ valor de mercado) e mercado (Ibovespa − CDI). Valor de mercado ponto-no-tempo = ações em circulação por classe (composição do capital das ITR/DFP da CVM; antes de 2020, Formulário de Referência) × preço da classe; balanços só a partir da data de recebimento na CVM (DT_RECEB); PL negativo e prejuízo ficam fora. Universo: lista de hoje (N mais negociadas hoje, uma classe por empresa; padrão 100 — viés de sobrevivência) ou PIT = em cada fim de mês as empresas listadas segundo o cadastro e o FCA da CVM, inclusive as que saíram depois, ranqueadas pelo volume dos 92 dias anteriores; preços da brapi (listadas hoje) e do COTAHIST importado (as demais). A tabela de cobertura mostra quantas empresas listadas têm preço em cada ano e quais anos de COTAHIST importar. Cada mês ordena as ações com sinal válido e compra o terço superior contra o inferior (30%/30%, pesos iguais, retorno total do mês seguinte). Mostra retorno anualizado, volatilidade, Sharpe, estatística t, % de meses positivos, correlações e a exposição da carteira atual do LEDGER (regressão do excesso sobre o CDI em MKT, SMB, VALUE, MOM e LOWVOL; alfa anualizado). Primeira execução baixa os históricos e os arquivos da CVM (minutos no modo PIT); depois vem do cache.",
+    "Monthly long–short factor returns on B3 stocks: momentum 12-1 (winners − losers), low volatility (low − high, 12-month daily vol), size (small − big), value B/P (cheap − expensive: parent book equity ÷ market cap), earnings yield E/P (trailing-twelve-month parent net income ÷ market cap) and market (Ibovespa − CDI). Point-in-time market cap = outstanding shares by class (CVM ITR/DFP composição do capital; before 2020, the Formulário de Referência) × the class price; statements only from their CVM receipt date (DT_RECEB); negative book and losses left out. Universe: today's list (top N by today's traded value, one class per company; default 100 — survivorship bias) or PIT = at each month-end the companies listed per CVM cadastro and FCA, including those that left later, ranked by traded value over the previous 92 days; prices from brapi (listed today) and imported COTAHIST (the rest). The coverage table shows how many listed companies have prices each year and which COTAHIST years to import. Each month ranks the stocks with a valid signal and buys the top third against the bottom third (30%/30%, equal weight, next month's total return). Shows annualised return, volatility, Sharpe, t-statistic, % positive months, correlations and the exposure of the current LEDGER portfolio (regression of its excess return over CDI on MKT, SMB, VALUE, MOM and LOWVOL; annualised alpha). The first run downloads the histories and the CVM files (minutes in PIT mode); later runs come from the cache.",
   ],
   async render(v) {
     ensureStyle();
     const tails = v.ctx.tails;
     const window = tails.find((x) => F_WINDOWS.includes(x)) ?? "10Y";
     const size = tails.find((x) => F_SIZES.includes(x)) ?? "N100";
+    const pit = tails.includes("PIT");
+    const go = (w: string, s: string, p: boolean) => v.retail([w, s, ...(p ? ["PIT"] : [])]);
     v.tool.replaceChildren(
-      ...F_WINDOWS.map((w) => el("button", { class: `chip ${w === window ? "on" : ""}`, onclick: () => v.retail([w, size]) }, w)),
+      ...F_WINDOWS.map((w) => el("button", { class: `chip ${w === window ? "on" : ""}`, onclick: () => go(w, size, pit) }, w)),
       gap(),
-      ...F_SIZES.map((s) => el("button", { class: `chip ${s === size ? "on" : ""}`, onclick: () => v.retail([window, s]),
+      ...F_SIZES.map((s) => el("button", { class: `chip ${s === size ? "on" : ""}`, onclick: () => go(window, s, pit),
                                            title: t("Tamanho do universo (ações mais negociadas)", "Universe size (most traded stocks)") }, `${s.slice(1)} ${t("ações", "stocks")}`)),
       gap(),
-      el("button", { class: "chip", onclick: () => v.run("BTST MOM") }, "BTST MOM"), el("button", { class: "chip", onclick: () => v.run("PORTOPT") }, "PORTOPT"));
-    loading(v, t("históricos das ações líquidas da B3 (primeira vez ~20–60 s)", "liquid B3 stock histories (first time ~20–60 s)"));
+      el("button", { class: `chip ${pit ? "" : "on"}`, onclick: () => go(window, size, false),
+                     title: t("Ações mais negociadas hoje (viés de sobrevivência)", "Most traded stocks today (survivorship bias)") }, t("Lista de hoje", "Today's list")),
+      el("button", { class: `chip ${pit ? "on" : ""}`, onclick: () => go(window, size, true),
+                     title: t("Universo ponto-no-tempo: empresas listadas em cada data segundo a CVM, inclusive as que saíram depois",
+                              "Point-in-time universe: companies listed on each date per CVM, including those that left later") }, "PIT"),
+      gap(),
+      el("button", { class: "chip", onclick: () => v.run(`BTST VALUE${pit ? " PIT" : ""}`) }, "BTST VALUE"),
+      el("button", { class: "chip", onclick: () => v.run(`BTST MOM${pit ? " PIT" : ""}`) }, "BTST MOM"), el("button", { class: "chip", onclick: () => v.run("PORTOPT") }, "PORTOPT"));
+    loading(v, pit ? t("universo ponto-no-tempo: arquivos da CVM e históricos de até 300 ações (primeira vez: vários minutos)",
+                       "point-in-time universe: CVM files and up to 300 stock histories (first time: several minutes)")
+                   : t("históricos das ações líquidas da B3 e arquivos da CVM (primeira vez: 1–3 min)", "liquid B3 stock histories and CVM files (first time: 1–3 min)"));
     try {
-      const d = await api(`/api/fact?${qs({ window, n: size.slice(1) })}`, { signal: v.signal });
+      const d = await api(`/api/fact?${qs({ window, n: size.slice(1), mode: pit ? "PIT" : undefined })}`, { signal: v.signal });
       const name = (id: string) => { const s = d.stats.find((x: any) => x.id === id); return s ? t(s.pt, s.en) : id; };
       const chart = lineChart(v, 280, d.factors.map((f: string) => ({
         name: `${f} ${signed(d.stats.find((s: any) => s.id === f)?.cum, 0)}`, color: F_COLORS[f], dates: d.dates,
@@ -467,6 +529,10 @@ register({
         ...d.factors.map((f: string): Col<any> => ({ key: f, label: f, num: true, heat: true, fmt: (x) => signed(x, 1) })),
         { key: "n_MOM", label: t("Ações (MOM)", "Stocks (MOM)"), num: true },
         { key: "n_LOWVOL", label: t("Ações (VOL)", "Stocks (VOL)"), num: true },
+        { key: "n_VALUE", label: t("Ações (B/P)", "Stocks (B/P)"), num: true },
+        { key: "n_SMB_pit", label: t("Valor de mercado CVM", "CVM market cap"), num: true,
+          headTitle: t("Ações com valor de mercado ponto-no-tempo (ações da CVM × preço); as demais usam a aproximação de hoje (modo lista de hoje)",
+                       "Stocks with a point-in-time market cap (CVM shares × price); the rest use today's approximation (today's-list mode)") },
       ];
       const months = [...d.rows].reverse();
       const uCols: Col<any>[] = [
@@ -475,21 +541,25 @@ register({
         { key: "market_cap", label: t("Valor de mercado", "Market cap"), num: true, fmt: (x) => big(x) },
         { key: "traded", label: t("Volume (R$, dia)", "Traded (R$, day)"), num: true, fmt: (x) => big(x) },
         { key: "since", label: t("Histórico desde", "History since"), fmt: (x) => date(x) },
+        ...(d.mode === "PIT" ? [{ key: "source", label: t("Preços", "Prices") } as Col<any>] : []),
       ];
       const exNote = ex.empty ? t("Sem posições no LEDGER: exposição não calculada.", "No LEDGER holdings: exposure not computed.")
         : ex.error ? t(`Exposição indisponível: ${ex.error}.`, `Exposure unavailable: ${ex.error}.`)
         : ex.reason ? t(`Exposição indisponível: ${ex.reason}.`, `Exposure unavailable: ${ex.reason}.`)
-        : t(`Carteira = posições atuais do LEDGER com os pesos de hoje (${Object.entries(ex.weights).map(([k, w]) => `${k} ${pct(w as number, 0)}`).join(", ")}), rebalanceada todo mês; ${ex.n_months} meses (${ex.since} → ${ex.until}); R² ${num(ex.r2, 2)}, ajustado ${num(ex.r2_adj, 2)}; vol. residual ${pct(ex.resid_vol, 1)} a.a.`,
-            `Portfolio = current LEDGER holdings at today's weights (${Object.entries(ex.weights).map(([k, w]) => `${k} ${pct(w as number, 0)}`).join(", ")}), rebalanced monthly; ${ex.n_months} months (${ex.since} → ${ex.until}); R² ${num(ex.r2, 2)}, adjusted ${num(ex.r2_adj, 2)}; residual vol ${pct(ex.resid_vol, 1)} p.a.`);
+        : t(`Regressão em ${(ex.regressors ?? []).join(", ")}. Carteira = posições atuais do LEDGER com os pesos de hoje (${Object.entries(ex.weights).map(([k, w]) => `${k} ${pct(w as number, 0)}`).join(", ")}), rebalanceada todo mês; ${ex.n_months} meses (${ex.since} → ${ex.until}); R² ${num(ex.r2, 2)}, ajustado ${num(ex.r2_adj, 2)}; vol. residual ${pct(ex.resid_vol, 1)} a.a.`,
+            `Regression on ${(ex.regressors ?? []).join(", ")}. Portfolio = current LEDGER holdings at today's weights (${Object.entries(ex.weights).map(([k, w]) => `${k} ${pct(w as number, 0)}`).join(", ")}), rebalanced monthly; ${ex.n_months} months (${ex.since} → ${ex.until}); R² ${num(ex.r2, 2)}, adjusted ${num(ex.r2_adj, 2)}; residual vol ${pct(ex.resid_vol, 1)} p.a.`);
       const notes = [
         ...d.biases, d.value_note,
         t(`Painel calculado em ${d.seconds} s (cache de 6 h; históricos em cache por 12 h).`, `Panel computed in ${d.seconds} s (6 h cache; histories cached for 12 h).`),
+        d.mode === "PIT" ? t(`Candidatas com preço brapi: ${d.pool} ações listadas hoje; ${d.local} tickers só do COTAHIST.`,
+                             `Candidates priced by brapi: ${d.pool} stocks listed today; ${d.local} COTAHIST-only tickers.`) : "",
         ...d.notes,
         Object.keys(d.errors).length ? t(`Sem histórico: ${Object.keys(d.errors).join(", ")}.`, `No history: ${Object.keys(d.errors).join(", ")}.`) : "",
       ].filter(Boolean).join(" ");
       fill(v.body,
         el("div", { class: "chips", style: { padding: "4px 6px" } },
-          chip(t("Universo", "Universe"), `${d.universe.length} ${t("ações", "stocks")}`),
+          chip(t("Universo", "Universe"), d.mode === "PIT" ? `PIT · ${d.universe.length} ${t("ações no último mês", "stocks last month")}` : `${d.universe.length} ${t("ações", "stocks")}`,
+               "", d.mode === "PIT" ? t("Empresas listadas em cada data (CVM), com preço", "Companies listed on each date (CVM), with prices") : t("Lista de hoje", "Today's list")),
           chip(t("Período", "Period"), `${d.since} → ${d.until}`), chip(t("Meses", "Months"), String(d.months)),
           ...d.stats.filter((s: any) => s.id !== "MKT").map((s: any) => chip(s.id, signed(s.ann, 1), signClass(s.ann), t("Média anualizada", "Annualised mean")))),
         chart.area,
@@ -500,15 +570,17 @@ register({
         el("div", { class: "note" }, exNote),
         el("div", { class: "sect" }, t("Correlações entre fatores", "Factor correlations")),
         table(corrRows, corrCols),
+        ...coverageBlock(v, [...(d.coverage ?? [])].reverse(), d.cotahist),
         el("div", { class: "sect" }, t("Retornos mensais", "Monthly returns")),
         table(months, mCols),
-        el("div", { class: "sect" }, t("Universo (lista de hoje)", "Universe (today's list)")),
+        el("div", { class: "sect" }, d.mode === "PIT" ? t("Universo (último mês, ponto-no-tempo)", "Universe (last month, point in time)") : t("Universo (lista de hoje)", "Universe (today's list)")),
         table(d.universe, uCols, { sortable: true }),
         el("div", { class: "note" }, notes));
       chart.draw();
-      v.setExport(() => tableExport(`fatores_${window}_${size}`, months, mCols));
-      v.status({ source: t("brapi (lista e preços) · retorno total · CDI: BCB SGS 12", "brapi (list and prices) · total return · CDI: BCB SGS 12"),
-                 base: `${size.slice(1)} ${t("ações", "stocks")} · ${window} · ${t("terços", "terciles")}`, badge: "fresh", badgeText: t("calculado", "computed") });
+      v.setExport(() => tableExport(`fatores_${window}_${size}${d.mode === "PIT" ? "_pit" : ""}`, months, mCols));
+      v.status({ source: d.mode === "PIT" ? t("CVM (cadastro, FCA, ITR/DFP, FRE) · brapi + COTAHIST · retorno total · CDI: BCB SGS 12", "CVM (cadastro, FCA, ITR/DFP, FRE) · brapi + COTAHIST · total return · CDI: BCB SGS 12")
+                                          : t("brapi (lista e preços) · CVM (ações, balanços) · retorno total · CDI: BCB SGS 12", "brapi (list and prices) · CVM (shares, statements) · total return · CDI: BCB SGS 12"),
+                 base: `${d.mode === "PIT" ? "PIT · " : ""}${size.slice(1)} ${t("ações", "stocks")} · ${window} · ${t("terços", "terciles")}`, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {
       showError(v, e);
     }

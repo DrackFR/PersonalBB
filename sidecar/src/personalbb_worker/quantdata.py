@@ -1,5 +1,6 @@
 """Shared inputs for the quant functions (PORTOPT, BTST, FACT): total-return series, CDI, PTAX, the liquid B3
-universe and the current LEDGER weights.
+universe, the candidate pool and other share classes for the point-in-time universe (pitshares), and the current
+LEDGER weights.
 
 Series come from totalreturn.record (the TRA engine): plain closes in current-share units plus a total-return index
 with every cash proceed reinvested at the ex-date close (Brazil: gross brapi proceeds, restated here into current-share
@@ -24,7 +25,8 @@ def restate_divs(dates: list[str], divs: dict[int, float], events: list[dict]) -
     bonuses; factor = new shares per old share) whose last cum date is on or after the proceed's last cum date.
     brapi quotes cashDividends as declared (per share at the time) while its closes are restated for every later
     event — e.g. BBAS3's 2:1 split of 2024 doubles every earlier yield if left as is."""
-    evs = [(e["date"], float(e["factor"])) for e in events if e.get("date") and e.get("factor")]
+    from .sources.brapi import share_events
+    evs = share_events(events)
     out = {}
     for i, a in divs.items():
         cum = dates[i - 1] if i > 0 else dates[i]
@@ -160,6 +162,49 @@ def universe(n: int = 100) -> list[dict]:
         out.append(r)
         if len(out) >= n:
             break
+    return out
+
+
+def pit_pool(limit: int = 300) -> list[dict]:
+    """Candidate stocks for the point-in-time universe: every stock in today's brapi list (no liquidity floor — a
+    name that was liquid years ago may be illiquid now), one share class per company (the most traded today), up to
+    `limit` by today's traded value. Delisted names come only from imported COTAHIST (pitshares.cotahist_series)."""
+    from . import movers
+    rows = [r | {"traded": (r.get("volume") or 0) * (r.get("close") or 0)} for r in movers.universe("stock")
+            if r.get("ticker") and not r["ticker"].endswith("F") and r.get("close")]
+    rows.sort(key=lambda r: -r["traded"])
+    seen, out = set(), []
+    for r in rows:
+        if r["ticker"][:4] in seen:
+            continue
+        seen.add(r["ticker"][:4])
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def class_tickers(tickers: list[str], book, day: str) -> list[str]:
+    """The other listed share classes (ON/PN) of these companies, for class-level market caps: only for companies
+    with both classes outstanding in the latest filing, and only tickers in today's brapi list."""
+    from . import movers
+    listed = {r.get("ticker") for r in movers.universe("stock")}
+    out, done = [], set()
+    for t in tickers:
+        cd = book.cd_of(t)
+        if not cd or cd in done:
+            continue
+        done.add(cd)
+        sh = book.shares_asof(cd, day)
+        if not sh or not (sh["out_on"] and sh["out_pn"]):
+            continue
+        valid = book.tickers_of(cd, day)
+        kinds = {e["kind"] for e in valid if e["ticker"] in tickers}
+        for kind in ("ON", "PN"):
+            if kind not in kinds:
+                e = next((e for e in valid if e["kind"] == kind and e["ticker"] in listed), None)
+                if e:
+                    out.append(e["ticker"])
     return out
 
 

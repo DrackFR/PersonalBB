@@ -1,4 +1,4 @@
-// OBT (model-priced option back-test), HIVG (implied vs realised vol), SI (short interest / securities lending),
+// OBT (option back-test on real B3 premiums or a model), HIVG (implied vs realised vol), SI (short interest / securities lending),
 // RELS (related securities / capital structure) and DEB (debentures, CRI/CRA trades).
 import { LineSeries, type IChartApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
@@ -48,51 +48,70 @@ const STRATS: [tail: string, api: string, pt: string, en: string][] = [
   ["STRADDLE", "straddle", "Straddle comprado", "Long straddle"],
 ];
 const OBT_PERIODS = ["1Y", "2Y", "3Y", "5Y", "10Y", "MAX"];
+const GREY = "#9a9a9a";
 
 register({
   name: "OBT",
-  title: ["Back-test de opções (modelo)", "Option back-test (model)"],
+  title: ["Back-test de opções", "Option back-test"],
   needsSecurity: true,
   aliases: ["OVME"],
-  tails: [...STRATS.map((s) => s[0]), ...OBT_PERIODS, "IV", "HV"],
-  usage: "<TICKER> OBT [CC|PP|SP|STRADDLE] [1Y|2Y|3Y|5Y|10Y|MAX] [HV|IV]",
-  examples: ["PETR4 OBT CC", "VALE3 OBT SP 3Y", "AAPL US OBT CC IV", "BOVA11 OBT STRADDLE 2Y"],
+  tails: [...STRATS.map((s) => s[0]), ...OBT_PERIODS, "IV", "HV", "MKT", "MODEL"],
+  usage: "<TICKER> OBT [CC|PP|SP|STRADDLE] [1Y|2Y|3Y|5Y|10Y|MAX] [MKT|MODEL] [HV|IV]",
+  examples: ["PETR4 OBT CC", "PETR4 OBT CC MODEL", "VALE3 OBT SP 3Y", "AAPL US OBT CC IV", "BOVA11 OBT STRADDLE 2Y"],
   help: [
-    "Back-test de estratégias simples com opções rolando todo mês: venda coberta (CC), put de proteção (PP), venda de put coberta por caixa (SP) e straddle comprado. ATENÇÃO: não há cotações históricas gratuitas de opções, então todo prêmio é PRECIFICADO PELO MODELO — Black-Scholes europeu do OPT (T = dias úteis/252, r = CDI na B3 ou T-bill de 3 meses nos EUA) com uma única volatilidade para todos os strikes, sem bid/ask. Volatilidade: HV = realizada dos últimos N pregões (× multiplicador + pontos de vol) ou IV = histórico de volatilidade implícita quando existe (índices da Cboe como VIX/VXAPL; retratos ATM da B3 do HIVG), caindo para a realizada nos dias sem IV. Vencimentos mensais pela regra da 3ª sexta-feira; liquidação pelo valor intrínseco; nas estratégias com ação a posição volta a 100% do patrimônio a cada rolagem (sem alavancagem). Custos em bps do nocional por negociação. Preços ajustados por proventos (equivale a opções protegidas contra dividendos). Mostra a curva de patrimônio contra comprar e manter e o caixa, estatísticas e a tabela de rolagens.",
-    "Back-test of simple option strategies rolled monthly: covered call (CC), protective put (PP), cash-secured short put (SP) and long straddle. NOTE: there are no free historical option quotes, so every premium is MODEL-PRICED — OPT's European Black-Scholes (T = business days/252, r = CDI in Brazil or the 3-month T-bill in the US) with a single volatility for all strikes and no bid/ask. Volatility: HV = realised over the last N sessions (× multiplier + vol points) or IV = an implied-vol history where one exists (Cboe indices such as VIX/VXAPL; HIVG's B3 ATM snapshots), falling back to realised on days without IV. Monthly expiries on the third-Friday rule; settlement at intrinsic value; strategies with stock are reset to 100% of NAV at each roll (no leverage). Costs in bps of notional per trade. Dividend-adjusted prices (equivalent to dividend-protected options). Shows the NAV curve against buy-and-hold and cash, statistics and the roll table.",
+    "Back-test de estratégias simples com opções rolando todo mês: venda coberta (CC), put de proteção (PP), venda de put coberta por caixa (SP) e straddle comprado. Dois modos de preço. MERCADO (padrão na B3, token brapi Pro): em cada rolagem lê a cadeia histórica do vencimento mensal seguinte na brapi Pro e escolhe, entre as séries líquidas naquele pregão (negociadas no dia), a mais próxima do alvo — strike = à vista × (1 ± OTM %), ou o delta pedido em Δ; entra pelo fechamento negociado real da série, marca a posição pelo fechamento diário da própria série (sem negócio no dia: Black-Scholes na IV do último negócio) e sai na liquidação do vencimento (exercício pelo valor intrínseco). Onde falta dado de mercado (sem cadeia, nada líquido perto do alvo, orçamento de requisições), aquela perna cai para o modelo — o painel mostra 'preços de mercado X% / modelo Y%' e o mesmo back-test inteiro pelo modelo para comparar. A 1ª execução faz ~2 requisições por rolagem (5 anos ≈ 120); o histórico fica guardado para sempre no banco local. MODELO: todo prêmio é Black-Scholes europeu do OPT (T = dias úteis/252, r = CDI na B3 ou T-bill de 3 meses nos EUA) com uma única volatilidade para todos os strikes — HV = realizada dos últimos N pregões (× multiplicador + pontos de vol) ou IV = histórico de volatilidade implícita (índices da Cboe; retratos ATM da B3 do HIVG). Custos na B3: tarifas B3 de pessoa física (0,134% do prêmio por negociação; exercício como negócio à vista, 0,03% do strike), custo de execução pelo livro de fechamento e bps do nocional nas negociações de ação; nos EUA, bps do nocional por negociação. Liquidação pelo valor intrínseco; nas estratégias com ação a posição volta a 100% do patrimônio a cada rolagem (sem alavancagem). Preços ajustados por proventos (equivale a opções protegidas contra dividendos).",
+    "Back-test of simple option strategies rolled monthly: covered call (CC), protective put (PP), cash-secured short put (SP) and long straddle. Two pricing modes. MARKET (default for B3, brapi Pro token): at each roll it reads the historical chain of the next monthly expiry from brapi Pro and picks, among the series that are liquid on that session (traded that day), the one closest to the target — strike = spot × (1 ± OTM %), or the delta given in Δ; it enters at the series' real traded close, marks the position at the series' own daily close (no trade that day: Black-Scholes at the IV of the last trade) and exits at expiry settlement (exercise at intrinsic value). Where market data is missing (no chain, nothing liquid near the target, request budget), that leg falls back to the model — the panel shows 'market prices X% / model Y%' and the same back-test fully model-priced for comparison. The first run makes ~2 requests per roll (5 years ≈ 120); the history is kept for good in the local store. MODEL: every premium is OPT's European Black-Scholes (T = business days/252, r = CDI in Brazil or the 3-month T-bill in the US) with a single volatility for all strikes — HV = realised over the last N sessions (× multiplier + vol points) or IV = an implied-vol history (Cboe indices; HIVG's B3 ATM snapshots). Costs on B3: B3 individual tariffs (0.134% of the premium per trade; exercise billed as a spot trade, 0.03% of strike), execution cost from the closing book and bps of notional on stock trades; in the US, bps of notional per trade. Settlement at intrinsic value; strategies with stock are reset to 100% of NAV at each roll (no leverage). Dividend-adjusted prices (equivalent to dividend-protected options).",
   ],
   async render(v) {
     ensureStyle();
     const tails = v.ctx.tails;
+    const sec = v.ctx.security!;
+    const b3 = !/\.(US|CRYPTO)$/.test(sec);
     const strat = STRATS.find((s) => tails.includes(s[0])) ?? STRATS[0];
     const period = tails.find((x) => OBT_PERIODS.includes(x)) ?? "5Y";
     const vol = tails.includes("IV") ? "iv" : "hv";
+    const mode = b3 && !tails.includes("MODEL") ? "market" : "model";
     const keep = (drop: string[], add: string) => v.retail([...tails.filter((x) => !drop.includes(x)), add]);
     const numIn = (val: string, title: string, step = "0.5") =>
       el("input", { type: "number", step, value: val, title, onkeydown: (e: KeyboardEvent) => e.key === "Enter" && load() }) as HTMLInputElement;
     const otmIn = numIn(strat[1] === "straddle" ? "0" : "5", t("Distância do strike ao preço à vista, % (fora do dinheiro)", "Strike distance from spot, % (out of the money)"));
+    const deltaIn = el("input", { type: "number", step: "0.05", min: "0.05", max: "0.95", placeholder: "—",
+      title: t("Delta alvo (ex.: 0.30) em vez do OTM % — mercado: série listada de |delta| mais próximo; modelo: strike desse delta",
+               "Target delta (e.g. 0.30) instead of OTM % — market: listed series with the nearest |delta|; model: that delta's strike"),
+      onkeydown: (e: KeyboardEvent) => e.key === "Enter" && load() }) as HTMLInputElement;
     const winIn = numIn("21", t("Janela da vol. realizada (pregões)", "Realised-vol window (sessions)"), "1");
     const addIn = numIn("0", t("Pontos de vol somados à vol. usada (ex.: 2 = +2 p.p.)", "Vol points added to the vol used (e.g. 2 = +2 pts)"));
-    const costIn = numIn("10", t("Custo por negociação, bps do nocional", "Cost per trade, bps of notional"), "1");
+    const costIn = numIn("10", b3 ? t("Custo por negociação de ação (e recompra após exercício), bps do nocional; opções pagam as tarifas B3 + execução",
+                                      "Cost per stock trade (and buy-back after exercise), bps of notional; options pay B3 tariffs + execution")
+                                   : t("Custo por negociação, bps do nocional", "Cost per trade, bps of notional"), "1");
     const rIn = el("input", { type: "number", step: "0.01", placeholder: "CDI", title: t("Taxa livre de risco % a.a. (vazio = série histórica)", "Risk-free % p.a. (empty = historical series)"),
                               onkeydown: (e: KeyboardEvent) => e.key === "Enter" && load() }) as HTMLInputElement;
     const lab = (txt: string, input: HTMLElement) => el("label", {}, txt, input);
+    const gap = () => el("span", { style: { width: "6px" } });
     v.tool.replaceChildren(el("span", { class: "chips drv-tool" },
       ...STRATS.map((s) => el("button", { class: `chip ${s === strat ? "on" : ""}`, onclick: () => keep(STRATS.map((x) => x[0]), s[0]), title: t(s[2], s[3]) }, s[0])),
-      el("span", { style: { width: "6px" } }),
+      gap(),
       ...OBT_PERIODS.map((x) => el("button", { class: `chip ${x === period ? "on" : ""}`, onclick: () => keep(OBT_PERIODS, x) }, x)),
-      el("span", { style: { width: "6px" } }),
-      el("button", { class: `chip ${vol === "hv" ? "on" : ""}`, onclick: () => keep(["IV", "HV"], "HV"), title: t("Volatilidade realizada", "Realised volatility") }, "HV"),
-      el("button", { class: `chip ${vol === "iv" ? "on" : ""}`, onclick: () => keep(["IV", "HV"], "IV"), title: t("Histórico de vol. implícita (Cboe / HIVG)", "Implied-vol history (Cboe / HIVG)") }, "IV"),
-      lab("OTM %", otmIn), lab(t("janela", "window"), winIn), lab("+vol", addIn), lab(t("custo bps", "cost bps"), costIn), lab("r %", rIn),
+      gap(),
+      b3 ? el("button", { class: `chip ${mode === "market" ? "on" : ""}`, onclick: () => keep(["MKT", "MODEL"], "MKT"),
+        title: t("Prêmios reais da B3 (cadeias históricas da brapi Pro); modelo só onde faltar dado", "Real B3 premiums (brapi Pro historical chains); model only where data is missing") },
+        t("MERCADO", "MARKET")) : null,
+      el("button", { class: `chip ${mode === "model" ? "on" : ""}`, onclick: () => keep(["MKT", "MODEL"], "MODEL"),
+        title: t("Todos os prêmios por Black-Scholes", "Every premium from Black-Scholes") }, t("MODELO", "MODEL")),
+      gap(),
+      el("button", { class: `chip ${vol === "hv" ? "on" : ""}`, onclick: () => keep(["IV", "HV"], "HV"), title: t("Volatilidade realizada (modelo)", "Realised volatility (model)") }, "HV"),
+      el("button", { class: `chip ${vol === "iv" ? "on" : ""}`, onclick: () => keep(["IV", "HV"], "IV"), title: t("Histórico de vol. implícita (Cboe / HIVG) para o modelo", "Implied-vol history (Cboe / HIVG) for the model") }, "IV"),
+      lab("OTM %", otmIn), lab("Δ", deltaIn), lab(t("janela", "window"), winIn), lab("+vol", addIn), lab(t("custo bps", "cost bps"), costIn), lab("r %", rIn),
       el("button", { class: "btn", onclick: () => load() }, t("Rodar", "Run"))));
 
     async function load() {
-      loading(v, t("preços + modelo Black-Scholes", "prices + Black-Scholes model"));
+      loading(v, mode === "market" ? t("cadeias históricas da brapi Pro (1ª vez ~2 requisições por rolagem; depois, cache local)",
+                                       "brapi Pro historical chains (first run ~2 requests per roll; cached afterwards)")
+                                   : t("preços + modelo Black-Scholes", "prices + Black-Scholes model"));
       try {
-        const d = await api(`/api/obt/${v.ctx.security}?${qs({
-          strategy: strat[1], period, vol, otm: Number(otmIn.value) / 100, window: winIn.value, voladd: Number(addIn.value) / 100,
-          cost_bps: costIn.value, r: rIn.value ? Number(rIn.value) / 100 : undefined })}`, { signal: v.signal });
+        const d = await api(`/api/obt/${sec}?${qs({
+          strategy: strat[1], period, vol, mode, otm: Number(otmIn.value) / 100, delta: deltaIn.value ? Number(deltaIn.value) : undefined,
+          window: winIn.value, voladd: Number(addIn.value) / 100, cost_bps: costIn.value, r: rIn.value ? Number(rIn.value) / 100 : undefined })}`, { signal: v.signal });
         renderObt(v, d);
       } catch (e) {
         showError(v, e);
@@ -104,8 +123,13 @@ register({
 
 function renderObt(v: View, d: any) {
   const s = d.stats, st = s.strategy ?? {}, bh = s.bench ?? {}, ro = s.rolls ?? {};
+  const pr = d.pricing ?? {}, req = pr.requests, mc = d.model_compare;
+  const market = d.mode === "market";
   const label = t(d.label, d.label_en);
-  const { area, box } = chartArea(300, [legendItem(cssVar("--chart-line"), `${label} ${signed(st.total) ?? "—"}`),
+  const costs = pr.costs_pct ?? {};
+  const costTotal = ["fees", "spread", "stock", "exercise"].reduce((a, k) => a + (costs[k] ?? 0), 0);
+  const { area, box } = chartArea(300, [legendItem(cssVar("--chart-line"), `${label}${market ? t(" (mercado)", " (market)") : ""} ${signed(st.total) ?? "—"}`),
+    mc ? legendItem(GREY, `${t("Só modelo", "Model only")} ${signed(mc.strategy?.total) ?? "—"}`) : null,
     legendItem(BLUE, `${t("Comprar e manter", "Buy & hold")} ${signed(bh.total) ?? "—"}`),
     legendItem(AMBER, `${t("Caixa", "Cash")} ${signed(s.cash?.total) ?? "—"}`)]);
   const statCols: Col<any>[] = [
@@ -116,16 +140,26 @@ function renderObt(v: View, d: any) {
     { key: "sharpe", label: "Sharpe", num: true, fmt: (x) => (x == null ? null : num(x, 2)), headTitle: t("(retorno a.a. − caixa a.a.) ÷ vol", "(CAGR − cash CAGR) ÷ vol") },
     { key: "max_drawdown", label: t("Queda máx.", "Max DD"), num: true, fmt: (x) => p(x), cls: () => "down" },
   ];
-  const statRows = [{ name: label, ...st }, { name: t("Comprar e manter (ajustado)", "Buy & hold (adjusted)"), ...bh },
+  const statRows = [{ name: market ? t(`${d.label} — preços de mercado`, `${d.label_en} — market prices`) : label, ...st },
+    ...(mc ? [{ name: t("Mesmo back-test só pelo modelo", "Same back-test, model only"), ...mc.strategy }] : []),
+    { name: t("Comprar e manter (ajustado)", "Buy & hold (adjusted)"), ...bh },
     { name: t(`Caixa (${d.rate_source || "r"})`, `Cash (${d.rate_source || "r"})`), ...s.cash }];
   const rolls: any[] = [...(d.rolls ?? [])].reverse();
+  const legTitle = (r: any) => (r.legs ?? []).map((l: any) => l.src === "market"
+    ? `${l.symbol} · strike ${num(l.strike_nominal, 2)} · ${t("prêmio", "premium")} ${num(l.price_nominal, 2)} · ${t("à vista", "spot")} ${num(l.spot_nominal, 2)} (${t("nominal", "nominal")}) · vol ${big(l.volume)}`
+    : `${t("modelo", "model")}${l.reason ? ` — ${l.reason}` : ""}`).join("\n");
   const rollCols: Col<any>[] = [
     { key: "start", label: t("Abertura", "Open"), fmt: (x) => date(x) },
     { key: "expiry", label: t("Vencimento", "Expiry"), fmt: (x) => date(x) },
     { key: "du", label: "DU", num: true },
+    { key: "priced", label: t("Preço", "Pricing"), fmt: (x) => (x === "market" ? t("mercado", "market") : x === "mixed" ? t("misto", "mixed") : t("modelo", "model")),
+      cls: (x) => (x === "market" ? "" : "drv-no"), title: legTitle, headTitle: t("Fonte do prêmio de entrada", "Source of the entry premium") },
+    { key: "series", label: t("Série", "Series"), raw: (r) => (r.legs ?? []).map((l: any) => l.symbol ?? "").join(" "),
+      fmt: (_, r) => (r.legs ?? []).map((l: any) => l.symbol ?? "—").join(" / "), title: legTitle },
     { key: "spot", label: t("À vista", "Spot"), num: true, fmt: (x) => num(x, 2), headTitle: t("Preço ajustado na abertura", "Adjusted price at open") },
-    { key: "strikes", label: "Strike", num: true, raw: (r) => r.strikes?.[0], fmt: (x) => (x?.length ? x.map((k: number) => num(k, 2)).join(" / ") : null) },
-    { key: "sigma", label: "σ", num: true, fmt: (x) => p(x), headTitle: t("Volatilidade usada no preço", "Volatility used for pricing") },
+    { key: "strikes", label: "Strike", num: true, raw: (r) => r.strikes?.[0], fmt: (x) => (x?.length ? x.map((k: number) => num(k, 2)).join(" / ") : null),
+      headTitle: t("Strike na escala ajustada (o listado nominal está na dica da série)", "Strike on the adjusted scale (the listed nominal one is in the series tooltip)") },
+    { key: "sigma", label: "σ", num: true, fmt: (x) => p(x), headTitle: t("IV do prêmio de mercado na entrada, ou a volatilidade do modelo", "IV of the market premium at entry, or the model volatility") },
     { key: "rate", label: "r", num: true, fmt: (x) => p(x, 2) },
     { key: "premium_pct", label: t("Prêmio % PL", "Prem. % NAV"), num: true, fmt: (x) => signed(x, 2), cls: (x) => signClass(x),
       headTitle: t("Prêmio recebido (+) ou pago (−) sobre o patrimônio", "Premium received (+) or paid (−) over NAV") },
@@ -136,12 +170,25 @@ function renderObt(v: View, d: any) {
     { key: "ret", label: t("Rolagem", "Roll"), num: true, fmt: (x) => signed(x), heat: true },
     { key: "itm", label: "ITM", fmt: (x) => (x == null ? t("aberta", "open") : x ? t("sim", "yes") : t("não", "no")) },
   ];
+  const reasons = Object.entries(pr.fallback_reasons ?? {}).map(([k, n]) => `${k} (${n})`).join(", ");
+  const warn = !d.model_priced ? null : market
+    ? el("div", { class: "drv-warn" }, el("b", {}, t("Parte pelo modelo. ", "Partly model-priced. ")),
+      t(`${pr.legs_model} de ${pr.legs_market + pr.legs_model} pernas sem dado de mercado foram precificadas por Black-Scholes (σ: ${d.vol_source})${reasons ? ` — ${reasons}` : ""}.`,
+        `${pr.legs_model} of ${pr.legs_market + pr.legs_model} legs without market data were priced by Black-Scholes (σ: ${d.vol_source})${reasons ? ` — ${reasons}` : ""}.`))
+    : el("div", { class: "drv-warn" }, el("b", {}, t("Precificado por modelo. ", "Model-priced. ")),
+      t("Prêmios por Black-Scholes com a volatilidade indicada; resultados não são negócios reais.",
+        "Premiums from Black-Scholes with the stated volatility; results are not real trades."),
+      d.market === "BR" ? t(" Use MERCADO para os prêmios reais da B3.", " Use MARKET for real B3 premiums.") : null);
+  const share = pr.market_share == null ? null
+    : t(`${p(pr.market_share, 0)} / modelo ${p(pr.model_share, 0)}`, `${p(pr.market_share, 0)} / model ${p(pr.model_share, 0)}`);
   fill(v.body,
-    el("div", { class: "drv-warn" }, el("b", {}, t("Precificado por modelo. ", "Model-priced. ")),
-      t("Sem cotações históricas de opções: prêmios por Black-Scholes com a volatilidade indicada; resultados não são negócios reais.",
-        "No historical option quotes: premiums from Black-Scholes with the stated volatility; results are not real trades.")),
+    warn,
     el("div", { class: "chips", style: { padding: "4px 6px" } },
+      chip(market ? t("Preços de mercado", "Market prices") : t("Preços", "Prices"), market ? share : t("modelo 100%", "model 100%"), "",
+        market ? t(`Pernas abertas ao fechamento negociado da série listada vs. pelo modelo. Marcação diária: ${p(pr.marks_market_share, 0) ?? "—"} dos pregões pelo fechamento da própria série.`,
+                   `Legs opened at the listed series' traded close vs. by the model. Daily marks: ${p(pr.marks_market_share, 0) ?? "—"} of sessions at the series' own close.`) : undefined),
       chip(label, signed(st.cagr), signClass(st.cagr), t("Retorno anualizado", "Annualised return")),
+      mc ? chip(t("Só modelo", "Model only"), signed(mc.strategy?.cagr), signClass(mc.strategy?.cagr), t("Retorno anualizado do mesmo back-test com todos os prêmios por Black-Scholes", "Annualised return of the same back-test with every premium from Black-Scholes")) : null,
       chip(t("Comprar e manter", "Buy & hold"), signed(bh.cagr), signClass(bh.cagr)),
       chip("Sharpe", st.sharpe == null ? null : num(st.sharpe, 2)),
       chip(t("Queda máx.", "Max DD"), p(st.max_drawdown), "down"),
@@ -149,8 +196,12 @@ function renderObt(v: View, d: any) {
       chip("ITM", p(ro.itm, 0), "", t("Rolagens que venceram dentro do dinheiro", "Rolls that expired in the money")),
       chip(t("Prêmio médio", "Avg premium"), signed(ro.avg_premium_pct, 2)),
       chip(t("σ média", "Avg σ"), p(ro.avg_sigma)),
-      chip(t("Vol.", "Vol"), d.vol_source),
+      chip(t("Custos", "Costs"), costTotal ? p(costTotal, 1) : null, "",
+        t(`% do patrimônio inicial — tarifas ${p(costs.fees, 2)}, execução ${p(costs.spread, 2)}, ações ${p(costs.stock, 2)}, exercício ${p(costs.exercise, 2)}`,
+          `% of starting NAV — fees ${p(costs.fees, 2)}, execution ${p(costs.spread, 2)}, stock ${p(costs.stock, 2)}, exercise ${p(costs.exercise, 2)}`)),
+      !market || d.model_priced ? chip(t("Vol. (modelo)", "Vol (model)"), d.vol_source) : null,
       d.iv_fallback_days ? chip(t("dias sem IV (usou HV)", "days without IV (used HV)"), String(d.iv_fallback_days)) : null,
+      req ? chip("brapi", `${req.requests} req · cache ${req.cache_hits}`, "", t("Requisições à brapi nesta execução (o histórico fica guardado)", "brapi requests in this run (history is cached)")) : null,
       ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
     area,
     table(statRows, statCols),
@@ -159,13 +210,18 @@ function renderObt(v: View, d: any) {
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
   const chart = makeChart(v, box);
   line(chart, cssVar("--chart-line")).setData(pts(d.dates, d.nav, 1, 100));
+  if (mc?.nav) line(chart, GREY, 1, 2).setData(pts(d.dates, mc.nav, 1, 100));
   line(chart, BLUE, 1).setData(pts(d.dates, d.bench, 1, 100));
   line(chart, AMBER, 1, 2).setData(pts(d.dates, d.cash, 1, 100));
   chart.timeScale().fitContent();
-  v.subtitle(`${d.ticker} · ${label}`);
-  v.setExport(() => tableExport(`obt_${d.ticker}_${d.strategy}_${d.params.period}`, d.rolls ?? [], rollCols));
-  v.status({ source: d.source, base: t(`modelo BS · DU/252 · r: ${d.rate_source} · σ: ${d.vol_source}`, `BS model · DU/252 · r: ${d.rate_source} · σ: ${d.vol_source}`),
-             badge: "manual", badgeText: t("modelo", "model") });
+  v.subtitle(`${d.ticker} · ${label} · ${market ? t("mercado", "market") : t("modelo", "model")}`);
+  v.setExport(() => tableExport(`obt_${d.ticker}_${d.strategy}_${d.params.period}_${d.mode}`, d.rolls ?? [], rollCols));
+  v.status(market
+    ? { source: d.source, base: t(`brapi Pro · fechamento negociado · DU/252 · r: ${d.rate_source}${d.model_priced ? ` · modelo σ: ${d.vol_source}` : ""}`,
+                                  `brapi Pro · traded close · DU/252 · r: ${d.rate_source}${d.model_priced ? ` · model σ: ${d.vol_source}` : ""}`),
+        badge: d.model_priced ? "manual" : "fresh", badgeText: d.model_priced ? t("mercado + modelo", "market + model") : t("mercado", "market") }
+    : { source: d.source, base: t(`modelo BS · DU/252 · r: ${d.rate_source} · σ: ${d.vol_source}`, `BS model · DU/252 · r: ${d.rate_source} · σ: ${d.vol_source}`),
+        badge: "manual", badgeText: t("modelo", "model") });
 }
 
 // ------------------------------------------------------------------ HIVG

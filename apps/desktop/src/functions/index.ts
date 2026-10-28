@@ -32,3 +32,6 @@ import "./derivs";
 import "./ai";
 import "./vintages";
 import "./excel";
+import "./users";
+import "./events";
+import "./valuation";

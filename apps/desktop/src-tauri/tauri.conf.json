@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:1420",
     "beforeDevCommand": "",
-    "beforeBuildCommand": "pnpm build"
+    "beforeBuildCommand": "node node_modules/typescript/bin/tsc --noEmit -p . && node node_modules/vite/bin/vite.js build"
   },
   "app": {
     "windows": [
@@ -39,12 +39,26 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../../sidecar/src/personalbb_worker": "sidecar/personalbb_worker"
+      "../../../sidecar/src/personalbb_worker": "sidecar/personalbb_worker",
+      "python": "python",
+      "../../../excel/PersonalBB.bas": "excel/PersonalBB.bas"
     },
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "languages": [
+          "PortugueseBR",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "startMenuFolder": "PersonalBB"
       }
-    }
+    },
+    "publisher": "PersonalBB",
+    "copyright": "PersonalBB — uso pessoal",
+    "shortDescription": "Terminal pessoal de pesquisa de mercado (Brasil primeiro)"
   }
 }

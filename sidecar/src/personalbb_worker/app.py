@@ -456,6 +456,17 @@ ROUTES_GET += optbacktest.ROUTES_GET + ivhist.ROUTES_GET + lending.ROUTES_GET + 
 ROUTES_GET += vintages.ROUTES_GET  # VINT: /api/vint, /api/vint/<id>, /asof, /compare
 from . import xl  # noqa: E402  (XL: Excel BDP/BDH/BDS formulas, PersonalBB.bas download)
 ROUTES_GET += xl.ROUTES_GET
+from . import events  # noqa: E402  (ERN results calendar, EVTS event study)
+ROUTES_GET += events.ROUTES_GET
+ROUTES_POST += events.ROUTES_POST
+from . import dcf  # noqa: E402  (DCF: FCFF / residual-income valuation, saved cases)
+ROUTES_GET += dcf.ROUTES_GET
+ROUTES_POST += dcf.ROUTES_POST
+from . import pitshares  # noqa: E402  (PIT shares/universe: /api/pitshares/<ticker|cd_cvm>?date=, /api/pitu?date=&n=&min=)
+ROUTES_GET += pitshares.ROUTES_GET
+from . import license  # noqa: E402  (sign-in for installed copies: username + personal key, session per computer)
+ROUTES_GET += license.ROUTES_GET
+ROUTES_POST += license.ROUTES_POST
 from . import ai  # noqa: E402  (ASK assistant, document summaries/Q&A, news brief, plain-language SQL)
 ROUTES_GET += ai.ROUTES_GET
 ROUTES_POST += ai.ROUTES_POST
@@ -559,6 +570,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return
         url = urllib.parse.urlsplit(self.path)
+        if not license.allowed(url.path):
+            return self._send(401, {"error": "entre com seu usuário e chave / sign in first", "login": True})
         q = dict(urllib.parse.parse_qsl(url.query))
         for pattern, fn in ROUTES_GET:
             m = re.match(pattern, url.path)
@@ -581,6 +594,8 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin and origin not in ALLOWED_ORIGINS:
             return self._send(403, {"error": "origin not allowed"})
+        if not license.allowed(path):
+            return self._send(401, {"error": "entre com seu usuário e chave / sign in first", "login": True})
         if path == "/api/import/cotahist":
             return self._run(lambda: cotahist.import_bytes(self._body(), self.headers.get("X-Filename") or ""))
         if path == "/api/ledger":

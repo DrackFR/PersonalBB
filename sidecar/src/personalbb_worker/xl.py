@@ -32,7 +32,10 @@ from pathlib import Path
 from . import config
 from .docviewer import Raw
 
-ADDIN = Path(__file__).resolve().parents[3] / "excel" / "PersonalBB.bas"
+# Source checkout: repo/excel; installed app: resources/excel (next to resources/sidecar).
+ADDIN = next((p for p in (Path(__file__).resolve().parents[3] / "excel" / "PersonalBB.bas",
+                          Path(__file__).resolve().parents[2] / "excel" / "PersonalBB.bas") if p.exists()),
+             Path(__file__).resolve().parents[3] / "excel" / "PersonalBB.bas")
 SERIES_PREFIXES = ("SGS", "FRED", "IPEA", "IMF", "PTAX", "ECB")
 YELLOW_KEYS = {"EQUITY", "INDEX", "CURNCY", "COMDTY", "GOVT", "CORP", "MTGE", "MUNI", "PFD", "MMKT"}
 PERS = ("D", "W", "M", "Q", "Y")

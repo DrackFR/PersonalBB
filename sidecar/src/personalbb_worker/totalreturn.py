@@ -35,8 +35,10 @@ def chain(closes: list[float], divs: dict[int, float], splits: dict[int, float])
 
 
 def to_current_units(dates: list[str], closes: list[float], raw: list[bool], events: list[dict]) -> list[float]:
-    """Raw (pre-event) closes divided by every share event whose last cum date is on or after the bar."""
-    evs = [(e["date"], float(e["factor"])) for e in events if e.get("date") and e.get("factor")]
+    """Raw (pre-event) closes divided by every share event (split, reverse split, bonus) whose last cum date is on
+    or after the bar."""
+    from .sources.brapi import share_events
+    evs = share_events(events)
     out = []
     for d, p, is_raw in zip(dates, closes, raw):
         f = math.prod(k for dt, k in evs if dt >= d) if is_raw else 1.0

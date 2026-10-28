@@ -1,0 +1,598 @@
+// DCF: equity valuation — FCFF discounted at the WACC for companies; residual income + Gordon DDM for banks and insurers.
+// Editable drivers (per year or as a fade), bear/base/bull shifts, sensitivity heat grids, reverse DCF and saved cases.
+import { api, post, qs } from "../api";
+import { register } from "../command";
+import { big, date, dateTime, num, pct, signClass, t } from "../format";
+import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+
+// Panel-local styles (styles.css is shared; keep it untouched).
+function ensureStyle() {
+  if (document.getElementById("dcf-style")) return;
+  document.head.append(el("style", { id: "dcf-style" },
+    "input.dcf-in { background: var(--field-bg); color: var(--field-text); border: 0; border-radius: 0; height: 17px; width: 58px; padding: 0 4px; font-weight: 600; text-align: right; font: inherit; font-weight: 600; }" +
+    "input.dcf-in::placeholder { color: #6b3a00; font-weight: 400; }" +
+    "input.dcf-in.dcf-ed { outline: 1px solid var(--accent); }" +
+    "table.dcf-drv { border-collapse: collapse; font-size: 12px; margin: 2px 6px; }" +
+    "table.dcf-drv th { background: var(--hdr); color: var(--hdr-text); font-weight: 400; padding: 1px 4px; text-align: right; white-space: nowrap; }" +
+    "table.dcf-drv th:first-child { text-align: left; }" +
+    "table.dcf-drv td { padding: 1px 2px; white-space: nowrap; }" +
+    "table.dcf-drv td.lbl { color: var(--label); padding-right: 8px; }" +
+    "table.dcf-drv td.med { color: var(--text-secondary); text-align: right; padding: 0 8px; }" +
+    "table.dcf-drv td.gap { width: 10px; }" +
+    "table.grid td.dcf-hist { background: #101010; color: var(--text-muted); font-style: italic; }" +
+    "table.grid td.dcf-med { color: var(--text-secondary); background: var(--bg-raised); }" +
+    "table.grid tr.dcf-key td { font-weight: 600; }" +
+    "table.grid td.dcf-base { outline: 2px solid var(--label); outline-offset: -2px; font-weight: 700; }" +
+    "table.grid tr.dcf-cur td { background: var(--select); }" +
+    ".dcf-warn { margin: 4px 6px; padding: 3px 8px; border-left: 3px solid var(--down); color: var(--text-primary); font-size: 12px; }" +
+    ".dcf-rev { margin: 4px 6px; padding: 4px 8px; border-left: 3px solid var(--accent); font-size: 12.5px; }" +
+    ".dcf-big { font-size: 18px; font-weight: 600; }" +
+    ".dcf-tool label { display: inline-flex; gap: 3px; align-items: center; color: var(--label); font-size: 11px; }" +
+    ".dcf-tool input, .dcf-tool select { height: 19px; }" +
+    ".dcf-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 8px; align-items: start; }" +
+    "details.dcf-more > summary { cursor: pointer; color: var(--label); font-size: 12px; padding: 2px 6px; }" +
+    ".dcf-notes li { color: var(--text-muted); font-size: 12px; margin: 1px 0; }"));
+}
+
+type Pair = [string, string];
+const tr = (m: Pair | string | null | undefined) => (m == null ? "" : Array.isArray(m) ? t(m[0], m[1]) : m);
+const p1 = (x: number | null | undefined, d = 1) => (x == null ? null : `${num(x, d)}%`); // values already in %
+const sgn = (x: number | null | undefined, d = 1) => (x == null ? null : `${x > 0 ? "+" : ""}${num(x, d)}%`);
+const mult = (x: number | null | undefined) => (x == null ? null : `${num(x, 1)}x`);
+
+/** "1234.5", "1234,5" or pt-BR "1.234,5" -> number (null when empty, NaN when invalid). */
+function parseNum(raw: string): number | null {
+  const s = raw.trim().replace(/\s/g, "").replace("%", "");
+  if (!s) return null;
+  return Number(s.includes(",") ? (s.includes(".") ? s.replace(/\./g, "") : s).replace(",", ".") : s);
+}
+
+const DRV_FCFF: [key: string, pt: string, en: string][] = [
+  ["growth", "Crescimento da receita %", "Revenue growth %"],
+  ["margin", "Margem EBIT %", "EBIT margin %"],
+  ["da", "D&A % receita", "D&A % revenue"],
+  ["capex", "Capex % receita", "Capex % revenue"],
+  ["nwc", "Capital de giro % receita", "Working capital % revenue"],
+  ["tax", "Alíquota IR %", "Tax rate %"],
+];
+const DRV_RIM: [string, string, string][] = [
+  ["roe", "ROE %", "ROE %"],
+  ["payout", "Payout % (div. + recompras)", "Payout % (div. + buybacks)"],
+];
+// Scalar inputs: key, labels, scale for entry (bi / mi), digits.
+const SC_FCFF: [string, string, string, number, number][] = [
+  ["wacc", "WACC %", "WACC %", 1, 2], ["g", "g perpetuidade %", "Terminal g %", 1, 2], ["exit", "Múltiplo saída (EV/EBITDA)", "Exit EV/EBITDA", 1, 1],
+  ["net_debt", "Dívida líquida (bi)", "Net debt (bn)", 1e9, 2], ["minorities", "Minoritários (bi)", "Minorities (bn)", 1e9, 2],
+  ["nonop", "Ativos não operac. (bi)", "Non-operating assets (bn)", 1e9, 2], ["shares", "Ações (mi)", "Shares (M)", 1e6, 1],
+  ["price", "Preço", "Price", 1, 2],
+];
+const SC_RIM: [string, string, string, number, number][] = [
+  ["ke", "Ke %", "Ke %", 1, 2], ["g", "g perpetuidade %", "Terminal g %", 1, 2], ["equity", "PL controladores (bi)", "Book equity (bn)", 1e9, 2],
+  ["shares", "Ações (mi)", "Shares (M)", 1e6, 1], ["price", "Preço", "Price", 1, 2],
+];
+const WACC_IN: [string, string, string][] = [
+  ["rf", "rf %", "rf %"], ["beta", "Beta", "Beta"], ["erp", "ERP %", "ERP %"], ["crp", "CRP %", "CRP %"],
+  ["kd", "Kd antes IR %", "Pre-tax Kd %"], ["tax", "IR (WACC) %", "Tax (WACC) %"], ["e", "E (bi)", "E (bn)"], ["d", "D (bi)", "D (bn)"],
+];
+const SCEN: [string, string, string][] = [["bear", "Pessimista", "Bear"], ["base", "Base", "Base"], ["bull", "Otimista", "Bull"]];
+const SHIFT_KEYS: Record<string, string[]> = { fcff: ["growth", "margin", "capex", "nwc", "g", "wacc", "exit"], rim: ["roe", "payout", "g", "ke"] };
+const SHIFT_LBL: Record<string, Pair> = {
+  growth: ["Cresc.", "Growth"], margin: ["Margem", "Margin"], capex: ["Capex", "Capex"], nwc: ["Giro", "NWC"], g: ["g", "g"],
+  wacc: ["WACC", "WACC"], exit: ["Múlt. (x)", "Mult. (x)"], roe: ["ROE", "ROE"], payout: ["Payout", "Payout"], ke: ["Ke", "Ke"],
+};
+
+interface DrvSpec { from?: number; to?: number; years?: (number | null)[] }
+interface St {
+  scenario: string; years?: number; base?: string; tv?: string; mid?: boolean; model?: string;
+  drivers: Record<string, DrvSpec>; wacc_inputs: Record<string, number>; shifts: Record<string, Record<string, number | null>>;
+  [k: string]: any;
+}
+const fresh = (): St => ({ scenario: "base", drivers: {}, wacc_inputs: {}, shifts: {} });
+const SCALAR_KEYS = ["g", "exit", "wacc", "ke", "net_debt", "minorities", "nonop", "shares", "price", "equity"];
+
+/** The assumptions object the worker reads (a= / saved cases): only what the user set. */
+function toA(st: St): Record<string, any> {
+  const a: Record<string, any> = { scenario: st.scenario };
+  for (const k of ["years", "base", "tv", "mid", "model", ...SCALAR_KEYS]) if (st[k] !== undefined && st[k] !== null) a[k] = st[k];
+  const drivers: Record<string, any> = {};
+  for (const [k, s] of Object.entries(st.drivers)) {
+    const o: DrvSpec = {};
+    if (s.from != null) o.from = s.from;
+    if (s.to != null) o.to = s.to;
+    if (s.years?.some((x) => x != null)) o.years = s.years;
+    if (Object.keys(o).length) drivers[k] = o;
+  }
+  if (Object.keys(drivers).length) a.drivers = drivers;
+  if (Object.keys(st.wacc_inputs).length) a.wacc_inputs = st.wacc_inputs;
+  if (Object.keys(st.shifts).length) a.shifts = st.shifts;
+  return a;
+}
+
+function fromA(a: Record<string, any>): St {
+  const st = fresh();
+  for (const [k, v] of Object.entries(a ?? {})) {
+    if (k === "drivers" || k === "wacc_inputs" || k === "shifts") continue;
+    st[k] = v;
+  }
+  for (const [k, v] of Object.entries(a?.drivers ?? {})) {
+    st.drivers[k] = typeof v === "number" ? { from: v, to: v } : Array.isArray(v) ? { years: v } : { ...(v as DrvSpec) };
+  }
+  st.wacc_inputs = { ...(a?.wacc_inputs ?? {}) };
+  st.shifts = JSON.parse(JSON.stringify(a?.shifts ?? {}));
+  st.scenario = a?.scenario ?? "base";
+  return st;
+}
+
+register({
+  name: "DCF",
+  title: ["Avaliação por fluxo de caixa descontado", "Discounted cash flow valuation"],
+  needsSecurity: true,
+  tails: ["BEAR", "BASE", "BULL", "EXIT", "GORDON", "FY", "LTM"],
+  usage: "<TICKER> DCF [BEAR|BASE|BULL] [EXIT|GORDON] [FY|LTM]",
+  examples: ["PETR4 DCF", "WEGE3 DCF", "ITUB4 DCF", "AAPL US DCF"],
+  help: [
+    "Modelo de avaliação por fluxo de caixa descontado. Empresas: FCFF = EBIT × (1 − t) + D&A − capex − Δ capital de giro, projetado por 5 a 10 anos a partir dos 12 meses mais recentes (ITR/10-Q; FY usa o último exercício) e descontado ao WACC (padrão do WACC, cada componente editável). Histórico de até 8 exercícios das demonstrações da CVM (DFP/ITR, convertidas pela ESCALA_MOEDA, com a data de recebimento DT_RECEB de cada uma) ou da SEC (XBRL). Premissas por ano ou em transição (de → até): crescimento, margem EBIT, D&A, capex e capital de giro em % da receita e alíquota; o padrão é a mediana dos últimos 5 anos, mostrada ao lado do histórico, com o crescimento convergindo para o g da perpetuidade. Valor terminal por Gordon (g padrão = inflação implícita, crescimento real zero) ou múltiplo de saída EV/EBITDA (padrão = múltiplo atual); convenção de meio do ano opcional. EV − dívida líquida (com arrendamentos) − minoritários + aplicações de longo prazo = patrimônio ÷ ações = valor por ação, potencial vs preço, múltiplos implícitos e peso da perpetuidade (alerta acima de 75%). Bancos e seguradoras usam lucro residual (ROE − Ke sobre o patrimônio) e DDM de Gordon, porque dívida é matéria-prima. Cenários pessimista/base/otimista como choques editáveis nas premissas; grades de sensibilidade WACC × g e WACC × múltiplo; DCF reverso (crescimento ou margem — ROE nos bancos — implícitos no preço). Casos salvos por ticker com versão; nada é sobrescrito.",
+    "Discounted cash flow valuation. Companies: FCFF = EBIT × (1 − t) + D&A − capex − Δ working capital, projected 5 to 10 years from the latest twelve months (ITR/10-Q; FY uses the last fiscal year) and discounted at the WACC (WACC defaults, every component editable). Up to 8 fiscal years of history from CVM filings (DFP/ITR, converted by ESCALA_MOEDA, each with its CVM receipt date DT_RECEB) or SEC XBRL. Drivers per year or as a fade (from → to): growth, EBIT margin, D&A, capex and working capital as % of revenue, tax rate; defaults are the last 5 years' medians, shown next to the history, with growth converging to the terminal g. Terminal value by Gordon (default g = implied inflation, zero real growth) or an exit EV/EBITDA multiple (default = current multiple); optional mid-year convention. EV − net debt (incl. leases) − minorities + long-term investments = equity ÷ shares = value per share, upside vs price, implied multiples and the terminal value's weight (warning above 75%). Banks and insurers use residual income (ROE − Ke on book equity) and a Gordon DDM, since debt is raw material. Bear/base/bull scenarios as editable driver shifts; WACC × g and WACC × multiple sensitivity grids; reverse DCF (growth or margin — ROE for banks — implied by the price). Cases saved per ticker with versions; nothing is overwritten.",
+  ],
+  async render(v) {
+    ensureStyle();
+    const sec = v.ctx.security!;
+    let st: St = fresh();
+    const tails = v.ctx.tails;
+    st.scenario = tails.includes("BEAR") ? "bear" : tails.includes("BULL") ? "bull" : "base";
+    if (tails.includes("EXIT")) st.tv = "exit";
+    if (tails.includes("FY")) st.base = "fy";
+    let loaded: { name: string; version: number } | null = null;
+    let d: any = null;
+    let shape = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ctl: AbortController | null = null;
+    v.onDispose(() => { if (timer) clearTimeout(timer); ctl?.abort(); });
+
+    const assumptions = el("div");
+    const results = el("div");
+    const head = el("div");
+    const placeholders: (() => void)[] = [];
+
+    // ---------------------------------------------------------------- toolbar: scenarios, cases
+    const scenBtns = SCEN.map(([k, pt, en]) => el("button", { class: "btn", onclick: () => { st.scenario = k; paintScen(); schedule(0); } }, t(pt, en)));
+    const paintScen = () => scenBtns.forEach((b, i) => b.classList.toggle("primary", SCEN[i][0] === st.scenario));
+    const caseName = el("input", { value: "Base", style: { width: "110px" }, title: t("Nome do caso", "Case name") }) as HTMLInputElement;
+    const caseSel = el("select", { title: t("Casos salvos (versões mais recentes)", "Saved cases (latest versions)") }) as HTMLSelectElement;
+    const refreshCases = async () => {
+      try {
+        const r = await api(`/api/dcf/${sec}/cases`, { signal: v.signal });
+        caseSel.replaceChildren(el("option", { value: "" }, t(`Casos (${r.cases.length})`, `Cases (${r.cases.length})`)),
+          ...r.cases.map((c: any) => el("option", { value: String(c.id) },
+            `${c.name} v${c.version} · ${dateTime(c.created_at)}${c.summary?.per_share != null ? ` · ${num(c.summary.per_share, 2)}` : ""}`)));
+      } catch { /* list is optional */ }
+    };
+    caseSel.addEventListener("change", async () => {
+      if (!caseSel.value) return;
+      try {
+        const r = await api(`/api/dcf/${sec}/cases?${qs({ id: caseSel.value })}`, { signal: v.signal });
+        st = fromA(r.case.assumptions);
+        loaded = { name: r.case.name, version: r.case.version };
+        caseName.value = r.case.name;
+        paintScen();
+        shape = "";
+        toast(t(`Caso carregado: ${r.case.name} v${r.case.version}`, `Case loaded: ${r.case.name} v${r.case.version}`));
+        schedule(0);
+      } catch (e) { toast(String((e as Error).message)); }
+    });
+    const save = async () => {
+      const name = caseName.value.trim();
+      if (!name) return toast(t("Informe um nome para o caso", "Enter a case name"));
+      try {
+        const body: any = { name, assumptions: toA(st) };
+        if (loaded && loaded.name === name) body.base_version = loaded.version;
+        const r = await post(`/api/dcf/${sec}/case`, body);
+        loaded = { name: r.name, version: r.version };
+        toast(t(`Salvo: ${r.name} v${r.version}${r.previous_versions ? ` (versões anteriores mantidas)` : ""}`,
+                `Saved: ${r.name} v${r.version}${r.previous_versions ? " (earlier versions kept)" : ""}`));
+        void refreshCases();
+      } catch (e) { toast(String((e as Error).message), 6000); }
+    };
+    v.tool.replaceChildren(el("span", { class: "chips dcf-tool" },
+      ...scenBtns,
+      el("label", { style: { marginLeft: "8px" } }, t("Caso", "Case"), caseName),
+      el("button", { class: "btn", onclick: save, title: t("Grava uma nova versão (nunca sobrescreve)", "Saves a new version (never overwrites)") }, t("Salvar", "Save")),
+      caseSel,
+      el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
+      el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh"))));
+    paintScen();
+
+    // ---------------------------------------------------------------- recompute (debounced, stateless calc route)
+    function schedule(ms = 450) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void recalc(), ms);
+    }
+    async function recalc() {
+      ctl?.abort();
+      ctl = new AbortController();
+      const signal = ctl.signal;
+      try {
+        const r = await api(`/api/dcf/${sec}/calc?${qs({ a: JSON.stringify(toA(st)) })}`, { signal });
+        d = r;
+        paint();
+      } catch (e) {
+        if ((e as any)?.name === "AbortError") return;
+        fill(results, el("div", { class: "err", role: "alert" }, String((e as Error).message)));
+      }
+    }
+    async function first(refresh = false) {
+      loading(v, t("CVM/SEC, cotação e WACC", "CVM/SEC, quote and WACC"));
+      try {
+        const r = await api(`/api/dcf/${sec}/calc?${qs({ a: JSON.stringify(toA(st)), refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
+        d = r;
+        shape = "";
+        fill(v.body, head, assumptions, results);
+        paint();
+        void refreshCases();
+      } catch (e) {
+        showError(v, e);
+      }
+    }
+
+    function paint() {
+      const sig = `${d.model}|${d.settings.years}|${d.settings.base}|${(d.projection ?? []).map((r: any) => r.label).join(",")}|${d.missing.join(",")}`;
+      if (sig !== shape) {
+        shape = sig;
+        placeholders.length = 0;
+        fill(assumptions, ...buildAssumptions());
+      } else {
+        placeholders.forEach((f) => f());
+      }
+      fill(head, ...buildHead());
+      fill(results, ...buildResults());
+      v.subtitle(`${d.name ?? d.ticker} · ${d.model === "rim" ? t("lucro residual", "residual income") : "FCFF"}`);
+      setExport();
+      const avail = (d.basis?.filings ?? []).map((f: any) => f.available_at).filter(Boolean).sort().pop();
+      v.status({ source: (d.basis?.sources ?? []).join(" · "), published: avail, ingested: d.built_at,
+                 base: d.model === "rim" ? t("lucro residual + DDM · Ke", "residual income + DDM · Ke") : t("FCFF · WACC", "FCFF · WACC"),
+                 badge: Object.keys(d.errors ?? {}).length ? "stale" : "fresh", badgeText: t("calculado", "computed") });
+    }
+
+    // ---------------------------------------------------------------- inputs
+    const box = (val: number | null | undefined, ph: () => string, onSet: (n: number | null) => void, title?: string, width?: string) => {
+      const inp = el("input", { class: `dcf-in${val != null ? " dcf-ed" : ""}`, value: val == null ? "" : String(val), title,
+                                style: width ? { width } : undefined }) as HTMLInputElement;
+      const upd = () => { inp.placeholder = ph(); };
+      upd();
+      placeholders.push(upd);
+      // Every keystroke updates the assumptions and recomputes after a pause; Enter recomputes at once.
+      const apply = (ms: number) => {
+        const n = parseNum(inp.value);
+        if (n !== null && !Number.isFinite(n)) { inp.setCustomValidity(t("número inválido", "invalid number")); inp.reportValidity(); return; }
+        inp.setCustomValidity("");
+        inp.classList.toggle("dcf-ed", n !== null);
+        onSet(n);
+        schedule(ms);
+      };
+      inp.addEventListener("input", () => apply(600));
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(0); });
+      return inp;
+    };
+    const fmtIn = (x: number | null | undefined, scale = 1, dg = 2) => (x == null ? "" : num(x / scale, dg));
+
+    function buildAssumptions(): (Node | null)[] {
+      const rim = d.model === "rim";
+      const n: number = d.settings.years;
+      const labels: string[] = (d.projection ?? []).length
+        ? d.projection.map((r: any) => r.label) : Array.from({ length: n }, (_, i) => `${t("Ano", "Year")} ${i + 1}`);
+      const sel = (opts: [string, string][], cur: string, onChange: (x: string) => void) =>
+        el("select", { onchange: (e: Event) => onChange((e.target as HTMLSelectElement).value) },
+          ...opts.map(([val, lab]) => el("option", { value: val, selected: val === cur }, lab)));
+      const scalars = (rim ? SC_RIM : SC_FCFF).map(([k, pt, en, scale, dg]) => {
+        const x = d.inputs[k];
+        return el("label", { title: x ? [x.source, x.date ? date(x.date) : null, x.note].filter(Boolean).join(" · ") : undefined },
+          t(pt, en), box(st[k] != null ? Number((st[k] / scale).toFixed(6)) : null, () => fmtIn(d.inputs[k]?.default, scale, dg),
+            (v2) => { st[k] = v2 == null ? undefined : v2 * scale; }, undefined, "84px"));
+      });
+      const settings = el("div", { class: "form" },
+        el("label", {}, t("Anos", "Years"), sel(["5", "6", "7", "8", "9", "10"].map((x) => [x, x]), String(n), (x) => { st.years = Number(x); schedule(0); })),
+        !rim ? el("label", { title: t("Ponto de partida das projeções", "Projection starting point") }, t("Base", "Base"),
+          sel([["ltm", t("12 meses (LTM)", "Last 12 months")], ["fy", t("Último exercício", "Last fiscal year")]], d.settings.base, (x) => { st.base = x; schedule(0); })) : null,
+        !rim ? el("label", {}, t("Perpetuidade", "Terminal value"),
+          sel([["gordon", "Gordon (g)"], ["exit", t("Múltiplo de saída", "Exit multiple")]], d.settings.tv, (x) => { st.tv = x; schedule(0); })) : null,
+        !rim ? el("label", {}, t("Meio do ano", "Mid-year"),
+          el("input", { type: "checkbox", checked: d.settings.mid, onchange: (e: Event) => { st.mid = (e.target as HTMLInputElement).checked; schedule(0); } })) : null,
+        el("label", {}, t("Modelo", "Model"),
+          sel([["auto", t("automático", "automatic")], ["fcff", "FCFF"], ["rim", t("lucro residual", "residual income")]], st.model ?? "auto",
+            (x) => { st.model = x === "auto" ? undefined : x; schedule(0); })),
+        ...scalars);
+
+      // Drivers: historical median | from | to | per-year cells (fade first, then per-year overrides).
+      const drvDefs = rim ? DRV_RIM : DRV_FCFF;
+      const spec = (k: string) => (st.drivers[k] ??= {});
+      const drvRows = drvDefs.map(([k, pt, en]) => {
+        const dd = () => d.drivers[k] ?? {};
+        return el("tr", {},
+          el("td", { class: "lbl", title: dd().source }, t(pt, en)),
+          el("td", { class: "med", title: t("Mediana histórica (padrão)", "Historical median (default)") }, p1(dd().median, 1) ?? "—"),
+          el("td", {}, box(st.drivers[k]?.from, () => fmtIn(dd().default?.[0], 1, 2), (x) => { spec(k).from = x ?? undefined; }, t("De (ano 1) — transição linear até 'Até'", "From (year 1) — linear fade to 'To'"))),
+          el("td", {}, box(st.drivers[k]?.to, () => fmtIn(dd().default?.[n - 1], 1, 2), (x) => { spec(k).to = x ?? undefined; }, t("Até (último ano)", "To (last year)"))),
+          el("td", { class: "gap" }),
+          ...Array.from({ length: n }, (_, i) => el("td", {}, box(st.drivers[k]?.years?.[i], () => fmtIn(dd().values?.[i], 1, 2), (x) => {
+            const s = spec(k);
+            s.years = Array.from({ length: n }, (_, j) => s.years?.[j] ?? null);
+            s.years[i] = x;
+          }, `${labels[i]}`))));
+      });
+      const drv = el("table", { class: "dcf-drv" },
+        el("thead", {}, el("tr", {}, el("th", {}, t("Premissa", "Driver")), el("th", {}, t("Mediana", "Median")), el("th", {}, t("De", "From")),
+          el("th", {}, t("Até", "To")), el("th", {}), ...labels.map((l) => el("th", {}, l)))),
+        el("tbody", {}, ...drvRows));
+
+      // Cost of capital components (pass-through to WACC) and scenario shifts.
+      const w = d.wacc?.inputs ?? {};
+      const wbox = el("div", { class: "form" }, ...WACC_IN.filter(([k]) => !rim || ["rf", "beta", "erp", "crp"].includes(k)).map(([k, pt, en]) => {
+        const scale = k === "e" || k === "d" ? 1e9 : 1;
+        return el("label", { title: [w[k]?.source, w[k]?.note].filter(Boolean).join(" · ") || undefined }, t(pt, en),
+          box(st.wacc_inputs[k] != null ? st.wacc_inputs[k] / scale : null, () => fmtIn(w[k]?.default, scale, 2),
+            (x) => { if (x == null) delete st.wacc_inputs[k]; else st.wacc_inputs[k] = x * scale; }, undefined, "70px"));
+      }));
+      const keys = SHIFT_KEYS[d.model] ?? [];
+      const shiftTbl = el("table", { class: "dcf-drv" },
+        el("thead", {}, el("tr", {}, el("th", {}, t("Choques (p.p.)", "Shifts (pp)")), ...keys.map((k) => el("th", {}, t(SHIFT_LBL[k][0], SHIFT_LBL[k][1]))))),
+        el("tbody", {}, ...SCEN.filter(([s]) => s !== "base").map(([s, pt, en]) => el("tr", {},
+          el("td", { class: "lbl" }, t(pt, en)),
+          ...keys.map((k) => el("td", {}, box(st.shifts[s]?.[k] ?? null, () => fmtIn(d.shifts?.[s]?.[k] ?? 0, 1, 1),
+            (x) => { (st.shifts[s] ??= {})[k] = x; if (x == null) delete st.shifts[s][k]; }, undefined, "52px")))))));
+      return [
+        el("div", { class: "sect" }, t("Premissas", "Assumptions"),
+          el("span", { class: "muted", style: { fontWeight: "400", marginLeft: "8px" } },
+            t("laranja = editável · vazio = padrão (dica) · Enter recalcula", "orange = editable · empty = default (hint) · Enter recalculates"))),
+        settings, drv,
+        el("details", { class: "dcf-more" }, el("summary", {}, rim ? t("Componentes do Ke (CAPM)", "Ke components (CAPM)") : t("Componentes do WACC", "WACC components")),
+          wbox, d.wacc ? el("div", { class: "note" },
+            rim ? `Ke = ${p1(d.wacc.ke, 2) ?? "—"}` : `WACC = ${p1(d.wacc.wacc, 2) ?? "—"} · Ke ${p1(d.wacc.ke, 2) ?? "—"} · Kd' ${p1(d.wacc.kd_after_tax, 2) ?? "—"} · E/(D+E) ${d.wacc.we == null ? "—" : pct(d.wacc.we, 1)}`,
+            t(" — o campo WACC/Ke acima, se preenchido, prevalece.", " — the WACC/Ke field above, when filled, wins.")) : null),
+        el("details", { class: "dcf-more" }, el("summary", {}, t("Cenários: choques sobre a base", "Scenarios: shifts on the base case")), shiftTbl),
+      ];
+    }
+
+    // ---------------------------------------------------------------- results
+    const cur = () => (d.currency === "USD" ? "US$" : "R$");
+    function buildHead(): (Node | null)[] {
+      const val = d.valuation;
+      const scen = SCEN.find((s) => s[0] === d.settings.scenario);
+      const chips = el("div", { class: "chips", style: { padding: "6px 8px", alignItems: "baseline" } },
+        el("span", { class: "covchip", title: tr(d.model_reason) }, d.model === "rim" ? t("Lucro residual + DDM", "Residual income + DDM") : "FCFF · WACC"),
+        d.sector ? el("span", { class: "covchip" }, d.sector) : null,
+        val ? el("span", { class: "dcf-big" }, `${cur()} ${num(val.per_share, 2)}`) : null,
+        val?.price != null ? el("span", { class: "covchip" }, `${t("Preço", "Price")} ${cur()} ${num(val.price, 2)}`) : null,
+        val?.upside != null ? el("span", { class: `covchip ${signClass(val.upside)}` }, `${t("Potencial", "Upside")} ${sgn(val.upside)}`) : null,
+        val?.tv_pct != null ? el("span", { class: `covchip ${val.tv_pct > 75 ? "down" : ""}` }, `${t("Perpetuidade", "Terminal")} ${p1(val.tv_pct, 0)} ${d.model === "rim" ? t("do valor", "of value") : t("do EV", "of EV")}`) : null,
+        scen ? el("span", { class: "covchip" }, `${t("Cenário", "Scenario")}: ${t(scen[1], scen[2])}`) : null,
+        d.missing?.length ? el("span", { class: "covchip down" }, `${t("Faltam", "Missing")}: ${d.missing.join(", ")}`) : null,
+        ...Object.entries(d.errors ?? {}).map(([k, e]) => el("span", { class: "covchip down", title: String(e) }, `${k}: ${t("falhou", "failed")}`)));
+      return [chips, el("div", { class: "note" }, tr(d.model_reason))];
+    }
+
+    function buildResults(): (Node | null)[] {
+      const out: (Node | null)[] = [];
+      for (const w of d.warnings ?? []) out.push(el("div", { class: "dcf-warn", role: "alert" }, tr(w)));
+      if (!d.valuation) {
+        out.push(el("div", { class: "empty" }, t("Preencha as premissas que faltam (campos laranja) para avaliar.", "Fill in the missing inputs (orange fields) to value the company.")));
+        out.push(...basisSection());
+        return out;
+      }
+      out.push(el("div", { class: "dcf-split" }, summary(), scenarios()));
+      out.push(reverseLine());
+      out.push(el("div", { class: "sect" }, d.model === "rim" ? t("Projeção (histórico em cinza)", "Projection (history in grey)") : t("Projeção do FCFF (histórico em cinza)", "FCFF projection (history in grey)")));
+      out.push(projection().grid);
+      out.push(el("div", { class: "sect" }, t("Sensibilidade do valor por ação (verde = acima do preço)", "Value-per-share sensitivity (green = above price)")));
+      out.push(el("div", { class: "dcf-split" }, ...grids()));
+      out.push(...basisSection());
+      return out;
+    }
+
+    function kv(rows: [string, string | null, string?][]) {
+      return el("dl", { class: "kv" }, ...rows.flatMap(([k, val, cls]) => [el("dt", {}, k), el("dd", { class: cls ?? "" }, val ?? "—")]));
+    }
+
+    function summary(): HTMLElement {
+      const v0 = d.valuation;
+      const c = cur();
+      if (d.model === "rim") {
+        return el("div", {}, el("div", { class: "sect" }, t("Valor (lucro residual)", "Value (residual income)")), kv([
+          [t("PL dos controladores (BV0)", "Book equity (BV0)"), `${c} ${big(v0.bv0)}`],
+          [t("+ Σ VP lucro residual", "+ Σ PV residual income"), `${c} ${big(v0.sum_pv_ri)}`],
+          [t("+ VP perpetuidade", "+ PV terminal"), `${c} ${big(v0.pv_tv)} (${p1(v0.tv_pct, 0) ?? "—"})`],
+          [t("= Valor do patrimônio", "= Equity value"), `${c} ${big(v0.value)}`],
+          [t("÷ Ações", "÷ Shares"), big(v0.shares)],
+          [t("= Valor por ação", "= Value per share"), `${c} ${num(v0.per_share, 2)}`],
+          [t("Potencial vs preço", "Upside vs price"), sgn(v0.upside), signClass(v0.upside)],
+          [t("DDM de Gordon por ação", "Gordon DDM per share"), v0.ddm_per_share == null ? null : `${c} ${num(v0.ddm_per_share, 2)} (${sgn(v0.ddm_upside) ?? "—"})`],
+          [t("Ke · g · g sustentável", "Ke · g · sustainable g"), `${p1(v0.ke, 2)} · ${p1(v0.g, 2)} · ${p1(v0.sustainable_g, 1)}`],
+          [t("P/VP implícito vs mercado", "Implied vs market P/B"), `${mult(v0.implied_pb) ?? "—"} vs ${mult(v0.market_pb) ?? "—"}`],
+          [t(`P/L implícito vs mercado (${v0.ref_label})`, `Implied vs market P/E (${v0.ref_label})`), `${mult(v0.implied_pe) ?? "—"} vs ${mult(v0.market_pe) ?? "—"}`],
+        ]));
+      }
+      return el("div", {}, el("div", { class: "sect" }, t("Valor (FCFF)", "Value (FCFF)")), kv([
+        [t("Σ VP do FCFF", "Σ PV of FCFF"), `${c} ${big(v0.sum_pv)}`],
+        [t("+ VP da perpetuidade", "+ PV of terminal value"), `${c} ${big(v0.pv_tv)} (${p1(v0.tv_pct, 0) ?? "—"} ${t("do EV", "of EV")})`, (v0.tv_pct ?? 0) > 75 ? "down" : ""],
+        [t("= EV", "= EV"), `${c} ${big(v0.ev)}`],
+        [t("− Dívida líquida", "− Net debt"), `${c} ${big(v0.net_debt)}`],
+        [t("− Minoritários", "− Minorities"), `${c} ${big(v0.minorities)}`],
+        [t("+ Ativos não operacionais", "+ Non-operating assets"), `${c} ${big(v0.nonop)}`],
+        [t("= Patrimônio", "= Equity"), `${c} ${big(v0.equity)}`],
+        [t("÷ Ações", "÷ Shares"), big(v0.shares)],
+        [t("= Valor por ação", "= Value per share"), `${c} ${num(v0.per_share, 2)}`],
+        [t("Potencial vs preço", "Upside vs price"), sgn(v0.upside), signClass(v0.upside)],
+        [t("WACC · g · múltiplo", "WACC · g · multiple"), `${p1(v0.wacc, 2)} · ${p1(v0.g, 2)} · ${mult(v0.exit) ?? "—"} (${v0.method === "exit" ? t("saída", "exit") : "Gordon"})`],
+        [t(`EV/EBITDA implícito vs mercado (${v0.ref_label})`, `Implied vs market EV/EBITDA (${v0.ref_label})`), `${mult(v0.implied_ev_ebitda) ?? "—"} vs ${mult(v0.market_ev_ebitda) ?? "—"}`],
+        [t("EV/EBITDA implícito (ano 1)", "Implied EV/EBITDA (year 1)"), mult(v0.implied_ev_ebitda_fwd)],
+        [t(`P/L implícito vs mercado (${v0.ref_label})`, `Implied vs market P/E (${v0.ref_label})`), `${mult(v0.implied_pe) ?? "—"} vs ${mult(v0.market_pe) ?? "—"}`],
+        [t("Múltiplo implícito no Gordon · g implícito no múltiplo", "Gordon-implied multiple · multiple-implied g"),
+          `${mult(v0.gordon_implied_exit) ?? "—"} · ${p1(v0.exit_implied_g, 2) ?? "—"}`],
+      ]));
+    }
+
+    function scenarios(): HTMLElement {
+      const rows = SCEN.map(([k, pt, en]) => {
+        const s = d.scenarios?.[k] ?? {};
+        const sh = Object.entries(s.shift ?? {}).map(([sk, x]) => {
+          const lb = SHIFT_LBL[sk];
+          return `${lb ? t(lb[0], lb[1]) : sk} ${Number(x) > 0 ? "+" : ""}${num(Number(x), 1)}`;
+        }).join(" · ");
+        return { key: k, name: t(pt, en), per_share: s.per_share, upside: s.upside, ddm: s.ddm_per_share, shift: sh || "—" };
+      });
+      const cols: Col<any>[] = [
+        { key: "name", label: t("Cenário", "Scenario") },
+        { key: "per_share", label: `${t("Valor/ação", "Value/share")} (${cur()})`, num: true, fmt: (x) => num(x, 2) },
+        { key: "upside", label: t("Potencial", "Upside"), num: true, fmt: (x) => sgn(x), cls: (x) => signClass(x) },
+        ...(d.model === "rim" ? [{ key: "ddm", label: t("DDM/ação", "DDM/share"), num: true, fmt: (x: any) => num(x, 2) } as Col<any>] : []),
+        { key: "shift", label: t("Choques (p.p.)", "Shifts (pp)") },
+      ];
+      return el("div", {}, el("div", { class: "sect" }, t("Cenários (clique para usar)", "Scenarios (click to use)")),
+        table(rows, cols, { rowClass: (r) => (r.key === d.settings.scenario ? "dcf-cur" : ""),
+                            onRow: (r) => { st.scenario = r.key; paintScen(); schedule(0); } }));
+    }
+
+    function reverseLine(): HTMLElement {
+      const r = d.reverse ?? {};
+      const c = cur();
+      if (r.price == null) return el("div", { class: "dcf-rev muted" }, t("DCF reverso: sem preço ou número de ações.", "Reverse DCF: no price or share count."));
+      const val = (x: any) => (x?.value == null ? t(`sem solução entre ${num(x?.range?.[0], 0)}% e ${num(x?.range?.[1], 0)}%`, `no solution between ${num(x?.range?.[0], 0)}% and ${num(x?.range?.[1], 0)}%`) : p1(x.value, 1));
+      if (d.model === "rim") {
+        return el("div", { class: "dcf-rev" }, el("b", {}, t("DCF reverso: ", "Reverse DCF: ")),
+          t(`o preço de ${c} ${num(r.price, 2)} implica ROE de `, `the ${c} ${num(r.price, 2)} price implies an ROE of `), el("b", {}, val(r.roe)),
+          t(" em todos os anos (payout, Ke e g mantidos).", " in every year (payout, Ke and g held)."));
+      }
+      return el("div", { class: "dcf-rev" }, el("b", {}, t("DCF reverso: ", "Reverse DCF: ")),
+        t(`o preço de ${c} ${num(r.price, 2)} implica crescimento da receita de `, `the ${c} ${num(r.price, 2)} price implies revenue growth of `),
+        el("b", {}, val(r.growth)), t(" a.a. em todos os anos (margem mantida) — ou margem EBIT de ", " a year in every year (margin held) — or an EBIT margin of "),
+        el("b", {}, val(r.margin)), t(" (crescimento mantido).", " (growth held)."));
+    }
+
+    // Projection table: history (grey) | median | forecast.
+    function projection() {
+      const rim = d.model === "rim";
+      const hist: any[] = d.history ?? [];
+      const proj: any[] = d.projection ?? [];
+      type Item = [key: string, pt: string, en: string, kind: "m" | "p" | "x" | "f", hkey?: string | null, med?: string | null, key?: boolean];
+      const items: Item[] = rim ? [
+        ["bv_begin", "PL inicial", "Opening book equity", "m", null],
+        ["ni", "Lucro (controladores)", "Net income (shareholders)", "m", "ni"],
+        ["roe", "ROE %", "ROE %", "p", "roe", "roe", true],
+        ["div", "Dividendos + recompras", "Dividends + buybacks", "m", "_paid"],
+        ["payout", "Payout %", "Payout %", "p", "payout", "payout"],
+        ["bv_end", "PL final", "Closing book equity", "m", "equity"],
+        ["ri", "Lucro residual (ROE − Ke) × PL", "Residual income (ROE − Ke) × BV", "m", null, null, true],
+        ["df", "Fator de desconto", "Discount factor", "f", null],
+        ["pv_ri", "VP do lucro residual", "PV of residual income", "m", null],
+      ] : [
+        ["revenue", "Receita", "Revenue", "m", "revenue", null, true],
+        ["growth", "Crescimento %", "Growth %", "p", "growth", "growth"],
+        ["ebit", "EBIT", "EBIT", "m", "ebit"],
+        ["margin", "Margem EBIT %", "EBIT margin %", "p", "margin", "margin"],
+        ["da", "D&A", "D&A", "m", "da"],
+        ["da_pct", "D&A % receita", "D&A % revenue", "p", "da_pct", "da"],
+        ["ebitda", "EBITDA", "EBITDA", "m", "ebitda"],
+        ["tax_rate", "Alíquota %", "Tax rate %", "p", "tax_rate", "tax"],
+        ["nopat", "NOPAT = EBIT × (1 − t)", "NOPAT = EBIT × (1 − t)", "m", "nopat"],
+        ["capex", "Capex", "Capex", "m", "capex"],
+        ["capex_pct", "Capex % receita", "Capex % revenue", "p", "capex_pct", "capex"],
+        ["nwc", "Capital de giro operacional", "Operating working capital", "m", "nwc"],
+        ["nwc_pct", "Capital de giro % receita", "Working capital % revenue", "p", "nwc_pct", "nwc"],
+        ["dnwc", "Δ capital de giro", "Δ working capital", "m", "dnwc"],
+        ["fcff", "FCFF", "FCFF", "m", "fcff", null, true],
+        ["frac", "Fração do período", "Share of period", "x", null],
+        ["df", "Fator de desconto", "Discount factor", "f", null],
+        ["pv", "VP do FCFF", "PV of FCFF", "m", null],
+      ];
+      const fmt = (x: any, kind: string) => (x == null ? null : kind === "m" ? big(x) : kind === "p" ? num(x, 1) : kind === "x" ? pct(x, 0) : num(x, 4));
+      const rows = items.map(([k, pt, en, kind, hk, mk, isKey]) => {
+        const r: Record<string, any> = { item: t(pt, en), kind, key: isKey };
+        hist.forEach((h, i) => { r[`h${i}`] = hk === "_paid" ? ((h.dividends ?? 0) + (h.buybacks ?? 0) || null) : hk ? h[hk] : null; });
+        r.med = mk ? d.medians?.[mk] : null;
+        proj.forEach((p, i) => { r[`f${i}`] = p[k]; });
+        return r;
+      });
+      const cols: Col<any>[] = [
+        { key: "item", label: cur(), width: "190px" },
+        ...hist.map((h, i): Col<any> => ({ key: `h${i}`, label: h.label, num: true, fmt: (x, r) => fmt(x, r.kind), cls: () => "dcf-hist",
+                                           headTitle: t(`${h.doc} ${h.end}${h.available_at ? ` · disponível em ${h.available_at}` : ""}`, `${h.doc} ${h.end}${h.available_at ? ` · available ${h.available_at}` : ""}`) })),
+        { key: "med", label: t("Mediana", "Median"), num: true, fmt: (x) => (x == null ? null : num(x, 1)), cls: () => "dcf-med",
+          headTitle: t("Mediana dos últimos 5 exercícios (padrão das premissas)", "Median of the last 5 fiscal years (driver default)") },
+        ...proj.map((p, i): Col<any> => ({ key: `f${i}`, label: p.label, num: true, fmt: (x, r) => fmt(x, r.kind), headTitle: p.end })),
+      ];
+      return { grid: table(rows, cols, { rowClass: (r) => (r.key ? "dcf-key" : "") }), rows, cols };
+    }
+
+    function grids(): HTMLElement[] {
+      const s = d.sensitivity ?? {};
+      const price = s.price;
+      const c = cur();
+      const mk = (g: any, title: string, rowLbl: string, colFmt: (x: number) => string) => {
+        if (!g?.rows?.length || !g?.cols?.length) return el("div");
+        const rows = g.rows.map((rv: number, i: number) => {
+          const r: Record<string, any> = { _row: rv, _i: i };
+          g.cols.forEach((_: number, j: number) => { r[`c${j}`] = g.values[i][j]; });
+          return r;
+        });
+        const cols: Col<any>[] = [
+          { key: "_row", label: rowLbl, num: true, fmt: (x) => p1(x, 2) },
+          ...g.cols.map((cv: number, j: number): Col<any> => ({
+            key: `c${j}`, label: colFmt(cv), num: true, fmt: (x) => num(x, 2), heat: price != null,
+            raw: (r) => (r[`c${j}`] == null || price == null ? null : r[`c${j}`] / price - 1),
+            cls: (_, r) => (r._i === 2 && j === 2 ? "dcf-base" : ""),
+            title: (r) => (r[`c${j}`] == null || price == null ? undefined : t(`${c} ${num(r[`c${j}`], 2)} · potencial ${sgn((r[`c${j}`] / price - 1) * 100)}`,
+                                                                                `${c} ${num(r[`c${j}`], 2)} · upside ${sgn((r[`c${j}`] / price - 1) * 100)}`)),
+          })),
+        ];
+        return el("div", {}, el("div", { class: "covchip", style: { margin: "4px 6px", display: "inline-block" } }, title), table(rows, cols));
+      };
+      if (d.model === "rim") {
+        return [mk(s.ke_g, t("Ke (linhas) × g (colunas)", "Ke (rows) × g (columns)"), "Ke \\ g", (x) => p1(x, 2) ?? ""),
+                mk(s.ke_roe, t("Ke × ROE médio (choque uniforme)", "Ke × average ROE (uniform shift)"), "Ke \\ ROE", (x) => p1(x, 1) ?? "")];
+      }
+      return [mk(s.wacc_g, t("WACC (linhas) × g (colunas) — Gordon", "WACC (rows) × g (columns) — Gordon"), "WACC \\ g", (x) => p1(x, 2) ?? ""),
+              mk(s.wacc_exit, t("WACC × múltiplo de saída (EV/EBITDA)", "WACC × exit multiple (EV/EBITDA)"), "WACC \\ x", (x) => mult(x) ?? "")];
+    }
+
+    function basisSection(): (Node | null)[] {
+      const b = d.basis ?? {};
+      const fcols: Col<any>[] = [
+        { key: "label", label: t("Período", "Period") },
+        { key: "doc", label: t("Documento", "Filing") },
+        { key: "versao", label: t("Versão", "Version"), num: true },
+        { key: "dt_refer", label: t("Data-base", "Period end"), fmt: (x) => date(x) },
+        { key: "available_at", label: d.market === "BR" ? t("Recebido pela CVM (DT_RECEB)", "Received by CVM (DT_RECEB)") : t("Arquivado na SEC", "Filed with the SEC"), fmt: (x) => date(x) },
+        { key: "escala", label: t("Escala", "Scale") },
+      ];
+      const bal = b.balance ?? {};
+      const sh = b.shares ?? {};
+      const px = b.price ?? {};
+      const notes = [...(d.notes ?? []).map(tr), tr(b.units)];
+      return [
+        el("details", { class: "dcf-more", open: false },
+          el("summary", {}, t(`Base de dados: ${b.filings?.length ?? 0} demonstrações, unidades e fontes`, `Data basis: ${b.filings?.length ?? 0} filings, units and sources`)),
+          table(b.filings ?? [], fcols),
+          el("dl", { class: "kv" },
+            el("dt", {}, t("Balanço usado", "Balance sheet used")), el("dd", {}, `${bal.label ?? "—"} (${date(bal.date)})${bal.available_at ? ` · ${t("disponível em", "available")} ${date(bal.available_at)}` : ""}`),
+            el("dt", {}, t("Ações", "Shares")), el("dd", {}, sh.source ?? "—"),
+            el("dt", {}, t("Preço", "Price")), el("dd", {}, `${px.source ?? "—"} ${px.date ? `· ${date(px.date)}` : ""}`),
+            el("dt", {}, t("Data da avaliação", "Valuation date")), el("dd", {}, date(b.valuation_date)),
+            el("dt", {}, t("Fontes", "Sources")), el("dd", {}, (b.sources ?? []).join(" · ")),
+            el("dt", {}, t("Identificador", "Identifier")), el("dd", {}, b.id ?? "—")),
+          el("ul", { class: "dcf-notes" }, ...notes.filter(Boolean).map((n) => el("li", {}, n)))),
+      ];
+    }
+
+    function setExport() {
+      v.setExport(() => {
+        if (!d.valuation) return { name: `${d.ticker}_dcf`, header: [t("Aviso", "Note")], rows: (d.warnings ?? []).map((w: any) => [tr(w)]) };
+        const { rows, cols } = projection();
+        const main = tableExport(`${d.ticker}_dcf_${d.settings.scenario}`, rows, cols);
+        const val = d.valuation;
+        const extra = Object.entries(val).filter(([, x]) => typeof x === "number" || typeof x === "string").map(([k, x]) => [k, x as any]);
+        return { ...main, rows: [...main.rows, [], [t("Resumo", "Summary")], ...extra, ["model", d.model], ["assumptions", JSON.stringify(toA(st))]] };
+      });
+    }
+
+    await first();
+  },
+});

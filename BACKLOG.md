@@ -93,3 +93,21 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | Chart: VS Base 100 / Preço, Bloomberg-style toolbar (periods, bar size, Chart Content, tool icons, cog), stats box only in Track, dotted grid, signed legend; app icon | A | done |
 | Tables: drag a header to reorder columns (saved per table; right-click restores) | A | done |
 
+
+## Equity research + quant gaps — claimed 2026-10-28 (A + sub-agents 12–15)
+
+| Item | Owner | Status |
+|---|---|---|
+| Valuation model `DCF` (FCFF, scenarios, sensitivity, reverse DCF; DDM/residual income for banks) | A-sub12 | done — CVM/SEC history with DT_RECEB, LTM base, editable drivers, Gordon/exit terminal, bear/base/bull, WACC×g and WACC×exit grids, reverse DCF, residual income + DDM for banks, versioned saved cases |
+| Results calendar `ERN` + event study `EVTS` | A-sub13 | done — official dates parsed from CVM calendar PDFs (stdlib; AI only as a fallback), estimated dates, past releases with reaction; Finnhub for US. EVTS: market model, CAR windows, t / Patell / BMP / sign tests |
+| Point-in-time share counts, universe as of a date (with delisted), value factor in FACT/BTST | A-sub14 | done — `pitshares` (composição do capital + FRE), PIT universe with coverage report, VALUE and EP factors, PIT mode in FACT/BTST. Delisted prices need COTAHIST imports |
+| `OBT` on real B3 option premiums (brapi Pro history) + Python client for notebooks | A-sub15 | done — market mode (98% of PETR4 legs from real trades, B3 fees), model fallback; `notebooks/pbb.py` client |
+
+## Installer and accounts — 2026-10-28 (A)
+
+| Item | Owner | Status |
+|---|---|---|
+| Accounts: Supabase project `personalbb` (sa-east-1, free), private `pbb` schema, `pbb_*` RPCs (bcrypt keys, per-device session tokens, 8-failure lockout, device limit, admin functions) | A | done |
+| Sign-in screen (first run creates the administrator), user menu with Sair, `USERS` admin | A | done |
+| Windows installer: embedded Python 3.13.17, NSIS with custom art, PT-BR/EN, `scripts/package.ps1` | A | done — `PersonalBB_0.1.0_x64-setup.exe` (11.7 MB), unsigned |
+
