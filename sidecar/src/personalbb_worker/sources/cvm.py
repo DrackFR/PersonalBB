@@ -179,6 +179,92 @@ def statement(cd_cvm: str, doc: str, stmt: str, year: int, max_depth: int = 3) -
     }
 
 
+def _qlabel(dt_fim: str) -> str:
+    return f"{int(dt_fim[5:7]) // 3}T{dt_fim[2:4]}"
+
+
+def periods(cd_cvm: str, doc: str, stmt: str, last_year: int, n: int = 6, max_depth: int = 3) -> dict:
+    """Several periods side by side, newest first.
+
+    ITR: 3-month columns (1T…3T) from each quarter's latest version; 4T comes from the
+    DFP balance (instants) or as DFP full year minus 9-month YTD (flows, marked derived).
+    DFP: one fiscal-year column per DFP file (ÚLTIMO of its latest version).
+    Each column keeps its own CVM receipt date (DT_RECEB) as point-in-time availability.
+    """
+    cd_cvm = _norm_cvm(cd_cvm)
+    instant = stmt in ("BPA", "BPP")
+    years = range(last_year, last_year - (2 if doc == "ITR" else n) - 1, -1)
+    metas, cols = [], {}
+    for y in years:
+        for d in (("ITR", "DFP") if doc == "ITR" else ("DFP",)):
+            try:
+                metas.append(load_facts(cd_cvm, d, y))
+            except Exception:
+                continue
+    def latest_versions(d: str):
+        return store.rows("""SELECT dt_refer, MAX(versao) AS versao FROM fundamental_fact WHERE cd_cvm=? AND doc=?
+                             AND statement=? GROUP BY dt_refer ORDER BY dt_refer DESC""", (cd_cvm, d, stmt))
+
+    def facts(d: str, dt_refer: str, versao: int):
+        return store.rows("""SELECT * FROM fundamental_fact WHERE cd_cvm=? AND doc=? AND statement=? AND dt_refer=?
+                             AND versao=? AND ordem='ÚLTIMO'""", (cd_cvm, d, stmt, dt_refer, versao))
+
+    def span(f) -> int:
+        if not f["dt_ini"]:
+            return 0
+        return (date.fromisoformat(f["dt_fim"]) - date.fromisoformat(f["dt_ini"])).days
+
+    if doc == "ITR":
+        ytd9: dict[str, dict[str, float]] = {}
+        for lv in latest_versions("ITR"):
+            fs = facts("ITR", lv["dt_refer"], lv["versao"])
+            key = f"{_qlabel(lv['dt_refer'])}|{'' if instant else ''}|{lv['dt_refer']}"
+            vals = {f["cd_conta"]: (f["value"], f["ds_conta"]) for f in fs if instant or span(f) <= 100}
+            if lv["dt_refer"][5:7] == "09":
+                ytd9[lv["dt_refer"][:4]] = {f["cd_conta"]: f["value"] for f in fs if span(f) > 100}
+            if vals:
+                cols[key] = {"vals": vals, "available_at": fs[0]["available_at"], "versao": lv["versao"], "derived": False}
+        for lv in latest_versions("DFP"):
+            y = lv["dt_refer"][:4]
+            fs = facts("DFP", lv["dt_refer"], lv["versao"])
+            if instant:
+                vals = {f["cd_conta"]: (f["value"], f["ds_conta"]) for f in fs}
+                derived = False
+            else:
+                nine = ytd9.get(y)
+                if not nine:
+                    continue
+                vals = {f["cd_conta"]: (f["value"] - nine[f["cd_conta"]], f["ds_conta"])
+                        for f in fs if f["value"] is not None and nine.get(f["cd_conta"]) is not None}
+                derived = True
+            cols[f"{_qlabel(lv['dt_refer'])}{'*' if derived else ''}||{lv['dt_refer']}"] = {
+                "vals": vals, "available_at": fs[0]["available_at"] if fs else None, "versao": lv["versao"], "derived": derived}
+    else:
+        for lv in latest_versions("DFP"):
+            fs = facts("DFP", lv["dt_refer"], lv["versao"])
+            cols[f"FY {lv['dt_refer'][:4]}||{lv['dt_refer']}"] = {
+                "vals": {f["cd_conta"]: (f["value"], f["ds_conta"]) for f in fs},
+                "available_at": fs[0]["available_at"] if fs else None, "versao": lv["versao"], "derived": False}
+    keys = sorted(cols, key=lambda k: k.split("|")[2], reverse=True)[:n]
+    rows: dict[str, dict] = {}
+    for k in keys:
+        for code, (v, label) in cols[k]["vals"].items():
+            depth = code.count(".") + 1
+            if depth > max_depth:
+                continue
+            rows.setdefault(code, {"code": code, "label": label, "depth": depth, "values": {}})["values"][k] = v
+    first = store.one("SELECT escala, moeda FROM fundamental_fact WHERE cd_cvm=? AND statement=? LIMIT 1", (cd_cvm, stmt)) or {}
+    newest = cols[keys[0]] if keys else {}
+    return {
+        "dt_refer": keys[0].split("|")[2] if keys else None, "versao": newest.get("versao"),
+        "escala": first.get("escala"), "moeda": first.get("moeda"), "available_at": newest.get("available_at"),
+        "columns": keys, "col_meta": {k: {x: cols[k][x] for x in ("available_at", "versao", "derived")} for k in keys},
+        "rows": sorted(rows.values(), key=lambda r: [int(p) if p.isdigit() else p for p in r["code"].split(".")]),
+        "meta": metas[0] if metas else {}, "restated": any(cols[k]["versao"] > 1 for k in keys),
+        "multi": True,
+    }
+
+
 # --------------------------------------------------------------------- filings
 
 def filings(cd_cvm: str, year: int, limit: int = 200) -> dict:

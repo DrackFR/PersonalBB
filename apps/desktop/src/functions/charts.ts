@@ -6,12 +6,59 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
+import { secLabel } from "../panels";
+import { settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
 
 const PERIODS = ["1M", "3M", "6M", "YTD", "1Y", "2Y", "5Y", "MAX"];
+// Bar size: intraday intervals (brapi Pro / crypto exchanges) and daily/weekly/monthly.
+const INTERVALS: [tail: string, label: string, api: string, defRange: string][] = [
+  ["1MIN", "1m", "1m", "1D"], ["2MIN", "2m", "2m", "1D"], ["5MIN", "5m", "5m", "5D"], ["15MIN", "15m", "15m", "5D"],
+  ["30MIN", "30m", "30m", "1M"], ["1H", "1h", "1h", "1M"], ["90MIN", "90m", "90m", "3M"],
+];
+const FREQS: [tail: string, label: string][] = [["DAILY", "D"], ["WEEKLY", "W"], ["MONTHLY", "M"]];
+const IRANGES: Record<string, string> = { "1D": "1d", "5D": "5d", "1M": "1mo", "3M": "3mo" };
+const BAR_TAILS = [...INTERVALS.map((i) => i[0]), ...FREQS.map((f) => f[0])];
+
+/** Seconds to add to a UTC timestamp so the chart's UTC axis reads in `tz`. */
+function tzShift(tz: string, at = Date.now()): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  const local = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return Math.round((local - Math.floor(at / 1000) * 1000) / 1000);
+}
+
+/** Aggregate daily bars into weeks (starting Monday) or months. */
+function resample(bars: any[], freq: "WEEKLY" | "MONTHLY"): any[] {
+  const key = (d: string) => {
+    if (freq === "MONTHLY") return d.slice(0, 7);
+    const dt = new Date(d + "T00:00:00Z");
+    dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+    return dt.toISOString().slice(0, 10);
+  };
+  const out: any[] = [];
+  for (const b of bars) {
+    const k = key(b.date);
+    const cur = out[out.length - 1];
+    if (cur && cur._k === k) {
+      cur.high = Math.max(cur.high ?? b.close, b.high ?? b.close);
+      cur.low = Math.min(cur.low ?? b.close, b.low ?? b.close);
+      cur.close = b.close;
+      cur.adj_close = b.adj_close;
+      cur.volume = (cur.volume ?? 0) + (b.volume ?? 0);
+    } else {
+      out.push({ ...b, _k: k, date: freq === "MONTHLY" ? `${k}-01` : k });
+    }
+  }
+  return out;
+}
 
 function cutoff(p: string): string {
   const d = new Date();
+  if (p.endsWith("D")) {
+    d.setDate(d.getDate() - Number(p.slice(0, -1)));
+    return d.toISOString().slice(0, 10);
+  }
   if (p === "YTD") return `${d.getFullYear()}-01-01`;
   if (p === "MAX") return "0000";
   const n = Number(p.slice(0, -1));
@@ -49,33 +96,28 @@ register({
   name: "CHART",
   title: ["Gráfico de preços", "Price chart"],
   needsSecurity: true,
-  tails: [...PERIODS, "ADJ", "RAW", "CANDLE", "VS"],
-  aliases: ["GP", "G"],
-  usage: "<TICKER> CHART [1M|3M|6M|YTD|1Y|2Y|5Y|MAX] [CANDLE] [ADJ] [VS <TICKER>]",
+  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", "CANDLE", "LINE", "VS", ...BAR_TAILS],
+  aliases: ["GP", "G", "GIP"],
+  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [CANDLE] [ADJ] [VS <TICKER>]",
   help: [
     "Linha de preço diária + volume (CANDLE para candles). VS <TICKER> sobrepõe outro ativo em linha pontilhada, ambos rebaseados a 100. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico.",
     "Daily price line + volume (CANDLE for candles). VS <TICKER> overlays another security as a dotted line, both rebased to 100. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
-    const period = tails.find((x) => PERIODS.includes(x)) ?? "1Y";
+    const iv = INTERVALS.find((i) => tails.includes(i[0]));
+    if (iv) return renderIntraday(v, iv);
+    const freq = (tails.find((x) => x === "WEEKLY" || x === "MONTHLY") ?? "DAILY") as "DAILY" | "WEEKLY" | "MONTHLY";
+    const period = tails.find((x) => PERIODS.includes(x)) ?? (freq === "MONTHLY" ? "MAX" : freq === "WEEKLY" ? "5Y" : "1Y");
     const adj = tails.includes("ADJ");
     const candle = tails.includes("CANDLE");
     const vsAt = tails.indexOf("VS");
     const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
-    const toggle = (k: string) => v.retail(tails.includes(k) ? tails.filter((x) => x !== k) : [...tails, k]);
-    const vsInput = el("input", { placeholder: t("vs ticker", "vs ticker"), value: vs ?? "", style: { width: "80px", textTransform: "uppercase" } }) as HTMLInputElement;
-    vsInput.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      const base = vsAt >= 0 ? [...tails.slice(0, vsAt), ...tails.slice(vsAt + 2)] : tails;
-      v.retail(vsInput.value.trim() ? [...base, "VS", vsInput.value.trim().toUpperCase()] : base);
-    });
     periodChips(v, period, [
       el("span", { style: { width: "6px" } }),
-      el("button", { class: `chip ${candle ? "on" : ""}`, title: t("Candles", "Candles"), onclick: () => toggle("CANDLE") }, "Candle"),
-      el("button", { class: `chip ${adj ? "on" : ""}`, title: t("Sobrepor série ajustada por proventos", "Overlay dividend-adjusted series"), onclick: () => toggle("ADJ") }, "ADJ"),
-      vsInput,
-      el("button", { class: "chip", title: t("Importar COTAHIST (manual)", "Import COTAHIST (manual)"), onclick: () => v.run("IMPORT") }, "IMPORT"),
+      ...barChips(v, freq),
+      el("span", { style: { width: "6px" } }),
+      ...optionChips(v, false),
     ]);
     loading(v, "brapi / COTAHIST");
     try {
@@ -84,7 +126,8 @@ register({
         vs ? api(`/api/prices/${vs}`, { signal: v.signal }).catch(() => null) : Promise.resolve(null),
       ]);
       const from = cutoff(period);
-      const bars = d.bars.filter((b: any) => b.date >= from && b.close != null);
+      const daily = d.bars.filter((b: any) => b.date >= from && b.close != null);
+      const bars = freq === "DAILY" ? daily : resample(daily, freq);
       if (!bars.length) {
         return emptyState(v, `Sem preços para ${v.ctx.security} — importe um COTAHIST (B3, download manual)`,
           `No prices for ${v.ctx.security} — import a COTAHIST file (B3, manual download)`, ["IMPORT"]);
@@ -97,10 +140,10 @@ register({
         : adj ? t("base: ajustado por proventos (JCP bruto)", "base: dividend-adjusted (gross JCP)") : t("base: não ajustado", "base: unadjusted");
       const legend = el("div", { class: "chart-legend" },
         el("span", { style: { background: "var(--chart-line)", display: "inline-block", width: "8px", height: "8px", marginRight: "4px" } }),
-        `${v.ctx.security} BZ Equity  ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
+        `${secLabel(v.ctx.security!)}  ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
         norm ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
-          `${vs} BZ Equity  ${num(cmp[cmp.length - 1].close)} ${num((cmp[cmp.length - 1].close / cmp[0].close - 1) * 100, 2)}%`) : null,
-        el("div", { class: "muted" }, `${d.sources.join(" + ")} · ${base} · BRL`));
+          `${secLabel(vs!)}  ${num(cmp[cmp.length - 1].close)} ${num((cmp[cmp.length - 1].close / cmp[0].close - 1) * 100, 2)}%`) : null,
+        el("div", { class: "muted" }, `${d.sources.join(" + ")} · ${base} · ${d.security?.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`));
       const box = el("div", { class: "chart-box" });
       v.body.replaceChildren(el("div", { class: "chart-wrap" }, legend, box));
       const chart = makeChart(v, box);
@@ -137,6 +180,123 @@ register({
     }
   },
 });
+
+/** Chart options shared by daily and intraday modes, so the toolbar never changes shape. */
+function optionChips(v: View, intraday: boolean): HTMLElement[] {
+  const tails = v.ctx.tails;
+  const toggle = (k: string) => v.retail(tails.includes(k) ? tails.filter((x) => x !== k) : [...tails, k]);
+  const vsAt = tails.indexOf("VS");
+  const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
+  const vsInput = el("input", { placeholder: t("vs ticker", "vs ticker"), value: vs ?? "", title: t("Comparar com outro ativo (Enter)", "Compare with another security (Enter)"),
+                                style: { width: "80px", textTransform: "uppercase" } }) as HTMLInputElement;
+  vsInput.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const base = vsAt >= 0 ? [...tails.slice(0, vsAt), ...tails.slice(vsAt + 2)] : tails;
+    v.retail(vsInput.value.trim() ? [...base, "VS", vsInput.value.trim().toUpperCase()] : base);
+  });
+  const adj = el("button", {
+    class: `chip ${tails.includes("ADJ") && !intraday ? "on" : ""}`,
+    title: intraday ? t("Ajuste por proventos só existe no gráfico diário", "Dividend adjustment applies to daily bars only")
+      : t("Sobrepor série ajustada por proventos", "Overlay dividend-adjusted series"),
+    onclick: intraday ? undefined : () => toggle("ADJ"),
+  }, "ADJ") as HTMLButtonElement;
+  if (intraday) {
+    adj.disabled = true;
+    adj.style.opacity = "0.4";
+    adj.style.cursor = "default";
+  }
+  return [
+    el("button", { class: `chip ${tails.includes("CANDLE") ? "on" : ""}`, title: t("Candles", "Candles"), onclick: () => toggle("CANDLE") }, "Candle"),
+    adj,
+    vsInput,
+    el("button", { class: "chip", title: t("Importar COTAHIST (manual)", "Import COTAHIST (manual)"), onclick: () => v.run("IMPORT") }, "IMPORT"),
+  ];
+}
+
+function barChips(v: View, current: string): HTMLElement[] {
+  const set = (tail: string) => v.retail([...v.ctx.tails.filter((x) => !BAR_TAILS.includes(x) && !PERIODS.includes(x) && !(x in IRANGES)), tail]);
+  return [
+    ...INTERVALS.map(([tail, label]) => el("button", { class: `chip ${current === tail ? "on" : ""}`, title: t("Intradiário", "Intraday"), onclick: () => set(tail) }, label)),
+    el("span", { style: { width: "4px" } }),
+    ...FREQS.map(([tail, label]) => el("button", { class: `chip ${current === tail ? "on" : ""}`, onclick: () => set(tail) }, label)),
+  ];
+}
+
+/** Intraday chart: brapi (Brazil, paid token) or exchange candles (crypto); refreshes every 60 s. */
+async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
+  const [tail, label, apiIv, defRange] = iv;
+  const rangeTail = v.ctx.tails.find((x) => x in IRANGES) ?? defRange;
+  const vsAt = v.ctx.tails.indexOf("VS");
+  const vs = vsAt >= 0 ? v.ctx.tails[vsAt + 1] : undefined;
+  const norm = !!vs;
+  const candle = v.ctx.tails.includes("CANDLE") && !norm;
+  v.tool.replaceChildren(
+    ...Object.keys(IRANGES).map((r) => el("button", { class: `chip ${r === rangeTail ? "on" : ""}`,
+      onclick: () => v.retail([...v.ctx.tails.filter((x) => !(x in IRANGES)), r]) }, r)),
+    el("span", { style: { width: "6px" } }),
+    ...barChips(v, tail),
+    el("span", { style: { width: "6px" } }),
+    ...optionChips(v, true));
+  loading(v, "brapi / exchange");
+  const q = qs({ interval: apiIv, range: IRANGES[rangeTail] });
+  const url = `/api/bars/${v.ctx.security}?${q}`;
+  const vsUrl = vs ? `/api/bars/${vs}?${q}` : null;
+  try {
+    const [d, dv] = await Promise.all([
+      api(url, { signal: v.signal }),
+      vsUrl ? api(vsUrl, { signal: v.signal }).catch((e) => ({ bars: [], error: String(e?.message ?? e) })) : Promise.resolve(null),
+    ]);
+    if (!d.bars.length) return emptyState(v, "Sem barras intradiárias no período (mercado fechado?)", "No intraday bars in this window (market closed?)");
+    const shift = tzShift(settings.tz);
+    const box = el("div", { class: "chart-box" });
+    const legend = el("div", { class: "chart-legend" });
+    v.body.replaceChildren(el("div", { class: "chart-wrap" }, legend, box));
+    const chart = makeChart(v, box);
+    chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
+    const main = candle
+      ? chart.addSeries(CandlestickSeries, { upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down") })
+      : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
+    const cmpLine = norm ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false }) : null;
+    const vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
+    vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
+    const paint = (data: any, cmp: any) => {
+      const bars = data.bars;
+      const tm = (b: any) => (b.time + shift) as Time;
+      const b0 = bars[0].close;
+      main.setData(bars.map((b: any) => (candle ? { time: tm(b), open: b.open, high: b.high, low: b.low, close: b.close }
+        : { time: tm(b), value: norm ? (b.close / b0) * 100 : b.close })) as any);
+      vol.setData(bars.map((b: any) => ({ time: tm(b), value: b.volume ?? 0 })));
+      const cb = cmp?.bars ?? [];
+      if (cmpLine && cb.length) cmpLine.setData(cb.map((b: any) => ({ time: tm(b), value: (b.close / cb[0].close) * 100 })));
+      const last = bars[bars.length - 1], first = bars[0];
+      const chg = last.close / first.open - 1;
+      const at = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: settings.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(last.time * 1000));
+      const cmpPart = !norm ? null : cb.length
+        ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
+            `${secLabel(vs!)}  ${num(cb[cb.length - 1].close)} `, el("span", { class: signClass(cb[cb.length - 1].close / cb[0].close - 1) },
+              `${num((cb[cb.length - 1].close / cb[0].close - 1) * 100, 2)}%`))
+        : el("span", { class: "down" }, `   ${vs}: ${cmp?.error ?? t("sem barras", "no bars")}`);
+      fill(legend,
+        el("span", { style: { background: "var(--chart-line)", display: "inline-block", width: "8px", height: "8px", marginRight: "4px" } }),
+        `${secLabel(v.ctx.security!)} · ${label} · ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
+        cmpPart,
+        el("div", { class: "muted" }, `${data.source}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : ""} · ${t("última barra", "last bar")} ${at} · ${bars.length} ${t("barras", "bars")}`));
+      v.status({ source: data.source, ingested: new Date(data.fetched_at * 1000).toISOString(), base: `${label} · ${rangeTail}`, badge: "fresh", badgeText: t("ao vivo 60 s", "live 60 s") });
+    };
+    paint(d, dv);
+    chart.timeScale().fitContent();
+    v.setExport(() => ({ name: `${v.ctx.security}_${label}`, header: ["time_utc", "open", "high", "low", "close", "volume"],
+      rows: d.bars.map((b: any) => [new Date(b.time * 1000).toISOString(), b.open, b.high, b.low, b.close, b.volume]) }));
+    const timer = setInterval(async () => {
+      try {
+        paint(await api(url), vsUrl ? await api(vsUrl).catch(() => dv) : null);
+      } catch { /* keep last data */ }
+    }, 60_000);
+    v.onDispose(() => clearInterval(timer));
+  } catch (e) {
+    showError(v, e);
+  }
+}
 
 // ------------------------------------------------------------------ SERIES
 register({

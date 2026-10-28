@@ -13,8 +13,17 @@ STATE_DIR = Path(os.environ.get("PERSONALBB_STATE_DIR", _local / "PersonalBB" / 
 HOST = os.environ.get("PERSONALBB_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PERSONALBB_PORT", "18100"))
 
-BRAPI_TOKEN = os.environ.get("BRAPI_TOKEN", "")
-FRED_API_KEY = os.environ.get("FRED_API_KEY", "")
+# Connector secrets (BRAPI_TOKEN, FRED_API_KEY, TIINGO_API_KEY, SEC_USER_AGENT, …) are not
+# read once at import: `config.BRAPI_TOKEN` resolves through secrets.get() on every access,
+# so a key saved from the SOURCES panel or with `setx` takes effect without a restart.
+SECRET_NAMES = {"BRAPI_TOKEN", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT", "COINGECKO_API_KEY", "FINNHUB_API_KEY"}
+
+
+def __getattr__(name: str):
+    if name in SECRET_NAMES:
+        from . import secrets
+        return secrets.get(name)
+    raise AttributeError(name)
 
 # Caps from the blueprint's storage budget (research download cache).
 RAW_CACHE_MAX_BYTES = int(os.environ.get("PERSONALBB_RAW_CACHE_GIB", "20")) * 1024**3

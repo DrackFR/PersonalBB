@@ -9,10 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bonds, comps, config, estimates, fixtures, ledger, notebook, screen, store
+from . import __version__, bonds, comps, config, connectors, estimates, fixtures, intraday, ledger, markets, newsfeed, notebook, screen, store
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
-from .sources import bcb, brapi, cotahist, cvm, fred, ipe_feed
+from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
 
 ALLOWED_ORIGINS = {"http://127.0.0.1:1420", "http://localhost:1420", "http://127.0.0.1:1421",
                    "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
@@ -77,7 +77,7 @@ def adjusted(bars: list[dict], divs: list[dict]) -> list[dict]:
 
 def h_health(q):
     return {"ok": True, "version": __version__, "mode": config.MODE, "time": now_iso(), "universe": _warm,
-            "keys": {"brapi": bool(config.BRAPI_TOKEN), "fred": bool(config.FRED_API_KEY)}}
+            "keys": {c["id"]: c["key_origin"] is not None for c in connectors.status() if c["secret"]}}
 
 
 def h_status(q):
@@ -95,6 +95,10 @@ def h_search(q):
         return {"items": store.rows("SELECT ticker, name FROM security WHERE cd_cvm=? ORDER BY length(ticker), ticker",
                                     (str(int(term)),))}
     items = []
+    if "." in term or "-" in term:  # explicit market suffix / crypto pair
+        r = markets.route(term)
+        if r:
+            return {"items": [{"ticker": r.id, "name": markets.security(r).get("name")}]}
     if fixtures.TICKER.startswith(term) or "DEMO" in term:
         items.append({"ticker": fixtures.TICKER, "name": fixtures.SECURITY["name"], "fixture": True})
     items += store.rows("SELECT ticker, name FROM security WHERE ticker LIKE ? ORDER BY length(ticker), ticker LIMIT 12",
@@ -102,10 +106,14 @@ def h_search(q):
     if len(items) < 8 and len(term) >= 3:
         items += store.rows("SELECT ticker, name FROM security WHERE upper(name) LIKE ? AND ticker NOT LIKE ? "
                             "ORDER BY ticker LIMIT 8", (f"%{term}%", term + "%"))
+    if len(items) < 15 and config.MODE != "fixtures":
+        items += markets.search(term)
     return {"items": items[:15], "universe": _warm["tickers"]}
 
 
 def h_security(q, ticker):
+    if r := markets.route(ticker):
+        return markets.security_view(r)
     sec = resolve(ticker)
     out = {"security": sec, "company": None, "quote": None, "quote_error": None}
     if sec.get("source") == fixtures.SOURCE:
@@ -129,6 +137,8 @@ def h_security(q, ticker):
 
 
 def h_fin(q, ticker):
+    if r := markets.route(ticker):
+        return markets.fin(r, q)
     sec = resolve(ticker)
     doc = (q.get("doc") or "DFP").upper()
     stmt = (q.get("stmt") or "DRE").upper()
@@ -137,6 +147,14 @@ def h_fin(q, ticker):
     if sec.get("source") == fixtures.SOURCE:
         return {"security": sec, "doc": doc, "stmt": stmt, **fixtures.statement(stmt)}
     _need_cvm(sec)
+    if q.get("view") != "filed":
+        # Default: several periods side by side (quarters for ITR, fiscal years for DFP).
+        last = int(q.get("year") or (date.today().year if doc == "ITR" else date.today().year - 1))
+        res = cvm.periods(sec["cd_cvm"], doc, stmt, last, int(q.get("n") or (6 if doc == "ITR" else 4)),
+                          int(q.get("depth") or 3))
+        if not res["columns"] and "year" not in q and doc == "DFP":
+            res = cvm.periods(sec["cd_cvm"], doc, stmt, last - 1, int(q.get("n") or 4), int(q.get("depth") or 3))
+        return {"security": sec, "doc": doc, "stmt": stmt, "year": last, **res}
     year = int(q.get("year") or (date.today().year - 1 if doc == "DFP" else date.today().year))
     res = cvm.statement(sec["cd_cvm"], doc, stmt, year, int(q.get("depth") or 3))
     if not res["rows"] and "year" not in q:
@@ -146,6 +164,8 @@ def h_fin(q, ticker):
 
 
 def h_prices(q, ticker):
+    if r := markets.route(ticker):
+        return markets.prices(r)
     sec = resolve(ticker)
     t = sec["ticker"]
     if sec.get("source") == fixtures.SOURCE:
@@ -157,7 +177,8 @@ def h_prices(q, ticker):
     manual = store.one("SELECT MAX(date) AS d FROM price_bar WHERE ticker=? AND source=?", (t, cotahist.SOURCE))
     if config.MODE != "fixtures" and (not manual["d"] or manual["d"] < (date.today() - timedelta(days=4)).isoformat()):
         try:
-            divs = brapi.quote(t).get("dividends", [])
+            # Paid token: full daily history once (cached 6 h by brapi.quote); free: last 3 months.
+            divs = brapi.quote(t, "max" if config.BRAPI_TOKEN else None).get("dividends", [])
         except Exception as e:
             errors.append(str(e))
     rows = store.rows("SELECT date, open, high, low, close, volume, source, ingested_at FROM price_bar WHERE ticker=? "
@@ -211,14 +232,26 @@ def h_monitor(q):
 
 
 def h_news(q):
-    if config.MODE == "fixtures":
-        return {"items": [{**f, "company": fixtures.SECURITY["name"], "ticker": fixtures.TICKER,
-                           "alert": f["category"] == "Fato Relevante"} for f in fixtures.filings()["items"]],
-                "meta": {"source": fixtures.SOURCE}}
-    return ipe_feed.feed(int(q.get("limit") or 80))
+    region = (q.get("region") or "BR").upper()
+    if region in ("US", "CRYPTO") and config.MODE != "fixtures":
+        rows = finnhub.market_news("crypto" if region == "CRYPTO" else "general")
+        return {"items": [{"delivered": n["delivered"], "time": n["time"], "company": n["related"], "ticker": n["related"] or None,
+                           "category": n["source"], "subject": n["headline"], "link": n["link"], "alert": False, "src": "Finnhub"}
+                          for n in rows][: int(q.get("limit") or 80)], "meta": {"source": "Finnhub"}}
+    if region == "DOCS":  # CVM IPE filings of every listed company (fatos relevantes as alerts)
+        if config.MODE == "fixtures":
+            return {"items": [{**f, "company": fixtures.SECURITY["name"], "ticker": fixtures.TICKER,
+                               "alert": f["category"] == "Fato Relevante"} for f in fixtures.filings()["items"]],
+                    "meta": {"source": fixtures.SOURCE}}
+        return ipe_feed.feed(int(q.get("limit") or 80))
+    # BR: official releases + press headlines, filtered, tagged and grouped by story (newsfeed.py)
+    return newsfeed.feed(kind=q.get("kind") or None, publisher=q.get("publisher") or None, topic=q.get("topic") or None,
+                         ticker=q.get("ticker") or None, hours=int(q.get("hours") or 72), limit=int(q.get("limit") or 150))
 
 
 def h_div(q, ticker):
+    if r := markets.route(ticker):
+        return markets.div(r)
     sec = resolve(ticker)
     if sec.get("source") == fixtures.SOURCE:
         return {"security": sec, "items": fixtures.dividends(), "source": fixtures.SOURCE}
@@ -228,6 +261,8 @@ def h_div(q, ticker):
 
 
 def h_docs(q, ticker):
+    if r := markets.route(ticker):
+        return markets.docs(r)
     sec = resolve(ticker)
     if sec.get("source") == fixtures.SOURCE:
         return {"security": sec, **fixtures.filings()}
@@ -298,6 +333,20 @@ def h_screen(q):
     return screen.run(q.get("expr") or "receita > 0", year, q.get("policy") or "exclude", q.get("sort"))
 
 
+def h_bars(q, ticker):
+    return intraday.bars(ticker, q.get("interval") or "5m", q.get("range") or "1d")
+
+
+def h_crypto_markets(q):
+    vs = (q.get("vs") or "usd").lower()
+    return {"vs": vs, "rows": coingecko.markets(vs, int(q.get("n") or 100)), "global": coingecko.global_stats(),
+            "attribution": coingecko.ATTRIBUTION}
+
+
+def h_connectors(q):
+    return {"connectors": connectors.status()}
+
+
 def h_ledger(q):
     return {"entries": ledger.entries(), **ledger.positions()}
 
@@ -306,11 +355,11 @@ ROUTES_GET = [
     (r"^/api/health$", h_health),
     (r"^/api/status$", h_status),
     (r"^/api/search$", h_search),
-    (r"^/api/security/([A-Za-z0-9.]+)$", h_security),
-    (r"^/api/fin/([A-Za-z0-9.]+)$", h_fin),
-    (r"^/api/prices/([A-Za-z0-9.]+)$", h_prices),
-    (r"^/api/div/([A-Za-z0-9.]+)$", h_div),
-    (r"^/api/docs/([A-Za-z0-9.]+)$", h_docs),
+    (r"^/api/security/([A-Za-z0-9.\-]+)$", h_security),
+    (r"^/api/fin/([A-Za-z0-9.\-]+)$", h_fin),
+    (r"^/api/prices/([A-Za-z0-9.\-]+)$", h_prices),
+    (r"^/api/div/([A-Za-z0-9.\-]+)$", h_div),
+    (r"^/api/docs/([A-Za-z0-9.\-]+)$", h_docs),
     (r"^/api/series/([A-Za-z0-9:%]+)$", h_series),
     (r"^/api/macro/([A-Za-z]+)$", h_macro),
     (r"^/api/bond$", h_bond),
@@ -318,10 +367,18 @@ ROUTES_GET = [
     (r"^/api/ledger$", h_ledger),
     (r"^/api/monitor$", h_monitor),
     (r"^/api/news$", h_news),
+    (r"^/api/connectors$", h_connectors),
+    (r"^/api/crypto/markets$", h_crypto_markets),
+    (r"^/api/bars/([A-Za-z0-9.\-]+)$", h_bars),
 ]
 # Feature modules contribute their own routes (POST handlers take the decoded JSON body).
 ROUTES_GET += comps.ROUTES_GET + estimates.ROUTES_GET + notebook.ROUTES_GET
-ROUTES_POST = estimates.ROUTES_POST + notebook.ROUTES_POST
+ROUTES_POST = estimates.ROUTES_POST + notebook.ROUTES_POST + [
+    (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
+    (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
+    (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""))),
+    (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
+]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -351,6 +408,8 @@ class Handler(BaseHTTPRequestHandler):
     def _run(self, fn, *args):
         try:
             self._send(200, fn(*args))
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            return  # the UI cancelled the request (panel re-rendered); nothing to report
         except SourceError as e:
             self._send(502, {"error": str(e), "source": e.source, "status": e.status})
         except (ValueError, KeyError, LookupError) as e:
@@ -381,6 +440,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
+        # Browsers always send Origin on cross-site POSTs: refuse any page that is not this app,
+        # so a website cannot write keys, ledger entries or imports into the local worker.
+        origin = self.headers.get("Origin")
+        if origin and origin not in ALLOWED_ORIGINS:
+            return self._send(403, {"error": "origin not allowed"})
         if path == "/api/import/cotahist":
             return self._run(lambda: cotahist.import_bytes(self._body(), self.headers.get("X-Filename") or ""))
         if path == "/api/ledger":
@@ -397,6 +461,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(target=_warm_universe, daemon=True).start()
+    newsfeed.start_poller()
     srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "
           f"state={config.STATE_DIR}", flush=True)

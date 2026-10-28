@@ -1,7 +1,7 @@
 // Company functions: DESC, FIN, DIV, DOCS (Brazilian listed companies via CVM + brapi).
 import { api, qs } from "../api";
 import { register } from "../command";
-import { arrow, big, date, num, pct, signClass, t } from "../format";
+import { arrow, big, curSym, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 
@@ -29,7 +29,7 @@ register({
       fill(v.body,
         el("div", { class: "hero" },
           el("span", { class: "name" }, s.name ?? s.ticker),
-          q ? el("span", { class: "px" }, `R$ ${num(q.price)}`) : null,
+          q ? el("span", { class: "px" }, `${curSym(s.currency)} ${num(q.price, q.price < 1 ? 6 : 2)}`) : null,
           chg !== null ? el("span", { class: `num ${signClass(chg)}` }, arrow(chg) + pct(chg, 2, false)) : null,
           q?.time ? el("span", { class: "muted" }, typeof q.time === "string" ? date(q.time) : "") : null),
         s.unresolved ? el("div", { class: "note" }, t("Ticker não encontrado no cadastro FCA da CVM; exibindo apenas a cotação, se houver.", "Ticker not found in CVM FCA; showing quote only, if any.")) : null,
@@ -37,14 +37,21 @@ register({
         el("div", { class: "cols" },
           el("dl", { class: "kv" },
             ...kv(t("Ticker", "Ticker"), `${s.ticker} · ${s.mic} · ${s.currency}`),
-            ...kv("ISIN", s.isin),
-            ...kv("CNPJ", s.cnpj ?? c?.cnpj),
-            ...kv(t("Código CVM", "CVM code"), s.cd_cvm),
+            ...(s.market ? [] : [...kv("ISIN", s.isin), ...kv("CNPJ", s.cnpj ?? c?.cnpj), ...kv(t("Código CVM", "CVM code"), s.cd_cvm)]),
+            ...(s.market === "US" ? kv("CIK", s.cik) : []),
             ...kv(t("Classe", "Class"), s.class),
-            ...kv(t("Valor de mercado", "Market cap"), q?.market_cap ? `R$ ${big(q.market_cap)}` : null),
+            ...kv(t("Valor de mercado", "Market cap"), q?.market_cap ? `${curSym(s.currency)} ${big(q.market_cap)}` : null),
             ...kv(t("Mín–Máx 52s", "52w low–high"), q?.low52 ? `${num(q.low52)} – ${num(q.high52)}` : null),
             ...kv(t("Volume", "Volume"), q?.volume ? big(q.volume) : null)),
-          el("dl", { class: "kv" },
+          s.market === "CRYPTO" ? null : s.market === "US" ? el("dl", { class: "kv" },
+            ...kv(t("Empresa", "Company"), c?.name),
+            ...kv(t("Setor (SIC)", "Sector (SIC)"), c?.sector),
+            ...kv(t("Indústria", "Industry"), c?.industry),
+            ...kv(t("Bolsa", "Exchange"), c?.situation),
+            ...kv(t("País", "Country"), c?.country),
+            ...kv("IPO", c?.ipo ? date(c.ipo) : null),
+            ...kv(t("Sede", "HQ"), c?.city ? `${c.city}/${c.uf}` : null),
+            ...kv("Site", c?.weburl)) : el("dl", { class: "kv" },
             ...kv(t("Razão social", "Legal name"), c?.name),
             ...kv(t("Setor", "Sector"), c?.sector),
             ...kv(t("Situação", "Status"), c?.situation),
@@ -52,15 +59,65 @@ register({
             ...kv(t("Categoria", "Category"), c?.category),
             ...kv(t("Controle", "Control"), c?.control),
             ...kv(t("Sede", "HQ"), c?.city ? `${c.city}/${c.uf}` : null))),
-        el("div", { style: { padding: "0 12px 12px" } }, jump(v, ["FIN", "FIN Q", "CHART", "DIV", "DOCS"])),
+        extras(d),
+        d.coin?.description ? el("div", { class: "note" }, d.coin.description) : null,
+        el("div", { style: { padding: "0 12px 12px" } }, jump(v, d.coin ? ["CHART", "CHART 1H", "GD", "CRYPTO"] : ["FIN", "FIN Q", "CHART", "DIV", "CN", "GD"])),
+        d.attribution ? el("div", { class: "muted", style: { padding: "0 12px 6px", fontSize: "11px" } }, d.attribution) : null,
       );
-      v.status({ source: [s.source, q?.source].filter(Boolean).join(" + "), ingested: q?.ingested_at ?? s.ingested_at,
+      v.status({ source: [s.source, q?.source, d.coin ? "CoinGecko" : null, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + "), ingested: q?.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q?.source ?? s.source, q?.ingested_at, 30, q?.stale) });
     } catch (e) {
       showError(v, e);
     }
   },
 });
+
+/** US valuation + analyst consensus (Finnhub) or crypto profile (CoinGecko). */
+function extras(d: any): HTMLElement | null {
+  const m = d.metrics, c = d.consensus, coin = d.coin;
+  if (coin) {
+    const cur = d.security.currency;
+    const supply = coin.max_supply ? `${big(coin.circulating)} / ${big(coin.max_supply)}` : big(coin.circulating);
+    return el("div", { class: "cols" },
+      el("dl", { class: "kv" },
+        el("dt", { class: "sect", style: { gridColumn: "1 / 3" } }, t("Perfil cripto", "Crypto profile")),
+        ...kv("Rank", coin.rank ? `#${coin.rank}` : null),
+        ...kv(t("Valor de mercado", "Market cap"), coin.mcap ? `${cur} ${big(coin.mcap)}` : null),
+        ...kv("FDV", coin.fdv ? `${cur} ${big(coin.fdv)}` : null),
+        ...kv(t("Volume 24h", "24h volume"), coin.volume ? `${cur} ${big(coin.volume)}` : null),
+        ...kv(t("Oferta circ. / máx.", "Circ. / max supply"), supply)),
+      el("dl", { class: "kv" },
+        el("dt", { class: "sect", style: { gridColumn: "1 / 3" } }, " "),
+        ...kv(t("Máxima histórica", "All-time high"), coin.ath ? `${num(coin.ath)} (${date(coin.ath_date)})` : null),
+        ...kv(t("Gênese", "Genesis"), coin.genesis ? date(coin.genesis) : null),
+        ...kv(t("Algoritmo", "Algorithm"), coin.hashing),
+        ...kv(t("Categorias", "Categories"), coin.categories?.join(", ")),
+        ...kv("Site", coin.homepage)));
+  }
+  if (!m && !c) return null;
+  const total = c ? c.strongBuy + c.buy + c.hold + c.sell + c.strongSell : 0;
+  const bar = c && total ? el("div", { style: { display: "flex", height: "12px", margin: "3px 0", width: "220px" } },
+    ...[[c.strongBuy, "#1e9e3a"], [c.buy, "#3ecf4c"], [c.hold, "#9a9a9a"], [c.sell, "#ff7a3b"], [c.strongSell, "#ff3b3b"]]
+      .filter(([n]) => n).map(([n, col]) => el("span", { title: String(n), style: { flex: String(n), background: String(col) } }))) : null;
+  return el("div", { class: "cols" },
+    m ? el("dl", { class: "kv" },
+      el("dt", { class: "sect", style: { gridColumn: "1 / 3" } }, t("Múltiplos (TTM)", "Valuation (TTM)")),
+      ...kv("P/L", m.pe != null ? num(m.pe, 1) : null),
+      ...kv("P/VP", m.pb != null ? num(m.pb, 1) : null),
+      ...kv("P/Receita", m.ps != null ? num(m.ps, 1) : null),
+      ...kv("EV/EBITDA", m.ev_ebitda != null ? num(m.ev_ebitda, 1) : null),
+      ...kv("Beta", m.beta != null ? num(m.beta, 2) : null),
+      ...kv("DY", m.div_yield != null ? `${num(m.div_yield, 2)}%` : null),
+      ...kv("ROE", m.roe != null ? `${num(m.roe, 1)}%` : null),
+      ...kv(t("Margem líquida", "Net margin"), m.net_margin != null ? `${num(m.net_margin, 1)}%` : null)) : null,
+    c && total ? el("dl", { class: "kv" },
+      el("dt", { class: "sect", style: { gridColumn: "1 / 3" } }, `${t("Consenso de analistas", "Analyst consensus")} (${c.period})`),
+      el("dt", {}, t("Distribuição", "Split")), el("dd", {}, bar),
+      ...kv(t("Compra forte / compra", "Strong buy / buy"), `${c.strongBuy} / ${c.buy}`),
+      ...kv(t("Neutro", "Hold"), String(c.hold)),
+      ...kv(t("Venda / venda forte", "Sell / strong sell"), `${c.sell} / ${c.strongSell}`),
+      ...kv(t("Analistas", "Analysts"), `${total} · ${t("fonte Finnhub", "source Finnhub")}`)) : null);
+}
 
 function kv(k: string, val: unknown): HTMLElement[] {
   const missing = val === null || val === undefined || val === "";
@@ -75,8 +132,15 @@ const STMTS: Record<string, [string, string, string]> = {
   DFC: ["DFC_MI", "Fluxo de Caixa (indireto)", "Cash flow (indirect)"],
 };
 
+/** Year buttons: ITR shows quarters up to the chosen year; DFP shows fiscal years up to it. */
+function yearChoices(doc: string): number[] {
+  const y = new Date().getFullYear();
+  return doc === "ITR" ? [y, y - 1, y - 2] : [y - 1, y - 2, y - 3, y - 4];
+}
+
 function colLabel(key: string) {
   const [ordem, ini, fim] = key.split("|");
+  if (ordem !== "ÚLTIMO" && ordem !== "PENÚLTIMO") return ordem; // multi-period: "2T26", "4T25*", "FY 2025"
   const o = ordem === "ÚLTIMO" ? t("ÚLTIMO", "CURRENT") : t("PENÚLT.", "PRIOR");
   return ini ? `${o} ${date(ini)}–${date(fim)}` : `${o} ${date(fim)}`;
 }
@@ -85,7 +149,7 @@ register({
   name: "FIN",
   title: ["Demonstrações financeiras", "Financial statements"],
   needsSecurity: true,
-  tails: ["A", "Q", "DRE", "BPA", "BPP", "DFC", "D1", "D2", "D3", "D4"],
+  tails: ["A", "Q", "DRE", "BPA", "BPP", "DFC", "D1", "D2", "D3", "D4", "FILED"],
   aliases: ["FA"],
   usage: "<TICKER> FIN [A|Q] [DRE|BPA|BPP|DFC] [ano] [D1–D4]",
   help: [
@@ -97,6 +161,7 @@ register({
     const doc = tails.includes("Q") ? "ITR" : "DFP";
     const stmtKey = (Object.keys(STMTS).find((k) => tails.includes(k)) ?? "DRE") as keyof typeof STMTS;
     const year = tails.find((x) => /^\d{4}$/.test(x));
+    const filed = tails.includes("FILED");
     const depth = Number(tails.find((x) => /^D[1-4]$/.test(x))?.slice(1) ?? 3);
     const setTail = (drop: (x: string) => boolean, add: string) => v.retail([...tails.filter((x) => !drop(x)), add]);
     v.tool.replaceChildren(
@@ -108,27 +173,41 @@ register({
       el("span", { style: { width: "8px" } }),
       ...[1, 2, 3, 4].map((dd) =>
         el("button", { class: `chip ${dd === depth ? "on" : ""}`, title: t("Profundidade", "Depth"), onclick: () => setTail((x) => /^D[1-4]$/.test(x), `D${dd}`) }, `D${dd}`)),
+      el("span", { style: { width: "8px" } }),
+      ...yearChoices(doc).map((y) =>
+        el("button", { class: `chip ${String(y) === (year ?? String(yearChoices(doc)[0])) ? "on" : ""}`,
+                       title: doc === "ITR" ? t("Trimestres até este ano", "Quarters up to this year") : t("Exercícios até este ano", "Fiscal years up to this year"),
+                       onclick: () => setTail((x) => /^\d{4}$/.test(x), String(y)) }, String(y))),
+      el("span", { style: { width: "8px" } }),
+      el("button", { class: `chip ${filed ? "on" : ""}`, title: t("Documento como arquivado: coluna atual × anterior", "As filed: current vs prior column"),
+                     onclick: () => v.retail(filed ? tails.filter((x) => x !== "FILED") : [...tails, "FILED"]) }, t("Arquivado", "Filed")),
     );
     loading(v, t("CVM (arquivo anual pode ter dezenas de MB na 1ª vez)", "CVM (yearly file can be tens of MB the first time)"));
     try {
-      const d = await api(`/api/fin/${v.ctx.security}?${qs({ doc, stmt: STMTS[stmtKey][0], year, depth })}`, { signal: v.signal });
+      const d = await api(`/api/fin/${v.ctx.security}?${qs({ doc, stmt: STMTS[stmtKey][0], year, depth, view: filed ? "filed" : undefined })}`, { signal: v.signal });
       if (!d.rows.length) {
         return emptyState(v, `Sem dados para ${v.ctx.security} neste período (${doc} ${d.year ?? ""})`,
           `No data for ${v.ctx.security} in this period (${doc} ${d.year ?? ""})`, [`${v.ctx.security} FIN ${doc === "DFP" ? "Q" : "A"}`]);
       }
-      const scale = d.escala === "MIL" ? t("R$ mil", "R$ thousands") : d.escala === "UNIDADE" ? "R$" : d.escala;
+      const scale = d.scale_label ?? (d.escala === "MIL" ? t("R$ mil", "R$ thousands") : d.escala === "UNIDADE" ? "R$" : d.escala);
       const cols: Col<any>[] = [
         { key: "label", label: `${t(STMTS[stmtKey][1], STMTS[stmtKey][2])} (${scale})`, fmt: (l, r) => `${r.code}  ${l}`, raw: (r) => `${r.code} ${r.label}` },
         ...d.columns.map((c: string) => ({
           key: c, label: colLabel(c), num: true,
+          headTitle: d.col_meta?.[c] ? `${t("fim", "end")} ${date(c.split("|")[2])} · PIT ${date(d.col_meta[c].available_at)} · v${d.col_meta[c].versao}`
+            + (d.col_meta[c].derived ? t(" · derivado: ano − 9 meses", " · derived: full year − 9 months") : "") : undefined,
           fmt: (_: unknown, r: any) => num(r.values[c], 0),
           cls: (_: unknown, r: any) => signClass(r.values[c] < 0 ? -1 : 0),
           raw: (r: any) => r.values[c],
         })),
       ];
       if (d.columns.length >= 2) {
-        const [a, b] = d.columns;
-        cols.push({ key: "delta", label: "Δ%", num: true, raw: (r: any) => (r.values[b] ? (r.values[a] - r.values[b]) / Math.abs(r.values[b]) : null),
+        // Multi-quarter view compares with the same quarter a year earlier; otherwise with the next column.
+        const a = d.columns[0];
+        const yoy = d.multi && doc === "ITR" ? d.columns.find((c: string) => c.split("|")[2].slice(0, 4) === String(Number(a.split("|")[2].slice(0, 4)) - 1)
+          && c.split("|")[2].slice(5) === a.split("|")[2].slice(5)) : undefined;
+        const b = yoy ?? d.columns[1];
+        cols.push({ key: "delta", label: d.multi ? t("Δ% a/a", "Δ% YoY") : "Δ%", num: true, raw: (r: any) => (r.values[b] ? (r.values[a] - r.values[b]) / Math.abs(r.values[b]) : null),
                     fmt: (_: unknown, r: any) => (r.values[b] ? pct((r.values[a] - r.values[b]) / Math.abs(r.values[b]), 1) : "—"),
                     cls: (_: unknown, r: any) => signClass(r.values[b] ? r.values[a] - r.values[b] : null) });
       }

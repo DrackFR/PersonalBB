@@ -51,5 +51,8 @@ export function ageMinutes(iso: string | null | undefined): number | null {
   return Number.isNaN(ms) ? null : Math.round(ms / 60000);
 }
 
+/** Currency prefix for prices: R$, US$, € … (falls back to the ISO code). */
+export const curSym = (iso?: string | null) => ({ BRL: "R$", USD: "US$", EUR: "€", GBP: "£", USDT: "USDT", USDC: "USDC" } as Record<string, string>)[iso ?? "BRL"] ?? iso ?? "";
+
 export const signClass = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
 export const arrow = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "▲ " : v < 0 ? "▼ " : "");

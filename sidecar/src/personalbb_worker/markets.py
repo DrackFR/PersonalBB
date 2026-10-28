@@ -1,0 +1,177 @@
+"""Security-id routing across markets.
+
+  PETR4            -> Brazil (CVM / brapi / COTAHIST), handled in app.py
+  AAPL.US          -> United States (SEC EDGAR + Tiingo)
+  BTC-USD.CRYPTO   -> crypto (Coinbase / Binance public data)
+
+route() returns None for Brazilian ids so app.py keeps its existing path.
+Each handler returns the same shapes as the Brazilian handlers, so every UI
+function (DESC, CHART, FIN, DIV, DOCS/CN, W, GD) works unchanged.
+"""
+
+from . import store
+from .net import SourceError
+from . import config
+from .sources import coingecko, crypto, edgar, finnhub, tiingo
+
+
+class Route:
+    def __init__(self, market: str, symbol: str, sec_id: str):
+        self.market, self.symbol, self.id = market, symbol, sec_id
+
+
+def route(raw: str) -> Route | None:
+    s = raw.upper()
+    if s.endswith(".US"):
+        sym = s[:-3]
+        return Route("US", sym, f"{sym}.US")
+    if s.endswith(".CRYPTO") or s.endswith(".CR"):
+        pair = crypto.normalize(s.rsplit(".", 1)[0])
+        return Route("CRYPTO", pair, f"{pair}.CRYPTO")
+    return None
+
+
+def security(r: Route) -> dict:
+    if r.market == "US":
+        row = edgar.lookup(r.symbol)
+        return {"id": f"US:{r.symbol}", "ticker": r.id, "name": row["name"] if row else None, "cik": row["cik"] if row else None,
+                "class": "EQ", "currency": "USD", "mic": "XNYS/XNAS", "market": "US", "days_per_year": 252,
+                "source": "SEC company_tickers" if row else "não encontrado na lista da SEC (defina SEC_USER_AGENT)",
+                "unresolved": row is None}
+    base, quote = r.symbol.split("-")
+    return {"id": f"CRYPTO:{r.symbol}", "ticker": r.id, "name": f"{crypto.NAMES.get(base, base)} / {quote}", "class": "CRYPTO",
+            "currency": quote, "mic": "—", "market": "CRYPTO", "days_per_year": 365, "source": "exchange public data"}
+
+
+def _bars(sec_id: str) -> list[dict]:
+    rows = store.rows("SELECT date, open, high, low, close, volume, source, ingested_at FROM price_bar WHERE ticker=? "
+                      "ORDER BY date", (sec_id,))
+    merged = {}
+    for r in rows:
+        merged[r["date"]] = r
+    return [merged[d] for d in sorted(merged)]
+
+
+def prices(r: Route) -> dict:
+    sec = security(r)
+    errors = []
+    if r.market == "US":
+        try:
+            tiingo.refresh(r.symbol, r.id)
+        except SourceError as e:
+            errors.append(str(e))
+        bars = _bars(r.id)
+        extra = tiingo.extras(r.id)
+        bars = [{**b, "adj_close": (extra.get(b["date"]) or {}).get("adj_close") or b["close"]} for b in bars]
+        if config.FINNHUB_API_KEY:
+            try:
+                q = finnhub.quote(r.symbol)
+                if q["price"] and (not bars or q["date"] > bars[-1]["date"]):
+                    bars.append({"date": q["date"], "open": q["open"], "high": q["high"], "low": q["low"], "close": q["price"],
+                                 "volume": None, "source": "Finnhub (ao vivo)", "ingested_at": q["ingested_at"], "adj_close": q["price"]})
+            except SourceError as e:
+                errors.append(str(e))
+        divs = [{"ex_date": d, "pay_date": "", "approved": "", "rate": e["div_cash"], "label": "CASH", "related": "", "isin": None}
+                for d, e in sorted(extra.items(), reverse=True) if e.get("div_cash")]
+    else:
+        try:
+            crypto.refresh(r.id, r.symbol)
+        except SourceError as e:
+            errors.append(str(e))
+        bars = [{**b, "adj_close": b["close"]} for b in _bars(r.id)]
+        divs = []
+    return {"security": sec, "bars": bars, "sources": sorted({b["source"] for b in bars}), "dividends": divs,
+            "errors": errors, "ingested_at": max((b["ingested_at"] for b in bars), default=None)}
+
+
+def security_view(r: Route) -> dict:
+    """Payload of /api/security for non-Brazilian ids."""
+    sec = security(r)
+    out = {"security": sec, "company": None, "quote": None, "quote_error": None}
+    if r.market == "US" and sec.get("cik"):
+        try:
+            p = edgar.profile(sec["cik"])
+            out["company"] = {"name": p["name"], "sector": p["sector"], "situation": ", ".join(p["exchanges"] or []),
+                              "registered": None, "category": p["category"], "control": f"CIK {p['cik']}",
+                              "city": p["city"], "uf": p["uf"], "cnpj": p.get("ein")}
+        except SourceError as e:
+            out["quote_error"] = str(e)
+    if r.market == "US" and config.FINNHUB_API_KEY:
+        try:
+            prof = finnhub.profile(r.symbol)
+            if prof:
+                out["company"] = {**(out["company"] or {}), "name": prof.get("name") or (out["company"] or {}).get("name"),
+                                  "industry": prof.get("finnhubIndustry"), "country": prof.get("country"),
+                                  "ipo": prof.get("ipo"), "weburl": prof.get("weburl"), "logo": prof.get("logo")}
+                if prof.get("marketCapitalization"):
+                    out["market_cap"] = prof["marketCapitalization"] * 1e6
+            out["metrics"] = finnhub.metrics(r.symbol)
+            out["consensus"] = (finnhub.recommendations(r.symbol) or [None])[0]
+        except SourceError as e:
+            out["extra_error"] = str(e)
+    if r.market == "CRYPTO":
+        try:
+            out["coin"] = coingecko.profile(r.symbol.split("-")[0], r.symbol.split("-")[1] if r.symbol.split("-")[1] in ("USD", "EUR", "BRL", "GBP") else "usd")
+            out["attribution"] = coingecko.ATTRIBUTION
+        except SourceError as e:
+            out["extra_error"] = str(e)
+    try:
+        p = prices(r)
+        b = [x for x in p["bars"] if x["close"] is not None]
+        if b:
+            last, prev = b[-1], (b[-2] if len(b) > 1 else None)
+            year = b[-sec["days_per_year"]:]
+            out["quote"] = {"price": last["close"], "time": last["date"], "volume": last["volume"], "market_cap": out.get("market_cap") or (out.get("coin") or {}).get("mcap"),
+                            "change_pct": (last["close"] / prev["close"] - 1) * 100 if prev else None,
+                            "high52": max(x["high"] or x["close"] for x in year), "low52": min(x["low"] or x["close"] for x in year),
+                            "source": last["source"], "ingested_at": last["ingested_at"], "currency": sec["currency"]}
+        if p["errors"] and not b:
+            out["quote_error"] = p["errors"][0]
+    except SourceError as e:
+        out["quote_error"] = str(e)
+    return out
+
+
+def fin(r: Route, q: dict) -> dict:
+    sec = security(r)
+    if r.market != "US":
+        raise LookupError("FIN não se aplica a cripto")
+    if not sec.get("cik"):
+        raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
+    stmt = (q.get("stmt") or "DRE").upper()
+    if stmt not in edgar.CONCEPTS:
+        raise ValueError(f"statement must be one of {tuple(edgar.CONCEPTS)}")
+    doc = (q.get("doc") or "DFP").upper()
+    res = edgar.statement(sec["cik"], stmt, quarterly=doc == "ITR")
+    return {"security": sec, "doc": "10-Q" if doc == "ITR" else "10-K", "stmt": stmt, **res}
+
+
+def docs(r: Route) -> dict:
+    sec = security(r)
+    if r.market != "US" or not sec.get("cik"):
+        return {"security": sec, "items": [], "meta": {"source": "—"}}
+    res = edgar.filings(sec["cik"])
+    items = [{**f, "src": "SEC"} for f in res["items"]]
+    if config.FINNHUB_API_KEY:
+        try:
+            items += [{"delivered": n["delivered"], "time": n["time"], "category": n["source"], "subject": n["headline"],
+                       "link": n["link"], "alert": False, "src": "Finnhub"} for n in finnhub.company_news(r.symbol)]
+        except SourceError:
+            pass
+    items.sort(key=lambda x: (x.get("time") or x["delivered"]), reverse=True)
+    return {"security": sec, "items": items, "meta": res["meta"]}
+
+
+def div(r: Route) -> dict:
+    p = prices(r)
+    return {"security": p["security"], "items": p["dividends"], "source": "Tiingo" if r.market == "US" else "—",
+            "ingested_at": p["ingested_at"]}
+
+
+def search(term: str) -> list[dict]:
+    items = crypto.search(term)
+    try:
+        items += [{"ticker": f"{x['ticker']}.US", "name": x["name"]} for x in edgar.search(term)]
+    except Exception:
+        pass
+    return items

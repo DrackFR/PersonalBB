@@ -1,0 +1,150 @@
+"""Connector registry for the SOURCES panel: what each provider covers, which
+secret it needs, its current status and a live test.
+
+Adding a provider = one adapter module in sources/ + one entry here.
+"""
+
+import urllib.parse
+
+from . import config, secrets, store
+from .net import STATS, SourceError, get_json
+
+CONNECTORS = [
+    {"id": "cvm", "name": "CVM Dados Abertos", "region": "BR", "kinds": "cadastro, DFP/ITR, documentos",
+     "source": "CVM", "secret": None, "licence": "ODbL", "url": "https://dados.cvm.gov.br/"},
+    {"id": "bcb", "name": "Banco Central SGS", "region": "BR", "kinds": "macro (Selic, IPCA, câmbio…)",
+     "source": "BCB SGS", "secret": None, "licence": "dados abertos", "url": "https://www3.bcb.gov.br/sgspub/"},
+    {"id": "news", "name": "Notícias Brasil", "region": "BR", "kinds": "IBGE, BCB, CVM + 11 veículos (RSS): filtro de tema, temas, tickers, agrupamento",
+     "source": "news", "secret": None, "licence": "só título, link e lead (≤300 caracteres); uso pessoal", "url": "https://www.bcb.gov.br/acessoinformacao/rss"},
+    {"id": "brapi", "name": "brapi", "region": "BR", "kinds": "cotações, histórico, proventos, fundamentos (Pro)",
+     "source": "brapi", "secret": "BRAPI_TOKEN", "required": False, "licence": "termos brapi",
+     "url": "https://brapi.dev/dashboard", "hint": "token do painel brapi"},
+    {"id": "b3", "name": "B3 COTAHIST (manual)", "region": "BR", "kinds": "histórico diário completo",
+     "source": "B3 COTAHIST (manual)", "secret": None, "licence": "download manual — sem coleta automática",
+     "url": "https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/"},
+    {"id": "fred", "name": "FRED (St. Louis Fed)", "region": "US", "kinds": "macro EUA",
+     "source": "FRED", "secret": "FRED_API_KEY", "required": True, "licence": "termos FRED",
+     "url": "https://fred.stlouisfed.org/docs/api/api_key.html", "hint": "chave de 32 caracteres"},
+    {"id": "edgar", "name": "SEC EDGAR", "region": "US", "kinds": "lista de tickers, perfil, 10-K/10-Q (XBRL), documentos",
+     "source": "SEC EDGAR", "secret": "SEC_USER_AGENT", "required": True, "licence": "domínio público",
+     "url": "https://www.sec.gov/os/webmaster-faq#developers",
+     "hint": "seu nome e e-mail, ex.: Maria Silva maria@exemplo.com (exigido pela SEC no User-Agent)", "plain": True},
+    {"id": "tiingo", "name": "Tiingo", "region": "US", "kinds": "preços diários EUA (ajustados), dividendos",
+     "source": "Tiingo", "secret": "TIINGO_API_KEY", "required": True, "licence": "uso pessoal (plano gratuito)",
+     "url": "https://www.tiingo.com/account/api/token", "hint": "token da conta Tiingo"},
+    {"id": "finnhub", "name": "Finnhub", "region": "US", "kinds": "cotação ao vivo EUA, perfil, múltiplos, consenso de analistas, notícias",
+     "source": "Finnhub", "secret": "FINNHUB_API_KEY", "required": True, "licence": "termos Finnhub (plano gratuito: uso pessoal)",
+     "url": "https://finnhub.io/dashboard", "hint": "chave da conta Finnhub"},
+    {"id": "coingecko", "name": "CoinGecko", "region": "CRYPTO", "kinds": "perfil de moedas, cap. de mercado, monitor cripto, dominância",
+     "source": "CoinGecko", "secret": "COINGECKO_API_KEY", "required": False, "licence": "atribuição 'Data by CoinGecko' no plano gratuito",
+     "url": "https://www.coingecko.com/en/developers/dashboard", "hint": "chave Demo ou Pro (opcional; sem chave o limite é baixo)"},
+    {"id": "coinbase", "name": "Coinbase Exchange", "region": "CRYPTO", "kinds": "candles diários (USD/EUR/GBP)",
+     "source": "Coinbase", "secret": None, "licence": "dados públicos de mercado", "url": "https://docs.cdp.coinbase.com/exchange/"},
+    {"id": "binance", "name": "Binance", "region": "CRYPTO", "kinds": "candles diários (BRL/USDT…)",
+     "source": "Binance", "secret": None, "licence": "dados públicos de mercado", "url": "https://developers.binance.com/"},
+]
+
+
+def _find(cid: str) -> dict:
+    c = next((c for c in CONNECTORS if c["id"] == cid), None)
+    if not c:
+        raise LookupError(f"conector desconhecido: {cid}")
+    return c
+
+
+def status() -> list[dict]:
+    out = []
+    for c in CONNECTORS:
+        origin = None
+        if c["secret"]:
+            _, origin = secrets.lookup(c["secret"])
+        st = STATS.get(c["source"], {})
+        if c["id"] == "b3":
+            n = store.one("SELECT COUNT(*) AS n FROM price_bar WHERE source=?", (c["source"],))["n"]
+            state = "ok" if n else "manual"
+            st = {**st, "rows": n}
+        elif c["secret"] and c.get("required") and not origin:
+            state = "needs_key"
+        elif st.get("last_error_at") and (not st.get("last_ok") or st["last_error_at"] > st["last_ok"]):
+            state = "error"
+        elif st.get("last_ok"):
+            state = "ok"
+        else:
+            state = "idle"
+        out.append({**c, "key_origin": origin, "state": state, "stats": st})
+    return out
+
+
+def set_key(cid: str, value: str) -> dict:
+    c = _find(cid)
+    if not c["secret"]:
+        raise ValueError(f"{c['name']} não usa chave")
+    value = (value or "").strip()
+    if c["id"] == "edgar" and value and "@" not in value:
+        raise ValueError("a SEC exige um contato com e-mail, ex.: 'Maria Silva maria@exemplo.com'")
+    secrets.put(c["secret"], value)
+    return {"ok": True, "key_origin": secrets.lookup(c["secret"])[1]}
+
+
+def test(cid: str) -> dict:
+    """Make one small live request to the provider."""
+    c = _find(cid)
+    try:
+        if cid == "cvm":
+            from .sources import cvm
+            msg = f"cadastro: {cvm.load_cadastro()['fetched_at']}"
+        elif cid == "bcb":
+            d = get_json("https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json", c["source"])
+            msg = f"Selic meta {d[-1]['valor']} em {d[-1]['data']}"
+        elif cid == "brapi":
+            params = {"range": "1d", "interval": "1d"}
+            if config.BRAPI_TOKEN:
+                params["token"] = config.BRAPI_TOKEN
+            d = get_json(f"https://brapi.dev/api/quote/PETR4?{urllib.parse.urlencode(params)}", c["source"])
+            r = (d.get("results") or [{}])[0]
+            msg = f"PETR4 {r.get('regularMarketPrice')} ({'com token' if config.BRAPI_TOKEN else 'sem token'})"
+            if config.BRAPI_TOKEN:
+                long = get_json("https://brapi.dev/api/quote/PETR4?" + urllib.parse.urlencode(
+                    {"range": "1y", "interval": "1d", "token": config.BRAPI_TOKEN}), c["source"])
+                n = len(((long.get("results") or [{}])[0].get("historicalDataPrice")) or [])
+                msg += f" · histórico 1 ano: {n} pregões"
+        elif cid == "b3":
+            msg = "fonte manual — use IMPORT"
+        elif cid == "news":
+            from . import newsfeed
+            r = newsfeed.poll(force=True)
+            ok = sum(1 for v in r.get("sources", {}).values() if v)
+            msg = (f"{r['polled']} fontes consultadas, {ok} com itens · {r['new']} novas · {r['clustered']} agrupadas · "
+                   f"{r['off_topic']} fora do tema" + (f" · falhas: {'; '.join(r['notes'])}" if r.get("notes") else ""))
+        elif cid == "fred":
+            if not config.FRED_API_KEY:
+                raise SourceError("FRED", "sem chave")
+            d = get_json("https://api.stlouisfed.org/fred/series/observations?" + urllib.parse.urlencode(
+                {"series_id": "DGS10", "api_key": config.FRED_API_KEY, "file_type": "json", "sort_order": "desc", "limit": 1}), "FRED")
+            o = d["observations"][0]
+            msg = f"DGS10 {o['value']} em {o['date']}"
+        elif cid == "edgar":
+            from .sources import edgar
+            meta = edgar.load_tickers()
+            n = store.one("SELECT COUNT(*) AS n FROM us_security")["n"]
+            msg = f"{n} tickers EUA (lista de {meta['fetched_at'][:10]})"
+        elif cid == "tiingo":
+            from .sources import tiingo
+            msg = tiingo.test()
+        elif cid == "finnhub":
+            from .sources import finnhub
+            msg = finnhub.test()
+        elif cid == "coingecko":
+            from .sources import coingecko
+            msg = coingecko.test()
+        elif cid == "coinbase":
+            d = get_json("https://api.exchange.coinbase.com/products/BTC-USD/ticker", "Coinbase")
+            msg = f"BTC-USD {d.get('price')}"
+        elif cid == "binance":
+            d = get_json("https://api.binance.com/api/v3/ticker/price?symbol=BTCBRL", "Binance")
+            msg = f"BTC-BRL {d.get('price')}"
+        else:
+            msg = "sem teste"
+        return {"ok": True, "message": msg}
+    except SourceError as e:
+        return {"ok": False, "message": str(e)}

@@ -9,8 +9,10 @@ import { load, pushHistory, save, settings, saveSettings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 
-/** Display label in the terminal convention: "<TICKER> BZ Equity". */
-export const secLabel = (sec: string) => `${sec} BZ Equity`;
+/** Display label in the terminal convention: "PETR4 BZ Equity", "AAPL US Equity", "BTC-USD Crypto". */
+export const secLabel = (sec: string) =>
+  sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`;
+const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto)$/, "");
 
 interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null }
 const quoteCache = new Map<string, { at: number; q: Promise<Quote> }>();
@@ -121,6 +123,8 @@ class Panel {
     (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? `${this.s.ctx.fn}:` : "";
     (this.titleEl.querySelector(".sub") as HTMLElement).textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
     this.secSel.textContent = sec ? secLabel(sec) : t("sem ativo", "no security");
+    // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
+    this.secSel.style.display = def && !def.needsSecurity ? "none" : "";
     (this.actEl.querySelector(".ptl") as HTMLElement).textContent = def ? t(...def.title) : "";
   }
 
@@ -190,7 +194,7 @@ class Panel {
       const cls = chg == null ? "" : chg > 0 ? "up" : chg < 0 ? "down" : "";
       const item = (l: string, v: string, c = "") => el("span", {}, el("span", { class: "l" }, l), el("span", { class: `v ${c}` }, v));
       this.quoteEl.replaceChildren(
-        el("span", { class: "tk" }, `${sec} BZ`),
+        el("span", { class: "tk" }, shortLabel(sec)),
         item("Last", num(q.last)),
         item("Chg", chg == null ? "—" : `${chg > 0 ? "+" : ""}${num(chg)}`, cls),
         item("%Chg", pctv == null ? "—" : `${pctv > 0 ? "+" : ""}${num(pctv)}%`, cls),

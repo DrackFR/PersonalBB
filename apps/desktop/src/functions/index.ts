@@ -8,3 +8,4 @@ import "./comps";
 import "./estimates";
 import "./notebook";
 import "./launchpad";
+import "./sources";

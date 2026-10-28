@@ -5,7 +5,9 @@ Every downloaded file is stored once under DATA_DIR/raw/<source>/ next to a
 "fonte · ingerido" honestly and repeated requests do not hit providers.
 """
 
+import gzip
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -35,23 +37,62 @@ def _require_online(source: str) -> None:
         raise SourceError(source, "offline (fixtures mode)")
 
 
-def get_bytes(url: str, source: str, timeout: float = 60) -> bytes:
+# Per-provider call statistics for the SOURCES panel (in memory; reset on restart).
+STATS: dict[str, dict] = {}
+# Minimum seconds between requests per provider (politeness / documented limits).
+MIN_INTERVAL = {"SEC EDGAR": 0.12, "Tiingo": 0.2, "Coinbase": 0.12, "Binance": 0.05, "Finnhub": 0.25, "CoinGecko": 1.0}
+_last_call: dict[str, float] = {}
+_lock = threading.Lock()
+
+
+def _stat(source: str, ok: bool, error: str | None = None) -> None:
+    with _lock:
+        s = STATS.setdefault(source, {"calls": 0, "errors": 0, "last_ok": None, "last_error": None, "last_error_at": None})
+        s["calls"] += 1
+        if ok:
+            s["last_ok"] = now_iso()
+        else:
+            s["errors"] += 1
+            s["last_error"], s["last_error_at"] = error, now_iso()
+
+
+def _throttle(source: str) -> None:
+    gap = MIN_INTERVAL.get(source)
+    if not gap:
+        return
+    with _lock:
+        wait = _last_call.get(source, 0) + gap - time.time()
+        _last_call[source] = time.time() + max(0.0, wait)
+    if wait > 0:
+        time.sleep(wait)
+
+
+def get_bytes(url: str, source: str, timeout: float = 60, headers: dict | None = None) -> bytes:
+    """GET with provider stats. Error messages never include the URL (it may carry a token)."""
     _require_online(source)
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    _throttle(source)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
+            data = resp.read()
     except urllib.error.HTTPError as e:
+        _stat(source, False, f"HTTP {e.code}")
         raise SourceError(source, f"HTTP {e.code}", e.code) from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise SourceError(source, f"network error: {e}") from e
+        _stat(source, False, "network error")
+        raise SourceError(source, f"network error: {getattr(e, 'reason', e)}") from e
+    _stat(source, True)
+    # Some servers (IBGE API, g1 RSS) send gzip even when it was not requested.
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
+    return data
 
 
-def get_json(url: str, source: str, timeout: float = 30):
-    return json.loads(get_bytes(url, source, timeout).decode("utf-8"))
+def get_json(url: str, source: str, timeout: float = 30, headers: dict | None = None):
+    return json.loads(get_bytes(url, source, timeout, headers).decode("utf-8"))
 
 
-def cached_file(url: str, source: str, name: str, ttl_seconds: float) -> tuple[Path, dict]:
+def cached_file(url: str, source: str, name: str, ttl_seconds: float, headers: dict | None = None) -> tuple[Path, dict]:
     """Return (path, meta) for a raw file, downloading if missing or older than ttl.
 
     If the refresh fails but a previous copy exists, the stale copy is returned
@@ -66,7 +107,7 @@ def cached_file(url: str, source: str, name: str, ttl_seconds: float) -> tuple[P
     if fresh:
         return path, meta
     try:
-        data = get_bytes(url, source, timeout=300)
+        data = get_bytes(url, source, timeout=300, headers=headers)
     except SourceError:
         if path.exists() and meta:
             return path, {**meta, "stale": True}

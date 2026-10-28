@@ -9,7 +9,7 @@ the shell and the first end-to-end workflows over free/official data. It is not 
 | Command | What it does | Data |
 |---|---|---|
 | `PETR4` / `PETR4 DESC` | Company card: CVM registry, CNPJ, sector, quote, 52-week range | CVM cadastro + FCA, brapi |
-| `PETR4 FIN [A\|Q] [DRE\|BPA\|BPP\|DFC] [year] [D1–D4]` | Statements as filed, scale in header, PIT chip (DT_RECEB), restatement flag, margins | CVM DFP/ITR |
+| `PETR4 FIN [A\|Q] [DRE\|BPA\|BPP\|DFC] [year] [D1–D4] [FILED]` | A = last 4 fiscal years; Q = last 6 quarters incl. the current year (4T derived as year − 9M, marked *); per-column PIT date (DT_RECEB) on hover; FILED = one filing as filed | CVM DFP/ITR, SEC (US) |
 | `PETR4 CHART [1M…MAX] [ADJ]` | Candles + volume, dividend-adjusted overlay, base printed on chart | brapi (~3 months free), manual COTAHIST |
 | `PETR4 DIV` | Dividends / JCP with cum, payment and approval dates | brapi |
 | `PETR4 DOCS` | IPE filings (fatos relevantes, comunicados…) with links | CVM IPE |
@@ -21,6 +21,9 @@ the shell and the first end-to-end workflows over free/official data. It is not 
 | `PETR4 GD` | Graphic dashboard tiles: price, 1D %chg, 20D avg vol, 30D vol, 52w range, dividends/yield, mkt cap, last filing | brapi, CVM |
 | `PETR4 CN` / `NEWS` | Company / market-wide headlines from CVM filings; fatos relevantes in red | CVM IPE |
 | `PETR4 CHART 3M VS VALE3` | White line chart, dotted comparison rebased to 100 (`CANDLE` for candles) | brapi, COTAHIST |
+| `SOURCES` | Connectors (BR / US / crypto): status, live test, keys saved to Windows Credential Manager | — |
+| `AAPL US DESC`, `BTC CRYPTO CHART`, `ETH-BRL CRYPTO` | Same functions across markets (`.US` = SEC EDGAR + Tiingo, `.CRYPTO` = Coinbase/Binance) | per market |
+| `PETR4 CHART 5MIN` (`1MIN 2MIN 15MIN 30MIN 1H 90MIN`, `WEEKLY`, `MONTHLY`) | Intraday bars, live every 60 s (brapi paid token for B3; exchanges for crypto) | brapi, Coinbase, Binance |
 | `LEDGER` / `PORT` | Append-only ledger (reversals, never edits), weighted-average cost, realised P&L, MWR | local |
 | `IMPORT` | Drop a manually downloaded B3 COTAHIST zip/txt | B3 (manual only) |
 | `FONTS` | Load your own font file or use an installed font; `:theme terminal\|slate` | local |

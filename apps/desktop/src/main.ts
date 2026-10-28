@@ -7,7 +7,6 @@ import { t } from "./format";
 import { GROUPS, PanelManager, VIEWS, type ViewDef } from "./panels";
 import { history, load, save, settings } from "./state";
 import { el, fill, toast } from "./ui";
-import { date } from "./format";
 
 const cmd = document.getElementById("cmd") as HTMLInputElement;
 const suggest = document.getElementById("suggest") as HTMLUListElement;
@@ -80,22 +79,24 @@ setInterval(tick, 1000);
 let newsItems: any[] = [];
 async function paintNews() {
   try {
+    // Top stories of the Brazil feed (filtered and grouped by event); Copom statements/minutes show as alerts.
     const d = await api("/api/news?limit=4");
-    newsItems = d.items;
+    newsItems = d.groups.map((g: any) => ({ ...g, link: g.url }));
+    const hm = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
     newsEl.replaceChildren(...newsItems.map((n, i) =>
-      el("div", { class: `row ${n.alert ? "alert" : ""}`, title: n.company, onclick: () => n.link && window.open(n.link, "_blank", "noopener") },
+      el("div", { class: `row ${n.alert ? "alert" : ""}`, title: n.summary ?? "", onclick: () => n.link && window.open(n.link, "_blank", "noopener") },
         el("span", { class: "no" }, `${401 + i})`),
-        el("span", { class: "src" }, "CVM"),
-        el("span", { class: "tm" }, date(n.delivered).slice(0, 5)),
-        el("span", { class: "hd" }, `${n.alert ? "*" : ""}${n.category}: ${n.subject}`),
-        el("span", { class: "co" }, n.ticker ?? n.company),
-        el("span", { class: "dt" }, date(n.delivered)))));
+        el("span", { class: "src" }, n.publisher.slice(0, 8)),
+        el("span", { class: "tm" }, hm(n.latest)),
+        el("span", { class: "hd" }, `${n.alert ? "*" : ""}${n.title}${n.others.length ? `  (+${n.others.length})` : ""}`),
+        el("span", { class: "co" }, n.tickers.join(" ")),
+        el("span", { class: "dt" }, new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, day: "2-digit", month: "2-digit" }).format(new Date(n.latest))))));
   } catch {
     newsEl.replaceChildren();
   }
 }
 paintNews();
-setInterval(paintNews, 15 * 60_000);
+setInterval(paintNews, 2 * 60_000);
 // "401 <GO>" opens that headline.
 window.addEventListener("pbb:number", (e) => {
   const n = (e as CustomEvent<number>).detail;

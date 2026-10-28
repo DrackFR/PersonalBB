@@ -14,7 +14,9 @@ export async function api<T = any>(path: string, init?: RequestInit & { signal?:
   let res: Response;
   try {
     res = await fetch(API_BASE + path, init);
-  } catch {
+  } catch (e) {
+    // A panel that re-renders cancels its in-flight request: that is not a worker outage.
+    if (init?.signal?.aborted || (e as Error)?.name === "AbortError") throw e;
     throw new ApiError("Worker indisponível (127.0.0.1:18100) — inicie com scripts/dev.ps1 worker", 0);
   }
   const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));

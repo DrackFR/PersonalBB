@@ -83,6 +83,8 @@ export interface Col<T> {
   raw?: (row: T) => string | number | null | undefined;
   /** Fill the cell green/red by the sign of the raw value (heat-map cells). */
   heat?: boolean;
+  /** Tooltip for the column header. */
+  headTitle?: string;
 }
 
 /** Data grid: sticky header, tabular numbers, sortable columns, "—" for missing cells. */
@@ -101,6 +103,7 @@ export function table<T extends Record<string, any>>(
     el("th", {
       class: [c.num ? "n" : "", opts.sortable ? "sortable" : ""].join(" "),
       "aria-sort": "none",
+      title: c.headTitle,
       onclick: opts.sortable ? () => sortBy(c.key) : undefined,
     }, c.label)));
   thead.append(head);

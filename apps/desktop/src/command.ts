@@ -22,7 +22,22 @@ export function lookup(token: string): FnDef | undefined {
   return undefined;
 }
 
-const looksLikeTicker = (s: string) => /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s);
+const looksLikeTicker = (s: string) =>
+  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s);
+
+/** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO. */
+export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR" };
+
+/** Fold an optional market token into the security id; returns [id, tokensConsumed]. */
+export function withMarket(ticker: string, next?: string): [string, number] {
+  const m = next ? MARKETS[next] : undefined;
+  if (/\.(US|CRYPTO|CR)$/.test(ticker)) return [ticker, 0];
+  if (/^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(ticker) && m !== "BR") return [`${ticker}.CRYPTO`, m ? 1 : 0];
+  if (m === "US") return [`${ticker}.US`, 1];
+  if (m === "CRYPTO") return [`${ticker.includes("-") ? ticker : ticker + "-USD"}.CRYPTO`, 1];
+  if (m === "BR") return [ticker, 1];
+  return [ticker, 0];
+}
 
 export type Parsed =
   | { kind: "setting"; key: string; value: string }
@@ -45,8 +60,9 @@ export function parse(input: string, current?: Ctx): Parsed {
     let rest = tokens.slice(1);
     let security: string | undefined;
     if (first.needsSecurity && rest.length && !(first.tails ?? []).includes(rest[0]) && looksLikeTicker(rest[0])) {
-      security = rest[0];
-      rest = rest.slice(1);
+      const [id, used] = withMarket(rest[0], rest[1]);
+      security = id;
+      rest = rest.slice(1 + used);
       if (rest.length && QUALIFIERS.has(rest[0])) rest = rest.slice(1);
     }
     const explicit = security !== undefined;
@@ -55,8 +71,8 @@ export function parse(input: string, current?: Ctx): Parsed {
   }
 
   // security-first form
-  const security = tokens[0];
-  let rest = tokens.slice(1);
+  const [security, used] = withMarket(tokens[0], tokens[1]);
+  let rest = tokens.slice(1 + used);
   if (rest.length && QUALIFIERS.has(rest[0])) rest = rest.slice(1);
   let fn: FnDef | undefined;
   if (rest.length) {
