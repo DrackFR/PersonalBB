@@ -97,7 +97,7 @@ class Panel {
       el("span", { class: "tools" },
         el("button", { title: t("Voltar (Alt+←)", "Back (Alt+←)"), onclick: () => this.goBack() }, "‹"),
         this.pinBtn,
-        mgr.solo ? null : el("button", { title: t("Destacar em uma nova janela", "Pop out into a new window"), onclick: () => this.mgr.detach(this) }, "⧉"),
+        mgr.solo ? null : el("button", { title: t("Destacar em uma nova janela (este espaço fica com um painel vazio)", "Pop out into a new window (this slot becomes an empty panel)"), onclick: () => this.mgr.detach(this) }, "⧉"),
         mgr.solo ? null : el("button", { title: t("Maximizar / restaurar", "Maximise / restore"), onclick: () => this.mgr.toggleMax(this) }, "□"),
         el("button", { class: "pclose", title: mgr.solo ? t("Fechar esta janela", "Close this window") : t("Fechar painel", "Close panel"),
                        onclick: (e: Event) => { e.stopPropagation(); mgr.solo ? closeThisWindow() : this.mgr.closePanel(this); } }, "×")));
@@ -395,9 +395,11 @@ export class PanelManager {
       try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       return toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
     }
-    p.s.detached = token;
+    // The panel now lives in its window; its slot here starts over as an empty panel (same place and group),
+    // so popping out never costs a slot. Closing the window ends that panel; "Attach" brings it back as a new one.
     if (this.maxed === p) this.toggleMax(p);
-    p.showDetached();
+    p.s.back = [];
+    p.showEmpty();
     this.persist();
   }
 
