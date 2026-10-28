@@ -18,4 +18,5 @@ import "./tesouro";
 import "./funds";
 import "./perf";
 import "./tra";
+import "./flds";
 import "./macro";

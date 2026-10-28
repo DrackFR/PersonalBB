@@ -409,6 +409,8 @@ from . import calc, curves, econcal, ecst, focus, fx  # noqa: E402  (CROSS, FOCU
 ROUTES_GET += fx.ROUTES_GET + focus.ROUTES_GET + ecst.ROUTES_GET + econcal.ROUTES_GET + curves.ROUTES_GET + calc.ROUTES_GET
 from . import totalreturn  # noqa: E402  (TRA: price vs total return, any market)
 ROUTES_GET += totalreturn.ROUTES_GET
+from . import fields  # noqa: E402  (FLDS data dictionary)
+ROUTES_GET += fields.ROUTES_GET
 ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
     (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
