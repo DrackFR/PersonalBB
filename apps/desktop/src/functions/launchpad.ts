@@ -21,28 +21,51 @@ function parseTickers(tokens: string[]): string[] {
 }
 
 // ------------------------------------------------------------------ W (monitor)
+// Named lists: the main list keeps its original key (pbb.watch, also read by CORR); the others live in pbb.lists.
+const MAIN = "PRINCIPAL";
+const EVERY = [5, 15, 30, 60];
+function watchLists(): Record<string, string[]> {
+  return { [MAIN]: load<string[]>("pbb.watch", DEFAULT_WATCH), ...load<Record<string, string[]>>("pbb.lists", {}) };
+}
+function saveWatchList(name: string, items: string[] | null) {
+  if (name === MAIN) return save("pbb.watch", items ?? []);
+  const o = load<Record<string, string[]>>("pbb.lists", {});
+  if (items) o[name] = items;
+  else delete o[name];
+  save("pbb.lists", o);
+}
+
 register({
   name: "W",
   title: ["Monitor", "Monitor"],
   aliases: ["MON", "WATCH"],
-  usage: "W [TICKER …]   ·   W + PETR4   ·   W - PETR4",
+  usage: "W [@LISTA] [TICKER …]   ·   W + PETR4   ·   W - PETR4",
   help: [
-    "Monitor de ativos: último preço, variação, %1D/%1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. Clique (ou digite o número da linha + Enter) para carregar o ativo nos outros painéis do mesmo grupo. Para remover: botão × na linha, tecla Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Atualiza a cada 60 s. Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio (importe COTAHIST).",
-    "Security monitor: last price, change, %1D/%1M/%YTD as heat cells, volume and a 60-session sparkline. Click (or type the row number + Enter) to load the security into the other panels of the same group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Refreshes every 60 s. Without a brapi token free history is ~3 months, so %YTD can be blank (import COTAHIST).",
+    "Monitor de ativos em listas nomeadas: último preço, variação, %1D/%1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. O preço pisca verde/vermelho quando muda entre atualizações (a cada 5, 15, 30 ou 60 s). Escolha a lista no seletor, crie (Nova), renomeie ou exclua; cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique (ou número da linha + Enter) para carregar o ativo no grupo. Para remover: × na linha, Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio.",
+    "Security monitor with named lists: last price, change, %1D/%1M/%YTD as heat cells, volume and a 60-session sparkline. The price flashes green/red when it changes between refreshes (every 5, 15, 30 or 60 s). Pick the list in the selector, create (New), rename or delete; each panel can show a different list ('W @DIVIDENDS'). Click (or row number + Enter) to load the security into the group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank.",
   ],
   async render(v) {
-    let list: string[] = load("pbb.watch", DEFAULT_WATCH);
-    const [op, ...rest] = v.ctx.tails;
+    let tails = v.ctx.tails;
+    let name = MAIN;
+    if (tails[0]?.startsWith("@")) {
+      name = tails[0].slice(1).toUpperCase() || MAIN;
+      tails = tails.slice(1);
+    }
+    const all = watchLists();
+    let list: string[] = all[name] ?? [];
+    const [op, ...rest] = tails;
     if (op === "+" && rest.length) list = [...new Set([...list, ...parseTickers(rest)])];
     else if (op === "-" && rest.length) {
       const drop = new Set(parseTickers(rest));
       list = list.filter((x) => !drop.has(x.toUpperCase()));
-    } else if (v.ctx.tails.length && op !== "+" && op !== "-") list = parseTickers(v.ctx.tails);
-    save("pbb.watch", list);
+    } else if (tails.length && op !== "+" && op !== "-") list = parseTickers(tails);
+    saveWatchList(name, list);
+    all[name] = list;
+    const go = (n: string, more: string[] = []) => v.retail(n === MAIN ? more : [`@${n}`, ...more]);
 
     const add = el("input", { placeholder: t("<adicionar ticker>", "<add ticker>"), style: { width: "120px", textTransform: "uppercase" } }) as HTMLInputElement;
-    add.addEventListener("keydown", (e) => { if (e.key === "Enter" && add.value.trim()) v.retail(["+", ...add.value.trim().toUpperCase().split(/[\s,]+/)]); });
-    const remove = (ticker: string) => v.retail(["-", ticker]);
+    add.addEventListener("keydown", (e) => { if (e.key === "Enter" && add.value.trim()) go(name, ["+", ...add.value.trim().toUpperCase().split(/[\s,]+/)]); });
+    const remove = (ticker: string) => go(name, ["-", ticker]);
     let selected: string | null = null;
     // Delete / Backspace on the selected row removes it from the list.
     v.body.addEventListener("keydown", (e) => {
@@ -51,22 +74,49 @@ register({
         remove(selected);
       }
     });
-    v.tool.replaceChildren(add, el("button", { class: "chip", onclick: () => v.retail([]) }, t("Atualizar", "Refresh")),
-      el("button", { class: "chip", title: t("Voltar à lista padrão", "Back to the default list"),
-                     onclick: () => { if (confirm(t("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?"))) v.retail(DEFAULT_WATCH); } },
-        t("Padrão", "Default")),
-      el("span", { class: "muted", style: { marginLeft: "6px" } }, `${list.length} ${t("ativos", "securities")}`));
-    v.subtitle(t("Monitor de ações", "Equity monitor"));
+    const ask = (msg: string, def = "") => (prompt(msg, def) ?? "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 20);
+    const picker = el("select", { class: "dark-select", title: t("Lista exibida neste painel", "List shown in this panel"),
+                                  onchange: (e: Event) => go((e.target as HTMLSelectElement).value) },
+      Object.keys(all).map((n) => el("option", { value: n }, `${n} (${all[n].length})`))) as HTMLSelectElement;
+    picker.value = name;
+    const every = load<number>("pbb.watch.every", 60);
+    v.tool.replaceChildren(...[picker,
+      el("button", { class: "chip", onclick: () => { const n = ask(t("Nome da nova lista:", "New list name:")); if (n && !all[n]) { saveWatchList(n, []); go(n); } } },
+        t("Nova", "New")),
+      name !== MAIN ? el("button", { class: "chip", onclick: () => {
+        const n = ask(t("Novo nome da lista:", "New list name:"), name);
+        if (n && n !== name && !all[n]) { saveWatchList(n, list); saveWatchList(name, null); go(n); }
+      } }, t("Renomear", "Rename")) : null,
+      name !== MAIN ? el("button", { class: "chip", onclick: () => {
+        if (confirm(t(`Excluir a lista ${name}?`, `Delete list ${name}?`))) { saveWatchList(name, null); go(MAIN); }
+      } }, t("Excluir", "Delete")) : null,
+      el("span", { style: { width: "6px" } }), add,
+      ...EVERY.map((s) => el("button", { class: `chip ${s === every ? "on" : ""}`, title: t("Intervalo de atualização", "Refresh interval"),
+                                         onclick: () => { save("pbb.watch.every", s); go(name); } }, `${s}s`)),
+      name === MAIN ? el("button", { class: "chip", title: t("Voltar à lista padrão", "Back to the default list"),
+                     onclick: () => { if (confirm(t("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?"))) go(MAIN, DEFAULT_WATCH); } },
+        t("Padrão", "Default")) : null].filter((x): x is HTMLElement => x !== null));
+    v.subtitle(name === MAIN ? t("Monitor de ações", "Equity monitor") : `${t("Lista", "List")} ${name}`);
 
+    // Flash-on-update: each price is compared with the previous refresh.
+    const prev = new Map<string, number>();
+    const flash = (_: unknown, r: any) => {
+      const p = prev.get(r.ticker);
+      return p == null || r.last == null || p === r.last ? "" : r.last > p ? "flash-up" : "flash-down";
+    };
     const paint = async (first: boolean) => {
+      if (!list.length) {
+        if (first) emptyState(v, `Lista ${name} vazia — adicione tickers no campo acima`, `List ${name} is empty — add tickers in the box above`);
+        return;
+      }
       if (first) loading(v, "brapi / COTAHIST");
       try {
         const d = await api(`/api/monitor?tickers=${encodeURIComponent(list.join(","))}`, { signal: v.signal });
         const cols: Col<any>[] = [
           { key: "ticker", label: "Ticker", fmt: (x) => el("span", {}, x, el("span", { class: "muted" }, " d")) },
           { key: "spark", label: "", fmt: (s) => (s?.length ? sparkline(s, 64, 14, "var(--chart-line)") : null), raw: () => null },
-          { key: "last", label: t("Último", "Last Price"), num: true, fmt: (x) => num(x) },
-          { key: "chg", label: "Chg", num: true, fmt: (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x)}`), cls: (x) => signClass(x) },
+          { key: "last", label: t("Último", "Last Price"), num: true, fmt: (x) => num(x), cls: flash },
+          { key: "chg", label: "Chg", num: true, fmt: (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x)}`), cls: (x, r) => `${signClass(x)} ${flash(x, r)}` },
           { key: "r1d", label: "%1D", num: true, fmt: (x) => pctSigned(x), heat: true },
           { key: "r1m", label: "%1M", num: true, fmt: (x) => pctSigned(x), heat: true },
           { key: "rytd", label: "%YTD", num: true, fmt: (x) => pctSigned(x), heat: true },
@@ -74,19 +124,20 @@ register({
           { key: "date", label: t("Data", "Date"), fmt: date },
           { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", cls: (_, r) => (r.error ? "muted" : "") },
           { key: "del", label: "", raw: () => null, fmt: (_, r) => el("button", {
-              class: "rowdel", title: t(`Remover ${r.ticker} do monitor (Delete)`, `Remove ${r.ticker} from the monitor (Delete)`),
+              class: "rowdel", title: t(`Remover ${r.ticker} da lista (Delete)`, `Remove ${r.ticker} from the list (Delete)`),
               onclick: (e: Event) => { e.stopPropagation(); remove(r.ticker); } }, "×") },
         ];
         fill(v.body, table(d.rows, cols, { sortable: true, numbered: true, onRow: (r) => { selected = r.ticker; v.link(r.ticker); } }));
-        v.setExport(() => tableExport("monitor", d.rows, cols.filter((c) => c.key !== "spark")));
+        for (const r of d.rows) if (r.last != null) prev.set(r.ticker, r.last);
+        v.setExport(() => tableExport(`monitor_${name}`, d.rows, cols.filter((c) => c.key !== "spark")));
         const srcs = [...new Set(d.rows.map((r: any) => r.source).filter(Boolean))].join(" · ");
-        v.status({ source: srcs || "—", ingested: d.time, base: t("clique = carregar no grupo", "click = load into group"), badge: "fresh", badgeText: t("60 s", "60 s") });
+        v.status({ source: srcs || "—", ingested: d.time, base: t("clique = carregar no grupo", "click = load into group"), badge: "fresh", badgeText: `${every} s` });
       } catch (e) {
         if (first) showError(v, e);
       }
     };
     await paint(true);
-    const timer = setInterval(() => paint(false), 60_000);
+    const timer = setInterval(() => paint(false), every * 1000);
     v.onDispose(() => clearInterval(timer));
   },
 });

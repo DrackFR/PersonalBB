@@ -330,3 +330,9 @@ table.grid.mx.cal tr.past td { color: var(--text-muted); }
 table.grid.mx.cal tr.past td.lbl { color: #a86a1c; }
 table.grid.mx.cal tr.next td { background: #10233f; }
 table.grid.mx.cal td.imp { color: var(--label); letter-spacing: -1px; }
+
+/* W monitor: price cells flash when the value changes between refreshes */
+@keyframes pbb-flash-up { from { background: rgba(0, 200, 83, 0.55); } to { background: transparent; } }
+@keyframes pbb-flash-down { from { background: rgba(255, 59, 48, 0.55); } to { background: transparent; } }
+table.grid td.flash-up { animation: pbb-flash-up 1.6s ease-out; }
+table.grid td.flash-down { animation: pbb-flash-down 1.6s ease-out; }
