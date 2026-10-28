@@ -248,6 +248,11 @@ def h_monitor(q):
     tickers = [t for t in re.split(r"[,\s]+", (q.get("tickers") or "").upper()) if t][:60]
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(_monitor_row, tickers))
+    fields = [f for f in (q.get("fields") or "").split(",") if f]
+    if fields:  # custom columns (W): fundamentals, sector, market cap… merged per ticker
+        from . import monitorfields
+        ext = monitorfields.extras([r["ticker"] for r in rows if not r.get("error")], fields)
+        rows = [{**r, **ext.get(r["ticker"], {})} for r in rows]
     return {"rows": rows, "time": now_iso()}
 
 
@@ -413,6 +418,16 @@ from . import fields  # noqa: E402  (FLDS data dictionary)
 ROUTES_GET += fields.ROUTES_GET
 from . import docviewer  # noqa: E402  (document viewer: filings as filed, by SHA-256)
 ROUTES_GET += docviewer.ROUTES_GET
+from . import movers, worldmarkets  # noqa: E402  (MOST movers, WEI world markets)
+ROUTES_GET += movers.ROUTES_GET + worldmarkets.ROUTES_GET
+from . import monitorfields  # noqa: E402  (W custom columns catalogue)
+ROUTES_GET += monitorfields.ROUTES_GET
+from . import attribution, risk  # noqa: E402  (RISK: VaR/ES/stress; ATTR: Brinson–Fachler vs Ibovespa)
+ROUTES_GET += risk.ROUTES_GET + attribution.ROUTES_GET
+from . import alerts  # noqa: E402  (ALRT: CVM IPE / SEC filing alerts for the W lists)
+ROUTES_GET += alerts.ROUTES_GET
+from . import holders, members, wacc  # noqa: E402  (HDS shareholders, MEMB index members, WACC)
+ROUTES_GET += holders.ROUTES_GET + members.ROUTES_GET + wacc.ROUTES_GET
 ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
     (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
@@ -420,6 +435,7 @@ ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
 ]
 ROUTES_POST += drawings.ROUTES_POST
+ROUTES_POST += alerts.ROUTES_POST
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -516,6 +532,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     threading.Thread(target=_warm_universe, daemon=True).start()
     newsfeed.start_poller()
+    alerts.start_poller()
     srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "
           f"state={config.STATE_DIR}", flush=True)

@@ -2,7 +2,7 @@
 // CN (security news) and NEWS (market-wide filings feed with alert rows).
 import { api, post, qs } from "../api";
 import { register, withMarket } from "../command";
-import { big, curSym, date, num, pct, signClass, t } from "../format";
+import { big, curSym, date, num, pct, sectorName, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
@@ -25,6 +25,71 @@ function parseTickers(tokens: string[]): string[] {
 // Named lists: the main list keeps its original key (pbb.watch, also read by CORR); the others live in pbb.lists.
 const MAIN = "PRINCIPAL";
 const EVERY = [5, 15, 30, 60];
+// Custom columns (W): chosen per list from /api/monitor/fields (price columns + fundamentals/consensus from COMP).
+const DEFAULT_COLS = ["spark", "last", "chg", "r1d", "r1m", "rytd", "volume", "date", "name"];
+const MAX_COLS = 14;
+interface FieldDef { key: string; name: string; name_en: string; kind: string; group: string }
+let fieldCatalogue: Promise<FieldDef[]> | null = null;
+const fieldsList = () => (fieldCatalogue ??= api("/api/monitor/fields").then((d: any) => d.fields as FieldDef[]).catch(() => { fieldCatalogue = null; return []; }));
+const colsFor = (list: string): string[] => load<Record<string, string[]>>("pbb.watch.cols", {})[list] ?? DEFAULT_COLS;
+const saveCols = (list: string, keys: string[] | null) => {
+  const all = load<Record<string, string[]>>("pbb.watch.cols", {});
+  if (keys) all[list] = keys;
+  else delete all[list];
+  save("pbb.watch.cols", all);
+};
+
+/** Checkbox popover to choose a list's columns (up to MAX_COLS, in the order ticked). */
+async function pickColumns(anchor: HTMLElement, list: string, onDone: () => void) {
+  document.querySelector(".colpick")?.remove();
+  const defs = await fieldsList();
+  let chosen = [...colsFor(list)];
+  const count = el("span", { class: "muted" });
+  const body = el("div", { class: "colpick-body" });
+  const paint = () => {
+    count.textContent = `${chosen.length}/${MAX_COLS}`;
+    const groups = [...new Set(defs.map((d) => d.group))];
+    body.replaceChildren(...groups.map((g) => el("fieldset", {}, el("legend", {}, g),
+      ...defs.filter((d) => d.group === g).map((d) => {
+        const box = el("input", { type: "checkbox" }) as HTMLInputElement;
+        box.checked = chosen.includes(d.key);
+        box.disabled = !box.checked && chosen.length >= MAX_COLS;
+        box.addEventListener("change", () => {
+          chosen = box.checked ? [...chosen, d.key] : chosen.filter((k) => k !== d.key);
+          paint();
+        });
+        return el("label", {}, box, ` ${t(d.name, d.name_en)}`);
+      }))));
+  };
+  const root = el("div", { class: "colpick" },
+    el("div", { class: "colpick-head" }, el("b", {}, t(`Colunas — lista ${list}`, `Columns — list ${list}`)), count),
+    body,
+    el("div", { class: "colpick-foot" },
+      el("button", { class: "chip", onclick: () => { saveCols(list, null); root.remove(); onDone(); } }, t("Padrão", "Default")),
+      el("button", { class: "chip on", onclick: () => { saveCols(list, chosen); root.remove(); onDone(); } }, t("Aplicar", "Apply"))));
+  const r = anchor.getBoundingClientRect();
+  Object.assign(root.style, { left: `${Math.min(r.left, innerWidth - 560)}px`, top: `${r.bottom + 2}px` });
+  document.body.append(root);
+  const outside = (e: MouseEvent) => { if (!root.contains(e.target as Node) && e.target !== anchor) { root.remove(); document.removeEventListener("mousedown", outside); } };
+  setTimeout(() => document.addEventListener("mousedown", outside));
+  paint();
+}
+
+/** Formatting for a custom (non-price) column by its kind. */
+function extraCol(d: FieldDef): Col<any> {
+  const f = (x: any) => {
+    if (x == null) return "—";
+    switch (d.kind) {
+      case "pct": return pct(x, 1);
+      case "multiple": return `${num(x, 2)}x`;
+      case "money": return big(x);
+      case "price": return num(x);
+      case "count": return num(x, 0);
+      default: return String(x);
+    }
+  };
+  return { key: d.key, label: t(d.name, d.name_en), num: !["text"].includes(d.kind), fmt: d.key === "sector" ? (x) => sectorName(x) : f, headTitle: t(d.name, d.name_en) };
+}
 function watchLists(): Record<string, string[]> {
   return { [MAIN]: load<string[]>("pbb.watch", DEFAULT_WATCH), ...load<Record<string, string[]>>("pbb.lists", {}) };
 }
@@ -81,7 +146,10 @@ register({
       Object.keys(all).map((n) => el("option", { value: n }, `${n} (${all[n].length})`))) as HTMLSelectElement;
     picker.value = name;
     const every = load<number>("pbb.watch.every", 60);
-    v.tool.replaceChildren(...[picker,
+    const keys = colsFor(name);
+    const colsBtn = el("button", { class: "chip", title: t("Escolher as colunas desta lista (até 14)", "Choose this list's columns (up to 14)"),
+                                   onclick: (e: Event) => pickColumns(e.currentTarget as HTMLElement, name, () => go(name)) }, t("Colunas", "Columns"));
+    v.tool.replaceChildren(...[picker, colsBtn,
       el("button", { class: "chip", onclick: () => { const n = ask(t("Nome da nova lista:", "New list name:")); if (n && !all[n]) { saveWatchList(n, []); go(n); } } },
         t("Nova", "New")),
       name !== MAIN ? el("button", { class: "chip", onclick: () => {
@@ -112,9 +180,12 @@ register({
       }
       if (first) loading(v, "brapi / COTAHIST");
       try {
-        const d = await api(`/api/monitor?tickers=${encodeURIComponent(list.join(","))}`, { signal: v.signal });
-        const cols: Col<any>[] = [
-          { key: "ticker", label: "Ticker", fmt: (x) => el("span", {}, x, el("span", { class: "muted" }, " d")) },
+        const defs = await fieldsList();
+        const base = new Set(DEFAULT_COLS);
+        const extra = keys.filter((k) => !base.has(k));
+        const d = await api(`/api/monitor?${qs({ tickers: list.join(","), fields: extra.join(",") || undefined })}`, { signal: v.signal });
+        const builtin: Record<string, Col<any>> = {};
+        for (const c of [
           { key: "spark", label: "", fmt: (s) => (s?.length ? sparkline(s, 64, 14, "var(--chart-line)") : null), raw: () => null },
           { key: "last", label: t("Último", "Last Price"), num: true, fmt: (x) => num(x), cls: flash },
           { key: "chg", label: "Chg", num: true, fmt: (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x)}`), cls: (x, r) => `${signClass(x)} ${flash(x, r)}` },
@@ -124,6 +195,10 @@ register({
           { key: "volume", label: "Volume", num: true, fmt: (x) => (x == null ? "—" : num(x, 0)) },
           { key: "date", label: t("Data", "Date"), fmt: date },
           { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", cls: (_, r) => (r.error ? "muted" : "") },
+        ] as Col<any>[]) builtin[c.key] = c;
+        const cols: Col<any>[] = [
+          { key: "ticker", label: "Ticker", fmt: (x) => el("span", {}, x, el("span", { class: "muted" }, " d")) },
+          ...keys.map((k) => builtin[k] ?? (defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
           { key: "del", label: "", raw: () => null, fmt: (_, r) => el("button", {
               class: "rowdel", title: t(`Remover ${r.ticker} da lista (Delete)`, `Remove ${r.ticker} from the list (Delete)`),
               onclick: (e: Event) => { e.stopPropagation(); remove(r.ticker); } }, "×") },

@@ -20,3 +20,7 @@ import "./perf";
 import "./tra";
 import "./flds";
 import "./macro";
+import "./markets";
+import "./risk";
+import "./alerts";
+import "./ownership";

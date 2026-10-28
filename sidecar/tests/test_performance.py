@@ -48,12 +48,21 @@ class BookTest(unittest.TestCase):
         self.assertAlmostEqual(chain(b["values"], b["flows"])[-1] - 1, 0.025)
 
     def test_split_and_weekend_entry(self):
-        closes = {"2026-10-05": 20.0, "2026-10-06": 20.0, "2026-10-07": 10.0, "2026-10-08": 10.0, "2026-10-09": 10.0}
-        es = [_e(1, "2026-10-04", "BUY", "AAAA3", 10, 20),       # Sunday: counts on Monday
-              _e(2, "2026-10-07", "SPLIT", "AAAA3", price=2)]    # 1:2 split, price halves on the same day
+        # Sources quote history in today's shares (after the 1:2 split every close reads 10).
+        closes = {d.isoformat(): 10.0 for d in self.days}
+        es = [_e(1, "2026-10-04", "BUY", "AAAA3", 10, 20),       # Sunday: counts on Monday; 10 old shares at 20
+              _e(2, "2026-10-07", "SPLIT", "AAAA3", price=2)]    # 1:2 split → the purchase is 20 current shares at 10
         b = book(es, self.days, lambda t, d: closes[d.isoformat()])
         self.assertEqual(b["flows"][0], 200)
-        self.assertEqual(b["values"], [200, 200, 200, 200, 200])   # split leaves value unchanged
+        self.assertEqual(b["values"], [200, 200, 200, 200, 200])   # no jump before or after the split
+
+    def test_dividend_counted_once(self):
+        # Plain closes (not dividend-adjusted): the price drops by the dividend on the ex date and the cash comes in.
+        closes = {"2026-10-05": 10.0, "2026-10-06": 10.0, "2026-10-07": 9.0, "2026-10-08": 9.0, "2026-10-09": 9.0}
+        es = [_e(1, "2026-10-05", "BUY", "AAAA3", 100, 10), _e(2, "2026-10-07", "DIVIDEND", "AAAA3", amount=100)]
+        b = book(es, self.days, lambda t, d: closes[d.isoformat()])
+        self.assertEqual(b["values"], [1000, 1000, 1000, 1000, 1000])
+        self.assertAlmostEqual(chain(b["values"], b["flows"])[-1], 1.0)
 
     def test_foreign_currency_excluded(self):
         es = [_e(1, "2026-10-05", "BUY", "AAPL.US", 1, 300, currency="USD")]

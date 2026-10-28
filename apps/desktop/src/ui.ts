@@ -100,6 +100,12 @@ export function table<T extends Record<string, any>>(
   let sortKey = "";
   let dir = 1;
   const tbl = el("table", { class: opts.fit ? "grid fit" : "grid", role: "grid" });
+  if (opts.fit) {
+    // Never squeeze the flexible (text) columns to nothing: below this width the panel scrolls sideways instead.
+    const fixed = cols.reduce((s, c) => s + (c.width?.endsWith("px") ? parseFloat(c.width) : 0), opts.numbered ? 44 : 0);
+    const flexible = cols.filter((c) => !c.width).length;
+    tbl.style.minWidth = `${fixed + flexible * 160}px`;
+  }
   const thead = el("thead");
   const tbody = el("tbody");
   const head = el("tr", {}, opts.numbered ? el("th", { style: opts.fit ? { width: "44px" } : undefined }, "") : null, cols.map((c) =>

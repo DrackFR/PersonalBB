@@ -56,3 +56,15 @@ export const curSym = (iso?: string | null) => ({ BRL: "R$", USD: "US$", EUR: "�
 
 export const signClass = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
 export const arrow = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "▲ " : v < 0 ? "▼ " : "");
+
+/** brapi / TradingView sector names in Portuguese (falls back to the original; English UI keeps it). */
+const SECTORS_PT: Record<string, string> = {
+  "Commercial Services": "Serviços comerciais", Communications: "Comunicações", "Consumer Durables": "Bens duráveis",
+  "Consumer Non-Durables": "Bens não duráveis", "Consumer Services": "Serviços ao consumidor", "Distribution Services": "Distribuição",
+  "Electronic Technology": "Tecnologia eletrônica", "Energy Minerals": "Petróleo, gás e carvão", Finance: "Financeiro",
+  "Health Services": "Serviços de saúde", "Health Technology": "Tecnologia da saúde", "Industrial Services": "Serviços industriais",
+  Miscellaneous: "Diversos", "Non-Energy Minerals": "Mineração e siderurgia", "Process Industries": "Indústrias de processo",
+  "Producer Manufacturing": "Bens de capital", "Retail Trade": "Varejo", "Technology Services": "Serviços de tecnologia",
+  Transportation: "Transporte", Utilities: "Utilidade pública", Outros: "Outros",
+};
+export const sectorName = (s: string | null | undefined) => (s ? t(SECTORS_PT[s] ?? s, s === "Outros" ? "Other" : s) : "—");

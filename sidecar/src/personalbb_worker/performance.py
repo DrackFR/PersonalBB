@@ -2,8 +2,9 @@
 and benchmarks (CDI, Ibovespa or any security), plus risk statistics.
 
 Valuation: every B3 business day from the first trade, holdings (rebuilt by replaying the
-append-only ledger, splits included) × that day's close, carrying the last close forward;
-before any price exists a holding is valued at its trade price.
+append-only ledger) × that day's plain close, carrying the last close forward; before any price exists a
+holding is valued at its trade price. Closes are in today's share units and not dividend-adjusted
+(dividends/JCP enter as cash, so they count once); trades before a recorded SPLIT are restated to match.
 
 External flows, so TWR measures the investments and not the money moved in and out:
   - "conta" mode — the ledger has DEPOSIT/WITHDRAW: those are the flows; value = positions + cash.
@@ -87,6 +88,10 @@ def book(entries: list[dict], days: list[date], close_on) -> dict:
         i = bisect_left(iso, e["trade_date"])
         if i < len(days):  # future-dated entries are ignored until their day comes
             by_day.setdefault(i, []).append(e)
+    # Prices are in today's share units (the sources fold splits in), so a trade made before a recorded
+    # SPLIT is restated into current units (qty × later ratios, price ÷ them) and the SPLIT itself is a no-op.
+    later = lambda e: math.prod(float(s["price"] or 1) for s in brl
+                                if s["kind"] == "SPLIT" and s["ticker"] == e["ticker"] and s["trade_date"] > e["trade_date"])
     qty: dict[str, float] = {}
     last_trade_px: dict[str, float] = {}
     cash = 0.0
@@ -95,14 +100,10 @@ def book(entries: list[dict], days: list[date], close_on) -> dict:
         flow = 0.0
         for e in by_day.get(i, []):
             kind, amt, t = e["kind"], float(e["amount"] or 0), e["ticker"]
-            if kind == "BUY":
-                qty[t] = qty.get(t, 0.0) + float(e["qty"])
-                last_trade_px[t] = float(e["price"])
-            elif kind == "SELL":
-                qty[t] = qty.get(t, 0.0) - float(e["qty"])
-                last_trade_px[t] = float(e["price"])
-            elif kind == "SPLIT":
-                qty[t] = qty.get(t, 0.0) * float(e["price"] or 1)
+            if kind in ("BUY", "SELL"):
+                f = later(e)
+                qty[t] = qty.get(t, 0.0) + float(e["qty"]) * f * (1 if kind == "BUY" else -1)
+                last_trade_px[t] = float(e["price"]) / f
             if account_mode:
                 cash += amt
                 if kind in ("DEPOSIT", "WITHDRAW"):
@@ -141,7 +142,7 @@ def period_start(period: str, first: date, today: date) -> date:
 # ---------------------------------------------------------------- HTTP handler
 
 def h_perf(q):
-    from . import ledger, stats_api           # lazy: stats_api imports app, which imports this module's routes
+    from . import ledger, stats_api, totalreturn  # lazy: these import app, which imports this module's routes
     from .sources import bcb
     entries = ledger._active()
     if not entries:
@@ -155,7 +156,9 @@ def h_perf(q):
     prices, errors = {}, {}
     for t in tickers:
         try:
-            prices[t] = carry_forward(stats_api.closes(t)[0])
+            # Plain closes in current share units — not dividend-adjusted: dividends and JCP already enter as cash.
+            rec = totalreturn.record(t)
+            prices[t] = carry_forward(dict(zip(rec["dates"], rec["closes"])))
         except Exception as e:  # a missing price history values that holding at its last trade price
             errors[t] = str(e)
     b = book(entries, days, lambda t, d: prices[t](d) if t in prices else None)
