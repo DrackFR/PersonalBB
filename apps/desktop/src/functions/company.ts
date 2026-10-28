@@ -133,9 +133,11 @@ const STMTS: Record<string, [string, string, string]> = {
   RAT: ["RAT", "Indicadores", "Ratios"],
 };
 
-/** Year buttons: ITR shows quarters up to the chosen year; DFP shows fiscal years up to it. */
-function yearChoices(doc: string): number[] {
+/** Year buttons: ITR shows quarters up to the chosen year; DFP shows fiscal years up to it.
+ *  US filers are filtered by fiscal year, which can run ahead of the calendar (NVIDIA's FY2027 ends Jan 2027). */
+function yearChoices(doc: string, us = false): number[] {
   const y = new Date().getFullYear();
+  if (us) return doc === "ITR" ? [y + 1, y, y - 1, y - 2] : [y, y - 1, y - 2, y - 3, y - 4];
   return doc === "ITR" ? [y, y - 1, y - 2] : [y - 1, y - 2, y - 3, y - 4];
 }
 
@@ -163,6 +165,7 @@ register({
     const stmtKey = (Object.keys(STMTS).find((k) => tails.includes(k)) ?? "DRE") as keyof typeof STMTS;
     const year = tails.find((x) => /^\d{4}$/.test(x));
     const filed = tails.includes("FILED");
+    const us = /\.US$/.test(v.ctx.security ?? "");
     const depth = Number(tails.find((x) => /^D[1-4]$/.test(x))?.slice(1) ?? 3);
     const setTail = (drop: (x: string) => boolean, add: string) => v.retail([...tails.filter((x) => !drop(x)), add]);
     v.tool.replaceChildren(
@@ -175,8 +178,8 @@ register({
       ...[1, 2, 3, 4].map((dd) =>
         el("button", { class: `chip ${dd === depth ? "on" : ""}`, title: t("Profundidade", "Depth"), onclick: () => setTail((x) => /^D[1-4]$/.test(x), `D${dd}`) }, `D${dd}`)),
       el("span", { style: { width: "8px" } }),
-      ...yearChoices(doc).map((y) =>
-        el("button", { class: `chip ${String(y) === (year ?? String(yearChoices(doc)[0])) ? "on" : ""}`,
+      ...yearChoices(doc, us).map((y) =>
+        el("button", { class: `chip ${String(y) === year ? "on" : ""}`, "data-year": String(y),
                        title: doc === "ITR" ? t("Trimestres até este ano", "Quarters up to this year") : t("Exercícios até este ano", "Fiscal years up to this year"),
                        onclick: () => setTail((x) => /^\d{4}$/.test(x), String(y)) }, String(y))),
       el("span", { style: { width: "8px" } }),
@@ -190,6 +193,10 @@ register({
         return emptyState(v, `Sem dados para ${v.ctx.security} neste período (${doc} ${d.year ?? ""})`,
           `No data for ${v.ctx.security} in this period (${doc} ${d.year ?? ""})`, [`${v.ctx.security} FIN ${doc === "DFP" ? "Q" : "A"}`]);
       }
+      // Highlight the year actually shown: the one asked for, else the worker's default or the newest column's fiscal year.
+      const fy = /FY ?(\d{2,4})/.exec(d.columns[0]?.split("|")[0] ?? "")?.[1];
+      const shown = year ?? (d.year ? String(d.year) : fy ? (fy.length === 2 ? `20${fy}` : fy) : undefined);
+      v.tool.querySelectorAll<HTMLElement>("[data-year]").forEach((b) => b.classList.toggle("on", b.dataset.year === shown));
       const scale = d.scale_label ?? (d.escala === "MIL" ? t("R$ mil", "R$ thousands") : d.escala === "UNIDADE" ? "R$" : d.escala);
       const cols: Col<any>[] = [
         { key: "label", label: stmtKey === "RAT" ? `${t("Indicadores", "Ratios")} (${t("valores em", "amounts in")} ${scale})` : `${t(STMTS[stmtKey][1], STMTS[stmtKey][2])} (${scale})`,
@@ -199,16 +206,21 @@ register({
           headTitle: d.col_meta?.[c] ? `${t("fim", "end")} ${date(c.split("|")[2])} · PIT ${date(d.col_meta[c].available_at)} · v${d.col_meta[c].versao}`
             + (d.col_meta[c].derived ? t(" · derivado: ano − 9 meses", " · derived: full year − 9 months") : "") : undefined,
           // Ratio rows carry a unit: % / multiple / amount; statement rows are amounts.
-          fmt: (_: unknown, r: any) => (r.unit === "pct" ? pct(r.values[c], 1) : r.unit === "x" ? (r.values[c] == null ? "—" : `${num(r.values[c], 2)}x`) : num(r.values[c], 0)),
+          fmt: (_: unknown, r: any) => (r.unit === "pct" ? pct(r.values[c], 1) : r.unit === "x" ? (r.values[c] == null ? "—" : `${num(r.values[c], 2)}x`) : num(r.values[c], r.decimals ?? 0)),
           cls: (_: unknown, r: any) => signClass(r.values[c] < 0 ? -1 : 0),
+          title: (r: any) => (r.split_adjusted?.[c] ? t(`Ajustado por desdobramento posterior ao arquivamento (fator ${r.split_adjusted[c]})`, `Adjusted for a split after filing (factor ${r.split_adjusted[c]})`) : undefined),
           raw: (r: any) => r.values[c],
         })),
       ];
       if (d.columns.length >= 2 && stmtKey !== "RAT") {
         // Multi-quarter view compares with the same quarter a year earlier; otherwise with the next column.
         const a = d.columns[0];
-        const yoy = d.multi && doc === "ITR" ? d.columns.find((c: string) => c.split("|")[2].slice(0, 4) === String(Number(a.split("|")[2].slice(0, 4)) - 1)
-          && c.split("|")[2].slice(5) === a.split("|")[2].slice(5)) : undefined;
+        // US columns carry fiscal labels ("Q2 FY27"): match Q2 FY26; CVM columns: same month-day a year earlier.
+        const fq = /^(Q\d) FY(\d\d)/.exec(a.split("|")[0]);
+        const yoy = !(d.multi && doc === "ITR") ? undefined : fq
+          ? d.columns.find((c: string) => c.split("|")[0].replace("*", "") === `${fq[1]} FY${String(Number(fq[2]) - 1).padStart(2, "0")}`)
+          : d.columns.find((c: string) => c.split("|")[2].slice(0, 4) === String(Number(a.split("|")[2].slice(0, 4)) - 1)
+            && c.split("|")[2].slice(5) === a.split("|")[2].slice(5));
         const b = yoy ?? d.columns[1];
         cols.push({ key: "delta", label: d.multi ? t("Δ% a/a", "Δ% YoY") : "Δ%", num: true, raw: (r: any) => (r.values[b] ? (r.values[a] - r.values[b]) / Math.abs(r.values[b]) : null),
                     fmt: (_: unknown, r: any) => (r.values[b] ? pct((r.values[a] - r.values[b]) / Math.abs(r.values[b]), 1) : "—"),
@@ -225,7 +237,7 @@ register({
                                          "Computed in-house from the as-filed statements. Quarters: ROE, ROA and net debt/EBIT annualised (×4). Multiples on the latest column, with today's market cap and trailing-12-month earnings/EBIT.")) : null;
       fill(v.body, chips, table(d.rows, cols, { rowClass: (r) => `d${r.depth}` }), ratios);
       v.setExport(() => tableExport(`${v.ctx.security}_${doc}_${stmtKey}_${d.dt_refer}`, d.rows, cols));
-      v.status({ source: d.fixture ? "FIXTURE" : `CVM ${doc} v${d.versao}`, event: d.dt_refer, published: d.available_at,
+      v.status({ source: d.fixture ? "FIXTURE" : us ? `SEC EDGAR ${d.doc}` : `CVM ${doc} v${d.versao}`, event: d.dt_refer, published: d.available_at,
                  ingested: d.meta?.fetched_at, base: scale, ...sourceBadge(d.fixture ? "FIXTURE" : "CVM", d.meta?.fetched_at, 60 * 24 * 7) });
     } catch (e) {
       showError(v, e);

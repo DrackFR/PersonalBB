@@ -245,7 +245,8 @@ def periods(cd_cvm: str, doc: str, stmt: str, last_year: int, n: int = 6, max_de
             cols[f"FY {lv['dt_refer'][:4]}||{lv['dt_refer']}"] = {
                 "vals": {f["cd_conta"]: (f["value"], f["ds_conta"]) for f in fs},
                 "available_at": fs[0]["available_at"] if fs else None, "versao": lv["versao"], "derived": False}
-    keys = sorted(cols, key=lambda k: k.split("|")[2], reverse=True)[:n]
+    # The store holds every year ever loaded; keep only periods up to the year asked for.
+    keys = sorted((k for k in cols if k.split("|")[2][:4] <= str(last_year)), key=lambda k: k.split("|")[2], reverse=True)[:n]
     rows: dict[str, dict] = {}
     for k in keys:
         for code, (v, label) in cols[k]["vals"].items():

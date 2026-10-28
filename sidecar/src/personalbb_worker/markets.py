@@ -142,8 +142,17 @@ def fin(r: Route, q: dict) -> dict:
     if stmt not in edgar.CONCEPTS:
         raise ValueError(f"statement must be one of {tuple(edgar.CONCEPTS)}")
     doc = (q.get("doc") or "DFP").upper()
-    res = edgar.statement(sec["cik"], stmt, quarterly=doc == "ITR")
-    return {"security": sec, "doc": "10-Q" if doc == "ITR" else "10-K", "stmt": stmt, **res}
+    # The year buttons mean the company's fiscal year (NVIDIA's FY2027 ends in January 2027); none = latest.
+    year = int(q["year"]) if q.get("year") else None
+    # Split dates from Tiingo's daily history restate older EPS and share counts (empty without a Tiingo key).
+    if not tiingo.extras(r.id):
+        try:
+            prices(r)
+        except Exception:
+            pass
+    splits = sorted((d, e["split_factor"]) for d, e in tiingo.extras(r.id).items() if e.get("split_factor") and abs(e["split_factor"] - 1) > 1e-9)
+    res = edgar.statement(sec["cik"], stmt, quarterly=doc == "ITR", periods=6 if doc == "ITR" else 5, last_fy=year, splits=splits)
+    return {"security": sec, "doc": "10-Q" if doc == "ITR" else "10-K", "stmt": stmt, "year": year, **res}
 
 
 def docs(r: Route) -> dict:

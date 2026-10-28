@@ -23,8 +23,8 @@ while A was idle — A, message personalbb-f1 if you had started any of them).
 | 8 | Comparative and total-return analysis | `TRA` (alias RET): up to 8 securities of any market, total return (proceeds reinvested on the ex date) or price only, rebased chart, proceeds contribution, ann. return, vol, max DD, DY 12m, returns by period and by calendar year; `/api/tr/<ticker>` for other screens | A | done |
 | 9 | Dividend **and split** history | splits/bonuses not shown | A | done |
 | 10 | Financial statements **ratios** | DRE margins only; no ROE/ROIC/leverage/EV-EBITDA | A | done |
-| 11 | Field catalogue / data dictionary (`FLDS`) | none | A | todo |
-| 12 | Worksheets / watchlists | one list; no named lists, no flash-on-update | A | todo |
+| 11 | Field catalogue / data dictionary (`FLDS`) | `FLDS [busca]`: 124 fields (price, proceeds, returns, risk, fundamentals, multiples, portfolio, BR/US macro, Focus) with unit, freq, markets, source, basis (source/computed/third-party) and the function that shows each; macro read from the owning catalogues | A | done |
+| 12 | Worksheets / watchlists | `W`: named lists (picker, New/Rename/Delete, `W @NAME` per panel; main list keeps `pbb.watch`), refresh 5/15/30/60 s, last price and change flash green/red when they move | A | done |
 | 13 | Economic statistics by country (`ECST`) | `ECON` (alias ECST): BR ≈30 SGS, US via FRED, any country/aggregate = IMF WEO (projections flagged); search over BCB open-data (SGS), Ipeadata, FRED; `SERIES IPEA:`/`IMF:`. No vintages yet (ALFRED) | C | done |
 | 14 | Document viewer with "as filed" stamp | links open externally | A | todo |
 | 15 | Detachable panel windows | 4 panels, no pop-out | A | todo |
