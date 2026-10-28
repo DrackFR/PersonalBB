@@ -14,7 +14,13 @@ the shell and the first end-to-end workflows over free/official data. It is not 
 | `PETR4 DIV` | Dividends / JCP with cum, payment and approval dates | brapi |
 | `PETR4 DOCS` | IPE filings (fatos relevantes, comunicados…) with links | CVM IPE |
 | `MACRO BR` / `MACRO US` | Indicator tiles with sparkline, event date, freshness badge | BCB SGS / FRED (key) |
-| `SERIES SGS:432` | Chart of any SGS or FRED series | BCB / FRED |
+| `SERIES SGS:432` | Chart of any SGS, FRED, Ipeadata (`IPEA:`), IMF WEO (`IMF:NGDP_RPCH.BRA`), PTAX (`PTAX:EUR`) or ECB (`ECB:BRL`) series | BCB / FRED / Ipeadata / IMF / ECB |
+| `CROSS [PTAX\|ECB] [USD EUR…] [VAR]` | Cross-rate matrix from one official fixing at a time (never mixed) + the day's PTAX bulletins (open, interim, close; bid/ask, parity) or ECB reference rates; past dates | BCB PTAX (Olinda), ECB EXR |
+| `FOCUS` / `FOCUS COPOM` / `FOCUS MENSAL` / `FOCUS IPCA 2027` | Focus report table (4 weeks / 1 week / today, weekly behaviour, respondents, 5-day median), Selic path by Copom meeting vs current target, monthly + 12-month-ahead inflation, daily history of any annual expectation | BCB Focus (Olinda) |
+| `CAL [BR\|US] [SEMANA\|MES\|PASSADO] [ALTA\|TODOS]` | Economic calendar in the terminal time zone: IBGE releases, Copom decisions/minutes, Focus, US releases (BLS/BEA/Census/Fed) and FOMC, with prior / Focus consensus / actual | IBGE, BCB, FRED (key), federalreserve.gov |
+| `CURVE [BR\|US\|EU]` / `YIELDS` | Yield curves: BR DI1 pré + Tesouro prefixados/IPCA+ + implied inflation; US Treasury nominal/real/breakeven; EU ECB AAA spot; changes vs 1D/1W/1M/1Y. YIELDS = 2y/10y by country | B3 DI1 + Tesouro (brapi Pro), US Treasury, ECB, MoF Japan, Bank of England |
+| `CALC SGS:432 - SGS:13522` / `CALC ACC(SGS:433, 12)` | Macro workbench: formulas over any SERIES id (+ − × ÷ ^, YOY, MOM, DIFF, LAG, MA, ACC, ANN, LOG, REBASE), mixed frequencies aligned on the lower one | as the input series |
+| `ECON [BR\|US\|ARG\|China\|Mundo]` / `ECON <search words>` | Country statistics (BR ≈30 SGS series, US via FRED, any country = IMF WEO with projections) and a series browser over the BCB open-data catalogue, Ipeadata (~4 000 series) and FRED | BCB, Ipeadata, IMF, FRED |
 | `BOND NTN-B 2035` | DU/252 pricing: PU, quote, duration, DV01, flows, scenarios; solve rate from price | in-house engine |
 | `SCREEN roe > 15% and dl_ebit < 2` | Screen all ~440 companies with consolidated DFP, per-criterion coverage, missing-data policy | CVM DFP |
 | `W [TICKER…]` (`W + X`, `W - X`) | Monitor: last, chg, %1D/%1M/%YTD heat cells, volume, sparklines; click/number links the group | brapi, COTAHIST |
@@ -76,7 +82,7 @@ Optional environment: `BRAPI_TOKEN`, `FRED_API_KEY`, `PERSONALBB_MODE=fixtures` 
 - Worktrees: plain `git worktree add` gives a source-only checkout; run `pnpm install` there only if you work on the UI.
 
 ## Not done yet (next roadmap phases)
-COTAHIST-based adjusted/total-return history beyond brapi's window, Focus expectations and release calendar,
+COTAHIST-based adjusted/total-return history beyond brapi's window,
 Supabase/GitHub Actions nightly ingestion, EDGAR/US fundamentals, TWR and risk/attribution, backtesting,
 options/futures, ship/aircraft tracking, frozen (PyInstaller) worker — the packaged app currently needs Python
 on PATH. The bond engine has internal tests but has **not** yet been validated against Tesouro's worked examples.

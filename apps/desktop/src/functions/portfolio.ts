@@ -28,12 +28,21 @@ register({
         { key: "realized", label: t("Realizado", "Realised"), num: true, fmt: (x) => num(x), cls: (x) => signClass(x) },
         { key: "income", label: t("Proventos", "Income"), num: true, fmt: (x) => num(x) },
       ];
+      // Time-weighted return comes from PERF (daily valuation); filled in when it arrives.
+      const perfCell = el("dd", {}, el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); v.run("PERF"); } }, t("calculando… · PERF »", "computing… · PERF »")));
+      api("/api/perf?period=ALL", { signal: v.signal }).then((p: any) => {
+        if (p.empty || !p.metrics) return;
+        const m = p.metrics;
+        perfCell.firstElementChild!.textContent = `${pct(m.twr, 2)} · ${m.pct_cdi != null ? `${num(m.pct_cdi * 100, 0)}% ${t("do CDI", "of CDI")}` : "CDI —"} · PERF »`;
+        perfCell.className = signClass(m.twr);
+      }).catch(() => { perfCell.firstElementChild!.textContent = "PERF »"; });
       const open = d.positions.filter((p: any) => Math.abs(p.qty) > 1e-9 || p.realized || p.income);
       v.body.replaceChildren(
         el("dl", { class: "kv" },
           el("dt", {}, t("Valor de mercado", "Market value")), el("dd", {}, `R$ ${num(d.market_value)}`),
           el("dt", {}, t("Proventos recebidos", "Income received")), el("dd", {}, `R$ ${num(d.income)}`),
           el("dt", {}, "MWR (XIRR)"), el("dd", { class: signClass(d.mwr) }, d.mwr != null ? pct(d.mwr, 2) + t(" a.a.", " p.a.") : "—"),
+          el("dt", {}, t("TWR desde o início", "TWR since inception")), perfCell,
           el("dt", {}, t("Base de custo", "Cost basis")), el("dd", { class: "muted" }, d.basis),
           ...d.cash.flatMap((c: any) => [el("dt", {}, `${t("Caixa", "Cash")} ${c.account} ${c.currency}`), el("dd", { class: signClass(c.balance) }, num(c.balance))])),
         open.length ? table(open, cols, { sortable: true })

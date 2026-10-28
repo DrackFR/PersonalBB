@@ -21,6 +21,31 @@ CATALOG = {
     "21619": ("Euro PTAX venda", "R$/€", "D"),
     "13621": ("Reservas internacionais", "US$ mi", "D"),
     "24363": ("IBC-Br", "índice", "M"),
+    # ECON BR panel
+    "24364": ("IBC-Br dessazonalizado", "índice", "M"),
+    "4380": ("PIB mensal (valores correntes)", "R$ mi", "M"),
+    "7326": ("PIB — variação real anual", "%", "A"),
+    "11428": ("IPCA itens livres", "% a.m.", "M"),
+    "4449": ("IPCA preços monitorados", "% a.m.", "M"),
+    "10844": ("IPCA serviços", "% a.m.", "M"),
+    "4466": ("IPCA núcleo médias aparadas c/ suavização", "% a.m.", "M"),
+    "188": ("INPC mensal", "% a.m.", "M"),
+    "190": ("IGP-DI mensal", "% a.m.", "M"),
+    "7478": ("IPCA-15 mensal", "% a.m.", "M"),  # CAL
+    "4189": ("Selic efetiva no mês (anualizada 252)", "% a.a.", "M"),
+    "256": ("TJLP", "% a.a.", "M"),
+    "20714": ("Taxa média de juros do crédito — total", "% a.a.", "M"),
+    "20539": ("Saldo da carteira de crédito — total", "R$ mi", "M"),
+    "21082": ("Inadimplência da carteira de crédito — total", "%", "M"),
+    "24369": ("Taxa de desocupação (PNAD Contínua)", "%", "M"),
+    "22707": ("Balança comercial (BP) — saldo mensal", "US$ mi", "M"),
+    "22701": ("Transações correntes — saldo mensal", "US$ mi", "M"),
+    "23079": ("Transações correntes 12 meses", "% PIB", "M"),
+    "22885": ("Investimento direto no país — mensal", "US$ mi", "M"),
+    "4513": ("Dívida líquida do setor público", "% PIB", "M"),
+    "13762": ("Dívida bruta do governo geral", "% PIB", "M"),
+    "5793": ("NFSP primário 12 meses (+ = déficit)", "% PIB", "M"),
+    "5727": ("NFSP nominal 12 meses (+ = déficit)", "% PIB", "M"),
 }
 
 MACRO_BR = ["432", "4389", "13522", "433", "189", "1", "21619", "13621", "24363"]
@@ -28,6 +53,14 @@ MACRO_BR = ["432", "4389", "13522", "433", "189", "1", "21619", "13621", "24363"
 
 def _br(d: date) -> str:
     return d.strftime("%d/%m/%Y")
+
+
+def meta(code: str) -> tuple[str, str, str]:
+    """(label, unit, frequency): catalogue entry, else the title seen in an ECON search (BCB open-data catalogue)."""
+    if code in CATALOG:
+        return CATALOG[code]
+    title = store.kv_get(f"sgs-title:{code}")
+    return (title or f"SGS {code}", "", "")
 
 
 def _fetch(code: str, years: int) -> None:
@@ -52,14 +85,16 @@ def _fetch(code: str, years: int) -> None:
     conn = store.db()
     conn.executemany("INSERT OR REPLACE INTO macro_obs VALUES (?,?,?,?,?)", out)
     conn.commit()
-    store.kv_set(f"sgs:{code}", f"{time.time()}|{ingested}")
+    store.kv_set(f"sgs:{code}", f"{time.time()}|{ingested}|{years}")
 
 
 def series(code: str, years: int = 5) -> dict:
-    key = store.kv_get(f"sgs:{code}")
+    key = store.kv_get(f"sgs:{code}")  # "epoch|ingested|years fetched"
     stale = False
     error = None
-    if not key or time.time() - float(key.split("|")[0]) > TTL:
+    parts = key.split("|") if key else None
+    # Refetch when old, or when a longer window is asked than was fetched (MACRO loads 2 years, SERIES 5Y more).
+    if not parts or time.time() - float(parts[0]) > TTL or (int(parts[2]) if len(parts) > 2 else 0) < years:
         try:
             _fetch(code, years)
         except Exception as e:  # keep serving the cache when the provider fails
@@ -68,7 +103,7 @@ def series(code: str, years: int = 5) -> dict:
     key = store.kv_get(f"sgs:{code}")
     obs = store.rows("SELECT date, value FROM macro_obs WHERE series=? AND date>=? ORDER BY date",
                      (f"SGS:{code}", (date.today() - timedelta(days=365 * years)).isoformat()))
-    label, unit, freq = CATALOG.get(code, (f"SGS {code}", "", ""))
+    label, unit, freq = meta(code)
     return {
         "id": f"SGS:{code}", "label": label, "unit": unit, "freq": freq, "obs": obs,
         "source": SOURCE, "url": f"https://www3.bcb.gov.br/sgspub/ (série {code})",

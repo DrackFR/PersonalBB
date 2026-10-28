@@ -7,6 +7,8 @@ Every downloaded file is stored once under DATA_DIR/raw/<source>/ next to a
 
 import gzip
 import json
+import os
+import ssl
 import threading
 import time
 import urllib.error
@@ -17,6 +19,26 @@ from pathlib import Path
 from . import config
 
 USER_AGENT = "PersonalBB/0.1 (private single-user research terminal)"
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """Verification always on. Trust = the Windows store (what Python loads by default) plus the
+    Mozilla CA list when one is available (SSL_CERT_FILE, or the bundle shipped with Git for Windows).
+    Windows installs some newer roots only on first use, so e.g. the ECB's Sectigo E46 root would
+    otherwise fail with "unable to get local issuer certificate"."""
+    ctx = ssl.create_default_context()
+    for path in (os.environ.get("SSL_CERT_FILE"), r"C:\Program Files\Git\mingw64\etc\ssl\certs\ca-bundle.crt",
+                 r"C:\Program Files\Git\usr\ssl\certs\ca-bundle.crt"):
+        if path and os.path.isfile(path):
+            try:
+                ctx.load_verify_locations(cafile=path)
+                break
+            except (ssl.SSLError, OSError):
+                continue
+    return ctx
+
+
+_SSL = _ssl_context()
 
 
 class SourceError(Exception):
@@ -73,7 +95,7 @@ def get_bytes(url: str, source: str, timeout: float = 60, headers: dict | None =
     _throttle(source)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
             data = resp.read()
     except urllib.error.HTTPError as e:
         _stat(source, False, f"HTTP {e.code}")

@@ -289,7 +289,7 @@ class Panel {
     if (!def) return emptyState(view, `Função desconhecida: ${ctx.fn}`, `Unknown function: ${ctx.fn}`, ["HELP"]);
     if (def.needsSecurity && !ctx.security) {
       return emptyState(view, "Nenhum ativo carregado — digite um ticker e Enter", "No security loaded — type a ticker and press Enter",
-        [`PETR4 ${def.name}`, `DEMO3 ${def.name}`]);
+        def.examples ?? [`PETR4 ${def.name}`, `DEMO3 ${def.name}`]);
     }
     Promise.resolve(def.render(view)).catch((e) => {
       if (e?.name !== "AbortError") {

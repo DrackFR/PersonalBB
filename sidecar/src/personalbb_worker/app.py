@@ -9,13 +9,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bonds, comps, config, connectors, estimates, fixtures, intraday, ledger, markets, newsfeed, notebook, screen, store
+from . import __version__, bonds, comps, config, connectors, estimates, fixtures, intraday, ledger, markets, newsfeed, ratios, notebook, screen, store
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
 
-ALLOWED_ORIGINS = {"http://127.0.0.1:1420", "http://localhost:1420", "http://127.0.0.1:1421",
-                   "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+# The app (1420), parallel dev/test UIs of other sessions (1421-1425, loopback only) and the Tauri shell.
+ALLOWED_ORIGINS = {f"http://{h}:{p}" for h in ("127.0.0.1", "localhost") for p in range(1420, 1426)} | {
+    "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
 
 _warm = {"tickers": "pending", "error": None}
 
@@ -136,7 +137,26 @@ def h_security(q, ticker):
     return out
 
 
+def _fin_ratios(q, ticker):
+    """FIN statement "RAT": ratios computed from the same DRE/BPA/BPP columns FIN shows."""
+    stmts = {s: h_fin({**q, "stmt": s, "depth": "4"}, ticker) for s in ("DRE", "BPA", "BPP")}
+    dre = stmts["DRE"]
+    us = markets.route(ticker) is not None
+    try:
+        view = h_security({}, ticker)
+        mcap = view.get("market_cap") or (view.get("quote") or {}).get("market_cap")
+    except Exception:
+        mcap = None
+    scale = 1e6 if us else (1000.0 if dre.get("escala") == "MIL" else 1.0)
+    res = ratios.compute(stmts, quarterly=(q.get("doc") or "DFP").upper() == "ITR", us=us, market_cap=mcap, scale=scale)
+    keep = {k: dre.get(k) for k in ("security", "doc", "year", "dt_refer", "versao", "escala", "scale_label", "moeda",
+                                     "available_at", "col_meta", "multi", "restated", "meta", "fixture")}
+    return {**keep, "stmt": "RAT", **res, "market_cap": mcap}
+
+
 def h_fin(q, ticker):
+    if (q.get("stmt") or "").upper() == "RAT":
+        return _fin_ratios(q, ticker)
     if r := markets.route(ticker):
         return markets.fin(r, q)
     sec = resolve(ticker)
@@ -284,7 +304,8 @@ def _series(sid: str, years: int):
         return bcb.series(code, years)
     if src == "FRED":
         return fred.series(code, years)
-    raise ValueError("series id must be SGS:<code> or FRED:<id>")
+    from . import ecst  # IPEA:, IMF:, PTAX:, ECB: (ECON series browser and CROSS fixings)
+    return ecst.series(src, code, years)
 
 
 def h_series(q, sid):
@@ -319,11 +340,13 @@ def h_bond(q):
     maturity = date.fromisoformat(q["maturity"])
     settle = date.fromisoformat(q["settle"]) if q.get("settle") else add_business_days(date.today(), 1)
     vna = float(q["vna"]) if q.get("vna") else None
+    # "stn" is the full Tesouro rule table, validated to the cent against published TD prices.
+    method = q.get("method") or "stn"
     if q.get("price"):
-        rate = bonds.yield_from_price(kind, maturity, float(q["price"]), settle)
+        rate = bonds.yield_from_price(kind, maturity, float(q["price"]), settle, method=method)
     else:
         rate = float(q.get("rate") or 0.12)
-    return bonds.price(kind, maturity, rate, settle, vna)
+    return bonds.price(kind, maturity, rate, settle, vna, method=method)
 
 
 def h_screen(q):
@@ -360,7 +383,7 @@ ROUTES_GET = [
     (r"^/api/prices/([A-Za-z0-9.\-]+)$", h_prices),
     (r"^/api/div/([A-Za-z0-9.\-]+)$", h_div),
     (r"^/api/docs/([A-Za-z0-9.\-]+)$", h_docs),
-    (r"^/api/series/([A-Za-z0-9:%]+)$", h_series),
+    (r"^/api/series/([A-Za-z0-9:%_.\-]+)$", h_series),
     (r"^/api/macro/([A-Za-z]+)$", h_macro),
     (r"^/api/bond$", h_bond),
     (r"^/api/screen$", h_screen),
@@ -373,12 +396,26 @@ ROUTES_GET = [
 ]
 # Feature modules contribute their own routes (POST handlers take the decoded JSON body).
 ROUTES_GET += comps.ROUTES_GET + estimates.ROUTES_GET + notebook.ROUTES_GET
-ROUTES_POST = estimates.ROUTES_POST + notebook.ROUTES_POST + [
+from . import fii, funds, futures, insiders, options, tesouro  # noqa: E402  (brapi Pro data)
+ROUTES_GET += (options.ROUTES_GET + futures.ROUTES_GET + fii.ROUTES_GET + funds.ROUTES_GET + insiders.ROUTES_GET
+               + tesouro.ROUTES_GET)
+from . import stats_api  # noqa: E402  (BETA, CORR, corporate events; imports app lazily)
+ROUTES_GET += stats_api.ROUTES_GET
+from . import drawings  # noqa: E402  (chart drawings per security)
+ROUTES_GET += drawings.ROUTES_GET
+from . import performance  # noqa: E402  (TWR + benchmarks from the ledger)
+ROUTES_GET += performance.ROUTES_GET
+from . import calc, curves, econcal, ecst, focus, fx  # noqa: E402  (CROSS, FOCUS, ECON, CAL, CURVE/YIELDS, CALC)
+ROUTES_GET += fx.ROUTES_GET + focus.ROUTES_GET + ecst.ROUTES_GET + econcal.ROUTES_GET + curves.ROUTES_GET + calc.ROUTES_GET
+from . import totalreturn  # noqa: E402  (TRA: price vs total return, any market)
+ROUTES_GET += totalreturn.ROUTES_GET
+ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
     (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
     (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""))),
     (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
 ]
+ROUTES_POST += drawings.ROUTES_POST
 
 
 class Handler(BaseHTTPRequestHandler):

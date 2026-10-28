@@ -9,8 +9,9 @@ import type { View } from "../types";
 import { secLabel } from "../panels";
 import { settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
+import { attachDrawings } from "./drawings";
 
-const PERIODS = ["1M", "3M", "6M", "YTD", "1Y", "2Y", "5Y", "MAX"];
+export const PERIODS = ["1M", "3M", "6M", "YTD", "1Y", "2Y", "5Y", "MAX"];
 // Bar size: intraday intervals (brapi Pro / crypto exchanges) and daily/weekly/monthly.
 const INTERVALS: [tail: string, label: string, api: string, defRange: string][] = [
   ["1MIN", "1m", "1m", "1D"], ["2MIN", "2m", "2m", "1D"], ["5MIN", "5m", "5m", "5D"], ["15MIN", "15m", "15m", "5D"],
@@ -29,7 +30,7 @@ function tzShift(tz: string, at = Date.now()): number {
 }
 
 /** Aggregate daily bars into weeks (starting Monday) or months. */
-function resample(bars: any[], freq: "WEEKLY" | "MONTHLY"): any[] {
+export function resample(bars: any[], freq: "WEEKLY" | "MONTHLY"): any[] {
   const key = (d: string) => {
     if (freq === "MONTHLY") return d.slice(0, 7);
     const dt = new Date(d + "T00:00:00Z");
@@ -53,7 +54,7 @@ function resample(bars: any[], freq: "WEEKLY" | "MONTHLY"): any[] {
   return out;
 }
 
-function cutoff(p: string): string {
+export function cutoff(p: string): string {
   const d = new Date();
   if (p.endsWith("D")) {
     d.setDate(d.getDate() - Number(p.slice(0, -1)));
@@ -67,9 +68,9 @@ function cutoff(p: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-function makeChart(v: View, box: HTMLElement): IChartApi {
+export function makeChart(v: View, box: HTMLElement): IChartApi {
   const chart = createChart(box, {
     autoSize: true,
     layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary"),
@@ -80,7 +81,16 @@ function makeChart(v: View, box: HTMLElement): IChartApi {
     crosshair: { mode: 0 },
     localization: { locale: "pt-BR", priceFormatter: (p: number) => num(p) },
   });
-  v.onDispose(() => chart.remove());
+  // Re-fit when the chart's own width changes (maximise, layout switch, window resize); otherwise it
+  // keeps its bar spacing and leaves the new width empty. The time scale reports the size the chart
+  // actually applied, so this runs after the resize, not before it.
+  let lastW = 0;
+  const onSize = (w: number) => {
+    if (lastW && Math.abs(w - lastW) > 4) chart.timeScale().fitContent();
+    lastW = w;
+  };
+  chart.timeScale().subscribeSizeChange(onSize);
+  v.onDispose(() => { chart.timeScale().unsubscribeSizeChange(onSize); chart.remove(); });
   return chart;
 }
 
@@ -96,7 +106,7 @@ register({
   name: "CHART",
   title: ["Gráfico de preços", "Price chart"],
   needsSecurity: true,
-  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", "CANDLE", "LINE", "VS", ...BAR_TAILS],
+  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", "CANDLE", "LINE", "VS", "MA", "BB", "RSI", "MACD", ...BAR_TAILS],
   aliases: ["GP", "G", "GIP"],
   usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [CANDLE] [ADJ] [VS <TICKER>]",
   help: [
@@ -145,22 +155,31 @@ register({
           `${secLabel(vs!)}  ${num(cmp[cmp.length - 1].close)} ${num((cmp[cmp.length - 1].close / cmp[0].close - 1) * 100, 2)}%`) : null,
         el("div", { class: "muted" }, `${d.sources.join(" + ")} · ${base} · ${d.security?.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`));
       const box = el("div", { class: "chart-box" });
-      v.body.replaceChildren(el("div", { class: "chart-wrap" }, legend, box));
+      const wrap = el("div", { class: "chart-wrap" }, legend, box);
+      v.body.replaceChildren(wrap);
       const chart = makeChart(v, box);
       const scale = (x: number, b0: number) => (norm ? (x / b0) * 100 : x);
+      let mainSeries;
       if (candle && !norm) {
         const candles = chart.addSeries(CandlestickSeries, {
           upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down"),
         });
         candles.setData(bars.map((b: any) => ({ time: b.date as Time, open: b.open ?? b.close, high: b.high ?? b.close, low: b.low ?? b.close, close: b.close })));
+        mainSeries = candles;
       } else {
         const line = chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
         line.setData(bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) })));
+        mainSeries = line;
       }
+      // Drawings are anchored to (date, price); in VS mode prices are rebased to 100, so they are paused there.
+      const barTimes = bars.map((b: any) => Date.parse(`${b.date}T00:00:00Z`) / 1000);
+      attachDrawings({ v, chart, series: mainSeries, host: wrap, box, times: () => barTimes, scope: "D", enabled: !norm,
+                       disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode") });
       if (norm) {
         const cl = chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false });
         cl.setData(cmp.map((b: any) => ({ time: b.date as Time, value: scale(b.close, cmp[0].close) })));
       }
+      addStudies(chart, tails)(bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) })));
       if (adj && !norm) {
         const line = chart.addSeries(LineSeries, { color: cssVar("--editable"), lineWidth: 1, title: "ADJ", priceLineVisible: false });
         line.setData(bars.map((b: any) => ({ time: b.date as Time, value: b.adj_close })));
@@ -180,6 +199,106 @@ register({
     }
   },
 });
+
+// ------------------------------------------------------------------ studies (MA, BB, RSI, MACD)
+const STUDIES: [tail: string, label: string, pt: string, en: string][] = [
+  ["MA", "MA", "Médias móveis 20/50/200", "Moving averages 20/50/200"],
+  ["BB", "BB", "Bandas de Bollinger (20, 2σ)", "Bollinger bands (20, 2σ)"],
+  ["RSI", "RSI", "IFR 14 (painel próprio)", "RSI 14 (own pane)"],
+  ["MACD", "MACD", "MACD 12/26/9 (painel próprio)", "MACD 12/26/9 (own pane)"],
+];
+
+export function sma(v: number[], n: number): (number | null)[] {
+  let sum = 0;
+  return v.map((x, i) => {
+    sum += x;
+    if (i >= n) sum -= v[i - n];
+    return i >= n - 1 ? sum / n : null;
+  });
+}
+
+export function ema(v: number[], n: number): (number | null)[] {
+  const k = 2 / (n + 1);
+  let prev: number | null = null;
+  return v.map((x, i) => {
+    if (i < n - 1) return null;
+    prev = prev === null ? v.slice(0, n).reduce((a, b) => a + b, 0) / n : x * k + prev * (1 - k);
+    return prev;
+  });
+}
+
+/** Wilder's RSI. */
+export function rsi(v: number[], n = 14): (number | null)[] {
+  let gain = 0, loss = 0;
+  return v.map((x, i) => {
+    if (i === 0) return null;
+    const d = x - v[i - 1];
+    const g = Math.max(d, 0), l = Math.max(-d, 0);
+    if (i <= n) {
+      gain += g / n;
+      loss += l / n;
+      if (i < n) return null;
+    } else {
+      gain = (gain * (n - 1) + g) / n;
+      loss = (loss * (n - 1) + l) / n;
+    }
+    return loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+  });
+}
+
+type Pt = { time: Time; value: number };
+
+/** Adds the selected studies to a chart and returns an updater (re-run on live refresh). */
+function addStudies(chart: IChartApi, tails: string[]): (pts: Pt[]) => void {
+  const on = (k: string) => tails.includes(k);
+  const line = (color: string, pane = 0, extra: object = {}) =>
+    chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...extra }, pane);
+  let pane = 1;
+  const ma = on("MA") ? [[20, "#ffb000"], [50, "#4da6ff"], [200, "#e05cff"]].map(([n, c]) => ({ n: n as number, s: line(c as string, 0, { title: `MA${n}` }) })) : [];
+  const bb = on("BB") ? { mid: line("#8a8a8a", 0, { lineStyle: 2 }), up: line("#8a8a8a", 0), lo: line("#8a8a8a", 0) } : null;
+  let rsiS: any = null, macdS: any = null;
+  if (on("RSI")) {
+    rsiS = line("#c08cff", pane, { title: "RSI 14", lastValueVisible: true });
+    for (const lvl of [70, 30]) rsiS.createPriceLine({ price: lvl, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    pane++;
+  }
+  if (on("MACD")) {
+    macdS = {
+      hist: chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane),
+      macd: line("#4da6ff", pane, { title: "MACD" }),
+      sig: line("#ffb000", pane, { title: "Sinal" }),
+    };
+    pane++;
+  }
+  // Give the price pane most of the height when indicator panes exist.
+  const panes = chart.panes();
+  if (panes.length > 1) panes.forEach((p, i) => p.setStretchFactor(i === 0 ? 3 : 1));
+
+  const data = (pts: Pt[], vals: (number | null)[]) => pts.flatMap((p, i) => (vals[i] == null ? [] : [{ time: p.time, value: vals[i] as number }]));
+  return (pts: Pt[]) => {
+    const v = pts.map((p) => p.value);
+    for (const m of ma) m.s.setData(data(pts, sma(v, m.n)));
+    if (bb) {
+      const mid = sma(v, 20);
+      const sd = v.map((_, i) => (i < 19 ? null : Math.sqrt(v.slice(i - 19, i + 1).reduce((a, x) => a + (x - (mid[i] as number)) ** 2, 0) / 20)));
+      bb.mid.setData(data(pts, mid));
+      bb.up.setData(data(pts, mid.map((m, i) => (m == null || sd[i] == null ? null : m + 2 * (sd[i] as number)))));
+      bb.lo.setData(data(pts, mid.map((m, i) => (m == null || sd[i] == null ? null : m - 2 * (sd[i] as number)))));
+    }
+    if (rsiS) rsiS.setData(data(pts, rsi(v, 14)));
+    if (macdS) {
+      const e12 = ema(v, 12), e26 = ema(v, 26);
+      const macd = v.map((_, i) => (e12[i] == null || e26[i] == null ? null : (e12[i] as number) - (e26[i] as number)));
+      const start = macd.findIndex((x) => x != null);
+      const sig: (number | null)[] = start < 0 ? macd.map(() => null) : [...macd.slice(0, start).map(() => null), ...ema(macd.slice(start) as number[], 9)];
+      macdS.macd.setData(data(pts, macd));
+      macdS.sig.setData(data(pts, sig));
+      macdS.hist.setData(pts.flatMap((p, i) => (macd[i] == null || sig[i] == null ? [] : [{
+        time: p.time, value: (macd[i] as number) - (sig[i] as number),
+        color: (macd[i] as number) - (sig[i] as number) >= 0 ? cssVar("--up") : cssVar("--down") }])));
+    }
+  };
+}
 
 /** Chart options shared by daily and intraday modes, so the toolbar never changes shape. */
 function optionChips(v: View, intraday: boolean): HTMLElement[] {
@@ -208,6 +327,8 @@ function optionChips(v: View, intraday: boolean): HTMLElement[] {
   return [
     el("button", { class: `chip ${tails.includes("CANDLE") ? "on" : ""}`, title: t("Candles", "Candles"), onclick: () => toggle("CANDLE") }, "Candle"),
     adj,
+    ...STUDIES.map(([tail, label, pt, en]) =>
+      el("button", { class: `chip ${tails.includes(tail) ? "on" : ""}`, title: t(pt, en), onclick: () => toggle(tail) }, label)),
     vsInput,
     el("button", { class: "chip", title: t("Importar COTAHIST (manual)", "Import COTAHIST (manual)"), onclick: () => v.run("IMPORT") }, "IMPORT"),
   ];
@@ -250,13 +371,18 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     const shift = tzShift(settings.tz);
     const box = el("div", { class: "chart-box" });
     const legend = el("div", { class: "chart-legend" });
-    v.body.replaceChildren(el("div", { class: "chart-wrap" }, legend, box));
+    const wrap = el("div", { class: "chart-wrap" }, legend, box);
+    v.body.replaceChildren(wrap);
     const chart = makeChart(v, box);
     chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
     const main = candle
       ? chart.addSeries(CandlestickSeries, { upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down") })
       : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
     const cmpLine = norm ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false }) : null;
+    const studies = addStudies(chart, v.ctx.tails);
+    let curBars: any[] = d.bars;
+    const layer = attachDrawings({ v, chart, series: main, host: wrap, box, times: () => curBars.map((b: any) => b.time), scope: "I", enabled: !norm,
+                                   disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode") });
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
     vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
     const paint = (data: any, cmp: any) => {
@@ -268,6 +394,9 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       vol.setData(bars.map((b: any) => ({ time: tm(b), value: b.volume ?? 0 })));
       const cb = cmp?.bars ?? [];
       if (cmpLine && cb.length) cmpLine.setData(cb.map((b: any) => ({ time: tm(b), value: (b.close / cb[0].close) * 100 })));
+      studies(bars.map((b: any) => ({ time: tm(b), value: norm ? (b.close / b0) * 100 : b.close })));
+      curBars = bars;
+      layer.refresh();
       const last = bars[bars.length - 1], first = bars[0];
       const chg = last.close / first.open - 1;
       const at = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: settings.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(last.time * 1000));
@@ -303,10 +432,10 @@ register({
   name: "SERIES",
   title: ["Série temporal", "Time series"],
   tails: PERIODS,
-  usage: "SERIES SGS:<código> | FRED:<id> [período]",
+  usage: "SERIES SGS:<código> | FRED:<id> | IPEA:<código> | IMF:<indicador>.<país> | PTAX:<moeda> | ECB:<moeda> [período]",
   help: [
-    "Gráfico de uma série macro: SGS do Banco Central (ex.: SGS:432 Selic meta, SGS:13522 IPCA 12m) ou FRED (exige FRED_API_KEY).",
-    "Chart of a macro series: BCB SGS (e.g. SGS:432 Selic target, SGS:13522 IPCA 12m) or FRED (needs FRED_API_KEY).",
+    "Gráfico de uma série macro: SGS do Banco Central (ex.: SGS:432 Selic meta, SGS:13522 IPCA 12m), FRED (exige FRED_API_KEY), Ipeadata (IPEA:PRECOS12_IPCA12), WEO do FMI (IMF:NGDP_RPCH.BRA, com projeções), fechamentos PTAX (PTAX:EUR) e referências do BCE (ECB:BRL). Use ECON para buscar séries.",
+    "Chart of a macro series: BCB SGS (e.g. SGS:432 Selic target, SGS:13522 IPCA 12m), FRED (needs FRED_API_KEY), Ipeadata (IPEA:PRECOS12_IPCA12), IMF WEO (IMF:NGDP_RPCH.BRA, with projections), PTAX closings (PTAX:EUR) and ECB reference rates (ECB:BRL). Use ECON to search for series.",
   ],
   async render(v) {
     const id = v.ctx.tails.find((x) => x.includes(":"));
@@ -374,7 +503,8 @@ register({
             el("span", { class: `badge ${fresh.badge}` }, fresh.badgeText ?? "")));
       });
       fill(v.body, el("div", { class: "tiles" }, tiles),
-        region === "BR" ? el("div", { class: "note" }, t("Focus (expectativas) e calendário de divulgações: pendentes (Fase 2 do roteiro).", "Focus expectations and release calendar: pending (roadmap phase 2).")) : null);
+        region === "BR" ? el("div", { class: "note" }, t("Expectativas: FOCUS · câmbio cruzado e PTAX: CROSS · mais séries e outros países: ECON · agenda de divulgações: CAL.",
+                                                         "Expectations: FOCUS · cross rates and PTAX: CROSS · more series and other countries: ECON · release calendar: CAL.")) : null);
       v.setExport(() => ({ name: `macro_${region}`, header: ["id", "label", "unit", "date", "value", "source", "ingested_at"],
         rows: d.tiles.filter((x: any) => x.last).map((x: any) => [x.id, x.label, x.unit, x.last.date, x.last.value, x.source, x.ingested_at]) }));
       const ing = d.tiles.map((x: any) => x.ingested_at).filter(Boolean).sort()[0];

@@ -1,0 +1,62 @@
+# PersonalBB backlog and claims
+
+Shared by every Claude session working in this folder. **Before starting a task, claim it here** (owner +
+date) and skip anything someone else already claimed; mark it done when it lands. Priorities come from the
+blueprint's feature matrix (Deliverable 3): P0 = core analyst terminal, P1 = next, P2 = optional.
+
+Owners: **A** = session "Application setup optimization" (connectors, news, UI shell) ·
+**B** = session "Simplistic project tasks" (options, FII, insiders, futures) ·
+**C** = session "personalbb-f1" (macro data: FX fixings, Focus, series browser; took #4/#5/#13 from A on 2026-10-28
+while A was idle — A, message personalbb-f1 if you had started any of them).
+
+## P0 — open (claimed 2026-10-28)
+
+| # | Feature (blueprint row) | Gap today | Owner | Status |
+|---|---|---|---|---|
+| 1 | Historical price table (`HP`) | no daily table view | A | done |
+| 2 | Beta, correlation calculators (`BETA`, `CORR`) | none | A | done |
+| 3 | Price chart *with studies* | no SMA/EMA/Bollinger/RSI/MACD | A | done |
+| 4 | FX cross-rate matrix and fixings (`FXC`) | `CROSS` (alias FXC): PTAX (Olinda, all bulletins) or ECB matrix, never mixed; VAR, bid/ask/mid, past dates; `SERIES PTAX:EUR`/`ECB:BRL` history | C | done |
+| 5 | Economic forecasts / consensus (Focus, `ECFC`) | `FOCUS` (alias ECFC): report table with weekly behaviour + 5-day median, `COPOM` path vs target, `MENSAL` + 12m ahead, history per indicator/year | C | done |
+| 6 | Government bond table (`BBT`) + YAS validation | no Tesouro Direto list; DU/252 engine not checked against Tesouro prices | B | done — `TD` (brapi Pro Tesouro), engine matches published PU to the cent (LTN/NTN-F/NTN-B/NTN-B-P), STN worked examples reproduced; `/api/vna` feeds BOND; BOND uses `method="stn"` |
+| 7 | Performance: TWR + benchmarks | PERF: daily TWR (conta/carteira modes), CDI, Ibovespa or VS any ticker, vol, max DD, monthly table; PORT shows TWR | A | done |
+| 8 | Comparative and total-return analysis | `TRA` (alias RET): up to 8 securities of any market, total return (proceeds reinvested on the ex date) or price only, rebased chart, proceeds contribution, ann. return, vol, max DD, DY 12m, returns by period and by calendar year; `/api/tr/<ticker>` for other screens | A | done |
+| 9 | Dividend **and split** history | splits/bonuses not shown | A | done |
+| 10 | Financial statements **ratios** | DRE margins only; no ROE/ROIC/leverage/EV-EBITDA | A | done |
+| 11 | Field catalogue / data dictionary (`FLDS`) | none | A | todo |
+| 12 | Worksheets / watchlists | one list; no named lists, no flash-on-update | A | todo |
+| 13 | Economic statistics by country (`ECST`) | `ECON` (alias ECST): BR ≈30 SGS, US via FRED, any country/aggregate = IMF WEO (projections flagged); search over BCB open-data (SGS), Ipeadata, FRED; `SERIES IPEA:`/`IMF:`. No vintages yet (ALFRED) | C | done |
+| 14 | Document viewer with "as filed" stamp | links open externally | A | todo |
+| 15 | Detachable panel windows | 4 panels, no pop-out | A | todo |
+| 16 | Chart drawing tools (user request): trend/horizontal/vertical lines, rectangle, text, Fibonacci; saved per ticker | none | A | done |
+
+## P0 — done
+
+Command bar + autocomplete + tails · sticky security per panel · 4 panels · colour-linked groups · numbered
+menus / keyboard navigation · HELP · LAST · export (CSV, TSV copy) · country rates monitor (MACRO BR/US) ·
+security description (DESC) · daily chart · filings browser (DOCS/CN) · statements as filed (FIN) ·
+screening (SCREEN) · DU/252 bond pricing (BOND) · manual ledger and positions (LEDGER/PORT).
+
+## P1/P2 in progress elsewhere
+
+| Feature | Owner | Status |
+|---|---|---|
+| Options chains / pricing (`OPT`/`OMON`, Black-Scholes DU/252, IV, multi-leg) | B | done |
+| Fund research — FIIs (`FII`, `FIIS`) + FI-Infra/FIAGRO/FIDC/FIP (`FUNDS`, `FUND`/`FUNDO`) | B | done |
+| Ownership — insiders (`INS`/`PHDC`) | B | done |
+| Futures (`FUT`/`CT`: DI1 curve, DOL, WIN, …) | B | done |
+| Tesouro Direto list + bond validation + VNA (P0 #6) | B | done |
+| Economic calendar (`ECO`/`WECO`, blueprint row 143): IBGE/BCB/Focus + US releases with times | C (2026-10-28) | done — `CAL` (alias WECO): IBGE calendar API, Copom from the yearly BCB Comunicado (18:30/08:00 BRT), Focus weekly, FRED release dates at agency times (ET, DST-aware), FOMC from federalreserve.gov; prior/actual from SGS/FRED, Focus consensus |
+| Sovereign yields and curves (`WB`/`GC`/`IYC`/`YCRV`, rows 116 + 150): UST, ECB, DI1/Tesouro curves by date | C (2026-10-28) | done — `CURVE` (GC/YCRV/IYC): BR = DI1 (Δ bp, forwards) + TD prefixados (spread vs DI) + IPCA+ + implied inflation (none beyond last DI1); US = Treasury nominal/TIPS/breakeven, Δ 1D/1W/1M/1Y; EU = ECB AAA or all. `YIELDS` (WB): 2y/10y US, EU, JP (MoF), UK (BoE), BR (DI1) |
+| Macro workbench transformations (`ECWB`, row 146): YoY/MoM/diff/MA/rebase/spread on SERIES | C (2026-10-28) | done — `CALC` (alias ECWB): safe expression parser over any SERIES id (+ − × ÷ ^, YOY MOM DIFF LAG MA ACC ANN LOG REBASE), frequency alignment on the lower one; presets. Vintages (ALFRED) still open |
+
+C's files: `fx.py`, `focus.py`, `ecst.py`, `econcal.py`, `curves.py`, `calc.py`, `kvcache.py`,
+`sources/{bcb_olinda,ecb,ibge,bcb_site,fed,ust,jgb_boe}.py`, `tests/test_{fx,focus,ecst,econcal,curves,calc}.py`,
+`functions/macro.ts` and the `table.grid.mx` block at the end of `styles.css`. C also touched `sources/bcb.py` (catalogue,
+`meta()`, the SGS cache now records the window fetched), `app.py` (`_series` dispatch, series route regex, route list),
+`functions/index.ts` (import) and two help/note texts in `charts.ts` (SERIES usage, MACRO note).
+
+B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insiders.py`,
+`sources/brapi_{options,futures,tesouro,fii,insiders}.py`, matching `tests/test_*.py`, and
+`functions/{options,futures,tesouro,fii,insiders}.ts`. B will also touch `app.py` (route lists only),
+`functions/index.ts` (imports) and `analytics.ts` (BOND auto-fills VNA from `/api/vna`) after re-reading from disk.

@@ -45,6 +45,8 @@ export interface FnDef {
   name: string;
   title: [pt: string, en: string];
   needsSecurity?: boolean;
+  /** Example commands for the "no security loaded" state (default: PETR4/DEMO3 + name). */
+  examples?: string[];
   /** Recognised tail tokens, so "CHART PETR4 5Y" can tell security from tail. */
   tails?: string[];
   usage: string;

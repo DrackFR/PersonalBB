@@ -1,0 +1,248 @@
+"""Total-return analysis (TRA): price-return and total-return indices for any security, side by side.
+
+Total return reinvests each cash distribution at the close of its ex date (CRSP convention):
+    r_t = s_t × (P_t + D_t) / P_{t-1} − 1      (price return: the same without D_t)
+P is the close as stored, s_t a split factor effective on t (shares × s_t), D_t the cash per share going ex on t.
+
+  - Brazil (brapi): closes and proceeds come in current-share units (splits, reverse splits and bonuses
+    already folded in). Proceeds are dated by the last cum date (lastDatePrior), so they go ex on the next
+    session; amounts are gross (JCP before its 15% withholding). Manually imported COTAHIST bars are raw
+    and are converted to current-share units with brapi's stock events (factor = new shares per old share).
+  - US (Tiingo): raw closes, with splitFactor and divCash on the ex date.
+  - Crypto: no distributions (total return = price). Indices (^BVSP …): as published — Ibovespa is
+    already a total-return index.
+"""
+
+import math
+from bisect import bisect_right
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+
+PERIODS = {"1M": 31, "3M": 92, "6M": 183, "YTD": None, "1Y": 365, "3Y": 1096, "5Y": 1826, "10Y": 3653, "MAX": None}
+TABLE = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "10Y"]
+MAX_TICKERS = 8
+
+
+def chain(closes: list[float], divs: dict[int, float], splits: dict[int, float]) -> tuple[list[float], list[float]]:
+    """Price and total-return indices (1.0 on the first close); divs/splits are keyed by session index."""
+    pr, tr = [1.0], [1.0]
+    for i in range(1, len(closes)):
+        p0, p1 = closes[i - 1], closes[i]
+        s, d = splits.get(i, 1.0), divs.get(i, 0.0)
+        pr.append(pr[-1] * s * p1 / p0 if p0 else pr[-1])
+        tr.append(tr[-1] * s * (p1 + d) / p0 if p0 else tr[-1])
+    return pr, tr
+
+
+def to_current_units(dates: list[str], closes: list[float], raw: list[bool], events: list[dict]) -> list[float]:
+    """Raw (pre-event) closes divided by every share event whose last cum date is on or after the bar."""
+    evs = [(e["date"], float(e["factor"])) for e in events if e.get("date") and e.get("factor")]
+    out = []
+    for d, p, is_raw in zip(dates, closes, raw):
+        f = math.prod(k for dt, k in evs if dt >= d) if is_raw else 1.0
+        out.append(p / f if f else p)
+    return out
+
+
+def base_index(dates: list[str], start: str) -> int | None:
+    """Last session on or before start (the close a return over the period is measured from)."""
+    i = bisect_right(dates, start) - 1
+    return i if i >= 0 else None
+
+
+def period_start(period: str, today: date) -> str | None:
+    if period == "YTD":
+        return f"{today.year - 1}-12-31"
+    n = PERIODS.get(period)
+    return (today - timedelta(days=n)).isoformat() if n else None
+
+
+def annualise(total: float | None, days: int) -> float | None:
+    if total is None or days < 365:
+        return None
+    return (1 + total) ** (365 / days) - 1
+
+
+def risk(index: list[float], per_year: int) -> tuple[float | None, float]:
+    rets = [b / a - 1 for a, b in zip(index, index[1:]) if a]
+    vol = None
+    if len(rets) > 2:
+        m = sum(rets) / len(rets)
+        vol = math.sqrt(sum((r - m) ** 2 for r in rets) / (len(rets) - 1) * per_year)
+    peak, mdd = -math.inf, 0.0
+    for x in index:
+        peak = max(peak, x)
+        mdd = min(mdd, x / peak - 1)
+    return vol, mdd
+
+
+def dy_12m(dates: list[str], closes: list[float], divs: dict[int, float], splits: dict[int, float], today: date) -> float | None:
+    """Cash paid over the last 12 months per current share ÷ last close."""
+    if not closes or not closes[-1]:
+        return None
+    since = (today - timedelta(days=365)).isoformat()
+    total = 0.0
+    for i, d in divs.items():
+        if dates[i] > since:
+            later = math.prod(s for j, s in splits.items() if j > i)  # restate older amounts in today's shares
+            total += d / later
+    return total / closes[-1]
+
+
+def analyse(rec: dict, period: str, today: date) -> dict:
+    dates, closes, divs, splits = rec["dates"], rec["closes"], rec["divs"], rec["splits"]
+    pr, tr = chain(closes, divs, splits)
+    per_year = 365 if rec["kind"] == "crypto" else 252
+    start = period_start(period, today)
+    i0 = base_index(dates, start) if start else 0
+    partial = i0 is None
+    if partial:
+        i0 = 0  # history shorter than the period: measured from the first close
+    days = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[i0])).days
+    t_tr, t_pr = tr[-1] / tr[i0] - 1, pr[-1] / pr[i0] - 1
+    vol, mdd = risk(tr[i0:], per_year)
+    window_divs = [(dates[i], d) for i, d in sorted(divs.items()) if i > i0]
+    periods = {}
+    for k in TABLE:
+        j = base_index(dates, period_start(k, today))
+        if j is None:
+            periods[k] = None
+            continue
+        span = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[j])).days
+        a, b = tr[-1] / tr[j] - 1, pr[-1] / pr[j] - 1
+        long = k in ("3Y", "5Y", "10Y")  # multi-year periods are also shown per year
+        periods[k] = {"tr": a, "pr": b, "tr_ann": annualise(a, span) if long else None, "pr_ann": annualise(b, span) if long else None}
+    years = []
+    for y in range(max(int(dates[0][:4]), today.year - 9), today.year + 1):
+        j0, j1 = base_index(dates, f"{y - 1}-12-31"), base_index(dates, f"{y}-12-31")
+        part = j0 is None or y == today.year
+        j0 = 0 if j0 is None else j0
+        if j1 is None or j1 <= j0:
+            continue
+        years.append({"year": y, "tr": tr[j1] / tr[j0] - 1, "pr": pr[j1] / pr[j0] - 1, "partial": part})
+    return {
+        "ticker": rec["ticker"], "name": rec.get("name"), "kind": rec["kind"], "basis": rec["basis"], "sources": rec["sources"],
+        "notes": rec["notes"], "dates": dates[i0:], "tr": [round(x / tr[i0], 6) for x in tr[i0:]],
+        "pr": [round(x / pr[i0], 6) for x in pr[i0:]], "last": closes[-1], "last_date": dates[-1], "partial": partial,
+        "metrics": {"tr": t_tr, "pr": t_pr, "div_contrib": t_tr - t_pr, "tr_ann": annualise(t_tr, days), "pr_ann": annualise(t_pr, days),
+                    "vol": vol, "max_drawdown": mdd, "since": dates[i0], "days": days, "n_divs": len(window_divs),
+                    "dy_12m": dy_12m(dates, closes, divs, splits, today) if rec["kind"] in ("br", "us") else None},
+        "periods": periods, "years": years,
+        "divs": [{"date": d, "amount": a} for d, a in window_divs[-40:]],
+    }
+
+
+# ------------------------------------------------------------------ data per market
+
+def _brazil(t: str) -> dict:
+    from . import stats_api
+    from .app import h_prices                 # lazy: app imports this module's routes
+    from .sources import cotahist
+    p = h_prices({}, t)
+    bars = [b for b in p["bars"] if b.get("close")]
+    dates, closes = [b["date"] for b in bars], [b["close"] for b in bars]
+    notes = list(p.get("errors") or [])
+    raw = [b.get("source") == cotahist.SOURCE for b in bars]
+    if any(raw):
+        try:
+            closes = to_current_units(dates, closes, raw, stats_api.h_events({}, t)["items"])
+            notes.append("COTAHIST (bruto) convertido para ações atuais com os eventos da brapi")
+        except Exception as e:
+            notes.append(f"COTAHIST sem ajuste de desdobramentos: {e}")
+    divs: dict[int, float] = {}
+    for d in p.get("dividends") or []:
+        if d.get("ex_date") and d.get("rate"):
+            i = bisect_right(dates, d["ex_date"])  # first session after the last cum date
+            if 0 < i < len(dates):
+                divs[i] = divs.get(i, 0.0) + float(d["rate"])
+    return {"dates": dates, "closes": closes, "divs": divs, "splits": {}, "sources": p.get("sources") or [], "notes": notes,
+            "name": (p.get("security") or {}).get("name"), "kind": "br",
+            "basis": "proventos brutos (dividendos, JCP, rendimentos) reinvestidos no fechamento da data ex"}
+
+
+def _us(r) -> dict:
+    from . import markets
+    from .sources import tiingo
+    p = markets.prices(r)
+    bars = [b for b in p["bars"] if b.get("close")]
+    dates, closes = [b["date"] for b in bars], [b["close"] for b in bars]
+    ix = {d: i for i, d in enumerate(dates)}
+    divs, splits = {}, {}
+    for d, e in tiingo.extras(r.id).items():
+        i = ix.get(d)
+        if not i:
+            continue
+        if e.get("div_cash"):
+            divs[i] = float(e["div_cash"])
+        if e.get("split_factor") and abs(e["split_factor"] - 1) > 1e-9:
+            splits[i] = float(e["split_factor"])
+    return {"dates": dates, "closes": closes, "divs": divs, "splits": splits, "sources": p.get("sources") or [],
+            "notes": list(p.get("errors") or []), "name": (p.get("security") or {}).get("name"), "kind": "us",
+            "basis": "dividendos em dinheiro (Tiingo divCash) reinvestidos na data ex; desdobramentos pelo splitFactor"}
+
+
+def _crypto(r) -> dict:
+    from . import markets
+    p = markets.prices(r)
+    bars = [b for b in p["bars"] if b.get("close")]
+    return {"dates": [b["date"] for b in bars], "closes": [b["close"] for b in bars], "divs": {}, "splits": {},
+            "sources": p.get("sources") or [], "notes": list(p.get("errors") or []), "name": (p.get("security") or {}).get("name"),
+            "kind": "crypto", "basis": "sem proventos: retorno total = preço"}
+
+
+def _index(t: str) -> dict:
+    from . import stats_api
+    c, src = stats_api.closes(t)
+    ds = sorted(c)
+    return {"dates": ds, "closes": [c[d] for d in ds], "divs": {}, "splits": {}, "sources": [src], "notes": [],
+            "name": stats_api.label(t), "kind": "index",
+            "basis": "índice como publicado" + (" (Ibovespa já é de retorno total)" if t == "^BVSP" else "")}
+
+
+def record(ticker: str) -> dict:
+    from . import markets
+    t = ticker.upper()
+    if t.startswith("^"):
+        rec = _index(t)
+    elif (r := markets.route(t)) is not None:
+        rec = _us(r) if r.market == "US" else _crypto(r)
+    else:
+        rec = _brazil(t)
+    if len(rec["dates"]) < 2:
+        raise LookupError(f"{t}: sem histórico de preços")
+    return {**rec, "ticker": t}
+
+
+# ------------------------------------------------------------------ HTTP handlers
+
+def _period(q) -> str:
+    p = (q.get("period") or "1Y").upper()
+    if p not in PERIODS:
+        raise ValueError(f"period ∈ {list(PERIODS)}")
+    return p
+
+
+def h_tr(q, ticker):
+    return analyse(record(ticker), _period(q), date.today())
+
+
+def h_tra(q):
+    tickers = list(dict.fromkeys(t.strip().upper() for t in (q.get("tickers") or "").replace(" ", ",").split(",") if t.strip()))
+    if not tickers:
+        raise ValueError("informe ao menos um ticker")
+    tickers, period, today = tickers[:MAX_TICKERS], _period(q), date.today()
+
+    def one(t):
+        try:
+            return t, analyse(record(t), period, today), None
+        except Exception as e:
+            return t, None, str(e)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        out = list(pool.map(one, tickers))
+    return {"period": period, "items": [a for _, a, _ in out if a], "errors": {t: e for t, _, e in out if e}}
+
+
+ROUTES_GET = [
+    (r"^/api/tr/([A-Za-z0-9.\-^]+)$", h_tr),
+    (r"^/api/tra$", h_tra),
+]

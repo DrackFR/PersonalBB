@@ -130,6 +130,7 @@ const STMTS: Record<string, [string, string, string]> = {
   BPA: ["BPA", "Balanço — Ativo", "Balance sheet — assets"],
   BPP: ["BPP", "Balanço — Passivo e PL", "Balance sheet — liabilities & equity"],
   DFC: ["DFC_MI", "Fluxo de Caixa (indireto)", "Cash flow (indirect)"],
+  RAT: ["RAT", "Indicadores", "Ratios"],
 };
 
 /** Year buttons: ITR shows quarters up to the chosen year; DFP shows fiscal years up to it. */
@@ -149,7 +150,7 @@ register({
   name: "FIN",
   title: ["Demonstrações financeiras", "Financial statements"],
   needsSecurity: true,
-  tails: ["A", "Q", "DRE", "BPA", "BPP", "DFC", "D1", "D2", "D3", "D4", "FILED"],
+  tails: ["A", "Q", "DRE", "BPA", "BPP", "DFC", "RAT", "D1", "D2", "D3", "D4", "FILED"],
   aliases: ["FA"],
   usage: "<TICKER> FIN [A|Q] [DRE|BPA|BPP|DFC] [ano] [D1–D4]",
   help: [
@@ -191,17 +192,19 @@ register({
       }
       const scale = d.scale_label ?? (d.escala === "MIL" ? t("R$ mil", "R$ thousands") : d.escala === "UNIDADE" ? "R$" : d.escala);
       const cols: Col<any>[] = [
-        { key: "label", label: `${t(STMTS[stmtKey][1], STMTS[stmtKey][2])} (${scale})`, fmt: (l, r) => `${r.code}  ${l}`, raw: (r) => `${r.code} ${r.label}` },
+        { key: "label", label: stmtKey === "RAT" ? `${t("Indicadores", "Ratios")} (${t("valores em", "amounts in")} ${scale})` : `${t(STMTS[stmtKey][1], STMTS[stmtKey][2])} (${scale})`,
+          fmt: (l, r) => (r.unit ? t(l, r.label_en ?? l) : `${r.code}  ${l}`), raw: (r) => (r.unit ? r.label : `${r.code} ${r.label}`) },
         ...d.columns.map((c: string) => ({
           key: c, label: colLabel(c), num: true,
           headTitle: d.col_meta?.[c] ? `${t("fim", "end")} ${date(c.split("|")[2])} · PIT ${date(d.col_meta[c].available_at)} · v${d.col_meta[c].versao}`
             + (d.col_meta[c].derived ? t(" · derivado: ano − 9 meses", " · derived: full year − 9 months") : "") : undefined,
-          fmt: (_: unknown, r: any) => num(r.values[c], 0),
+          // Ratio rows carry a unit: % / multiple / amount; statement rows are amounts.
+          fmt: (_: unknown, r: any) => (r.unit === "pct" ? pct(r.values[c], 1) : r.unit === "x" ? (r.values[c] == null ? "—" : `${num(r.values[c], 2)}x`) : num(r.values[c], 0)),
           cls: (_: unknown, r: any) => signClass(r.values[c] < 0 ? -1 : 0),
           raw: (r: any) => r.values[c],
         })),
       ];
-      if (d.columns.length >= 2) {
+      if (d.columns.length >= 2 && stmtKey !== "RAT") {
         // Multi-quarter view compares with the same quarter a year earlier; otherwise with the next column.
         const a = d.columns[0];
         const yoy = d.multi && doc === "ITR" ? d.columns.find((c: string) => c.split("|")[2].slice(0, 4) === String(Number(a.split("|")[2].slice(0, 4)) - 1)
@@ -217,7 +220,9 @@ register({
         el("span", { class: "covchip" }, `${doc} ${date(d.dt_refer)} · v${d.versao}`),
         d.restated ? el("span", { class: "covchip", style: { color: "var(--editable)" } }, t("Reapresentado", "Restated")) : null,
         d.fixture ? el("span", { class: "badge fixture" }, "FIXTURE") : null);
-      const ratios = stmtKey === "DRE" ? dreRatios(d) : null;
+      const ratios = stmtKey === "DRE" ? dreRatios(d) : stmtKey === "RAT"
+        ? el("div", { class: "note" }, t("Calculado internamente a partir das demonstrações como arquivadas. Trimestres: ROE, ROA e Dív.líq./EBIT anualizados (×4). Múltiplos na coluna mais recente, com o valor de mercado atual e lucro/EBIT dos últimos 12 meses.",
+                                         "Computed in-house from the as-filed statements. Quarters: ROE, ROA and net debt/EBIT annualised (×4). Multiples on the latest column, with today's market cap and trailing-12-month earnings/EBIT.")) : null;
       fill(v.body, chips, table(d.rows, cols, { rowClass: (r) => `d${r.depth}` }), ratios);
       v.setExport(() => tableExport(`${v.ctx.security}_${doc}_${stmtKey}_${d.dt_refer}`, d.rows, cols));
       v.status({ source: d.fixture ? "FIXTURE" : `CVM ${doc} v${d.versao}`, event: d.dt_refer, published: d.available_at,
@@ -249,31 +254,48 @@ register({
   aliases: ["DVD"],
   usage: "<TICKER> DIV",
   help: [
-    "Dividendos e JCP com data-com (último dia com direito), pagamento e aprovação. Fonte: brapi (campo dividendsData). JCP mostrado bruto.",
-    "Cash dividends and JCP with last-cum date, payment and approval dates. Source: brapi (dividendsData). JCP shown gross.",
+    "Dividendos e JCP com data-com (último dia com direito), pagamento e aprovação, e os eventos em ações: desdobramentos, grupamentos e bonificações com o fator. Fontes: brapi (B3) e Tiingo (EUA). JCP mostrado bruto.",
+    "Cash dividends and JCP with last-cum date, payment and approval dates, plus stock events: splits, reverse splits and bonus shares with their factor. Sources: brapi (B3) and Tiingo (US). JCP shown gross.",
   ],
   async render(v) {
     loading(v, "brapi");
     try {
-      const d = await api(`/api/div/${v.ctx.security}`, { signal: v.signal });
-      if (!d.items.length) return emptyState(v, "Nenhum provento retornado pela fonte", "No dividends returned by the source");
+      const [d, ev] = await Promise.all([
+        api(`/api/div/${v.ctx.security}`, { signal: v.signal }),
+        api(`/api/events/${v.ctx.security}`, { signal: v.signal }).catch(() => ({ items: [] })),
+      ]);
+      if (!d.items.length && !ev.items.length) return emptyState(v, "Nenhum provento retornado pela fonte", "No dividends returned by the source");
+      const evLabel: Record<string, [string, string]> = { DESDOBRAMENTO: ["Desdobramento", "Split"], GRUPAMENTO: ["Grupamento", "Reverse split"],
+                                                        BONIFICACAO: ["Bonificação", "Bonus shares"] };
+      const evCols: Col<any>[] = [
+        { key: "date", label: t("Data-com", "Last cum date"), fmt: date },
+        { key: "label", label: t("Evento", "Event"), fmt: (x) => (evLabel[x] ? t(...evLabel[x]) : x) },
+        { key: "text", label: t("Proporção", "Ratio") },
+        { key: "factor", label: t("Fator", "Factor"), num: true, fmt: (x) => num(x, 4) },
+        { key: "approved", label: t("Aprovação", "Approved"), fmt: date },
+      ];
+      const events = ev.items.length ? [el("div", { class: "sect" }, t("Eventos em ações (desdobramento, grupamento, bonificação)", "Stock events (splits, reverse splits, bonus shares)")),
+                                        table(ev.items, evCols, { sortable: true })] : [];
       const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
       const ttm = d.items.filter((x: any) => x.ex_date >= yearAgo).reduce((s: number, x: any) => s + (x.rate ?? 0), 0);
       const cols: Col<any>[] = [
         { key: "ex_date", label: t("Data-com", "Last cum date"), fmt: date },
         { key: "pay_date", label: t("Pagamento", "Payment"), fmt: date },
         { key: "label", label: t("Tipo", "Type") },
-        { key: "rate", label: t("R$/ação", "R$/share"), num: true, fmt: (x) => num(x, 6) },
+        { key: "rate", label: `${curSym(d.security?.currency)}/${t("ação", "share")}`, num: true, fmt: (x) => num(x, 6) },
         { key: "related", label: t("Referente a", "Related to") },
         { key: "approved", label: t("Aprovação", "Approved"), fmt: date },
       ];
       v.body.replaceChildren(
         el("div", { class: "chips", style: { padding: "6px 8px" } },
-          el("span", { class: "covchip" }, `${t("Soma 12m (data-com)", "TTM sum (cum date)")}: R$ ${num(ttm, 4)}`),
-          el("span", { class: "covchip" }, `${d.items.length} ${t("eventos", "events")}`)),
-        table(d.items, cols, { sortable: true }));
+          el("span", { class: "covchip" }, `${t("Soma 12m (data-com)", "TTM sum (cum date)")}: ${curSym(d.security?.currency)} ${num(ttm, 4)}`),
+          el("span", { class: "covchip" }, `${d.items.length} ${t("proventos", "dividends")}`),
+          el("span", { class: "covchip" }, `${ev.items.length} ${t("eventos em ações", "stock events")}`)),
+        ...events,
+        el("div", { class: "sect" }, t("Proventos em dinheiro", "Cash dividends")),
+        d.items.length ? table(d.items, cols, { sortable: true }) : el("div", { class: "empty" }, t("Nenhum provento em dinheiro", "No cash dividends")));
       v.setExport(() => tableExport(`${v.ctx.security}_proventos`, d.items, cols));
-      v.status({ source: d.source, ingested: d.ingested_at, base: t("JCP bruto", "JCP gross"), ...sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale) });
+      v.status({ source: [d.source, ev.source].filter((x, i, a) => x && x !== "—" && a.indexOf(x) === i).join(" + "), ingested: d.ingested_at, base: t("JCP bruto", "JCP gross"), ...sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale) });
     } catch (e) {
       showError(v, e);
     }

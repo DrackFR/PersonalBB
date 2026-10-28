@@ -303,3 +303,30 @@ td.oficial { color: var(--accent) !important; }
 .ptool select.dark-select:hover { background: #4a4a4a; }
 .ptool select.dark-select.on { background: var(--btn-on); }
 select.dark-select option { background: #1b1b1b; color: #fff; }
+
+/* chart drawing tools */
+.draw-layer { position: absolute; z-index: 4; pointer-events: none; overflow: visible; }
+.draw-tools { position: absolute; left: 3px; top: 36px; z-index: 5; display: flex; flex-direction: column; gap: 1px; }
+.draw-tools button { width: 20px; height: 19px; padding: 0; border: 0; background: rgba(42, 42, 42, .92); color: #ddd; cursor: pointer; font-size: 12px; line-height: 19px; }
+.draw-tools button:hover { background: #4a4a4a; }
+.draw-tools button.on { background: var(--btn-on); color: #fff; }
+.draw-tools button.sw { font-size: 11px; }
+.draw-tools button.sw.on { outline: 1px solid #fff; outline-offset: -1px; background: #2a2a2a; }
+.draw-tools .sep { height: 4px; }
+.draw-tools .draw-off { color: #555; font-size: 12px; padding: 2px 5px; background: rgba(42, 42, 42, .92); cursor: help; }
+.draw-text { position: absolute; z-index: 6; background: #000; border: 1px solid var(--field-bg); font: 13px var(--sans); padding: 1px 4px; min-width: 140px; }
+
+/* CROSS / FOCUS / ECON (functions/macro.ts) — scoped so other grids keep their colours */
+table.grid.mx td.up { color: var(--up); }
+table.grid.mx td.down { color: var(--down); }
+table.grid.mx th.grp { text-align: center; border-bottom: 1px solid #000; }
+table.grid.mx thead tr + tr th { top: 18px; }
+table.grid.mx th.proj, table.grid.mx td.proj { font-style: italic; }
+table.grid.mx td.proj { color: #bdbdbd; }
+table.grid.mx td.diag { background: #0b0b0b; }
+table.grid.mx tr.gh td { background: #151515; color: var(--text-primary); font-weight: 600; }
+table.grid.mx tbody tr.go { cursor: pointer; }
+table.grid.mx.cal tr.past td { color: var(--text-muted); }
+table.grid.mx.cal tr.past td.lbl { color: #a86a1c; }
+table.grid.mx.cal tr.next td { background: #10233f; }
+table.grid.mx.cal td.imp { color: var(--label); letter-spacing: -1px; }
