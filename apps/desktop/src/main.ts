@@ -14,7 +14,6 @@ const groupsEl = document.getElementById("groups")!;
 const layoutsEl = document.getElementById("layouts")!;
 const statusbar = document.getElementById("statusbar")!;
 const viewsEl = document.getElementById("views")!;
-const newsEl = document.getElementById("news")!;
 const clockEl = document.getElementById("clock")!;
 const viewTitle = document.getElementById("viewtitle")!;
 const userViews: Record<string, ViewDef> = load("pbb.views", {});
@@ -25,8 +24,12 @@ let health: { ok: boolean; mode?: string; universe?: { tickers: string } } = { o
 document.documentElement.dataset.theme = settings.theme;
 applyFonts();
 
+// A popped-out panel opens this same app with ?solo=<token>: one panel, no Launchpad chrome.
+const solo = new URLSearchParams(location.search).get("solo");
+if (solo) document.body.classList.add("solo");
+
 let ready = false;
-const mgr = new PanelManager(document.getElementById("grid")!, () => ready && paintChrome());
+const mgr = new PanelManager(document.getElementById("grid")!, () => ready && paintChrome(), solo);
 ready = true;
 
 function paintChrome() {
@@ -42,7 +45,8 @@ function paintChrome() {
   viewsEl.replaceChildren(...Object.keys(all).map((name) =>
     el("button", { class: `chip ${name === currentView ? "on" : ""}`, title: t("Abrir view", "Open view"),
                    onclick: () => openView(name) }, name)));
-  viewTitle.textContent = `Launchpad - ${currentView}`;
+  viewTitle.textContent = solo ? t("Painel destacado", "Popped-out panel") : `Launchpad - ${currentView}`;
+  if (solo && mgr.active?.s.ctx) document.title = `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn} — PersonalBB`;
   const layouts: [string, typeof settings.layout][] = [["2×2", "2x2"], ["1+2", "1p2"], ["3", "3x1"], ["1", "1"]];
   layoutsEl.replaceChildren(...layouts.map(([label, l]) =>
     el("button", { class: `chip ${settings.layout === l ? "on" : ""}`, title: `LAYOUT ${label}`, onclick: () => mgr.setLayout(l) }, label)));
@@ -74,38 +78,6 @@ function tick() {
 }
 tick();
 setInterval(tick, 1000);
-
-// ------------------------------------------------------------- news strip (401)…
-let newsItems: any[] = [];
-async function paintNews() {
-  try {
-    // Top stories of the Brazil feed (filtered and grouped by event); Copom statements/minutes show as alerts.
-    const d = await api("/api/news?limit=4");
-    newsItems = d.groups.map((g: any) => ({ ...g, link: g.url }));
-    const hm = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
-    newsEl.replaceChildren(...newsItems.map((n, i) =>
-      el("div", { class: `row ${n.alert ? "alert" : ""}`, title: n.summary ?? "", onclick: () => n.link && window.open(n.link, "_blank", "noopener") },
-        el("span", { class: "no" }, `${401 + i})`),
-        el("span", { class: "src" }, n.publisher.slice(0, 8)),
-        el("span", { class: "tm" }, hm(n.latest)),
-        el("span", { class: "hd" }, `${n.alert ? "*" : ""}${n.title}${n.others.length ? `  (+${n.others.length})` : ""}`),
-        el("span", { class: "co" }, n.tickers.join(" ")),
-        el("span", { class: "dt" }, new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, day: "2-digit", month: "2-digit" }).format(new Date(n.latest))))));
-  } catch {
-    newsEl.replaceChildren();
-  }
-}
-paintNews();
-setInterval(paintNews, 2 * 60_000);
-// "401 <GO>" opens that headline.
-window.addEventListener("pbb:number", (e) => {
-  const n = (e as CustomEvent<number>).detail;
-  const item = newsItems[n - 401];
-  if (item?.link) {
-    e.preventDefault();
-    window.open(item.link, "_blank", "noopener");
-  }
-});
 
 function paintStatus() {
   const now = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", {

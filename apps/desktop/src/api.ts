@@ -1,7 +1,7 @@
 // Worker API client. Under the Vite dev server /api is proxied to the worker;
 // inside a built Tauri window the page is not served by Vite, so we talk to the
 // loopback worker directly.
-const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === "tauri:" || location.hostname === "tauri.localhost";
+export const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === "tauri:" || location.hostname === "tauri.localhost";
 export const API_BASE = isTauri ? "http://127.0.0.1:18100" : "";
 
 export class ApiError extends Error {

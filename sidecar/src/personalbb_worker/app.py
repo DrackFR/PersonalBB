@@ -411,6 +411,8 @@ from . import totalreturn  # noqa: E402  (TRA: price vs total return, any market
 ROUTES_GET += totalreturn.ROUTES_GET
 from . import fields  # noqa: E402  (FLDS data dictionary)
 ROUTES_GET += fields.ROUTES_GET
+from . import docviewer  # noqa: E402  (document viewer: filings as filed, by SHA-256)
+ROUTES_GET += docviewer.ROUTES_GET
 ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
     (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
@@ -444,9 +446,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_raw(self, raw):
+        self.send_response(200)
+        self.send_header("Content-Type", raw.content_type)
+        self.send_header("Content-Length", str(len(raw.body)))
+        for k, v in raw.headers.items():
+            self.send_header(k, v)
+        self._cors()
+        self.end_headers()
+        self.wfile.write(raw.body)
+
     def _run(self, fn, *args):
         try:
-            self._send(200, fn(*args))
+            out = fn(*args)
+            if isinstance(out, docviewer.Raw):
+                return self._send_raw(out)
+            self._send(200, out)
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             return  # the UI cancelled the request (panel re-rendered); nothing to report
         except SourceError as e:

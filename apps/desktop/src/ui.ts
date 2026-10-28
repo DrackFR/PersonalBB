@@ -85,22 +85,26 @@ export interface Col<T> {
   heat?: boolean;
   /** Tooltip for the column header. */
   headTitle?: string;
+  /** Fixed column width in a `fit` table (e.g. "90px"); columns without one share the rest. */
+  width?: string;
 }
 
 /** Data grid: sticky header, tabular numbers, sortable columns, "—" for missing cells. */
 export function table<T extends Record<string, any>>(
   rows: T[],
   cols: Col<T>[],
-  opts: { sortable?: boolean; rowClass?: (r: T) => string; onRow?: (r: T) => void; numbered?: boolean; start?: number } = {},
+  opts: { sortable?: boolean; rowClass?: (r: T) => string; onRow?: (r: T) => void; numbered?: boolean; start?: number;
+          /** Fit the panel width: fixed layout, long text cut with "…" (full text in the cell tooltip). */ fit?: boolean } = {},
 ): HTMLTableElement {
   let data = rows.slice();
   let sortKey = "";
   let dir = 1;
-  const tbl = el("table", { class: "grid", role: "grid" });
+  const tbl = el("table", { class: opts.fit ? "grid fit" : "grid", role: "grid" });
   const thead = el("thead");
   const tbody = el("tbody");
-  const head = el("tr", {}, opts.numbered ? el("th", {}, "") : null, cols.map((c) =>
+  const head = el("tr", {}, opts.numbered ? el("th", { style: opts.fit ? { width: "44px" } : undefined }, "") : null, cols.map((c) =>
     el("th", {
+      style: opts.fit && c.width ? { width: c.width } : undefined,
       class: [c.num ? "n" : "", opts.sortable ? "sortable" : ""].join(" "),
       "aria-sort": "none",
       title: c.headTitle,

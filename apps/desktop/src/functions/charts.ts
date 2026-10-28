@@ -1,6 +1,6 @@
 // CHART (price history), SERIES (macro time series) and MACRO (monitor tiles).
 import {
-  CandlestickSeries, HistogramSeries, LineSeries, createChart, type IChartApi, type Time,
+  AreaSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, type IChartApi, type Time,
 } from "lightweight-charts";
 import { api, qs } from "../api";
 import { register } from "../command";
@@ -9,6 +9,7 @@ import type { View } from "../types";
 import { secLabel } from "../panels";
 import { settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
+import { MOUNTAIN, chartTools } from "./charttools";
 import { attachDrawings } from "./drawings";
 
 export const PERIODS = ["1M", "3M", "6M", "YTD", "1Y", "2Y", "5Y", "MAX"];
@@ -77,7 +78,8 @@ export function makeChart(v: View, box: HTMLElement): IChartApi {
               fontFamily: cssVar("--mono"), attributionLogo: true },
     grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
     rightPriceScale: { borderColor: cssVar("--border") },
-    timeScale: { borderColor: cssVar("--border") },
+    // Low minimum spacing so "fit" can show decades of daily bars (MAX) in a narrow panel.
+    timeScale: { borderColor: cssVar("--border"), minBarSpacing: 0.02 },
     crosshair: { mode: 0 },
     localization: { locale: "pt-BR", priceFormatter: (p: number) => num(p) },
   });
@@ -94,10 +96,14 @@ export function makeChart(v: View, box: HTMLElement): IChartApi {
   return chart;
 }
 
+/** Custom date range tail from the chart's date pickers: "2023-09-06..2024-09-05". */
+const RANGE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
+const STYLES = ["LINE", "MTN", "CANDLE"];
+
 function periodChips(v: View, current: string, extra: HTMLElement[] = []) {
   v.tool.replaceChildren(
     ...PERIODS.map((p) => el("button", { class: `chip ${p === current ? "on" : ""}`,
-      onclick: () => v.retail([...v.ctx.tails.filter((x) => !PERIODS.includes(x)), p]) }, p)),
+      onclick: () => v.retail([...v.ctx.tails.filter((x) => !PERIODS.includes(x) && !RANGE.test(x)), p]) }, p)),
     ...extra);
 }
 
@@ -106,21 +112,23 @@ register({
   name: "CHART",
   title: ["Gráfico de preços", "Price chart"],
   needsSecurity: true,
-  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", "CANDLE", "LINE", "VS", "MA", "BB", "RSI", "MACD", ...BAR_TAILS],
+  tails: [...PERIODS, "1D", "5D", "ADJ", "RAW", ...STYLES, "VS", "MA", "BB", "RSI", "MACD", ...BAR_TAILS],
   aliases: ["GP", "G", "GIP"],
-  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [CANDLE] [ADJ] [VS <TICKER>]",
+  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [LINE|MTN|CANDLE] [ADJ] [VS <TICKER>]",
   help: [
-    "Linha de preço diária + volume (CANDLE para candles). VS <TICKER> sobrepõe outro ativo em linha pontilhada, ambos rebaseados a 100. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico.",
-    "Daily price line + volume (CANDLE for candles). VS <TICKER> overlays another security as a dotted line, both rebased to 100. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart.",
+    "Linha de preço diária + volume (MTN = montanha preenchida, CANDLE = candles). Sobre o gráfico: datas de/até, Track (cruz e leitura), Annotate (ferramentas de desenho), News (fatos relevantes e arquivamentos no preço; clique abre o documento) e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada, ambos rebaseados a 100. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico.",
+    "Daily price line + volume (MTN = filled mountain, CANDLE = candles). Above the chart: from/to dates, Track (crosshair and readout), Annotate (drawing tools), News (material facts and filings on the price; click opens the document) and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line, both rebased to 100. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
     const iv = INTERVALS.find((i) => tails.includes(i[0]));
     if (iv) return renderIntraday(v, iv);
     const freq = (tails.find((x) => x === "WEEKLY" || x === "MONTHLY") ?? "DAILY") as "DAILY" | "WEEKLY" | "MONTHLY";
-    const period = tails.find((x) => PERIODS.includes(x)) ?? (freq === "MONTHLY" ? "MAX" : freq === "WEEKLY" ? "5Y" : "1Y");
+    const range = tails.map((x) => RANGE.exec(x)).find(Boolean);
+    const period = range ? "" : tails.find((x) => PERIODS.includes(x)) ?? (freq === "MONTHLY" ? "MAX" : freq === "WEEKLY" ? "5Y" : "1Y");
     const adj = tails.includes("ADJ");
     const candle = tails.includes("CANDLE");
+    const mountain = tails.includes("MTN");
     const vsAt = tails.indexOf("VS");
     const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
     periodChips(v, period, [
@@ -135,8 +143,9 @@ register({
         api(`/api/prices/${v.ctx.security}`, { signal: v.signal }),
         vs ? api(`/api/prices/${vs}`, { signal: v.signal }).catch(() => null) : Promise.resolve(null),
       ]);
-      const from = cutoff(period);
-      const daily = d.bars.filter((b: any) => b.date >= from && b.close != null);
+      const from = range ? range[1] : cutoff(period);
+      const to = range ? range[2] : "9999";
+      const daily = d.bars.filter((b: any) => b.date >= from && b.date <= to && b.close != null);
       const bars = freq === "DAILY" ? daily : resample(daily, freq);
       if (!bars.length) {
         return emptyState(v, `Sem preços para ${v.ctx.security} — importe um COTAHIST (B3, download manual)`,
@@ -167,7 +176,9 @@ register({
         candles.setData(bars.map((b: any) => ({ time: b.date as Time, open: b.open ?? b.close, high: b.high ?? b.close, low: b.low ?? b.close, close: b.close })));
         mainSeries = candles;
       } else {
-        const line = chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
+        const line = mountain
+          ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, ...MOUNTAIN })
+          : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
         line.setData(bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) })));
         mainSeries = line;
       }
@@ -187,8 +198,14 @@ register({
       const vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
       vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
       vol.setData(bars.map((b: any) => ({ time: b.date as Time, value: b.volume ?? 0 })));
+      const closes = bars.map((b: any) => ({ time: b.date as Time, value: scale(b.close, first.close) }));
+      chartTools({ v, chart, series: mainSeries, wrap, box, legend, points: () => closes,
+                   fmtTime: (x) => date(String(x)), valueLabel: norm ? t("Índice (100)", "Index (100)") : undefined,
+                   range: { from: first.date, to: last.date,
+                            apply: (a, b) => v.retail([...tails.filter((x) => !PERIODS.includes(x) && !RANGE.test(x)), `${a}..${b}`]) },
+                   news: async () => (await api(`/api/docs/${v.ctx.security}`)).items });
       chart.timeScale().fitContent();
-      v.setExport(() => ({ name: `${v.ctx.security}_${period}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
+      v.setExport(() => ({ name: `${v.ctx.security}_${period || from}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
         rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }));
       const src = d.sources.join(" + ");
       v.status({ source: src, event: last.date, ingested: d.ingested_at, base,
@@ -324,8 +341,12 @@ function optionChips(v: View, intraday: boolean): HTMLElement[] {
     adj.style.opacity = "0.4";
     adj.style.cursor = "default";
   }
+  const style = tails.includes("CANDLE") ? "CANDLE" : tails.includes("MTN") ? "MTN" : "LINE";
+  const setStyle = (s: string) => v.retail([...tails.filter((x) => !STYLES.includes(x)), ...(s === "LINE" ? [] : [s])]);
   return [
-    el("button", { class: `chip ${tails.includes("CANDLE") ? "on" : ""}`, title: t("Candles", "Candles"), onclick: () => toggle("CANDLE") }, "Candle"),
+    ...([["LINE", t("Linha", "Line"), t("Gráfico de linha", "Line chart")], ["MTN", t("Montanha", "Mountain"), t("Linha com área preenchida", "Line with filled area")],
+         ["CANDLE", "Candle", t("Candles", "Candles")]] as const).map(([k, label, title]) =>
+      el("button", { class: `chip ${style === k ? "on" : ""}`, title, onclick: () => setStyle(k) }, label)),
     adj,
     ...STUDIES.map(([tail, label, pt, en]) =>
       el("button", { class: `chip ${tails.includes(tail) ? "on" : ""}`, title: t(pt, en), onclick: () => toggle(tail) }, label)),
@@ -351,6 +372,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
   const vs = vsAt >= 0 ? v.ctx.tails[vsAt + 1] : undefined;
   const norm = !!vs;
   const candle = v.ctx.tails.includes("CANDLE") && !norm;
+  const mountain = v.ctx.tails.includes("MTN");
   v.tool.replaceChildren(
     ...Object.keys(IRANGES).map((r) => el("button", { class: `chip ${r === rangeTail ? "on" : ""}`,
       onclick: () => v.retail([...v.ctx.tails.filter((x) => !(x in IRANGES)), r]) }, r)),
@@ -377,6 +399,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
     const main = candle
       ? chart.addSeries(CandlestickSeries, { upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down") })
+      : mountain ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, ...MOUNTAIN })
       : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false });
     const cmpLine = norm ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false }) : null;
     const studies = addStudies(chart, v.ctx.tails);
@@ -385,6 +408,11 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
                                    disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode") });
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
     vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
+    let pts: { time: Time; value: number }[] = [];
+    // Times are UTC shifted into settings.tz, so format them as UTC.
+    const hm = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, fmtTime: (x) => hm.format(new Date(Number(x) * 1000)),
+                               valueLabel: norm ? t("Índice (100)", "Index (100)") : undefined });
     const paint = (data: any, cmp: any) => {
       const bars = data.bars;
       const tm = (b: any) => (b.time + shift) as Time;
@@ -396,7 +424,9 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       if (cmpLine && cb.length) cmpLine.setData(cb.map((b: any) => ({ time: tm(b), value: (b.close / cb[0].close) * 100 })));
       studies(bars.map((b: any) => ({ time: tm(b), value: norm ? (b.close / b0) * 100 : b.close })));
       curBars = bars;
+      pts = bars.map((b: any) => ({ time: tm(b), value: norm ? (b.close / b0) * 100 : b.close }));
       layer.refresh();
+      tools.refresh();
       const last = bars[bars.length - 1], first = bars[0];
       const chg = last.close / first.open - 1;
       const at = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: settings.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(last.time * 1000));

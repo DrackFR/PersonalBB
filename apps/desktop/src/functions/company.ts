@@ -4,6 +4,7 @@ import { register } from "../command";
 import { arrow, big, curSym, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import { canView, openDoc } from "./docview";
 
 const jump = (v: View, fns: string[]) =>
   el("div", { class: "chips" }, fns.map((f) => el("button", { class: "chip", onclick: () => v.run(`${v.ctx.security} ${f}`) }, f)));
@@ -323,8 +324,8 @@ register({
   aliases: ["CF"],
   usage: "<TICKER> DOCS [ano]",
   help: [
-    "Fatos relevantes, comunicados, avisos aos acionistas e demais documentos periódicos/eventuais (IPE) com data de entrega na CVM. Clique para abrir o documento no site da CVM.",
-    "Material facts, notices and other periodic/event filings (IPE) with CVM delivery date. Click to open the document on CVM's site.",
+    "Fatos relevantes, comunicados, avisos aos acionistas e demais documentos periódicos/eventuais (IPE) com data de entrega na CVM. 'ver' abre o documento dentro do terminal com o selo COMO ARQUIVADO (fonte, entrega, versão, hora da obtenção e SHA-256 dos bytes exibidos); ↗ abre no site da CVM.",
+    "Material facts, notices and other periodic/event filings (IPE) with CVM delivery date. 'view' opens the document inside the terminal with the AS FILED stamp (source, filing date, version, fetch time and SHA-256 of the bytes shown); ↗ opens it on CVM's site.",
   ],
   async render(v) {
     const year = v.ctx.tails.find((x) => /^\d{4}$/.test(x));
@@ -335,14 +336,21 @@ register({
       const filter = el("input", { placeholder: t("filtrar assunto/categoria…", "filter subject/category…"), class: "wide" }) as HTMLInputElement;
       const cols: Col<any>[] = [
         { key: "delivered", label: t("Entrega", "Delivered"), fmt: date },
-        { key: "category", label: t("Categoria", "Category") },
-        { key: "subject", label: t("Assunto", "Subject"), fmt: (s, r) => s || r.type },
-        { key: "link", label: "", fmt: (l) => (l ? el("a", { href: l, target: "_blank", rel: "noopener noreferrer" }, t("abrir", "open")) : null) },
+        { key: "category", label: t("Categoria", "Category"), fmt: (x) => el("span", { class: "ellip", title: x }, x) },
+        // Long subjects end in "…" (full text on hover) so the view link stays on screen.
+        { key: "subject", label: t("Assunto", "Subject"), raw: (r) => r.subject || r.type,
+          fmt: (s, r) => el("span", { class: "ellip", title: s || r.type }, s || r.type) },
+        { key: "link", label: "", raw: () => null, fmt: (l, r) => (!l ? null : el("span", {},
+            canView(l) ? el("a", { href: "#", title: t("Ver no terminal, com selo de como arquivado", "View in the terminal, with the as-filed stamp"),
+                                   onclick: (e: Event) => { e.preventDefault(); openDoc(v, r, () => v.retail(v.ctx.tails)); } }, t("ver", "view")) : null, " ",
+            el("a", { href: l, target: "_blank", rel: "noopener noreferrer", title: t("Abrir na fonte", "Open at source") }, "↗"))) },
       ];
       const holder = el("div");
       const paint = () => {
         const f = filter.value.toLowerCase();
-        holder.replaceChildren(table(d.items.filter((x: any) => !f || `${x.category} ${x.subject} ${x.type}`.toLowerCase().includes(f)), cols, { sortable: true }));
+        const tbl = table(d.items.filter((x: any) => !f || `${x.category} ${x.subject} ${x.type}`.toLowerCase().includes(f)), cols, { sortable: true });
+        tbl.classList.add("fit-docs"); // fits the panel: the view link never scrolls out of sight
+        holder.replaceChildren(tbl);
       };
       filter.addEventListener("input", paint);
       v.tool.replaceChildren(filter, el("span", { class: "covchip" }, `${d.items.length} docs · ${d.year ?? ""}`));

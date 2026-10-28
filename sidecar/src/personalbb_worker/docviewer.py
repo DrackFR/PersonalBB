@@ -1,0 +1,121 @@
+"""Document viewer: filings fetched from the regulator, kept byte-for-byte and served inside the terminal.
+
+Each document is stored once under its SHA-256 (DATA_DIR/docs/<sha>.<ext>), so what is shown is exactly
+what was downloaded — the "as filed" stamp prints that fingerprint, the fetch time and, when the regulator
+later serves different bytes for the same link, both fingerprints. Only CVM and SEC hosts are fetched
+(the worker never becomes a general proxy), and HTML is served with a sandbox CSP so a filing cannot run
+script in the terminal's origin.
+"""
+
+import hashlib
+import json
+import time
+import urllib.parse
+from dataclasses import dataclass, field
+
+from . import config, store
+from .net import get_bytes, now_iso
+
+HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR"}
+MAX_BYTES = 40 * 1024 * 1024
+KINDS = {"pdf": "application/pdf", "html": "text/html; charset=utf-8", "zip": "application/zip",
+         "xml": "application/xml", "txt": "text/plain; charset=utf-8", "bin": "application/octet-stream"}
+
+
+@dataclass
+class Raw:
+    """A non-JSON response (the handler sends body and headers as they are)."""
+    body: bytes
+    content_type: str
+    headers: dict = field(default_factory=dict)
+
+
+def source_of(url: str) -> str:
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "https" or u.hostname not in HOSTS:
+        raise ValueError("só documentos da CVM (rad.cvm.gov.br) ou da SEC (sec.gov) abrem no visualizador")
+    return HOSTS[u.hostname]
+
+
+def sniff(data: bytes) -> str:
+    head = data[:512].lstrip().lower()
+    if data[:5] == b"%PDF-":
+        return "pdf"
+    if data[:2] == b"PK":
+        return "zip"
+    if head.startswith((b"<!doctype html", b"<html")) or b"<html" in head or b"<body" in head:
+        return "html"
+    if head.startswith(b"<?xml"):
+        return "xml"
+    try:
+        data[:4096].decode("utf-8")
+        return "txt"
+    except UnicodeDecodeError:
+        return "bin"
+
+
+def _folder():
+    p = config.DATA_DIR / "docs"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def fetch(url: str, refresh: bool = False) -> dict:
+    """Stamp for a document link, downloading it the first time (or on refresh)."""
+    src = source_of(url)
+    key = f"doc:{url}"
+    prev = json.loads(store.kv_get(key) or "null")
+    if prev and not refresh and (_folder() / f"{prev['sha256']}.{prev['kind']}").exists():
+        return prev
+    headers = {}
+    if src == "SEC EDGAR":
+        from .sources.edgar import _headers  # SEC requires a contact User-Agent
+        headers = _headers()
+    data = get_bytes(url, src, timeout=90, headers=headers)
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"documento grande demais ({len(data) // 1_048_576} MB)")
+    sha = hashlib.sha256(data).hexdigest()
+    kind = sniff(data)
+    path = _folder() / f"{sha}.{kind}"
+    if not path.exists():
+        path.write_bytes(data)
+    stamp = {"url": url, "source": src, "sha256": sha, "kind": kind, "size": len(data),
+             "fetched_at": prev["fetched_at"] if prev and prev["sha256"] == sha else now_iso(),
+             "checked_at": now_iso(), "first_sha256": (prev or {}).get("first_sha256") or (prev or {}).get("sha256") or sha}
+    stamp["changed"] = stamp["first_sha256"] != sha
+    store.kv_set(key, json.dumps(stamp))
+    return stamp
+
+
+def h_doc(q):
+    url = q.get("url") or ""
+    return fetch(url, refresh=q.get("refresh") == "1")
+
+
+def h_raw(q, sha, kind):
+    if kind not in KINDS:
+        raise ValueError("tipo inválido")
+    path = _folder() / f"{sha}.{kind}"
+    if not path.exists():
+        raise LookupError("documento não está no cache — abra-o pelo visualizador")
+    data = path.read_bytes()
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable",
+               "Content-Disposition": f'inline; filename="{sha[:12]}.{kind}"'}
+    if kind == "html":
+        base = (q.get("base") or "").replace('"', "")
+        if base:
+            try:
+                source_of(base)
+                data = data.replace(b"<head>", f'<head><base href="{base}">'.encode(), 1) if b"<head>" in data[:4096] \
+                    else f'<base href="{base}">'.encode() + data
+            except ValueError:
+                pass
+        # No script, no forms, no plugins: images and inline styles only.
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src https: data:; style-src 'unsafe-inline' https:; font-src https: data:"
+    return Raw(data, KINDS[kind], headers)
+
+
+ROUTES_GET = [
+    (r"^/api/doc$", h_doc),
+    (r"^/api/doc/raw/([0-9a-f]{64})\.([a-z]+)$", h_raw),
+]

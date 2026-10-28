@@ -6,6 +6,7 @@ import { big, curSym, date, num, pct, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
+import { canView, openDoc } from "./docview";
 
 const DEFAULT_WATCH = ["PETR4", "VALE3", "ITUB4", "MGLU3", "DEMO3"];
 
@@ -264,17 +265,20 @@ const tickerChips = (v: View, tickers: string[]) =>
     onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(tk); } }, tk)), tickers.length > 3 ? el("span", { class: "muted" }, ` +${tickers.length - 3}`) : null) : null;
 
 /** Legacy flat list (CVM IPE filings, Finnhub US/crypto). */
-function newsTable(items: any[], withCompany: boolean) {
+function newsTable(items: any[], withCompany: boolean, v?: View) {
   const cols: Col<any>[] = [
-    { key: "subject", label: t("Manchete", "Headline"), fmt: (x, r) => `${r.alert ? "*" : ""}${r.category}: ${x || ""}` },
-    ...(withCompany ? [{ key: "ticker", label: "Ticker", fmt: (x: string, r: any) => x ?? (r.company ?? "").slice(0, 14) } as Col<any>] : []),
-    { key: "src", label: t("Fonte", "Src"), raw: (r) => r.src ?? "CVM", fmt: (x) => x ?? "CVM" },
-    { key: "delivered", label: t("Data", "Date"), num: true, fmt: date },
+    { key: "subject", label: t("Manchete", "Headline"), fmt: (x, r) => `${r.alert ? "*" : ""}${r.category}: ${x || ""}`,
+      title: (r) => `${r.category}: ${r.subject || ""}` },
+    ...(withCompany ? [{ key: "ticker", label: "Ticker", width: "110px", fmt: (x: string, r: any) => x ?? (r.company ?? "").slice(0, 14) } as Col<any>] : []),
+    { key: "src", label: t("Fonte", "Src"), width: "90px", raw: (r) => r.src ?? "CVM", fmt: (x) => x ?? "CVM" },
+    { key: "delivered", label: t("Data", "Date"), width: "92px", num: true, fmt: date },
   ];
   return table(items, cols, {
     numbered: true,
+    fit: true,
     rowClass: (r) => (r.alert ? "alert" : ""),
-    onRow: (r) => r.link && window.open(r.link, "_blank", "noopener"),
+    // Regulator filings open in the in-terminal viewer; anything else in the browser.
+    onRow: (r) => (v && canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")),
   });
 }
 
@@ -284,15 +288,16 @@ function storyTable(v: View, groups: any[]) {
     { key: "title", label: t("Manchete", "Headline"),
       fmt: (x, g) => el("span", {}, g.kind === "oficial" && g.category ? el("span", { class: "muted" }, `${g.category}: `) : null, x,
         g.others.length ? el("span", { class: "also", title: g.others.map((o: any) => `${o.publisher}: ${o.title}`).join("\n") }, `  +${g.others.length}`) : null),
-      title: (g) => [g.summary, g.others.length ? `${t("Também em", "Also in")}: ${g.others.map((o: any) => o.publisher).join(", ")}` : ""].filter(Boolean).join("\n\n") },
-    { key: "tickers", label: "Ticker", fmt: (x) => tickerChips(v, x), raw: (g) => g.tickers.join(" ") },
-    { key: "topics", label: t("Tema", "Topic"), fmt: (x: string[]) => el("span", { class: "muted" }, x.slice(0, 2).map((k) => TOPICS[k] ?? k).join(", ")), raw: (g) => g.topics.join(" ") },
-    { key: "publisher", label: t("Fonte", "Src"), cls: (_, g) => (g.kind === "oficial" ? "oficial" : "") },
+      title: (g) => [g.title, g.summary, g.others.length ? `${t("Também em", "Also in")}: ${g.others.map((o: any) => o.publisher).join(", ")}` : ""].filter(Boolean).join("\n\n") },
+    // Tickers wrap onto extra lines rather than being cut: the row grows, the headline keeps its "…".
+    { key: "tickers", label: "Ticker", width: "72px", cls: () => "wrap", fmt: (x) => tickerChips(v, x), raw: (g) => g.tickers.join(" ") },
+    { key: "topics", label: t("Tema", "Topic"), width: "96px", fmt: (x: string[]) => el("span", { class: "muted" }, x.slice(0, 2).map((k) => TOPICS[k] ?? k).join(", ")), raw: (g) => g.topics.join(" ") },
+    { key: "publisher", label: t("Fonte", "Src"), width: "96px", cls: (_, g) => (g.kind === "oficial" ? "oficial" : "") },
     // Stories are ordered by their latest update (a new outlet picking it up bumps it), so show that time.
-    { key: "latest", label: t("Hora", "Time"), num: true, fmt: (x) => newsTime(x), raw: (g) => g.latest,
+    { key: "latest", label: t("Hora", "Time"), width: "64px", num: true, fmt: (x) => newsTime(x), raw: (g) => g.latest,
       title: (g) => `${t("primeira publicação", "first published")} ${newsTime(g.published_at ?? g.collected_at)} · ${g.publisher}` },
   ];
-  return table(groups, cols, { numbered: true, rowClass: (g) => (g.alert ? "alert" : ""), onRow: (g) => window.open(g.url, "_blank", "noopener") });
+  return table(groups, cols, { numbered: true, fit: true, rowClass: (g) => (g.alert ? "alert" : ""), onRow: (g) => window.open(g.url, "_blank", "noopener") });
 }
 
 const TOPICS: Record<string, string> = {
@@ -320,18 +325,21 @@ register({
       ]);
       const items = [
         ...docs.items.map((x: any) => ({ when: x.time ?? x.delivered, title: x.subject || x.type, src: x.src ?? (br ? "CVM" : "SEC"), category: x.category,
-                                         link: x.link, alert: x.alert ?? x.category === "Fato Relevante" })),
+                                         link: x.link, alert: x.alert ?? x.category === "Fato Relevante", delivered: x.delivered, reference: x.reference,
+                                         version: x.version, subject: x.subject || x.type })),
         ...news.groups.map((g: any) => ({ when: g.published_at ?? g.collected_at, title: g.title, src: g.publisher, category: null, link: g.url, alert: g.alert,
                                           others: g.others })),
       ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
       if (!items.length) return emptyState(v, "Sem notícias no período", "No news in this period");
       const cols: Col<any>[] = [
         { key: "title", label: t("Manchete", "Headline"), fmt: (x, r) => el("span", {}, r.category ? el("span", { class: "muted" }, `${r.alert ? "*" : ""}${r.category}: `) : null, x,
-            r.others?.length ? el("span", { class: "also" }, `  +${r.others.length}`) : null) },
-        { key: "src", label: t("Fonte", "Src") },
-        { key: "when", label: t("Data", "Date"), num: true, fmt: (x) => newsTime(x) },
+            r.others?.length ? el("span", { class: "also" }, `  +${r.others.length}`) : null),
+          title: (r) => `${r.category ? `${r.category}: ` : ""}${r.title ?? ""}` },
+        { key: "src", label: t("Fonte", "Src"), width: "110px" },
+        { key: "when", label: t("Data", "Date"), width: "92px", num: true, fmt: (x) => newsTime(x) },
       ];
-      fill(v.body, table(items, cols, { numbered: true, rowClass: (r) => (r.alert ? "alert" : ""), onRow: (r) => r.link && window.open(r.link, "_blank", "noopener") }));
+      fill(v.body, table(items, cols, { numbered: true, fit: true, rowClass: (r) => (r.alert ? "alert" : ""),
+        onRow: (r) => (canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")) }));
       v.setExport(() => tableExport(`${s}_noticias`, items, cols));
       v.status({ source: br ? "CVM IPE + feed Brasil" : "SEC + Finnhub", badge: "fresh", badgeText: `${items.length}` });
     } catch (e) {
@@ -366,7 +374,7 @@ register({
       v.tool.replaceChildren(...regionChips);
       try {
         const d = await api(`/api/news?limit=200&region=${region}`, { signal: v.signal });
-        fill(v.body, newsTable(d.items, true));
+        fill(v.body, newsTable(d.items, true, v));
         v.status({ source: region === "DOCS" ? "CVM IPE" : "Finnhub", ingested: d.meta?.fetched_at, badge: "fresh", badgeText: `${d.items.length}` });
       } catch (e) {
         showError(v, e);

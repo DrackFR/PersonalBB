@@ -26,8 +26,8 @@ while A was idle — A, message personalbb-f1 if you had started any of them).
 | 11 | Field catalogue / data dictionary (`FLDS`) | `FLDS [busca]`: 124 fields (price, proceeds, returns, risk, fundamentals, multiples, portfolio, BR/US macro, Focus) with unit, freq, markets, source, basis (source/computed/third-party) and the function that shows each; macro read from the owning catalogues | A | done |
 | 12 | Worksheets / watchlists | `W`: named lists (picker, New/Rename/Delete, `W @NAME` per panel; main list keeps `pbb.watch`), refresh 5/15/30/60 s, last price and change flash green/red when they move | A | done |
 | 13 | Economic statistics by country (`ECST`) | `ECON` (alias ECST): BR ≈30 SGS, US via FRED, any country/aggregate = IMF WEO (projections flagged); search over BCB open-data (SGS), Ipeadata, FRED; `SERIES IPEA:`/`IMF:`. No vintages yet (ALFRED) | C | done |
-| 14 | Document viewer with "as filed" stamp | links open externally | A | todo |
-| 15 | Detachable panel windows | 4 panels, no pop-out | A | todo |
+| 14 | Document viewer with "as filed" stamp | DOCS `ver`, CN and NEWS Docs open CVM/SEC filings inside the panel: worker fetches (CVM/SEC hosts only), stores by SHA-256, serves PDF or sandboxed HTML; stamp shows source, filing date, period, version, fetch time, hash, size and flags a file the source changed later; Re-check and open-at-source | A | done |
+| 15 | Detachable panel windows | ⧉ pops a panel into its own window (Tauri WebviewWindow; pop-up in the browser) with its own state; colour groups link across windows (BroadcastChannel); slot shows "Bring back", closing the window returns the panel. Plus: function picker on the panel title and drag-to-resize gaps (sizes per layout, double-click resets) | A | done |
 | 16 | Chart drawing tools (user request): trend/horizontal/vertical lines, rectangle, text, Fibonacci; saved per ticker | none | A | done |
 
 ## P0 — done
