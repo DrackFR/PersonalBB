@@ -211,10 +211,11 @@ function renderFii(v: View, d: any) {
     el("div", { class: "fii-sect" }, `${t("Pares", "Peers")} · ${peer.by === "segment" ? t("segmento", "segment") : t("tipo", "type")} ${peer.by === "segment" ? peer.segment : typeLabel(peer.segment)}`
       + ` · ${peer.rows.length}/${peer.count} · ${t("valores da brapi", "brapi values")}`),
     peerRows.length > 1 ? table(peerRows, peerCols, { sortable: true, rowClass: (r) => (r.role === "target" ? "fii-target" : ""),
-                                                       onRow: (r) => r.symbol !== d.symbol && v.run(`${r.symbol} FII`) })
+                                                       onRow: (r) => r.symbol !== d.symbol && v.run(`${r.symbol} FII`),
+                                                       // The peer median sits in the same table (footer row), aligned with its columns.
+                                                       footer: [{ rows: [{ symbol: t("Mediana", "Median"), name: t(`pares (n=${peer.count})`, `peers (n=${peer.count})`), ...peer.median }],
+                                                                  rowClass: () => "fii-agg" }] })
       : el("div", { class: "note" }, t("Nenhum outro fundo no segmento.", "No other fund in the segment.")),
-    peer.rows.length ? table([{ symbol: t("Mediana", "Median"), name: t(`pares (n=${peer.count})`, `peers (n=${peer.count})`), ...peer.median }],
-      peerCols, { rowClass: () => "fii-agg" }) : null,
   ] : [];
 
   const errs: string[] = d.errors ?? [];

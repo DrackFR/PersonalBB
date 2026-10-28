@@ -2,7 +2,7 @@
 
 Each document is stored once under its SHA-256 (DATA_DIR/docs/<sha>.<ext>), so what is shown is exactly
 what was downloaded — the "as filed" stamp prints that fingerprint, the fetch time and, when the regulator
-later serves different bytes for the same link, both fingerprints. Only CVM and SEC hosts are fetched
+later serves different bytes for the same link, both fingerprints. Only regulator / central-bank hosts are fetched
 (the worker never becomes a general proxy), and HTML is served with a sandbox CSP so a filing cannot run
 script in the terminal's origin.
 """
@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from . import config, store
 from .net import get_bytes, now_iso
 
-HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR"}
+HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR",
+         "www.bcb.gov.br": "Banco Central do Brasil", "www.federalreserve.gov": "Federal Reserve"}
 MAX_BYTES = 40 * 1024 * 1024
 KINDS = {"pdf": "application/pdf", "html": "text/html; charset=utf-8", "zip": "application/zip",
          "xml": "application/xml", "txt": "text/plain; charset=utf-8", "bin": "application/octet-stream"}
@@ -33,7 +34,7 @@ class Raw:
 def source_of(url: str) -> str:
     u = urllib.parse.urlsplit(url)
     if u.scheme != "https" or u.hostname not in HOSTS:
-        raise ValueError("só documentos da CVM (rad.cvm.gov.br) ou da SEC (sec.gov) abrem no visualizador")
+        raise ValueError("só documentos da CVM, SEC, Banco Central ou Federal Reserve abrem no visualizador")
     return HOSTS[u.hostname]
 
 

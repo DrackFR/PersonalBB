@@ -7,6 +7,7 @@ is cached one minute. brapi labels some foreign indices with a wrong currency, s
 from this module's own table.
 """
 
+import hashlib
 import json
 import time
 import urllib.parse
@@ -51,7 +52,7 @@ def _tok() -> dict:
 
 
 def quotes(symbols: list[str]) -> dict[str, dict]:
-    key = "wei:quotes"
+    key = "wei:quotes:" + hashlib.sha1(",".join(sorted(symbols)).encode()).hexdigest()[:12]  # per symbol set: callers don't overwrite each other
     cached = json.loads(store.kv_get(key) or "null")
     if cached and time.time() - cached["epoch"] < QUOTE_TTL and set(symbols) <= set(cached["q"]):
         return cached["q"]

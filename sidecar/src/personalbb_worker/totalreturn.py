@@ -156,8 +156,8 @@ def _brazil(t: str) -> dict:
             if 0 < i < len(dates):
                 divs[i] = divs.get(i, 0.0) + float(d["rate"])
     return {"dates": dates, "closes": closes, "divs": divs, "splits": {}, "sources": p.get("sources") or [], "notes": notes,
-            "name": (p.get("security") or {}).get("name"), "kind": "br",
-            "basis": "proventos brutos (dividendos, JCP, rendimentos) reinvestidos no fechamento da data ex"}
+            "name": (p.get("security") or {}).get("name"), "kind": "br", "divs_current_units": True,
+            "basis": "proventos brutos (dividendos, JCP, rendimentos) em ações atuais, reinvestidos no fechamento da data ex"}
 
 
 def _us(r) -> dict:

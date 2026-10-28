@@ -8,6 +8,7 @@ import { GROUPS, PanelManager, VIEWS, type ViewDef } from "./panels";
 import { history, load, save, settings } from "./state";
 import { openMenu } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
+import { startSaltBadge } from "./functions/tools";
 import { el, fill, toast } from "./ui";
 
 const cmd = document.getElementById("cmd") as HTMLInputElement;
@@ -92,6 +93,9 @@ setInterval(tick, 1000);
 // Unread filing alerts (ALRT) for the W lists, polled every 60 s; the main window only.
 let alertCount = 0;
 if (!solo) startAlertBadge((n) => { alertCount = n; paintStatus(); });
+// Triggered price/news alerts (SALT) not yet seen.
+let saltCount = 0;
+if (!solo) startSaltBadge((n) => { saltCount = n; paintStatus(); });
 
 function paintStatus() {
   const now = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", {
@@ -104,6 +108,8 @@ function paintStatus() {
     el("span", {}, `${t("painel", "panel")} ${mgr.active?.s.id ?? ""}`),
     alertCount ? el("span", { class: "alrt-badge", title: t("Novos fatos relevantes / 8-K das suas listas — clique para ver", "New material facts / 8-Ks for your lists — click to view"),
                               onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
+    saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
+                             onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
     el("span", { class: "sp" }, "Ctrl+K · F1 · Alt+← · Ctrl+1–9"),
     el("span", {}, settings.lang === "en" ? "en-US" : "pt-BR"),
     el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),

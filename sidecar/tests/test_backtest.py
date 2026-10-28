@@ -1,0 +1,157 @@
+"""BTST: cost model, simulation, schedule, metrics, no look-ahead in optimised and screen weights, handler (offline)."""
+
+from _isolation import TMP as _TMP  # noqa: F401
+
+import math
+import random
+import unittest
+from datetime import date, timedelta
+from unittest import mock
+
+from personalbb_worker import backtest as B
+from personalbb_worker import quantdata
+
+
+def _bdays(start: date, n: int) -> list[str]:
+    out, d = [], start
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def _series(ticker, dates, rets, p0=10.0, divs=None):
+    tr, p = [p0], p0
+    for r in rets:
+        p *= 1 + r
+        tr.append(p)
+    return {"ticker": ticker, "kind": "br", "currency": "BRL", "dates": list(dates), "close": list(tr), "tr": tr,
+            "divs": divs or [], "sources": ["test"], "notes": []}
+
+
+class EngineTest(unittest.TestCase):
+    def test_trade_cost_fixed_point(self):
+        post, traded = B.trade(100.0, {}, {"A": 1.0}, 10)          # buy everything from cash at 10 bps
+        self.assertAlmostEqual(post, 100 / 1.001, places=10)
+        self.assertAlmostEqual(traded, post, places=10)
+        post, traded = B.trade(100.0, {"A": 60.0, "B": 40.0}, {"A": 0.5, "B": 0.5}, 0)
+        self.assertEqual((post, traded), (100.0, 20.0))
+
+    def test_schedule_month_ends(self):
+        dates = ["2024-01-30", "2024-01-31", "2024-02-01", "2024-02-29", "2024-03-01", "2024-03-28", "2024-04-01"]
+        self.assertEqual(B.schedule(dates, 0, "M"), [0, 1, 3, 5])
+        self.assertEqual(B.schedule(dates, 0, "Q"), [0, 5])
+        self.assertEqual(B.period_key("2024-11-05", "Q"), "2024Q3")
+
+    def test_simulate_rebalanced_two_assets(self):
+        # A doubles on day 1, B flat; monthly rebalance back to 50/50 on day 2 with no costs.
+        dates = ["2024-01-30", "2024-01-31", "2024-02-01", "2024-02-02"]
+        px = {"A": [1.0, 2.0, 2.0, 4.0], "B": [1.0, 1.0, 1.0, 1.0]}
+        sim = B.simulate(dates, px, {0: {"A": 0.5, "B": 0.5}, 1: {"A": 0.5, "B": 0.5}}, 0, 100.0)
+        self.assertEqual(sim["values"][:2], [100.0, 150.0])
+        self.assertAlmostEqual(sim["values"][3], 75 * 2 + 75)          # rebalanced at 150: A doubles again
+        self.assertAlmostEqual(sim["log"][1]["turnover"], (2 / 3 - 0.5))
+        sim = B.simulate(dates, px, {0: {"A": 0.5, "B": 0.5}}, 0, 100.0)  # buy and hold
+        self.assertAlmostEqual(sim["values"][3], 200 + 50)
+        self.assertEqual(sim["log"][0]["turnover"], 1.0)              # initial purchase: cash → stocks
+
+    def test_metrics(self):
+        dates = _bdays(date(2020, 1, 1), 300)
+        span = (date.fromisoformat(dates[-1]) - date(2020, 1, 1)).days
+        values = [100 * (1.21 ** (((date.fromisoformat(d) - date(2020, 1, 1)).days) / span)) for d in dates]
+        values[150] *= 0.9
+        m, dd = B.metrics(values, dates, [1.0] * len(dates))
+        self.assertAlmostEqual((1 + m["cagr"]) ** (span / 365.25), 1.21, places=9)
+        self.assertLess(min(dd), -0.09)
+        self.assertAlmostEqual(m["max_drawdown"], min(dd))
+        ys = B.yearly(dates, {"p": values})
+        self.assertEqual([y["year"] for y in ys], [2020, 2021])
+        self.assertAlmostEqual((1 + ys[0]["p"]) * (1 + ys[1]["p"]), values[-1] / values[0])
+
+    def test_parse_weights(self):
+        self.assertEqual(B.parse_weights("petr4:40, VALE3:60"), {"PETR4": 0.4, "VALE3": 0.6})
+        with self.assertRaises(ValueError):
+            B.parse_weights("PETR4")
+
+
+class NoLookAheadTest(unittest.TestCase):
+    def setUp(self):
+        rng = random.Random(2)
+        self.dates = _bdays(date(2019, 1, 1), 700)
+        self.data = {t: _series(t, self.dates, [rng.gauss(0.0004, 0.01 + 0.004 * k) for _ in self.dates[1:]])
+                     for k, t in enumerate(("AAA3", "BBB3", "CCC3", "DDD3"))}
+
+    def test_optimised_weights_ignore_the_future(self):
+        day = self.dates[400]
+        cdi = {d: 0.0004 for d in self.dates}
+        before = {m: B.optimised_weights(m, self.data, list(self.data), day, 365, cdi, 0.6, 0.0, "SAMPLE")[0]
+                  for m in B.OPTIMISED}
+        # Rewrite everything from the rebalance day on: weights must not move.
+        for s in self.data.values():
+            for i in range(400, len(s["tr"])):
+                s["tr"][i] = s["tr"][399] * (3.0 if s["ticker"] == "DDD3" else 0.2)
+        after = {m: B.optimised_weights(m, self.data, list(self.data), day, 365, cdi, 0.6, 0.0, "SAMPLE")[0]
+                 for m in B.OPTIMISED}
+        for m in B.OPTIMISED:
+            for t in before[m]:
+                self.assertAlmostEqual(before[m][t], after[m][t], places=12)
+            self.assertAlmostEqual(sum(before[m].values()), 1, places=9)
+
+    def test_dy_screen_uses_only_past_dividends(self):
+        day = self.dates[500]
+        self.data["AAA3"]["divs"] = [[self.dates[450], 0.5]]           # paid before the signal: counts
+        self.data["BBB3"]["divs"] = [[day, 5.0], [self.dates[600], 9.0]]  # ex on the rebalance day or later: ignored
+        self.data["CCC3"]["divs"] = [[self.dates[200], 3.0]]           # more than a year before: ignored
+        w, pick = B.screen_weights("DY", self.data, day, 1)
+        self.assertEqual(list(w), ["AAA3"])
+        self.assertAlmostEqual(pick[0]["score"], 0.5 / self.data["AAA3"]["close"][499])
+
+    def test_momentum_skips_last_month(self):
+        day = self.dates[500]
+        w, pick = B.screen_weights("MOM", self.data, day, 4)
+        d0 = date.fromisoformat(day)
+        s = self.data["AAA3"]
+        a = max(i for i, d in enumerate(s["dates"]) if d <= (d0 - timedelta(days=365)).isoformat())
+        b = max(i for i, d in enumerate(s["dates"]) if d <= (d0 - timedelta(days=30)).isoformat())
+        score = next(p["score"] for p in pick if p["ticker"] == "AAA3")
+        self.assertAlmostEqual(score, s["tr"][b] / s["tr"][a] - 1)
+
+
+class HandlerTest(unittest.TestCase):
+    def test_equal_weight_vs_cdi_with_costs(self):
+        dates = _bdays(date.today() - timedelta(days=4 * 365), 1000)
+        rng = random.Random(8)
+        data = {"AAA3": _series("AAA3", dates, [rng.gauss(0.0005, 0.012) for _ in dates[1:]]),
+                "BBB3": _series("BBB3", dates[100:], [rng.gauss(0.0003, 0.015) for _ in dates[101:]])}
+        cdi = {d: 0.0004 for d in dates}
+        with mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+                mock.patch.object(quantdata, "cdi_rates", return_value=cdi):
+            r = B.h_btst({"tickers": "AAA3,BBB3", "method": "EW", "period": "3Y", "bench": "CDI", "cost": "10", "rebal": "Q"})
+        self.assertEqual(r["bench_label"], "CDI")
+        self.assertAlmostEqual(r["port"][0], 1 / 1.001, places=9)        # 10 bps on the initial purchase
+        self.assertGreater(r["metrics"]["costs"], 100.0)
+        self.assertEqual(r["rebalances"][0]["turnover"], 1.0)
+        self.assertTrue(all(row["n"] == 2 for row in r["rebalances"]))  # BBB3 already trades at the 3Y start
+        self.assertEqual(len(r["dates"]), len(r["port"]))
+        self.assertAlmostEqual(r["cdi"][-1], 1.0004 ** (len(r["dates"]) - 1), places=9)
+        self.assertTrue(any("sobrevivência" in b for b in r["biases"]))
+
+    def test_late_listing_enters_later_and_minvar(self):
+        dates = _bdays(date.today() - timedelta(days=6 * 365), 1500)
+        rng = random.Random(9)
+        data = {"AAA3": _series("AAA3", dates, [rng.gauss(0.0005, 0.012) for _ in dates[1:]]),
+                "BBB3": _series("BBB3", dates, [rng.gauss(0.0003, 0.02) for _ in dates[1:]]),
+                "NEW3": _series("NEW3", dates[1200:], [rng.gauss(0.0003, 0.01) for _ in dates[1201:]])}
+        with mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+                mock.patch.object(quantdata, "cdi_rates", return_value={d: 0.0003 for d in dates}), \
+                mock.patch.object(quantdata, "series", side_effect=LookupError("offline")):
+            r = B.h_btst({"tickers": "AAA3,BBB3,NEW3", "method": "MINVAR", "period": "5Y", "max": "100"})
+        first_new = next(row["date"] for row in r["rebalances"] if "NEW3" in row["top"])
+        self.assertGreater(first_new, (date.fromisoformat(dates[1200]) + timedelta(days=290)).isoformat())
+        self.assertIsNone(r["bench"])
+        self.assertTrue(any("^BVSP" in n for n in r["notes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

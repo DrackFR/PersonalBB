@@ -79,7 +79,7 @@ function renderComps(v: View, d: any) {
     })),
   ];
   const rows = d.rows;
-  const grid = table(rows, cols, { sortable: true, rowClass: (r) => (r.role === "target" ? "comp-target" : "") });
+
 
   // Peer aggregates and the target's premium/discount, under the same columns (not sortable).
   const aggCols: Col<any>[] = cols.map((c) => ({ ...c, cls: undefined, title: undefined }));
@@ -88,8 +88,10 @@ function renderComps(v: View, d: any) {
   const med = { ticker: t("Mediana", "Median"), name: t(`pares (n=${d.peers.length})`, `peers (n=${d.peers.length})`), ...d.median };
   const mean = { ticker: t("Média", "Mean"), name: t("pares", "peers"), ...d.mean };
   const prem = { ticker: t("Prêmio", "Premium"), name: t(`${d.ticker} vs mediana`, `${d.ticker} vs median`), ...d.premium_vs_median };
-  const aggTbl = table([med, mean], aggCols, { rowClass: () => "comp-agg" });
-  const premTbl = table([prem], premCols, { rowClass: () => "comp-agg" });
+  // Peer aggregates sit in the same table (footer rows): same columns and width, never sorted with the peers.
+  const grid = table(rows, cols, { sortable: true, rowClass: (r) => (r.role === "target" ? "comp-target" : ""),
+                                   footer: [{ rows: [med, mean], cols: aggCols, rowClass: () => "comp-agg" },
+                                            { rows: [prem], cols: premCols, rowClass: () => "comp-agg" }] });
 
   const sel = d.selection ?? {};
   const notes = d.rows.flatMap((r: any) => (r.notes ?? []).map((n: string) => `${r.ticker}: ${n}`));
@@ -106,7 +108,7 @@ function renderComps(v: View, d: any) {
       notes.length ? el("span", { class: "covchip", title: notes.join("\n") }, `${notes.length} ${t("avisos", "warnings")}`) : null,
       ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
     d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
-    grid, aggTbl, premTbl);
+    grid);
 
   v.subtitle(d.target?.name ?? d.ticker);
   v.setExport(() => {

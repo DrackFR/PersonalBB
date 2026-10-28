@@ -16,7 +16,9 @@ class DocViewerTest(unittest.TestCase):
     def test_only_regulator_hosts(self):
         self.assertEqual(docviewer.source_of(CVM), "CVM")
         self.assertEqual(docviewer.source_of(SEC), "SEC EDGAR")
-        for bad in ("https://example.com/a.pdf", "http://www.sec.gov/x", "https://sec.gov.evil.com/x", "file:///c:/x"):
+        self.assertEqual(docviewer.source_of("https://www.bcb.gov.br/content/copom/atascopom/Copom281-not20260917281.pdf"), "Banco Central do Brasil")
+        self.assertEqual(docviewer.source_of("https://www.federalreserve.gov/monetarypolicy/files/monetary20260917a1.pdf"), "Federal Reserve")
+        for bad in ("https://example.com/a.pdf", "http://www.sec.gov/x", "https://sec.gov.evil.com/x", "file:///c:/x", "https://bcb.gov.br.evil.com/x"):
             with self.assertRaises(ValueError):
                 docviewer.source_of(bad)
 

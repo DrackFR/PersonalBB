@@ -85,10 +85,11 @@ export function makeChart(v: View, box: HTMLElement): IChartApi {
   });
   // Re-fit when the chart's own width changes (maximise, layout switch, window resize); otherwise it
   // keeps its bar spacing and leaves the new width empty. The time scale reports the size the chart
-  // actually applied, so this runs after the resize, not before it.
+  // actually applied, so this runs after the resize, not before it. The first real width counts too: data
+  // set while the box was still 0 px wide would otherwise keep a spacing that shows only the latest years.
   let lastW = 0;
   const onSize = (w: number) => {
-    if (lastW && Math.abs(w - lastW) > 4) chart.timeScale().fitContent();
+    if (w > 0 && Math.abs(w - lastW) > 4) chart.timeScale().fitContent();
     lastW = w;
   };
   chart.timeScale().subscribeSizeChange(onSize);

@@ -1,5 +1,6 @@
 import { ApiError } from "./api";
 import { ageMinutes, t } from "./format";
+import { load, save } from "./state";
 import type { Badge, ExportData, StatusInfo, View } from "./types";
 
 type Child = Node | string | number | null | undefined | false;
@@ -94,7 +95,9 @@ export function table<T extends Record<string, any>>(
   rows: T[],
   cols: Col<T>[],
   opts: { sortable?: boolean; rowClass?: (r: T) => string; onRow?: (r: T) => void; numbered?: boolean; start?: number;
-          /** Fit the panel width: fixed layout, long text cut with "…" (full text in the cell tooltip). */ fit?: boolean } = {},
+          /** Fit the panel width: fixed layout, long text cut with "…" (full text in the cell tooltip). */ fit?: boolean;
+          /** Summary rows under the data (median, mean…): same columns, never sorted; `cols` may re-format them. */
+          footer?: { rows: T[]; cols?: Col<T>[]; rowClass?: (r: T) => string }[] } = {},
 ): HTMLTableElement {
   let data = rows.slice();
   let sortKey = "";
@@ -108,6 +111,7 @@ export function table<T extends Record<string, any>>(
   }
   const thead = el("thead");
   const tbody = el("tbody");
+  const tfoot = el("tfoot");
   const head = el("tr", {}, opts.numbered ? el("th", { style: opts.fit ? { width: "44px" } : undefined }, "") : null, cols.map((c) =>
     el("th", {
       style: opts.fit && c.width ? { width: c.width } : undefined,
@@ -117,9 +121,11 @@ export function table<T extends Record<string, any>>(
       onclick: opts.sortable ? () => sortBy(c.key) : undefined,
     }, c.label)));
   thead.append(head);
-  tbl.append(thead, tbody);
+  tbl.append(thead, tbody, tfoot);
+  resizableColumns(tbl, head, [...(opts.numbered ? ["#"] : []), ...cols.map((c) => c.key)]);
 
   function sortBy(key: string) {
+    if (tbl.dataset.resizing) return; // the click that ends a column drag is not a sort
     dir = sortKey === key ? -dir : -1;
     sortKey = key;
     const col = cols.find((c) => c.key === key)!;
@@ -137,23 +143,27 @@ export function table<T extends Record<string, any>>(
     paint();
   }
 
+  const cell = (c: Col<T>, r: T) => {
+    const v = r[c.key];
+    const shown = c.fmt ? c.fmt(v, r) : v;
+    const missing = shown === null || shown === undefined || shown === "" || shown === "—";
+    const hv = c.heat ? (c.raw ? c.raw(r) : v) : null;
+    const heat = typeof hv === "number" && hv !== 0 ? (hv > 0 ? "heat-up" : "heat-down") : "";
+    return el("td", {
+      class: [c.num ? "n" : "", missing ? "missing" : heat, c.cls?.(v, r) ?? ""].join(" "),
+      title: missing ? t("Não disponível na fonte", "Not available from the source") : c.title?.(r),
+    }, missing ? "—" : shown);
+  };
   function paint() {
     tbody.replaceChildren(...data.map((r, idx) =>
       el("tr", { class: opts.rowClass?.(r) ?? "", onclick: opts.onRow ? (e: Event) => select(e.currentTarget as HTMLElement, r) : undefined,
                  style: opts.onRow ? { cursor: "pointer" } : undefined },
         opts.numbered ? el("td", { class: "rn" }, `${idx + (opts.start ?? 1)})`) : null,
-        cols.map((c) => {
-          const v = r[c.key];
-          const shown = c.fmt ? c.fmt(v, r) : v;
-          const missing = shown === null || shown === undefined || shown === "" || shown === "—";
-          const hv = c.heat ? (c.raw ? c.raw(r) : v) : null;
-          const heat = typeof hv === "number" && hv !== 0 ? (hv > 0 ? "heat-up" : "heat-down") : "";
-          return el("td", {
-            class: [c.num ? "n" : "", missing ? "missing" : heat, c.cls?.(v, r) ?? ""].join(" "),
-            title: missing ? t("Não disponível na fonte", "Not available from the source") : c.title?.(r),
-          }, missing ? "—" : shown);
-        }))));
+        cols.map((c) => cell(c, r)))));
   }
+  tfoot.replaceChildren(...(opts.footer ?? []).flatMap((g) => g.rows.map((r) =>
+    el("tr", { class: g.rowClass?.(r) ?? "" }, opts.numbered ? el("td", { class: "rn" }) : null,
+      (g.cols ?? cols).map((c) => cell(c, r))))));
   function select(tr: HTMLElement, r: T) {
     tbody.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel"));
     tr.classList.add("sel");
@@ -172,6 +182,68 @@ export function table<T extends Record<string, any>>(
     };
   }
   return tbl;
+}
+
+/** Drag the right edge of any column header to resize it; widths are remembered per table shape
+ *  (its column keys), and double-clicking an edge goes back to automatic widths. Once sized, the table
+ *  uses those exact widths: text cuts with "…" when narrower, the panel scrolls sideways when wider. */
+function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string[]) {
+  const sig = keys.join("|");
+  const ths = [...head.children] as HTMLElement[];
+  const original = ths.map((th) => th.style.width);
+  const originalMin = tbl.style.minWidth; // fit tables keep text columns from collapsing; restored on reset
+  const apply = (w: Record<string, number>) => {
+    const px = (i: number) => w[keys[i]] ?? (ths[i].offsetWidth || 100);
+    // Every column but the last keeps its exact width; the last one also takes any space left in the panel,
+    // so a narrow set of columns still fills the width instead of leaving an empty band.
+    ths.forEach((th, i) => { th.style.width = i < ths.length - 1 ? `${px(i)}px` : ""; });
+    tbl.classList.add("sized");
+    tbl.style.minWidth = "";
+    tbl.style.width = `max(100%, ${keys.reduce((s, _, i) => s + px(i), 0)}px)`;
+  };
+  const saved = load<Record<string, Record<string, number>>>("pbb.colw", {})[sig];
+  if (saved) apply(saved);
+  ths.forEach((th, i) => {
+    const grip = el("span", { class: "col-grip", title: t("Arraste para redimensionar · duplo clique: automático", "Drag to resize · double-click: automatic") });
+    grip.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      const all = load<Record<string, Record<string, number>>>("pbb.colw", {});
+      delete all[sig];
+      save("pbb.colw", all);
+      tbl.classList.remove("sized");
+      tbl.style.width = "";
+      tbl.style.minWidth = originalMin;
+      ths.forEach((h, j) => { h.style.width = original[j]; });
+    });
+    grip.addEventListener("click", (e) => e.stopPropagation());
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      grip.setPointerCapture(e.pointerId);
+      // Freeze every column at its current width first, so only the dragged one changes.
+      const widths: Record<string, number> = Object.fromEntries(keys.map((k, j) => [k, ths[j].getBoundingClientRect().width]));
+      apply(widths);
+      tbl.dataset.resizing = "1";
+      document.body.classList.add("resizing-col");
+      const x0 = e.clientX, w0 = widths[keys[i]];
+      const move = (ev: PointerEvent) => {
+        widths[keys[i]] = Math.max(28, Math.round(w0 + ev.clientX - x0));
+        apply(widths);
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move);
+        document.body.classList.remove("resizing-col");
+        const all = load<Record<string, Record<string, number>>>("pbb.colw", {});
+        all[sig] = widths;
+        save("pbb.colw", all);
+        setTimeout(() => delete tbl.dataset.resizing, 0);
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up, { once: true });
+      grip.addEventListener("lostpointercapture", up, { once: true });
+    });
+    th.append(grip);
+  });
 }
 
 export function tableExport<T extends Record<string, any>>(name: string, rows: T[], cols: Col<T>[]): ExportData {

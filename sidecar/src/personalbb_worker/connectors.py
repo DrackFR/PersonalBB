@@ -42,6 +42,24 @@ CONNECTORS = [
      "source": "Coinbase", "secret": None, "licence": "dados públicos de mercado", "url": "https://docs.cdp.coinbase.com/exchange/"},
     {"id": "binance", "name": "Binance", "region": "CRYPTO", "kinds": "candles diários (BRL/USDT…)",
      "source": "Binance", "secret": None, "licence": "dados públicos de mercado", "url": "https://developers.binance.com/"},
+    {"id": "b3bdi", "name": "B3 Boletim Diário", "region": "BR", "kinds": "aluguel de ações (SI), cadastro de instrumentos, renda fixa (DEB/RELS)",
+     "source": "B3 BDI", "secret": None, "licence": "dados públicos B3; uso pessoal", "url": "https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/consultas/boletim-diario/"},
+    {"id": "anbima", "name": "ANBIMA debêntures", "region": "BR", "kinds": "taxas e PU indicativos diários (DEB; 5 dias úteis, histórico local)",
+     "source": "ANBIMA", "secret": None, "licence": "dados públicos ANBIMA", "url": "https://www.anbima.com.br/pt_br/informar/taxas-de-debentures.htm"},
+    {"id": "snd", "name": "debentures.com.br (SND)", "region": "BR", "kinds": "características das emissões de debêntures (DEB)",
+     "source": "debentures.com.br", "secret": None, "licence": "dados públicos SND", "url": "https://www.debentures.com.br/"},
+    {"id": "cboe", "name": "Cboe índices de volatilidade", "region": "US", "kinds": "VIX, VXEWZ, VXAPL… histórico diário (HIVG)",
+     "source": "Cboe", "secret": None, "licence": "dados públicos Cboe; uso pessoal", "url": "https://www.cboe.com/tradable_products/vix/vix_historical_data/"},
+    {"id": "finra", "name": "FINRA short interest", "region": "US", "kinds": "posição vendida quinzenal EUA (SI)",
+     "source": "FINRA", "secret": None, "licence": "termos FINRA (dados públicos)", "url": "https://developer.finra.org/"},
+    {"id": "adsblol", "name": "adsb.lol", "region": "GLOBAL", "kinds": "aeronaves ADS-B/MLAT (AIR)", "source": "adsb.lol",
+     "secret": None, "licence": "ODbL 1.0", "url": "https://api.adsb.lol/docs"},
+    {"id": "aisstream", "name": "AISStream", "region": "GLOBAL", "kinds": "posições AIS ao vivo (SHIP: portos BR)",
+     "source": "AISStream", "secret": "AISSTREAM_API_KEY", "required": True, "licence": "termos AISStream (grátis, sem garantia)",
+     "url": "https://aisstream.io/authenticate", "hint": "chave da conta AISStream (login GitHub)"},
+    {"id": "opensky", "name": "OpenSky Network", "region": "GLOBAL", "kinds": "aeronaves (AIR OPENSKY; exige acordo por escrito)",
+     "source": "OpenSky", "secret": "OPENSKY_PERMISSION", "required": True, "plain": True, "licence": "termos OpenSky",
+     "url": "https://opensky-network.org/about/terms-of-use", "hint": "referência da permissão (quem concedeu, data)"},
 ]
 
 
@@ -143,6 +161,27 @@ def test(cid: str) -> dict:
         elif cid == "binance":
             d = get_json("https://api.binance.com/api/v3/ticker/price?symbol=BTCBRL", "Binance")
             msg = f"BTC-BRL {d.get('price')}"
+        elif cid == "adsblol":
+            from . import aircraft
+            r = aircraft.region({"bbox": "-24,-47.25,-23,-46"})
+            msg = f"{r.get('count', 0)} aeronaves na área de São Paulo" + (" (cache/limite de ritmo)" if r.get("paced") else "")
+        elif cid == "aisstream":
+            import time
+            from . import vessels
+            if not vessels.status()["key"]:
+                raise SourceError("AISStream", "sem chave")
+            vessels.vessels({"bbox": "SANTOS"})
+            time.sleep(4)
+            st = vessels.status()
+            if st.get("last_error") and not st["connected"]:
+                raise SourceError("AISStream", st["last_error"])
+            msg = f"{'conectado' if st['connected'] else 'conectando'} · {st['messages']} mensagens · {st['tracked']} navios"
+        elif cid == "opensky":
+            from . import aircraft
+            r = aircraft.region({"bbox": "-24,-47.25,-23,-46", "src": "opensky"})
+            if r.get("permission_required"):
+                raise SourceError("OpenSky", "registre a referência da permissão por escrito antes de usar")
+            msg = f"{r.get('count', 0)} aeronaves na área de São Paulo"
         else:
             msg = "sem teste"
         return {"ok": True, "message": msg}

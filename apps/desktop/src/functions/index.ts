@@ -24,3 +24,8 @@ import "./markets";
 import "./risk";
 import "./alerts";
 import "./ownership";
+import "./tools";
+import "./macro2";
+import "./tracking";
+import "./quant";
+import "./derivs";

@@ -1,0 +1,430 @@
+"""Back-tester (BTST): a periodically rebalanced long-only portfolio with transaction costs, against the Ibovespa
+or the CDI.
+
+Target weights at each rebalance:
+  - fixed: USER (typed weights), EW (equal weight), CURRENT (today's LEDGER weights — hindsight: today's choice
+    applied to the past);
+  - optimised: MINVAR, MAXSHARPE, RP (the PORTOPT solvers) recomputed at every rebalance from the `lookback` daily
+    total returns that end on the session BEFORE the rebalance day — no look-ahead;
+  - screen (DY, MOM): top N of today's liquid B3 stocks, equal weight, ranked on information dated on or before the
+    session before the rebalance: DY = cash proceeds with ex date in the last 365 days ÷ that close (brapi proceeds
+    and closes, both in current-share units); MOM = total return from 12 months to 1 month back.
+An asset enters only once it has a price (and, for optimised methods, 80% of the lookback); weights are renormalised
+over the eligible assets.
+
+Simulation (daily, close to close): holdings are units of each asset's total-return index, so proceeds are
+reinvested in the same asset. On a rebalance day the portfolio trades at the close to the target weights; cost =
+bps × traded notional (buys + sells), paid out of the portfolio (post-cost value solved by fixed point). The initial
+purchase is a trade too. A missing close is carried forward. Calendar = union of the assets' trading days.
+Rebalance days: the start, then the last session of every month (M), quarter (Q) or year (A).
+Metrics: CAGR, annualised vol (√252), Sharpe = mean daily excess return over the CDI × 252 ÷ vol, max drawdown,
+one-way turnover (½ Σ|Δw| including cash) per year excluding the initial purchase, costs paid, calendar-year returns.
+Biases and simplifications: survivorship (only today's listings have data — names that went bankrupt, were taken over
+or delisted are missing, which flatters results), hindsight in the choice of tickers, no taxes (IR 15%/20% on gains,
+15% on JCP), long-only without borrow, no liquidity limits or market impact beyond the flat bps.
+"""
+
+import math
+from bisect import bisect_left, bisect_right
+from datetime import date, timedelta
+
+from . import optimiser
+from .optimiser import parse_pct, parse_tickers
+
+PERIODS = {"3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15, "MAX": 30}
+REBAL = {"M": "mensal", "Q": "trimestral", "A": "anual"}
+FIXED = ("USER", "EW", "CURRENT")
+OPTIMISED = ("MINVAR", "MAXSHARPE", "RP")
+SCREENS = ("DY", "MOM")
+LOOKBACK = {"6M": 182, "1Y": 365, "2Y": 730, "3Y": 1095}
+MAX_FIXED, MAX_OPT = 40, 20
+MIN_COMMON = 60          # common daily returns needed to optimise at a rebalance (else equal weight)
+B3_FEES_BPS = 3.0        # B3 emolumentos 0,005% + liquidação 0,025% (pessoa física, ações à vista)
+
+
+# ---------------------------------------------------------------- pure engine
+
+def period_key(d: str, rebal: str) -> str:
+    if rebal == "M":
+        return d[:7]
+    if rebal == "Q":
+        return f"{d[:4]}Q{(int(d[5:7]) - 1) // 3}"
+    return d[:4]
+
+
+def schedule(dates: list[str], i0: int, rebal: str) -> list[int]:
+    """Rebalance indices: i0, then the last session of each period after it (never the final session alone)."""
+    out = [i0]
+    for i in range(i0 + 1, len(dates) - 1):
+        if period_key(dates[i], rebal) != period_key(dates[i + 1], rebal):
+            out.append(i)
+    return out
+
+
+def on_calendar(dates: list[str], obs_dates: list[str], values: list[float]) -> list[float | None]:
+    """Values carried forward onto the calendar (None before the first observation)."""
+    out, j = [], -1
+    for d in dates:
+        while j + 1 < len(obs_dates) and obs_dates[j + 1] <= d:
+            j += 1
+        out.append(values[j] if j >= 0 else None)
+    return out
+
+
+def trade(value: float, current: dict[str, float], target: dict[str, float], bps: float) -> tuple[float, float]:
+    """(post-cost value, traded notional) when moving holdings worth `current` (by asset, plus implicit cash) to
+    `target` weights of the post-cost value; cost = bps/10⁴ × traded, paid out of the portfolio."""
+    c = bps / 1e4
+    post = value
+    names = set(current) | set(target)
+    traded = 0.0
+    for _ in range(50):
+        traded = sum(abs(target.get(t, 0.0) * post - current.get(t, 0.0)) for t in names)
+        nxt = value - c * traded
+        if abs(nxt - post) <= 1e-12 * max(1.0, value):
+            post = nxt
+            break
+        post = nxt
+    return post, traded
+
+
+def simulate(dates: list[str], px: dict[str, list[float | None]], targets: dict[int, dict[str, float]],
+             bps: float, capital: float) -> dict:
+    """Daily values from the first rebalance; targets: {calendar index: {asset: weight}} (weights may sum < 1: cash)."""
+    first = min(targets)
+    units: dict[str, float] = {}
+    cash = capital
+    values, log = [], []
+    for i in range(first, len(dates)):
+        if i in targets:
+            hold = {t: u * px[t][i] for t, u in units.items()}
+            value = cash + sum(hold.values())
+            tgt = {t: w for t, w in targets[i].items() if w > 0 and px[t][i]}
+            s = sum(tgt.values())
+            if s > 1 + 1e-9:
+                tgt = {t: w / s for t, w in tgt.items()}
+            post, traded = trade(value, hold, tgt, bps)
+            w_old = {t: v / value for t, v in hold.items()} | {"_cash": cash / value}
+            w_new = dict(tgt) | {"_cash": 1 - sum(tgt.values())}
+            turnover = sum(abs(w_new.get(t, 0.0) - w_old.get(t, 0.0)) for t in set(w_old) | set(w_new)) / 2
+            units = {t: w * post / px[t][i] for t, w in tgt.items()}
+            cash = post * (1 - sum(tgt.values()))
+            log.append({"date": dates[i], "index": i, "n": len(tgt), "turnover": turnover, "cost": value - post,
+                        "traded": traded, "weights": tgt})
+        values.append(cash + sum(u * px[t][i] for t, u in units.items()))
+    return {"dates": dates[first:], "values": values, "log": log}
+
+
+def metrics(values: list[float], dates: list[str], rf_index: list[float]) -> dict:
+    rets = [b / a - 1 for a, b in zip(values, values[1:]) if a]
+    rf = [b / a - 1 for a, b in zip(rf_index, rf_index[1:])]
+    days = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days
+    total = values[-1] / values[0] - 1
+    cagr = (values[-1] / values[0]) ** (365.25 / days) - 1 if days >= 365 and values[-1] > 0 else None
+    vol = None
+    if len(rets) > 2:
+        m = sum(rets) / len(rets)
+        vol = math.sqrt(sum((r - m) ** 2 for r in rets) / (len(rets) - 1) * 252)
+    ex = [r - f for r, f in zip(rets, rf)]
+    sharpe = (sum(ex) / len(ex) * 252 / vol) if ex and vol else None
+    peak, mdd, dd = -math.inf, 0.0, []
+    for v in values:
+        peak = max(peak, v)
+        dd.append(v / peak - 1)
+        mdd = min(mdd, dd[-1])
+    return {"total": total, "cagr": cagr, "vol": vol, "sharpe": sharpe, "max_drawdown": mdd, "days": days}, dd
+
+
+def yearly(dates: list[str], series: dict[str, list[float]]) -> list[dict]:
+    """Calendar-year returns of each series (the first year measured from the start: partial)."""
+    ends: dict[str, int] = {}
+    for i, d in enumerate(dates):
+        ends[d[:4]] = i
+    out, prev = [], 0
+    years = sorted(ends)
+    for k, y in enumerate(years):
+        i = ends[y]
+        partial = (k == 0 and dates[0][5:] > "01-10") or (k == len(years) - 1 and dates[-1][5:] < "12-20")
+        row = {"year": int(y), "partial": partial}
+        for name, s in series.items():
+            row[name] = s[i] / s[prev] - 1 if s[prev] else None
+        out.append(row)
+        prev = i
+    return out
+
+
+# ---------------------------------------------------------------- target weights
+
+def _window(obs_dates: list[str], obs: list[float], end_excl: str, since: str) -> dict[str, float]:
+    a, b = bisect_left(obs_dates, since), bisect_left(obs_dates, end_excl)
+    return dict(zip(obs_dates[a:b], obs[a:b]))
+
+
+def optimised_weights(method: str, data: dict[str, dict], names: list[str], day: str, lookback: int,
+                      cdi: dict[str, float], max_w: float, min_w: float, cov: str) -> tuple[dict[str, float], str | None]:
+    """Weights from the `lookback` days of total returns before `day` (exclusive). Returns (weights, fallback reason)."""
+    since = (date.fromisoformat(day) - timedelta(days=lookback)).isoformat()
+    need = int(0.8 * lookback * 252 / 365)
+    series = {}
+    for t in names:
+        s = _window(data[t]["dates"], data[t]["tr"], day, since)
+        if len(s) >= need:
+            series[t] = s
+    if not series:
+        return {}, "sem histórico suficiente"
+    if len(series) == 1:
+        return {next(iter(series)): 1.0}, None
+    ds, rets = optimiser.align(series, since)
+    names = list(series)
+    if len(ds) < MIN_COMMON:
+        return {t: 1 / len(names) for t in names}, "poucos pregões em comum (pesos iguais)"
+    cols = [rets[t] for t in names]
+    mu, cv, _ = optimiser.estimate(cols, cov)
+    n = len(names)
+    lo, hi = optimiser.bounds(n, max(max_w, 1.0 / n), min(min_w, 1.0 / n))
+    if method == "MINVAR":
+        w = optimiser.min_variance(cv, lo, hi)
+    elif method == "RP":
+        w = optimiser.risk_parity(cv)
+    else:
+        r = [v for d, v in cdi.items() if since <= d < day]
+        rf = sum(r) / len(r) * 252 if r else 0.0
+        w = optimiser.max_sharpe(mu, cv, rf, lo, hi, optimiser.frontier(mu, cv, lo, hi, 8))
+    return {t: x for t, x in zip(names, w) if x > 1e-9}, None
+
+
+def screen_weights(kind: str, data: dict[str, dict], day: str, top: int) -> tuple[dict[str, float], list[dict]]:
+    """Top-N equal weight on information dated before `day` (signal = the previous session's close)."""
+    d0 = date.fromisoformat(day)
+    year_ago = (d0 - timedelta(days=365)).isoformat()
+    month_ago = (d0 - timedelta(days=30)).isoformat()
+    stale = (d0 - timedelta(days=10)).isoformat()
+    scored = []
+    for t, s in data.items():
+        ds = s["dates"]
+        j = bisect_left(ds, day) - 1                  # last session strictly before the rebalance day
+        if j < 0 or ds[j] < stale or ds[0] > year_ago:
+            continue                                   # no recent close, or less than a year of history
+        if kind == "DY":
+            cash = sum(a for d, a in s["divs"] if year_ago < d <= ds[j])
+            score = cash / s["close"][j] if s["close"][j] else None
+        else:
+            a, b = bisect_right(ds, year_ago) - 1, bisect_right(ds, month_ago) - 1
+            score = s["tr"][b] / s["tr"][a] - 1 if a >= 0 and b > a and s["tr"][a] else None
+        if score is not None:
+            scored.append({"ticker": t, "score": score})
+    scored.sort(key=lambda r: -r["score"])
+    pick = scored[:top]
+    return {r["ticker"]: 1 / len(pick) for r in pick} if pick else {}, pick
+
+
+def parse_weights(raw: str | None) -> dict[str, float]:
+    """'PETR4:40,VALE3:60' or 'PETR4=0.4 VALE3=0.6' → {ticker: weight} normalised to 1."""
+    out: dict[str, float] = {}
+    for part in (raw or "").replace(";", ",").replace(" ", ",").split(","):
+        if not part.strip():
+            continue
+        k, _, v = part.replace("=", ":").partition(":")
+        if not v:
+            raise ValueError(f"peso sem valor: {part} (use TICKER:peso)")
+        x = float(v.replace("%", "").replace(",", "."))
+        if x < 0:
+            raise ValueError("pesos negativos não são aceitos (só compra)")
+        out[k.strip().upper()] = out.get(k.strip().upper(), 0.0) + x
+    s = sum(out.values())
+    if out and s <= 0:
+        raise ValueError("pesos somam zero")
+    return {k: v / s for k, v in out.items()}
+
+
+# ---------------------------------------------------------------- HTTP handler
+
+def h_btst(q):
+    from . import quantdata
+    method = (q.get("method") or "EW").upper()
+    if method not in FIXED + OPTIMISED + SCREENS:
+        raise ValueError(f"method ∈ {list(FIXED + OPTIMISED + SCREENS)}")
+    screen = method in SCREENS
+    rebal = (q.get("rebal") or ("A" if screen else "M")).upper()
+    if rebal not in REBAL:
+        raise ValueError("rebal ∈ M, Q, A")
+    period = (q.get("period") or "5Y").upper()
+    if period not in PERIODS:
+        raise ValueError(f"period ∈ {list(PERIODS)}")
+    lb_key = (q.get("lookback") or "1Y").upper()
+    if lb_key not in LOOKBACK:
+        raise ValueError(f"lookback ∈ {list(LOOKBACK)}")
+    bps = float(str(q.get("cost") or "5").replace(",", "."))
+    if not 0 <= bps <= 500:
+        raise ValueError("cost entre 0 e 500 bps")
+    capital = float(q.get("capital") or 100_000)
+    fx = (q.get("fx") or "BRL").upper()
+    if fx not in ("BRL", "LOCAL"):
+        raise ValueError("fx ∈ BRL, LOCAL")
+    bench_id = (q.get("bench") or "^BVSP").upper()
+    max_w = parse_pct(q.get("max"), 0.30, "max")
+    min_w = parse_pct(q.get("min"), 0.0, "min")
+    cov = (q.get("cov") or "SAMPLE").upper()
+    if cov not in ("SAMPLE", "LW"):
+        raise ValueError("cov ∈ SAMPLE, LW")
+    top = max(3, min(int(q.get("n") or 10), 30))
+    uni_n = max(20, min(int(q.get("universe") or 60), 100))
+    notes: list[str] = []
+    user_w: dict[str, float] = {}
+    current: dict[str, float] = {}
+    picks_log: list[dict] = []
+    source = "input"
+
+    if screen:
+        uni = quantdata.universe(uni_n)
+        tickers = [r["ticker"] for r in uni]
+        source = "universe"
+    else:
+        user_w = parse_weights(q.get("weights")) if method == "USER" else {}
+        tickers = list(user_w) if user_w else parse_tickers(q.get("tickers"))
+        if method == "USER" and not user_w:
+            raise ValueError("USER: informe weights=TICKER:peso,…")
+        if not tickers or method == "CURRENT":
+            hold = quantdata.ledger_weights()
+            if not hold["weights"]:
+                return {"empty": True, "excluded": hold["excluded"]}
+            current = hold["weights"]
+            if method == "CURRENT" or not tickers:
+                tickers = sorted(current)
+            source = "ledger"
+            if method == "EW" and not q.get("tickers"):
+                notes.append("ativos = posições atuais do LEDGER (a escolha de hoje aplicada ao passado)")
+        cap = MAX_OPT if method in OPTIMISED else MAX_FIXED
+        if len(tickers) > cap:
+            raise ValueError(f"no máximo {cap} ativos para {method}")
+
+    data, errors, load_notes = quantdata.load(tickers, fx)
+    notes += load_notes
+    if not data:
+        raise LookupError("nenhum ativo com histórico: " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
+    today = date.today()
+    start = (today - timedelta(days=round(365.25 * PERIODS[period]))).isoformat()
+    cal = sorted({d for s in data.values() for d in s["dates"]})
+    i0 = max(1, bisect_left(cal, start))
+    if i0 >= len(cal) - 20:
+        raise LookupError("histórico curto demais para o período")
+    if method in FIXED:  # fixed weights need the assets to exist: start when the first one trades
+        firsts = [s["dates"][0] for s in data.values()]
+        i0 = max(i0, bisect_left(cal, min(firsts)))
+    px = {t: on_calendar(cal, s["dates"], s["tr"]) for t, s in data.items()}
+    cdi_since = (date.fromisoformat(cal[i0]) - timedelta(days=LOOKBACK[lb_key] + 10)).isoformat()
+    cdi = quantdata.cdi_rates(cdi_since)
+    lookback = LOOKBACK[lb_key]
+
+    sched = schedule(cal, i0, rebal)
+    targets: dict[int, dict[str, float]] = {}
+    fallbacks: list[str] = []
+    for i in sched:
+        day = cal[i]
+        priced = [t for t in data if px[t][i] is not None]
+        if method in OPTIMISED:
+            w, why = optimised_weights(method, data, [t for t in tickers if t in priced], day, lookback, cdi, max_w, min_w, cov)
+            if why:
+                fallbacks.append(f"{day}: {why}")
+        elif screen:
+            w, pick = screen_weights(method, data, day, top)
+            picks_log.append({"date": day, "picks": pick})
+        else:
+            base = user_w or current or {t: 1.0 for t in data}
+            elig = {t: base.get(t, 0.0) for t in priced if base.get(t, 0.0) > 0}
+            s = sum(elig.values())
+            w = {t: v / s for t, v in elig.items()} if s else {}
+        targets[i] = w
+    # Start on the first rebalance that could invest.
+    while sched and not targets[sched[0]]:
+        targets.pop(sched.pop(0))
+    if not sched:
+        raise LookupError("nenhum rebalanceamento com ativos elegíveis no período (histórico curto?)")
+    sim = simulate(cal, px, targets, bps, capital)
+    dates, values = sim["dates"], sim["values"]
+    cdi_idx = quantdata.cdi_index(dates, cdi)
+    m, dd = metrics(values, dates, cdi_idx)
+    bench, bench_label, bench_err = None, None, None
+    if bench_id == "CDI":
+        bench, bench_label = cdi_idx, "CDI"
+    else:
+        try:
+            b = quantdata.series(bench_id)
+            if b["currency"] == "USD" and fx == "BRL":
+                b = quantdata.to_brl(b, quantdata.ptax(today.year - int(dates[0][:4]) + 1))
+            braw = on_calendar(dates, b["dates"], b["tr"])
+            b0 = braw[0]
+            if b0:
+                bench = [(v or b0) / b0 for v in braw]
+                from . import stats_api
+                bench_label = stats_api.label(bench_id)
+            else:
+                bench_err = f"{bench_id}: sem histórico no início do back-test"
+        except Exception as e:
+            bench_err = f"{bench_id}: {e}"
+    bm = metrics(bench, dates, cdi_idx)[0] if bench else None
+    cm = metrics(cdi_idx, dates, cdi_idx)[0]
+    years_span = max(m["days"] / 365.25, 1e-9)
+    log = sim["log"]
+    turn_ann = sum(r["turnover"] for r in log[1:]) / years_span if len(log) > 1 else 0.0
+    costs = sum(r["cost"] for r in log)
+    avg_value = sum(values) / len(values)
+    avg_w: dict[str, float] = {}
+    for r in log:
+        for t, w in r["weights"].items():
+            avg_w[t] = avg_w.get(t, 0.0) + w / len(log)
+    last_w = log[-1]["weights"]
+    # drift from the last rebalance to the final close
+    final_hold = {t: last_w[t] * (px[t][-1] / px[t][log[-1]["index"]]) for t in last_w}
+    fh = sum(final_hold.values())
+    assets = [{"ticker": t, "avg_weight": avg_w.get(t, 0.0), "last_target": last_w.get(t), "final_weight": final_hold[t] / fh
+               if t in final_hold and fh else None, "first_date": data[t]["dates"][0], "name": data[t].get("name"),
+               "tr": (px[t][-1] / px[t][sched[0]] - 1) if px[t][sched[0]] and px[t][-1] else None}
+              for t in sorted(data, key=lambda t: -avg_w.get(t, 0.0)) if avg_w.get(t) or not screen]
+
+    if fallbacks:
+        notes.append(f"{len(fallbacks)} rebalanceamento(s) sem histórico para otimizar (pesos iguais ou ativos de fora); "
+                     f"primeiro: {fallbacks[0]}")
+    late = [t for t, s in data.items() if s["dates"][0] > dates[0]]
+    if late and not screen:
+        notes.append(f"entraram depois do início (sem histórico antes): {', '.join(late)}")
+    if bench_err:
+        notes.append(bench_err)
+    biases = [
+        "Viés de sobrevivência: só existem dados de ativos listados hoje — empresas que quebraram, foram compradas ou "
+        "saíram da bolsa no período não aparecem, o que tende a inflar o resultado.",
+        "Ativos escolhidos hoje (retrospectiva): o back-test não sabe como eles seriam escolhidos no passado."
+        if not screen else
+        "Universo = ações mais líquidas de hoje (liquidez e listagem de hoje aplicadas ao passado: look-ahead no universo).",
+        "Sem impostos (IR sobre ganhos e JCP), sem aluguel, sem limite de liquidez nem impacto de mercado além dos bps.",
+    ]
+    if screen:
+        biases.append("P/L ponto-no-tempo indisponível: o banco tem lucro e PL das DFP da CVM com data de recebimento "
+                      "(DT_RECEB), mas não a quantidade de ações por data; o valor de mercado histórico exigiria a "
+                      "quantidade de hoje (look-ahead). DY e momentum usam só preços e proventos com data ≤ pregão anterior.")
+    rebal_rows = [{"date": r["date"], "n": r["n"], "turnover": r["turnover"], "cost": r["cost"],
+                   "top": ", ".join(f"{t} {w:.0%}" for t, w in sorted(r["weights"].items(), key=lambda x: -x[1])[:6])}
+                  for r in log]
+    series = {"port": values, "cdi": cdi_idx} | ({"bench": bench} if bench else {})
+    return {
+        "method": method, "rebal": rebal, "period": period, "cost_bps": bps, "capital": capital, "fx": fx,
+        "lookback": lb_key if method in OPTIMISED else None, "source": source, "bench_id": bench_id,
+        "bench_label": bench_label, "tickers": sorted(data), "errors": errors,
+        "dates": dates, "port": [v / capital for v in values], "bench": bench, "cdi": cdi_idx, "drawdown": dd,
+        "metrics": {**m, "final_value": values[-1], "turnover_ann": turn_ann, "costs": costs, "costs_pct": costs / capital,
+                    "cost_drag": costs / avg_value / years_span, "n_rebalances": len(log),
+                    "avg_holdings": sum(r["n"] for r in log) / len(log),
+                    "excess_cagr": (m["cagr"] - bm["cagr"]) if bm and m["cagr"] is not None and bm["cagr"] is not None else None},
+        "bench_metrics": bm, "cdi_metrics": cm,
+        "yearly": yearly(dates, series), "rebalances": rebal_rows, "assets": assets,
+        "picks": picks_log[-1]["picks"] if picks_log else None,
+        "max_weight": max_w if method in OPTIMISED else None, "cov": cov if method in OPTIMISED else None,
+        "screen_top": top if screen else None, "universe": uni_n if screen else None,
+        "notes": notes, "biases": biases,
+        "cost_note": f"{bps:g} bps por operação sobre o valor negociado (compras + vendas); emolumentos + liquidação da "
+                     f"B3 ≈ {B3_FEES_BPS:g} bps (0,030%) para pessoa física — o resto cobre corretagem/spread",
+        "timing": "sinal e estimação com dados até o pregão anterior; negociação no fechamento do dia do rebalanceamento",
+    }
+
+
+ROUTES_GET = [(r"^/api/btst$", h_btst)]

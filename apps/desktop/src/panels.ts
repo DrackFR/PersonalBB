@@ -9,6 +9,7 @@ import { load, pushHistory, save, settings, saveSettings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 import { pickFunction } from "./fnpicker";
+import { saveSnapshot } from "./functions/tools";
 import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, type WinMsg } from "./windows";
 import { at, ids, insert, isQuad, mapIds, moveTo, preset, reconcile, rects, remove, replace, splits, swap, transpose, type Rect, type Side, type Tile } from "./tiling";
 
@@ -76,6 +77,7 @@ class Panel {
   abort: AbortController | null = null;
   disposers: (() => void)[] = [];
   exporter: (() => ExportData) | null = null;
+  lastStatus: StatusInfo | null = null;
 
   actEl: HTMLElement;
   quoteEl: HTMLElement;
@@ -164,6 +166,9 @@ class Panel {
       { label: t("Excel / CSV", "Excel / CSV"), run: () => this.exportCsv() },
       { label: t("Copiar tabela (TSV)", "Copy table (TSV)"), run: () => this.copyTsv() },
       { label: t("Imprimir", "Print"), run: () => window.print() },
+      { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), run: () => (this.exporter && this.s.ctx
+          ? void saveSnapshot({ ctx: this.s.ctx }, { data: this.exporter(), status: this.lastStatus ?? undefined })
+          : toast(t("Nada para salvar neste painel", "Nothing to snapshot in this panel"))) },
     ];
   }
 
@@ -271,6 +276,7 @@ class Panel {
   }
 
   setStatus(s: StatusInfo) {
+    this.lastStatus = s; // kept for SNAP: the snapshot records the source/ingested stamp shown
     const parts: (string | Node)[] = [];
     if (s.source) parts.push(`${t("fonte", "source")} ${s.source}`);
     if (s.event) parts.push(`${t("evento", "event")} ${date(s.event)}`);
@@ -291,6 +297,7 @@ class Panel {
     this.disposers.forEach((d) => { try { d(); } catch { /* ignore */ } });
     this.disposers = [];
     this.exporter = null;
+    this.lastStatus = null;
   }
 
   show(ctx: Ctx, pushBack = true) {

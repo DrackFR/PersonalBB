@@ -7,7 +7,7 @@ import { el, loading, showError, toast } from "../ui";
 
 export interface DocItem { link: string; delivered?: string; reference?: string; category?: string; subject?: string; type?: string; version?: string }
 
-const VIEWABLE = /^https:\/\/(www\.)?(rad\.cvm\.gov\.br|sec\.gov)\//;
+const VIEWABLE = /^https:\/\/((www\.)?(rad\.cvm\.gov\.br|sec\.gov)|www\.bcb\.gov\.br|www\.federalreserve\.gov)\//;
 export const canView = (url?: string | null) => !!url && VIEWABLE.test(url);
 
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "—");

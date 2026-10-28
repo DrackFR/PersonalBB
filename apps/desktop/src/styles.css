@@ -409,3 +409,10 @@ body.dragging-panel iframe { pointer-events: none; }
 
 /* Status bar: unread filing alerts */
 #statusbar .alrt-badge { background: var(--down); color: #fff; font-weight: 700; padding: 0 6px; cursor: pointer; }
+
+/* Resizable table columns: a grip on each header's right edge; a sized table keeps exact widths */
+table.grid th .col-grip { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 2; }
+table.grid th .col-grip:hover, body.resizing-col table.grid th .col-grip:active { background: rgba(255, 160, 0, .45); }
+table.grid.sized { table-layout: fixed; }
+table.grid.sized th, table.grid.sized td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-select: none; }

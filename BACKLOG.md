@@ -66,3 +66,17 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 `sources/brapi_{options,futures,tesouro,fii,insiders}.py`, matching `tests/test_*.py`, and
 `functions/{options,futures,tesouro,fii,insiders}.ts`. B will also touch `app.py` (route lists only),
 `functions/index.ts` (imports) and `analytics.ts` (BOND auto-fills VNA from `/api/vna`) after re-reading from disk.
+
+## P2 — claimed 2026-10-28 (A + sub-agents; each sub-agent creates only new files, A wires them in)
+
+| Item (blueprint row) | Owner | Status |
+|---|---|---|
+| Resizable columns in every table (user request) | A | done — drag the header edge (saved per table layout), double-click resets; the last column fills spare width; COMP/FII aggregate rows moved into the table footer |
+| Commodities monitor (115), policy-rate path WIRP (117), swap rates (156), central-bank resources (147) | A-sub4 | done — `GLCO` (NRG/CMDTY), `WIRP` BR (DI1 vs Copom calendar) / US (FFIP: EFFR + FOMC), `SWAP` (B3 DI×pré + UST/SOFR), `CENB` (Copom/FOMC statements, minutes, calendar; BCB/Fed docs in the viewer) |
+| Portfolio optimiser (167), backtesting with costs/FX (174), factor research (173), fundamental back-test (168) | A-sub5 | done — `PORTOPT` (min-var, max-Sharpe, risk parity, frontier, Ledoit–Wolf), `BTST` (EW/MINVAR/MAXSHARPE/RP/DY/MOM, costs, PTAX, CDI/Ibov), `FACT` (MOM/LOWVOL/SMB/MKT + LEDGER exposures). Survivorship bias stated; no value factor (no point-in-time share counts) |
+| Option back-test (159), implied-vol history (160), short interest / lending (129), related securities RELS (131), debentures/CRI/CRA (152) | A-sub6 | done — `OBT` (model-priced; no free option-quote history), `HIVG` (Cboe vol indices + daily B3 ATM-IV snapshots), `SI` (B3 lending, FINRA), `RELS` (classes, ADRs, BDRs, debentures), `DEB` (SND + ANBIMA + B3 trades; no free ratings/CRI-CRA terms) |
+| Price/news alerts (108), query language over cache (172), full-text search (182), reproducible exports (176), programmatic API docs (188) | A-sub7 | done — `SALT` (price/news rules, 60 s poller, status badge), `QL` (read-only SQL over the cache), `NSE` (full-text search), `SNAP` (panel snapshots with source/as-of/build), `APIDOC` (introspected route reference) |
+| Aircraft map (185), vessel map (184) | A-sub8 | done — `AIR` (adsb.lol, 500 req/day paced; watchlist + trails; OpenSky only with written permission per its terms), `SHIP` (AISStream WebSocket, BR ports; needs `AISSTREAM_API_KEY`) |
+| Already covered: intraday chart (122 → CHART 1m–90m), options monitor (158 → OPT/OMON), notebook (171 → NB) | — | done |
+| Remote long jobs (175): cloud compute does not fit a local desktop app | — | won't do |
+

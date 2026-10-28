@@ -199,6 +199,8 @@ def h_prices(q, ticker):
         try:
             # Paid token: full daily history once (cached 6 h by brapi.quote); free: last 3 months.
             divs = brapi.quote(t, "max" if config.BRAPI_TOKEN else None).get("dividends", [])
+            if config.BRAPI_TOKEN:
+                brapi.quote(t, "5d")  # the 6-hour history cache would freeze today's bar; recent bars refresh every 15 min
         except Exception as e:
             errors.append(str(e))
     rows = store.rows("SELECT date, open, high, low, close, volume, source, ingested_at FROM price_bar WHERE ticker=? "
@@ -436,6 +438,18 @@ ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
 ]
 ROUTES_POST += drawings.ROUTES_POST
 ROUTES_POST += alerts.ROUTES_POST
+from . import apidoc, nse, ql, salt, snapshots  # noqa: E402  (SALT alerts, QL console, NSE search, SNAP exports, API reference)
+ROUTES_GET += salt.ROUTES_GET + ql.ROUTES_GET + nse.ROUTES_GET + snapshots.ROUTES_GET + apidoc.ROUTES_GET
+ROUTES_POST += salt.ROUTES_POST + nse.ROUTES_POST + snapshots.ROUTES_POST
+from . import cbank, commodities, ratepath, swaps  # noqa: E402  (GLCO, WIRP, SWAP, CENB)
+ROUTES_GET += commodities.ROUTES_GET + ratepath.ROUTES_GET + swaps.ROUTES_GET + cbank.ROUTES_GET
+from . import aircraft, vessels  # noqa: E402  (AIR aircraft map/watchlist/trails, SHIP AIS vessels)
+ROUTES_GET += aircraft.ROUTES_GET + vessels.ROUTES_GET
+ROUTES_POST += aircraft.ROUTES_POST
+from . import backtest, factors, optimiser  # noqa: E402  (PORTOPT optimiser, BTST back-tester, FACT factor research)
+ROUTES_GET += optimiser.ROUTES_GET + backtest.ROUTES_GET + factors.ROUTES_GET
+from . import debentures, ivhist, lending, optbacktest, relsec  # noqa: E402  (OBT, HIVG, SI, RELS, DEB)
+ROUTES_GET += optbacktest.ROUTES_GET + ivhist.ROUTES_GET + lending.ROUTES_GET + relsec.ROUTES_GET + debentures.ROUTES_GET
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -488,12 +502,27 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
+    def _host_ok(self) -> bool:
+        """Only answer requests addressed to a loopback name. A page on another site that rebinds its own
+        domain to 127.0.0.1 (DNS rebinding) still sends its domain in Host, so it gets nothing back —
+        not the ledger, the cache or the QL console."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+        if name in ("127.0.0.1", "localhost", "::1"):
+            return True
+        self._send(403, {"error": "host not allowed"})
+        return False
+
     def do_OPTIONS(self):
+        if not self._host_ok():
+            return
         self.send_response(204)
         self._cors()
         self.end_headers()
 
     def do_GET(self):
+        if not self._host_ok():
+            return
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
         for pattern, fn in ROUTES_GET:
@@ -509,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(n)
 
     def do_POST(self):
+        if not self._host_ok():
+            return
         path = urllib.parse.urlsplit(self.path).path
         # Browsers always send Origin on cross-site POSTs: refuse any page that is not this app,
         # so a website cannot write keys, ledger entries or imports into the local worker.
@@ -533,6 +564,10 @@ def main():
     threading.Thread(target=_warm_universe, daemon=True).start()
     newsfeed.start_poller()
     alerts.start_poller()
+    aircraft.start_poller()
+    ivhist.start_poller()  # daily ATM-IV snapshot for watched B3 underlyings
+    debentures.start_poller()  # ANBIMA 5-day file every 6 h -> local history
+    salt.start_poller()
     srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "
           f"state={config.STATE_DIR}", flush=True)

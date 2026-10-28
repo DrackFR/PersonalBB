@@ -295,7 +295,13 @@ register({
         { key: "ex_date", label: t("Data-com", "Last cum date"), fmt: date },
         { key: "pay_date", label: t("Pagamento", "Payment"), fmt: date },
         { key: "label", label: t("Tipo", "Type") },
-        { key: "rate", label: `${curSym(d.security?.currency)}/${t("ação", "share")}`, num: true, fmt: (x) => num(x, 6) },
+        { key: "rate", label: `${curSym(d.security?.currency)}/${t("ação", "share")}`, num: true, fmt: (x) => num(x, 6),
+          title: () => t("Por ação atual (reexpresso por desdobramentos/grupamentos/bonificações posteriores)", "Per current share (restated for later splits, reverse splits and bonus shares)") },
+        ...(d.items.some((x: any) => x.rate_declared != null)
+          ? [{ key: "rate_declared", label: t("Declarado", "As declared"), num: true, fmt: (x: any, r: any) => num(x ?? r.rate, 6),
+               raw: (r: any) => r.rate_declared ?? r.rate,
+               title: (r: any) => (r.share_factor ? `${t("fator", "factor")} ${num(r.share_factor, 4)}` : t("sem evento posterior", "no later share event")) } as Col<any>]
+          : []),
         { key: "related", label: t("Referente a", "Related to") },
         { key: "approved", label: t("Aprovação", "Approved"), fmt: date },
       ];

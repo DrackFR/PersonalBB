@@ -9,6 +9,7 @@ back from brapi as an HTTP error, which surfaces as SourceError.
 """
 
 import json
+import math
 import time
 import urllib.parse
 
@@ -35,6 +36,19 @@ def check_range(range_: str) -> str:
     return r
 
 
+def restate_dividends(divs: list[dict], events: list[dict]) -> list[dict]:
+    """Cash proceeds in current-share units, like brapi's closes. brapi quotes cashDividends as declared (per share
+    at the time) but restates its price history for every later split, reverse split or bonus; each amount is
+    divided by the factors (new shares per old share) of the events whose last cum date is on or after its own.
+    The declared amount stays in rate_declared."""
+    evs = [(e["date"], float(e["factor"])) for e in events if e.get("date") and e.get("factor")]
+    out = []
+    for d in divs:
+        f = math.prod(k for dt, k in evs if dt >= d["ex_date"]) if d.get("ex_date") and d.get("rate") else 1.0
+        out.append({**d, "rate": d["rate"] / f, "rate_declared": d["rate"], "share_factor": f} if f and abs(f - 1) > 1e-9 else d)
+    return out
+
+
 def quote(ticker: str, range_: str | None = None) -> dict:
     """Quote + daily bars (upserted into price_bar) + cash dividends.
 
@@ -42,7 +56,7 @@ def quote(ticker: str, range_: str | None = None) -> dict:
     """
     range_ = check_range(range_ or DEFAULT_RANGE)
     ttl = TTL if range_ in FREE_RANGES else LONG_TTL
-    cache_key = f"brapi:{ticker}:{range_}"
+    cache_key = f"brapi:{ticker}:{range_}:v2"  # v2: dividends restated to current-share units
     cached = store.kv_get(cache_key)
     if cached:
         c = json.loads(cached)
@@ -76,12 +90,15 @@ def quote(ticker: str, range_: str | None = None) -> dict:
          "related": d.get("relatedTo"), "isin": d.get("isinCode")}
         for d in ((res.get("dividendsData") or {}).get("cashDividends") or [])
     ]
+    events = [{"date": (e.get("lastDatePrior") or "")[:10], "factor": e.get("factor"), "label": e.get("label")}
+              for e in ((res.get("dividendsData") or {}).get("stockDividends") or [])]
+    divs = restate_dividends(divs, events)
     data = {
         "ticker": ticker, "name": res.get("longName") or res.get("shortName"), "currency": res.get("currency"),
         "price": res.get("regularMarketPrice"), "change_pct": res.get("regularMarketChangePercent"),
         "time": res.get("regularMarketTime"), "volume": res.get("regularMarketVolume"),
         "market_cap": res.get("marketCap"), "high52": res.get("fiftyTwoWeekHigh"), "low52": res.get("fiftyTwoWeekLow"),
-        "dividends": divs, "bars": len(bars), "range": res.get("usedRange") or range_,
+        "dividends": divs, "share_events": events, "bars": len(bars), "range": res.get("usedRange") or range_,
         "source": SOURCE, "ingested_at": ingested,
     }
     store.kv_set(cache_key, json.dumps({"epoch": time.time(), "data": data}))
