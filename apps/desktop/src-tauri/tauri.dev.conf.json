@@ -1,0 +1,7 @@
+{
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420"
+  },
+  "bundle": { "active": false }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "personalbb"
+version = "0.1.0"
+description = "PersonalBB research terminal"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# Disk-saving defaults (blueprint D14): reduced debug info, incremental on.
+[profile.dev]
+debug = 1
+incremental = true
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 4

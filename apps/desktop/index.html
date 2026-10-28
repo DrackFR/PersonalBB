@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PersonalBB Terminal</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="cmdbar" role="search">
+        <span class="clock" id="clock"></span>
+        <span class="title" id="viewtitle">Launchpad</span>
+        <button class="chip" id="saveview">Save View</button>
+        <div class="cmd-wrap">
+          <input id="cmd" type="text" spellcheck="false" autocomplete="off"
+                 aria-label="Linha de comando" placeholder="<Add>  PETR4 DESC · W · NEWS · HELP" />
+          <ul id="suggest" role="listbox" hidden></ul>
+        </div>
+        <div id="groups" aria-label="Grupos"></div>
+        <div id="views" aria-label="Views"></div>
+        <div id="layouts" aria-label="Layout"></div>
+      </header>
+      <main id="grid"></main>
+      <div id="news" aria-label="Notícias"></div>
+      <footer id="statusbar" aria-live="polite"></footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

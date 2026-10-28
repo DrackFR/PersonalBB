@@ -1,0 +1,172 @@
+// BOND (Tesouro DU/252 engine) and SCREEN (CVM fundamentals screener).
+import { api, qs } from "../api";
+import { register } from "../command";
+import { date, big, num, pct, t } from "../format";
+import type { View } from "../types";
+import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
+
+// ------------------------------------------------------------------ BOND
+const KINDS = ["LTN", "NTN-F", "NTN-B", "NTN-B-P", "LFT"];
+
+function defaultMaturity(kind: string, year: string | undefined): string {
+  const y = year && /^\d{4}$/.test(year) ? Number(year) : new Date().getFullYear() + 5;
+  if (kind === "NTN-B" || kind === "NTN-B-P") return `${y}-${y % 2 ? "05" : "08"}-15`;
+  if (kind === "LFT") return `${y}-03-01`;
+  return `${y}-01-01`;
+}
+
+register({
+  name: "BOND",
+  title: ["Título público (DU/252)", "Government bond (DU/252)"],
+  aliases: ["YAS"],
+  usage: "BOND <LTN|NTN-F|NTN-B|NTN-B-P|LFT> <ano>",
+  help: [
+    "Precificação de títulos do Tesouro pela metodologia DU/252: fluxo de caixa com dias úteis (calendário nacional), PU truncado em 6 casas, cotação em 4, duração Macaulay/modificada, DV01 e cenários ±25/50/100 bp. NTN-B e LFT precisam do VNA (campo editável em âmbar) para o PU. Informe taxa ou preço (PU / cotação %) para resolver a outra. Validação contra os exemplos oficiais do Tesouro ainda pendente.",
+    "Treasury bond pricing under DU/252: business-day cash flows (national calendar), PU truncated to 6 decimals, quote to 4, Macaulay/modified duration, DV01 and ±25/50/100 bp scenarios. NTN-B and LFT need the VNA (amber editable field) for the PU. Enter a rate or a price (PU / quote %) to solve the other. Validation against Tesouro's official worked examples is still pending.",
+  ],
+  render(v) {
+    const kind = KINDS.find((k) => v.ctx.tails.includes(k)) ?? "LTN";
+    const year = v.ctx.tails.find((x) => /^\d{4}$/.test(x));
+    const kindSel = el("select", {}, KINDS.map((k) => el("option", { value: k, selected: k === kind }, k))) as HTMLSelectElement;
+    const mat = el("input", { type: "date", value: defaultMaturity(kind, year) }) as HTMLInputElement;
+    const rate = el("input", { type: "number", step: "0.0001", value: kind.startsWith("NTN-B") ? "7.20" : kind === "LFT" ? "0.10" : "13.50", style: { width: "90px" } }) as HTMLInputElement;
+    const price = el("input", { type: "number", step: "0.000001", placeholder: t("opcional", "optional"), style: { width: "120px" } }) as HTMLInputElement;
+    const settle = el("input", { type: "date" }) as HTMLInputElement;
+    const vna = el("input", { type: "number", step: "0.000001", placeholder: t("VNA do dia", "VNA of the day"), style: { width: "120px" } }) as HTMLInputElement;
+    const out = el("div");
+    kindSel.addEventListener("change", () => { mat.value = defaultMaturity(kindSel.value, mat.value.slice(0, 4)); calc(); });
+    const form = el("div", { class: "form" },
+      el("label", {}, t("Título", "Bond"), kindSel),
+      el("label", {}, t("Vencimento", "Maturity"), mat),
+      el("label", {}, t("Taxa % a.a.", "Rate % p.a."), rate),
+      el("label", {}, t("ou preço (PU / cotação %)", "or price (PU / quote %)"), price),
+      el("label", {}, t("Liquidação (padrão D+1)", "Settlement (default T+1)"), settle),
+      el("label", {}, "VNA (NTN-B/LFT)", vna),
+      el("button", { class: "btn primary", onclick: () => calc() }, t("Calcular", "Price")));
+    v.body.replaceChildren(form, out);
+    form.addEventListener("keydown", (e) => e.key === "Enter" && calc());
+
+    async function calc() {
+      out.replaceChildren(el("div", { class: "skeleton" }, el("div"), el("div")));
+      try {
+        const r = await api(`/api/bond?${qs({ kind: kindSel.value, maturity: mat.value, rate: price.value ? undefined : Number(rate.value) / 100,
+                                             price: price.value || undefined, settle: settle.value || undefined, vna: vna.value || undefined })}`, { signal: v.signal });
+        renderBond(v, out, r);
+        if (price.value) rate.value = (r.rate * 100).toFixed(4);
+      } catch (e) {
+        out.replaceChildren(el("div", { class: "err" }, String((e as Error).message)));
+      }
+    }
+    calc();
+  },
+});
+
+function renderBond(v: View, out: HTMLElement, r: any) {
+  const perVna = r.kind !== "LTN" && r.kind !== "NTN-F";
+  const flowCols: Col<any>[] = [
+    { key: "date", label: t("Data", "Date"), fmt: date },
+    { key: "du", label: "DU", num: true },
+    { key: "t", label: "DU/252", num: true, fmt: (x) => num(x, 6) },
+    { key: "cf", label: perVna ? t("Fluxo (% VNA)", "Flow (% VNA)") : t("Fluxo (R$)", "Flow (R$)"), num: true, fmt: (x) => num(x, 6) },
+    { key: "pv", label: t("Valor presente", "Present value"), num: true, fmt: (x) => num(x, 6) },
+  ];
+  const base = r.scenarios.find((s: any) => s.bp === 0).value;
+  const scen: Col<any>[] = [
+    { key: "bp", label: "Δ bp", num: true, fmt: (x) => (x > 0 ? `+${x}` : String(x)) },
+    { key: "rate", label: t("Taxa", "Rate"), num: true, raw: (s) => r.rate + s.bp / 1e4, fmt: (_, s) => pct(r.rate + s.bp / 1e4, 4) },
+    { key: "value", label: perVna ? t("Cotação %", "Quote %") : "PU", num: true, fmt: (x) => num(x, 6) },
+    { key: "chg", label: "Δ%", num: true, raw: (s) => s.value / base - 1, fmt: (_, s) => pct(s.value / base - 1, 3) },
+  ];
+  out.replaceChildren(
+    el("div", { class: "cols" },
+      el("dl", { class: "kv" },
+        el("dt", {}, t("Taxa", "Rate")), el("dd", {}, pct(r.rate, 4)),
+        el("dt", {}, "PU"), el("dd", { style: { color: "var(--editable)", fontSize: "15px" } }, r.pu != null ? `R$ ${num(r.pu, 6)}` : t("— (informe o VNA)", "— (enter VNA)")),
+        el("dt", {}, t("Cotação", "Quote")), el("dd", {}, r.quote != null ? `${num(r.quote, 4)}%` : "—"),
+        el("dt", {}, "DU"), el("dd", {}, String(r.du)),
+        el("dt", {}, t("Liquidação", "Settlement")), el("dd", {}, date(r.settle))),
+      el("dl", { class: "kv" },
+        el("dt", {}, t("Duration Macaulay", "Macaulay duration")), el("dd", {}, `${num(r.macaulay, 4)} ${t("anos", "yrs")}`),
+        el("dt", {}, t("Duration modificada", "Modified duration")), el("dd", {}, num(r.modified, 4)),
+        el("dt", {}, "DV01"), el("dd", {}, perVna && r.pu == null ? `${num(r.dv01, 6)} (% VNA)` : `R$ ${num(r.dv01, 6)}`),
+        el("dt", {}, t("Truncamento", "Truncation")), el("dd", { class: "muted" }, t("PU 6 casas · cotação 4 casas", "PU 6 dp · quote 4 dp")))),
+    el("div", { class: "cols" }, table(r.flows, flowCols), table(r.scenarios, scen)),
+  );
+  v.setExport(() => tableExport(`${r.kind}_${r.maturity}_fluxos`, r.flows, flowCols));
+  v.status({ source: t("motor interno DU/252 (calendário nacional)", "in-house DU/252 engine (national calendar)"), event: r.settle,
+             base: t("não validado contra exemplos do Tesouro", "not yet validated against Tesouro examples"), badge: "manual", badgeText: t("cálculo", "calc") });
+}
+
+// ------------------------------------------------------------------ SCREEN
+register({
+  name: "SCREEN",
+  title: ["Screening de companhias", "Company screen"],
+  aliases: ["EQS"],
+  usage: "SCREEN <expressão>   ex.: SCREEN roe > 15% and dl_ebit < 2",
+  help: [
+    "Filtra todas as companhias abertas com DFP consolidada no ano (CVM). Métricas: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit. Operadores: < <= > >= = != and or not + - * / e %. Cada critério mostra a cobertura; a política para dados ausentes é explícita (excluir ou reprovar). Ordene com 'roe' (crescente) ou '-roe' (decrescente).",
+    "Screens every listed company with a consolidated DFP for the year (CVM). Metrics: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit. Operators: < <= > >= = != and or not + - * / and %. Each criterion shows coverage; missing-data policy is explicit (exclude or fail). Sort with 'roe' (asc) or '-roe' (desc).",
+  ],
+  render(v) {
+    const expr = el("input", { class: "wide", value: v.ctx.tails.join(" ").toLowerCase() || "roe > 15% and margem_liq > 10% and dl_ebit < 2",
+                               "aria-label": t("Expressão", "Expression") }) as HTMLInputElement;
+    const thisYear = new Date().getFullYear();
+    const year = el("select", {}, [1, 2, 3].map((k) => el("option", { value: thisYear - k }, String(thisYear - k)))) as HTMLSelectElement;
+    const policy = el("select", { title: t("Dados ausentes", "Missing data") },
+      el("option", { value: "exclude" }, t("ausente: excluir", "missing: exclude")),
+      el("option", { value: "fail" }, t("ausente: reprovar", "missing: fail"))) as HTMLSelectElement;
+    const sort = el("input", { value: "-roe", style: { width: "90px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
+    const go = el("button", { class: "btn primary", onclick: () => runScreen() }, t("Executar", "Run"));
+    v.tool.replaceChildren(expr, year, policy, sort, go);
+    expr.addEventListener("keydown", (e) => e.key === "Enter" && runScreen());
+
+    async function runScreen() {
+      loading(v, t("CVM DFP (download único do ano)", "CVM DFP (one-off yearly download)"));
+      try {
+        const d = await api(`/api/screen?${qs({ expr: expr.value, year: year.value, policy: policy.value, sort: sort.value })}`, { signal: v.signal });
+        if (!d.universe) return emptyState(v, "Universo vazio para o ano", "Empty universe for the year");
+        const used = d.metrics.filter((m: string) => expr.value.toLowerCase().includes(m));
+        const show = [...new Set([...used, "receita", "lucro_liq", "roe", "margem_liq", "dl_ebit"])];
+        const ratio = (m: string) => /margem|roe|roa/.test(m);
+        const cols: Col<any>[] = [
+          { key: "name", label: t("Companhia", "Company") },
+          { key: "cd_cvm", label: "CVM", num: true },
+          ...show.map((m) => ({ key: m, label: m, num: true, fmt: (x: number) => (ratio(m) ? pct(x) : /dl_/.test(m) ? num(x, 2) : big(x)) })),
+          { key: "available_at", label: t("Disponível", "Available"), fmt: date },
+        ];
+        v.body.replaceChildren(
+          el("div", { class: "chips", style: { padding: "6px 8px" } },
+            el("span", { class: "covchip" }, `${d.matches} / ${d.universe} ${t("companhias", "companies")} · DFP ${d.year}`),
+            ...d.coverage.map((c: any) => el("span", { class: "covchip", title: t("Cobertura do critério", "Criterion coverage") },
+              `${c.criterion}: ${c.available}/${c.total}`)),
+            d.excluded_missing ? el("span", { class: "covchip" }, `${d.excluded_missing} ${t("excluídas por dado ausente", "excluded for missing data")}`) : null),
+          table(d.results, cols, { sortable: true, onRow: (r) => v.run(`SCREEN.OPEN ${r.cd_cvm}`) }));
+        v.setExport(() => tableExport(`screen_${d.year}`, d.results, cols));
+        v.status({ source: "CVM DFP (consolidado)", event: `${d.year}-12-31`, base: `${t("política", "policy")}: ${d.policy}`,
+                   badge: "fresh", badgeText: t("PIT por DT_RECEB", "PIT via DT_RECEB") });
+      } catch (e) {
+        showError(v, e);
+      }
+    }
+    runScreen();
+  },
+});
+
+// Opening a screen row: find a ticker for the CVM code and show DESC.
+register({
+  name: "SCREEN.OPEN",
+  title: ["Abrir companhia", "Open company"],
+  usage: "(interno)",
+  help: ["Abre a companhia selecionada no screening.", "Opens the company selected in the screen."],
+  async render(v) {
+    const cd = v.ctx.tails[0];
+    try {
+      const d = await api(`/api/search?q=${encodeURIComponent(cd)}`);
+      const hit = d.items?.[0];
+      if (hit) v.run(`${hit.ticker} DESC`);
+      else emptyState(v, `Sem ticker negociado para CVM ${cd}`, `No traded ticker for CVM ${cd}`);
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});

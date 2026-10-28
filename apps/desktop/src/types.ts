@@ -1,0 +1,55 @@
+export interface Ctx {
+  fn: string;
+  security?: string;
+  tails: string[];
+}
+
+export type Badge = "fresh" | "stale" | "fixture" | "manual" | "error";
+
+/** Panel status line: fonte · evento · publicado · ingerido · base · badge */
+export interface StatusInfo {
+  source?: string;
+  event?: string | null;
+  published?: string | null;
+  ingested?: string | null;
+  base?: string;
+  badge?: Badge;
+  badgeText?: string;
+}
+
+export interface ExportData {
+  name: string;
+  header: string[];
+  rows: (string | number | null | undefined)[][];
+}
+
+export interface View {
+  panelId: number;
+  ctx: Ctx;
+  body: HTMLElement;
+  tool: HTMLElement;
+  signal: AbortSignal;
+  status(s: StatusInfo): void;
+  subtitle(s: string): void;
+  /** Run a command line as if typed into this panel. */
+  run(cmd: string): void;
+  /** Re-render this panel with new tails (same function/security). */
+  retail(tails: string[]): void;
+  /** Load a security into the other panels of this panel's link group (monitor click). */
+  link(security: string): void;
+  setExport(fn: () => ExportData): void;
+  onDispose(fn: () => void): void;
+}
+
+export interface FnDef {
+  name: string;
+  title: [pt: string, en: string];
+  needsSecurity?: boolean;
+  /** Recognised tail tokens, so "CHART PETR4 5Y" can tell security from tail. */
+  tails?: string[];
+  usage: string;
+  help: [pt: string, en: string];
+  /** Muscle-memory aliases, active only with ":alias on". */
+  aliases?: string[];
+  render(v: View): Promise<void> | void;
+}

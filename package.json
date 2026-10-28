@@ -1,0 +1,11 @@
+{
+  "name": "personalbb",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "dev": "pnpm --filter @personalbb/desktop run dev",
+    "build": "pnpm --filter @personalbb/desktop run build",
+    "check": "pnpm --filter @personalbb/desktop run check"
+  }
+}

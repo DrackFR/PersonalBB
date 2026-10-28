@@ -1,0 +1,11 @@
+[project]
+name = "personalbb-worker"
+version = "0.1.0"
+description = "Local data/analytics worker for the PersonalBB research terminal"
+requires-python = ">=3.11"
+# Intentionally zero third-party runtime dependencies: stdlib http.server,
+# sqlite3, urllib, zipfile, csv. Nothing to install per worktree.
+dependencies = []
+
+[tool.uv]
+package = false

@@ -1,0 +1,410 @@
+"""Local HTTP API (stdlib only). Binds to loopback; the UI talks to /api/*."""
+
+import json
+import re
+import threading
+import traceback
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import __version__, bonds, comps, config, estimates, fixtures, ledger, notebook, screen, store
+from .calendar_br import add_business_days
+from .net import SourceError, now_iso, raw_cache_usage
+from .sources import bcb, brapi, cotahist, cvm, fred, ipe_feed
+
+ALLOWED_ORIGINS = {"http://127.0.0.1:1420", "http://localhost:1420", "http://127.0.0.1:1421",
+                   "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+
+_warm = {"tickers": "pending", "error": None}
+
+
+def _warm_universe():
+    if config.MODE == "fixtures":
+        _warm["tickers"] = "fixtures"
+        return
+    try:
+        cvm.load_tickers()
+        _warm["tickers"] = "ready"
+    except Exception as e:
+        _warm.update(tickers="error", error=str(e))
+
+
+# ------------------------------------------------------------------ helpers
+
+def resolve(ticker: str) -> dict:
+    t = ticker.upper()
+    if t == fixtures.TICKER:
+        return dict(fixtures.SECURITY)
+    sec = store.one("SELECT * FROM security WHERE ticker=?", (t,))
+    if not sec and _warm["tickers"] == "pending":
+        _warm_universe()
+        sec = store.one("SELECT * FROM security WHERE ticker=?", (t,))
+    if not sec:
+        return {"id": f"BR:{t}", "ticker": t, "name": None, "cd_cvm": None, "class": "EQ", "currency": "BRL",
+                "mic": "BVMF", "source": "não encontrado no cadastro CVM", "unresolved": True}
+    return sec
+
+
+def _need_cvm(sec: dict):
+    if not sec.get("cd_cvm"):
+        raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível)")
+
+
+def adjusted(bars: list[dict], divs: list[dict]) -> list[dict]:
+    """Back-adjust closes for cash proceeds: factor (1 - D/P) applied to dates <= last date with rights."""
+    by_date = {b["date"]: b for b in bars}
+    factors = []
+    for d in divs:
+        last_cum = d.get("ex_date")
+        if not last_cum or not d.get("rate") or last_cum not in by_date:
+            continue
+        p = by_date[last_cum]["close"]
+        if p:
+            factors.append((last_cum, 1 - d["rate"] / p))
+    out = []
+    for b in bars:
+        f = 1.0
+        for dt, fac in factors:
+            if b["date"] <= dt:
+                f *= fac
+        out.append({**b, "adj_close": round(b["close"] * f, 4) if b["close"] is not None else None})
+    return out
+
+
+# ------------------------------------------------------------------ handlers
+
+def h_health(q):
+    return {"ok": True, "version": __version__, "mode": config.MODE, "time": now_iso(), "universe": _warm,
+            "keys": {"brapi": bool(config.BRAPI_TOKEN), "fred": bool(config.FRED_API_KEY)}}
+
+
+def h_status(q):
+    return {"mode": config.MODE, "data_dir": str(config.DATA_DIR), "state_dir": str(config.STATE_DIR),
+            "raw_cache": raw_cache_usage(), "universe": _warm,
+            "counts": {t: store.one(f"SELECT COUNT(*) AS n FROM {t}")["n"]
+                       for t in ("security", "company", "fundamental_fact", "price_bar", "macro_obs", "ledger_txn")}}
+
+
+def h_search(q):
+    term = (q.get("q") or "").upper().strip()
+    if not term:
+        return {"items": []}
+    if term.isdigit():  # CVM code lookup (used when opening screen results)
+        return {"items": store.rows("SELECT ticker, name FROM security WHERE cd_cvm=? ORDER BY length(ticker), ticker",
+                                    (str(int(term)),))}
+    items = []
+    if fixtures.TICKER.startswith(term) or "DEMO" in term:
+        items.append({"ticker": fixtures.TICKER, "name": fixtures.SECURITY["name"], "fixture": True})
+    items += store.rows("SELECT ticker, name FROM security WHERE ticker LIKE ? ORDER BY length(ticker), ticker LIMIT 12",
+                        (term + "%",))
+    if len(items) < 8 and len(term) >= 3:
+        items += store.rows("SELECT ticker, name FROM security WHERE upper(name) LIKE ? AND ticker NOT LIKE ? "
+                            "ORDER BY ticker LIMIT 8", (f"%{term}%", term + "%"))
+    return {"items": items[:15], "universe": _warm["tickers"]}
+
+
+def h_security(q, ticker):
+    sec = resolve(ticker)
+    out = {"security": sec, "company": None, "quote": None, "quote_error": None}
+    if sec.get("source") == fixtures.SOURCE:
+        bars = fixtures.bars()
+        out["company"] = fixtures.COMPANY
+        out["quote"] = {"price": bars[-1]["close"], "change_pct": (bars[-1]["close"] / bars[-2]["close"] - 1) * 100,
+                        "source": fixtures.SOURCE, "ingested_at": None, "time": bars[-1]["date"]}
+        return out
+    if sec.get("cd_cvm"):
+        out["company"] = cvm.company(sec["cd_cvm"])
+    try:
+        out["quote"] = brapi.quote(sec["ticker"])
+    except Exception as e:
+        out["quote_error"] = str(e)
+        last = store.one("SELECT date, close, source, ingested_at FROM price_bar WHERE ticker=? ORDER BY date DESC LIMIT 1",
+                         (sec["ticker"],))
+        if last:
+            out["quote"] = {"price": last["close"], "time": last["date"], "source": last["source"],
+                            "ingested_at": last["ingested_at"], "stale": True}
+    return out
+
+
+def h_fin(q, ticker):
+    sec = resolve(ticker)
+    doc = (q.get("doc") or "DFP").upper()
+    stmt = (q.get("stmt") or "DRE").upper()
+    if stmt not in cvm.STATEMENTS:
+        raise ValueError(f"statement must be one of {cvm.STATEMENTS}")
+    if sec.get("source") == fixtures.SOURCE:
+        return {"security": sec, "doc": doc, "stmt": stmt, **fixtures.statement(stmt)}
+    _need_cvm(sec)
+    year = int(q.get("year") or (date.today().year - 1 if doc == "DFP" else date.today().year))
+    res = cvm.statement(sec["cd_cvm"], doc, stmt, year, int(q.get("depth") or 3))
+    if not res["rows"] and "year" not in q:
+        year -= 1
+        res = cvm.statement(sec["cd_cvm"], doc, stmt, year, int(q.get("depth") or 3))
+    return {"security": sec, "doc": doc, "stmt": stmt, "year": year, **res}
+
+
+def h_prices(q, ticker):
+    sec = resolve(ticker)
+    t = sec["ticker"]
+    if sec.get("source") == fixtures.SOURCE:
+        bars = fixtures.bars()
+        divs = fixtures.dividends()
+        return {"security": sec, "bars": adjusted(bars, divs), "sources": [fixtures.SOURCE], "dividends": divs}
+    errors = []
+    divs = []
+    manual = store.one("SELECT MAX(date) AS d FROM price_bar WHERE ticker=? AND source=?", (t, cotahist.SOURCE))
+    if config.MODE != "fixtures" and (not manual["d"] or manual["d"] < (date.today() - timedelta(days=4)).isoformat()):
+        try:
+            divs = brapi.quote(t).get("dividends", [])
+        except Exception as e:
+            errors.append(str(e))
+    rows = store.rows("SELECT date, open, high, low, close, volume, source, ingested_at FROM price_bar WHERE ticker=? "
+                      "ORDER BY date, CASE WHEN source=? THEN 0 ELSE 1 END", (t, cotahist.SOURCE))
+    merged = {}
+    for r in rows:
+        merged.setdefault(r["date"], r)  # COTAHIST wins on overlapping dates
+    bars = [merged[d] for d in sorted(merged)]
+    return {"security": sec, "bars": adjusted(bars, divs), "sources": sorted({b["source"] for b in bars}),
+            "dividends": divs, "errors": errors,
+            "ingested_at": max((b["ingested_at"] for b in bars), default=None)}
+
+
+def _monitor_row(ticker: str) -> dict:
+    """One monitor line: last, %1D/%1M/%YTD, volume and a 60-bar sparkline."""
+    try:
+        d = h_prices({}, ticker)
+    except Exception as e:
+        return {"ticker": ticker.upper(), "error": str(e)}
+    bars = [b for b in d["bars"] if b.get("close") is not None]
+    if not bars:
+        return {"ticker": ticker.upper(), "name": d["security"].get("name"), "error": "sem preços",
+                "errors": d.get("errors")}
+    last = bars[-1]
+
+    def ret_since(cutoff: str):
+        base = next((b for b in reversed(bars) if b["date"] <= cutoff), None)
+        return last["close"] / base["close"] - 1 if base and base["close"] else None
+
+    prev = bars[-2] if len(bars) > 1 else None
+    month = (date.fromisoformat(last["date"]) - timedelta(days=30)).isoformat()
+    ytd = f"{last['date'][:4]}-01-01"
+    ytd_base = next((b for b in reversed(bars) if b["date"] < ytd), None)
+    return {
+        "ticker": d["security"]["ticker"], "name": d["security"].get("name"), "last": last["close"],
+        "date": last["date"], "volume": last.get("volume"),
+        "chg": last["close"] - prev["close"] if prev else None,
+        "r1d": last["close"] / prev["close"] - 1 if prev and prev["close"] else None,
+        "r1m": ret_since(month),
+        "rytd": last["close"] / ytd_base["close"] - 1 if ytd_base else None,
+        "spark": [b["close"] for b in bars[-60:]], "source": " + ".join(d["sources"]),
+        "history_from": bars[0]["date"],
+    }
+
+
+def h_monitor(q):
+    tickers = [t for t in re.split(r"[,\s]+", (q.get("tickers") or "").upper()) if t][:60]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = list(pool.map(_monitor_row, tickers))
+    return {"rows": rows, "time": now_iso()}
+
+
+def h_news(q):
+    if config.MODE == "fixtures":
+        return {"items": [{**f, "company": fixtures.SECURITY["name"], "ticker": fixtures.TICKER,
+                           "alert": f["category"] == "Fato Relevante"} for f in fixtures.filings()["items"]],
+                "meta": {"source": fixtures.SOURCE}}
+    return ipe_feed.feed(int(q.get("limit") or 80))
+
+
+def h_div(q, ticker):
+    sec = resolve(ticker)
+    if sec.get("source") == fixtures.SOURCE:
+        return {"security": sec, "items": fixtures.dividends(), "source": fixtures.SOURCE}
+    data = brapi.quote(sec["ticker"])
+    return {"security": sec, "items": data.get("dividends", []), "source": "brapi", "ingested_at": data.get("ingested_at"),
+            "stale": data.get("stale", False)}
+
+
+def h_docs(q, ticker):
+    sec = resolve(ticker)
+    if sec.get("source") == fixtures.SOURCE:
+        return {"security": sec, **fixtures.filings()}
+    _need_cvm(sec)
+    year = int(q.get("year") or date.today().year)
+    res = cvm.filings(sec["cd_cvm"], year)
+    if not res["items"] and "year" not in q:
+        year -= 1
+        res = cvm.filings(sec["cd_cvm"], year)
+    return {"security": sec, "year": year, **res}
+
+
+def _series(sid: str, years: int):
+    src, code = sid.split(":", 1)
+    if config.MODE == "fixtures":
+        label, unit, freq = bcb.CATALOG.get(code, (code, "", "D")) if src == "SGS" else (*fred.CATALOG.get(code, (code, "")), "D")
+        return fixtures.macro(sid, label, unit, 10.0, 0.05, freq)
+    if src == "SGS":
+        return bcb.series(code, years)
+    if src == "FRED":
+        return fred.series(code, years)
+    raise ValueError("series id must be SGS:<code> or FRED:<id>")
+
+
+def h_series(q, sid):
+    return _series(urllib.parse.unquote(sid).upper(), int(q.get("years") or 5))
+
+
+def h_macro(q, region):
+    region = region.upper()
+    ids = {"BR": [f"SGS:{c}" for c in bcb.MACRO_BR], "US": [f"FRED:{c}" for c in fred.MACRO_US]}.get(region)
+    if ids is None:
+        raise ValueError("MACRO region must be BR or US")
+    def tile(sid):
+        try:
+            s = _series(sid, 2)
+            obs = [o for o in s["obs"] if o["value"] is not None]
+            return {**{k: v for k, v in s.items() if k != "obs"},
+                    "last": obs[-1] if obs else None, "prev": obs[-2] if len(obs) > 1 else None,
+                    "spark": [o["value"] for o in obs[-60:]]}
+        except SourceError as e:
+            return {"id": sid, "label": sid, "error": str(e), "source": e.source}
+
+    # Fetch in parallel; a small pool keeps us polite to the provider.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        tiles = list(pool.map(tile, ids))
+    return {"region": region, "tiles": tiles}
+
+
+def h_bond(q):
+    kind = (q.get("kind") or "LTN").upper()
+    if kind not in bonds.KINDS:
+        raise ValueError(f"kind must be one of {bonds.KINDS}")
+    maturity = date.fromisoformat(q["maturity"])
+    settle = date.fromisoformat(q["settle"]) if q.get("settle") else add_business_days(date.today(), 1)
+    vna = float(q["vna"]) if q.get("vna") else None
+    if q.get("price"):
+        rate = bonds.yield_from_price(kind, maturity, float(q["price"]), settle)
+    else:
+        rate = float(q.get("rate") or 0.12)
+    return bonds.price(kind, maturity, rate, settle, vna)
+
+
+def h_screen(q):
+    year = int(q.get("year") or date.today().year - 1)
+    if config.MODE != "fixtures":
+        cvm.build_screen_metrics(year)
+    return screen.run(q.get("expr") or "receita > 0", year, q.get("policy") or "exclude", q.get("sort"))
+
+
+def h_ledger(q):
+    return {"entries": ledger.entries(), **ledger.positions()}
+
+
+ROUTES_GET = [
+    (r"^/api/health$", h_health),
+    (r"^/api/status$", h_status),
+    (r"^/api/search$", h_search),
+    (r"^/api/security/([A-Za-z0-9.]+)$", h_security),
+    (r"^/api/fin/([A-Za-z0-9.]+)$", h_fin),
+    (r"^/api/prices/([A-Za-z0-9.]+)$", h_prices),
+    (r"^/api/div/([A-Za-z0-9.]+)$", h_div),
+    (r"^/api/docs/([A-Za-z0-9.]+)$", h_docs),
+    (r"^/api/series/([A-Za-z0-9:%]+)$", h_series),
+    (r"^/api/macro/([A-Za-z]+)$", h_macro),
+    (r"^/api/bond$", h_bond),
+    (r"^/api/screen$", h_screen),
+    (r"^/api/ledger$", h_ledger),
+    (r"^/api/monitor$", h_monitor),
+    (r"^/api/news$", h_news),
+]
+# Feature modules contribute their own routes (POST handlers take the decoded JSON body).
+ROUTES_GET += comps.ROUTES_GET + estimates.ROUTES_GET + notebook.ROUTES_GET
+ROUTES_POST = estimates.ROUTES_POST + notebook.ROUTES_POST
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = f"PersonalBBWorker/{__version__}"
+
+    def log_message(self, fmt, *args):  # quieter console
+        if config.MODE != "fixtures":
+            super().log_message(fmt, *args)
+
+    def _cors(self):
+        origin = self.headers.get("Origin")
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Filename")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+
+    def _send(self, status: int, payload):
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self._cors()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _run(self, fn, *args):
+        try:
+            self._send(200, fn(*args))
+        except SourceError as e:
+            self._send(502, {"error": str(e), "source": e.source, "status": e.status})
+        except (ValueError, KeyError, LookupError) as e:
+            self._send(400, {"error": str(e)})
+        except Exception as e:
+            traceback.print_exc()
+            self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        q = dict(urllib.parse.parse_qsl(url.query))
+        for pattern, fn in ROUTES_GET:
+            m = re.match(pattern, url.path)
+            if m:
+                return self._run(fn, q, *m.groups())
+        self._send(404, {"error": f"no route {url.path}"})
+
+    def _body(self) -> bytes:
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 600 * 1024 * 1024:
+            raise ValueError("upload too large")
+        return self.rfile.read(n)
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/import/cotahist":
+            return self._run(lambda: cotahist.import_bytes(self._body(), self.headers.get("X-Filename") or ""))
+        if path == "/api/ledger":
+            return self._run(lambda: ledger.add(json.loads(self._body() or b"{}")))
+        m = re.match(r"^/api/ledger/(\d+)/reverse$", path)
+        if m:
+            return self._run(lambda: ledger.reverse(int(m.group(1))))
+        for pattern, fn in ROUTES_POST:
+            m = re.match(pattern, path)
+            if m:
+                return self._run(lambda: fn(json.loads(self._body() or b"{}"), *m.groups()))
+        self._send(404, {"error": f"no route {path}"})
+
+
+def main():
+    threading.Thread(target=_warm_universe, daemon=True).start()
+    srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
+    print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "
+          f"state={config.STATE_DIR}", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

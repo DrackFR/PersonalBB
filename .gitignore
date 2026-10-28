@@ -1,0 +1,30 @@
+# dependencies and envs (shared stores live in %LOCALAPPDATA%\PersonalBB-Dev)
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# build outputs (Cargo target is redirected to the shared slot; this is a safety net)
+target/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+test-results/
+
+# local data / secrets
+.env*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.duckdb
+*.parquet
+*.log
+
+# notebook outputs
+notebooks/snapshots/
+notebooks/__marimo__/
+.ipynb_checkpoints/
+
+# Tauri regenerates these on every build
+apps/desktop/src-tauri/gen/

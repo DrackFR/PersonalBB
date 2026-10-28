@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+
+# esbuild (Vite) needs its postinstall to fetch the native binary.
+allowBuilds:
+  esbuild: true
