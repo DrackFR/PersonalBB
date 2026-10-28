@@ -1,0 +1,861 @@
+// CROSS (cross-rate matrix + PTAX/ECB fixings), FOCUS (BCB market expectations) and ECON (economic
+// statistics by country + series browser). Every series they list opens in SERIES.
+import { LineSeries, type Time } from "lightweight-charts";
+import { api, qs } from "../api";
+import { register } from "../command";
+import { date, num, signClass, t } from "../format";
+import { settings } from "../state";
+import type { View } from "../types";
+import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
+import { PERIODS, cssVar, cutoff, makeChart } from "./charts";
+
+const signed = (x: number | null | undefined, d = 2, suffix = "") => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}${suffix}`);
+const gap = () => el("span", { style: { width: "6px" } });
+const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
+  el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
+/** Replace the tails of one group (e.g. the view or the base) and keep the others. */
+const swap = (v: View, group: string[], next: string[]) => v.retail([...v.ctx.tails.filter((x) => !group.includes(x)), ...next]);
+
+/** Number the rows of a hand-built table ("1)" cell first; the caller leaves an empty header cell for it)
+ *  so they answer "<n> <GO>" like ui.table's numbered rows. */
+function numbered(tbl: HTMLTableElement, rows: HTMLTableRowElement[], pick: (i: number) => void) {
+  rows.forEach((tr, i) => tr.prepend(el("td", { class: "rn" }, `${i + 1})`)));
+  tbl.dataset.numbered = "1";
+  (tbl as any).pick = (n: number) => {
+    const tr = rows[n - 1];
+    if (!tr) return false;
+    rows.forEach((r) => r.classList.remove("sel"));
+    tr.classList.add("sel");
+    pick(n - 1);
+    return true;
+  };
+}
+
+// ------------------------------------------------------------------ CROSS
+const SIDE_TAILS: Record<string, string> = { ASK: "ask", VENDA: "ask", BID: "bid", COMPRA: "bid", MID: "mid", MEDIA: "mid" };
+const CROSS_WORDS = new Set(["PTAX", "ECB", "BCE", "VAR", ...Object.keys(SIDE_TAILS)]);
+
+/** About five significant digits, at least two decimals: 5,3346 · 29,586 · 0,033797. */
+export const fxNum = (x: number | null | undefined) =>
+  x == null ? "—" : num(x, Math.min(8, Math.max(2, 4 - Math.floor(Math.log10(Math.abs(x) || 1)))));
+
+register({
+  name: "CROSS",
+  title: ["Câmbio cruzado e fixings", "Cross rates and fixings"],
+  aliases: ["FXC"],
+  usage: "CROSS [PTAX|ECB] [USD EUR JPY…] [VAR] [VENDA|COMPRA|MEDIA] [AAAA-MM-DD]",
+  help: [
+    "Matriz de câmbio cruzado de UMA fonte oficial por vez — PTAX do BCB (boletim de fechamento ≈13h10, R$ por unidade) ou taxas de referência do BCE (≈14h10 CET, por EUR) —, sem misturar horários de fixing. Cada célula = quantas unidades da moeda da coluna valem 1 unidade da moeda da linha; a cor indica a variação contra o fixing anterior (VAR mostra a variação em %). Abaixo, os fixings do dia (PTAX: abertura, intermediários e fechamento, compra/venda e paridade). Clique numa moeda para o histórico (SERIES PTAX:EUR, SERIES ECB:BRL). Data opcional para fixings passados. PTAX: USD EUR GBP JPY CHF CAD AUD DKK NOK SEK; BCE: ~30 moedas.",
+    "Cross-rate matrix from ONE official source at a time — BCB PTAX (closing bulletin ≈13:10 BRT, BRL per unit) or ECB reference rates (≈14:10 CET, per EUR) — never mixing fixing times. Each cell = how many units of the column currency 1 unit of the row currency buys; colour = change against the previous fixing (VAR shows the % change). Below, the day's fixings (PTAX: opening, interim and closing bulletins, bid/ask and parity). Click a currency for its history (SERIES PTAX:EUR, SERIES ECB:BRL). Optional date for past fixings. PTAX: USD EUR GBP JPY CHF CAD AUD DKK NOK SEK; ECB: ~30 currencies.",
+  ],
+  async render(v) {
+    const tails = v.ctx.tails;
+    const src = tails.includes("ECB") || tails.includes("BCE") ? "ECB" : "PTAX";
+    const varMode = tails.includes("VAR");
+    const sideTail = tails.find((x) => x in SIDE_TAILS) ?? "ASK";
+    const side = SIDE_TAILS[sideTail];
+    const day = tails.find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+    const ccys = tails.filter((x) => /^[A-Z]{3}$/.test(x) && !CROSS_WORDS.has(x));
+    const input = el("input", { value: ccys.join(" "), style: { width: "190px" },
+                                placeholder: t("moedas (vazio = padrão)", "currencies (empty = default)") }) as HTMLInputElement;
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      swap(v, tails.filter((x) => /^[A-Z]{3}$/.test(x) && !CROSS_WORDS.has(x)), input.value.trim().toUpperCase().split(/[\s,]+/).filter(Boolean));
+    });
+    const dateIn = el("input", { type: "date", value: day ?? "", title: t("Fixing de uma data passada", "Fixing of a past date") }) as HTMLInputElement;
+    dateIn.addEventListener("change", () => swap(v, day ? [day] : [], dateIn.value ? [dateIn.value] : []));
+    v.tool.replaceChildren(
+      chip("PTAX", src === "PTAX", () => swap(v, ["ECB", "BCE", "PTAX"], ["PTAX"]), t("BCB, fechamento ≈13h10", "BCB, closing ≈13:10 BRT")),
+      chip(t("BCE", "ECB"), src === "ECB", () => swap(v, ["ECB", "BCE", "PTAX"], ["ECB"]), t("Referência do BCE ≈14h10 CET", "ECB reference ≈14:10 CET")),
+      gap(),
+      ...(src === "PTAX" ? [["ASK", t("Venda", "Ask")], ["BID", t("Compra", "Bid")], ["MID", t("Média", "Mid")]].map(([k, l]) =>
+        chip(l, side === SIDE_TAILS[k], () => swap(v, Object.keys(SIDE_TAILS), [k]))) : []),
+      gap(),
+      chip(t("Nível", "Level"), !varMode, () => swap(v, ["VAR"], [])), chip("Var %", varMode, () => swap(v, ["VAR"], ["VAR"])),
+      gap(), input, dateIn);
+    loading(v, src === "PTAX" ? "BCB PTAX" : "ECB");
+    try {
+      const d = await api(`/api/fx/cross?${qs({ source: src, ccys: ccys.join(","), side, date: day })}`, { signal: v.signal });
+      const series = (c: string) => c !== d.pivot && v.run(`SERIES ${d.source}:${c}`);
+      const head = el("tr", {}, el("th", { title: t("1 unidade da moeda da linha = x unidades da moeda da coluna", "1 unit of the row currency = x units of the column currency") }, "1 ↓ = x →"),
+        ...d.ccys.map((c: string) => el("th", { class: "n", title: d.names[c] }, c)));
+      const rows = d.ccys.map((a: string, i: number) => el("tr", {},
+        el("td", { class: "lbl", title: `${d.names[a]}${a === d.pivot ? "" : ` — ${t("clique: histórico", "click: history")}`}`,
+                   style: { cursor: a === d.pivot ? "default" : "pointer" }, onclick: () => series(a) }, a),
+        ...d.ccys.map((b: string, j: number) => {
+          if (i === j) return el("td", { class: "n diag" }, "");
+          const x = d.matrix[i][j], p = d.prev_matrix?.[i]?.[j] ?? null;
+          if (x == null) return el("td", { class: "n missing", title: t("sem fixing nesta data", "no fixing on this date") }, "—");
+          const chg = p ? x / p - 1 : null;
+          const tip = `1 ${a} = ${fxNum(x)} ${b}` + (p ? ` · ${t("anterior", "previous")} ${fxNum(p)} (${date(d.prev_date)}) · ${signed(chg! * 100, 2, "%")}` : "");
+          if (varMode) return el("td", { class: `n ${!chg ? "" : chg > 0 ? "heat-up" : "heat-down"}`, title: tip }, chg == null ? "—" : signed(chg * 100, 2, "%"));
+          return el("td", { class: `n ${signClass(chg)}`, title: tip }, fxNum(x));
+        })));
+      const matrix = el("table", { class: "grid mx" }, el("thead", {}, head), el("tbody", {}, ...rows));
+      const fixRows = d.fixings;
+      let fixCols: Col<any>[];
+      if (d.source === "PTAX") {
+        const bull = (r: any, i: number) => r.bulletins?.filter((b: any) => b.type !== "CLOSE")[i];
+        const bcol = (i: number, label: string): Col<any> => ({ key: `b${i}`, label, num: true, raw: (r) => bull(r, i)?.[side === "bid" ? "bid" : "ask"],
+          fmt: (_x, r) => (bull(r, i) ? fxNum(side === "mid" ? (bull(r, i).bid + bull(r, i).ask) / 2 : bull(r, i)[side]) : "—"),
+          title: (r) => (bull(r, i) ? `${bull(r, i).time} · ${t("compra", "bid")} ${fxNum(bull(r, i).bid)} · ${t("venda", "ask")} ${fxNum(bull(r, i).ask)}` : undefined) });
+        fixCols = [
+          { key: "ccy", label: t("Moeda", "Ccy") }, { key: "name", label: t("Nome", "Name"), cls: () => "muted" },
+          bcol(0, t("Abertura", "Open")), bcol(1, "11h"), bcol(2, "12h"), bcol(3, "13h"),
+          { key: "bid", label: t("Fech. compra", "Close bid"), num: true, fmt: fxNum },
+          { key: "ask", label: t("Fech. venda", "Close ask"), num: true, fmt: fxNum },
+          { key: "chg", label: "Var %", num: true, fmt: (x) => (x == null ? "—" : signed(x * 100, 2, "%")), heat: true },
+          { key: "par_ask", label: t("Paridade (USD)", "Parity (USD)"), num: true, fmt: fxNum, headTitle: t("Paridade de venda contra o dólar", "Ask parity against the US dollar") },
+          { key: "time", label: t("Hora", "Time") },
+        ];
+      } else {
+        fixCols = [
+          { key: "ccy", label: t("Moeda", "Ccy") }, { key: "name", label: t("Nome", "Name"), cls: () => "muted" },
+          { key: "rate", label: t("Por 1 EUR", "Per 1 EUR"), num: true, fmt: fxNum },
+          { key: "rate_prev", label: t("Anterior", "Previous"), num: true, fmt: fxNum },
+          { key: "value", label: t("EUR por unidade", "EUR per unit"), num: true, fmt: fxNum },
+          { key: "chg", label: t("Var % (vs EUR)", "Chg % (vs EUR)"), num: true, fmt: (x) => (x == null ? "—" : signed(x * 100, 2, "%")), heat: true },
+        ];
+      }
+      const errs = Object.entries(d.errors ?? {});
+      fill(v.body,
+        el("div", { class: "chips", style: { padding: "4px 6px" } },
+          el("span", { class: "covchip" }, d.fixing),
+          el("span", { class: "covchip" }, `${date(d.date)}${d.prev_date ? ` vs ${date(d.prev_date)}` : ""}`),
+          d.source === "PTAX" ? el("span", { class: "covchip" }, { ask: t("venda", "ask"), bid: t("compra", "bid"), mid: t("média compra/venda", "bid/ask mid") }[side as "ask"]) : null,
+          el("span", { class: "covchip" }, t(`pivô ${d.pivot}: cruzamentos = razão das taxas contra o ${d.pivot}`, `pivot ${d.pivot}: crosses = ratio of the rates against ${d.pivot}`))),
+        matrix,
+        el("div", { class: "sect", style: { marginTop: "6px" } }, d.source === "PTAX" ? t("Fixings PTAX do dia — boletins (R$ por unidade)", "PTAX fixings of the day — bulletins (BRL per unit)") : t("Taxas de referência do BCE", "ECB reference rates")),
+        table(fixRows, fixCols, { onRow: (r) => series(r.ccy), numbered: true }),
+        d.missing?.length ? el("div", { class: "note" }, `${t("Sem fixing em", "No fixing on")} ${date(d.date)}: ${d.missing.join(", ")}`) : null,
+        errs.length ? el("div", { class: "note" }, errs.map(([c, e]) => `${c}: ${e}`).join(" · ")) : null);
+      v.setExport(() => ({ name: `cross_${d.source}_${d.date}`, header: ["1 ↓ = x →", ...d.ccys], rows: d.matrix.map((r: any[], i: number) => [d.ccys[i], ...r]) }));
+      v.status({ source: d.source_label, event: d.date, ingested: d.ingested_at, base: d.fixing, ...sourceBadge(d.source_label, d.ingested_at, 60, d.stale) });
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
+
+// ------------------------------------------------------------------ FOCUS
+let indicatorList: Promise<any[]> | null = null;
+const focusIndicators = () => (indicatorList ??= api("/api/focus/indicators").then((d) => d.indicators as any[], (e) => { indicatorList = null; throw e; }));
+const FOCUS_VIEWS = ["COPOM", "MENSAL"];
+const streakText = (s: any) => (s?.dir == null ? "—" : `${s.dir > 0 ? "▲" : s.dir < 0 ? "▼" : "="} (${s.n}${s.capped ? "+" : ""})`);
+const streakClass = (s: any) => (s?.dir > 0 ? "up" : s?.dir < 0 ? "down" : "");
+/** Median minus 4 weeks ago, rounded so float noise (0,43 − 0,4300001) is not shown as a change. */
+const d4 = (r: any) => (r.w4 == null ? null : Math.round((r.median - r.w4) * 1e4) / 1e4);
+const baseText = (b: number) => (b ? t("respostas dos últimos 5 dias úteis", "answers of the last 5 business days") : t("respostas dos últimos 30 dias", "answers of the last 30 days"));
+
+register({
+  name: "FOCUS",
+  title: ["Expectativas de mercado (Focus/BCB)", "Market expectations (BCB Focus)"],
+  aliases: ["ECFC"],
+  usage: "FOCUS [COPOM | MENSAL [IPCA|IGPM|CAMBIO…] | <INDICADOR> [ANO]] [5D] [TODOS]",
+  help: [
+    "Pesquisa Focus do BCB (mediana das projeções de ~150 instituições). Sem argumentos: a tabela do Relatório Focus — para o ano corrente e o seguinte, mediana há 4 semanas, há 1 semana e hoje, comportamento semanal (▲ ▼ = e há quantas semanas), respondentes e a mediana só dos últimos 5 dias úteis; anos seguintes resumidos. TODOS inclui componentes do IPCA e do PIB. COPOM: Selic esperada em cada reunião, hoje e há 4 semanas, contra a meta atual. MENSAL: inflação mês a mês e inflação 12 meses à frente. <INDICADOR> [ANO] (IPCA, PIB, CAMBIO, SELIC, IGPM, CC, BC, IDP, DLSP, PRIM, NOM…): histórico diário da mediana, média, mínimo e máximo. 5D usa só as respostas dos últimos 5 dias úteis. 'Hoje' é a data da pesquisa: o BCB publica às segundas com dados até a sexta anterior.",
+    "BCB Focus survey (median of ~150 institutions' forecasts). No arguments: the Focus report table — for the current and next year, median 4 weeks ago, 1 week ago and today, weekly behaviour (▲ ▼ = and for how many weeks), respondents and the median of the last 5 business days only; later years summarised. TODOS adds IPCA and GDP components. COPOM: expected Selic at each meeting, today and 4 weeks ago, against the current target. MENSAL: month-by-month inflation and 12-month-ahead inflation. <INDICATOR> [YEAR] (IPCA, PIB, CAMBIO, SELIC, IGPM, CC, BC, IDP, DLSP, PRIM, NOM…): daily history of the median, mean, min and max. 5D uses only answers of the last 5 business days. 'Today' is the survey date: the BCB publishes on Mondays with data up to the previous Friday.",
+  ],
+  async render(v) {
+    const tails = v.ctx.tails;
+    const base = tails.includes("5D") ? 1 : 0;
+    loading(v, "BCB Focus");
+    try {
+      const inds = await focusIndicators();
+      const keys = new Map(inds.map((i: any) => [i.key, i]));
+      const key = tails.find((x) => keys.has(x));
+      const view = tails.includes("COPOM") ? "COPOM" : tails.includes("MENSAL") ? "MENSAL" : key ? "HIST" : "REPORT";
+      const allKeys = [...keys.keys()];
+      const viewGroup = [...FOCUS_VIEWS, ...allKeys, "TODOS"].concat(tails.filter((x) => /^\d{4}$/.test(x)));
+      v.tool.replaceChildren(
+        chip(t("Relatório", "Report"), view === "REPORT", () => swap(v, viewGroup, [])),
+        chip("Copom", view === "COPOM", () => swap(v, viewGroup, ["COPOM"])),
+        chip(t("Mensal", "Monthly"), view === "MENSAL", () => swap(v, viewGroup, ["MENSAL"])),
+        el("select", { class: `dark-select ${view === "HIST" ? "on" : ""}`, title: t("Histórico de um indicador", "History of one indicator"), style: { maxWidth: "220px" },
+                       onchange: (e: Event) => swap(v, viewGroup, [(e.target as HTMLSelectElement).value]) },
+          el("option", { value: "", selected: view !== "HIST" }, t("Histórico…", "History…")),
+          ...inds.map((i: any) => el("option", { value: i.key, selected: view === "HIST" && i.key === key }, t(i.label[0], i.label[1])))),
+        gap(),
+        chip(t("30 dias", "30 days"), !base, () => swap(v, ["5D"], []), baseText(0)),
+        chip(t("5 dias úteis", "5 business days"), !!base, () => swap(v, ["5D"], ["5D"]), baseText(1)));
+      if (view === "COPOM") return await renderCopom(v, base);
+      if (view === "MENSAL") return await renderMonthly(v, base, key ?? "IPCA", inds);
+      if (view === "HIST") return await renderHistory(v, base, keys.get(key!), tails.find((x) => /^\d{4}$/.test(x)));
+      return await renderReport(v, base, tails.includes("TODOS"));
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
+
+async function renderReport(v: View, base: number, all: boolean) {
+  const d = await api("/api/focus/summary", { signal: v.signal });
+  const years: string[] = d.years;
+  const full = years.slice(0, 2), brief = years.slice(2);
+  const rows = d.rows.filter((r: any) => all || r.main);
+  const h1 = el("tr", {}, el("th", { rowspan: 2 }, ""), el("th", { rowspan: 2 }, t("Mediana — agregado", "Median — aggregate")),
+    ...full.map((y) => el("th", { class: "grp", colspan: 7 }, y)), ...brief.map((y) => el("th", { class: "grp", colspan: 2 }, y)));
+  const fullHead = [t("Há 4 sem.", "4 wks ago"), t("Há 1 sem.", "1 wk ago"), t("Hoje", "Today"), t("Comp. sem.", "Weekly"), "Resp.", t("5 dias", "5 days"), t("Resp. 5d", "Resp. 5d")];
+  const h2 = el("tr", {}, ...full.flatMap(() => fullHead.map((x) => el("th", { class: "n" }, x))),
+    ...brief.flatMap(() => [t("Hoje", "Today"), t("Comp.", "Weekly")].map((x) => el("th", { class: "n" }, x))));
+  const open = (key: string, y: string) => v.run(`FOCUS ${key} ${y}${base ? " 5D" : ""}`);
+  const cell = (key: string, y: string, text: string, cls = "", title?: string) =>
+    el("td", { class: `n ${cls}`, title, onclick: (e: Event) => { e.stopPropagation(); open(key, y); } }, text);
+  const trs = rows.map((r: any) => el("tr", { class: "go", onclick: () => open(r.key, years[0]) },
+    el("td", { class: "lbl", title: `${r.key} — ${t("clique: histórico", "click: history")}` }, t(r.label[0], r.label[1])),
+    ...full.flatMap((y) => {
+      const c = r.cells[y];
+      if (!c) return Array.from({ length: 7 }, () => el("td", { class: "n missing" }, "—"));
+      const stats = `${t("média", "mean")} ${num(c.mean)} · ${t("desvio", "sd")} ${num(c.sd)} · min ${num(c.min)} · max ${num(c.max)}`;
+      return [cell(r.key, y, num(c.w4)), cell(r.key, y, num(c.w1)), cell(r.key, y, num(c.now), "", stats),
+              cell(r.key, y, streakText(c.streak), streakClass(c.streak)), cell(r.key, y, String(c.resp ?? "—"), "muted"),
+              cell(r.key, y, num(c.now5)), cell(r.key, y, String(c.resp5 ?? "—"), "muted")];
+    }),
+    ...brief.flatMap((y) => {
+      const c = r.cells[y];
+      return c ? [cell(r.key, y, num(c.now)), cell(r.key, y, streakText(c.streak), streakClass(c.streak))]
+               : [el("td", { class: "n missing" }, "—"), el("td", { class: "n missing" }, "—")];
+    })));
+  const tbl = el("table", { class: "grid mx" }, el("thead", {}, h1, h2), el("tbody", {}, ...trs));
+  numbered(tbl, trs, (i) => open(rows[i].key, years[0]));
+  fill(v.body, tbl,
+    el("div", { class: "note" }, t(
+      `Pesquisa de ${date(d.date)} (divulgada no 1º dia útil seguinte). Comp. sem.: ▲ alta, ▼ queda, = estável; entre parênteses, semanas consecutivas. Resp.: respondentes (30 dias); 5 dias: mediana só das respostas dos últimos 5 dias úteis. Clique numa linha para o histórico.${all ? "" : " TODOS mostra componentes do IPCA e do PIB."}`,
+      `Survey of ${date(d.date)} (published the next business day). Weekly: ▲ up, ▼ down, = unchanged; in brackets, consecutive weeks. Resp.: respondents (30 days); 5 days: median of the last 5 business days' answers only. Click a row for its history.${all ? "" : " TODOS adds IPCA and GDP components."}`)),
+    all ? null : el("div", { style: { padding: "0 6px" } }, chip(t("Todos os indicadores", "All indicators"), false, () => swap(v, ["TODOS"], ["TODOS"]))));
+  v.setExport(() => ({ name: `focus_${d.date}`, header: ["indicador", "ano", "ha_4_sem", "ha_1_sem", "hoje", "comp_dir", "comp_semanas", "resp", "hoje_5d", "resp_5d", "media", "dp", "min", "max"],
+    rows: rows.flatMap((r: any) => years.filter((y) => r.cells[y]).map((y) => {
+      const c = r.cells[y];
+      return [r.label[0], y, c.w4, c.w1, c.now, c.streak?.dir, c.streak?.n, c.resp, c.now5, c.resp5, c.mean, c.sd, c.min, c.max];
+    })) }));
+  v.status({ source: d.source, event: d.date, ingested: d.ingested_at, base: baseText(0), ...sourceBadge(d.source, d.ingested_at, 60 * 24 * 8, d.stale) });
+}
+
+/** Two step lines over the meetings (today solid, 4 weeks ago dotted) and the current target (dashed). */
+function pathChart(meetings: any[], selic: number | null, w = 560, h = 190): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const e = document.createElementNS(ns, tag);
+    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
+    if (text) e.textContent = text;
+    svg.append(e);
+  };
+  const vals = meetings.flatMap((m) => [m.median, m.w4]).concat(selic ?? []).filter((x): x is number => x != null);
+  if (!vals.length) return svg;
+  const lo = Math.floor(Math.min(...vals) * 2) / 2 - 0.25, hi = Math.ceil(Math.max(...vals) * 2) / 2 + 0.25;
+  const L = 40, R = 8, T = 10, B = 34;
+  const X = (i: number) => L + (i + 0.5) * ((w - L - R) / meetings.length);
+  const Y = (y: number) => T + ((hi - y) / (hi - lo || 1)) * (h - T - B);
+  add("rect", { x: 0, y: 0, width: w, height: h, fill: "#000" });
+  for (let y = Math.ceil(lo * 2) / 2; y <= hi; y += 0.5) {
+    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "#1f1f1f" });
+    if (Number.isInteger(y)) add("text", { x: L - 4, y: Y(y) + 3, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, num(y, 0));
+  }
+  if (selic != null) add("line", { x1: L, x2: w - R, y1: Y(selic), y2: Y(selic), stroke: "#fb8b1e", "stroke-dasharray": "4 3" });
+  const line = (key: string, stroke: string, dash?: string) => {
+    const pts = meetings.map((m, i) => (m[key] == null ? null : `${X(i)},${Y(m[key])}`)).filter(Boolean).join(" ");
+    add("polyline", { points: pts, fill: "none", stroke, "stroke-width": key === "median" ? 2 : 1.2, ...(dash ? { "stroke-dasharray": dash } : {}) });
+  };
+  line("w4", "#8c8c8c", "2 3");
+  line("median", "#ffffff");
+  meetings.forEach((m, i) => {
+    if (m.median != null) add("circle", { cx: X(i), cy: Y(m.median), r: 2.5, fill: "#fff" });
+    add("text", { x: X(i), y: h - B + 14, fill: "#cfcfcf", "font-size": 9.5, "text-anchor": "middle" }, m.meeting.replace(/\/20/, "/"));
+  });
+  return svg;
+}
+
+async function renderCopom(v: View, base: number) {
+  const d = await api(`/api/focus/copom?${qs({ base })}`, { signal: v.signal });
+  if (!d.meetings?.length) return emptyState(v, "Sem expectativas de Selic por reunião", "No Selic expectations by meeting");
+  const cur = d.selic?.value ?? null;
+  const cols: Col<any>[] = [
+    { key: "meeting", label: t("Reunião", "Meeting") },
+    { key: "median", label: t("Mediana", "Median"), num: true, fmt: (x) => num(x) },
+    { key: "w4", label: t("Há 4 sem.", "4 wks ago"), num: true, fmt: (x) => num(x) },
+    { key: "d4", label: t("Δ 4 sem.", "Δ 4 wks"), num: true, raw: d4, fmt: (_x, r) => (r.w4 == null ? "—" : signed(d4(r))), heat: true },
+    { key: "vs", label: t("Δ vs meta atual", "Δ vs current target"), num: true, raw: (r) => (cur == null ? null : r.median - cur), fmt: (_x, r) => (cur == null ? "—" : signed(r.median - cur)) },
+    { key: "mean", label: t("Média", "Mean"), num: true, fmt: (x) => num(x) },
+    { key: "sd", label: t("Desvio", "SD"), num: true, fmt: (x) => num(x) },
+    { key: "min", label: "Min", num: true, fmt: (x) => num(x) },
+    { key: "max", label: "Max", num: true, fmt: (x) => num(x) },
+    { key: "resp", label: "Resp.", num: true, cls: () => "muted" },
+  ];
+  fill(v.body,
+    el("div", { class: "chips", style: { padding: "4px 6px" } },
+      el("span", { class: "covchip" }, `${t("Meta Selic atual", "Current Selic target")}: ${cur == null ? "—" : num(cur) + "%"}${d.selic ? ` (${date(d.selic.date)})` : ""}`),
+      el("span", { class: "covchip" }, `${t("Pesquisa", "Survey")} ${date(d.date)} · ${t("comparação", "compared with")} ${date(d.w4_date)}`),
+      el("span", { class: "covchip" }, el("span", { style: { color: "#fff" } }, "━ "), t("hoje", "today"), el("span", { style: { color: "#8c8c8c" } }, "  ┄ "), t("há 4 semanas", "4 weeks ago"),
+        el("span", { style: { color: "#fb8b1e" } }, "  ╌ "), t("meta atual", "current target"))),
+    el("div", { style: { padding: "4px 6px" } }, pathChart(d.meetings, cur)),
+    table(d.meetings, cols));
+  v.setExport(() => tableExport(`focus_copom_${d.date}`, d.meetings, cols));
+  v.status({ source: d.source, event: d.date, ingested: d.ingested_at, base: baseText(base), ...sourceBadge(d.source, d.ingested_at, 60 * 24 * 8, d.stale) });
+}
+
+async function renderMonthly(v: View, base: number, key: string, inds: any[]) {
+  const monthly = inds.filter((i) => i.monthly);
+  if (!monthly.some((i) => i.key === key)) key = "IPCA";
+  const d = await api(`/api/focus/monthly?${qs({ ind: key, base })}`, { signal: v.signal });
+  v.tool.append(gap(), ...monthly.map((i) => chip(i.key, i.key === key, () => swap(v, monthly.map((m) => m.key), [i.key]), t(i.label[0], i.label[1]))));
+  const fmt = (x: number | null) => num(x);
+  const cols: Col<any>[] = [
+    { key: "month", label: t("Mês", "Month") },
+    { key: "median", label: t("Mediana", "Median"), num: true, fmt },
+    { key: "w4", label: t("Há 4 sem.", "4 wks ago"), num: true, fmt },
+    { key: "d4", label: t("Δ 4 sem.", "Δ 4 wks"), num: true, raw: d4, fmt: (_x, r) => (r.w4 == null ? "—" : signed(d4(r))), heat: true },
+    { key: "mean", label: t("Média", "Mean"), num: true, fmt },
+    { key: "sd", label: t("Desvio", "SD"), num: true, fmt },
+    { key: "min", label: "Min", num: true, fmt },
+    { key: "max", label: "Max", num: true, fmt },
+    { key: "resp", label: "Resp.", num: true, cls: () => "muted" },
+  ];
+  const ahead = Object.entries(d.ahead12 ?? {}) as [string, any][];
+  fill(v.body,
+    el("div", { class: "chips", style: { padding: "4px 6px" } },
+      el("span", { class: "covchip" }, `${t(d.label[0], d.label[1])} · ${t("pesquisa", "survey")} ${date(d.date)}`),
+      ...ahead.map(([name, a]) => el("span", { class: "covchip", title: t("Inflação esperada para os próximos 12 meses (suavizada)", "Expected inflation over the next 12 months (smoothed)") },
+        `${name} 12m ${t("à frente", "ahead")} ${num(a.median)}% (${t("há 4 sem.", "4 wks ago")} ${num(a.w4)}%)`))),
+    d.months.length ? table(d.months, cols) : el("div", { class: "empty" }, t("Sem expectativas mensais", "No monthly expectations")));
+  v.setExport(() => tableExport(`focus_mensal_${key}_${d.date}`, d.months, cols));
+  v.status({ source: d.source, event: d.date, ingested: d.ingested_at, base: baseText(base), ...sourceBadge(d.source, d.ingested_at, 60 * 24 * 8, d.stale) });
+}
+
+async function renderHistory(v: View, base: number, ind: any, yearTail?: string) {
+  const y0 = new Date().getFullYear();
+  const ref = yearTail ?? String(y0);
+  const years = [y0 - 1, y0, y0 + 1, y0 + 2, y0 + 3].map(String);
+  v.tool.append(gap(), ...years.map((y) => chip(y, y === ref, () => swap(v, v.ctx.tails.filter((x) => /^\d{4}$/.test(x)), [y]))));
+  const d = await api(`/api/focus/history/${ind.key}?${qs({ ref, base })}`, { signal: v.signal });
+  const obs = d.obs;
+  const last = obs[obs.length - 1];
+  v.subtitle(`${t(d.label[0], d.label[1])} · ${ref}`);
+  const box = el("div", { class: "chart-box" });
+  const sw = (c: string, dash = false) => el("span", { style: { display: "inline-block", width: "14px", borderTop: `2px ${dash ? "dotted" : "solid"} ${c}`, verticalAlign: "middle", margin: "0 4px 0 8px" } });
+  v.body.replaceChildren(el("div", { class: "chart-wrap" },
+    el("div", { class: "chart-legend" },
+      `${t(d.label[0], d.label[1])} — ${ref} · ${t("mediana", "median")} ${num(last.median)} (${date(last.date)}, ${last.resp} resp.)`,
+      el("div", { class: "muted" }, sw("#ffffff"), t("mediana", "median"), sw("#6fb7ff"), t("média", "mean"), sw("#8c8c8c", true), "min / max", ` · ${baseText(base)}`)),
+    box));
+  const chart = makeChart(v, box);
+  const line = (key: string, color: string, width: number, style = 0) => {
+    const s = chart.addSeries(LineSeries, { color, lineWidth: width as any, lineStyle: style, priceLineVisible: false, lastValueVisible: key === "median" });
+    s.setData(obs.filter((o: any) => o[key] != null).map((o: any) => ({ time: o.date as Time, value: o[key] })));
+  };
+  line("max", "#5a5a5a", 1, 2);
+  line("min", "#5a5a5a", 1, 2);
+  line("mean", cssVar("--accent") || "#6fb7ff", 1);
+  line("median", "#ffffff", 2);
+  chart.timeScale().fitContent();
+  v.setExport(() => ({ name: `focus_${d.key}_${ref}`, header: ["data", "mediana", "media", "desvio", "min", "max", "respondentes"],
+    rows: obs.map((o: any) => [o.date, o.median, o.mean, o.sd, o.min, o.max, o.resp]) }));
+  v.status({ source: d.source, event: last.date, ingested: d.ingested_at, base: `${d.unit} · ${baseText(base)}`, ...sourceBadge(d.source, d.ingested_at, 60 * 24 * 8, d.stale) });
+}
+
+// ------------------------------------------------------------------ ECON
+const PRESETS: [tail: string, pt: string, en: string][] = [["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["MUNDO", "Mundo", "World"], ["EURO", "Zona do euro", "Euro area"]];
+
+function period(d: string | undefined, freq: string): string {
+  if (!d) return "—";
+  if (freq === "A") return d.slice(0, 4);
+  if (freq === "Q") return `T${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1} ${d.slice(0, 4)}`;
+  if (freq === "M") return `${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  return date(d);
+}
+
+const value = (x: number | null | undefined, unit: string) =>
+  x == null ? "—" : Math.abs(x) >= 1000 ? num(x, 0) : unit.startsWith("R$/") ? num(x, 4) : num(x, 2);
+const delta = (x: number | null | undefined, kind: string, unit: string) =>
+  x == null ? "—" : kind === "pct" ? signed(x, 2, "%") : signed(x, Math.abs(x) >= 100 ? 0 : 2, unit.includes("%") ? " pp" : "");
+
+register({
+  name: "ECON",
+  title: ["Estatísticas econômicas por país", "Economic statistics by country"],
+  aliases: ["ECST"],
+  usage: "ECON [BR|US|<país>|MUNDO|EURO] · ECON <termos de busca>",
+  help: [
+    "Estatísticas por país: Brasil (≈30 séries do SGS/BCB — atividade, preços, juros, crédito e emprego, setor externo, fiscal), EUA (FRED, chave gratuita) e, para qualquer país ou agregado (ARG, China, Mundo, Zona do euro…), a tabela anual do World Economic Outlook do FMI com as projeções em itálico. Cada linha mostra último valor, período, variação contra o anterior e em 12 meses, e abre no SERIES ao clicar. Com outras palavras, busca séries no catálogo de dados abertos do BCB (SGS), no Ipeadata (~4 000 séries) e no FRED (com chave) — ex.: ECON IPCA serviços, ECON produção industrial.",
+    "Statistics by country: Brazil (≈30 BCB SGS series — activity, prices, rates, credit and labour, external, fiscal), the US (FRED, free key) and, for any country or aggregate (ARG, China, World, Euro area…), the IMF World Economic Outlook annual table with projections in italics. Each row shows the last value, period, change against the previous and over 12 months, and opens in SERIES when clicked. With other words it searches series in the BCB open-data catalogue (SGS), Ipeadata (~4,000 series) and FRED (with a key) — e.g. ECON IPCA serviços, ECON produção industrial.",
+  ],
+  async render(v) {
+    const q = v.ctx.tails.join(" ");
+    const input = el("input", { class: "wide", value: q,
+      placeholder: t("país (BR, US, ARG, China, Mundo…) ou busca (IPCA serviços, produção industrial…)", "country (BR, US, ARG, China, World…) or search (IPCA serviços, industrial production…)") }) as HTMLInputElement;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") v.retail(input.value.trim().toUpperCase().split(/\s+/).filter(Boolean));
+    });
+    v.tool.replaceChildren(...PRESETS.map(([tl, pt, en]) => chip(t(pt, en), q === tl || (!q && tl === "BR"), () => v.retail([tl]))), gap(), input);
+    loading(v, t("BCB SGS / FRED / FMI / Ipeadata", "BCB SGS / FRED / IMF / Ipeadata"));
+    try {
+      const d = await api(`/api/econ?${qs({ q })}`, { signal: v.signal });
+      if (d.kind === "search") return renderSearch(v, d);
+      await renderCountry(v, d);
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
+
+async function renderCountry(v: View, d: any) {
+  v.subtitle(d.name);
+  const flat: any[] = d.groups.flatMap((g: any) => g.rows.map((r: any) => ({ ...r, group: g.name })));
+  const trs: HTMLTableRowElement[] = [];
+  const body: HTMLElement[] = [];
+  for (const g of d.groups) {
+    body.push(el("tr", { class: "gh" }, el("td", { colspan: 10 }, t(g.name[0], g.name[1]))));
+    for (const r of g.rows) {
+      const tr = el("tr", { class: "go", title: `${r.id}${r.ingested_at ? ` · ${t("ingerido", "ingested")} ${r.ingested_at}` : ""}`, onclick: () => v.run(`SERIES ${r.id}`) },
+        el("td", { class: "lbl" }, t(r.label[0], r.label[1])),
+        ...(r.error
+          ? [el("td", { class: "missing", colspan: 8 }, r.error)]
+          : [el("td", { class: "n" }, value(r.last?.value, r.unit)),
+             el("td", { class: "muted" }, r.unit),
+             el("td", {}, period(r.last?.date, r.freq)),
+             el("td", { class: `n ${signClass(r.chg)}` }, delta(r.chg, r.kind, r.unit)),
+             el("td", { class: `n ${signClass(r.yoy)}` }, delta(r.yoy, r.kind, r.unit)),
+             el("td", {}, sparkline(r.spark, 70, 14)),
+             el("td", { class: "muted" }, r.freq),
+             el("td", { class: "muted" }, r.stale ? el("span", { class: "badge stale" }, t("desatualizado", "stale")) : r.id.split(":")[0])]));
+      trs.push(tr);
+      body.push(tr);
+    }
+  }
+  const sections: (HTMLElement | null)[] = [];
+  if (d.groups.length) {
+    const head = el("tr", {}, el("th", {}, ""), ...[t("Indicador", "Indicator"), t("Último", "Last"), t("Unidade", "Unit"), t("Período", "Period"),
+      t("Var.", "Chg"), "12 m", "", "Freq", t("Fonte", "Source")].map((x, i) => el("th", { class: [1, 4, 5].includes(i) ? "n" : "" }, x)));
+    const tbl = el("table", { class: "grid mx" }, el("thead", {}, head), el("tbody", {}, ...body));
+    numbered(tbl, trs, (i) => v.run(`SERIES ${flat[i].id}`));
+    sections.push(tbl);
+  }
+  const weoBox = el("div", {}, el("div", { class: "sect" }, t("FMI — World Economic Outlook", "IMF — World Economic Outlook")), el("div", { class: "note" }, t("carregando…", "loading…")));
+  sections.push(weoBox);
+  fill(v.body, ...sections);
+  const exportRows = () => flat.map((r) => [t(r.group[0], r.group[1]), r.id, t(r.label[0], r.label[1]), r.unit, r.last?.date, r.last?.value, r.chg, r.yoy, r.source]);
+  v.setExport(() => ({ name: `econ_${d.iso3}`, header: ["grupo", "id", "indicador", "unidade", "data", "valor", "var", "var_12m", "fonte"], rows: exportRows() }));
+  const stale = flat.some((r) => r.stale);
+  if (d.source) v.status({ source: d.source, ingested: d.ingested_at, base: d.name, ...sourceBadge(d.source, d.ingested_at, 60 * 12, stale) });
+  try {
+    const w = await api(`/api/econ/weo/${d.iso3}`, { signal: v.signal });
+    const proj = (y: string) => y >= w.first_projection;
+    const head = el("tr", {}, el("th", {}, t("Indicador (anual)", "Indicator (annual)")),
+      ...w.years.map((y: string) => el("th", { class: `n ${proj(y) ? "proj" : ""}`, title: proj(y) ? t("projeção do FMI", "IMF projection") : undefined }, proj(y) ? `${y}P` : y)));
+    const rows = w.rows.map((r: any) => el("tr", { class: "go", title: `IMF:${r.key}.${d.iso3}`, onclick: () => v.run(`SERIES IMF:${r.key}.${d.iso3} MAX`) },
+      el("td", { class: "lbl" }, t(r.label[0], r.label[1])),
+      ...w.years.map((y: string) => {
+        const x = r.values[y];
+        return el("td", { class: `n ${proj(y) ? "proj" : ""} ${x == null ? "missing" : ""}` }, x == null ? "—" : num(x, Math.abs(x) >= 1000 ? 0 : 1));
+      })));
+    fill(weoBox,
+      el("div", { class: "sect" }, `${t("FMI — World Economic Outlook", "IMF — World Economic Outlook")} · ${w.name}`),
+      el("table", { class: "grid mx" }, el("thead", {}, head), el("tbody", {}, ...rows)),
+      el("div", { class: "note" }, t(`${w.vintage ?? "WEO"}. Anos ≥ ${w.first_projection} (P, em itálico) são projeções do FMI; anos anteriores podem conter estimativas. Clique numa linha para o gráfico.`,
+                                     `${w.vintage ?? "WEO"}. Years ≥ ${w.first_projection} (P, italics) are IMF projections; earlier years may contain estimates. Click a row to chart it.`)));
+    if (!d.groups.length) {
+      v.setExport(() => ({ name: `weo_${d.iso3}`, header: ["indicador", ...w.years], rows: w.rows.map((r: any) => [r.label[0], ...w.years.map((y: string) => r.values[y])]) }));
+      v.status({ source: w.source, event: w.modified, ingested: w.ingested_at, base: w.name, ...sourceBadge(w.source, w.ingested_at, 60 * 24 * 8, w.stale) });
+    }
+  } catch (e) {
+    if ((e as any)?.name === "AbortError") return;
+    fill(weoBox, el("div", { class: "sect" }, t("FMI — World Economic Outlook", "IMF — World Economic Outlook")),
+      el("div", { class: "note" }, `${t("Indisponível", "Unavailable")}: ${(e as Error).message}`));
+  }
+}
+
+function renderSearch(v: View, d: any) {
+  v.subtitle(`"${d.query}"`);
+  if (!d.results.length) {
+    return emptyState(v, `Nenhuma série para "${d.query}"`, `No series for "${d.query}"`, ["ECON IPCA", "ECON PRODUÇÃO INDUSTRIAL", "ECON BR"]);
+  }
+  // Frequency and unit right after the name: Ipeadata often has the same name at several frequencies.
+  const cols: Col<any>[] = [
+    { key: "name", label: t("Série", "Series"), title: (r) => r.id },
+    { key: "freq", label: "Freq" },
+    { key: "unit", label: t("Unidade", "Unit"), cls: () => "muted" },
+    { key: "source", label: t("Fonte", "Source") },
+    { key: "updated", label: t("Atualizada", "Updated"), fmt: (x) => (x ? date(x) : "—") },
+    { key: "active", label: "", fmt: (x, r) => (r.curated ? t("painel", "panel") : x ? "" : t("inativa", "inactive")), cls: () => "muted" },
+    { key: "id", label: "ID", cls: () => "muted" },
+  ];
+  const errs = Object.entries(d.errors ?? {});
+  fill(v.body,
+    table(d.results, cols, { numbered: true, onRow: (r) => v.run(`SERIES ${r.id}`), sortable: true }),
+    errs.length ? el("div", { class: "note" }, errs.map(([s, e]) => `${s}: ${e}`).join(" · ")) : null,
+    d.fred_key ? null : el("div", { class: "note" }, t("FRED fora da busca: cadastre a chave gratuita em SOURCES.", "FRED not searched: add the free key in SOURCES.")),
+    d.fixture ? el("div", { class: "note" }, t("Modo FIXTURE: só o painel curado é pesquisado.", "FIXTURE mode: only the curated panel is searched.")) : null);
+  v.setExport(() => tableExport(`econ_busca`, d.results, cols));
+  v.status({ source: "BCB · Ipeadata · FRED", base: `${d.results.length} ${t("séries", "series")}`, badge: d.fixture ? "fixture" : "fresh", badgeText: d.fixture ? "FIXTURE" : t("busca", "search") });
+}
+
+// ------------------------------------------------------------------ CAL
+const CAL_RANGES: [tail: string, pt: string, en: string, back: number, ahead: number][] = [
+  ["SEMANA", "Semana", "Week", 1, 7], ["2SEM", "2 semanas", "2 weeks", 3, 14], ["MES", "Mês", "Month", 3, 31], ["PASSADO", "Últimos 30 dias", "Last 30 days", 30, 0]];
+const CAL_IMP: [tail: string, pt: string, en: string, min: number][] = [["ALTA", "Alta", "High", 3], ["MEDIA", "Média+", "Medium+", 2], ["TODOS", "Todas", "All", 1]];
+const shiftDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+/** Calendar day of an event in the terminal time zone (events without a published time keep their date). */
+const localDay = (e: any) => (e.at ? new Intl.DateTimeFormat("en-CA", { timeZone: settings.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(e.at)) : e.date);
+const localTime = (e: any) => (e.at ? new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit" }).format(new Date(e.at)) : "—");
+const calVal = (x: any) => {
+  if (!x || x.value == null) return "—";
+  const a = Math.abs(x.value);
+  const n = x.unit?.startsWith("Δ") ? signed(x.value, a >= 100 ? 0 : 1) : num(x.value, a >= 1000 ? 0 : 2);
+  return `${n}${x.unit?.startsWith("%") ? "%" : ""}`;
+};
+const calTip = (x: any, label: string) =>
+  (x ? `${label}: ${x.unit ?? ""}${x.period ? ` · ${t("referência", "reference")} ${date(x.period)}` : ""}${x.source ? ` · ${x.source} (${x.resp} resp., ${date(x.date)})` : ""}` : undefined);
+const openEvent = (v: View, e: any) => (e.cmd ? v.run(e.cmd) : e.url ? window.open(e.url, "_blank", "noopener") : undefined);
+
+register({
+  name: "CAL",
+  title: ["Calendário econômico", "Economic calendar"],
+  aliases: ["WECO"],
+  usage: "CAL [BR|US] [SEMANA|2SEM|MES|PASSADO] [ALTA|MEDIA|TODOS]",
+  help: [
+    "Agenda de divulgações e decisões, no fuso do terminal (:tz): Brasil — IBGE (calendário oficial: IPCA, IPCA-15, PIB, PNAD, PIM, PMC, PMS…), Copom (datas do comunicado anual do BCB; decisão a partir de 18h30, ata na terça seguinte às 8h) e Relatório Focus (1º dia útil da semana; horário não divulgado); EUA — BLS/BEA/Census/Fed pelas datas do FRED (chave gratuita) no horário padrão de cada órgão, e decisões do FOMC (14h ET). Anterior e atual vêm das séries SGS/FRED (pelo mês de referência no IBGE); consenso = mediana Focus (IPCA do mês, Selic da reunião). Clique num evento para o gráfico ou a função relacionada.",
+    "Releases and decisions in the terminal time zone (:tz): Brazil — IBGE (official calendar: IPCA, IPCA-15, GDP, PNAD, industry, retail, services…), Copom (dates from the BCB's yearly Comunicado; decision from 18:30, minutes the following Tuesday at 08:00) and the Focus report (first business day of the week; time not published); US — BLS/BEA/Census/Fed via FRED release dates (free key) at each agency's standard time, and FOMC decisions (14:00 ET). Prior and actual come from the SGS/FRED series (by reference month for IBGE); consensus = Focus median (IPCA of the month, Selic at the meeting). Click an event for its chart or related function.",
+  ],
+  async render(v) {
+    const tails = v.ctx.tails;
+    const region = tails.includes("BR") ? "BR" : tails.includes("US") ? "US" : "ALL";
+    const range = CAL_RANGES.find((r) => tails.includes(r[0])) ?? CAL_RANGES[1];
+    const imp = CAL_IMP.find((r) => tails.includes(r[0])) ?? CAL_IMP[1];
+    const regions: [string, string, string][] = [["ALL", "Todos", "All"], ["BR", "Brasil", "Brazil"], ["US", "EUA", "US"]];
+    v.tool.replaceChildren(
+      ...regions.map(([k, pt, en]) => chip(t(pt, en), region === k, () => swap(v, ["BR", "US"], k === "ALL" ? [] : [k]))),
+      gap(), ...CAL_RANGES.map((r) => chip(t(r[1], r[2]), r === range, () => swap(v, CAL_RANGES.map((x) => x[0]), [r[0]]))),
+      gap(), ...CAL_IMP.map((r) => chip(t(r[1], r[2]), r === imp, () => swap(v, CAL_IMP.map((x) => x[0]), [r[0]]), t("importância mínima", "minimum importance"))));
+    loading(v, "IBGE / BCB / FRED / Fed");
+    try {
+      const d = await api(`/api/calendar?${qs({ from: shiftDays(-range[3]), to: shiftDays(range[4]), region: region === "ALL" ? undefined : region })}`, { signal: v.signal });
+      const events = d.events.filter((e: any) => e.importance >= imp[3]);
+      const now = Date.now();
+      const nextId = events.find((e: any) => e.at && new Date(e.at).getTime() >= now)?.id;
+      const today = localDay({ at: new Date().toISOString() });
+      const wd = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { weekday: "long", timeZone: "UTC" });
+      const head = el("tr", {}, el("th", {}, ""), ...[t("Hora", "Time"), t("País", "Ctry"), t("Evento", "Event"), "Ref.", "Imp.",
+        t("Anterior", "Prior"), t("Consenso", "Consensus"), t("Atual", "Actual"), t("Fonte", "Source")].map((x, i) => el("th", { class: i >= 5 && i <= 7 ? "n" : "" }, x)));
+      const body: HTMLElement[] = [];
+      const trs: HTMLTableRowElement[] = [];
+      let lastDay = "";
+      for (const e of events) {
+        const day = localDay(e);
+        if (day !== lastDay) {
+          lastDay = day;
+          const label = `${wd.format(new Date(day + "T12:00:00Z"))}, ${date(day)}${day === today ? ` — ${t("hoje", "today")}` : ""}`;
+          body.push(el("tr", { class: `gh ${day === today ? "cal-today" : ""}` }, el("td", { colspan: 11 }, label)));
+        }
+        const past = e.at ? new Date(e.at).getTime() < now : day < today;
+        const surprise = e.actual && e.consensus ? e.actual.value - e.consensus.value : null;
+        const tr = el("tr", { class: `${e.cmd || e.url ? "go" : ""} ${past ? "past" : ""} ${e.id === nextId ? "next" : ""}`,
+                              title: [e.detail, e.cmd ?? e.url].filter(Boolean).join(" · "), onclick: () => openEvent(v, e) },
+          el("td", { title: e.time_known ? undefined : t("horário não divulgado pela fonte", "time not published by the source") }, `${e.id === nextId ? "▶ " : ""}${localTime(e)}`),
+          el("td", {}, e.country),
+          el("td", { class: "lbl" }, t(e.title[0], e.title[1])),
+          el("td", { class: "muted" }, e.ref ?? ""),
+          el("td", { class: "imp", title: `${e.importance}/3` }, "●".repeat(e.importance)),
+          el("td", { class: "n", title: calTip(e.prior, t("anterior", "prior")) }, calVal(e.prior)),
+          el("td", { class: "n", title: calTip(e.consensus, t("consenso", "consensus")) }, calVal(e.consensus)),
+          el("td", { class: `n ${signClass(surprise)}`, title: calTip(e.actual, t("atual", "actual")) }, calVal(e.actual)),
+          el("td", { class: "muted" }, e.source));
+        trs.push(tr);
+        body.push(tr);
+      }
+      const tbl = el("table", { class: "grid mx cal" }, el("thead", {}, head), el("tbody", {}, ...body));
+      numbered(tbl, trs, (i) => openEvent(v, events[i]));
+      const errs = Object.entries(d.sources as Record<string, any>).filter(([, s]) => s.error);
+      fill(v.body,
+        events.length ? tbl : el("div", { class: "empty" }, t("Nenhum evento no período", "No events in this period")),
+        errs.length ? el("div", { class: "note" }, errs.map(([n, s]) => `${n}: ${s.error}`).join(" · ")) : null,
+        el("div", { class: "note" }, t(`Horários no fuso ${settings.tz}. ● importância. Anterior/atual: séries SGS/FRED; consenso: mediana Focus. Cor do "atual" = acima/abaixo do consenso.`,
+                                       `Times in ${settings.tz}. ● importance. Prior/actual: SGS/FRED series; consensus: Focus median. "Actual" colour = above/below consensus.`)));
+      // Open on today: put its day row right under the sticky header (earlier days stay one scroll up).
+      const todayRow = tbl.querySelector<HTMLElement>("tr.cal-today");
+      if (todayRow) v.body.scrollTop = tbl.offsetTop + todayRow.offsetTop - head.offsetHeight;
+      v.setExport(() => ({ name: `calendario_${d.from}_${d.to}`, header: ["data_hora_utc", "data", "pais", "evento", "ref", "importancia", "anterior", "consenso", "atual", "unidade", "fonte"],
+        rows: events.map((e: any) => [e.at, e.date, e.country, e.title[0], e.ref, e.importance, e.prior?.value, e.consensus?.value, e.actual?.value,
+                                      (e.actual ?? e.prior ?? e.consensus)?.unit, e.source]) }));
+      const srcs = Object.values(d.sources as Record<string, any>);
+      const first = srcs.map((s) => s.ingested_at).filter(Boolean).sort()[0];
+      v.status({ source: Object.keys(d.sources).join(" · "), ingested: first, base: `${events.length} ${t("eventos", "events")} · ${settings.tz}`,
+                 ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge("", first, 60 * 24, srcs.some((s) => s.stale))) });
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
+
+// ------------------------------------------------------------------ CURVE / YIELDS
+interface CurveLine { label: string; color: string; dash?: string; width?: number; dots?: boolean; points: [number, number][] }
+const UST_FRED: Record<string, string> = { "1 Mo": "DGS1MO", "3 Mo": "DGS3MO", "6 Mo": "DGS6MO", "1 Yr": "DGS1", "2 Yr": "DGS2", "3 Yr": "DGS3",
+                                           "5 Yr": "DGS5", "7 Yr": "DGS7", "10 Yr": "DGS10", "20 Yr": "DGS20", "30 Yr": "DGS30" };
+const bp = (x: number | null | undefined) => (x == null ? "—" : signed(Math.round(x * 10) / 10, Math.abs(x) >= 10 ? 0 : 1));
+const pctOrDash = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${num(x, d)}%`);
+
+/** Yield curves on a square-root maturity axis (spreads the short end), one polyline per line. */
+function curveChart(lines: CurveLine[], w = 760, h = 250): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const e = document.createElementNS(ns, tag);
+    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
+    if (text) e.textContent = text;
+    svg.append(e);
+    return e;
+  };
+  const pts = lines.flatMap((l) => l.points);
+  if (!pts.length) return svg;
+  const maxX = Math.max(...pts.map((p) => p[0]));
+  const ys = pts.map((p) => p[1]);
+  const step = Math.max(...ys) - Math.min(...ys) > 4 ? 1 : 0.25;
+  const lo = Math.floor(Math.min(...ys) / step) * step - step / 2, hi = Math.ceil(Math.max(...ys) / step) * step + step / 2;
+  const L = 44, R = 10, T = 8, B = 24;
+  const X = (x: number) => L + Math.sqrt(Math.max(0, x) / maxX) * (w - L - R);
+  const Y = (y: number) => T + ((hi - y) / (hi - lo || 1)) * (h - T - B);
+  add("rect", { x: 0, y: 0, width: w, height: h, fill: "#000" });
+  for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) {
+    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "#1f1f1f" });
+    add("text", { x: L - 4, y: Y(y) + 3, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, num(y, step < 1 ? 2 : 0));
+  }
+  for (const tk of [0.25, 1, 2, 3, 5, 7, 10, 15, 20, 30, 40].filter((x) => x <= maxX * 1.001)) {
+    add("line", { x1: X(tk), x2: X(tk), y1: T, y2: h - B, stroke: "#161616" });
+    add("text", { x: X(tk), y: h - B + 14, fill: "#8c8c8c", "font-size": 10, "text-anchor": "middle" }, tk < 1 ? `${tk * 12}M` : `${tk}A`);
+  }
+  for (const l of lines) {
+    const p = l.points.filter((q) => q[1] != null).sort((a, b) => a[0] - b[0]);
+    if (!p.length) continue;
+    add("polyline", { points: p.map((q) => `${X(q[0])},${Y(q[1])}`).join(" "), fill: "none", stroke: l.color, "stroke-width": l.width ?? 1.5,
+                      ...(l.dash ? { "stroke-dasharray": l.dash } : {}) });
+    if (l.dots) p.forEach((q) => add("circle", { cx: X(q[0]), cy: Y(q[1]), r: 2.4, fill: l.color }));
+  }
+  return svg;
+}
+
+const legend = (lines: CurveLine[]) => el("div", { class: "chips", style: { padding: "2px 6px" } },
+  ...lines.map((l) => el("span", { class: "covchip" }, el("span", { style: { display: "inline-block", width: "16px", borderTop: `2px ${l.dash ? "dashed" : "solid"} ${l.color}`,
+    verticalAlign: "middle", marginRight: "4px" } }), l.label)));
+
+register({
+  name: "CURVE",
+  title: ["Curvas de juros", "Yield curves"],
+  aliases: ["GC", "YCRV", "IYC"],
+  usage: "CURVE [BR|US|EU [ALL]]",
+  help: [
+    "Curvas de juros por data. BR: curva pré dos futuros DI1 (ajuste B3, Δ em bp contra o pregão anterior e forwards), taxas de compra do Tesouro Direto — prefixados (LTN/NTN-F, com spread sobre o DI1 no mesmo prazo) e IPCA+ (NTN-B/NTN-B Principal) — e a inflação implícita em cada vencimento de NTN-B contra o DI1 (interpolação flat-forward DU/252; vencimentos além do último DI1 ficam sem inflação implícita). US: Treasury par, nominal e real (TIPS), com breakeven e variações de 1 dia, 1 semana, 1 mês e 1 ano. EU: curva spot do BCE para governos AAA (ALL = todos os governos da zona do euro). YIELDS compara 2 e 10 anos entre países.",
+    "Yield curves by date. BR: DI1 futures pré curve (B3 settlement, Δ bp vs the previous session and forwards), Tesouro Direto buy rates — prefixed (LTN/NTN-F, with the spread over DI1 at the same maturity) and IPCA+ (NTN-B / NTN-B Principal) — and implied inflation at each NTN-B maturity against DI1 (flat-forward DU/252; maturities beyond the last DI1 contract get none). US: Treasury par curves, nominal and real (TIPS), with breakevens and 1-day, 1-week, 1-month and 1-year changes. EU: ECB spot curve of AAA governments (ALL = every euro-area government). YIELDS compares 2- and 10-year yields across countries.",
+  ],
+  async render(v) {
+    const tails = v.ctx.tails;
+    const region = tails.includes("US") ? "US" : tails.includes("EU") ? "EU" : "BR";
+    const all = tails.includes("ALL");
+    const regions: [string, string, string][] = [["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["EU", "Zona do euro", "Euro area"]];
+    v.tool.replaceChildren(...regions.map(([k, pt, en]) => chip(t(pt, en), region === k, () => v.retail([k]))),
+      ...(region === "EU" ? [gap(), chip("AAA", !all, () => v.retail(["EU"])), chip(t("Todos os governos", "All governments"), all, () => v.retail(["EU", "ALL"]))] : []),
+      gap(), chip("YIELDS", false, () => v.run("YIELDS"), t("2 e 10 anos por país", "2- and 10-year by country")));
+    loading(v, region === "BR" ? "brapi Pro (DI1, Tesouro Direto)" : region === "US" ? "US Treasury" : "ECB");
+    try {
+      const d = await api(`/api/curve/${region}${region === "EU" && all ? "?issuers=C" : ""}`, { signal: v.signal });
+      if (region === "BR") return renderCurveBR(v, d);
+      const today = `${t("hoje", "today")} ${date(d.date)}`;
+      const lines: CurveLine[] = [
+        { label: `1A (${date(d.compare["1Y"])})`, color: "#555", dash: "2 3", points: d.tenors.filter((x: any) => x["1Y"] != null).map((x: any) => [x.years, x["1Y"]]) },
+        { label: `1M (${date(d.compare["1M"])})`, color: "#8c8c8c", dash: "5 3", points: d.tenors.filter((x: any) => x["1M"] != null).map((x: any) => [x.years, x["1M"]]) },
+        { label: today, color: "#ffffff", width: 2, dots: true, points: d.tenors.filter((x: any) => x.now != null).map((x: any) => [x.years, x.now]) },
+      ];
+      if (region === "US") {
+        lines.push({ label: t("real (TIPS)", "real (TIPS)"), color: "#6fb7ff", dots: true, points: d.tenors.filter((x: any) => x.real != null).map((x: any) => [x.years, x.real]) },
+                   { label: "breakeven", color: "#3ecf4c", dash: "4 3", points: d.tenors.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) });
+      }
+      const cols: Col<any>[] = [
+        { key: "tenor", label: t("Prazo", "Tenor") },
+        { key: "now", label: today, num: true, fmt: (x) => pctOrDash(x, 3) },
+        ...(["1D", "1W", "1M", "1Y"] as const).map((k): Col<any> => ({ key: `d${k}`, label: `Δ ${k} (bp)`, num: true, fmt: bp, heat: true,
+          headTitle: d.compare[k] ? `${t("contra", "vs")} ${date(d.compare[k])}` : undefined })),
+        ...(region === "US" ? [{ key: "real", label: t("Real", "Real"), num: true, fmt: (x: any) => pctOrDash(x) } as Col<any>,
+                               { key: "bei", label: "Breakeven", num: true, fmt: (x: any) => pctOrDash(x) } as Col<any>] : []),
+      ];
+      fill(v.body,
+        el("div", { class: "chips", style: { padding: "4px 6px" } }, el("span", { class: "covchip" }, d.note ?? ""), el("span", { class: "covchip" }, `${d.source} · ${date(d.date)}`)),
+        el("div", { style: { padding: "2px 6px" } }, curveChart(lines)), legend(lines),
+        table(d.tenors, cols, { numbered: true, onRow: (r) => region === "US" && UST_FRED[r.tenor] ? v.run(`SERIES FRED:${UST_FRED[r.tenor]} 5Y`) : undefined }));
+      v.setExport(() => tableExport(`curva_${region}_${d.date}`, d.tenors, cols));
+      v.status({ source: d.source, event: d.date, ingested: d.ingested_at, base: t("% a.a.; Δ em pontos-base", "% p.a.; Δ in basis points"),
+                 ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale)) });
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
+
+function renderCurveBR(v: View, d: any) {
+  const pre = d.titles.filter((x: any) => x.kind === "LTN" || x.kind === "NTN-F");
+  const real = d.titles.filter((x: any) => x.kind === "NTN-B" || x.kind === "NTN-B-P");
+  const lines: CurveLine[] = [
+    { label: t("DI1 (pré, B3)", "DI1 (B3 futures)"), color: "#ffffff", width: 2, points: d.di.map((x: any) => [x.years, x.rate]) },
+    { label: t("Tesouro prefixado (compra)", "Tesouro prefixed (buy)"), color: "#fb8b1e", dots: true, points: pre.map((x: any) => [x.years, x.rate]) },
+    { label: t("Tesouro IPCA+ (real)", "Tesouro IPCA+ (real)"), color: "#6fb7ff", dots: true, points: real.map((x: any) => [x.years, x.rate]) },
+    { label: t("inflação implícita", "implied inflation"), color: "#3ecf4c", dash: "4 3", dots: true, points: real.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) },
+  ];
+  const diCols: Col<any>[] = [
+    { key: "symbol", label: t("Contrato", "Contract") },
+    { key: "expiry", label: t("Vencimento", "Expiry"), fmt: date },
+    { key: "du", label: "DU", num: true },
+    { key: "rate", label: t("Taxa", "Rate"), num: true, fmt: (x) => pctOrDash(x, 3) },
+    { key: "chg_bp", label: "Δ bp", num: true, fmt: bp, heat: true, headTitle: t("contra o pregão anterior armazenado", "vs the previous stored session") },
+    { key: "forward", label: "Forward", num: true, fmt: (x) => pctOrDash(x, 3), headTitle: t("taxa a termo desde o vértice anterior", "forward from the previous vertex") },
+  ];
+  const tdCols: Col<any>[] = [
+    { key: "name", label: t("Título", "Title"), fmt: (x, r) => `${x} ${r.maturity.slice(0, 4)}` },
+    { key: "kind", label: t("Tipo", "Type"), cls: () => "muted" },
+    { key: "maturity", label: t("Vencimento", "Maturity"), fmt: date },
+    { key: "du", label: "DU", num: true },
+    { key: "rate", label: t("Taxa compra", "Buy rate"), num: true, fmt: (x) => pctOrDash(x) },
+    { key: "di", label: t("DI1 no prazo", "DI1 at maturity"), num: true, fmt: (x, r) => (r.beyond_di ? t("além do DI1", "beyond DI1") : pctOrDash(x)) },
+    { key: "spread_bp", label: t("Spread vs DI (bp)", "Spread vs DI (bp)"), num: true, fmt: bp },
+    { key: "bei", label: t("Inflação implícita", "Implied inflation"), num: true, fmt: (x) => pctOrDash(x),
+      headTitle: t("(1+DI1)/(1+real) − 1 no mesmo DU", "(1+DI1)/(1+real) − 1 at the same business-day count") },
+  ];
+  const s = d.sources;
+  fill(v.body,
+    el("div", { class: "chips", style: { padding: "4px 6px" } },
+      el("span", { class: "covchip" }, `DI1 ${date(d.date)} · ${s.DI1.source}`),
+      el("span", { class: "covchip" }, `Tesouro Direto ${date(d.td_date)} · ${s["Tesouro Direto"].source ?? ""}`)),
+    el("div", { style: { padding: "2px 6px" } }, curveChart(lines)), legend(lines),
+    el("div", { class: "cols" },
+      el("div", {}, el("div", { class: "sect" }, t("Futuros DI1 — curva pré", "DI1 futures — pré curve")),
+        table(d.di, diCols, { numbered: true, onRow: (r) => v.run(`FUT DI1 ${r.symbol}`) })),
+      el("div", {}, el("div", { class: "sect" }, t("Tesouro Direto — prefixados e IPCA+", "Tesouro Direto — prefixed and IPCA+")),
+        table(d.titles, tdCols, { onRow: () => v.run("TD") }))),
+    s["Tesouro Direto"].error ? el("div", { class: "note" }, `Tesouro Direto: ${s["Tesouro Direto"].error}`) : null,
+    el("div", { class: "note" }, t("Taxas de compra do Tesouro Direto (não são as taxas indicativas da ANBIMA). Inflação implícita contra o DI1 interpolado (flat-forward) no mesmo número de dias úteis.",
+                                   "Tesouro Direto buy rates (not ANBIMA indicative rates). Implied inflation against DI1 interpolated (flat-forward) at the same business-day count.")));
+  v.setExport(() => tableExport(`curva_BR_${d.date}`, d.titles, tdCols));
+  const ing = [s.DI1.ingested_at, s["Tesouro Direto"].ingested_at].filter(Boolean).sort()[0];
+  v.status({ source: `${s.DI1.source} · ${s["Tesouro Direto"].source ?? "Tesouro Direto"}`, event: d.date, ingested: ing, base: "% a.a. (DU/252)",
+             ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge("", ing, 60 * 24, s.DI1.stale || s["Tesouro Direto"].stale)) });
+}
+
+register({
+  name: "YIELDS",
+  title: ["Juros soberanos por país", "Sovereign yields by country"],
+  aliases: ["WB"],
+  usage: "YIELDS",
+  help: [
+    "Juros de 2 e 10 anos por país, de arquivos oficiais diários: EUA (Treasury, par), zona do euro (BCE, spot AAA e todos os governos), Japão (MoF, par), Reino Unido (BoE, cupom zero; o curto é 5 anos) e Brasil (DI1 interpolado em 504 e 2520 dias úteis). Inclinação 2–10 anos e variações em pontos-base; a coluna Tipo diz o que cada número é — par, spot ou futuro DI. Clique para a curva completa.",
+    "2- and 10-year yields by country from official daily files: US (Treasury, par), euro area (ECB, AAA and all-government spot), Japan (MoF, par), UK (BoE, zero-coupon; the short point is 5 years) and Brazil (DI1 interpolated at 504 and 2,520 business days). 2s10s slope and changes in basis points; the Type column says what each number is — par, spot or DI future. Click for the full curve.",
+  ],
+  async render(v) {
+    loading(v, "Treasury / ECB / MoF / BoE / B3");
+    try {
+      const d = await api("/api/yields", { signal: v.signal });
+      const cols: Col<any>[] = [
+        { key: "name", label: t("País", "Country"), fmt: (x) => t(x[0], x[1]) },
+        { key: "y2", label: t("2 anos", "2 years"), num: true, fmt: (x) => pctOrDash(x, 3) },
+        { key: "y10", label: t("10 anos", "10 years"), num: true, fmt: (x) => pctOrDash(x, 3) },
+        { key: "s2s10", label: "2s10s (bp)", num: true, fmt: bp, heat: true },
+        { key: "d2_1d", label: "Δ 2A 1D", num: true, fmt: bp, heat: true },
+        { key: "d10_1d", label: "Δ 10A 1D", num: true, fmt: bp, heat: true },
+        { key: "d10_1m", label: "Δ 10A 1M", num: true, fmt: bp, heat: true },
+        { key: "d10_1y", label: "Δ 10A 1A", num: true, fmt: bp, heat: true },
+        { key: "date", label: t("Data", "Date"), fmt: date },
+        { key: "kind", label: t("Tipo", "Type"), cls: () => "muted" },
+        { key: "source", label: t("Fonte", "Source"), cls: () => "muted" },
+        { key: "note", label: t("Nota", "Note"), cls: () => "muted" },
+      ];
+      const errs = Object.entries(d.errors ?? {});
+      fill(v.body, table(d.rows, cols, { numbered: true, onRow: (r) => r.cmd && v.run(r.cmd) }),
+        errs.length ? el("div", { class: "note" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null,
+        el("div", { class: "note" }, t("Datas diferem por país (fusos e calendários de cada fonte). Δ em pontos-base; 1D = pregão anterior da própria fonte.",
+                                       "Dates differ by country (each source's time zone and calendar). Δ in basis points; 1D = the source's previous session.")));
+      v.setExport(() => tableExport("juros_soberanos", d.rows, cols));
+      v.status({ source: "Treasury · ECB · MoF · BoE · B3", base: t("% a.a.", "% p.a."), ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" }
+               : { badge: "fresh" as const, badgeText: t("oficial", "official") }) });
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
+
+// ------------------------------------------------------------------ CALC (macro workbench)
+const CALC_PRESETS: [expr: string, pt: string, en: string][] = [
+  ["SGS:432 - SGS:13522", "Juro real ex-post (Selic − IPCA 12m)", "Ex-post real rate (Selic − IPCA 12m)"],
+  ["ACC(SGS:433, 12)", "IPCA 12 meses a partir do mensal", "12-month IPCA from the monthly series"],
+  ["YOY(SGS:1)", "Dólar PTAX, variação em 12 meses", "USD/BRL PTAX, 12-month change"],
+  ["SGS:432 - FRED:FEDFUNDS", "Diferencial Selic − Fed funds", "Selic − Fed funds differential"],
+  ["FRED:DGS10 - FRED:DGS2", "Inclinação 10a − 2a dos EUA", "US 10y − 2y slope"],
+  ["YOY(FRED:CPIAUCSL)", "CPI dos EUA em 12 meses", "US CPI, 12-month change"],
+  ["MA(SGS:24364, 3)", "IBC-Br, média móvel de 3 meses", "IBC-Br, 3-month moving average"],
+];
+const yearsFor = (p: string) => (p === "MAX" ? 40 : p === "YTD" ? 1 : Math.max(1, Math.ceil(Number(p.slice(0, -1)) / (p.endsWith("M") ? 12 : 1)) || 1));
+
+register({
+  name: "CALC",
+  title: ["Bancada macro (fórmulas sobre séries)", "Macro workbench (series formulas)"],
+  aliases: ["ECWB"],
+  usage: "CALC <expressão> [1Y…MAX]   ex.: CALC SGS:432 - SGS:13522",
+  help: [
+    "Fórmulas sobre qualquer série que o SERIES lê (SGS:, FRED:, IPEA:, IMF:, PTAX:, ECB:): + − × ÷ ^ e parênteses, com as funções YOY(x) variação em 12 meses, MOM(x) variação no período, DIFF(x[,n]), LAG(x[,n]), MA(x,n) média móvel, ACC(x,n) acumula n taxas periódicas (ACC(SGS:433,12) = IPCA 12m), ANN(x[,n]) anualiza uma taxa periódica, LOG(x), REBASE(x) = 100 no início. Séries de frequências diferentes são alinhadas pela mais baixa (último valor de cada mês/trimestre/ano). Ex.: CALC SGS:432 - SGS:13522 (juro real ex-post), CALC FRED:DGS10 - FRED:DGS2.",
+    "Formulas over any series SERIES reads (SGS:, FRED:, IPEA:, IMF:, PTAX:, ECB:): + − × ÷ ^ and brackets, with YOY(x) 12-month change, MOM(x) period change, DIFF(x[,n]), LAG(x[,n]), MA(x,n) moving average, ACC(x,n) compounds n periodic rates (ACC(SGS:433,12) = 12-month IPCA), ANN(x[,n]) annualises a periodic rate, LOG(x), REBASE(x) = 100 at the start. Series of different frequencies are aligned on the lower one (last value of each month/quarter/year). E.g. CALC SGS:432 - SGS:13522 (ex-post real rate), CALC FRED:DGS10 - FRED:DGS2.",
+  ],
+  async render(v) {
+    const tails = v.ctx.tails;
+    const period = PERIODS.includes(tails[tails.length - 1]) ? tails[tails.length - 1] : "10Y";
+    const expr = (PERIODS.includes(tails[tails.length - 1]) ? tails.slice(0, -1) : tails).join(" ");
+    const input = el("input", { class: "wide", value: expr, placeholder: t("expressão, ex.: SGS:432 - SGS:13522", "expression, e.g. SGS:432 - SGS:13522") }) as HTMLInputElement;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/\s+/).filter(Boolean), period]);
+    });
+    const periods = ["1Y", "2Y", "5Y", "10Y", "MAX"];
+    v.tool.replaceChildren(input, gap(), ...periods.map((p) => chip(p, p === period, () => v.retail([...(expr ? expr.split(/\s+/) : []), p]))));
+    if (!expr) {
+      fill(v.body, el("div", { class: "help" },
+        el("h3", {}, t("Fórmulas prontas", "Ready-made formulas")),
+        ...CALC_PRESETS.map(([x, pt, en]) => el("p", {}, el("button", { class: "chip", onclick: () => v.retail([...x.split(" "), period]) }, x), "  ", t(pt, en))),
+        el("h3", {}, t("Funções", "Functions")),
+        el("p", {}, el("code", {}, "YOY(x)  MOM(x)  DIFF(x[,n])  LAG(x[,n])  MA(x,n)  ACC(x,n)  ANN(x[,n])  LOG(x)  REBASE(x)")),
+        el("p", {}, t("Use ECON para achar IDs de séries (SGS, Ipeadata, FRED).", "Use ECON to find series ids (SGS, Ipeadata, FRED)."))));
+      return;
+    }
+    loading(v, t("séries de entrada", "input series"));
+    try {
+      const d = await api(`/api/calc?${qs({ expr, years: yearsFor(period) })}`, { signal: v.signal });
+      const from = period === "MAX" ? "0000" : cutoff(period);
+      const obs = d.obs.filter((o: any) => o.date >= from);
+      if (!obs.length) return emptyState(v, "Resultado vazio no período", "Empty result in this period");
+      const last = obs[obs.length - 1];
+      v.subtitle(expr);
+      const box = el("div", { class: "chart-box", style: { position: "relative" } });
+      const inCols: Col<any>[] = [
+        { key: "id", label: "ID" },
+        { key: "label", label: t("Série", "Series") },
+        { key: "unit", label: t("Unidade", "Unit"), cls: () => "muted" },
+        { key: "freq", label: "Freq" },
+        { key: "last", label: t("Último", "Last"), num: true, fmt: (x) => (x ? `${num(x.value, 2)} (${date(x.date)})` : "—") },
+        { key: "source", label: t("Fonte", "Source"), cls: () => "muted" },
+      ];
+      fill(v.body, el("div", { style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column" } },
+        el("div", { style: { position: "relative", flex: "1", minHeight: "160px", display: "flex" } },
+          el("div", { class: "chart-legend" }, `${expr} · ${num(last.value, 4)} · ${date(last.date)} · ${t("freq.", "freq.")} ${d.freq}`), box),
+        el("div", { style: { flex: "none", maxHeight: "40%", overflow: "auto" } },
+          el("div", { class: "sect" }, t("Séries de entrada (clique para abrir)", "Input series (click to open)")),
+          table(d.inputs, inCols, { onRow: (r) => v.run(`SERIES ${r.id}`) }))));
+      const chart = makeChart(v, box);
+      const line = chart.addSeries(LineSeries, { color: cssVar("--editable") || "#fb8b1e", lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+      line.setData(obs.map((o: any) => ({ time: o.date as Time, value: o.value })));
+      const vals = obs.map((o: any) => o.value);
+      if (Math.min(...vals) < 0 && Math.max(...vals) > 0) line.createPriceLine({ price: 0, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
+      chart.timeScale().fitContent();
+      v.setExport(() => ({ name: `calc_${expr.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}`, header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
+      v.status({ source: d.sources.join(" · "), event: last.date, ingested: d.ingested_at, base: t(`fórmula sobre ${d.inputs.length} série(s)`, `formula over ${d.inputs.length} series`),
+                 ...sourceBadge(d.sources[0], d.ingested_at, 60 * 12, d.stale) });
+    } catch (e) {
+      showError(v, e);
+    }
+  },
+});
