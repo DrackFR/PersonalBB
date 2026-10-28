@@ -49,8 +49,13 @@ register({
     async function calc() {
       out.replaceChildren(el("div", { class: "skeleton" }, el("div"), el("div")));
       try {
+        // NTN-B/LFT: with no VNA typed, use the worker's VNA (IPCA/Selic chained, projection labelled).
+        const vi = ["NTN-B", "NTN-B-P", "LFT"].includes(kindSel.value) && !vna.value
+          ? await api(`/api/vna?${qs({ kind: kindSel.value, settle: settle.value || undefined })}`, { signal: v.signal }).catch(() => null) : null;
+        if (vi?.vna != null) vna.placeholder = `${vi.vna} (${vi.projection?.label ?? vi.index_source})`;
         const r = await api(`/api/bond?${qs({ kind: kindSel.value, maturity: mat.value, rate: price.value ? undefined : Number(rate.value) / 100,
-                                             price: price.value || undefined, settle: settle.value || undefined, vna: vna.value || undefined })}`, { signal: v.signal });
+                                             price: price.value || undefined, settle: settle.value || undefined,
+                                             vna: vna.value || vi?.vna || undefined })}`, { signal: v.signal });
         renderBond(v, out, r);
         if (price.value) rate.value = (r.rate * 100).toFixed(4);
       } catch (e) {
