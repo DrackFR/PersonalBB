@@ -9,7 +9,7 @@
     "check": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "node --experimental-strip-types --no-warnings tests/tiling.test.ts && node --experimental-strip-types --no-warnings tests/indicators.test.ts"
+    "test": "node --experimental-strip-types --no-warnings tests/tiling.test.ts && node --experimental-strip-types --no-warnings tests/desktop.test.ts && node --experimental-strip-types --no-warnings tests/indicators.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

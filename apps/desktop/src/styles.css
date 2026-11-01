@@ -598,7 +598,8 @@ table.grid.fit td.wrap .tkchip { display: inline-block; margin: 1px 2px 1px 0; }
 .fnpick li i { color: var(--text-secondary); font-style: normal; font-size: 10px; }
 .fnpick li.on { background: var(--btn-on); }
 .fnpick li.cur b::after { content: " •"; }
-/* Resizable layout: handles over the gaps between panels */
+/* Desktop of panel windows (panels.ts): free windows at absolute positions; snapped ones get border handles over the
+   gaps between them */
 #grid { position: relative; }
 #grid .split { position: absolute; z-index: 30; }
 #grid .split.v { width: 9px; margin-left: -4px; cursor: col-resize; }
@@ -606,20 +607,60 @@ table.grid.fit td.wrap .tkchip { display: inline-block; margin: 1px 2px 1px 0; }
 #grid .split:hover, body.resizing #grid .split { background: rgba(255, 160, 0, .35); }
 body.resizing, body.resizing * { user-select: none; }
 body.resizing iframe { pointer-events: none; }
-#grid.tiled { display: block; }
-/* own stacking context: floating panels (z-index 60+) stay under menus and popovers */
+#grid.desk { display: block; }
+/* own stacking context: the windows' z-index (stacking order) stays under menus and popovers */
 #grid { isolation: isolate; }
-#grid.tiled > .panel { box-sizing: border-box; }
+#grid.desk > .panel { box-sizing: border-box; }
+/* arranging / snapping / closing: the windows glide to their new places (never while dragged) */
+#grid.anim > .panel:not(.moving) { transition: left .2s ease, top .2s ease, width .2s ease, height .2s ease; }
+body.dragging-panel #grid > .split { display: none; }
 
 /* Panel close button */
 .ptitle .pib.pclose:hover { background: var(--down); color: #fff; }
-/* Drag a panel by its title: highlight where it lands (half = beside, whole = swap) */
+/* Drag a panel by its title (with snapping on, where it lands is previewed: the window filled, the others outlined) */
 .ptitle { cursor: grab; }
 body.dragging-panel, body.dragging-panel * { cursor: grabbing !important; user-select: none; }
 body.dragging-panel iframe { pointer-events: none; }
 .panel.dragged { opacity: .55; }
 #grid .drop-hint { position: absolute; z-index: 40; background: rgba(255, 160, 0, .22); border: 2px solid #ffa000; pointer-events: none;
                    display: flex; align-items: center; justify-content: center; color: #ffb000; font-weight: 700; }
+#grid .drop-hint, #grid .drop-ghost { flex-direction: column; gap: 2px; overflow: hidden; font-size: 12px; text-align: center; padding: 6px; }
+#grid .drop-hint b, #grid .drop-ghost b { font-size: 18px; line-height: 1; }
+#grid .drop-hint span, #grid .drop-ghost span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+#grid .drop-ghost { position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none; border-radius: 4px;
+                    border: 1px dashed color-mix(in srgb, var(--focus) 70%, transparent); background: color-mix(in srgb, var(--focus) 7%, transparent);
+                    color: var(--text-muted); font-weight: 700; }
+.snap-preview, .snap-assist { position: absolute; inset: 0; z-index: 1000000; pointer-events: none; }
+.snap-tip { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1000001; pointer-events: none; padding: 3px 12px;
+            border: 1px solid var(--border); border-radius: 12px; background: var(--bg-raised); color: var(--text-muted); font-size: 11px;
+            white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+/* Snap Assist: the free windows offered in each empty zone after a snap */
+.sa-zone { position: absolute; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+           padding: 14px 12px; overflow: auto; border: 1px dashed var(--focus); border-radius: 6px;
+           background: color-mix(in srgb, var(--bg-base) 84%, transparent); backdrop-filter: blur(3px); }
+.sa-h { margin: 0 0 2px; color: var(--text-muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.sa-btn { display: flex; align-items: center; gap: 8px; flex: none; width: min(340px, 100%); height: 30px; padding: 0 10px; border: 1px solid var(--border);
+          border-radius: 6px; background: var(--bg-raised); color: var(--text-primary); font-size: 12px; text-align: left; cursor: pointer; }
+.sa-btn:hover, .sa-btn:focus-visible { border-color: var(--focus); }
+.sa-btn b { color: var(--focus); min-width: 14px; }
+.sa-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-x { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+        padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-muted); cursor: pointer; }
+.sa-x:hover { background: var(--bg-raised); color: var(--text-primary); }
+/* Free windows: resize from every edge and corner (the bottom-right one is the visible grip, .fresize in shell.css) */
+.panel > .rz { position: absolute; z-index: 6; display: none; }
+.panel.floating > .rz { display: block; }
+.rz-n { top: 0; left: 10px; right: 10px; height: 4px; cursor: ns-resize; }
+.rz-s { bottom: 0; left: 10px; right: 14px; height: 5px; cursor: ns-resize; }
+.rz-w { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.rz-e { right: 0; top: 10px; bottom: 14px; width: 5px; cursor: ew-resize; }
+.rz-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.rz-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.rz-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+body[data-rz="n"], body[data-rz="n"] *, body[data-rz="s"], body[data-rz="s"] * { cursor: ns-resize !important; }
+body[data-rz="e"], body[data-rz="e"] *, body[data-rz="w"], body[data-rz="w"] * { cursor: ew-resize !important; }
+body[data-rz="nw"], body[data-rz="nw"] *, body[data-rz="se"], body[data-rz="se"] * { cursor: nwse-resize !important; }
+body[data-rz="ne"], body[data-rz="ne"] *, body[data-rz="sw"], body[data-rz="sw"] * { cursor: nesw-resize !important; }
 
 /* W column picker */
 .colpick { position: fixed; z-index: 1000; width: 540px; max-height: 70vh; display: flex; flex-direction: column; background: #111; border: 1px solid #444; box-shadow: 0 6px 18px rgba(0,0,0,.6); }

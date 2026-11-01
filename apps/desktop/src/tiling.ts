@@ -1,6 +1,8 @@
-// Tiling layout: panels are leaves of a split tree. A split puts two children side by side ("row",
+// Snapped layout: panels are leaves of a split tree. A split puts two children side by side ("row",
 // vertical border) or stacked ("col", horizontal border) at a ratio. Moving a border only resizes the two
 // sides of that split; closing a panel lets its neighbour take the space; adding one halves the active panel.
+// A leaf with a negative id is an empty zone (the free desktop shows through): snapping one window to the left half
+// leaves the right half empty until another window is snapped there (see dropAt).
 
 export type Tile = { t: "leaf"; id: number } | { t: "split"; dir: "row" | "col"; r: number; a: Tile; b: Tile };
 export interface Rect { x0: number; x1: number; y0: number; y1: number }
@@ -8,9 +10,17 @@ export interface Rect { x0: number; x1: number; y0: number; y1: number }
 export const leaf = (id: number): Tile => ({ t: "leaf", id });
 export const split = (dir: "row" | "col", a: Tile, b: Tile, r = 0.5): Tile => ({ t: "split", dir, r, a, b });
 
-export function ids(t: Tile): number[] {
-  return t.t === "leaf" ? [t.id] : [...ids(t.a), ...ids(t.b)];
+/** Every leaf id, empty zones (negative) included. */
+export function leaves(t: Tile): number[] {
+  return t.t === "leaf" ? [t.id] : [...leaves(t.a), ...leaves(t.b)];
 }
+
+/** Panel ids in the layout (empty zones left out). */
+export function ids(t: Tile): number[] {
+  return leaves(t).filter((id) => id > 0);
+}
+
+export const isHole = (t: Tile) => t.t === "leaf" && t.id < 0;
 
 /** Fractional rectangle of every panel. */
 export function rects(t: Tile, box: Rect = { x0: 0, x1: 1, y0: 0, y1: 1 }, out = new Map<number, Rect>()): Map<number, Rect> {
@@ -148,4 +158,159 @@ export function moveTo(t: Tile, id: number, target: number, side: Side): Tile {
     return { ...n, a: wrap(n.a), b: wrap(n.b) };
   };
   return wrap(rest);
+}
+
+// ---- empty zones and Windows-style snapping
+
+export type Zone = "left" | "right" | "top" | "bottom" | "tl" | "tr" | "bl" | "br";
+/** Where a dragged window lands: a desktop zone (half or quarter), or a leaf of the layout (beside it, or "center" =
+ *  take its place: swap with a snapped window, fill an empty zone). */
+export type Target = { zone: Zone } | { at: number; side: Side | "center" };
+
+const EPS = 1e-6;
+const FULL: Rect = { x0: 0, x1: 1, y0: 0, y1: 1 };
+const area = (r: Rect) => (r.x1 - r.x0) * (r.y1 - r.y0);
+const inside = (z: Rect, r: Rect) => z.x0 >= r.x0 - EPS && z.x1 <= r.x1 + EPS && z.y0 >= r.y0 - EPS && z.y1 <= r.y1 + EPS;
+
+/** Fractional rectangle of a desktop zone. */
+export function zoneRect(z: Zone): Rect {
+  const x = z === "left" || z === "tl" || z === "bl" ? [0, 0.5] : z === "right" || z === "tr" || z === "br" ? [0.5, 1] : [0, 1];
+  const y = z === "top" || z === "tl" || z === "tr" ? [0, 0.5] : z === "bottom" || z === "bl" || z === "br" ? [0.5, 1] : [0, 1];
+  return { x0: x[0], x1: x[1], y0: y[0], y1: y[1] };
+}
+
+/** Replace one leaf (panel or empty zone) by a subtree. */
+export function replaceLeaf(t: Tile, id: number, n: Tile): Tile {
+  if (t.t === "leaf") return t.id === id ? n : t;
+  return { ...t, a: replaceLeaf(t.a, id, n), b: replaceLeaf(t.b, id, n) };
+}
+
+/** Merge neighbouring empty zones; a layout that is all empty is no layout (null). */
+export function tidy(t: Tile | null): Tile | null {
+  if (!t) return null;
+  const merge = (n: Tile): Tile => {
+    if (n.t === "leaf") return n;
+    const a = merge(n.a), b = merge(n.b);
+    return isHole(a) && isHole(b) ? a : { ...n, a, b };
+  };
+  const m = merge(t);
+  return isHole(m) ? null : m;
+}
+
+/** Close every empty zone: its neighbours take the space. */
+export function compact(t: Tile | null): Tile | null {
+  let out = t;
+  for (const id of t ? leaves(t) : []) if (id < 0) out = out && remove(out, id);
+  return out;
+}
+
+/** Drop panels that no longer exist (empty zones stay; unlike reconcile, nothing is added). */
+export function prune(t: Tile | null, list: number[]): Tile | null {
+  let out = t;
+  for (const id of t ? ids(t) : []) if (!list.includes(id)) out = out && remove(out, id);
+  return tidy(out);
+}
+
+/** New empty-zone leaves with ids below every id already used in the given trees. */
+function holeMaker(...trees: (Tile | null)[]): () => Tile {
+  let n = Math.min(0, ...trees.flatMap((t) => (t ? leaves(t) : [])));
+  return () => leaf(--n);
+}
+
+/** Cut the area z out of the empty rectangle r: the window takes z, the rest stays empty. */
+function carve(r: Rect, z: Rect, w: number, hole: () => Tile): Tile {
+  const fx = (v: number) => (v - r.x0) / (r.x1 - r.x0), fy = (v: number) => (v - r.y0) / (r.y1 - r.y0);
+  if (z.x0 > r.x0 + EPS) return split("row", hole(), carve({ ...r, x0: z.x0 }, z, w, hole), fx(z.x0));
+  if (z.x1 < r.x1 - EPS) return split("row", carve({ ...r, x1: z.x1 }, z, w, hole), hole(), fx(z.x1));
+  if (z.y0 > r.y0 + EPS) return split("col", hole(), carve({ ...r, y0: z.y0 }, z, w, hole), fy(z.y0));
+  if (z.y1 < r.y1 - EPS) return split("col", carve({ ...r, y1: z.y1 }, z, w, hole), hole(), fy(z.y1));
+  return leaf(w);
+}
+
+/** Put panel w next to leaf `at` on one side (the two share at's space). */
+function beside(t: Tile, w: number, at: number, side: Side): Tile {
+  const dir = side === "left" || side === "right" ? "row" : "col";
+  const first = side === "left" || side === "top";
+  return replaceLeaf(t, at, first ? split(dir, leaf(w), leaf(at)) : split(dir, leaf(at), leaf(w)));
+}
+
+/** Panel w (not in t) snapped to a desktop zone. An empty zone that holds the area gives exactly that area. A half
+ *  over panels pushes the whole layout into the other half (its empty zones close up). A corner over panels splits
+ *  the panel under it on the side that comes closest to the quarter. */
+function snapZone(t: Tile | null, w: number, zone: Zone, hole: () => Tile): Tile {
+  const z = zoneRect(zone);
+  if (!t) return carve(FULL, z, w, hole);
+  const r = [...rects(t)];
+  const empty = r.find(([id, b]) => id < 0 && inside(z, b));
+  if (empty) return replaceLeaf(t, empty[0], carve(empty[1], z, w, hole));
+  if (zone.length > 2) {
+    const rest = compact(t);
+    if (!rest) return carve(FULL, z, w, hole);
+    const dir = zone === "left" || zone === "right" ? "row" : "col";
+    return zone === "left" || zone === "top" ? split(dir, leaf(w), rest) : split(dir, rest, leaf(w));
+  }
+  const cx = (z.x0 + z.x1) / 2, cy = (z.y0 + z.y1) / 2;
+  const [id, b] = r.find(([, b]) => cx >= b.x0 - EPS && cx <= b.x1 + EPS && cy >= b.y0 - EPS && cy <= b.y1 + EPS)!;
+  if (id < 0) return replaceLeaf(t, id, leaf(w));
+  const h: Side = zone[1] === "l" ? "left" : "right", v: Side = zone[0] === "t" ? "top" : "bottom";
+  const half = (s: Side): Rect => {
+    const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    return s === "left" ? { ...b, x1: mx } : s === "right" ? { ...b, x0: mx } : s === "top" ? { ...b, y1: my } : { ...b, y0: my };
+  };
+  const off = (a: Rect) => Math.abs(a.x0 - z.x0) + Math.abs(a.x1 - z.x1) + Math.abs(a.y0 - z.y0) + Math.abs(a.y1 - z.y1);
+  return beside(t, w, id, off(half(h)) <= off(half(v)) ? h : v);
+}
+
+/** Sibling subtree of a leaf (null at the root or when absent). */
+function sibling(t: Tile, id: number): Tile | null {
+  if (t.t === "leaf") return null;
+  if (t.a.t === "leaf" && t.a.id === id) return t.b;
+  if (t.b.t === "leaf" && t.b.id === id) return t.a;
+  return sibling(t.a, id) ?? sibling(t.b, id);
+}
+
+/** Snap panel w (free, or already in the layout) onto a target. The panel's old place is held empty while the drop
+ *  is resolved, so the layout aimed at does not shift, and is then given to its neighbours (kept empty only when the
+ *  moved panel itself would take it back). "center" on a snapped panel swaps the two; when w was free, that panel is
+ *  returned as `evicted` (it becomes a free window). */
+export function dropAt(t0: Tile | null, w: number, target: Target): { tree: Tile | null; evicted?: number } {
+  const hole = holeMaker(t0);
+  let t = t0;
+  let slot: number | null = null;
+  if (t && ids(t).includes(w)) {
+    const h = hole() as Tile & { t: "leaf" };
+    slot = h.id;
+    t = replaceLeaf(t, w, h);
+  }
+  let evicted: number | undefined;
+  if ("zone" in target) t = snapZone(t, w, target.zone, hole);
+  else {
+    const { at, side } = target;
+    if (!t || at === w || !leaves(t).includes(at)) return { tree: t0 };
+    if (at < 0) t = replaceLeaf(t, at, leaf(w));
+    else if (side === "center") {
+      t = replaceLeaf(t, at, leaf(w));
+      if (slot !== null) {
+        t = replaceLeaf(t, slot, leaf(at));
+        slot = null;
+      } else evicted = at;
+    } else t = beside(t, w, at, side);
+  }
+  if (slot !== null && t) {
+    const s = sibling(t, slot);
+    if (!(s && s.t === "leaf" && s.id === w)) t = remove(t, slot);
+  }
+  return { tree: tidy(t), evicted };
+}
+
+/** A new panel joins the layout: the largest empty zone, else half of panel `at` (or of the largest panel), split
+ *  across its longer side (aspect = desktop width / height). */
+export function autoInsert(t: Tile | null, w: number, at: number | null, aspect = 1): Tile {
+  if (!t) return leaf(w);
+  const r = [...rects(t)];
+  const empty = r.filter(([id]) => id < 0).sort((a, b) => area(b[1]) - area(a[1]))[0];
+  if (empty) return tidy(replaceLeaf(t, empty[0], leaf(w)))!;
+  const own = r.find(([id]) => id === at && id > 0) ?? r.filter(([id]) => id > 0).sort((a, b) => area(b[1]) - area(a[1]))[0];
+  const [id, b] = own;
+  return insert(t, id, w, (b.x1 - b.x0) * aspect >= b.y1 - b.y0 ? "row" : "col");
 }

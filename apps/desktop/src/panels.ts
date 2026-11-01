@@ -1,5 +1,7 @@
-// Panel manager: tiled panels (any number, zero = empty workspace), optional floating panels above the grid,
-// colour-linked groups (A–F), pin, back-stack, per-panel status line, export. The search/command line writes into the
+// Panel manager: a desktop of panel windows (any number, zero = empty workspace). Every panel is a free window that
+// can be dragged by its header and resized from any edge or corner, over the others; with window snapping on
+// (settings.snap, like Windows' Snap) windows dragged to a side or corner snap into a layout that re-arranges itself.
+// Also: colour-linked groups (A–F), pin, back-stack, per-panel status line, export. The search/command line writes into the
 // active panel (or opens a panel when there is none); a security change is broadcast to other unpinned panels in the
 // same group.
 // Panel header (modern shell, one 28 px row): [link icon in the group colour ▾ group menu] [security ▾ related
@@ -12,13 +14,16 @@ import { big, date, dateTime, num, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
 import { secPill, subscribeMarkets } from "./shell/markets";
-import { load, pushHistory, save, settings, saveSettings } from "./state";
+import { load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 import { pickFunction } from "./fnpicker";
 import { saveSnapshot } from "./functions/tools";
 import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, type WinMsg } from "./windows";
-import { at, ids, insert, isQuad, mapIds, moveTo, preset, reconcile, rects, remove, replace, splits, swap, transpose, type Rect, type Side, type Tile } from "./tiling";
+import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
+         type Rect, type Side, type Target, type Tile } from "./tiling";
+import { GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
+         toBox, toPx, zoneAt, type Box, type Dir, type Px } from "./desktop";
 
 /** Display label in the terminal convention: "PETR4 BZ Equity", "AAPL US Equity", "BTC-USD Crypto". */
 const MACRO_KEY: Record<string, string> = { IDX: "Index", CMD: "Comdty", FX: "Curncy" };
@@ -60,11 +65,15 @@ interface PanelState {
   back: Ctx[];
   /** Token of the separate window this panel was popped out to (its slot here shows a placeholder). */
   detached?: string;
-  /** Floating above the grid (left/top/width/height as fractions of #grid); floating panels are not in the tiling tree. */
-  float?: { x: number; y: number; w: number; h: number };
+  /** Free-window rectangle (fractions of the desktop). While the panel is snapped into the layout this is the size it
+   *  goes back to when dragged out. Every loaded panel has one; saves from the tiled era had none for tiled panels. */
+  float?: Box;
+  /** Stacking order: the higher, the more in front. */
+  z?: number;
 }
 
-/** A workspace (formerly "view"): its panels, layout preset and, once arranged by hand, its tiling tree. */
+/** A workspace (formerly "view"): its panels (each with its free-window rectangle), the last layout preset and the
+ *  snapped layout (null when no panel is snapped). */
 export interface ViewDef {
   layout: typeof settings.layout;
   panels: PanelState[];
@@ -137,12 +146,13 @@ class Panel {
     this.toolEl = el("div", { class: "ptool" });
     this.bodyEl = el("div", { class: "pbody", tabindex: "0" });
     this.statusEl = el("div", { class: "pstatus" });
-    // Bottom-right grip of a floating panel (hidden while the panel is tiled).
-    const grip = el("div", { class: "fresize",
-                             onpointerdown: (e: PointerEvent) => this.mgr.resizeFloat(this, e) });
+    // Resize handles of a free window: four edges and four corners (hidden while snapped); the bottom-right corner is
+    // also the visible grip.
+    const grips = (["n", "s", "e", "w", "nw", "ne", "sw", "se"] as Dir[]).map((d) =>
+      el("div", { class: `rz rz-${d}${d === "se" ? " fresize" : ""}`, onpointerdown: (e: PointerEvent) => this.mgr.resizeWindow(this, d, e) }));
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, grip);
+      this.titleEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
     const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, input, select");
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("pointerdown", (e) => {
@@ -193,7 +203,7 @@ class Panel {
     tip(q(".ptitle .pclose"), this.mgr.solo ? t("Fechar esta janela", "Close this window") : t("Fechar painel", "Close panel"));
     tip(q(".ptitle .fn"), t("Escolher a função deste painel", "Choose this panel's function"), false);
     tip(q(".ptitle .pn"), t("Número do painel (Ctrl+número ativa)", "Panel number (Ctrl+number activates)"), false);
-    tip(q(".fresize"), t("Arraste para redimensionar", "Drag to resize"), false);
+    this.root.querySelectorAll<HTMLElement>(".rz").forEach((g) => tip(g, t("Arraste para redimensionar", "Drag to resize"), false));
     this.root.setAttribute("aria-label", t(`Painel ${this.s.id}`, `Panel ${this.s.id}`));
   }
 
@@ -243,8 +253,8 @@ class Panel {
       { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
       { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
       ...(this.mgr.solo ? [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }]
-        : [{ label: this.s.float ? t("Voltar para a grade", "Back to the grid") : t("Flutuar sobre a grade", "Float over the grid"),
-             run: () => this.mgr.toggleFloat(this) },
+        : [...(settings.snap ? [{ label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),
+                                  run: () => this.mgr.toggleSnap(this) }] : []),
            { label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
            { label: t("Fechar painel", "Close panel"), run: () => this.mgr.closePanel(this) }]),
       { label: t("Recarregar", "Refresh"), run: () => this.s.ctx && this.show(this.s.ctx, false) },
@@ -274,11 +284,14 @@ class Panel {
       { label: t("Tema escuro", "Dark theme"), run: () => this.mgr.run(":theme dark") },
       { label: settings.lang === "en" ? "Português" : "English", run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: settings.aliases ? t("Desligar aliases", "Aliases off") : t("Ligar aliases (DES, GP, FA…)", "Aliases on (DES, GP, FA…)"), run: () => this.mgr.run(`:alias ${settings.aliases ? "off" : "on"}`) },
-      { label: "Layout 2×2", run: () => this.mgr.setLayout("2x2"), sep: true },
-      { label: "Layout 1+2", run: () => this.mgr.setLayout("1p2") },
-      { label: "Layout 3", run: () => this.mgr.setLayout("3x1") },
-      { label: "Layout 1", run: () => this.mgr.setLayout("1") },
-      { label: "Layout Auto", run: () => this.mgr.setLayout("auto") },
+      { label: settings.snap ? t("Encaixe de janelas: ligado (desligar)", "Window snapping: on (turn off)") : t("Encaixe de janelas: desligado (ligar)", "Window snapping: off (turn on)"),
+        run: () => this.mgr.setSnap(!settings.snap), sep: true },
+      { label: t("Organizar 2×2", "Arrange 2×2"), run: () => this.mgr.setLayout("2x2") },
+      { label: t("Organizar 1+2", "Arrange 1+2"), run: () => this.mgr.setLayout("1p2") },
+      { label: t("Organizar 3 lado a lado", "Arrange 3 side by side"), run: () => this.mgr.setLayout("3x1") },
+      { label: t("Organizar automático", "Arrange automatically"), run: () => this.mgr.setLayout("auto") },
+      { label: t("Cascata", "Cascade"), run: () => this.mgr.cascade() },
+      { label: t("Só o painel ativo (layout 1)", "Active panel only (layout 1)"), run: () => this.mgr.setLayout("1") },
     ];
   }
 
@@ -467,8 +480,16 @@ export class PanelManager {
   /** Builds the empty-workspace screen shown in #grid when there are no panels (set by main.ts). */
   emptyView: (() => HTMLElement) | null = null;
   private storeKey: string;
-  /** Stacking order of floating panels (the last activated one is on top). */
+  /** Highest stacking number in use (the front window has it). */
   private zTop = 0;
+  /** Snapped layout (window snapping on): the panels in this split tree fill their zones and re-arrange together;
+   *  every other panel is a free window at s.float. Negative leaves are empty zones. Null = nothing snapped. */
+  private tree: Tile | null = null;
+  /** Snap Assist overlay (offerAssist) and the listeners that close it. */
+  private assist: { node: HTMLElement; off: () => void } | null = null;
+  /** Drop preview while dragging with snapping on. */
+  private previewEl: HTMLElement | null = null;
+  private animTimer = 0;
 
   /** solo: token of a popped-out window, which holds just that one panel under its own storage key. */
   constructor(private gridEl: HTMLElement, private onChange: () => void, readonly solo: string | null = null) {
@@ -482,13 +503,13 @@ export class PanelManager {
       gridEl.append(p.root);
     }
     if (!solo) {
-      const saved = load<Tile | null>("pbb.tree", null);
-      const list = this.tiledIds();
-      this.tree = !list.length ? null : saved && ids(saved).length ? reconcile(saved, list) : preset(settings.layout, list);
+      this.settle(load<Tile | null>("pbb.tree", null), settings.layout);
       this.renumber();
     }
+    // The front-most window is active (before the layout: layout "1" shows the active panel).
+    const front = this.front();
+    if (front) this.activate(front);
     this.applyLayout();
-    if (this.panels[0]) this.activate(this.panels[0]);
     for (const p of this.panels) (p.s.detached ? p.showDetached() : p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
     if (solo && !this.panels[0].s.ctx) setTimeout(() => this.panels[0].pickFn(this.panels[0].titleEl.querySelector(".fn") as HTMLElement), 50);
     channel?.addEventListener("message", (e: MessageEvent<WinMsg>) => this.onMessage(e.data));
@@ -549,8 +570,115 @@ export class PanelManager {
       const p = this.panels.find((x) => x.s.detached === m.token);
       if (p) return this.reattach(p, false);
       const s = m.state as PanelState;
-      this.addPanel("grid", { ...s, id: this.nextId(), back: [], detached: undefined });
+      this.addPanel("grid", { ...s, id: this.nextId(), back: [], detached: undefined, float: undefined, z: undefined });
     }
+  }
+
+  // ---------------------------------------------------------------- desktop geometry
+  /** Desktop size in px (#grid; the window size before the first layout). */
+  private size() {
+    const g = this.gridEl.getBoundingClientRect();
+    return { W: g.width || innerWidth || 1, H: g.height || innerHeight || 1 };
+  }
+
+  private byId(id: number) {
+    return this.panels.find((p) => p.s.id === id);
+  }
+
+  /** Front-most window (highest in the stacking order). */
+  private front(): Panel | null {
+    return this.panels.reduce<Panel | null>((a, p) => (!a || (p.s.z ?? 0) > (a.s.z ?? 0) ? p : a), null);
+  }
+
+  /** In the snapped layout (as opposed to a free window). */
+  isSnapped(p: Panel) {
+    return !!this.tree && ids(this.tree).includes(p.s.id);
+  }
+
+  /** Settle a loaded workspace. Saves from the tiled era have tiled panels without a free rectangle: they go into the
+   *  snapped layout as they were. Every panel then gets a free rectangle (a snapped one: the size it returns to when
+   *  dragged out); with snapping off, the snapped panels become free windows exactly where they are. */
+  private settle(tree: Tile | null, layout: Settings["layout"]) {
+    const legacy = this.panels.filter((p) => !p.s.float).map((p) => p.s.id);
+    let t = prune(tree, this.panels.map((p) => p.s.id));
+    if (legacy.length) {
+      if (!t) t = preset(layout === "1" ? "auto" : layout, legacy);
+      else for (const id of legacy) if (!ids(t).includes(id)) t = insert(t, ids(t).at(-1) ?? id, id, "row");
+    }
+    this.tree = t;
+    const r = t ? rects(t) : null;
+    for (const p of this.panels) p.s.float ??= this.restoreSize(r?.get(p.s.id));
+    if (!settings.snap) this.unsnapAll();
+    this.stack();
+  }
+
+  /** Free size of a panel that has none yet: a bit smaller than its tile and centred on it (or a default window). */
+  private restoreSize(tile?: Rect): Box {
+    const { W, H } = this.size();
+    const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+    if (!tile) return { x: 0.27, y: 0.2, w: 0.46, h: 0.56 };
+    const w = clamp((tile.x1 - tile.x0) * 0.85, Math.min(1, 380 / W), 0.6), h = clamp((tile.y1 - tile.y0) * 0.85, Math.min(1, 260 / H), 0.7);
+    const x = clamp((tile.x0 + tile.x1) / 2 - w / 2, 0, 1 - w), y = clamp((tile.y0 + tile.y1) / 2 - h / 2, 0, 1 - h);
+    return { x, y, w, h };
+  }
+
+  /** Every snapped panel becomes a free window exactly where it is (snapping turned off, cascade). */
+  private unsnapAll() {
+    if (!this.tree) return;
+    const { W, H } = this.size();
+    for (const [id, r] of rects(this.tree)) {
+      const p = this.byId(id);
+      if (p) p.s.float = tileBox(r, W, H);
+    }
+    this.tree = null;
+  }
+
+  /** Number the stacking order 1…n (keeping the saved order). */
+  private stack() {
+    const order = [...this.panels].sort((a, b) => (a.s.z ?? 0) - (b.s.z ?? 0));
+    order.forEach((p, i) => { p.s.z = i + 1; });
+    this.zTop = order.length;
+  }
+
+  /** Bring a window to the front (and keep the order for the next start). */
+  private raise(p: Panel) {
+    if (this.zTop && p.s.z === this.zTop) return;
+    p.s.z = ++this.zTop;
+    if (!this.single()) p.root.style.zIndex = String(2 * p.s.z);
+    this.zSplitters();
+    save(this.storeKey, this.panels.map((q) => q.s));
+  }
+
+  /** Where a panel is on the desktop (snapped: its tile; free: its rectangle). */
+  private boxOf(q: Panel): Box | null {
+    const r = this.tree && rects(this.tree).get(q.s.id);
+    const { W, H } = this.size();
+    return r ? tileBox(r, W, H) : q.s.float ?? null;
+  }
+
+  /** The other visible windows in px (magnetic edges). */
+  private pxOthers(p: Panel, W: number, H: number): Px[] {
+    const r = this.tree ? rects(this.tree) : null;
+    return this.panels.filter((q) => q !== p && !q.root.hidden && (r?.has(q.s.id) || q.s.float)).map((q) => {
+      const tile = r?.get(q.s.id);
+      return tile ? tilePx(tile, W, H) : toPx(q.s.float!, W, H);
+    });
+  }
+
+  /** Spot for a new window: where it covers the open windows least; when every spot covers a lot, a cascade step
+   *  from the active window. */
+  private freePlace(): Box {
+    const { W, H } = this.size();
+    const mx = GAP / W, my = GAP / H;
+    const w = Math.min(1 - 2 * mx, Math.max(0.42, 520 / W)), h = Math.min(1 - 2 * my, Math.max(0.5, 340 / H));
+    const others = this.panels.map((q) => this.boxOf(q)).filter((b): b is Box => !!b);
+    const spot = freeSpot(w, h, others, mx, my);
+    const a = this.active && this.boxOf(this.active);
+    if (a && covered(spot, others) > 0.3 * w * h) {
+      const x = a.x + 28 / W, y = a.y + 28 / H;
+      return x + w <= 1 - mx && y + h <= 1 - my ? { x, y, w, h } : { x: mx, y: my, w, h };
+    }
+    return spot;
   }
 
   // ---------------------------------------------------------------- adding and closing panels
@@ -558,12 +686,8 @@ export class PanelManager {
     return this.panels.length + 1;
   }
 
-  /** Ids of the panels in the tiling tree (every panel that is not floating). */
-  tiledIds() {
-    return this.panels.filter((p) => !p.s.float).map((p) => p.s.id);
-  }
-
-  /** New panel: halves the active panel (no other panel moves), or opens straight into its own window. */
+  /** New panel: a free window in the emptiest spot (with snapping on and panels snapped, it joins the layout), or
+   *  straight into its own window. */
   async addPanel(where: "grid" | "window", from?: PanelState) {
     if (this.solo) return;
     const s: PanelState = from ?? this.blank();
@@ -584,21 +708,25 @@ export class PanelManager {
     return { id: this.nextId(), group: this.active?.s.group ?? null, pinned: false, ctx: null, back: [] };
   }
 
-  /** Add a panel to the grid at once: it takes half of the active tiled panel (or starts the grid when empty). */
+  /** Add a panel to the desktop at once. Snapping on with panels snapped: it joins the layout (an empty zone first,
+   *  else half of the active snapped panel) — the windows re-arrange; otherwise a free window in the emptiest spot. */
   createPanel(s: PanelState): Panel {
     s.id = this.nextId();
-    s.float = undefined;
-    const target = [this.active, ...[...this.panels].reverse()].find((q): q is Panel => !!q && !q.s.float);
-    const r = target && this.tree ? rects(this.tree).get(target.s.id) : undefined;
-    const g = this.gridEl.getBoundingClientRect();
-    const wide = r ? (r.x1 - r.x0) * g.width >= (r.y1 - r.y0) * g.height : true;
+    s.z = undefined;
     const p = new Panel(s, this);
     this.panels.push(p);
     this.gridEl.append(p.root);
-    this.tree = this.tree && target ? insert(this.tree, target.s.id, s.id, wide ? "row" : "col") : preset("auto", [s.id]);
     this.maxed = null;
     if (settings.layout === "1") settings.layout = "auto";
-    this.renumber();
+    if (settings.snap && this.tree) {
+      const near = [this.active, ...[...this.panels].reverse()].find((q): q is Panel => !!q && q !== p && this.isSnapped(q));
+      const { W, H } = this.size();
+      const tile = near ? rects(this.tree).get(near.s.id) : undefined;
+      this.tree = autoInsert(this.tree, s.id, near?.s.id ?? null, W / H);
+      s.float ??= this.restoreSize(tile);
+    } else s.float ??= this.freePlace();
+    this.raise(p);
+    this.animate();
     this.applyLayout();
     s.ctx ? p.show(s.ctx, false) : p.showEmpty();
     this.activate(p);
@@ -612,122 +740,55 @@ export class PanelManager {
     this.run(cmd, this.createPanel(this.blank()));
   }
 
-  /** Close a panel; its neighbour takes the space (the panel above, when the layout allows) and panels renumber 1…n.
-   *  Closing the last panel leaves the empty workspace. */
+  /** Close a panel (a snapped one's neighbours take its zone); panels renumber 1…n and the front-most window becomes
+   *  active. Closing the last panel leaves the empty workspace. */
   closePanel(p: Panel) {
     if (p.s.detached) {
       post({ type: "close", token: p.s.detached });
       try { localStorage.removeItem(`pbb.solo.${p.s.detached}`); } catch { /* storage unavailable */ }
     }
+    const snapped = this.isSnapped(p);
     p.dispose();
     p.root.remove();
     this.panels.splice(this.panels.indexOf(p), 1);
-    this.tree = reconcile(this.tree && !p.s.float ? remove(this.tree, p.s.id) : this.tree, this.tiledIds());
+    if (snapped) this.tree = tidy(remove(this.tree!, p.s.id));
     if (this.maxed === p) this.maxed = null;
     if (this.active === p) {
       this.active = null;
-      if (this.panels[0]) this.activate(this.panels[0]);
+      const next = this.front();
+      if (next) this.activate(next);
     }
     this.renumber();
+    if (snapped) this.animate();
     this.applyLayout();
     this.persist();
   }
 
-  // ---------------------------------------------------------------- floating panels
-  /** Float a panel above the grid (it leaves the tiling tree; its neighbour fills the space) or put it back. */
-  toggleFloat(p: Panel) {
+  /** Menu / FLOAT (snapping on): take a snapped panel out of the layout (back to its free size; its neighbours fill
+   *  the zone) or snap a free one in (an empty zone, else half of the active snapped panel; alone, the desktop). */
+  toggleSnap(p: Panel) {
     if (this.solo) return;
-    this.maxed = null;
-    if (p.s.float) {
-      p.s.float = undefined;
-      p.root.style.removeProperty("z-index");
-    } else {
-      const n = this.panels.filter((q) => q.s.float).length;
-      p.s.float = { x: Math.min(0.22 + n * 0.03, 0.5), y: Math.min(0.12 + n * 0.04, 0.4), w: 0.46, h: 0.56 };
+    if (!settings.snap) {
+      return toast(t("Encaixe de janelas desligado — ligue no menu do workspace ou com :snap on", "Window snapping is off — turn it on in the workspace menu or with :snap on"));
     }
-    this.tree = reconcile(this.tree, this.tiledIds());
+    this.maxed = null;
+    if (this.isSnapped(p)) this.tree = tidy(remove(this.tree!, p.s.id));
+    else {
+      const near = [this.active, ...this.panels].find((q): q is Panel => !!q && q !== p && this.isSnapped(q));
+      const { W, H } = this.size();
+      this.tree = autoInsert(this.tree, p.s.id, near?.s.id ?? null, W / H);
+    }
     if (settings.layout === "1") settings.layout = "auto";
-    this.renumber();
+    this.animate();
     this.applyLayout();
     this.activate(p);
-    this.raise(p);
     this.persist();
   }
 
-  private raise(p: Panel) {
-    if (p.s.float) p.root.style.zIndex = String(60 + ++this.zTop);
-  }
-
-  private placeFloat(p: Panel) {
-    const f = p.s.float!;
-    const pc = (v: number) => `${(v * 100).toFixed(3)}%`;
-    Object.assign(p.root.style, { position: "absolute", left: pc(f.x), top: pc(f.y), width: pc(f.w), height: pc(f.h) });
-    if (!p.root.style.zIndex) this.raise(p);
-  }
-
-  /** Move a floating panel by its header (kept inside the grid). */
-  private dragFloat(p: Panel, e: PointerEvent) {
-    const f = p.s.float!;
-    const g = this.gridEl.getBoundingClientRect();
-    const x0 = e.clientX, y0 = e.clientY, fx = f.x, fy = f.y;
-    let moved = false;
-    const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
-      if (!moved) document.body.classList.add("dragging-panel");
-      moved = true;
-      f.x = clamp(fx + (ev.clientX - x0) / g.width, 0, 1 - f.w);
-      f.y = clamp(fy + (ev.clientY - y0) / g.height, 0, 1 - f.h);
-      this.placeFloat(p);
-    };
-    const end = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", end);
-      document.removeEventListener("pointercancel", end);
-      document.body.classList.remove("dragging-panel");
-      if (moved) this.persist();
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", end);
-    document.addEventListener("pointercancel", end);
-  }
-
-  /** Resize a floating panel from its bottom-right grip. */
-  resizeFloat(p: Panel, e: PointerEvent) {
-    const f = p.s.float;
-    if (!f || e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const g = this.gridEl.getBoundingClientRect();
-    const x0 = e.clientX, y0 = e.clientY, fw = f.w, fh = f.h;
-    const h = e.currentTarget as HTMLElement;
-    h.setPointerCapture(e.pointerId);
-    document.body.classList.add("resizing");
-    const move = (ev: PointerEvent) => {
-      f.w = Math.min(Math.max(fw + (ev.clientX - x0) / g.width, 0.15), 1 - f.x);
-      f.h = Math.min(Math.max(fh + (ev.clientY - y0) / g.height, 0.12), 1 - f.y);
-      this.placeFloat(p);
-    };
-    const up = () => {
-      h.removeEventListener("pointermove", move);
-      document.body.classList.remove("resizing");
-      this.persist();
-      window.dispatchEvent(new Event("resize"));
-    };
-    h.addEventListener("pointermove", move);
-    h.addEventListener("pointerup", up, { once: true });
-    h.addEventListener("lostpointercapture", up, { once: true });
-  }
-
-  /** Panel numbers follow reading order (top to bottom, then left to right) and always run 1…n. */
+  /** Panel numbers run 1…n and stay with their windows (moving one never renumbers); closing one closes the gap. */
   private renumber() {
     if (this.solo) return;
-    const r = this.tree ? rects(this.tree) : new Map<number, Rect>();
-    const pos = (p: Panel) => r.get(p.s.id) ?? { x0: 1, x1: 1, y0: 1, y1: 1 };
-    const order = [...this.panels].sort((a, b) => {
-      const A = pos(a), B = pos(b);
-      return Math.abs(A.y0 - B.y0) > 1e-6 ? A.y0 - B.y0 : A.x0 - B.x0;
-    });
+    const order = [...this.panels].sort((a, b) => a.s.id - b.s.id);
     const map = new Map(order.map((p, i) => [p.s.id, i + 1]));
     this.tree = this.tree && mapIds(this.tree, map);
     for (const p of order) {
@@ -740,121 +801,321 @@ export class PanelManager {
     this.panels = order;
   }
 
-  // ---------------------------------------------------------------- drag and drop
-  /** Drag a panel by its title: drop on another panel's edge to place it beside that panel (the space it
-   *  leaves is filled by its neighbour), or in the middle to swap the two. Panels renumber afterwards. */
+  // ---------------------------------------------------------------- moving and resizing windows
+  /** Drag a window by its header. A free window moves anywhere, over the others. With snapping on: the pointer at a
+   *  side or corner of the desktop snaps it to that half or quarter (the layout makes room); Shift over a snapped panel
+   *  puts it beside that panel (edges) or swaps the two (middle); elsewhere its sides stick to nearby edges. A snapped
+   *  or maximised window being dragged takes its free size (its neighbours fill the zone when it is dropped free).
+   *  Esc cancels. */
   beginDrag(p: Panel, e: PointerEvent) {
-    if (this.solo || this.maxed || settings.layout === "1") return;
-    if (p.s.float) return this.dragFloat(p, e);
-    if (!this.tree || this.tiledIds().length < 2) return;
-    const x0 = e.clientX, y0 = e.clientY;
-    let dragging = false;
-    let drop: { target: Panel; side: Side | "center" } | null = null;
-    const hint = el("div", { class: "drop-hint" });
-    const zoneOf = (ev: PointerEvent) => {
-      const target = this.panels.find((q) => {
-        const r = q.root.getBoundingClientRect();
-        return q !== p && !q.s.float && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-      });
-      if (!target) return null;
-      const r = target.root.getBoundingClientRect();
-      const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
-      // Outer quarter of each side = place beside; the middle = swap.
-      const edge = Math.min(fx, 1 - fx, fy, 1 - fy);
-      const side: Side | "center" = edge > 0.25 ? "center" : edge === fx ? "left" : edge === 1 - fx ? "right" : edge === fy ? "top" : "bottom";
-      return { target, side };
+    if (this.solo || (settings.layout === "1" && !this.maxed)) return;
+    const g = this.gridEl.getBoundingClientRect();
+    const W = g.width, H = g.height;
+    const x0 = e.clientX, y0 = e.clientY, pointerId = e.pointerId;
+    const handle = e.currentTarget as HTMLElement;
+    p.s.float ??= this.restoreSize();
+    const before: Box = { ...p.s.float };
+    let started = false, shift = e.shiftKey, last = { x: x0, y: y0 }, wasSnapped = false;
+    let size = { w: 0, h: 0 }, grab = { x: 0, y: 0 };
+    let box: Px | null = null, target: Target | null = null, shown = "";
+    const tip = el("div", { class: "snap-tip" },
+      t("Borda ou canto: encaixar · Shift: ao lado de um painel encaixado · Esc: cancelar", "Side or corner: snap · Shift: beside a snapped panel · Esc: cancel"));
+    const start = () => {
+      started = true;
+      const r0 = p.root.getBoundingClientRect();
+      wasSnapped = this.isSnapped(p);
+      const resized = wasSnapped || this.maxed === p;
+      if (this.maxed) {
+        this.maxed = null;
+        this.applyLayout();
+      }
+      this.closeAssist();
+      size = { w: p.s.float!.w * W, h: p.s.float!.h * H };
+      // Coming out of a tile or a maximised view the window takes its free size; the pointer keeps its place across the
+      // header (as in Windows).
+      grab = resized ? { x: ((x0 - r0.left) / r0.width) * size.w, y: Math.min(y0 - r0.top, 14) } : { x: x0 - r0.left, y: y0 - r0.top };
+      try { handle.setPointerCapture(pointerId); } catch { /* pointer already gone */ }
+      document.body.classList.add("dragging-panel");
+      p.root.classList.add("moving", "floating");
+      p.root.classList.remove("snapped");
+      this.raise(p);
+      if (settings.snap) this.gridEl.append(tip);
     };
-    const showHint = () => {
-      if (!drop) return hint.remove();
-      const g = this.gridEl.getBoundingClientRect(), r = drop.target.root.getBoundingClientRect();
-      const box = { left: r.left - g.left, top: r.top - g.top, width: r.width, height: r.height };
-      if (drop.side === "right") box.left += r.width / 2;
-      if (drop.side === "bottom") box.top += r.height / 2;
-      if (drop.side === "left" || drop.side === "right") box.width /= 2;
-      if (drop.side === "top" || drop.side === "bottom") box.height /= 2;
-      Object.assign(hint.style, Object.fromEntries(Object.entries(box).map(([k, v]) => [k, `${v}px`])));
-      hint.textContent = drop.side === "center" ? t("trocar", "swap") : "";
-      if (!hint.isConnected) this.gridEl.append(hint);
+    const update = () => {
+      const px = last.x - g.left, py = last.y - g.top;
+      let b = clampMove({ l: px - grab.x, t: py - grab.y, w: size.w, h: size.h }, W, H);
+      target = settings.snap ? this.snapTarget(p, px, py, shift, W, H) : null;
+      if (settings.snap && !target) b = magnetMove(b, this.pxOthers(p, W, H), W, H);
+      box = b;
+      this.setPx(p, b);
+      const key = target ? JSON.stringify(target) : "";
+      if (key !== shown) {
+        shown = key;
+        this.showPreview(p, target, before);
+      }
     };
     const move = (ev: PointerEvent) => {
-      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
-      if (!dragging) {
-        dragging = true;
-        document.body.classList.add("dragging-panel");
-        p.root.classList.add("dragged");
+      last = { x: ev.clientX, y: ev.clientY };
+      shift = ev.shiftKey;
+      if (!started) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+        start();
       }
-      drop = zoneOf(ev);
-      showHint();
+      update();
     };
-    const end = () => {
+    const keys = (ev: KeyboardEvent) => {
+      if (!started) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === "Shift" && shift !== (ev.type === "keydown")) {
+        shift = ev.type === "keydown";
+        update();
+      }
+    };
+    const finish = (cancel: boolean) => {
       document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", end);
-      document.removeEventListener("pointercancel", end);
-      hint.remove();
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancelled);
+      document.removeEventListener("keydown", keys, true);
+      document.removeEventListener("keyup", keys, true);
+      try { handle.releasePointerCapture(pointerId); } catch { /* not captured */ }
+      if (!started) return;
+      started = false;
       document.body.classList.remove("dragging-panel");
-      p.root.classList.remove("dragged");
-      if (!dragging || !drop || !this.tree) return;
-      this.tree = drop.side === "center" ? swap(this.tree, p.s.id, drop.target.s.id) : moveTo(this.tree, p.s.id, drop.target.s.id, drop.side);
-      this.renumber();
+      p.root.classList.remove("moving");
+      tip.remove();
+      this.showPreview(p, null, before);
+      if (cancel || !box) return this.applyLayout();
+      if (target) {
+        const res = dropAt(this.tree, p.s.id, target);
+        this.tree = res.tree;
+        const out = res.evicted !== undefined ? this.byId(res.evicted) : undefined;
+        if (out) out.s.float = before; // swapped with a free window: that panel takes the dragged window's free place
+      } else {
+        p.s.float = toBox(box, W, H);
+        if (wasSnapped) this.tree = tidy(remove(this.tree!, p.s.id));
+      }
+      if (target || wasSnapped) this.animate();
       this.applyLayout();
-      this.persist();
       this.activate(p);
+      this.persist();
+      if (target) this.offerAssist();
     };
+    const up = () => finish(false);
+    const cancelled = () => finish(true);
     document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", end);
-    document.addEventListener("pointercancel", end);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancelled);
+    document.addEventListener("keydown", keys, true);
+    document.addEventListener("keyup", keys, true);
   }
 
-  /** In a panel window: hand the panel to the main window's grid and close this window. */
+  /** Snap target under the pointer: a desktop side or corner, or (Shift) a snapped panel's edge / middle or an empty
+   *  zone. */
+  private snapTarget(p: Panel, px: number, py: number, shift: boolean, W: number, H: number): Target | null {
+    const zone = zoneAt(px, py, W, H);
+    if (zone) return { zone };
+    if (!shift || !this.tree) return null;
+    const fx = (px - GAP) / (W - 2 * GAP), fy = (py - GAP) / (H - 2 * GAP);
+    for (const [id, b] of rects(this.tree)) {
+      if (id === p.s.id || fx < b.x0 || fx > b.x1 || fy < b.y0 || fy > b.y1) continue;
+      if (id < 0) return { at: id, side: "center" };
+      const ex = (fx - b.x0) / (b.x1 - b.x0), ey = (fy - b.y0) / (b.y1 - b.y0);
+      // Outer quarter of each side = beside; the middle = swap.
+      const edge = Math.min(ex, 1 - ex, ey, 1 - ey);
+      const side: Side | "center" = edge > 0.25 ? "center" : edge === ex ? "left" : edge === 1 - ex ? "right" : edge === ey ? "top" : "bottom";
+      return { at: id, side };
+    }
+    return null;
+  }
+
+  /** Where the drop would put every snapped panel: the dragged one filled, the others outlined with their number. */
+  private showPreview(p: Panel, target: Target | null, before: Box) {
+    this.previewEl?.remove();
+    this.previewEl = null;
+    p.root.classList.toggle("dragged", !!target);
+    if (!target) return;
+    const res = dropAt(this.tree, p.s.id, target);
+    const name = (q: Panel) => (q.s.ctx ? ctxToCommand(q.s.ctx) : "");
+    const layer = el("div", { class: "snap-preview" });
+    for (const [id, r] of res.tree ? rects(res.tree) : []) {
+      const q = id > 0 ? this.byId(id) : undefined;
+      if (!q) continue;
+      const b = el("div", { class: q === p ? "drop-hint" : "drop-ghost" }, el("b", {}, String(id)), el("span", {}, name(q)));
+      this.place(b, r);
+      layer.append(b);
+    }
+    const out = res.evicted !== undefined ? this.byId(res.evicted) : undefined;
+    if (out) {
+      const b = el("div", { class: "drop-ghost" }, el("b", {}, String(out.s.id)), el("span", {}, name(out)));
+      this.placeBox(b, before);
+      layer.append(b);
+    }
+    this.gridEl.append(layer);
+    this.previewEl = layer;
+  }
+
+  /** Resize a free window from an edge or corner (with snapping on, the sides being dragged stick to nearby edges). */
+  resizeWindow(p: Panel, dir: Dir, e: PointerEvent) {
+    if (e.button !== 0 || this.solo || this.single() || this.isSnapped(p) || !p.s.float) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.activate(p);
+    const g = this.gridEl.getBoundingClientRect();
+    const W = g.width, H = g.height;
+    const s = toPx(p.s.float, W, H);
+    const minW = Math.min(220, W), minH = Math.min(120, H);
+    const others = settings.snap ? this.pxOthers(p, W, H) : [];
+    const x0 = e.clientX, y0 = e.clientY;
+    const h = e.currentTarget as HTMLElement;
+    h.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    document.body.dataset.rz = dir;
+    let b = s;
+    const move = (ev: PointerEvent) => {
+      b = resizePx(s, dir, ev.clientX - x0, ev.clientY - y0, W, H, minW, minH);
+      if (settings.snap) b = magnetResize(b, dir, others, W, H, minW, minH);
+      this.setPx(p, b);
+    };
+    const up = () => {
+      h.removeEventListener("pointermove", move);
+      h.removeEventListener("pointerup", up);
+      h.removeEventListener("lostpointercapture", up);
+      document.body.classList.remove("resizing");
+      delete document.body.dataset.rz;
+      p.s.float = toBox(b, W, H);
+      this.placeFloat(p);
+      this.persist();
+      window.dispatchEvent(new Event("resize"));
+    };
+    h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", up);
+    h.addEventListener("lostpointercapture", up);
+  }
+
+  // ---------------------------------------------------------------- Snap Assist
+  /** Snap Assist (as in Windows): after a snap leaves empty zones, each zone lists the free windows; picking one snaps
+   *  it there (and the next empty zone asks again). Esc, a press elsewhere or any layout change closes it. */
+  private offerAssist() {
+    this.closeAssist();
+    if (!settings.snap || !this.tree || this.single()) return;
+    const free = this.panels.filter((q) => !this.isSnapped(q));
+    const zones = [...rects(this.tree)].filter(([id]) => id < 0);
+    if (!free.length || !zones.length) return;
+    const node = el("div", { class: "snap-assist" });
+    for (const [id, r] of zones) {
+      const z = el("div", { class: "sa-zone" },
+        el("button", { type: "button", class: "sa-x", title: t("Fechar (Esc)", "Close (Esc)"), "aria-label": t("Fechar", "Close"),
+                       onclick: () => this.closeAssist() }, svgIcon("close", 12)),
+        el("p", { class: "sa-h" }, t("Encaixar aqui", "Snap here")),
+        ...free.slice(0, 8).map((q) => el("button", { type: "button", class: "sa-btn", onclick: () => this.fillZone(q, id) },
+          el("b", {}, String(q.s.id)), el("span", {}, q.s.ctx ? ctxToCommand(q.s.ctx) : t("Painel vazio", "Empty panel")))));
+      this.place(z, r);
+      node.append(z);
+    }
+    const down = (ev: Event) => { if (!(ev.target as Element | null)?.closest?.(".sa-zone")) this.closeAssist(); };
+    const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") this.closeAssist(); };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("keydown", key, true);
+    this.gridEl.append(node);
+    this.assist = { node, off: () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); } };
+  }
+
+  private closeAssist() {
+    if (!this.assist) return;
+    this.assist.off();
+    this.assist.node.remove();
+    this.assist = null;
+  }
+
+  private fillZone(q: Panel, zone: number) {
+    if (!this.tree) return;
+    this.tree = dropAt(this.tree, q.s.id, { at: zone, side: "center" }).tree;
+    this.animate();
+    this.applyLayout();
+    this.activate(q);
+    this.persist();
+    this.offerAssist();
+  }
+
+  /** In a panel window: hand the panel to the main window's desktop and close this window. */
   adoptIntoMain() {
     if (!this.solo) return;
     post({ type: "adopt", token: this.solo, state: { ...this.panels[0].s, back: [], float: undefined } });
     closeThisWindow();
   }
 
-  // ---------------------------------------------------------------- tiling layout
-  // Panels are leaves of a split tree (tiling.ts). Each border belongs to one split, so dragging it only
-  // resizes the panels on its two sides. A 2×2 block's middle border is drawn as two segments; dragging one
-  // turns the block the other way first, so only that pair moves (Shift drags the whole line).
-  private tree: Tile | null = null;
+  // ---------------------------------------------------------------- snapped layout
+  // Snapped panels are leaves of a split tree (tiling.ts). Each border belongs to one split, so dragging it only
+  // resizes the panels on its two sides. A 2×2 block's middle border is drawn as two segments; dragging one turns
+  // the block the other way first, so only that pair moves (Shift drags the whole line).
 
   private saveTree() {
     if (!this.solo) save("pbb.tree", this.tree);
   }
 
-  /** Absolute position from a fractional rectangle: 3px outer margin, 3px gap shared by both sides. */
+  /** Absolute position from a fractional rectangle: GAP outer margin, GAP between neighbours (shared by both sides). */
   private place(el: HTMLElement, r: Rect | null) {
     if (!r) return ["position", "left", "top", "width", "height"].forEach((k) => el.style.removeProperty(k));
-    const start = (v: number) => `calc(3px + (100% - 6px) * ${v}${v > 0 ? " + 1.5px" : ""})`;
-    const size = (a: number, b: number) => `calc((100% - 6px) * ${b - a}${a > 0 ? " - 1.5px" : ""}${b < 1 ? " - 1.5px" : ""})`;
+    const start = (v: number) => `calc(${GAP}px + (100% - ${2 * GAP}px) * ${v}${v > 0 ? ` + ${GAP / 2}px` : ""})`;
+    const size = (a: number, b: number) => `calc((100% - ${2 * GAP}px) * ${b - a}${a > 0 ? ` - ${GAP / 2}px` : ""}${b < 1 ? ` - ${GAP / 2}px` : ""})`;
     Object.assign(el.style, { position: "absolute", left: start(r.x0), top: start(r.y0), width: size(r.x0, r.x1), height: size(r.y0, r.y1) });
   }
 
-  /** The panel shown alone (pop-out window, maximised panel, layout "1"), or null when the grid shows all. */
+  /** Absolute position from a free-window box (percentages, so it follows the app window's size). */
+  private placeBox(el: HTMLElement, f: Box) {
+    const pc = (v: number) => `${(v * 100).toFixed(3)}%`;
+    Object.assign(el.style, { position: "absolute", left: pc(f.x), top: pc(f.y), width: pc(f.w), height: pc(f.h) });
+  }
+
+  private placeFloat(p: Panel) {
+    this.placeBox(p.root, p.s.float ?? (p.s.float = this.restoreSize()));
+  }
+
+  /** Live position in px while dragging or resizing. */
+  private setPx(p: Panel, b: Px) {
+    Object.assign(p.root.style, { position: "absolute", left: `${b.l}px`, top: `${b.t}px`, width: `${b.w}px`, height: `${b.h}px` });
+  }
+
+  /** Let the windows glide to their new places (arrange, snap, close) — never while a pointer drags them. */
+  private animate() {
+    this.gridEl.classList.add("anim");
+    clearTimeout(this.animTimer);
+    this.animTimer = window.setTimeout(() => this.gridEl.classList.remove("anim"), 260);
+  }
+
+  /** The panel shown alone (pop-out window, maximised panel, layout "1"), or null when the desktop shows all. */
   private single(): Panel | null {
     return this.solo ? this.panels[0] ?? null : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] ?? null : null);
   }
 
   private placeAll() {
     const single = this.single();
-    const r = single || !this.tree ? null : rects(this.tree);
+    const r = !single && this.tree ? rects(this.tree) : null;
     for (const p of this.panels) {
-      const floating = !single && !!p.s.float;
-      p.root.classList.toggle("floating", floating);
-      if (floating) this.placeFloat(p);
-      else {
+      const tile = r?.get(p.s.id);
+      p.root.classList.toggle("floating", !single && !tile);
+      p.root.classList.toggle("snapped", !!tile);
+      if (single) {
+        this.place(p.root, null);
         p.root.style.removeProperty("z-index");
-        this.place(p.root, r?.get(p.s.id) ?? null);
+        continue;
       }
+      if (tile) this.place(p.root, tile);
+      else this.placeFloat(p);
+      p.root.style.zIndex = String(2 * (p.s.z ?? 0));
     }
   }
 
-  /** Border handles: one per split (two segments for a 2×2 block), placed with the same formulas as the panels. */
+  /** Border handles: one per split (two segments for a 2×2 block), placed with the same formulas as the panels; each
+   *  sits just above the panels it separates in the stacking order. */
   paintSplitters() {
-    this.gridEl.querySelectorAll(".split").forEach((x) => x.remove());
+    this.gridEl.querySelectorAll(":scope > .split").forEach((x) => x.remove());
     if (this.single() || this.solo || !this.tree) return;
-    const pos = (v: number) => `calc(3px + (100% - 6px) * ${v})`;
-    const len = (a: number, b: number) => `calc((100% - 6px) * ${b - a})`;
+    const pos = (v: number) => `calc(${GAP}px + (100% - ${2 * GAP}px) * ${v})`;
+    const len = (a: number, b: number) => `calc((100% - ${2 * GAP}px) * ${b - a})`;
     for (const { node, box, path } of splits(this.tree)) {
       const row = node.dir === "row";
       const line = row ? box.x0 + (box.x1 - box.x0) * node.r : box.y0 + (box.y1 - box.y0) * node.r;
@@ -866,13 +1127,23 @@ export class PanelManager {
         this.borderHandle(path, 1, seg(k(Math.max(node.a.r, node.b.r)), p1));
       } else this.borderHandle(path, null, seg(p0, p1));
     }
+    this.zSplitters();
   }
 
-  /** Double-click a border: arrange the panels in the current preset again (equal sizes). */
+  /** A border handle sits just above the front-most panel it touches (under free windows in front of them). */
+  private zSplitters() {
+    if (!this.tree) return;
+    for (const h of this.gridEl.querySelectorAll<HTMLElement>(":scope > .split")) {
+      const zs = ids(at(this.tree, h.dataset.path ?? "")).map((id) => this.byId(id)?.s.z ?? 0);
+      h.style.zIndex = String(2 * Math.max(0, ...zs) + 1);
+    }
+  }
+
+  /** Double-click a border: arrange the snapped panels in the current preset again (equal sizes, no empty zones). */
   private resetSizes() {
-    const list = this.tiledIds();
+    const list = this.tree ? ids(this.tree) : [];
     this.tree = list.length ? preset(settings.layout === "1" ? "auto" : settings.layout, list) : null;
-    this.renumber();
+    this.animate();
     this.applyLayout();
     this.persist();
   }
@@ -880,7 +1151,7 @@ export class PanelManager {
   private borderHandle(path: string, seg: 0 | 1 | null, pos: Record<string, string>) {
     const node = at(this.tree!, path) as Tile & { t: "split" };
     const dir = node.dir === "row" ? "v" : "h";
-    const h = el("div", { class: `split ${dir}`, title: seg === null
+    const h = el("div", { class: `split ${dir}`, "data-path": path, title: seg === null
       ? t("Arraste para redimensionar os painéis vizinhos · duplo clique reorganiza", "Drag to resize the neighbouring panels · double-click re-arranges")
       : t("Arraste para redimensionar só este par · Shift: a linha inteira · duplo clique reorganiza", "Drag to resize just this pair · Shift: the whole line · double-click re-arranges") });
     Object.assign(h.style, pos);
@@ -915,25 +1186,28 @@ export class PanelManager {
       onStart(e.shiftKey);
       const g = this.gridEl.getBoundingClientRect();
       const move = (ev: PointerEvent) => {
-        onMove(dir === "v" ? (ev.clientX - g.left - 3) / (g.width - 6) : (ev.clientY - g.top - 3) / (g.height - 6));
+        onMove(dir === "v" ? (ev.clientX - g.left - GAP) / (g.width - 2 * GAP) : (ev.clientY - g.top - GAP) / (g.height - 2 * GAP));
         // Move only the held handle: rebuilding the handles here would drop the pointer capture and end the drag.
         if (dir === "v") h.style.left = `${ev.clientX - g.left}px`;
         else h.style.top = `${ev.clientY - g.top}px`;
       };
       const up = () => {
         h.removeEventListener("pointermove", move);
+        h.removeEventListener("pointerup", up);
+        h.removeEventListener("lostpointercapture", up);
         document.body.classList.remove("resizing");
         this.saveTree();
         window.dispatchEvent(new Event("resize"));
         setTimeout(() => this.paintSplitters(), 0);
       };
       h.addEventListener("pointermove", move);
-      h.addEventListener("pointerup", up, { once: true });
-      h.addEventListener("lostpointercapture", up, { once: true });
+      h.addEventListener("pointerup", up);
+      h.addEventListener("lostpointercapture", up);
     });
     this.gridEl.append(h);
   }
 
+  // ---------------------------------------------------------------- workspaces
   /** Replace the panels with a workspace (any number of panels, zero included). Panels popped out into their own
    *  windows keep running there as independent windows. */
   applyView(view: ViewDef) {
@@ -946,25 +1220,42 @@ export class PanelManager {
     this.panels = [];
     this.active = null;
     view.panels.forEach((s, i) => {
-      const p = new Panel({ ...s, id: i + 1, back: [], detached: undefined, ...(s.float ? { float: { ...s.float } } : {}) }, this);
+      const p = new Panel({ ...s, id: i + 1, back: [], detached: undefined, float: s.float ? { ...s.float } : undefined }, this);
       this.panels.push(p);
       this.gridEl.append(p.root);
     });
     settings.layout = view.layout;
     saveSettings();
-    const list = this.tiledIds();
-    const tree = view.tree ? structuredClone(view.tree) : null;
-    this.tree = !list.length ? null : tree && ids(tree).length ? reconcile(tree, list) : preset(view.layout === "1" ? "auto" : view.layout, list);
+    this.settle(view.tree ? structuredClone(view.tree) : null, view.layout);
     this.renumber();
+    const front = this.front();
+    if (front) this.activate(front);
     this.applyLayout();
-    if (this.panels[0]) this.activate(this.panels[0]);
     for (const p of this.panels) p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty();
     this.persist();
   }
 
   snapshot(): ViewDef {
     return { layout: settings.layout, tree: this.tree ? structuredClone(this.tree) : null,
-             panels: this.panels.map((p) => ({ ...p.s, back: [], detached: undefined, ...(p.s.float ? { float: { ...p.s.float } } : {}) })) };
+             panels: this.panels.map((p) => ({ ...p.s, back: [], detached: undefined, float: p.s.float ? { ...p.s.float } : undefined })) };
+  }
+
+  /** A workspace still arranged as its layout preset: snapped into it, or free windows just where it puts them
+   *  (main.ts: a built-in workspace left this way needs no saved override). */
+  inPreset(v: ViewDef): boolean {
+    if (!v.panels.length) return !v.tree;
+    if (!v.tree && v.panels.every((p) => !p.float)) return true; // tiled-era save: arranged by the preset on load
+    const tree = preset(v.layout === "1" ? "auto" : v.layout, v.panels.map((p) => p.id));
+    if (v.tree) return JSON.stringify(v.tree) === JSON.stringify(tree);
+    const { W, H } = this.size();
+    const r = rects(tree);
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.006;
+    return v.panels.every((p) => {
+      const tile = r.get(p.id), f = p.float;
+      if (!tile || !f) return false;
+      const b = tileBox(tile, W, H);
+      return near(f.x, b.x) && near(f.y, b.y) && near(f.w, b.w) && near(f.h, b.h);
+    });
   }
 
   persist() {
@@ -974,7 +1265,7 @@ export class PanelManager {
   }
 
   activate(p: Panel) {
-    if (p.s.float && p.root.style.zIndex !== String(60 + this.zTop)) this.raise(p);
+    this.raise(p);
     if (this.active === p) return;
     this.active?.root.classList.remove("active");
     this.active = p;
@@ -995,8 +1286,10 @@ export class PanelManager {
   }
 
   applyLayout() {
+    this.closeAssist();
     const single = this.single();
-    this.gridEl.className = single ? "l-1" : "tiled";
+    this.gridEl.classList.toggle("l-1", !!single);
+    this.gridEl.classList.toggle("desk", !single);
     this.placeAll();
     this.panels.forEach((p) => {
       p.root.hidden = !!single && p !== single;
@@ -1016,11 +1309,12 @@ export class PanelManager {
     if (!this.panels.length && !this.solo && this.emptyView && !this.gridEl.querySelector(":scope > .ws-empty")) this.gridEl.append(this.emptyView());
   }
 
-  /** Presets arrange all panels (2×2 and 3 need their panel count; otherwise Auto); "1" shows the active panel alone. */
+  /** Arrange every window in a preset (2×2 and 3 need their panel count; otherwise Auto); "1" shows the active panel
+   *  alone. With snapping on the windows snap into the arrangement; off, they are free windows placed in it. */
   setLayout(l: typeof settings.layout) {
     if (this.solo) return;
     const need: Record<string, number> = { "2x2": 4, "1p2": 3, "3x1": 3 };
-    const list = this.tiledIds();
+    const list = this.panels.map((p) => p.s.id);
     if (need[l] && need[l] !== list.length) {
       toast(t(`Este layout é para ${need[l]} painéis — usando Auto com ${list.length}`, `This layout is for ${need[l]} panels — using Auto with ${list.length}`));
       l = "auto";
@@ -1028,13 +1322,51 @@ export class PanelManager {
     settings.layout = l;
     this.maxed = null;
     saveSettings();
-    if (l !== "1") {
-      this.tree = list.length ? preset(l, list) : null;
-      this.renumber();
-      this.saveTree();
+    if (l !== "1" && list.length) {
+      const tree = preset(l, list);
+      if (settings.snap) this.tree = tree;
+      else {
+        const { W, H } = this.size();
+        for (const [id, r] of rects(tree)) {
+          const p = this.byId(id);
+          if (p) p.s.float = tileBox(r, W, H);
+        }
+        this.tree = null;
+      }
+      this.animate();
     }
     this.applyLayout();
-    this.onChange();
+    this.persist();
+  }
+
+  /** Cascade every window (free, one size, stepping down and right in stacking order); snapped ones leave the layout. */
+  cascade() {
+    if (this.solo || !this.panels.length) return;
+    const { W, H } = this.size();
+    const w = Math.min(1, Math.max(0.55, 520 / W)), h = Math.min(1, Math.max(0.6, 340 / H));
+    const order = [...this.panels].sort((a, b) => (a.s.z ?? 0) - (b.s.z ?? 0));
+    cascadeBoxes(order.length, W, H, w, h).forEach((b, i) => { order[i].s.float = b; });
+    this.tree = null;
+    this.maxed = null;
+    if (settings.layout === "1") {
+      settings.layout = "auto";
+      saveSettings();
+    }
+    this.animate();
+    this.applyLayout();
+    this.persist();
+  }
+
+  /** Window snapping on/off (a setting, like Windows' "Snap windows"). Off: every snapped panel stays where it is as a
+   *  free window. On: nothing moves until a window is dragged to a side or corner (or the windows are arranged). */
+  setSnap(on: boolean) {
+    settings.snap = on;
+    saveSettings();
+    if (!this.solo && !on) this.unsnapAll();
+    this.applyLayout();
+    this.persist();
+    toast(on ? t("Encaixe ligado: arraste uma janela até uma borda ou canto (Shift: ao lado de um painel encaixado)", "Snapping on: drag a window to a side or corner (Shift: beside a snapped panel)")
+             : t("Encaixe desligado: janelas livres", "Snapping off: free windows"));
   }
 
   toggleMax(p: Panel) {
@@ -1049,8 +1381,8 @@ export class PanelManager {
     const n = /^\s*(\d{1,3})\s*$/.exec(input)?.[1];
     if (n) return this.pickNumber(Number(n), target);
     closeMenu();
-    // FLOAT: float the panel above the grid / put it back (shell-only command, handled before the parser)
-    if (/^\s*(FLOAT|FLUTUAR)\s*$/i.test(input)) return target ? this.toggleFloat(target) : toast(t("Nenhum painel aberto", "No panel open"));
+    // FLOAT: take the panel out of the snapped layout / snap it in (shell-only command, handled before the parser)
+    if (/^\s*(FLOAT|FLUTUAR)\s*$/i.test(input)) return target ? this.toggleSnap(target) : toast(t("Nenhum painel aberto", "No panel open"));
     const p = parse(input, target?.s.ctx ?? undefined);
     switch (p.kind) {
       case "error":
@@ -1110,9 +1442,10 @@ export class PanelManager {
   shell(name: string, args: string[], target: Panel | null) {
     if (name === "NEW") return this.addPanel(/^(WIN|WINDOW|JANELA)$/.test(args[0] ?? "") ? "window" : "grid");
     if (name === "LAYOUT") {
+      if (args[0] === "CASCADE" || args[0] === "CASCATA") return this.cascade();
       const map: Record<string, typeof settings.layout> = { "2X2": "2x2", "1+2": "1p2", "1P2": "1p2", "3": "3x1", "3X1": "3x1", "1": "1", AUTO: "auto" };
       const l = map[args[0] ?? ""];
-      return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1 | AUTO");
+      return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1 | AUTO | CASCADE");
     }
     if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
     if (name === "GROUP") {
@@ -1129,6 +1462,7 @@ export class PanelManager {
 
   setting(key: string, value: string) {
     const v = value.toLowerCase();
+    if (key === "snap" && (v === "on" || v === "off")) return this.setSnap(v === "on");
     if (key === "lang" && (v === "pt" || v === "en")) settings.lang = v;
     else if (key === "tz") settings.tz = value === "market" || !value ? "America/Sao_Paulo" : value;
     else if (key === "alias") settings.aliases = v === "on";
@@ -1139,7 +1473,7 @@ export class PanelManager {
         : v === "terminal" ? "terminal" : v === "dark" ? "dark" : "navy";
       settings.theme = th;
       document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :theme modern|modern-light|terminal|navy|dark");
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :theme modern|modern-light|terminal|navy|dark");
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());

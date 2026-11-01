@@ -131,3 +131,4 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | Chart annotate: arrow tool; double-click edits a text label | D | done |
 | Themes: `navy` (Marinho, replaced slate; black backgrounds) and `dark` (Escuro: black/greys/white, light-blue highlights) | D (workflows) | done |
 | FONTS: per-role fonts (default text, headers, numbers, command line & fields, fixed); chart axes follow numbers | D (workflow) | done |
+| Panels as free windows (drag, resize from every edge/corner, overlap, stacking order) with optional Windows-style snapping: halves/quarters at the desktop's sides and corners, Shift = beside a snapped panel, snapped windows re-arrange together, Snap Assist, `:snap on\|off`, `LAYOUT CASCADE` (user request 2026-11-01) | A | done — tiled-era saves load with the panels exactly where they were; snapping is off by default |

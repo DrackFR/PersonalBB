@@ -52,9 +52,17 @@ Anthropic key. It is not affiliated with Bloomberg.
 | AI | `ASK` research assistant (Claude), ASKB-style home and threads: answers from the terminal's own data with inline source chips ([Tn]) and dates, suggests screens, workflows, Optimize, attach a ticker or W list; your portfolio stays out unless allowed; daily spend ceiling |
 | Tracking | `AIR` aircraft (adsb.lol; OpenSky with written permission) · `SHIP` vessels at BR ports (AISStream key) |
 
-Shell: 4 panels (`LAYOUT 2x2|1+2|3x1|1`), colour-linked groups A–F (a ticker typed in one panel updates the other
-unpinned panels in its group), pin, back (`Alt+←`), `Ctrl+1–4`, `F1`, CSV export (`Ctrl+Shift+E`), `Ctrl+C` copies
-tables as TSV, `:lang pt|en`, `:tz`, `:alias on` (DES/GP/FA… muscle-memory aliases, off by default).
+Shell: a desktop of panel windows — each panel is a free window you drag by its header, resize from any edge or corner
+and overlap with the others (a click brings it to the front; positions and stacking order are saved per workspace).
+Window snapping, like Windows' Snap, is a setting (workspace menu → *Encaixar janelas*, or `:snap on|off`, off by
+default): drag a window to a side of the desktop for a half or to a corner for a quarter, or hold Shift to drop it
+beside a snapped panel (edges) or swap the two (middle). Snapped windows re-arrange together — the border between two
+resizes both, a window dragged away goes back to its free size and its neighbours fill the space, a new panel takes an
+empty zone, and Snap Assist offers the free windows for the zones left empty. `LAYOUT 2x2|1+2|3x1|AUTO` arranges every
+window (snapped when snapping is on), `LAYOUT CASCADE` cascades them, `LAYOUT 1` shows the active panel alone.
+Also: colour-linked groups A–F (a ticker typed in one panel updates the other unpinned panels in its group), pin, back
+(`Alt+←`), `Ctrl+1–9`, `F1`, CSV export (`Ctrl+Shift+E`), `Ctrl+C` copies tables as TSV, `:lang pt|en`, `:tz`,
+`:alias on` (DES/GP/FA… muscle-memory aliases, off by default).
 `DEMO3` is a fictional fixture company for offline testing; it is always labelled FIXTURE.
 
 Launchpad: the top bar has a clock, Save View, the orange `<Add>` command field, link-group squares and view tabs
