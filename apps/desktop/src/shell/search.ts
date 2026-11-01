@@ -1,6 +1,8 @@
 // Top-bar search (Ctrl K): the dropdown under the command input. Two tabs — "Buscar" (sections COMANDO, ATIVOS,
 // FUNÇÕES, RECENTES; securities come from /api/search with a market/kind chip and a readable one-liner from the
-// worker's searchdesc.py) and "Perguntar ao ASK" (Enter opens ASK with the text). Owns every input/keydown handler
+// worker's searchdesc.py) and "Perguntar ao ASK" (Enter opens ASK with the text). In the modern themes (modern,
+// modern-light) the functions section reads FERRAMENTAS and the rows carry badges instead of chips: ATIVO + market
+// (B3, US, CRIPTO…) + kind (AÇÃO PN…) on securities, FERRAMENTA on functions; the other themes keep the chips. Owns every input/keydown handler
 // of #cmd: arrows move, Enter runs, Tab completes (the last word is completed, earlier words kept), Esc clears and
 // closes, Ctrl+←/→ switch tabs. The dropdown lives in <body> with fixed position, so it works both inside the Tauri
 // title bar and in the plain-browser top row.
@@ -38,11 +40,22 @@ interface Row {
   main: string;          // description line
   sub?: string;          // muted second line
   chips?: string[];
+  /** Modern themes: badges in place of the chips (`tone` picks the style: type / market / kind). */
+  badges?: Badge[];
 }
+interface Badge { text: string; tone: "type" | "mkt" | "kind" }
 
 const SECTION_LABEL: Record<Section, [string, string]> = {
   cmd: ["Comando", "Command"], sec: ["Ativos", "Securities"], fn: ["Funções", "Functions"], recent: ["Recentes", "Recent"],
 };
+/** Modern themes: ATIVOS / FERRAMENTAS (functions are presented as tools there). */
+const SECTION_LABEL_MODERN: Record<Section, [string, string]> = {
+  cmd: ["Comando", "Command"], sec: ["Ativos", "Assets"], fn: ["Ferramentas", "Tools"], recent: ["Recentes", "Recent"],
+};
+/** The market chip from searchdesc.py is Portuguese; the English badge for the ones that differ. */
+const MARKET_EN: Record<string, string> = { "Cripto": "Crypto", "Índice": "Index", "Moeda": "FX" };
+/** modern / modern-light: read on every paint, so a theme switch reaches an open dropdown on its next paint. */
+const isModern = () => (document.documentElement.dataset.theme ?? "").startsWith("modern");
 
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 /** First sentence of a help text, for the function rows. */
@@ -162,7 +175,9 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   function rowEl(r: Row, i: number) {
     const left = el("div", { class: "sx-k" }, el("b", {}, r.key), r.under ? el("small", {}, r.under) : null);
     const mid = el("div", { class: "sx-m" }, el("div", { class: "sx-main" }, r.main), r.sub ? el("div", { class: "sx-sub" }, r.sub) : null);
-    const chips = r.chips?.length ? el("div", { class: "sx-chips" }, ...r.chips.map((c) => el("span", { class: "sx-chip" }, c))) : null;
+    const chips = isModern()
+      ? (r.badges?.length ? el("div", { class: "sx-badges" }, ...r.badges.map((b) => el("span", { class: `sx-badge sx-b-${b.tone}` }, b.text))) : null)
+      : r.chips?.length ? el("div", { class: "sx-chips" }, ...r.chips.map((c) => el("span", { class: "sx-chip" }, c))) : null;
     return el("div", { class: `sx-row sx-${r.section}`, role: "option", id: `sx-o${i}`, "aria-selected": i === sel ? "true" : "false",
                        onmousedown: (e: Event) => { e.preventDefault(); accept(i, true); },
                        onmousemove: () => { if (sel !== i) { sel = i; mark(); } } }, left, mid, chips);
@@ -182,9 +197,10 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     tabs.querySelectorAll<HTMLElement>(".sx-tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
     if (tab === "ask") return paintAsk();
     const nodes: HTMLElement[] = [];
+    const sections = isModern() ? SECTION_LABEL_MODERN : SECTION_LABEL;
     let last: Section | null = null;
     rows.forEach((r, i) => {
-      if (r.section !== last) nodes.push(el("div", { class: "sx-h" }, t(...SECTION_LABEL[r.section])));
+      if (r.section !== last) nodes.push(el("div", { class: "sx-h" }, t(...sections[r.section])));
       last = r.section;
       nodes.push(rowEl(r, i));
     });
@@ -208,7 +224,8 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
             el("div", { class: "sx-k" }, SVG(ICON.ask, 16)),
             el("div", { class: "sx-m" }, el("div", { class: "sx-main" }, `“${q}”`),
               el("div", { class: "sx-sub" }, t("Enter abre o ASK com esta pergunta", "Enter opens ASK with this question"))),
-            el("div", { class: "sx-chips" }, el("span", { class: "sx-chip" }, "Enter")))
+            isModern() ? el("div", { class: "sx-badges" }, el("span", { class: "sx-badge sx-b-type" }, "Enter"))
+              : el("div", { class: "sx-chips" }, el("span", { class: "sx-chip" }, "Enter")))
         : el("div", { class: "sx-empty" }, t("Escreva uma pergunta em linguagem natural — por exemplo: como foi o resultado da PETR4 no último trimestre?",
                                              "Write a question in plain language — e.g. how did PETR4's last quarter go?")),
       el("div", { class: "sx-note" }, t("O ASK responde com os dados do terminal e cita as fontes; usa a sua chave Anthropic (custo por uso).",
@@ -226,7 +243,11 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     return { section: "sec", value, key: s.ticker, under: s.market || undefined, main: desc,
              sub: [value !== s.ticker ? `→ ${value}` : "", s.name && !desc.includes(s.name) ? s.name : "", s.fixture ? t("demonstração", "demo") : ""]
                .filter(Boolean).join(" · ") || undefined,
-             chips: [kind, s.market].filter((c): c is string => !!c) };
+             chips: [kind, s.market].filter((c): c is string => !!c),
+             // Kind first: ATIVO and the market then line up at the right edge, row after row (kinds vary in width).
+             badges: [kind ? { text: kind, tone: "kind" } : null, { text: t("Ativo", "Asset"), tone: "type" },
+                      s.market ? { text: en ? MARKET_EN[s.market] ?? s.market : s.market, tone: "mkt" } : null]
+               .filter((b): b is Badge => !!b) };
   }
 
   /** "PETR4 CHART", "CHART PETR4", ":theme modern", "LAYOUT 2X2" — the text as a whole is a command. */
@@ -242,7 +263,8 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     if (!lookup(tokens[0]) && (tokens.length < 2 || !looksLikeTicker(tokens[0]))) return null;
     const def = registry.get(p.ctx.fn);
     return { section: "cmd", value: q, key: "↵", main: t(`Executar ${q}`, `Run ${q}`), sub: def ? t(...def.title) : undefined,
-             chips: p.ctx.security ? [p.ctx.security] : undefined };
+             chips: p.ctx.security ? [p.ctx.security] : undefined,
+             badges: p.ctx.security ? [{ text: p.ctx.security, tone: "mkt" }] : undefined };
   }
 
   function localRows(raw: string, q: string): { head: Row[]; fns: Row[]; recent: Row[]; last: string; join: (v: string) => string; partialSec: boolean } {
@@ -252,7 +274,8 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     const join = (v: string) => (prefix ? `${prefix} ${v}` : v);
     const cmdRow = commandRow(raw);
     const fnRow = (d: { name: string; title: [string, string]; help: [string, string] }): Row =>
-      ({ section: "fn", value: join(d.name), key: d.name, main: t(...d.title), sub: firstSentence(t(...d.help)) });
+      ({ section: "fn", value: join(d.name), key: d.name, main: t(...d.title), sub: firstSentence(t(...d.help)),
+         badges: [{ text: t("Ferramenta", "Tool"), tone: "type" }] });
     const fns: Row[] = [];
     const seen = new Set<string>();
     for (const d of registry.values()) {

@@ -39,3 +39,11 @@
 .pp-pnl.down { background: color-mix(in srgb, var(--down) 85%, #000); }
 .pp-x { width: 18px; padding: 0; border: 0; background: #b91c1c; color: #fff; font-size: 10px; cursor: pointer; }
 .pp-x:hover { background: var(--down); }
+
+/* modern themes: the long side takes the theme blue; light keeps the tags readable on white */
+:root[data-theme^="modern"] .pp-side { background: var(--m-acc); }
+:root[data-theme^="modern"] .pp-pnl:not(.up):not(.down) { background: var(--m-active); }
+:root[data-theme^="modern"] .pp-row { box-shadow: var(--m-shadow); }
+:root[data-theme="modern-light"] .pp-pnl:not(.up):not(.down) { background: #64748b; }
+:root[data-theme="modern-light"] .pp-pos { box-shadow: 0 1px 4px rgba(15, 23, 42, .25); }
+:root[data-theme="modern-light"] .pp-ticket.replay .pp-mode { color: #7c3aed; }

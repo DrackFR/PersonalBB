@@ -72,8 +72,13 @@ export interface Topbar {
 }
 
 export const THEMES: [typeof settings.theme, string, string][] = [
-  ["modern", "Moderno", "Modern"], ["terminal", "Terminal", "Terminal"], ["navy", "Marinho", "Navy"], ["dark", "Escuro", "Dark"],
+  ["modern", "Moderno", "Modern"], ["modern-light", "Moderno claro", "Modern light"],
+  ["terminal", "Terminal", "Terminal"], ["navy", "Marinho", "Navy"], ["dark", "Escuro", "Dark"],
 ];
+
+/** Moon button (after references/nofiting-2026-10-31/15): in the modern themes a click toggles dark ↔ light; in
+ *  terminal / navy / dark it opens the theme list, as before. A right-click always opens the list. */
+const isModernTheme = () => settings.theme === "modern" || settings.theme === "modern-light";
 
 export function createTopbar(host: TopbarHost): Topbar {
   const input = el("input", { id: "cmd", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
@@ -99,8 +104,19 @@ export function createTopbar(host: TopbarHost): Topbar {
   const fnLbl = el("span", { class: "tb-txt" });
   const fnBtn = el("button", { type: "button", class: "tb-tx", onclick: () => host.openGallery() }, svgIcon("grid", 14), fnLbl);
   const langBtn = el("button", { type: "button", class: "tb-ib", onclick: () => host.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) }, svgIcon("globe"));
-  const themeBtn = el("button", { type: "button", class: "tb-ib", onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement,
-    THEMES.map(([th, pt, en]) => ({ label: t(pt, en), checked: settings.theme === th, run: () => host.run(`:theme ${th}`) })), { plain: true, alignRight: true }) },
+  const themeMenu = (b: HTMLElement) => openMenu(b,
+    THEMES.map(([th, pt, en], i) => ({ label: t(pt, en), checked: settings.theme === th, head: i === 0 ? t("TEMA", "THEME") : undefined,
+                                      run: () => host.run(`:theme ${th}`) })), { plain: true, alignRight: true });
+  const themeTitle = () => isModernTheme()
+    ? `${settings.theme === "modern" ? t("Tema claro", "Light theme") : t("Tema escuro", "Dark theme")} · ${t("botão direito: todos os temas", "right-click: all themes")}`
+    : t("Tema", "Theme");
+  const themeBtn = el("button", { type: "button", class: "tb-ib",
+                                  onclick: (e: Event) => {
+                                    if (!isModernTheme()) return themeMenu(e.currentTarget as HTMLElement);
+                                    host.run(`:theme ${settings.theme === "modern" ? "modern-light" : "modern"}`);
+                                    themeBtn.title = themeTitle();
+                                  },
+                                  oncontextmenu: (e: MouseEvent) => { e.preventDefault(); themeMenu(e.currentTarget as HTMLElement); } },
     svgIcon("moon"));
   const avatar = el("button", { type: "button", class: "tb-avatar", onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, host.userItems(), { plain: true, alignRight: true }) });
   const right = el("div", { class: "tb-right" }, pills, histBtn, fnBtn, langBtn, themeBtn, avatar);
@@ -153,7 +169,7 @@ export function createTopbar(host: TopbarHost): Topbar {
     fnLbl.textContent = t("Menu de Funções", "Function Menu");
     fnBtn.title = t("Galeria de funções", "Function gallery");
     langBtn.title = settings.lang === "en" ? "Português (pt-BR)" : "English (en-US)";
-    themeBtn.title = t("Tema", "Theme");
+    themeBtn.title = themeTitle();
     const name = host.userName();
     const initials = name ? name.split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") : "";
     avatar.replaceChildren(initials ? el("span", {}, initials) : svgIcon("user"));

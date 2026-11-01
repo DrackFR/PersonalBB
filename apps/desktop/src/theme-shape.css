@@ -1,0 +1,257 @@
+/* NoFiting finish for the "terminal", "navy" (Marinho) and "dark" (Escuro) themes (user's request, 2026-10-31): the same
+   shapes and components as "modern" (shell/shell.css: rounded panels, menus and tiles, 1 px lines, header rows without
+   a strong fill, a 1 px accent line on the active panel, pill status badges, uppercase section labels, dark fields with a
+   1 px edge and an accent edge on focus, the same search, gallery and chart chrome), each painted in its own palette:
+     - terminal: black canvas, grey lines, white values, amber labels and an amber/orange accent (Bloomberg feel);
+       table selection stays blue, as in the terminal it comes from;
+     - navy: black canvas, navy surfaces and lines, sky-blue labels and accent;
+     - dark: black and greys with the 212° blues (light blue accent, deep-blue fills with white text).
+   Typography follows "modern" too (user, 2026-10-31: no differences left side by side): its text stack, mono
+   mnemonics and mono numbers; FONTS choices still win through --font-*. Colours come only from the --t-* helpers set
+   per theme below.
+   Selectors start with html:root:not([data-theme^="modern"]) so they never reach "modern" / "modern-light" and, at
+   specificity (0,2,1), outrank the unscoped originals and the older :root[data-theme=…] overrides in styles.css,
+   theme-dark.css and functions/*.css whatever the import order. */
+
+/* ==== typography (the stacks of the "modern" block in shell/shell.css) ======================================== */
+html:root:not([data-theme^="modern"]) {
+  --sans: var(--font-body) "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --t-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --stack-num: var(--font-num) var(--t-mono);
+}
+
+/* ==== palettes ================================================================================================= */
+html:root[data-theme="terminal"] {
+  --chrome: #0a0a0a;
+  --chrome-text: #a8a8a8;
+  --hdr: #141414;
+  --hdr-text: #b5b5b5;
+  --bg-raised: #111111;
+  --border: #262626;
+  --field-bg: #121212;
+  --field-text: #ffffff;
+  --btn: #1f1f1f;
+  --t-acc: #ffa028;         /* focus, active line, mnemonics, checks */
+  --t-acc-hi: #ffb54d;
+  --t-fill: #fb8b1e;        /* active chips, primary buttons */
+  --t-fill-hi: #ffa040;
+  --t-on-fill: #000000;
+  --t-line: #2c2c2c;        /* popover and field edges */
+  --t-active: #4a4a4a;      /* active / floating panel edge */
+  --t-sep: #1a1a1a;         /* frame lines (title bar, status bar) */
+  --t-hover: #1c1c1c;
+  --t-btn-hi: #2a2a2a;
+  --t-pop: #0d0d0d;         /* menus, search dropdown, gallery sheet */
+  --t-row-hover: #161616;
+  --t-tint: rgba(255, 160, 40, .08);
+}
+html:root[data-theme="navy"] {
+  --chrome: #0c1830;
+  --chrome-text: #a9bcdc;
+  --hdr: #142645;
+  --hdr-text: #c3d2ea;
+  --bg-raised: #0f1c35;
+  --border: #1e3254;
+  --field-bg: #0c1730;
+  --field-text: #eef4ff;
+  --btn: #15284a;
+  --t-acc: #62b4ff;
+  --t-acc-hi: #8cc8ff;
+  --t-fill: #2f6fc0;
+  --t-fill-hi: #3d80d4;
+  --t-on-fill: #ffffff;
+  --t-line: #2a4370;
+  --t-active: #3f629b;
+  --t-sep: #15243f;
+  --t-hover: #182c52;
+  --t-btn-hi: #213a64;
+  --t-pop: #0b162b;
+  --t-row-hover: #112142;
+  --t-tint: rgba(98, 180, 255, .08);
+}
+html:root[data-theme="dark"] {
+  --chrome: #0b0b0b;
+  --chrome-text: #b0b0b0;
+  --hdr: #161616;
+  --hdr-text: #cfcfcf;
+  --bg-raised: #121212;
+  --border: #262626;
+  --field-bg: #141414;
+  --field-text: #ffffff;
+  --btn: #1f1f1f;
+  --t-acc: #6eaff9;
+  --t-acc-hi: #a6cefb;
+  --t-fill: #0754ac;
+  --t-fill-hi: #0964cc;
+  --t-on-fill: #ffffff;
+  --t-line: #2c2c2c;
+  --t-active: #474747;
+  --t-sep: #1a1a1a;
+  --t-hover: #1c1c1c;
+  --t-btn-hi: #2a2a2a;
+  --t-pop: #0d0d0d;
+  --t-row-hover: #031e3d;
+  --t-tint: rgba(110, 175, 249, .08);
+}
+
+/* ==== frame ==================================================================================================== */
+html:root:not([data-theme^="modern"]) body { background: var(--bg-base); }
+html:root:not([data-theme^="modern"]) .titlebar { background: var(--bg-base); border-bottom-color: var(--t-sep); }
+html:root:not([data-theme^="modern"]) .titlebar-btn:not(.titlebar-btn-close):hover,
+html:root:not([data-theme^="modern"]) .titlebar-btn.open:not(.titlebar-btn-close) { background: var(--t-hover); }
+html:root:not([data-theme^="modern"]) #topbar { border-bottom-color: var(--t-sep); }
+html:root:not([data-theme^="modern"]) #grid { background: var(--bg-base); }
+html:root:not([data-theme^="modern"]) #statusbar { background: var(--bg-base); color: var(--text-muted); border-top: 1px solid var(--t-sep); font-size: 10.5px; }
+html:root:not([data-theme^="modern"]) .tb-search { background: var(--bg-raised); border-color: var(--t-line); }
+html:root:not([data-theme^="modern"]) .tb-search:focus-within { border-color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .tb-mkt { border-color: var(--t-line); }
+html:root:not([data-theme^="modern"]) .ws-btn { background: var(--bg-raised); border-color: var(--t-line); }
+html:root:not([data-theme^="modern"]) .ws-btn.primary { border-color: var(--t-acc); color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .ws-btn.primary:hover { background: var(--t-tint); }
+
+/* ==== panels: rounded, 1 px borders, the active one lighter with a 1 px accent top line ======================== */
+html:root:not([data-theme^="modern"]) .panel { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+html:root:not([data-theme^="modern"]) .panel.active { border-color: var(--t-active); }
+html:root:not([data-theme^="modern"]) .panel.active > .ptitle { box-shadow: inset 0 1px 0 var(--t-acc); }
+html:root:not([data-theme^="modern"]) .panel.floating { box-shadow: 0 14px 36px rgba(0, 0, 0, .7); border-color: var(--t-active); }
+html:root:not([data-theme^="modern"]) .ptitle { flex-basis: 28px; background: var(--chrome); border-bottom: 1px solid var(--border); font-family: var(--sans); }
+html:root:not([data-theme^="modern"]) .ptitle .fn { color: var(--t-acc); font-family: var(--t-mono); font-size: 11.5px; }
+html:root:not([data-theme^="modern"]) .ptitle .fn.pick::after, html:root:not([data-theme^="modern"]) .ptitle .secsel::after { color: var(--text-muted); }
+html:root:not([data-theme^="modern"]) .ptitle .pib:hover, html:root:not([data-theme^="modern"]) .ptitle .pib.open,
+html:root:not([data-theme^="modern"]) .ptitle .gchip:hover, html:root:not([data-theme^="modern"]) .ptitle .gchip.open { background: var(--t-hover); }
+/* status badges (AO VIVO green, ATRASO amber, FECHADO grey): shape from styles.css, as in "modern" */
+html:root:not([data-theme^="modern"]) .ptitle .spill.live { color: #4ade80; background: rgba(34, 197, 94, .14); }
+html:root:not([data-theme^="modern"]) .pquote { gap: 2px 12px; padding: 3px 8px; font-size: 12px; border-bottom-color: var(--border); }
+html:root:not([data-theme^="modern"]) .pquote .l { color: var(--text-muted); font-size: 10.5px; }
+html:root:not([data-theme^="modern"]) .pquote .v { font-size: 12.5px; }
+html:root:not([data-theme^="modern"]) .ptool { border-bottom-color: var(--border); padding: 3px 6px; gap: 3px; }
+/* the header shows the security: the tool row's security field hides, and so does a row left with nothing in it */
+html:root:not([data-theme^="modern"]) .ptool .secfield { display: none; }
+html:root:not([data-theme^="modern"]) .ptool:not(:has(> span:not(.secfield) > *)) { display: none; }
+html:root:not([data-theme^="modern"]) .pstatus { background: transparent; border-top: 1px solid var(--t-sep); color: var(--text-muted); }
+html:root:not([data-theme^="modern"]) .badge { border-radius: 3px; }
+html:root:not([data-theme^="modern"]) .badge.manual { border-color: var(--t-line); }
+
+/* ==== menus, pickers, popovers, toasts ========================================================================== */
+html:root:not([data-theme^="modern"]) .menu { background: var(--t-pop); border: 1px solid var(--t-line); border-radius: 6px; padding: 4px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .6); font-size: 12.5px; }
+html:root:not([data-theme^="modern"]) .menu div { border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .menu div .no { color: var(--text-muted); }
+html:root:not([data-theme^="modern"]) .menu div .tx { color: var(--text-primary); }
+html:root:not([data-theme^="modern"]) .menu div .ck { color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .menu div:hover, html:root:not([data-theme^="modern"]) .menu div.sel { background: var(--t-hover); }
+html:root:not([data-theme^="modern"]) .menu div:hover .tx, html:root:not([data-theme^="modern"]) .menu div.sel .tx { color: var(--text-primary); }
+html:root:not([data-theme^="modern"]) .menu div.dis:hover { background: none; }
+html:root:not([data-theme^="modern"]) .menu hr { border-top-color: var(--t-line); margin: 4px 2px; }
+html:root:not([data-theme^="modern"]) .menu .mhead { color: var(--text-muted); }
+html:root:not([data-theme^="modern"]) .fnpick, html:root:not([data-theme^="modern"]) .colpick, html:root:not([data-theme^="modern"]) .ct-pop {
+  background: var(--t-pop); border-color: var(--t-line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, .6); }
+html:root:not([data-theme^="modern"]) .fnpick input { background: var(--bg-base); border-color: var(--t-line); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .fnpick input:focus { border-color: var(--t-acc); outline: none; }
+html:root:not([data-theme^="modern"]) .fnpick li { border-radius: 4px; margin: 0 4px; }
+html:root:not([data-theme^="modern"]) .fnpick li b { color: var(--t-acc); font-family: var(--t-mono); font-weight: 600; }
+html:root:not([data-theme^="modern"]) .fnpick li.on { background: var(--t-hover); }
+html:root:not([data-theme^="modern"]) .fnpick li.on b { color: var(--t-acc-hi); }
+html:root:not([data-theme^="modern"]) .fnpick li.on i { color: var(--text-primary); }
+html:root:not([data-theme^="modern"]) .colpick legend { color: var(--label); }
+html:root:not([data-theme^="modern"]) .toast { background: var(--t-pop); border-color: var(--t-line); border-radius: 6px; color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+html:root:not([data-theme^="modern"]) .ds-pop { border-radius: 6px; }
+html:root:not([data-theme^="modern"]) .draw-side .ds-b { border-radius: 4px; }
+
+/* ==== search dropdown and function gallery ====================================================================== */
+html:root:not([data-theme^="modern"]) .sx {
+  --sx-bg: var(--t-pop); --sx-hover: var(--t-hover); --sx-border: var(--t-line); --sx-text: var(--text-primary);
+  --sx-label: var(--hdr-text); --sx-muted: var(--text-muted); --sx-accent: var(--t-acc); --sx-chip: var(--t-hover); }
+html:root:not([data-theme^="modern"]) .gal-overlay {
+  --gal-bg: var(--t-pop); --gal-raised: var(--bg-raised); --gal-hover: var(--t-hover); --gal-border: var(--border);
+  --gal-border-hi: var(--t-active); --gal-acc: var(--t-acc); --gal-label: var(--hdr-text); --gal-value: var(--text-primary);
+  --gal-muted: var(--text-muted); }
+html:root:not([data-theme^="modern"]) .gal-filter { border-color: var(--t-line); }
+html:root:not([data-theme^="modern"]) .gal-plus:hover { color: var(--t-on-fill); background: var(--t-fill); border-color: var(--t-fill); }
+
+/* ==== tables and section labels ================================================================================== */
+html:root:not([data-theme^="modern"]) table.grid th { background: var(--hdr); color: var(--hdr-text); border-right-color: transparent; font-weight: 500; }
+html:root:not([data-theme^="modern"]) table.grid td { border-right-color: transparent; }
+html:root:not([data-theme^="modern"]) table.grid tr:hover td { background: var(--t-row-hover); }
+html:root:not([data-theme^="modern"]) table.grid tr.sel td { background: var(--select); }
+html:root:not([data-theme^="modern"]) table.grid.mx th.grp { border-bottom-color: transparent; }
+html:root:not([data-theme^="modern"]) .sect { background: var(--bg-raised); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .help h3 { background: var(--bg-raised); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .covchip { background: var(--bg-raised); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .tkchip { background: var(--t-hover); border-radius: 4px; }
+
+/* ==== chips, buttons (accent = primary), tiles, notes, states ==================================================== */
+html:root:not([data-theme^="modern"]) .chip { border-radius: 4px; background: var(--btn); }
+html:root:not([data-theme^="modern"]) .chip:not(.on):hover { background: var(--t-btn-hi); }
+html:root:not([data-theme^="modern"]) .chip.on, html:root:not([data-theme^="modern"]) .btn.primary { background: var(--t-fill); color: var(--t-on-fill); }
+html:root:not([data-theme^="modern"]) .btn { border-radius: 4px; background: var(--btn); }
+html:root:not([data-theme^="modern"]) .btn:not(.primary):hover { background: var(--t-btn-hi); }
+html:root:not([data-theme^="modern"]) .btn.primary:hover, html:root:not([data-theme^="modern"]) .chip.on:hover { background: var(--t-fill-hi); }
+html:root:not([data-theme^="modern"]) .tile { background: var(--bg-raised); border-color: var(--border); border-radius: 6px; }
+html:root:not([data-theme^="modern"]) .tile:hover { border-color: var(--t-active); }
+html:root:not([data-theme^="modern"]) .empty { border: 1px dashed var(--t-line); border-radius: 6px; }
+html:root:not([data-theme^="modern"]) .err { border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .note, html:root:not([data-theme^="modern"]) .seas-note { border-left-color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .skeleton div:not(.slow) { background-image: linear-gradient(90deg, var(--bg-raised), var(--t-hover), var(--bg-raised)); border-radius: 3px; }
+html:root:not([data-theme^="modern"]) .drop { border-color: var(--t-line); border-radius: 6px; color: var(--text-secondary); }
+html:root:not([data-theme^="modern"]) .drop.over { background: var(--t-tint); border-color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .ptool select.dark-select, html:root:not([data-theme^="modern"]) select.dark-select { background: var(--btn); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .ptool select.dark-select:not(.on):hover { background: var(--t-btn-hi); }
+html:root:not([data-theme^="modern"]) .ptool select.dark-select.on { background: var(--t-fill); color: var(--t-on-fill); }
+html:root:not([data-theme^="modern"]) select.dark-select option { background: var(--t-pop); }
+html:root:not([data-theme^="modern"]) .ptool select.cgrid-freq { border-radius: 4px; }
+
+/* ==== editable fields: dark field, 1 px edge, accent edge on focus (no filled fields) =========================== */
+html:root:not([data-theme^="modern"]) .form input:not([type="checkbox"]):not([type="radio"]), html:root:not([data-theme^="modern"]) .form select,
+html:root:not([data-theme^="modern"]) .ptool input:not([type="checkbox"]):not([type="radio"]),
+html:root:not([data-theme^="modern"]) .ptool select:not(.dark-select):not(.cgrid-freq),
+html:root:not([data-theme^="modern"]) .ct-vs, html:root:not([data-theme^="modern"]) .ai-pop-row input, html:root:not([data-theme^="modern"]) input.dcf-in,
+html:root:not([data-theme^="modern"]) .cgrid-field, html:root:not([data-theme^="modern"]) .ptool .cgrid-field,
+html:root:not([data-theme^="modern"]) .chart-sub .date-in, html:root:not([data-theme^="modern"]) .date-in,
+html:root:not([data-theme^="modern"]) .pbody input:not([class]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+  background: var(--field-bg); color: var(--field-text); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--t-line); color-scheme: dark; }
+html:root:not([data-theme^="modern"]) .form input:focus, html:root:not([data-theme^="modern"]) .form select:focus, html:root:not([data-theme^="modern"]) .ptool input:focus,
+html:root:not([data-theme^="modern"]) .ptool select:focus, html:root:not([data-theme^="modern"]) .ct-vs:focus, html:root:not([data-theme^="modern"]) .date-in:focus,
+html:root:not([data-theme^="modern"]) .pbody input:not([class]):focus, html:root:not([data-theme^="modern"]) input.dcf-in:focus,
+html:root:not([data-theme^="modern"]) .cgrid-field:focus { outline: none; box-shadow: inset 0 0 0 1px var(--t-acc); }
+html:root:not([data-theme^="modern"]) .form input::placeholder, html:root:not([data-theme^="modern"]) .ptool input::placeholder,
+html:root:not([data-theme^="modern"]) input.dcf-in::placeholder, html:root:not([data-theme^="modern"]) .pbody input::placeholder { color: var(--text-muted); }
+html:root:not([data-theme^="modern"]) .chart-sub .date-in.bad, html:root:not([data-theme^="modern"]) .date-in.bad { background: #2a1212; }
+html:root:not([data-theme^="modern"]) .draw-text { background: var(--bg-base); border-color: var(--t-acc); border-radius: 4px; }
+
+/* ==== chart chrome ================================================================================================ */
+html:root:not([data-theme^="modern"]) .chart-sub button.mini { border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .chart-sub button.mini:not(.on):hover, html:root:not([data-theme^="modern"]) .ct-icon:not(.on):hover,
+html:root:not([data-theme^="modern"]) .ct-content:hover, html:root:not([data-theme^="modern"]) .ct-icon.open:not(.on),
+html:root:not([data-theme^="modern"]) .ct-content.open { background: var(--t-hover); }
+html:root:not([data-theme^="modern"]) .chart-sub button.mini.on { background: var(--t-btn-hi); color: var(--t-acc-hi); }
+html:root:not([data-theme^="modern"]) .chart-sub button.mini.on:hover { background: var(--t-hover); }
+html:root:not([data-theme^="modern"]) .ct-icon, html:root:not([data-theme^="modern"]) .ct-content { border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .chart-stats, html:root:not([data-theme^="modern"]) .chart-cursor:not(:empty) {
+  background: color-mix(in srgb, var(--t-pop) 88%, transparent); border-color: var(--t-line); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .ct-btn.on { background: color-mix(in srgb, var(--t-acc) 16%, transparent); color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .ct-btn.on:hover { background: color-mix(in srgb, var(--t-acc) 24%, transparent); }
+html:root:not([data-theme^="modern"]) .ct-sep { background: var(--t-line); }
+html:root:not([data-theme^="modern"]) .rp-btn, html:root:not([data-theme^="modern"]) .rp-speed, html:root:not([data-theme^="modern"]) .rp-hint-btn { border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .rp-hint { border-radius: 6px; }
+html:root:not([data-theme^="modern"]) .mtf-cell { border-radius: 4px; overflow: hidden; }
+
+/* ==== ASK (functions/ai.css): rounded composer, bubbles and buttons in the theme accent ========================== */
+html:root:not([data-theme^="modern"]) .ai-box { border: 1px solid var(--t-line); border-radius: 6px; overflow: hidden; }
+html:root:not([data-theme^="modern"]) .ai-box:focus-within { border-color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .ai-send { border-radius: 4px; background: var(--t-fill); color: var(--t-on-fill); }
+html:root:not([data-theme^="modern"]) .ai-send:hover { background: var(--t-fill-hi); }
+html:root:not([data-theme^="modern"]) .ai-ubub { border-radius: 8px; }
+html:root:not([data-theme^="modern"]) .ai-sugb, html:root:not([data-theme^="modern"]) .ai-act-b, html:root:not([data-theme^="modern"]) .ai-att-c,
+html:root:not([data-theme^="modern"]) .ai-sc-b, html:root:not([data-theme^="modern"]) .ai-sc-n { border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .ai-sugb { border-color: var(--t-line); }
+html:root:not([data-theme^="modern"]) .ai-sugb:hover { border-color: var(--t-acc); }
+
+/* ==== sign-in screen ============================================================================================== */
+html:root:not([data-theme^="modern"]) .lg-wrap { background: var(--bg-base); }
+html:root:not([data-theme^="modern"]) .lg-title { background: var(--bg-panel); border-bottom-color: var(--border); }
+html:root:not([data-theme^="modern"]) .lg-in { background: var(--field-bg); color: var(--field-text); border-color: var(--t-line); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .lg-in:focus { outline: none; border-color: var(--t-acc); }
+html:root:not([data-theme^="modern"]) .lg-btn { background: var(--t-fill); color: var(--t-on-fill); border-radius: 4px; }
+html:root:not([data-theme^="modern"]) .lg-btn:hover { background: var(--t-fill-hi); }

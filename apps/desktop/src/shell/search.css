@@ -1,5 +1,5 @@
 /* Top-bar search dropdown (search.ts). Colours come from the theme tokens, so every theme gets a usable dropdown;
-   the "modern" theme pins the exact neutral greys + orange accent of the new shell. */
+   the modern themes (modern, modern-light) add the badges and section look of the Etapa 1b finish. */
 .sx {
   --sx-bg: var(--bg-raised);
   --sx-hover: var(--bg-hover);
@@ -14,10 +14,16 @@
   box-shadow: 0 14px 40px rgba(0, 0, 0, .55); font: 12px var(--sans); overflow: hidden;
 }
 .sx[hidden] { display: none; }
-:root[data-theme="modern"] .sx {
-  --sx-bg: #0f0f10; --sx-hover: #1f1f21; --sx-border: #2a2a2d; --sx-text: #f4f4f5; --sx-label: #a1a1aa;
-  --sx-muted: #71717a; --sx-accent: #ff8a1f; --sx-chip: #1f1f21;
+/* modern + modern-light (Etapa 1b): everything from the theme tokens, so the blue accent, the bluish borders and the
+   light variant follow shell.css; nothing here applies to terminal / navy / dark. */
+:root[data-theme^="modern"] .sx {
+  --sx-bg: var(--bg-raised); --sx-hover: var(--bg-hover); --sx-border: var(--m-line, var(--border));
+  --sx-text: var(--text-primary); --sx-label: var(--label, var(--text-secondary)); --sx-muted: var(--text-muted);
+  --sx-accent: var(--focus); --sx-chip: var(--bg-hover);
+  --sx-acc-soft: color-mix(in srgb, var(--focus) 16%, transparent);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .5);
 }
+:root[data-theme="modern-light"] .sx { box-shadow: 0 12px 32px rgba(15, 23, 42, .16); }
 
 /* tabs */
 .sx-tabs { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--sx-border); flex: none; }
@@ -59,6 +65,24 @@
 .sx-empty, .sx-note { padding: 10px 12px; color: var(--sx-muted); line-height: 1.45; }
 .sx-note { padding-top: 4px; font-size: 11px; }
 
+/* modern: section labels in the label colour; the selected row gets an accent wash and bar; badges per row
+   (kind · ATIVO · market on securities, FERRAMENTA on functions) */
+:root[data-theme^="modern"] .sx-tab.on { background: var(--sx-acc-soft); color: var(--sx-text); }
+:root[data-theme^="modern"] .sx-h { padding: 9px 12px 4px; color: var(--sx-label); font: 600 10px var(--sans); letter-spacing: .06em; }
+:root[data-theme^="modern"] .sx-row[aria-selected="true"] {
+  background: linear-gradient(var(--sx-acc-soft), var(--sx-acc-soft)), var(--sx-hover); border-left-color: var(--sx-accent);
+}
+:root[data-theme^="modern"] .sx-badges { display: flex; gap: 4px; justify-content: flex-end; }
+:root[data-theme^="modern"] .sx-badge {
+  padding: 0 5px; border-radius: 4px; border: 1px solid var(--sx-border); background: var(--sx-chip);
+  color: var(--sx-label); font: 600 9.5px/16px var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+:root[data-theme^="modern"] .sx-b-type {
+  border-color: color-mix(in srgb, var(--sx-accent) 45%, transparent); background: var(--sx-acc-soft); color: var(--sx-accent);
+}
+:root[data-theme^="modern"] .sx-b-mkt { background: transparent; color: var(--sx-text); border-color: var(--m-active, var(--sx-border)); }
+:root[data-theme^="modern"] .sx-b-kind { background: transparent; color: var(--sx-muted); font-weight: 500; }
+
 /* footer: key hints + function gallery */
 .sx-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
@@ -91,6 +115,6 @@
 
 @media (max-width: 640px) {
   .sx-row { grid-template-columns: 84px minmax(0, 1fr); }
-  .sx-chips { display: none; }
+  .sx-chips, :root[data-theme^="modern"] .sx-badges { display: none; }
   .sx-keys { display: none; }
 }

@@ -1,9 +1,13 @@
-// SOURCES: every data connector with its status, key (stored in Windows
-// Credential Manager by the worker — never shown back), live test and terms.
+// SOURCES: every data connector with its status, key (stored in the account vault — end-to-end encrypted in the
+// accounts database — or on this computer: Windows Credential Manager / macOS Keychain; never shown back), live test
+// and terms. The "Conta e cofre" block on top signs in, unlocks the vault and sends this computer's keys to it.
 import { api, post } from "../api";
 import { register } from "../command";
 import { dateTime, t } from "../format";
+import { formatKey } from "../login";
 import { el, loading, showError, toast } from "../ui";
+
+const ORIGIN: Record<string, [string, string]> = { account: ["conta", "account"], credential: ["este computador", "this computer"], env: ["ambiente", "env"] };
 
 const STATE: Record<string, [string, string, string]> = {
   ok: ["up", "OK", "OK"],
@@ -24,13 +28,17 @@ register({
   ],
   async render(v) {
     loading(v, "worker");
+    let vs: any = null; // /api/vault/status (null when the worker predates the vault)
     try {
-      const d = await api("/api/connectors", { signal: v.signal });
+      let d: any;
+      [d, vs] = await Promise.all([api("/api/connectors", { signal: v.signal }),
+                                         api("/api/vault/status", { signal: v.signal }).catch(() => null)]);
       const label: Record<string, [string, string]> = { BR: ["Brasil", "Brazil"], US: ["Estados Unidos", "United States"], CRYPTO: ["Cripto", "Crypto"],
                                                         GLOBAL: ["Global (IA, aeronaves, navios)", "Global (AI, aircraft, vessels)"] };
       // Known regions first, then any other region a connector declares, so no connector is ever left off the page.
       const regions = [...new Set(["BR", "US", "CRYPTO", "GLOBAL", ...d.connectors.map((x: any) => x.region)])];
       const body = el("div");
+      if (vs) body.append(vaultBox(vs));
       for (const r of regions) {
         const cs = d.connectors.filter((x: any) => x.region === r);
         if (!cs.length) continue;
@@ -38,12 +46,73 @@ register({
         for (const c of cs) body.append(row(c));
       }
       body.append(el("div", { class: "note" }, t(
-        "Chaves ficam no Gerenciador de Credenciais do Windows (alvo PersonalBB/<NOME>) ou em variáveis de ambiente. Nada é gravado no repositório nem no banco local. Para remover, salve o campo vazio.",
-        "Keys live in Windows Credential Manager (target PersonalBB/<NAME>) or environment variables. Nothing is written to the repository or the local database. To remove, save an empty field.")));
+        "Com o cofre ativo, as chaves ficam na sua conta, cifradas neste computador antes de sair (nem o administrador consegue lê-las), e valem em qualquer computador onde você entrar. Sem cofre, ficam neste computador (Gerenciador de Credenciais do Windows / Keychain do macOS, alvo PersonalBB/<NOME>) ou em variáveis de ambiente. Nada é gravado no repositório. Para remover, salve o campo vazio.",
+        "With the vault active, keys live in your account, encrypted on this computer before they leave (not even the administrator can read them), and work on any computer you sign in to. Without it, they stay on this computer (Windows Credential Manager / macOS Keychain, target PersonalBB/<NAME>) or in environment variables. Nothing is written to the repository. To remove, save an empty field.")));
       v.body.replaceChildren(body);
       v.status({ source: "worker", badge: "fresh", badgeText: `${d.connectors.filter((c: any) => c.state === "ok").length} OK` });
     } catch (e) {
       showError(v, e);
+    }
+
+    /** Account vault: sign in / unlock, status, send this computer's keys, reset after a personal key change. */
+    function vaultBox(s: any): HTMLElement {
+      const box = el("div", { class: "vault-box", style: { padding: "6px 8px 8px", borderBottom: "1px solid #1a1a1a" } });
+      const head = el("div", { class: "sect" }, t("Conta e cofre de chaves", "Account and key vault"));
+      const run = async (fn: () => Promise<any>, ok: string) => {
+        try {
+          await fn();
+          toast(ok);
+          v.retail(v.ctx.tails);
+        } catch (e) {
+          toast(String((e as Error).message));
+        }
+      };
+      const keyField = () => {
+        const k = el("input", { type: "password", autocomplete: "off", spellcheck: "false", style: { width: "300px" },
+                                placeholder: "XXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX" }) as HTMLInputElement;
+        k.addEventListener("input", () => { k.value = formatKey(k.value); });
+        return k;
+      };
+      if (!s.signed_in || !s.unlocked) {
+        const user = el("input", { type: "text", autocomplete: "username", spellcheck: "false", style: { width: "160px" },
+                                   placeholder: t("usuário", "username") }) as HTMLInputElement;
+        user.value = s.username ?? "";
+        const key = keyField();
+        const go = () => run(() => post("/api/vault/unlock", { username: user.value.trim(), key: key.value }),
+                             t("Cofre desbloqueado neste computador", "Vault unlocked on this computer"));
+        key.addEventListener("keydown", (e) => e.key === "Enter" && go());
+        box.append(head, el("div", { class: "muted", style: { margin: "2px 0 6px" } }, s.signed_in
+          ? t("Digite sua chave pessoal uma vez para desbloquear o cofre neste computador (a chave não fica guardada; só a chave derivada do cofre).",
+              "Type your personal key once to unlock the vault on this computer (the key is not stored; only the derived vault key).")
+          : t("Entre na sua conta para usar as chaves salvas nela em qualquer computador.", "Sign in to your account to use its saved keys on any computer.")),
+          el("div", { style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } },
+            user, key, el("button", { class: "btn primary", onclick: go }, s.signed_in ? t("Desbloquear", "Unlock") : t("Entrar", "Sign in"))));
+        return box;
+      }
+      if (s.mismatch) {
+        box.append(head, el("div", { class: "down", style: { margin: "2px 0 6px" } }, t(
+          "O cofre da conta foi cifrado com outra chave pessoal (o administrador gerou uma chave nova). As chaves antigas não podem ser lidas: redefina o cofre e salve as chaves de novo.",
+          "The account vault was encrypted with another personal key (the administrator issued a new one). The old keys cannot be read: reset the vault and save the keys again.")),
+          el("button", { class: "btn", onclick: () => confirm(t("Apagar todas as chaves do cofre da conta?", "Delete every key in the account vault?"))
+                                                     && run(() => post("/api/vault/reset", {}), t("Cofre redefinido", "Vault reset")) },
+             t("Redefinir cofre", "Reset vault")));
+        return box;
+      }
+      const pending = (s.local ?? []).filter((x: any) => !x.in_vault);
+      const del = el("input", { type: "checkbox" }) as HTMLInputElement;
+      box.append(head,
+        el("div", { style: { margin: "2px 0 6px" } },
+          el("span", { class: "up" }, `● ${t("Cofre ativo", "Vault active")}`), ` · ${s.username} · `,
+          s.names.length ? `${s.names.length} ${t("chaves na conta", "keys in the account")}: ${s.names.join(", ")}` : t("nenhuma chave na conta ainda", "no keys in the account yet"),
+          s.error ? el("span", { class: "down" }, ` · ${s.error}`) : null),
+        ...(pending.length ? [
+          el("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
+              el("span", {}, `${t("Neste computador e ainda fora da conta", "On this computer and not yet in the account")}: ${pending.map((x: any) => x.name).join(", ")}`),
+              el("button", { class: "btn primary", onclick: () => run(() => post("/api/vault/migrate", { delete_local: del.checked }),
+                                                                    t("Chaves enviadas para a conta", "Keys sent to the account")) },
+                 t(`Enviar ${pending.length} para a conta`, `Send ${pending.length} to the account`)),
+              el("label", { class: "muted" }, del, t(" apagar as cópias deste computador depois", " delete this computer's copies afterwards")))] : []));
+      return box;
     }
 
     function row(c: any): HTMLElement {
@@ -65,13 +134,15 @@ register({
       const keyInput = (k: { secret: string; plain?: boolean; hint?: string; key_origin?: string | null }) => {
         const input = el("input", {
           type: k.plain ? "text" : "password", autocomplete: "off", spellcheck: "false", style: { width: "260px" },
-          placeholder: k.key_origin ? t(`definida (${k.key_origin}) — digite para trocar`, `set (${k.key_origin}) — type to replace`) : k.hint ?? k.secret,
+          placeholder: k.key_origin ? t(`definida (${ORIGIN[k.key_origin]?.[0] ?? k.key_origin}) — digite para trocar`,
+                                        `set (${ORIGIN[k.key_origin]?.[1] ?? k.key_origin}) — type to replace`) : k.hint ?? k.secret,
         }) as HTMLInputElement;
         const saveKey = async () => {
           try {
             await post(`/api/connectors/${c.id}/key`, { value: input.value, secret: k.secret });
             input.value = "";
-            toast(t("Chave salva no Gerenciador de Credenciais", "Key saved to Credential Manager"));
+            toast(vs?.signed_in && vs?.unlocked && !vs?.mismatch ? t("Chave salva no cofre da conta", "Key saved to the account vault")
+                                                                 : t("Chave salva neste computador", "Key saved on this computer"));
             v.retail(v.ctx.tails);
           } catch (e) {
             toast(String((e as Error).message));

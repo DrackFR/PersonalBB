@@ -136,9 +136,9 @@ def h_corm(q):
     out = analyse(series, freq, since_for(period), method)
     return {**out, "labels": [label(n) for n in out["names"]], "period": period, "freq": freq, "method": method,
             "since": since_for(period), "errors": errors, "sources": sorted(set(sources.values())),
-            "rule": {"pt": "ρ de Pearson dos retornos simples (fechamento ajustado), datas comuns a cada par; ordem por "
+            "rule": {"pt": "ρ de Pearson dos retornos simples (fechamento ajustado), medidos nos mesmos intervalos: para cada par, só as datas em que os dois negociaram; ordem por "
                            "agrupamento hierárquico na distância √(½(1 − ρ)).",
-                     "en": "Pearson ρ of simple returns (adjusted closes), common dates per pair; order by hierarchical "
+                     "en": "Pearson ρ of simple returns (adjusted closes), measured over the same intervals: per pair, only the dates both traded; order by hierarchical "
                            "clustering on the distance √(½(1 − ρ))."}}
 
 

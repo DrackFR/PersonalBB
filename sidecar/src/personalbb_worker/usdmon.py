@@ -9,8 +9,10 @@ USD/BRL: PTAX venda (BCB SGS 1, daily closing fixing). Realised vol = sample std
 Fluxo cambial (BCB SGS, daily, US$ million, published weekly with ~1 week lag; verified 2026-10-31 by the SGS web
   service names): 13961 "Movimento de câmbio contratado - saldo" (total), 13967 segment comercial saldo, 13970
   segment financeiro saldo. Note: SGS 22704/22705/22706 are the monthly balance of goods & services (BP), not the FX
-  flow. Aggregated to weeks (Mon–Fri, labelled by the Friday) and calendar months; 12-month sum = last 12 complete or
-  current months; YTD.
+  flow. Aggregated to weeks (Mon–Fri, labelled by the Friday) and calendar months; a first week / month cut by the
+  start of the fetched window (today − 365·years, mid-month) is left out of the bars. 12-month sum = sum of the daily
+  values over the 365 days up to the last observation (the same window as FLOW's last12m); its chart history is the
+  rolling sum of 12 consecutive calendar months. YTD.
 Cupom cambial: B3 DDI futures settlements (brapi Pro term structure, same source as FUT). B3 quotes DDI as a linear
   rate, 360 days: PU = 100 000 / (1 + i·DC/360), DC = calendar days to expiry. It is the "cupom sujo" (against the
   previous business day's PTAX), so after a big FX move the short end jumps by the move annualised over few days.
@@ -117,6 +119,29 @@ def rolling_sum(months: list[tuple[str, float, int]], n: int = 12) -> list[tuple
     return out
 
 
+def full_start(cut: date | None, how: str) -> str | None:
+    """First date of the first complete week (Monday) or month (the 1st) on or after `cut`."""
+    if cut is None:
+        return None
+    if how == "W":
+        return (cut + timedelta(days=(7 - cut.weekday()) % 7)).isoformat()
+    if cut.day == 1:
+        return cut.isoformat()
+    return (date(cut.year + 1, 1, 1) if cut.month == 12 else date(cut.year, cut.month + 1, 1)).isoformat()
+
+
+def trailing_sum(points: list[tuple[str, float]], days: int = 365, cut: date | None = None) -> float | None:
+    """Sum of the daily values over the `days` calendar days up to the last observation; None when the fetched window
+    (starting at `cut`) does not cover them."""
+    if not points:
+        return None
+    end = date.fromisoformat(points[-1][0])
+    start = (end - timedelta(days=days)).isoformat()
+    if cut is not None and start < (cut - timedelta(days=1)).isoformat():
+        return None
+    return sum(v for d, v in points if d > start and v is not None)
+
+
 def ddi_rate(c: dict, dc: int) -> float | None:
     """% a.a. linear 360 of a DDI contract: brapi's settlementRate, else implied from the settlement PU."""
     if c.get("settle_rate") is not None:
@@ -179,10 +204,12 @@ def ptax_block(pts: list, s: dict) -> dict:
             "history": compact(pts), "vol": {str(w): compact(v) for w, v in vols.items()}, "vol_now": {str(w): x for w, x in vol_now.items()}}
 
 
-def flow_block(data: dict) -> dict:
+def flow_block(data: dict, cut: date | None = None) -> dict:
+    """cut: first date of the fetched window (bcb.series: today − 365·years); a week / month it cuts is dropped."""
     daily = {key: data[code][0] for code, key, _, _ in FLOW}
-    weeks = {key: aggregate(p, "W") for key, p in daily.items()}
-    months = {key: aggregate(p, "M") for key, p in daily.items()}
+    w0, m0 = full_start(cut, "W"), full_start(cut, "M")
+    weeks = {key: aggregate([x for x in p if not w0 or x[0] >= w0], "W") for key, p in daily.items()}
+    months = {key: aggregate([x for x in p if not m0 or x[0] >= m0], "M") for key, p in daily.items()}
     last = max((p[-1][0] for p in daily.values() if p), default=None)
     out = {"last_date": last, "series": [{"code": c, "key": k, "name": [pt, en], **_meta(data[c][1])} for c, k, pt, en in FLOW],
            "weekly": {}, "monthly": {}, "sum12m": {}, "ytd": {}, "last_week": {}, "last_month": {}}
@@ -190,8 +217,9 @@ def flow_block(data: dict) -> dict:
     for key in daily:
         out["weekly"][key] = [[k, round(s, 2), n] for k, s, n in weeks[key]]
         out["monthly"][key] = [[k, round(s, 2), n] for k, s, n in months[key]]
-        roll = rolling_sum(months[key])
-        out["sum12m"][key] = {"value": roll[-1][1] if roll else None, "to": roll[-1][0] if roll else None,
+        roll = rolling_sum(months[key])   # chart history only: the headline is a true trailing 365-day sum
+        pts = daily[key]
+        out["sum12m"][key] = {"value": trailing_sum(pts, 365, cut), "to": pts[-1][0] if pts else None,
                               "history": [[k, round(v, 2)] for k, v in roll]}
         out["ytd"][key] = sum(v for d, v in daily[key] if year and d.startswith(year)) if year else None
         out["last_week"][key] = weeks[key][-1][1] if weeks[key] else None
@@ -249,12 +277,14 @@ def cupom_block(ptax: list[tuple[str, float]] | None = None) -> dict:
 
 def usdmon(years: int = 5) -> dict:
     years = max(1, min(MAX_YEARS, years))
+    flow_years = max(2, years)   # the trailing 12-month flow sum needs more than one year of daily data
     jobs = [("fred", sid) for sid, _, _ in BROAD] + [("sgs", PTAX)] + [("sgs", c) for c, _, _, _ in FLOW]
+    flow_codes = {c for c, _, _, _ in FLOW}
 
     def one(job):
         kind, code = job
         try:
-            return job, (_fred(code, years) if kind == "fred" else _sgs(code, years))
+            return job, (_fred(code, years) if kind == "fred" else _sgs(code, flow_years if code in flow_codes else years))
         except SourceError as e:
             return job, ([], {"error": str(e), "stale": True, "ingested_at": None})
 
@@ -265,7 +295,7 @@ def usdmon(years: int = 5) -> dict:
     errors = {f"{k[0].upper()}:{k[1]}": v[1]["error"] for k, v in res.items() if v[1].get("error")}
     ptax_pts, ptax_s = sgs_data[PTAX]
     return {"years": years, "broad": broad_block(fred_data), "ptax": ptax_block(ptax_pts, ptax_s) if ptax_pts else None,
-            "flow": flow_block(sgs_data), "cupom": cupom_block(ptax_pts), "errors": errors, "fixture": config.MODE == "fixtures",
+            "flow": flow_block(sgs_data, date.today() - timedelta(days=365 * flow_years)), "cupom": cupom_block(ptax_pts), "errors": errors, "fixture": config.MODE == "fixtures",
             "source": "FRED (Fed H.10) · BCB SGS · B3 DDI via brapi Pro"}
 
 

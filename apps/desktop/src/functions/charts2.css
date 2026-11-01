@@ -30,9 +30,9 @@
 .ds-pop .ds-sw:hover { transform: scale(1.12); }
 .ds-pop .ds-sw.on { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3px var(--chart-accent, var(--accent)); }
 
-/* Classic terminal theme keeps its square, flatter chrome. */
-:root:not([data-theme="modern"]) .draw-side .ds-b { border-radius: 0; }
-:root:not([data-theme="modern"]) .ds-pop { border-radius: 0; }
+/* Classic terminal themes keep their square, flatter chrome (both "modern" variants are rounded). */
+:root:not([data-theme^="modern"]) .draw-side .ds-b { border-radius: 0; }
+:root:not([data-theme^="modern"]) .ds-pop { border-radius: 0; }
 
 /* CHART toolbar on one line (NoFiting 14): the bar that holds the calendar slot (charts.ts chartBar) never wraps.
    As the panel narrows, the toolbar buttons drop their labels (Indicadores keeps its count), then the less used
@@ -49,3 +49,8 @@
   .chip[data-p="2Y"]:not(.on), .chip[data-p="5Y"]:not(.on) { display: none; }
   .ct-right .ct-content .ct-badge { display: none; }
 }
+
+/* modern-light: the white rings around the colour swatches would vanish on light surfaces */
+:root[data-theme="modern-light"] .draw-side .ds-color i { box-shadow: 0 0 0 1px rgba(15, 23, 42, .28); }
+:root[data-theme="modern-light"] .ds-pop { box-shadow: var(--m-shadow); }
+:root[data-theme="modern-light"] .ds-pop .ds-sw { border-color: rgba(15, 23, 42, .2); }

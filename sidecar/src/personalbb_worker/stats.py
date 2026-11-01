@@ -64,28 +64,31 @@ def regress(xy: list[tuple[str, float, float]], per_year: int) -> dict:
     }
 
 
+def _pearson(xa: list[float], xb: list[float]) -> float | None:
+    ma, mb = sum(xa) / len(xa), sum(xb) / len(xb)
+    saa = sum((x - ma) ** 2 for x in xa)
+    sbb = sum((x - mb) ** 2 for x in xb)
+    sab = sum((x - ma) * (y - mb) for x, y in zip(xa, xb))
+    return sab / math.sqrt(saa * sbb) if saa and sbb else None
+
+
 def corr_matrix(series: dict[str, dict[str, float]], freq: str, since: str) -> dict:
+    """Pearson ρ per pair on returns measured over the same intervals: each pair's closes are intersected first, then
+    resampled and differenced (aligned_returns) — so a B3 return over a US holiday (or a crypto weekend) is never paired
+    with a one-session return of the other series."""
     names = list(series)
-    rets = {k: returns(resample_last({d: c for d, c in v.items() if d >= since}, freq)) for k, v in series.items()}
-    m, obs = [], []
-    for a in names:
-        row, orow = [], []
-        for b in names:
-            common = sorted(set(rets[a]) & set(rets[b]))
-            if len(common) < 8:
-                row.append(None)
-                orow.append(len(common))
-                continue
-            xa = [rets[a][d] for d in common]
-            xb = [rets[b][d] for d in common]
-            ma, mb = sum(xa) / len(xa), sum(xb) / len(xb)
-            saa = sum((x - ma) ** 2 for x in xa)
-            sbb = sum((x - mb) ** 2 for x in xb)
-            sab = sum((x - ma) * (y - mb) for x, y in zip(xa, xb))
-            row.append(sab / math.sqrt(saa * sbb) if saa and sbb else None)
-            orow.append(len(common))
-        m.append(row)
-        obs.append(orow)
+    k = len(names)
+    m = [[None] * k for _ in range(k)]
+    obs = [[0] * k for _ in range(k)]
+    for i, a in enumerate(names):
+        own = list(returns(resample_last({d: c for d, c in series[a].items() if d >= since}, freq)).values())
+        obs[i][i] = len(own)
+        m[i][i] = (1.0 if _pearson(own, own) is not None else None) if len(own) >= 8 else None
+        for j in range(i + 1, k):
+            xy = aligned_returns(series[a], series[names[j]], freq, since)
+            obs[i][j] = obs[j][i] = len(xy)
+            if len(xy) >= 8:
+                m[i][j] = m[j][i] = _pearson([p[2] for p in xy], [p[1] for p in xy])
     return {"names": names, "matrix": m, "obs": obs}
 
 

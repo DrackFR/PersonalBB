@@ -2,7 +2,9 @@
 // pane or one pane each, every line with its last value tagged on the price axis; VAP and the Ichimoku cloud are painted
 // on a canvas over the price pane. The math lives in indicators.ts; this file only places it on a lightweight-charts
 // chart. GARCH bands need the worker's fit (/api/garch, garch.py): charts.ts fetches it and hands it over with setGarch.
-import { HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type SeriesType, type Time } from "lightweight-charts";
+// Also the axis tag layer of the modern themes (axisTags, at the end): last-value tags stacked with a 1 px gap and the
+// crosshair's time + price boxes on the right price axis.
+import { HistogramSeries, LineSeries, type BarPrice, type IChartApi, type ISeriesApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
 import { t } from "../format";
 import { el } from "../ui";
 import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
@@ -71,6 +73,8 @@ export type StudiesOpts = {
   /** Intraday: the bar's trading day in the exchange's own zone (VWAP resets when it changes). Without it the
    *  session is the UTC day of the (display-shifted) bar time. */
   session?: (b: Bar) => string | number;
+  /** Modern themes: the axis tag layer the study lines' last values go to (instead of lightweight-charts' own tags). */
+  tags?: AxisTags | null;
 };
 /** The worker's GARCH fit for the bands: next-session conditional vol (annualised %) at each close's ISO date, plus a
  *  short summary for the note; or the reason there are no bands. */
@@ -95,9 +99,12 @@ const C = {
 export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts): Studies {
   const on = (k: string) => tails.includes(k);
   const made: ISeriesApi<SeriesType>[] = [];
+  const tags = opts.tags ?? null;
   const line = (color: string, pane: number, title = "", extra: object = {}) => {
-    const s = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: true,
-                                            crosshairMarkerVisible: false, title, ...extra }, pane);
+    // With the tag layer the value and the title go to its DOM tags (stacked with a gap), not to the chart's own.
+    const s = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !tags,
+                                            crosshairMarkerVisible: false, title: tags ? "" : title, ...extra }, pane);
+    tags?.add({ series: s, title });
     made.push(s);
     return s;
   };
@@ -301,17 +308,22 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
       if (obvS) obvS.setData(data(obv(close, vol)));
       paintGarch();
       overlay?.redraw();
+      tags?.redraw();
     },
     setGarch(g: GarchBands) {
       garch = "vol" in g ? g.vol : null;
       if (gNote) gNote.textContent = "vol" in g ? g.note : g.error;
       paintGarch();
+      tags?.redraw();
     },
     dispose() {
       overlay?.dispose();
       gNote?.remove();
       // Removing a pane's last series removes the pane too.
-      for (const s of made) { try { chart.removeSeries(s); } catch { /* chart already gone */ } }
+      for (const s of made) {
+        tags?.remove(s);
+        try { chart.removeSeries(s); } catch { /* chart already gone */ }
+      }
       made.length = 0;
     },
   };
@@ -416,4 +428,249 @@ export function studiesPopover(tails: string[], apply: (tails: string[]) => void
     group("osc", "Osciladores", "Oscillators"),
     n ? el("div", { class: "ct-row" },
       el("button", { class: "chip", onclick: () => apply(tails.filter((x) => !STUDY_TAILS.includes(x))) }, t(`Remover todos (${n})`, `Remove all (${n})`))) : null);
+}
+
+// ---------------------------------------------------------------- axis tags (modern themes, Etapa 1b)
+
+/** The modern themes (modern, modern-light): the only ones that get the tag layer; terminal / navy / dark keep the
+ *  chart's own axis labels untouched. Read when a chart is built (a theme switch re-renders every panel). */
+export const modernTheme = () => (document.documentElement.dataset.theme ?? "").startsWith("modern");
+
+/** One tag: a series (its pane, price scale and price format) and what to show. */
+export type TagSource = {
+  series: ISeriesApi<SeriesType>;
+  /** Name shown in a box just left of the price (e.g. "MA20", "+2σ", the VS ticker). */
+  title?: string;
+  /** Price and colour of the tag. Default: the series' last value and colour, exactly what the chart's own tag reads
+   *  (lastValueData(false)); null hides it. */
+  value?: () => { price: number; color: string } | null;
+};
+export type AxisTags = {
+  add(src: TagSource): void;
+  remove(series: ISeriesApi<SeriesType>): void;
+  /** After data changes: repaint on the frame after the chart's own repaint (autoscale may move every tag). */
+  redraw(): void;
+  dispose(): void;
+};
+
+const TAG_H = 16;   // tag height (px)
+const TAG_GAP = 1;  // gap between stacked tags
+
+/** "#rgb" / "#rrggbb" / "rgb(a)(…)" → dark or white text, by the luma rule lightweight-charts uses for its own tags. */
+function contrastText(c: string): string {
+  let r = 0, g = 0, b = 0;
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  const m = /^rgba?\(([^)]+)\)$/.exec(c.trim());
+  if (h) {
+    const x = h[1].length === 3 ? h[1].replace(/./g, (d) => d + d) : h[1];
+    const n = parseInt(x, 16);
+    [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
+  } else if (m) {
+    [r, g, b] = m[1].split(",").map((x) => parseFloat(x));
+  } else return "#ffffff";
+  return 0.199 * r + 0.687 * g + 0.114 * b >= 160 ? "#0b0f17" : "#ffffff";
+}
+
+/** DOM layer over the chart's right price axis (modern themes only; null otherwise, so callers keep the chart's own
+ *  labels). It draws (1) every registered series' last-value tag, de-overlapped per pane: tags that would collide are
+ *  stacked with a 1 px gap, pushed back up from the pane's bottom edge when the stack runs out of room; and (2) while
+ *  the crosshair is on (Normal mode; Track off hides it), the crosshair's price box in the accent colour with its time
+ *  box stacked right above (below when the pane has no room above). The chart's own horizontal crosshair label is
+ *  turned off; the time label at the bottom of the chart stays. Colours come from the theme tokens (--focus,
+ *  --bg-panel, --text-primary), so modern and modern-light both read right. Pointer events pass through. */
+export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: Time) => string }): AxisTags | null {
+  if (!modernTheme()) return null;
+  chart.applyOptions({ crosshair: { horzLine: { labelVisible: false } } });
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  const layer = el("div", { class: "ax-tags", style: { position: "absolute", left: "0", top: "0", zIndex: "4", pointerEvents: "none", overflow: "hidden" } });
+  host.append(layer);
+  const box = (extra: Record<string, string> = {}) => el("div", { style: {
+    position: "absolute", height: `${TAG_H}px`, display: "flex", gap: `${TAG_GAP}px`, alignItems: "stretch", justifyContent: "flex-end",
+    font: "11px/16px var(--stack-num)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", ...extra } });
+  // Rows carry an inline display (flex), so [hidden] would not hide them: display none / flex instead.
+  const shown = (row: HTMLElement, on: boolean) => { row.style.display = on ? "flex" : "none"; };
+  const part = (extra: Record<string, string> = {}) => el("span", { style: { padding: "0 5px", borderRadius: "3px", boxSizing: "border-box", ...extra } });
+
+  type Tag = { src: TagSource; row: HTMLElement; name: HTMLElement; price: HTMLElement };
+  const srcs = new Map<ISeriesApi<SeriesType>, Tag>();
+  // Crosshair: time box above, price box below (accent fill); above the series tags.
+  const xTime = part({ background: "color-mix(in srgb, var(--focus) 24%, var(--bg-panel))", border: "1px solid var(--focus)",
+                       color: "var(--text-primary)", lineHeight: "14px", textAlign: "center" });
+  const xPrice = part({ background: "var(--focus)", color: "#ffffff", textAlign: "center" });
+  const xTimeRow = box({ zIndex: "2" });
+  const xPriceRow = box({ zIndex: "2" });
+  xTimeRow.append(xTime);
+  xPriceRow.append(xPrice);
+  shown(xTimeRow, false);
+  shown(xPriceRow, false);
+  layer.append(xTimeRow, xPriceRow);
+  let cross: { pane: number; y: number; time?: Time } | null = null;
+
+  type Geo = { rw: number; right: number; panes: { top: number; height: number }[] };
+  /** Chart geometry in the layer's coordinates (the layer covers the chart element). */
+  const geometry = (): Geo => {
+    const ce = chart.chartElement();
+    const hr = host.getBoundingClientRect(), cr = ce.getBoundingClientRect();
+    layer.style.left = `${cr.left - hr.left + host.scrollLeft}px`;
+    layer.style.top = `${cr.top - hr.top + host.scrollTop}px`;
+    layer.style.width = `${cr.width}px`;
+    layer.style.height = `${cr.height}px`;
+    let lw = 0, rw = 0;
+    try { lw = chart.priceScale("left").width(); } catch { /* no left scale */ }
+    try { rw = chart.priceScale("right").width(); } catch { /* no right scale */ }
+    let acc = 0;
+    const panes = chart.panes().map((p) => {
+      const pe = p.getHTMLElement();
+      const top = pe ? pe.getBoundingClientRect().top - cr.top : acc;
+      const height = p.getHeight();
+      acc = top + height + 1;
+      return { top, height };
+    });
+    return { rw, right: cr.width - (lw + chart.timeScale().width() + rw), panes };
+  };
+  /** Row right-aligned on the axis' right edge, the price box at least as wide as the axis (a longer text grows left). */
+  const place = (row: HTMLElement, g: Geo, y: number) => {
+    row.style.right = `${g.right}px`;
+    row.style.top = `${Math.round(y - TAG_H / 2)}px`;
+    (row.lastElementChild as HTMLElement).style.minWidth = `${Math.max(0, g.rw)}px`;
+  };
+  const paneOf = (s: ISeriesApi<SeriesType>) => { try { return s.getPane().paneIndex(); } catch { return -1; } };
+  // As the chart's own labels: the chart's localization formatter when it has one, else the series' price format.
+  const fmt = (s: ISeriesApi<SeriesType>, price: number) => {
+    const lf = chart.options().localization.priceFormatter;
+    return lf ? lf(price as BarPrice) : s.priceFormatter().format(price);
+  };
+
+  const paintTags = (g: Geo) => {
+    const byPane = new Map<number, { row: HTMLElement; y: number }[]>();
+    for (const [series, tag] of srcs) {
+      let v: { price: number; color: string } | null = null;
+      try {
+        if (series.options().visible !== false) {
+          if (tag.src.value) v = tag.src.value();
+          else {
+            const d = series.lastValueData(false);
+            v = d.noData ? null : { price: d.price, color: d.color };
+          }
+        }
+      } catch { v = null; /* series already removed */ }
+      const y = v ? series.priceToCoordinate(v.price) : null;
+      const pane = paneOf(series);
+      const pg = g.panes[pane];
+      if (!v || y == null || !pg || !g.rw || y < -TAG_H / 2 || y > pg.height + TAG_H / 2) { shown(tag.row, false); continue; }
+      const fg = contrastText(v.color);
+      tag.price.textContent = fmt(series, v.price);
+      Object.assign(tag.price.style, { background: v.color, color: fg });
+      Object.assign(tag.name.style, { background: v.color, color: fg, display: tag.src.title ? "" : "none" });
+      shown(tag.row, true);
+      const list = byPane.get(pane) ?? [];
+      list.push({ row: tag.row, y });
+      byPane.set(pane, list);
+    }
+    // De-overlap per pane: sweep down (each tag at least one step below the previous), then back up from the bottom.
+    const step = TAG_H + TAG_GAP, half = TAG_H / 2;
+    for (const [pane, list] of byPane) {
+      const H = g.panes[pane].height;
+      list.sort((a, b) => a.y - b.y);
+      list.forEach((it, i) => {
+        it.y = Math.min(Math.max(it.y, half), H - half);
+        if (i && it.y < list[i - 1].y + step) it.y = list[i - 1].y + step;
+      });
+      for (let i = list.length - 1; i >= 0; i--) {
+        const lim = i === list.length - 1 ? H - half : list[i + 1].y - step;
+        if (list[i].y > lim) list[i].y = lim;
+      }
+      for (const it of list) place(it.row, g, g.panes[pane].top + it.y);
+    }
+  };
+
+  const paintCross = (g: Geo) => {
+    const c = cross;
+    const pg = c ? g.panes[c.pane] : undefined;
+    // The price at the crosshair, from a tagged series of that pane (its scale and price format).
+    const ser = c ? [...srcs.keys()].find((s) => paneOf(s) === c.pane) : undefined;
+    const price = c && ser ? ser.coordinateToPrice(c.y) : null;
+    if (!c || !pg || !ser || !g.rw || chart.options().crosshair.mode === 2 || price == null) {
+      shown(xTimeRow, false);
+      shown(xPriceRow, false);
+      return;
+    }
+    const y = pg.top + c.y;
+    xPrice.textContent = fmt(ser, price);
+    place(xPriceRow, g, y);
+    shown(xPriceRow, true);
+    const tm = c.time !== undefined ? o.fmtTime(c.time) : "";
+    shown(xTimeRow, !!tm);
+    if (tm) {
+      xTime.textContent = tm;
+      const above = y - TAG_H - TAG_GAP;
+      place(xTimeRow, g, above - TAG_H / 2 >= pg.top ? above : y + TAG_H + TAG_GAP);
+    }
+  };
+
+  let frame = 0, dead = false;
+  const paint = () => {
+    frame = 0;
+    if (dead) return;
+    try {
+      const g = geometry();
+      paintTags(g);
+      paintCross(g);
+    } catch { /* chart removed between the frames */ }
+  };
+  // Two frames: the chart repaints (and re-scales the price axis) on its own next frame.
+  const redraw = () => { if (!frame && !dead) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(paint); }); };
+  const onCross = (p: MouseEventParams<Time>) => {
+    cross = p.point && p.paneIndex !== undefined ? { pane: p.paneIndex, y: p.point.y, time: p.time } : null;
+    if (!dead) paintCross(geometry());
+  };
+  // Price-scale drags and wheel zoom move the tags without a chart event of their own.
+  const onPointer = (e: PointerEvent) => { if (e.buttons) redraw(); };
+  const ce = chart.chartElement();
+  const ts = chart.timeScale();
+  ts.subscribeVisibleLogicalRangeChange(redraw);
+  ts.subscribeSizeChange(redraw);
+  chart.subscribeCrosshairMove(onCross);
+  ce.addEventListener("pointermove", onPointer, { passive: true });
+  ce.addEventListener("pointerup", redraw);
+  ce.addEventListener("wheel", redraw, { passive: true });
+  ce.addEventListener("dblclick", redraw);
+  const ro = new ResizeObserver(redraw);
+  ro.observe(ce);
+
+  return {
+    add(src) {
+      const name = part();
+      const price = part({ textAlign: "right" });
+      name.textContent = src.title ?? "";
+      const row = box();
+      row.append(name, price);
+      shown(row, false);
+      layer.insertBefore(row, xTimeRow);
+      srcs.set(src.series, { src, row, name, price });
+      redraw();
+    },
+    remove(series) {
+      srcs.get(series)?.row.remove();
+      srcs.delete(series);
+      redraw();
+    },
+    redraw,
+    dispose() {
+      dead = true;
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      ce.removeEventListener("pointermove", onPointer);
+      ce.removeEventListener("pointerup", redraw);
+      ce.removeEventListener("wheel", redraw);
+      ce.removeEventListener("dblclick", redraw);
+      try {
+        ts.unsubscribeVisibleLogicalRangeChange(redraw);
+        ts.unsubscribeSizeChange(redraw);
+        chart.unsubscribeCrosshairMove(onCross);
+      } catch { /* chart already removed */ }
+      srcs.clear();
+      layer.remove();
+    },
+  };
 }

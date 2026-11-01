@@ -63,3 +63,6 @@
 .rg-hist-x span { font-size: 9px; color: var(--text-muted); text-align: center; white-space: nowrap; overflow: hidden; }
 
 .rg-sel { margin-left: 4px; }
+
+/* modern-light: regime names in the bands were white at 28 % */
+:root[data-theme="modern-light"] .rg-bl-t { color: rgba(15, 23, 42, .32); }

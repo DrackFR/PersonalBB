@@ -15,14 +15,16 @@ last ?years (default 10):
            the stored DI1 settlements; the history is only what this computer has stored, about a year). Fixed map,
            not a percentile, because the history is short: score = clamp(50 − slope_bp, 0, 100) — +50 bp or steeper
            → 0, flat → 50, inverted by 50 bp or more → 100.
-Percentile components need 252 prior observations (credit: 126) before they count.
+Percentile components need 252 prior observations (credit: 126) before they count. The DI curve applies only to B3
+securities, the Ibovespa and the Brazilian ^ indices (never ^GSPC / ^IXIC / ^DJI).
 Composite = plain average of the components available on each date (rank-average; equal weights). Levels:
 < 40 Baixo, 40–60 Moderado, 60–75 Elevado, ≥ 75 Alto.
 
 History of the signal vs subsequent drawdowns: for each session t with a full horizon h (default 63 sessions) ahead,
 the forward drawdown is min(close_{t+1…t+h}) / close_t − 1; an event is a forward drawdown ≤ −dd (default 10 %).
 Reported: base rate, and for score thresholds 50/60/70/80 the number of signal days, hit rate P(event | score ≥ x),
-lift over the base rate and the share of event days the signal caught; also per score bucket. Episodes: a signal
+lift over the base rate and the share of event days the signal caught; also per score bucket. Only dates where vol,
+hmm and momentum are all present are evaluated (eval_start), so the HMM-only start of the sample is left out. Episodes: a signal
 episode starts on a day ≥ x after h sessions without one, so overlapping windows are not counted again. All of this is
 IN-SAMPLE (GARCH and HMM parameters see the whole history; overlapping forward windows are not independent): it
 describes, it does not validate a trading rule.
@@ -45,6 +47,7 @@ BUCKETS = ((0, 20), (20, 40), (40, 60), (60, 80), (80, 101))
 LEVELS = ((75, "high", "Alto", "High"), (60, "elevated", "Elevado", "Elevated"), (40, "moderate", "Moderado", "Moderate"),
           (0, "low", "Baixo", "Low"))
 TTL = 6 * 3600
+CORE = ("vol", "hmm", "momentum")   # the backtest needs all of these on a date (when they are available at all)
 COMPONENTS = {
     "vol": ("Volatilidade (GARCH)", "Volatility (GARCH)"),
     "hmm": ("Regime HMM (Baixa + Crash)", "HMM regime (Bear + Crash)"),
@@ -175,11 +178,16 @@ def _hmm_filtered(rets: list[float]) -> tuple[list[float], dict]:
                                                      "current_prob": alpha[-1][cur], "converged": f["converged"]}
 
 
+BR_INDICES = {"^BVSP", "^IFIX", "^SMLL", "^IBXX", "^IBXL", "^IDIV", "^IMOB", "^IFNC", "^ICON", "^IEEX", "^INDX", "^UTIL"}
+
+
 def _is_br(ticker: str) -> bool:
     from . import markets
     t = ticker.upper()
-    if t.startswith("^") or t in ("IBOV", "IBOV.IDX"):
+    if t in ("IBOV", "IBOV.IDX"):
         return True
+    if t.startswith("^"):   # only Brazilian indices — ^GSPC / ^IXIC / ^DJI must not get the DI curve
+        return t in BR_INDICES
     r = markets.route(t)
     return r is None or r.id in ("IBOV.IDX", "USDBRL.FX", "CDI.IDX", "SELIC.IDX")   # B3 securities and Brazilian series
 
@@ -285,15 +293,20 @@ def build(ticker: str, dates: list[str], closes: list[float], garch: dict | None
         c["available"] = "error" not in c
     now_score = score[-1]
     used_now = [k for k in keys if rows[-1].get(k) is not None]
-    ev = evaluate(score, fdd, dd / 100, horizon)
+    # The backtest only uses dates where the core components (vol, hmm, momentum) all exist: before that the score is
+    # just the HMM probability (near 0 or 100, the most in-sample component) and does not describe the signal shown.
+    core = [k for k in CORE if k in keys]
+    eval_score = [s if all(r.get(k) is not None for k in core) else None for r, s in zip(rows, score)]
+    ev = evaluate(eval_score, fdd, dd / 100, horizon)
     first_full = next((r["date"] for r, s in zip(rows, score) if s is not None), None)
+    eval_start = next((r["date"] for r, s in zip(rows, eval_score) if s is not None), None)
     return {"ticker": ticker, "as_of": dates[-1], "score": now_score, "level": level(now_score), "used_now": used_now,
             "components": comps, "horizon": horizon, "dd": dd,
             "history": [[r["date"], round(s, 2) if s is not None else None, c,
                          round(f * 100, 3) if f is not None else None, sum(1 for k in keys if r.get(k) is not None)]
                         for r, s, c, f in zip(rows, score, closes, fdd)],
             "components_history": {k: [round(r[k], 2) if r.get(k) is not None else None for r in rows] for k in keys},
-            "eval": ev, "first_score": first_full, "notes": notes}
+            "eval": ev, "eval_core": core, "first_score": first_full, "eval_start": eval_start, "notes": notes}
 
 
 def _closes(ticker: str, years: int) -> tuple[list[str], list[float], str]:
@@ -312,7 +325,7 @@ def signal(ticker: str, years: int = 10, horizon: int = HORIZON, dd: float = DD)
     ds, cs, src = _closes(t, years)
     if len(ds) < MIN_PCT + MOM_N + 20:
         raise ValueError(f"histórico curto: {len(ds)} pregões (mínimo {MIN_PCT + MOM_N + 20})")
-    key = f"draw:v1:{t}:{years}:{horizon}:{dd:g}:{ds[-1]}:{len(ds)}:{cs[-1]:.6g}"
+    key = f"draw:v2:{t}:{years}:{horizon}:{dd:g}:{ds[-1]}:{len(ds)}:{cs[-1]:.6g}"
 
     def run():
         from . import garch as G

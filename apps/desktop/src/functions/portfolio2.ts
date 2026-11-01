@@ -69,18 +69,28 @@ register({
         t("Calcular fatores", "Compute factors")),
       el("span", { style: { width: "6px" } }),
       ...["SCEN", "RISK", "FACT", "PORT", "LEDGER"].map((f) => el("button", { class: "chip", onclick: () => v.run(f) }, f)));
-    loading(v, t("preços das posições, setores, regimes e GARCH", "holding prices, sectors, regimes and GARCH"));
+    loading(v, t("preços das posições, setores e betas", "holding prices, sectors and betas"));
+    let d: any;
     try {
-      const d = await api(`/api/expo?${qs({ factors: compute ? 1 : undefined })}`, { signal: v.signal });
+      // exposure tables first; the per-holding HMM + GARCH fits (slow when the caches are cold) come in a second request
+      d = await api(`/api/expo?${qs({ factors: compute ? 1 : undefined })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]);
-      drawExpo(v, d);
+      drawExpo(v, d, "pending");
     } catch (e) {
-      showError(v, e);
+      return showError(v, e);
+    }
+    try {
+      const full = await api(`/api/expo?${qs({ factors: compute ? 1 : undefined, states: 1 })}`, { signal: v.signal });
+      if (!full.empty) drawExpo(v, full, "done");
+    } catch (e) {
+      if (v.signal.aborted) return;
+      drawExpo(v, d, `${t("Regime/vol indisponíveis", "Regime/vol unavailable")}: ${e instanceof Error ? e.message : String(e)}`);
     }
   },
 });
 
-function drawExpo(v: View, d: any) {
+/** states: "pending" while the regime/vol request runs, "done" once it is in, else the error text of that request. */
+function drawExpo(v: View, d: any, states: string) {
   const rows: any[] = d.holdings;
   const usd = (d.by_currency as Bucket[]).filter((b) => b.id !== "BRL").reduce((s, b) => s + b.weight, 0);
   const c = d.concentration;
@@ -148,12 +158,14 @@ function drawExpo(v: View, d: any) {
   const tbl = table(rows, cols, { sortable: true, onRow: (r) => v.run(`${r.ticker} REGM`) });
 
   const notes: string[] = [];
-  if (d.fx_note) notes.push(d.fx_note);
+  if (d.fx_note) notes.push(t(d.fx_note, "USD converted at the PTAX closing (sell) rate"));
   if (d.unpriced?.length) notes.push(t(`Sem preço (fora): ${d.unpriced.join(", ")}`, `No price (left out): ${d.unpriced.join(", ")}`));
   if (d.excluded?.length) notes.push(t(`Moeda não suportada (fora): ${d.excluded.join(", ")}`, `Unsupported currency (left out): ${d.excluded.join(", ")}`));
   const errs = Object.entries(d.errors ?? {});
   if (errs.length) notes.push(errs.map(([k, e]) => `${k}: ${e}`).join(" · "));
-  if (d.states_for < d.n) notes.push(t(`Regime/vol calculados para as ${d.states_for} maiores posições.`, `Regime/vol computed for the ${d.states_for} largest holdings.`));
+  if (states === "pending") notes.push(t("Calculando regime (HMM) e estado de vol (GARCH) de cada posição…", "Computing each holding's regime (HMM) and vol state (GARCH)…"));
+  else if (states !== "done") notes.push(states);
+  else if (d.states_for < d.n) notes.push(t(`Regime/vol calculados para as ${d.states_for} maiores posições.`, `Regime/vol computed for the ${d.states_for} largest holdings.`));
 
   fill(v.body, el("div", { class: "px-root" },
     head, cards, facCard,
@@ -206,6 +218,8 @@ register({
         onclick: () => { const n = new Set(off); n.has(f) ? n.delete(f) : n.add(f); go({ off: n }); } }, f)),
       el("span", { style: { width: "6px" } }),
       ...["EXPO", "RISK"].map((f) => el("button", { class: "chip", onclick: () => v.run(f) }, f)));
+    if (off.size === FIDS.length)
+      return emptyState(v, "Nenhum fator selecionado — inclua ao menos um fator", "No factor selected — include at least one factor", ["SCEN"]);
     loading(v, t("preços das posições e dos fatores (Ibovespa, PTAX, DI1, Brent, S&P)", "holding and factor prices (Ibovespa, PTAX, DI1, Brent, S&P)"));
     try {
       const d = await api(`/api/scen?${qs({ window, freq, factors: FIDS.filter((f) => !off.has(f)).join(",") })}`, { signal: v.signal });
@@ -224,6 +238,7 @@ function drawScen(v: View, d: any) {
   const unit = (id: string) => (facs.find((x) => x.id === id)?.unit === "bp" ? "bp" : "%");
   const toModel = (id: string, x: number) => (unit(id) === "bp" ? x / 10000 : x / 100);
   const models: any[] = d.models;
+  const why = (r: any): string | undefined => (r.reason == null ? undefined : typeof r.reason === "string" ? r.reason : t(r.reason.pt, r.reason.en));
   const shocks: Record<string, number> = { ...DEFAULT_SHOCKS, ...load<Record<string, number>>(SHOCK_KEY, {}) };
 
   // ---- shock inputs
@@ -253,14 +268,14 @@ function drawScen(v: View, d: any) {
     { key: "weight", label: t("Peso", "Weight"), num: true, fmt: (x) => pct(x, 1) },
     ...used.map((f): Col<any> => ({ key: `b_${f}`, label: `β ${f}`, num: true, raw: (r) => r.betas?.[f] ?? null,
       fmt: (_x, r) => (r.betas ? el("span", { class: Math.abs(r.t?.[f] ?? 0) >= 2 ? "px-sig" : "px-ns" }, num(r.betas[f], f === "DI" ? 1 : 2)) : "—"),
-      title: (r) => (r.betas ? `t ${num(r.t?.[f], 2)} · ${t("erro-padrão", "std. error")} ${num(r.se?.[f], 3)}` : r.reason),
+      title: (r) => (r.betas ? `t ${num(r.t?.[f], 2)} · ${t("erro-padrão", "std. error")} ${num(r.se?.[f], 3)}` : why(r)),
       headTitle: f === "DI" ? t("Retorno por 1,00 de variação da taxa (−2 = −0,02% por bp)", "Return per 1.00 rate change (−2 = −0.02% per bp)")
                             : t("Negrito: |t| ≥ 2", "Bold: |t| ≥ 2") })),
     { key: "r2", label: "R²", num: true, fmt: (x) => num(x, 2) },
     { key: "resid_vol", label: t("Vol resid.", "Resid. vol"), num: true, fmt: (x) => pct(x, 0), headTitle: t("Volatilidade anualizada não explicada pelos fatores", "Annualised volatility the factors leave unexplained") },
     { key: "n", label: "n", num: true, fmt: (x) => num(x, 0), title: (r) => (r.start ? `${date(r.start)} – ${date(r.end)}` : undefined) },
     { key: "pnl", label: t("P&L cenário", "Scenario P&L"), num: true, raw: (r) => pnlOf.get(r.ticker) ?? null,
-      fmt: (_x, r) => { const p = pnlOf.get(r.ticker); return p == null ? (r.reason ?? "—") : sbrl(p); }, cls: (_x, r) => signClass(pnlOf.get(r.ticker)) },
+      fmt: (_x, r) => { const p = pnlOf.get(r.ticker); return p == null ? (why(r) ?? "—") : sbrl(p); }, cls: (_x, r) => signClass(pnlOf.get(r.ticker)) },
   ];
   const tblBox = el("div", {});
 
@@ -287,7 +302,7 @@ function drawScen(v: View, d: any) {
       ...used.map((f) => kpi(`β ${f} ${t("carteira", "portf.")}`, num(d.portfolio_beta[f], f === "DI" ? 1 : 2), fname(f))));
     byHolding.replaceChildren(el("h4", {}, t("P&L por posição", "P&L by holding")),
       diverging(models.map((m) => ({ label: m.ticker, value: pnlOf.get(m.ticker) ?? null,
-        text: pnlOf.get(m.ticker) == null ? "—" : sbrl(pnlOf.get(m.ticker)), title: m.reason, onclick: () => v.run(`${m.ticker} BETA`) }))));
+        text: pnlOf.get(m.ticker) == null ? "—" : sbrl(pnlOf.get(m.ticker)), title: why(m), onclick: () => v.run(`${m.ticker} BETA`) }))));
     byFactor.replaceChildren(el("h4", {}, t("P&L por fator", "P&L by factor")),
       diverging(used.map((f) => ({ label: f, value: fac[f], text: sbrl(fac[f]),
         title: `${fname(f)}: ${s[f] > 0 ? "+" : ""}${s[f]}${unit(f)}` }))));
@@ -319,9 +334,9 @@ function drawScen(v: View, d: any) {
     recalc();
   } });
 
-  const notes: string[] = [...(d.notes ?? [])];
+  const notes: string[] = (d.notes ?? []).map((n: any) => (typeof n === "string" ? n : t(n.pt, n.en)));
   for (const f of facs) if (f.requested && !f.used && f.error) notes.push(`${f.id}: ${f.error}`);
-  if (d.fx_note) notes.push(d.fx_note);
+  if (d.fx_note) notes.push(t(d.fx_note, "USD converted at the PTAX closing (sell) rate"));
   if (d.unpriced?.length) notes.push(t(`Sem preço (fora): ${d.unpriced.join(", ")}`, `No price (left out): ${d.unpriced.join(", ")}`));
   if (d.excluded?.length) notes.push(t(`Moeda não suportada (fora): ${d.excluded.join(", ")}`, `Unsupported currency (left out): ${d.excluded.join(", ")}`));
 

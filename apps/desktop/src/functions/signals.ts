@@ -2,7 +2,7 @@
 // signal). Worker: rrg.py, corrmap.py, anomalies.py, drawsignal.py. Layouts after references/nofiting-2026-10-31:
 // RRG uses the four-quadrant canvas of "Ciclos Globais" (19, 21: dim quadrant names in the corners, axes crossing at
 // the centre), CORM the blue correlation cells of 19, DRAW the "Alerta de Queda" widget of 19 (score over time).
-import { LineSeries, type Time } from "lightweight-charts";
+import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
@@ -274,7 +274,8 @@ function drawCorm(v: View, d: any, period: string, freq: string) {
     cxm.set(n + k, x);
   });
   // labels and cells
-  const sel = el("div", { class: "sg-pair" });
+  const ps: PairState = { seq: 0, ctl: null, chart: null, series: [], head: el("div", {}), chartBox: el("div", { class: "sg-pair-chart", style: { display: "none" } }) };
+  const sel = el("div", { class: "sg-pair" }, ps.head, ps.chartBox);
   let picked: SVGRectElement | null = null;
   order.forEach((i, r) => {
     svg.append(svgEl("text", { x: x0 - 4, y: top + r * cs + cs / 2 + 3.5, class: "sg-clab", "text-anchor": "end" }, lab(i)));
@@ -288,7 +289,7 @@ function drawCorm(v: View, d: any, period: string, freq: string) {
         picked?.classList.remove("on");
         rect.classList.add("on");
         picked = rect;
-        pair(v, sel, d.names[i], d.names[j], period, freq);
+        pair(v, ps, d.names[i], d.names[j], period, freq);
       });
       svg.append(rect);
       if (cs >= 26 && x != null) svg.append(svgEl("text", { x: x0 + c * cs + cs / 2, y: top + r * cs + cs / 2 + 3.5, class: "sg-cval", "text-anchor": "middle" },
@@ -311,35 +312,55 @@ function drawCorm(v: View, d: any, period: string, freq: string) {
     sel,
     Object.keys(d.errors).length ? el("div", { class: "note" }, `${t("Sem dados", "No data")}: ${Object.entries(d.errors).map(([k, e]) => `${k} (${e})`).join("; ")}`) : null,
     el("div", { class: "note" }, t(d.rule.pt, d.rule.en), ` ${t("Desde", "Since")} ${date(d.since)}.`)));
-  if (s.max) pair(v, sel, s.max.a, s.max.b, period, freq);
+  if (s.max) pair(v, ps, s.max.a, s.max.b, period, freq);
   v.subtitle(`${n}×${n} · ${period} · ${freq}`);
   v.setExport(() => ({ name: `corm_${period}_${freq}`, header: ["", ...order.map(lab)], rows: order.map((i) => [lab(i), ...order.map((j) => d.matrix[i][j])]) }));
   v.status({ source: d.sources.join(" · "), base: t("retornos simples, fechamento ajustado", "simple returns, adjusted closes"), badge: "fresh", badgeText: `${n}×${n}` });
 }
 
-async function pair(v: View, box: HTMLElement, a: string, b: string, period: string, freq: string) {
-  box.replaceChildren(el("div", { class: "sg-muted" }, t(`carregando ${a} × ${b}…`, `loading ${a} × ${b}…`)));
+/** CORM's pair view: one chart for the panel's lifetime (series swapped in place) and a request sequence, so a slower
+ *  older response never overwrites the pair that was clicked last. */
+interface PairState {
+  seq: number;
+  ctl: AbortController | null;
+  chart: IChartApi | null;
+  series: ISeriesApi<"Line">[];
+  head: HTMLElement;
+  chartBox: HTMLElement;
+}
+
+async function pair(v: View, st: PairState, a: string, b: string, period: string, freq: string) {
+  const my = ++st.seq;
+  st.ctl?.abort();
+  const ctl = new AbortController();
+  st.ctl = ctl;
+  v.signal.addEventListener("abort", () => ctl.abort(), { once: true });
+  const message = (node: HTMLElement) => { st.head.replaceChildren(node); st.chartBox.style.display = "none"; };
+  message(el("div", { class: "sg-muted" }, t(`carregando ${a} × ${b}…`, `loading ${a} × ${b}…`)));
   try {
-    const d = await api(`/api/corr/pair?${qs({ a, b, period, freq, window: ROLL_WIN[freq] })}`, { signal: v.signal });
+    const d = await api(`/api/corr/pair?${qs({ a, b, period, freq, window: ROLL_WIN[freq] })}`, { signal: ctl.signal });
+    if (my !== st.seq) return;
     if (!d.rolling?.length) {
-      box.replaceChildren(el("div", { class: "sg-muted" }, (d.notes ?? []).join(" · ") || t("sem correlação móvel", "no rolling correlation")));
+      message(el("div", { class: "sg-muted" }, (d.notes ?? []).join(" · ") || t("sem correlação móvel", "no rolling correlation")));
       return;
     }
     const ci = d.ci95 ? ` [${num(d.ci95[0], 2)} ; ${num(d.ci95[1], 2)}]` : "";
-    const chart = el("div", { class: "sg-pair-chart" });
-    box.replaceChildren(
+    st.head.replaceChildren(
       el("div", { class: "sg-pair-h" }, el("b", {}, `${shortId(a)} × ${shortId(b)}`),
         ` · ρ ${num(d.corr, 2)}${ci} · ${t("janela", "window")} ${d.window} · n ${d.n} · `,
-        el("button", { class: "chip", onclick: () => v.run(`CORR ${a} ${b} ${period} ${freq}`) }, t("abrir CORR", "open CORR"))),
-      chart);
-    const c = makeChart(v, chart);
-    c.addSeries(LineSeries, { color: cssVar("--chart-accent"), lineWidth: 2, priceLineVisible: false })
-      .setData(d.rolling.filter((p: any) => p.corr != null).map((p: any) => ({ time: p.date as Time, value: p.corr })));
+        el("button", { class: "chip", onclick: () => v.run(`CORR ${a} ${b} ${period} ${freq}`) }, t("abrir CORR", "open CORR"))));
+    st.chartBox.style.display = "";
+    const c = st.chart ?? (st.chart = makeChart(v, st.chartBox));
+    for (const x of st.series) c.removeSeries(x);
+    const line = c.addSeries(LineSeries, { color: cssVar("--chart-accent"), lineWidth: 2, priceLineVisible: false });
+    line.setData(d.rolling.filter((p: any) => p.corr != null).map((p: any) => ({ time: p.date as Time, value: p.corr })));
     const zero = c.addSeries(LineSeries, { color: cssVar("--text-muted"), lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     zero.setData([{ time: d.rolling[0].date as Time, value: 0 }, { time: d.rolling[d.rolling.length - 1].date as Time, value: 0 }]);
+    st.series = [line, zero];
     c.timeScale().fitContent();
   } catch (e) {
-    if ((e as any)?.name !== "AbortError") box.replaceChildren(el("div", { class: "err" }, String((e as Error).message ?? e)));
+    if (my !== st.seq || (e as any)?.name === "AbortError") return;
+    message(el("div", { class: "err" }, String((e as Error).message ?? e)));
   }
 }
 
@@ -415,7 +436,11 @@ function drawAnom(v: View, d: any, all: boolean) {
     { key: "flags", label: t("Sinais", "Flags"), fmt: (x: string[]) => el("span", { class: "sg-flags" }, ...x.map(flagChip)), raw: (r) => r.score },
     { key: "ret", label: t("Retorno", "Return"), num: true, fmt: (x) => signed(x, 2), cls: (x) => signClass(x) },
     { key: "z", label: "z", num: true, fmt: (x) => num(x, 1), cls: (x) => hot(x, th.z), headTitle: t("retorno log / σ dos 60 pregões anteriores", "log return / σ of the previous 60 sessions") },
-    { key: "relvol", label: t("Vol. rel.", "Rel. vol"), num: true, fmt: (x) => (x == null ? "—" : `${num(x, 1)}×`), cls: (x) => hot(x, th.relvol, false) },
+    { key: "relvol", label: t("Vol. rel.", "Rel. vol"), num: true,
+      fmt: (x, r) => (x == null ? "—" : r.provisional ? `${num(x, 1)}× ${t("parcial", "so far")}` : `${num(x, 1)}×`),
+      cls: (x, r) => (r.provisional ? "muted" : hot(x, th.relvol, false)),
+      title: (r) => (r.provisional ? t("pregão em andamento: volume até agora / média de 20 pregões cheios — sem sinal de volume até o fechamento",
+                                       "session in progress: volume so far / mean of 20 full sessions — no volume flag until the close") : undefined) },
     { key: "gap", label: "Gap", num: true, fmt: (x) => signed(x, 2), cls: (x) => hot(x == null ? null : x * 100, th.gap) },
     { key: "jump", label: "σ5/σ60", num: true, fmt: (x) => (x == null ? "—" : `${num(x, 1)}×`), cls: (x) => hot(x, th.jump, false) },
     { key: "sigma60", label: t("σ60 a.a.", "σ60 ann."), num: true, fmt: (x) => pct(x, 0) },
@@ -554,8 +579,8 @@ function drawDraw(v: View, d: any) {
     evalBox,
     ...d.notes.map((x: any) => el("div", { class: "note" }, t(x.pt, x.en))),
     el("div", { class: "note" }, t(
-      `Dentro da amostra: os parâmetros GARCH e HMM usam toda a história; os percentis são expansivos (sem olhar o futuro), mas janelas de ${d.horizon} pregões se sobrepõem e não são independentes. O sinal composto só existe a partir de ${date(d.first_score)}; a composição muda quando um componente começa (crédito ~3 anos, curva DI curta). Não é recomendação nem regra validada.`,
-      `In-sample: GARCH and HMM parameters use the whole history; percentiles are expanding (no look-ahead), but ${d.horizon}-session windows overlap and are not independent. The composite exists from ${date(d.first_score)}; its make-up changes when a component starts (credit ~3 years, short DI curve). Not advice nor a validated rule.`))));
+      `Dentro da amostra: os parâmetros GARCH e HMM usam toda a história; os percentis são expansivos (sem olhar o futuro), mas janelas de ${d.horizon} pregões se sobrepõem e não são independentes. O sinal composto só existe a partir de ${date(d.first_score)}; as taxas de acerto usam só os dias com volatilidade, HMM e momento presentes (desde ${date(d.eval_start ?? d.first_score)}); a composição muda quando um componente começa (crédito ~3 anos, curva DI curta). Não é recomendação nem regra validada.`,
+      `In-sample: GARCH and HMM parameters use the whole history; percentiles are expanding (no look-ahead), but ${d.horizon}-session windows overlap and are not independent. The composite exists from ${date(d.first_score)}; hit rates use only days with volatility, HMM and momentum all present (from ${date(d.eval_start ?? d.first_score)}); its make-up changes when a component starts (credit ~3 years, short DI curve). Not advice nor a validated rule.`))));
   const c = makeChart(v, box);
   const hist: any[] = d.history;
   const sc = c.addSeries(LineSeries, { color: cssVar("--chart-accent"), lineWidth: 2, priceScaleId: "left", priceLineVisible: false,

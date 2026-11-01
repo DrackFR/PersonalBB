@@ -10,7 +10,9 @@ Flags at the thresholds of the query (defaults |z| ≥ 2.5, relvol ≥ 2, |gap| 
 flags, then the largest of |z|, |gap_z|, relvol/2 and jump (so one huge move beats several marginal ones within the
 same flag count). Only securities whose last bar is the universe's latest session are ranked; the others are listed
 as stale (no trade today, or the provider is behind). Indices and series without volume get no relvol.
-Delayed data (brapi ~15 min, US via Finnhub/Tiingo, COTAHIST end of day): not real time.
+Delayed data (brapi ~15 min, US via Finnhub/Tiingo, COTAHIST end of day): not real time. During the session today's
+bar is partial (monitorflags.final_close): z and gap are "so far" values, and relvol compares the volume traded so far
+with 20 full sessions, so it is marked provisional and gets no volume flag (nor counts in the rank) until the close.
 Metrics are cached 10 minutes per universe; thresholds are applied on every call.
 """
 
@@ -20,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import kvcache
 from .corrmap import parse_tickers
+from .monitorflags import final_close
 
 SIGMA_N = 60
 ADTV_N = 20
@@ -69,13 +72,14 @@ def flag(m: dict, thr: dict) -> dict:
     f = []
     if m.get("z") is not None and abs(m["z"]) >= thr["z"]:
         f.append("z_up" if m["z"] > 0 else "z_down")
-    if m.get("relvol") is not None and m["relvol"] >= thr["relvol"]:
+    prov = bool(m.get("provisional"))   # today's bar before the close: its volume is only what traded so far
+    if not prov and m.get("relvol") is not None and m["relvol"] >= thr["relvol"]:
         f.append("volume")
     if m.get("gap") is not None and abs(m["gap"]) * 100 >= thr["gap"]:
         f.append("gap_up" if m["gap"] > 0 else "gap_down")
     if m.get("jump") is not None and m["jump"] >= thr["jump"]:
         f.append("vol_jump")
-    mag = max(abs(m.get("z") or 0), abs(m.get("gap_z") or 0), (m.get("relvol") or 0) / 2, m.get("jump") or 0)
+    mag = max(abs(m.get("z") or 0), abs(m.get("gap_z") or 0), 0 if prov else (m.get("relvol") or 0) / 2, m.get("jump") or 0)
     return {"flags": f, "score": len(f) + min(mag, 50) / 100}
 
 
@@ -106,8 +110,10 @@ def scan(tickers: list[str], prices_fn=None) -> list[dict]:
         try:
             d = fn(t)
             sec = d.get("security") or {}
-            return {"ticker": sec.get("ticker") or t, "name": sec.get("name"), **metrics(d.get("bars") or []),
-                    "source": " + ".join(d.get("sources") or [])}
+            bars = d.get("bars") or []
+            m = metrics(bars)
+            return {"ticker": sec.get("ticker") or t, "name": sec.get("name"), **m,
+                    "provisional": not final_close(bars[-1]), "source": " + ".join(d.get("sources") or [])}
         except Exception as e:
             return {"ticker": t, "error": str(e)[:200]}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -146,17 +152,17 @@ def h_anom(q):
             notes.append({"pt": f"lista de mais negociadas indisponível: {e}", "en": f"most-traded list unavailable: {e}"})
     if not tickers:
         raise ValueError("universo vazio: informe tickers ou top=N / empty universe: give tickers or top=N")
-    key = f"anom:v1:{','.join(tickers)}"
+    key = f"anom:v2:{','.join(tickers)}"
     rows, ingested, stale = kvcache.cached(key, 0 if q.get("refresh") == "1" else TTL, lambda: scan(tickers))
     out = rank(rows, thr)
     return {**out, "thresholds": thr, "universe": len(tickers), "computed_at": ingested, "stale_cache": stale,
             "notes": notes, "sources": sorted({r["source"] for r in rows if r.get("source")}),
             "rule": {"pt": "z = retorno log do dia / σ dos 60 retornos anteriores; vol. relativo = volume financeiro / média de "
                            "20 pregões anteriores; gap = abertura / fechamento anterior (ajustado a proventos) − 1; salto de vol = "
-                           "σ 5 dias / σ 60 dias. Dados com atraso (brapi ~15 min) — não é tempo real.",
+                           "σ 5 dias / σ 60 dias. Vol. relativo parcial até o fechamento (volume do dia até agora / média de 20 pregões cheios): sem sinal de volume antes do fechamento. Dados com atraso (brapi ~15 min) — não é tempo real.",
                      "en": "z = today's log return / σ of the previous 60 returns; relative volume = traded value / mean of the "
                            "previous 20 sessions; gap = open / previous close (dividend-adjusted) − 1; vol jump = 5-day σ / "
-                           "60-day σ. Delayed data (brapi ~15 min) — not real time."}}
+                           "60-day σ. Relative volume is partial until the close (today's volume so far / mean of 20 full sessions): no volume flag before the close. Delayed data (brapi ~15 min) — not real time."}}
 
 
 ROUTES_GET = [(r"^/api/anom$", h_anom)]

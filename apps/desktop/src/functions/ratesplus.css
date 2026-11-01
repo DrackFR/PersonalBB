@@ -44,3 +44,7 @@ line.rp-zero { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3
 .rp-yields-root { position: absolute; inset: 0; overflow: auto; padding: 0 0 12px; display: flex; flex-direction: column; gap: 10px;
   background: var(--bg-panel); }
 .rp-yields { margin: 0 10px; }
+
+/* modern-light: grid strokes and table rules hard-coded above (dark values) */
+:root[data-theme="modern-light"] line.rp-gl { stroke: #dfe6f0; }
+:root[data-theme="modern-light"] .rp-tbl td { border-bottom-color: #e3e9f2; }

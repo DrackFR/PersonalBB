@@ -161,6 +161,14 @@ def resample(obs: list[tuple[str, float]], freq: str) -> list[tuple[str, float, 
     return [(k, sum(vs), len(vs)) for k, vs in sorted(acc.items())]
 
 
+def full_periods(obs: list[tuple[str, float]], cut: date) -> tuple[list, list]:
+    """(obs for the weekly bars, obs for the monthly bars) without the week / month cut short by the start of the
+    fetched window `cut` (bcb.series returns dates ≥ today − 365·years, usually mid-month)."""
+    w0 = (cut + timedelta(days=(7 - cut.weekday()) % 7)).isoformat()
+    m0 = cut.isoformat() if cut.day == 1 else (date(cut.year + 1, 1, 1) if cut.month == 12 else date(cut.year, cut.month + 1, 1)).isoformat()
+    return [o for o in obs if o[0] >= w0], [o for o in obs if o[0] >= m0]
+
+
 def rolling_sum(monthly: list[tuple[str, float, int]], n: int = 12) -> list[tuple[str, float]]:
     out = []
     for i in range(n - 1, len(monthly)):
@@ -282,9 +290,10 @@ def fx_flow(years: int = FX_YEARS) -> dict:
             errors[code] = d["error"]
         ingested.append(d.get("ingested_at") or "")
         obs = [(o["date"], o["value"]) for o in d.get("obs") or [] if o.get("value") is not None]
-        monthly = resample(obs, "M")
+        w_obs, m_obs = full_periods(obs, date.today() - timedelta(days=365 * years))
+        monthly = resample(m_obs, "M")
         out[code] = {"label": FX_SERIES[code][0], "label_en": FX_SERIES[code][1], "last_date": obs[-1][0] if obs else None,
-                     "weekly": [[k, v, n] for k, v, n in resample(obs, "W")[-60:]],
+                     "weekly": [[k, v, n] for k, v, n in resample(w_obs, "W")[-60:]],
                      "monthly": [[k, v, n] for k, v, n in monthly],
                      "sum12m": rolling_sum(monthly, 12),
                      "ytd": sum(v for dd, v in obs if obs and dd[:4] == obs[-1][0][:4]) if obs else None,

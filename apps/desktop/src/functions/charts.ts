@@ -12,7 +12,7 @@ import { load, save, settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
 import { MOUNTAIN, chartTools, closePopover, popover, toolBtn } from "./charttools";
 import { SIDEBAR_W, attachDrawings } from "./drawings";
-import { STUDY_TAILS, addStudies, studiesPopover, type Bar, type Studies } from "./studies";
+import { STUDY_TAILS, addStudies, axisTags, modernTheme, studiesPopover, type AxisTags, type Bar, type Studies } from "./studies";
 import { chartIndexAt, replayBar, type Replay } from "./chartreplay";
 import { defaultMtfFrames, renderMtf } from "./chartmtf";
 import { attachPaper, type PaperLayer } from "./paper";
@@ -125,7 +125,20 @@ export function makeChart(v: View, box: HTMLElement): IChartApi {
   };
   chart.timeScale().subscribeSizeChange(onSize);
   v.onDispose(() => { chart.timeScale().unsubscribeSizeChange(onSize); chart.remove(); });
+  // Modern themes: the crosshair's axis labels in the accent colour (CHART draws its own stacked time + price boxes,
+  // see axisTags in studies.ts). The other themes keep the library default.
+  if (modernTheme()) {
+    const acc = cssVar("--focus");
+    if (acc) chart.applyOptions({ crosshair: { vertLine: { labelBackgroundColor: acc }, horzLine: { labelBackgroundColor: acc } } });
+  }
   return chart;
+}
+
+/** Modern themes: a series' last value (and title) on the axis tag layer instead of the chart's own axis label. */
+function tagged(tags: AxisTags | null, series: ISeriesApi<SeriesType>, title?: string) {
+  if (!tags) return;
+  series.applyOptions({ lastValueVisible: false, title: "" });
+  tags.add({ series, title });
 }
 
 /** Custom date range tail from the chart's date pickers: "2023-09-06..2024-09-05". */
@@ -166,28 +179,32 @@ export function heikinAshi(bs: Bar[]): Bar[] {
 }
 
 /** Main price series of a chart type. Its last value is a tag on the price axis with a dashed price line (Heikin-Ashi:
- *  see realLastLine, its own last value is a synthetic average). */
-function addMain(chart: IChartApi, kind: Kind, extra: object = {}): ISeriesApi<SeriesType> {
+ *  see realLastLine, its own last value is a synthetic average). With the modern tag layer the tag is a DOM one. */
+function addMain(chart: IChartApi, kind: Kind, extra: { title?: string } = {}, tags: AxisTags | null = null): ISeriesApi<SeriesType> {
   const up = cssVar("--up"), dn = cssVar("--down");
   const ha = kind === "HA" ? { lastValueVisible: false, priceLineVisible: false } : {};
   const tag = { lastValueVisible: true, priceLineVisible: true, priceLineStyle: 2, priceLineWidth: 1, ...extra, ...ha } as const;
-  if (kind === "CANDLE" || kind === "HA") {
-    return chart.addSeries(CandlestickSeries, { upColor: up, downColor: dn, borderVisible: false, wickUpColor: up, wickDownColor: dn, ...tag });
-  }
-  if (kind === "BARS") return chart.addSeries(BarSeries, { upColor: up, downColor: dn, thinBars: true, ...tag });
-  if (kind === "MTN") return chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, ...MOUNTAIN, ...tag });
-  return chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, ...tag });
+  const s = kind === "CANDLE" || kind === "HA"
+    ? chart.addSeries(CandlestickSeries, { upColor: up, downColor: dn, borderVisible: false, wickUpColor: up, wickDownColor: dn, ...tag })
+    : kind === "BARS" ? chart.addSeries(BarSeries, { upColor: up, downColor: dn, thinBars: true, ...tag })
+    : kind === "MTN" ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, ...MOUNTAIN, ...tag })
+    : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, ...tag });
+  if (kind !== "HA") tagged(tags, s, extra.title);  // Heikin-Ashi: realLastLine registers the real close
+  return s;
 }
 
 /** Heikin-Ashi closes at the OHLC average, a price that never traded: the axis tag and the dashed last-price line
  *  show the real close of the last bar shown instead (call it on every paint). Other kinds: a no-op. */
-function realLastLine(series: ISeriesApi<SeriesType>, kind: Kind): (b: Bar | undefined) => void {
+function realLastLine(series: ISeriesApi<SeriesType>, kind: Kind, tags: AxisTags | null = null): (b: Bar | undefined) => void {
   if (kind !== "HA") return () => {};
   let line: IPriceLine | null = null;
+  let tag: { price: number; color: string } | null = null;
+  tags?.add({ series, value: () => tag });
   return (b) => {
     if (!b) return;
     const o = { price: b.close, color: b.close >= b.open ? cssVar("--up") : cssVar("--down"), lineWidth: 1 as const,
-                lineStyle: 2, axisLabelVisible: true, title: "" };
+                lineStyle: 2, axisLabelVisible: !tags, title: "" };
+    tag = { price: o.price, color: o.color };
     if (line) line.applyOptions(o); else line = series.createPriceLine(o);
   };
 }
@@ -479,6 +496,9 @@ register({
       reserveSidebar(wrap);
       v.body.replaceChildren(wrap);
       const chart = makeChart(v, box);
+      // Modern themes: last-value tags stacked with a gap + crosshair time/price boxes (null elsewhere).
+      const tags = axisTags(chart, wrap, { fmtTime: (x) => date(String(x)) });
+      v.onDispose(() => tags?.dispose());
       const scale = (x: number, b0: number) => (norm ? (x / b0) * 100 : x);
       // Bars on the chart's scale: rebased (and total return) scale open/high/low by the same factor as the close.
       // The warm-up bars use the same (linear) scale, so the studies run on one consistent series.
@@ -490,24 +510,26 @@ register({
       const all: Bar[] = bars.map(toBar);
       const warm: Bar[] = warmRaw.map(toBar);
       // In price mode each axis carries its ticker, so the two scales can't be confused.
-      const main = addMain(chart, kind, hasCmp && !norm ? { title: v.ctx.security } : {});
+      const main = addMain(chart, kind, hasCmp && !norm ? { title: v.ctx.security } : {}, tags);
       // Drawings are anchored to (date, price); in VS mode prices are rebased to 100, so they are paused there.
       const barTimes = bars.map((b: any) => Date.parse(`${b.date}T00:00:00Z`) / 1000);
       let shownN = all.length;
       const layer = attachDrawings({ v, chart, series: main, host: wrap, box, times: () => barTimes.slice(0, shownN), scope: "D", enabled: !norm,
                                      disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode"),
                                      lastPrice: () => (norm ? null : latest?.close ?? last.close), alerts: !macro });
-      const lastTag = realLastLine(main, kind);
+      const lastTag = realLastLine(main, kind, tags);
       // Price mode: both at their real price on the one right axis, each tagged with its ticker.
       const cmpLine = hasCmp ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
+      if (cmpLine) tagged(tags, cmpLine, norm ? undefined : vs);
       // As-of join onto the main bars: dates the comparison has and the main series lacks (another exchange's
       // holidays, IPCA's month ends) would add slots to the shared time scale and shift every logical index that
       // drawings, the magnet and replay read as a main-bar index.
       const cmpVals = asOfJoin(bars.map((b: any) => b.date as string), inCmp.map((b: any) => ({ time: b.date as string, value: scale(val(b), val(anchor)) })));
       const cmpPts = cmpVals.flatMap((x, i) => (x == null ? [] : [{ time: bars[i].date as Time, value: x }]));
-      const studies = addStudies(chart, tails, { intraday: false, series: main, host: wrap });
+      const studies = addStudies(chart, tails, { intraday: false, series: main, host: wrap, tags });
       v.onDispose(() => studies.dispose());
       const adjLine = adj && !norm ? chart.addSeries(LineSeries, { color: cssVar("--editable"), lineWidth: 1, title: "ADJ", priceLineVisible: false }) : null;
+      if (adjLine) tagged(tags, adjLine, "ADJ");
       let vol: ISeriesApi<"Histogram"> | null = null;
       if (bars.some((b: any) => b.volume)) {  // CDI, Brent, PTAX… have no volume
         vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
@@ -535,6 +557,7 @@ register({
         closes = sh.map((b) => ({ time: b.time, value: b.close }));
         layer.refresh();
         tools.refresh();
+        tags?.redraw();
       };
       show(all.length);
       if (tails.includes("GARCH")) loadGarchBands(v, studies, freq, [...warmRaw, ...bars][0]?.date ?? first.date);
@@ -658,13 +681,18 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     v.body.replaceChildren(wrap);
     const chart = makeChart(v, box);
     chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
-    const main = addMain(chart, kind);
+    // Bar times are UTC shifted into settings.tz, so the crosshair's time box formats them as UTC.
+    const hmTag = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const tags = axisTags(chart, wrap, { fmtTime: (x) => hmTag.format(new Date(Number(x) * 1000)) });
+    v.onDispose(() => tags?.dispose());
+    const main = addMain(chart, kind, {}, tags);
     const cmpLine = vs ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
+    if (cmpLine) tagged(tags, cmpLine, norm ? undefined : vs);
     // VWAP resets on the exchange's trading day (per bar, so DST is right), not on midnight of the display zone.
     const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: exchangeTz(v.ctx.security!) });
-    const studies = addStudies(chart, v.ctx.tails, { intraday: true, series: main, host: wrap,
+    const studies = addStudies(chart, v.ctx.tails, { intraday: true, series: main, host: wrap, tags,
                                                      session: (b) => dayFmt.format(new Date((Number(b.time) - shift) * 1000)) });
-    const lastTag = realLastLine(main, kind);
+    const lastTag = realLastLine(main, kind, tags);
     v.onDispose(() => studies.dispose());
     let data: any = d, cmpData: any = dv;
     let all: Bar[] = [], shownN = 0;
@@ -701,6 +729,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       pts = sh.map((b) => ({ time: b.time, value: b.close }));
       layer.refresh();
       tools.refresh();
+      tags?.redraw();
       const last = raw[raw.length - 1], first = raw[0];
       const chg = last.close / first.open - 1;
       const cmpPart = !vs ? null : cmpLast != null

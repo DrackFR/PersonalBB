@@ -145,6 +145,50 @@ class AiTest(unittest.TestCase):
         self.assertGreater(events[-1]["cost"], 0)
         self.assertEqual(ai.conversation({}, events[-1]["id"])["transcript"][-1]["suggest"][0]["command"], "PETR4 FIN A")
 
+    def test_ask_modes_map_to_settings(self):
+        s = ai.settings()
+        self.assertEqual(ai.ask_mode(None, s), {"id": "normal", "model": "claude-opus-5-5", "label": "Claude Opus 5.5", "effort": "medium"})
+        fast = ai.ask_mode("fast", s)
+        self.assertEqual((fast["model"], fast["effort"]), (ai.cheapest_model(), "low"))
+        self.assertEqual(fast["model"], "claude-haiku-5-5")
+        self.assertEqual(ai.ask_mode("deep", s)["effort"], "high")          # medium → high
+        s["effort"]["ask"] = "high"
+        self.assertEqual(ai.ask_mode("deep", s)["effort"], "xhigh")         # one step up
+        s["effort"]["ask"] = "max"
+        self.assertEqual(ai.ask_mode("deep", s)["effort"], "max")           # already at the top
+        s["effort"]["ask"] = "low"
+        self.assertEqual(ai.ask_mode("deep", s)["effort"], "high")          # at least high
+        with self.assertRaises(ValueError):
+            ai.ask_mode("voice", s)
+        self.assertEqual([m["id"] for m in ai.status()["ask_modes"]], ["normal", "fast", "deep"])
+
+    def test_ask_fast_mode_uses_cheapest_model(self):
+        sent = []
+
+        def fake_open(url, source, headers=None, json_body=None, timeout=600):
+            sent.append(json.loads(json.dumps(json_body)))
+            return text_turn("Resposta curta.")
+
+        with mock.patch.object(ai, "open_stream", side_effect=fake_open), mock.patch.object(ai, "_catalogue", return_value=""):
+            events = list(ai.ask({"text": "Qual a Selic?", "mode": "fast"}).events)
+            cid = events[-1]["id"]
+            events2 = list(ai.ask({"conv_id": cid, "text": "E o IPCA?", "mode": "deep"}).events)
+        self.assertEqual(sent[0]["model"], "claude-haiku-5-5")
+        self.assertEqual(sent[0]["output_config"]["effort"], "low")
+        self.assertNotIn("fallbacks", sent[0])                              # no server-side fallback for Haiku
+        self.assertEqual(sent[0]["thinking"]["display"], "summarized")      # "updates" is not offered on Haiku
+        self.assertEqual(events[0]["mode"], "fast")
+        self.assertEqual(sent[1]["model"], "claude-opus-5-5")
+        self.assertEqual(sent[1]["output_config"]["effort"], "high")
+        self.assertEqual(events2[0]["model"], "claude-opus-5-5")
+        # Earlier turns go back unchanged (thinking included) after the model switch: history is append-only.
+        self.assertEqual(sent[1]["messages"][1]["content"][0]["signature"], "sig1")
+        tr = ai.conversation({}, cid)["transcript"]
+        self.assertEqual([(x.get("mode"), x.get("model")) for x in tr if x["role"] == "assistant"],
+                         [("fast", "claude-haiku-5-5"), ("deep", "claude-opus-5-5")])
+        with self.assertRaises(ValueError):
+            ai.ask({"text": "x", "mode": "image"})
+
     def test_invalid_tool_json_goes_back_as_error(self):
         acc = ai._Acc()
         acc.event({"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "x", "name": "api_get", "input": {}}})

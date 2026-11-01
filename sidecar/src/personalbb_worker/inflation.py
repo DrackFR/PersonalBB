@@ -4,8 +4,9 @@ Sources (every id checked on 2026-10-31: BCB SGS returned data for 09/2026, name
 FRED returned 09/2026):
   IPCA          SGS 433 (monthly %), 13522 (12 months, official).
   Groups        SGS 1635–1643 (monthly % per IPCA group; the values match IBGE SIDRA 7060 for 09/2026) and the
-                monthly weights of SIDRA table 7060 (variable 66, classification 315) for contributions = weight × change.
-                When SIDRA fails, contributions are left blank (never estimated weights).
+                monthly weights of SIDRA table 7060 (variable 66, classification 315) for contributions = weight × change,
+                fetched for the same month as the SGS 433 print shown (p/<yyyymm>). When SIDRA fails or does not have that
+                month yet, contributions are left blank (never estimated weights, never another month's weights).
   Cores         SGS 4466 MS (trimmed means, smoothed), 11426 MA (trimmed means), 11427 EX0, 16121 EX1, 27838 EX2,
                 27839 EX3, 28751 EX-FE, 16122 DP (double weighting), 28750 P55. "Média dos 5" = mean of EX0, EX3, MS, DP
                 and P55 (the set the BCB's inflation report discusses), only when all five exist for the month.
@@ -32,7 +33,7 @@ from .sources import bcb, fred
 
 YEARS = 8
 CACHE_TTL = 15 * 60          # assembled payload; the series themselves are cached 6 h by fred.py / bcb.py (a failed one retries)
-WEIGHTS_TTL = 24 * 3600
+WEIGHTS_TTL = 30 * 24 * 3600   # per-period cache: a published month's weights do not change
 MONTHS_DEFAULT, MONTHS_MIN, MONTHS_MAX = 24, 12, 60
 HEADLINE, HEADLINE_12M, DIFFUSION = "433", "13522", "21379"
 # (sgs, SIDRA 7060 c315 code, pt, en)
@@ -62,7 +63,8 @@ CORE5 = ("EX0", "EX3", "MS", "DP", "P55")
 PARTS = [("11428", "livres", "Preços livres", "Market prices"), ("4449", "monitorados", "Monitorados", "Regulated"),
          ("10844", "servicos", "Serviços", "Services")]
 US = [("CPIAUCSL", "cpi", "CPI cheio (EUA)", "US CPI headline"), ("CPILFESL", "core", "CPI núcleo (EUA)", "US core CPI")]
-SIDRA_URL = ("https://apisidra.ibge.gov.br/values/t/7060/n1/all/v/66/p/last%201/c315/"
+# {period} = YYYYMM: the weights of the month whose changes are shown (never another month's weights)
+SIDRA_URL = ("https://apisidra.ibge.gov.br/values/t/7060/n1/all/v/66/p/{period}/c315/"
              + ",".join(g[1] for g in GROUPS))
 SIDRA_SOURCE = "IBGE SIDRA 7060"
 # Continuous target set by the CMN (Res. 5.141/2024), from January 2025: 3.0% with a ±1.5 pp tolerance band.
@@ -166,11 +168,16 @@ def _fred(sid: str) -> tuple[str, dict]:
         return sid, {"obs": [], "error": str(e), "stale": True}
 
 
-def _weights() -> dict:
+def _weights(month: str) -> dict:
+    """IPCA group weights of `month` (YYYY-MM) from SIDRA 7060, cached per period."""
     def fetch():
-        rows = get_json(SIDRA_URL, "IBGE SIDRA", timeout=60)
+        rows = get_json(SIDRA_URL.format(period=month[:4] + month[5:7]), "IBGE SIDRA", timeout=60)
+        if not isinstance(rows, list):
+            raise SourceError("IBGE SIDRA", f"tabela 7060 sem dados para {month}")
         out, period = {}, None
         for r in rows[1:]:
+            if not isinstance(r, dict):
+                continue
             code = next((r.get(k) for k in ("D4C", "D5C", "D3C") if r.get(k) in {g[1] for g in GROUPS}), None)
             try:
                 v = float(r.get("V"))
@@ -180,9 +187,9 @@ def _weights() -> dict:
                 out[code] = v
                 period = r.get("D3C") if (r.get("D3C") or "").isdigit() else period
         if not out:
-            raise SourceError("IBGE SIDRA", "tabela 7060 sem pesos")
+            raise SourceError("IBGE SIDRA", f"tabela 7060 ainda sem pesos para {month}")
         return {"weights": out, "period": f"{period[:4]}-{period[4:6]}" if period else None}
-    data, ing, stale = kvcache.cached("infl:weights7060", WEIGHTS_TTL, fetch)
+    data, ing, stale = kvcache.cached(f"infl:weights7060:{month}", WEIGHTS_TTL, fetch)
     return {**data, "ingested_at": ing, "stale": stale}
 
 
@@ -206,11 +213,16 @@ def build(months: int) -> dict:
     window = [prev_ym(last, k) for k in range(months - 1, -1, -1)]
 
     try:
-        w = _weights()
+        w = _weights(last)
     except SourceError as e:
         w = {"weights": {}, "period": None, "stale": True}
-        notes.append({"pt": f"Pesos do IPCA (SIDRA 7060) indisponíveis: {e} — contribuições em branco.",
-                      "en": f"IPCA weights (SIDRA 7060) unavailable: {e} — contributions left blank."})
+        notes.append({"pt": f"Pesos do IPCA (SIDRA 7060) de {last} indisponíveis: {e} — contribuições em branco.",
+                      "en": f"IPCA weights (SIDRA 7060) for {last} unavailable: {e} — contributions left blank."})
+    else:
+        if w.get("period") != last:  # never multiply this month's changes by another month's weights
+            notes.append({"pt": f"Pesos do IPCA de {last} ainda não disponíveis no SIDRA 7060 — contribuições em branco.",
+                          "en": f"IPCA weights for {last} not yet in SIDRA 7060 — contributions left blank."})
+            w = {"weights": {}, "period": None, "stale": w.get("stale")}
 
     def row(m: dict, extra: dict) -> dict:
         lm = max(m) if m else None
@@ -274,7 +286,7 @@ def h_infl(q):
     months = int(v) if v.isdigit() else MONTHS_DEFAULT
     if not MONTHS_MIN <= months <= MONTHS_MAX:
         raise ValueError(f"months deve ser um inteiro entre {MONTHS_MIN} e {MONTHS_MAX}")
-    data, ingested, stale = kvcache.cached(f"infl:v1:{months}:{date.today().isoformat()}", CACHE_TTL, lambda: build(months))
+    data, ingested, stale = kvcache.cached(f"infl:v2:{months}:{date.today().isoformat()}", CACHE_TTL, lambda: build(months))
     return {**data, "computed_at": ingested, "stale": stale or data["stale"]}
 
 

@@ -78,6 +78,7 @@ function svg(w: number, h: number, cls = "rp-svg") {
 
 /** Lines over history with a chip per series (toggle); one chart created once, series swapped in place. */
 function seriesChart(v: View, rows: Stat[], history: Record<string, [string, number][]>, on: Set<string>, opts: { fmt: (x: number) => string; height?: string } ) {
+  let ready = false;
   const box = el("div", { class: "chart-box" });
   const legend = el("div", { class: "chart-legend rp-legend" });
   const chips = el("div", { class: "rp-chips" });
@@ -107,8 +108,16 @@ function seriesChart(v: View, rows: Stat[], history: Record<string, [string, num
       el("i", { class: "rp-sw", style: { background: color(r.id) } }), name(r.name))));
   };
   // draw after the element is in the DOM (makeChart measures the box)
-  requestAnimationFrame(() => { if (!v.signal.aborted) draw(); });
-  return { el: el("div", {}, chips, wrap), toggle: (id: string) => { on.has(id) ? on.delete(id) : on.add(id); draw(); } };
+  requestAnimationFrame(() => { if (!v.signal.aborted) { ready = true; draw(); } });
+  /** Swap the whole data set in place (same chart instance: no new chart per group / window change). */
+  const set = (r: Stat[], h: Record<string, [string, number][]>, o: Set<string>, fmt: (x: number) => string) => {
+    if (chart) { for (const x of live.values()) chart.removeSeries(x); }
+    live.clear();
+    rows = r; history = h; on = o; opts = { ...opts, fmt };
+    chart?.applyOptions({ localization: { locale: "pt-BR", priceFormatter: fmt } });
+    if (ready) draw();
+  };
+  return { el: el("div", {}, chips, wrap), toggle: (id: string) => { on.has(id) ? on.delete(id) : on.add(id); draw(); }, set };
 }
 
 // ------------------------------------------------------------------ CRED
@@ -316,7 +325,7 @@ function renderUsd(v: View, d: any) {
     kpi("USD/BRL PTAX", p?.last == null ? dash : num(p.last, 4), p ? el("span", {}, `1D ${signed(p.p1D, 2, "%")} · ${t("ano", "YTD")} ${signed(p.pYTD, 1, "%")}`) : undefined),
     kpi(t("Vol 21d USD/BRL", "USD/BRL 21d vol"), p?.vol_now?.["21"]?.now == null ? dash : `${num(p.vol_now["21"].now, 1)}%`,
         p ? el("span", { class: pctlCls(p.vol_now["21"].percentile) }, `${pctl(p.vol_now["21"].percentile)} · ${t("média", "mean")} ${num(p.vol_now["21"].mean, 1)}%`) : undefined),
-    kpi(t("Fluxo cambial 12m", "FX flow 12m"), usdMi(f?.sum12m?.total?.value), f?.sum12m?.total?.to ? `${t("até", "to")} ${f.sum12m.total.to} · ${t("dado até", "data to")} ${date(f.last_date)}` : undefined),
+    kpi(t("Fluxo cambial 12m", "FX flow 12m"), usdMi(f?.sum12m?.total?.value), f?.sum12m?.total?.to ? `${t("365 dias até", "365 days to")} ${date(f.sum12m.total.to)}` : undefined),
     kpi(t("Cupom cambial 360d", "FX coupon 360d"), t360?.rate == null ? dash : `${num(t360.rate, 2)}%`,
         t360?.clean == null ? t("sujo", "dirty") : `${t("limpo≈", "clean≈")} ${num(t360.clean, 2)}%`, t("DDI, linear 360; sujo = contra PTAX de D−1", "DDI, linear 360; dirty = vs PTAX of D−1")));
 
@@ -437,8 +446,8 @@ function flowBlock(f: any): Node {
       el("span", {}, el("i", { class: "rp-sw", style: { background: "#8b7cf6" } }), t("Financeiro", "Financial")),
       el("span", {}, el("i", { class: "rp-sw rp-dot", style: { background: cssVar("--up") || "#22c55e" } }), t("Total (saldo)", "Total (net)"))),
     summary,
-    note(`BCB SGS 13961 (saldo total), 13967 (comercial), 13970 (financeiro), US$ milhões, dados diários até ${date(f.last_date)} (divulgação semanal, com defasagem). Semana = segunda a sexta, rotulada pela sexta; o mês corrente é parcial. Positivo = entrada líquida.`,
-         `BCB SGS 13961 (total net), 13967 (commercial), 13970 (financial), US$ million, daily data to ${date(f.last_date)} (published weekly, with a lag). Week = Monday to Friday, labelled by the Friday; the current month is partial. Positive = net inflow.`));
+    note(`BCB SGS 13961 (saldo total), 13967 (comercial), 13970 (financeiro), US$ milhões, dados diários até ${date(f.last_date)} (divulgação semanal, com defasagem). Semana = segunda a sexta, rotulada pela sexta; o mês corrente é parcial. 12 meses = soma dos 365 dias até o último dado. Positivo = entrada líquida.`,
+         `BCB SGS 13961 (total net), 13967 (commercial), 13970 (financial), US$ million, daily data to ${date(f.last_date)} (published weekly, with a lag). Week = Monday to Friday, labelled by the Friday; the current month is partial. 12 months = sum of the 365 days to the last print. Positive = net inflow.`));
 }
 
 function cupomBlock(c: any): Node {
@@ -501,8 +510,10 @@ export function yieldSpreads(v: View): HTMLElement {
   const root = el("section", { class: "rp-card rp-yields" });
   let years = 10;
   let group = "slope";
+  let sc: ReturnType<typeof seriesChart> | null = null;   // one chart for the block's lifetime; data swapped in place
   const load = async () => {
-    root.replaceChildren(el("h4", {}, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")), el("div", { class: "rp-note" }, t("Carregando FRED / DI1…", "Loading FRED / DI1…")));
+    root.replaceChildren(el("h4", {}, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")), el("div", { class: "rp-note" }, t("Carregando FRED / DI1…", "Loading FRED / DI1…")),
+      ...(sc ? [sc.el] : []));
     try {
       const d = await api(`/api/yields/spreads?${qs({ years })}`, { signal: v.signal });
       draw(d);
@@ -524,8 +535,10 @@ export function yieldSpreads(v: View): HTMLElement {
       tile("DFII5", "TIPS 5A"), tile("DFII10", "TIPS 10A"), tile("T5YIE", "BEI 5A"), tile("T10YIE", "BEI 10A"), tile("T5YIFR", "5A5A"));
     const g = SPREAD_GROUPS.find((x) => x[0] === group)!;
     const grows = rows.filter((r) => g[3].includes(r.id));
-    const sc = seriesChart(v, grows, d.history, new Set(grows.filter((r) => d.history[r.id]?.length).map((r) => r.id)),
-      { fmt: (x) => (g[4] === "%" ? `${num(x, 2)}%` : `${num(x, 0)}`), height: "240px" });
+    const onIds = new Set(grows.filter((r) => d.history[r.id]?.length).map((r) => r.id));
+    const fmt = (x: number) => (g[4] === "%" ? `${num(x, 2)}%` : `${num(x, 0)}`);
+    if (sc) sc.set(grows, d.history, onIds, fmt);
+    else sc = seriesChart(v, grows, d.history, onIds, { fmt, height: "240px" });
     const ctl = el("div", { class: "rp-chips" },
       ...SPREAD_GROUPS.map(([k, pt, en]) => el("button", { class: `chip ${k === group ? "on" : ""}`, onclick: () => { group = k; draw(d); } }, t(pt, en))),
       el("span", { style: { width: "12px" } }),

@@ -106,11 +106,12 @@ class HandlerTest(unittest.TestCase):
         self.assertAlmostEqual(m["AAAA3"]["betas"]["IBOV"], 1.3, places=6)
         self.assertAlmostEqual(m["AAAA3"]["betas"]["USD"], -0.5, places=6)
         self.assertIsNone(m["NEW3"]["betas"])
-        self.assertIn("poucas", m["NEW3"]["reason"])
+        self.assertIn("poucas", m["NEW3"]["reason"]["pt"])
+        self.assertIn("too few", m["NEW3"]["reason"]["en"])
         mv = m["AAAA3"]["mv"]
         self.assertAlmostEqual(r["scenario"]["pnl"], mv * (1.3 * -0.10 - 0.5 * 0.08), places=4)
         self.assertEqual(r["shocks_ignored"], ["DI"])
-        self.assertTrue(any("DI" in n for n in r["notes"]))
+        self.assertTrue(any("DI" in n["pt"] and "DI" in n["en"] for n in r["notes"]))
         self.assertEqual(len(r["presets"]), len(scenarios.PRESETS))
         self.assertEqual({h["id"] for h in r["historical"]}, {x[0] for x in scenarios.HISTORICAL})
         hist = {h["id"]: h for h in r["historical"]}
@@ -124,6 +125,9 @@ class HandlerTest(unittest.TestCase):
             scenarios.h_scen({"factors": "IBOV,XYZ"})
         with self.assertRaises(ValueError):
             scenarios.h_scen({"window": "9Y"})
+        with self.assertRaises(ValueError):                                                # explicit empty ≠ all five
+            scenarios.h_scen({"factors": ""})
+        self.assertEqual(scenarios._parse_factors({}), list(scenarios.FIDS))
 
 
 if __name__ == "__main__":

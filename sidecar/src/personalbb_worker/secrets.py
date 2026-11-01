@@ -1,17 +1,19 @@
 """API keys and other connector secrets.
 
 Lookup order for a name like BRAPI_TOKEN:
-  1. Windows Credential Manager, target "PersonalBB/<NAME>" (set from the SOURCES panel;
-     encrypted per user by Windows, never written to the repo or the sqlite state)
-  2. the process environment
-  3. the user's persistent environment (HKCU\\Environment), so a key added with `setx`
+  1. the account vault (vault.py: the signed-in user's keys from the accounts database, decrypted in memory)
+  2. this computer's secure store, target "PersonalBB/<NAME>": Windows Credential Manager (encrypted per user by
+     Windows) or the macOS Keychain; never written to the repo or the sqlite state
+  3. the process environment
+  4. on Windows, the user's persistent environment (HKCU\\Environment), so a key added with `setx`
      works without restarting the worker
 
 Values are only ever returned to worker code. The HTTP API reports presence and
-origin ("credential" / "env"), never the value.
+origin ("account" / "credential" / "env"), never the value. While the vault is active, SOURCES saves to it.
 """
 
 import os
+import subprocess
 import sys
 
 PREFIX = "PersonalBB/"
@@ -69,12 +71,31 @@ if sys.platform == "win32":
                 return str(winreg.QueryValueEx(k, name)[0]) or None
         except OSError:
             return None
-else:  # non-Windows: environment only
+elif sys.platform == "darwin":  # macOS Keychain through the `security` tool (login keychain, generic password)
+    def _security(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["/usr/bin/security", *args], capture_output=True, text=True, timeout=15)
+
+    def _cred_read(name: str) -> str | None:
+        r = _security("find-generic-password", "-s", PREFIX + name, "-a", "PersonalBB", "-w")
+        return r.stdout.rstrip("\n") or None if r.returncode == 0 else None
+
+    def _cred_write(name: str, value: str) -> None:
+        # -U updates an existing item. The value is passed as an argument, briefly visible to this user's processes.
+        r = _security("add-generic-password", "-U", "-s", PREFIX + name, "-a", "PersonalBB", "-w", value)
+        if r.returncode != 0:
+            raise OSError(r.returncode, f"Keychain: {r.stderr.strip()[:200]}")
+
+    def _cred_delete(name: str) -> None:
+        _security("delete-generic-password", "-s", PREFIX + name, "-a", "PersonalBB")
+
+    def _user_env(name):
+        return None
+else:  # other systems: environment only
     def _cred_read(name):
         return None
 
     def _cred_write(name, value):
-        raise OSError("secure storage is only implemented for Windows; set an environment variable instead")
+        raise OSError("secure storage is only implemented for Windows and macOS; set an environment variable instead")
 
     def _cred_delete(name):
         pass
@@ -83,12 +104,40 @@ else:  # non-Windows: environment only
         return None
 
 
+def read_local(name: str) -> str | None:
+    """This computer's secure store only (no vault, no environment)."""
+    return _cred_read(name)
+
+
+def write_local(name: str, value: str) -> None:
+    _cred_write(name, value)
+
+
+def delete_local(name: str) -> None:
+    _cred_delete(name)
+
+
+def read_env(name: str) -> str | None:
+    return os.environ.get(name) or _user_env(name)
+
+
+def _vault_value(name: str) -> str | None:
+    try:
+        from . import vault
+        return vault.peek(name)
+    except Exception:
+        return None  # the vault never blocks a local key
+
+
 def lookup(name: str) -> tuple[str, str | None]:
-    """Return (value, origin) with origin in {"credential", "env", None}."""
+    """Return (value, origin) with origin in {"account", "credential", "env", None}."""
+    v = _vault_value(name)
+    if v:
+        return v, "account"
     v = _cred_read(name)
     if v:
         return v, "credential"
-    v = os.environ.get(name) or _user_env(name)
+    v = read_env(name)
     if v:
         return v, "env"
     return "", None
@@ -99,7 +148,12 @@ def get(name: str) -> str:
 
 
 def put(name: str, value: str) -> None:
+    """Save a key: to the account vault while it is active, else to this computer's secure store."""
     value = (value or "").strip()
+    from . import vault
+    if not name.startswith(vault.LOCAL_ONLY) and vault.active():
+        vault.put_many({name: value})
+        return
     if not value:
         _cred_delete(name)
     else:

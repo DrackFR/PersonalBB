@@ -155,7 +155,29 @@ def status(q: dict | None = None) -> dict:
         (_today(),))] if _db() else []
     return {"key": bool(secrets.get(KEY_NAME)), "settings": s, "spent_today": round(spent(), 4), "day": _today(),
             "by_feature": by_feature, "models": [{"id": m, "label": MODEL_LABELS[m], "price": PRICES[m]} for m in PRICES],
-            "efforts": list(EFFORTS), "note": NOTE_AI, "mode": config.MODE}
+            "efforts": list(EFFORTS), "ask_modes": [ask_mode(m, s) for m in ASK_MODES], "note": NOTE_AI, "mode": config.MODE}
+
+
+# ASK answer modes (the composer's "Chat Normal ▾" selector), each mapped onto settings that exist:
+#   normal — the configured model at the configured ASK effort (as before);
+#   fast   — the cheapest configured model (the one Optimize uses) at low effort;
+#   deep   — the configured model one effort step above the configured ASK effort, at least "high".
+ASK_MODES = ("normal", "fast", "deep")
+
+
+def ask_mode(mode: str | None, s: dict | None = None) -> dict:
+    """{id, model, label, effort} of an ASK answer mode; None/"" is normal, an unknown mode is a ValueError."""
+    s = s or settings()
+    mode = mode or "normal"
+    if mode not in ASK_MODES:
+        raise ValueError(f"modo de resposta desconhecido: {mode}")
+    base = s["effort"]["ask"] if s["effort"].get("ask") in EFFORTS else DEFAULTS["effort"]["ask"]
+    model, effort = s["model"], base
+    if mode == "fast":
+        model, effort = cheapest_model(), "low"
+    elif mode == "deep":
+        effort = EFFORTS[min(len(EFFORTS) - 1, max(EFFORTS.index(base) + 1, EFFORTS.index("high")))]
+    return {"id": mode, "model": model, "label": MODEL_LABELS.get(model, model), "effort": effort}
 
 
 def _check_budget() -> None:
@@ -892,12 +914,14 @@ def _context_line(ctx: dict) -> str:
 
 
 def ask(body: dict) -> Stream:
-    """POST /api/ai/ask {conv_id?, text, ctx: {security, fn, attach?}, functions?: [{name, title, line, sec}]} →
+    """POST /api/ai/ask {conv_id?, text, ctx: {security, fn, attach?}, mode?: normal|fast|deep,
+    functions?: [{name, title, line, sec}]} →
     NDJSON events: conv, text (delta), progress (delta), tool (call started), tool_result, suggest, action, usage,
     done | error. Data calls carry `n`, their citation number: the answer cites them as [Tn] and the transcript
     keeps n. `functions` (the UI's registry) becomes the platform catalogue of the system prompt; it is stored with
     the conversation, so follow-ups may omit it. `action` events ({kind: open_panel|open_layout, commands, where,
-    why, auto}) are screens the UI opens at once when `auto` (ASK → Ajustes), else shows as buttons."""
+    why, auto}) are screens the UI opens at once when `auto` (ASK → Ajustes), else shows as buttons. `mode` picks
+    the model and effort of this answer (ask_mode); the transcript keeps it with the turn."""
     text = (body.get("text") or "").strip()
     if not text:
         raise ValueError("escreva uma pergunta / type a question")
@@ -906,6 +930,8 @@ def ask(body: dict) -> Stream:
     _key()
     _check_budget()
     s = settings()
+    mode = ask_mode(body.get("mode"), s)  # per question; earlier turns' thinking blocks go back unchanged (the API
+    model = mode["model"]                 # drops, unbilled, any block the turn's model can't read)
     ctx = body.get("ctx") or {}
     conv = _load_conv(body.get("conv_id"))
     if body.get("functions"):
@@ -915,11 +941,12 @@ def ask(body: dict) -> Stream:
     st = Stream(None)
 
     def events():
-        yield {"type": "conv", "id": conv["id"], "model": s["model"]}
+        yield {"type": "conv", "id": conv["id"], "model": model, "mode": mode["id"], "effort": mode["effort"]}
         if not conv["title"]:
             conv["title"] = text[:80]
         conv["messages"].append({"role": "user", "content": [{"type": "text", "text": _context_line(ctx) + "\n\n" + text}]})
-        turn = {"role": "assistant", "text": "", "tools": [], "suggest": [], "actions": [], "cost": 0.0, "model": s["model"]}
+        turn = {"role": "assistant", "text": "", "tools": [], "suggest": [], "actions": [], "cost": 0.0, "model": model,
+                "mode": mode["id"]}
         seq = _next_tool_number(conv["transcript"], conv["messages"])
         conv["transcript"].append({"role": "user", "text": text, "ctx": ctx})
         system = _system(s["allow_portfolio"], s["allow_web"], cat.get("text") or "")
@@ -931,7 +958,7 @@ def ask(body: dict) -> Stream:
             for step in range(MAX_STEPS):
                 if st.cancelled:
                     break
-                req = {**base_body(s["model"], s["effort"]["ask"], 32_000, display="updates"),
+                req = {**base_body(model, mode["effort"], 32_000, display="updates"),
                        "system": system, "tools": tools, "messages": conv["messages"], "cache_control": {"type": "ephemeral"}}
                 gen = stream("ask", req, ref=conv["id"])
                 while True:

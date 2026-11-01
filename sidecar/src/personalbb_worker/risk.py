@@ -24,6 +24,7 @@ filtered historical simulation and parametric on the residual correlation (see g
 """
 
 import math
+from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from statistics import NormalDist
@@ -90,11 +91,24 @@ def tail_contrib(weights: list[float], cols: list[list[float]], port: list[float
     return [-w * sum(c[t] for t in tail) / k for w, c in zip(weights, cols)]
 
 
+def common_dates(series: dict[str, dict[str, float]], since: str) -> list[str]:
+    """Dates (on/after since) every series has a close."""
+    sets = [{d for d, c in s.items() if c and d >= since} for s in series.values()]
+    return sorted(set.intersection(*sets)) if sets else []
+
+
 def align(series: dict[str, dict[str, float]], since: str) -> tuple[list[str], dict[str, list[float]]]:
     """Dates (on/after since) every series traded, and each series' simple returns between consecutive ones."""
-    sets = [{d for d, c in s.items() if c and d >= since} for s in series.values()]
-    common = sorted(set.intersection(*sets)) if sets else []
+    common = common_dates(series, since)
     return common[1:], {k: [s[b] / s[a] - 1 for a, b in zip(common, common[1:])] for k, s in series.items()}
+
+
+def span_sigma(own: list[str], by: dict[str, float], a: str, b: str) -> tuple[float, int]:
+    """(σ, sessions) of a holding's return from common date a to b: the root of the summed one-session GARCH variances
+    of its own sessions x with a < x ≤ b (a return over a holiday of another market spans 2+ of its sessions)."""
+    span = own[bisect_right(own, a):bisect_right(own, b)]
+    var = sum(by[x] ** 2 for x in span)
+    return math.sqrt(var), len(span)
 
 
 def window_return(closes: dict[str, float], start: str, end: str) -> float | None:
@@ -233,7 +247,9 @@ def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: di
 # "VaR condicional GARCH": the same modelled holdings and weights, but each holding's volatility is today's GARCH(1,1)
 # σ for the next session (garch.fit on up to GARCH_YEARS of its own BRL log returns) instead of the window's average.
 #   - Filtered historical simulation (Barone-Adesi et al.): on every common date t of the window, each holding's
-#     standardised residual z_i,t = (r_i,t − μ_i) / σ_i,t (σ_i,t = its GARCH σ known at the previous close) is
+#     standardised residual z_i,t = (r_i,t − m μ_i) / σ_i,t is (σ_i,t = √ of the summed one-session GARCH variances
+#     over the m of its own sessions the common-date return spans — m > 1 after another market's holiday or, for
+#     crypto, over a weekend; each variance known at the close before its session)
 #     rescaled by today's σ_i,T+1; scenario P&L_t = Σ w_i σ_i,T+1 z_i,t (zero mean, as the parametric VaR). VaR = k-th
 #     worst scenario, ES = mean of the k worst — the residuals keep the cross-sectional dependence and fat tails.
 #   - Parametric with GARCH σ: σ_p = √(w' D R D w), D = diag(σ_i,T+1), R = correlation of the residuals z over the window
@@ -294,7 +310,9 @@ def garch_var(res: dict, closes: dict[str, dict[str, float]], since: str, sigmas
     tick = [p["ticker"] for p in mod]
     w = [p["weight_model"] for p in mod]
     m_value = res["value_modelled"]
+    common = common_dates({t: closes[t] for t in tick}, since)
     dates, rets = align({t: closes[t] for t in tick}, since)
+    prev_dates = common[:-1]
     cols = [rets[t] for t in tick]
     n = len(dates)
     sig, fallback = [], []
@@ -302,11 +320,15 @@ def garch_var(res: dict, closes: dict[str, dict[str, float]], since: str, sigmas
         try:
             g = sigmas_fn(t, closes[t])
             by = g["by_date"]
+            own = sorted(by)
             z = []
             last = g["next"]
-            for d, r in zip(dates, c):
-                s = by.get(d) or last
-                z.append((r - g["mu"]) / s if s else 0.0)
+            for a, d, r in zip(prev_dates, dates, c):
+                # standardise by the GARCH σ over every own session the aligned return spans (√2 for a 2-session gap)
+                s, m = span_sigma(own, by, a, d)
+                if not s:
+                    s, m = last, 1
+                z.append((r - m * g["mu"]) / s if s else 0.0)
             sig.append({"next": g["next"], "z": z, "method": g["method"], "persistence": g["persistence"]})
         except (ValueError, LookupError) as e:
             mu = sum(c) / n

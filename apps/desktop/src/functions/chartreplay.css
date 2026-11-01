@@ -55,10 +55,11 @@
 .mtf-box { flex: 1; min-height: 0; position: relative; }
 .mtf-na { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--text-muted); font-size: 11px; }
 
-/* ---- modern theme */
-:root[data-theme="modern"] .rp-bar { font-family: var(--sans); }
-:root[data-theme="modern"] .rp-btn, :root[data-theme="modern"] .rp-speed, :root[data-theme="modern"] .rp-hint-btn { border-radius: 4px; }
-:root[data-theme="modern"] .rp-hint { border-radius: 6px; font-family: var(--sans); }
-:root[data-theme="modern"] .mtf-cell { border-radius: 4px; overflow: hidden; }
-:root[data-theme="modern"] .mtf-h { font-family: var(--sans); }
-:root[data-theme="modern"] .mtf-tk { font-family: var(--m-mono); font-weight: 500; }
+/* ---- modern themes ("modern" and "modern-light") */
+:root[data-theme^="modern"] .rp-bar { font-family: var(--sans); }
+:root[data-theme^="modern"] .rp-btn, :root[data-theme^="modern"] .rp-speed, :root[data-theme^="modern"] .rp-hint-btn { border-radius: 4px; }
+:root[data-theme^="modern"] .rp-hint { border-radius: 6px; font-family: var(--sans); }
+:root[data-theme^="modern"] .mtf-cell { border-radius: 4px; overflow: hidden; }
+:root[data-theme^="modern"] .mtf-h { font-family: var(--sans); }
+:root[data-theme^="modern"] .mtf-tk { font-family: var(--m-mono); font-weight: 500; }
+:root[data-theme^="modern"] .rp-hint { box-shadow: var(--m-shadow); }

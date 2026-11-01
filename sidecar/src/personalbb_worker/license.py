@@ -10,7 +10,8 @@ How it works:
     per computer and stays signed in until "Sair" (log off), a key reset or the administrator revokes the device.
   * Offline: a session confirmed in the last OFFLINE_DAYS keeps working without the server.
   * Required only when PERSONALBB_REQUIRE_LOGIN=1 (set by the installed app's launcher). A development checkout
-    runs as before.
+    (or the Mac browser setup) runs without it, but can still sign in from SOURCES to use the account's key vault.
+  * Signing in also derives the user's vault key (vault.py); signing out forgets it.
 """
 
 import hashlib
@@ -34,7 +35,7 @@ RECHECK_S = 6 * 3600
 # PERSONALBB_SESSION_SUFFIX keeps a test worker's session apart from the real one (same Windows user).
 _SFX = os.environ.get("PERSONALBB_SESSION_SUFFIX", "")
 USER_SECRET, TOKEN_SECRET = f"SESSION_USER{_SFX}", f"SESSION_TOKEN{_SFX}"
-OPEN_PATHS = ("/api/health", "/api/license/")
+OPEN_PATHS = ("/api/health", "/api/license/", "/api/vault/unlock")
 
 _state = {"checked": 0.0, "ok": False, "info": None, "error": None}
 _lock = threading.Lock()
@@ -98,6 +99,8 @@ def _clear_session() -> None:
     secrets.put(USER_SECRET, "")
     secrets.put(TOKEN_SECRET, "")
     store.kv_set("license:last", json.dumps({}))
+    from . import vault
+    vault.forget()  # the vault key goes with the session
 
 
 def _remember(info: dict) -> None:
@@ -167,6 +170,8 @@ def h_activate(body):
     info = rpc("pbb_activate", p_username=user, p_key=key, p_device=device_hash(), p_label=device_label())
     _save_session(info["username"], info["token"])
     _remember(info)
+    from . import vault
+    vault.remember_key(key, info["username"])  # the only moment the personal key is here: derive the vault key
     with _lock:
         _state.update(ok=True, info=info, error=None, checked=time.time())
     return _view()

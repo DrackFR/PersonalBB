@@ -9,6 +9,8 @@ import "./ai.css";
 import { API_BASE, api, post } from "../api";
 import { looksLikeTicker, register, registry } from "../command";
 import { dateTime, num, t } from "../format";
+import { openMenu } from "../menus";
+import { svgIcon } from "../shell/topbar";
 import { load, save, settings as appSettings } from "../state";
 import type { View } from "../types";
 import { el, showError, toast } from "../ui";
@@ -31,6 +33,14 @@ const ICONS: Record<string, string> = {
   megaphone: '<path d="M4 9.5h3.5L16 5v14l-8.5-4.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path d="M7.5 14.5l1.4 5h2.6l-1-4.4"/><path d="M19 9.5a3.4 3.4 0 0 1 0 5"/>',
   spark: '<path d="M9.5 3l1.7 5.1 5.1 1.7-5.1 1.7-1.7 5.1-1.7-5.1-5.1-1.7 5.1-1.7z"/><path d="M18 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
   trash: '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 13h9l1-13"/>',
+  // chat layout (modern themes)
+  chat: '<path d="M4.6 5h14.8a1.1 1.1 0 0 1 1.1 1.1v9.3a1.1 1.1 0 0 1-1.1 1.1H10l-4.4 3.4v-3.4h-1a1.1 1.1 0 0 1-1.1-1.1V6.1A1.1 1.1 0 0 1 4.6 5z"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="1.6"/><path d="M15.5 8.5V5.8a1.3 1.3 0 0 0-1.3-1.3H5.8a1.3 1.3 0 0 0-1.3 1.3v8.4a1.3 1.3 0 0 0 1.3 1.3h2.7"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  regen: '<path d="M19.6 12.4a7.6 7.6 0 1 1-2.3-5.8"/><path d="M19.8 3.8v4.7h-4.7"/>',
+  send: '<path d="M20.5 3.5L10.4 13.6"/><path d="M20.5 3.5l-6.4 17-3.7-6.9-6.9-3.7z"/>',
+  more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+  caret: '<path d="M7 10l5 5 5-5"/>',
 };
 
 function icon(name: keyof typeof ICONS, cls = "", stroke = 1.5): SVGSVGElement {
@@ -352,8 +362,10 @@ const PRESETS_GEN: [string, string, string][] = [
 ];
 
 /** Changes listed under "What's New"; bump NEWS_ID when adding one so the orange dot comes back. */
-const NEWS_ID = "2026-10-31";
+const NEWS_ID = "2026-10-31b";
 const WHATS_NEW: [string, string, string][] = [
+  ["2026-10-31", "Tema Moderno: o ASK vira um chat (Histórico / Nova, VOCÊ / IA, copiar e gerar de novo em cada resposta) com modo de resposta: Normal, Rápido (modelo mais barato) ou Profundo (mais esforço).",
+   "Modern theme: ASK becomes a chat (History / New, YOU / AI, copy and regenerate on each answer) with an answer mode: Normal, Fast (cheapest model) or Deep (more effort)."],
   ["2026-10-31", "O ASK abre telas de verdade: peça “abre o gráfico da VALE3 com IFR” e o painel abre ao lado, com um chip “Abriu …” e Desfazer. Vários de uma vez (até 4) também. Desligue em Ajustes → Executar ações automaticamente para voltar aos botões.",
    "ASK opens screens for real: ask “open the VALE3 chart with RSI” and the panel opens beside it, with an “Opened …” chip and Undo. Several at once (up to 4) too. Turn off Settings → Run actions automatically to get buttons instead."],
   ["2026-10-31", "Pergunte sobre a própria plataforma (“o que tem para volatilidade?”, “como comparo duas ações?”): o ASK conhece o catálogo de funções do terminal, incluindo GARCH, VOLS, REGM, COT e os indicadores, Replay e Paper do CHART.",
@@ -393,7 +405,10 @@ LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você p
 ## Atalhos
 - **PETR4 ASK** põe PETR4 no contexto; **ASK <pergunta>** pergunta direto.
 - **Workflows** traz roteiros prontos (resumo da empresa, preparar resultado, juros e Copom…).
-- Enter envia, Shift+Enter quebra linha; o botão laranja vira Parar durante a resposta.
+- Enter envia, Shift+Enter quebra linha; o botão de enviar vira Parar durante a resposta.
+
+## Tema Moderno: chat
+No tema Moderno (escuro ou claro) o ASK vira um chat: abas **Histórico** e **Nova**, as últimas conversas, o gasto de hoje contra o teto, e em cada resposta **copiar** e **gerar de novo** (pergunta outra vez, com o mesmo contexto, na mesma conversa). O seletor **Chat Normal ▾** escolhe o modo da resposta: **Normal** (modelo e esforço dos Ajustes), **Rápido** (modelo mais barato, esforço baixo) e **Profundo** (modelo dos Ajustes com mais esforço, no mínimo alto). Voz e imagem ficam de fora: o ASK só lê os dados do terminal. Workflows, Otimizar, Novidades e Ajustes ficam no menu ⋯.
 - Projetos e Drive do ASKB não existem aqui: não há onde guardar arquivos.
 
 Respostas de IA não são determinísticas e não são recomendação de investimento: confira as fontes.`;
@@ -421,7 +436,10 @@ LEDGER, PORT, PERF, RISK, snapshots and alerts stay out unless you allow them in
 ## Shortcuts
 - **PETR4 ASK** puts PETR4 in context; **ASK <question>** asks at once.
 - **Workflows** has ready-made scripts (company primer, earnings prep, rates & Copom…).
-- Enter sends, Shift+Enter adds a line; the orange button becomes Stop while answering.
+- Enter sends, Shift+Enter adds a line; the send button becomes Stop while answering.
+
+## Modern theme: chat
+In the Modern theme (dark or light) ASK becomes a chat: **History** and **New** tabs, the latest conversations, today's spend against the ceiling, and on each answer **copy** and **regenerate** (asks again, with the same context, in the same conversation). The **Normal chat ▾** selector picks the answer mode: **Normal** (model and effort from Settings), **Fast** (cheapest model, low effort) and **Deep** (Settings model with more effort, at least high). Voice and image are left out: ASK only reads the terminal's data. Workflows, Optimize, What's New and Settings are in the ⋯ menu.
 - ASKB's Projects and Drive don't exist here: there is nowhere to keep files.
 
 AI answers are not deterministic and are not investment advice: check the sources.`;
@@ -447,14 +465,40 @@ function takePending(): string {
   }
 }
 
+// Chat layout of the modern themes (Etapa 1b, after references/nofiting-2026-10-31/17, 18 and 20): a header row
+// (Chat IA · Histórico · Nova · recent conversations · usage today · clear / help / more), messages labelled VOCÊ / IA
+// with copy and regenerate, and a composer with attach, the Enter hint, the answer mode and Enviar. The terminal,
+// navy and dark themes keep the ASKB layout above (left nav, centred home); the layout follows the theme live.
+const isChatTheme = () => (document.documentElement.dataset.theme ?? "").startsWith("modern");
+
+/** Answer modes (worker ai.py ask_mode): normal = model and ASK effort from Settings; fast = cheapest model at low
+ *  effort; deep = Settings model one effort step up (at least high). Voice and image are left out: ASK reads only
+ *  the terminal's data and has no audio or image input. */
+type AskMode = "normal" | "fast" | "deep";
+const ASK_MODES: [AskMode, string, string, string, string][] = [
+  ["normal", "Chat Normal", "Normal chat", "modelo e esforço dos Ajustes", "model and effort from Settings"],
+  ["fast", "Chat Rápido", "Fast chat", "modelo mais barato, esforço baixo", "cheapest model, low effort"],
+  ["deep", "Chat Profundo", "Deep chat", "modelo dos Ajustes, mais esforço", "Settings model, more effort"],
+];
+const EFFORT_LABEL: Record<string, [string, string]> = {
+  low: ["baixo", "low"], medium: ["médio", "medium"], high: ["alto", "high"], xhigh: ["muito alto", "extra high"], max: ["máximo", "max"],
+};
+const MODE_KEY = "pbb.ask.mode";
+const loadMode = (): AskMode => { const m = load<string>(MODE_KEY, "normal"); return m === "fast" || m === "deep" ? m : "normal"; };
+/** "Opus 5.5 · médio" for a mode, from the worker's status (ask_modes). */
+const modeModel = (st: any, m: AskMode): string => {
+  const x = (st?.ask_modes ?? []).find((y: any) => y.id === m);
+  return x ? `${String(x.label).replace(/^Claude /, "")} · ${t(...(EFFORT_LABEL[x.effort] ?? [x.effort, x.effort]))}` : "";
+};
+
 register({
   name: "ASK",
   title: ["Assistente de pesquisa (IA)", "Research assistant (AI)"],
   aliases: ["IA", "AI"],
   usage: "ASK [pergunta] · PETR4 ASK",
   help: [
-    "Assistente de IA (Claude) no estilo do ASKB, que responde com os dados do próprio terminal: consulta as funções e o cache local e cita cada número com um chip de fonte e data ligado à consulta. Também abre telas de verdade (\u201cabre o gráfico da PETR4 com Bollinger\u201d abre um painel novo ao lado, com Desfazer; desligue em Ajustes → Executar ações automaticamente) e responde sobre a própria plataforma (\u201co que o terminal tem para volatilidade?\u201d) a partir do catálogo de funções. Barra lateral: Nova conversa, Workflows (resumo da empresa, preparar resultado, pós-evento, pares, riscos, o que mudou hoje…), Histórico e Ajustes; « recolhe a barra. Na caixa: Otimizar (reescreve a pergunta com o modelo mais barato), Workflows, clipe para anexar outro ativo ou uma lista do W como contexto, e enviar. Projetos e Drive do ASKB ficam de fora (não há armazenamento de arquivos). Sua carteira fica de fora, a menos que você permita em Ajustes. Custo por uso da sua chave Anthropic, com teto diário em Ajustes. Respostas de IA não são determinísticas: confira as fontes.",
-    "ASKB-style AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a source-and-date chip tied to the query. It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History and Settings; « collapses it. In the box: Optimize (rewrites the question with the cheapest model), Workflows, a paperclip to attach another security or a W list as context, and send. ASKB's Projects and Drive are left out (there is no file storage). Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
+    "Assistente de IA (Claude) no estilo do ASKB, que responde com os dados do próprio terminal: consulta as funções e o cache local e cita cada número com um chip de fonte e data ligado à consulta. Também abre telas de verdade (\u201cabre o gráfico da PETR4 com Bollinger\u201d abre um painel novo ao lado, com Desfazer; desligue em Ajustes → Executar ações automaticamente) e responde sobre a própria plataforma (\u201co que o terminal tem para volatilidade?\u201d) a partir do catálogo de funções. Barra lateral: Nova conversa, Workflows (resumo da empresa, preparar resultado, pós-evento, pares, riscos, o que mudou hoje…), Histórico e Ajustes; « recolhe a barra. Na caixa: Otimizar (reescreve a pergunta com o modelo mais barato), Workflows, clipe para anexar outro ativo ou uma lista do W como contexto, e enviar. Projetos e Drive do ASKB ficam de fora (não há armazenamento de arquivos). No tema Moderno a tela vira um chat (Histórico / Nova, copiar e gerar de novo por resposta) com modo de resposta Normal, Rápido (modelo mais barato) ou Profundo (mais esforço). Sua carteira fica de fora, a menos que você permita em Ajustes. Custo por uso da sua chave Anthropic, com teto diário em Ajustes. Respostas de IA não são determinísticas: confira as fontes.",
+    "ASKB-style AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a source-and-date chip tied to the query. It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History and Settings; « collapses it. In the box: Optimize (rewrites the question with the cheapest model), Workflows, a paperclip to attach another security or a W list as context, and send. ASKB's Projects and Drive are left out (there is no file storage). In the Modern theme the screen becomes a chat (History / New, copy and regenerate per answer) with a Normal, Fast (cheapest model) or Deep (more effort) answer mode. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
   ],
   async render(v) {
     const convKey = `pbb.ask.conv.${v.panelId}`;
@@ -476,8 +520,10 @@ register({
     const pending = takePending();
     const question = pending ? "" : (sec && tl[0] === sec ? tl.slice(1) : tl).join(" ").trim();
 
-    // ---- skeleton: nav | main
-    const root = el("div", { class: `ai-ask${load<boolean>("pbb.ask.nav.collapsed", false) ? " ai-collapsed" : ""}` });
+    // ---- skeleton: nav | main (ASKB layout) or header / main (chat layout of the modern themes)
+    const chat = isChatTheme();
+    let askMode: AskMode = loadMode();
+    const root = el("div", { class: `ai-ask${chat ? " ai-chat" : load<boolean>("pbb.ask.nav.collapsed", false) ? " ai-collapsed" : ""}` });
     const main = el("div", { class: "ai-main" });
     const navItem = (ic: keyof typeof ICONS, pt: string, en: string, onclick: (e: Event) => void) =>
       el("button", { class: "ai-nav-i", title: t(pt, en), onclick }, icon(ic), el("span", {}, t(pt, en)));
@@ -498,7 +544,68 @@ register({
       wfNav, histNav,
       navItem("settings", "Ajustes", "Settings", () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main); }),
       el("div", { class: "ai-nav-fill" }), metaEl, collBtn);
-    root.append(nav, main);
+
+    // ---- chat header: Chat IA · Histórico | Nova · recent conversations · usage today · clear, help, more
+    const chTab = (ic: Node, pt: string, en: string, title: [string, string], onclick: () => void) =>
+      el("button", { class: "ai-ch-tab", title: t(...title), onclick }, ic, el("span", {}, t(pt, en))) as HTMLButtonElement;
+    const histTab = chTab(svgIcon("clock", 13), "Histórico", "History", ["Conversas anteriores", "Earlier conversations"], () => {
+      if (main.querySelector(".ai-sheet.ai-hist-sheet")) { main.querySelector(".ai-sheet")?.remove(); paintTabs(); } else history();
+    });
+    const newTab = chTab(svgIcon("plus", 13), "Nova", "New", ["Nova conversa (a atual fica no Histórico)", "New conversation (the current one stays in History)"], () => newThread());
+    const convTabs = el("div", { class: "ai-ch-convs" });
+    const usageEl = el("span", { class: "ai-ch-use" });
+    const modelEl = el("span", { class: "ai-ch-model" });
+    const chIcon = (ic: Node, title: [string, string], onclick: (e: Event) => void) =>
+      el("button", { class: "ai-ch-ib", title: t(...title), "aria-label": t(...title), onclick }, ic) as HTMLButtonElement;
+    const moreBtn = chIcon(icon("more", "", 1.5), ["Mais: Workflows, Otimizar, Novidades, Ajustes", "More: Workflows, Optimize, What's New, Settings"],
+                           () => openMenu(moreBtn, moreItems(), { plain: true, alignRight: true }));
+    const header = el("div", { class: "ai-ch" },
+      el("span", { class: "ai-ch-t" }, icon("chat", "", 1.6), el("b", {}, t("Chat IA", "AI Chat"))),
+      histTab, newTab, convTabs, el("span", { class: "ai-ch-fill" }), usageEl, modelEl,
+      chIcon(icon("trash", "", 1.6), ["Apagar esta conversa", "Delete this conversation"], () => clearConv()),
+      chIcon(svgIcon("help", 14), ["Primeiros passos do ASK", "ASK: Get Started"], () => guide()),
+      moreBtn);
+    let recent: any[] = [];
+    function paintTabs() {
+      if (!chat) return;
+      convTabs.replaceChildren(...recent.slice(0, 3).map((c) =>
+        el("button", { class: `ai-ch-conv${c.id === convId ? " ai-on" : ""}`, title: c.title || c.id,
+                       onclick: () => { main.querySelector(".ai-sheet")?.remove(); if (c.id !== convId) openConv(c.id); else paintTabs(); } },
+          c.title || c.id)));
+      const hist = !!main.querySelector(".ai-sheet.ai-hist-sheet");
+      histTab.classList.toggle("ai-on", hist);
+      newTab.classList.toggle("ai-on", !hist && !convId);
+    }
+    async function refreshTabs() {
+      if (!chat) return;
+      try {
+        recent = (await api("/api/ai/conv", { signal: v.signal })).items ?? [];
+      } catch { /* the tabs are a shortcut: History still lists every conversation */ }
+      paintTabs();
+    }
+    function moreItems() {
+      return [
+        { label: "Workflows", run: () => workflowsPop(moreBtn, "above") },
+        { label: t("Otimizar a pergunta", "Optimize the question"), run: () => optimize() },
+        { label: t("Anexar ativo ou lista do W", "Attach a security or W list"), run: () => attachPop(clipBtn) },
+        { label: t("Novidades", "What's New"), run: () => whatsNew(), sep: true },
+        { label: t("Ajustes da IA", "AI settings"), run: () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main); } },
+      ];
+    }
+    async function clearConv() {
+      if (!convId) return newThread();
+      if (!confirm(t("Apagar esta conversa do histórico?", "Delete this conversation from the history?"))) return;
+      const id = convId;
+      try {
+        await post(`/api/ai/conv/${id}/delete`, {});
+      } catch (e) {
+        return toast(String((e as Error).message));
+      }
+      newThread();
+    }
+
+    if (chat) root.append(header, main);
+    else root.append(nav, main);
     v.tool.replaceChildren();
     v.body.replaceChildren(root);
     v.subtitle(sec ? `${sec}` : t("pergunte qualquer coisa", "ask anything"));
@@ -515,12 +622,33 @@ register({
     const clipBtn = ctl("clip", "", t("Anexar um ativo ou uma lista do W como contexto", "Attach a security or a W list as context"), () => attachPop(clipBtn));
     const sendBtn = el("button", { class: "ai-send" }) as HTMLButtonElement;
     const paintSend = () => {
-      sendBtn.replaceChildren(icon(busy ? "stop" : "up", "", 2.2));
+      sendBtn.replaceChildren(...(chat ? [icon(busy ? "stop" : "send", "", busy ? 2 : 1.7), el("span", {}, busy ? t("Parar", "Stop") : t("Enviar", "Send"))]
+                                      : [icon(busy ? "stop" : "up", "", 2.2)]));
       sendBtn.title = busy ? t("Parar", "Stop") : t("Enviar (Enter)", "Send (Enter)");
     };
     paintSend();
     sendBtn.onclick = () => (busy ? busy.abort() : send(ta.value));
-    const box = el("div", { class: "ai-box" }, undoEl, ta, el("div", { class: "ai-ctrls" }, attEl, optBtn, wfBtn, clipBtn, sendBtn));
+    // Chat composer: answer mode ("Chat Normal ▾"); the worker maps each mode onto a real model and effort.
+    const modeBtn = el("button", { class: "ai-mode" }) as HTMLButtonElement;
+    const paintMode = () => {
+      const m = ASK_MODES.find((x) => x[0] === askMode)!;
+      modeBtn.replaceChildren(icon("chat", "", 1.6), el("span", {}, t(m[1], m[2])), icon("caret", "", 1.8));
+      const mm = modeModel(st, askMode);
+      modeBtn.title = `${t("Modo de resposta", "Answer mode")}: ${t(m[3], m[4])}${mm ? ` (${mm})` : ""}`;
+      modelEl.textContent = mm;
+      modelEl.title = t("Modelo e esforço do modo de resposta escolhido", "Model and effort of the chosen answer mode");
+    };
+    modeBtn.onclick = () => openMenu(modeBtn, ASK_MODES.map(([id, pt, en, dpt, den]) => {
+      const mm = modeModel(st, id);
+      return { label: `${t(pt, en)} — ${mm || t(dpt, den)}`, checked: id === askMode,
+               run: () => { askMode = id; save(MODE_KEY, id); paintMode(); ta.focus(); } };
+    }), { plain: true });
+    const box = chat
+      ? el("div", { class: "ai-box" }, undoEl, attEl, ta,
+          el("div", { class: "ai-ctrls" }, clipBtn,
+            el("span", { class: "ai-hint" }, t("Enter envia · Shift+Enter quebra linha", "Enter sends · Shift+Enter adds a line")),
+            el("span", { class: "ai-ch-fill" }), modeBtn, sendBtn))
+      : el("div", { class: "ai-box" }, undoEl, ta, el("div", { class: "ai-ctrls" }, attEl, optBtn, wfBtn, clipBtn, sendBtn));
     const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 220)}px`; };
     ta.addEventListener("input", () => { grow(); undoEl.hidden = true; });
     ta.addEventListener("keydown", (e) => {
@@ -562,6 +690,10 @@ register({
                                                    "Answers are generated by AI (Claude). Check the sources; this is not investment advice."));
     const footIn = el("div", { class: "ai-foot-in" }, down);
     const thread = el("div", { class: "ai-thread" }, log, el("div", { class: "ai-foot" }, footIn));
+    // Chat layout: the empty thread says what to do (reference 17); the disclaimer goes with it.
+    const emptyEl = el("div", { class: "ai-cempty", hidden: true },
+      el("div", {}, t("Envie uma mensagem e acompanhe a resposta em tempo real.", "Send a message and follow the answer as it is written.")), disc);
+    if (chat) log.prepend(emptyEl);
     const gap = () => log.scrollHeight - log.scrollTop - log.clientHeight;
     const updDown = () => { down.hidden = gap() < 60; };
     log.addEventListener("scroll", updDown);
@@ -570,6 +702,12 @@ register({
     v.onDispose(() => { ro.disconnect(); busy?.abort(); closePops(); });
 
     function showHome() {
+      if (chat) {
+        mode = "home";
+        emptyEl.hidden = false;
+        showChat();
+        return;
+      }
       mode = "home";
       optBtn.hidden = false;
       ta.rows = 2;
@@ -579,7 +717,22 @@ register({
       keyNote.hidden = !st || !!st.key;
       grow();
     }
+    function showChat() {
+      ta.rows = 2;
+      ta.placeholder = t("Digite sua mensagem…", "Type your message…");
+      keyNote.hidden = !st || !!st.key;
+      footIn.replaceChildren(down, keyNote, box);
+      main.replaceChildren(thread);
+      grow();
+      paintTabs();
+    }
     function showThread() {
+      if (chat) {
+        mode = "thread";
+        emptyEl.hidden = true;
+        showChat();
+        return;
+      }
       mode = "thread";
       optBtn.hidden = true;  // the reference's follow-up box has Workflows, attach and send only
       ta.rows = 1;
@@ -679,7 +832,7 @@ register({
       main.querySelector(".ai-sheet")?.remove();
       const s = el("div", { class: "ai-sheet" },
         el("div", { class: "ai-sheet-h" }, el("div", { class: "ai-sheet-hi" }, el("b", {}, title),
-          el("button", { title: t("Fechar", "Close"), onclick: () => s.remove() }, "×"))),
+          el("button", { title: t("Fechar", "Close"), onclick: () => { s.remove(); paintTabs(); } }, "×"))),
         el("div", { class: "ai-sheet-b" }, el("div", { class: "ai-sheet-in" }, ...body)));
       main.append(s);
       return s;
@@ -697,12 +850,14 @@ register({
     }
     async function history() {
       const s = sheet(t("Histórico", "History"), el("div", { class: "ai-progress" }, t("carregando…", "loading…")));
+      s.classList.add("ai-hist-sheet");
+      paintTabs();
       const inner = s.querySelector(".ai-sheet-in")!;
       try {
         const d = await api("/api/ai/conv", { signal: v.signal });
         inner.replaceChildren(...(d.items.length ? d.items.map((c: any) =>
           // The current thread is already on screen (maybe still answering): just close the sheet.
-          el("div", { class: `ai-hist${c.id === convId ? " ai-cur" : ""}`, onclick: () => { s.remove(); if (c.id !== convId) openConv(c.id); } },
+          el("div", { class: `ai-hist${c.id === convId ? " ai-cur" : ""}`, onclick: () => { s.remove(); if (c.id !== convId) openConv(c.id); else paintTabs(); } },
             el("span", { class: "ai-hist-t", title: c.title || c.id }, c.title || c.id),
             el("span", { class: "ai-hist-d" }, dateTime(c.updated)),
             el("button", { title: t("Apagar conversa", "Delete conversation"), onclick: async (e: Event) => {
@@ -710,6 +865,7 @@ register({
               try {
                 await post(`/api/ai/conv/${c.id}/delete`, {});
                 if (c.id === convId) newThread();
+                else refreshTabs();
                 history();
               } catch (err) { toast(String((err as Error).message)); }
             } }, icon("trash"))))
@@ -730,6 +886,7 @@ register({
       main.querySelector(".ai-sheet")?.remove();
       showHome();
       ta.focus();
+      refreshTabs();
     }
 
     async function refreshMeta() {
@@ -742,7 +899,15 @@ register({
         v.status({ source: "Anthropic (Claude)", base: `${label} · ${t("hoje", "today")} ${usd(st.spent_today)} / ${usd(st.settings.budget_usd)}`,
                    badge: st.key ? "fresh" : "stale", badgeText: st.key ? t("IA pronta", "AI ready") : t("sem chave", "no key") });
         keyNote.hidden = !!st.key;
-        if (!st.key && mode === "thread" && !disc.previousElementSibling?.classList.contains("ai-keynote")) disc.before(el("div", { class: "ai-keynote" }, noKeyText()));
+        if (!chat && !st.key && mode === "thread" && !disc.previousElementSibling?.classList.contains("ai-keynote")) disc.before(el("div", { class: "ai-keynote" }, noKeyText()));
+        if (chat) {
+          const budget = Number(st.settings.budget_usd) || 0;
+          usageEl.replaceChildren(el("b", {}, usd(st.spent_today)), ` / ${num(budget, 2)}`, el("span", { class: "ai-ch-use-l" }, ` · ${t("hoje", "today")}`));
+          usageEl.classList.toggle("ai-warn", budget > 0 && st.spent_today >= 0.8 * budget);
+          usageEl.title = t(`Gasto de IA hoje: ${usd(st.spent_today)} de ${usd(budget)} (teto diário em Ajustes)`,
+                            `AI spend today: ${usd(st.spent_today)} of ${usd(budget)} (daily ceiling in Settings)`);
+          paintMode();
+        }
       } catch (e) {
         showError(v, e);
       }
@@ -751,11 +916,31 @@ register({
     // ---- thread rendering
     function userBubble(text: string, ctx?: any) {
       const att: Attach[] = ctx?.attach ?? [];
-      col.append(el("div", { class: "ai-u" }, el("div", { class: "ai-ubub" }, text,
-        att.length ? el("span", { class: "ai-ubub-att" }, `${t("anexos", "attached")}: ${att.map((a) => (a.kind === "security" ? a.id : `W ${a.name}`)).join(" · ")}`) : null)));
+      const attLine = att.length ? el("span", { class: "ai-ubub-att" }, `${t("anexos", "attached")}: ${att.map((a) => (a.kind === "security" ? a.id : `W ${a.name}`)).join(" · ")}`) : null;
+      if (chat) {
+        col.append(el("div", { class: "ai-msg ai-msg-u" }, el("span", { class: "ai-who" }, t("VOCÊ", "YOU")), el("div", { class: "ai-msg-b" }, text, attLine)));
+        return;
+      }
+      col.append(el("div", { class: "ai-u" }, el("div", { class: "ai-ubub" }, text, attLine)));
     }
 
-    function answerBlock() {
+    /** An answer as plain text for the clipboard: [Tn] markers become "[source · id · date]". */
+    function plainAnswer(text: string): string {
+      return text.replace(new RegExp(`\\s*${TAG}`, "g"), (m) => {
+        const ns = [...new Set([...m.matchAll(/\d+/g)].map((x) => Number(x[0])))];
+        const parts = ns.map((n) => {
+          const x = convTools.find((y) => y.n === n);
+          if (!x) return `T${n}`;
+          const info = toolInfo(x);
+          return [info.src, info.id, shortDate(x.asof)].filter(Boolean).join(" · ");
+        });
+        return ` [${[...new Set(parts)].join("; ")}]`;
+      }).replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+    }
+
+    /** One answer. q: the question it answers (chat layout: Regenerate asks it again, with its context, as a new
+     *  turn of the same conversation). */
+    function answerBlock(q?: { text: string; ctx?: any }) {
       const progress = el("div", { class: "ai-progress" });
       const answer = el("div", { class: "ai-ans" });
       const srcList = el("div", { class: "ai-srcs-l" });
@@ -763,7 +948,31 @@ register({
       const srcs = el("details", { class: "ai-srcs", hidden: true }, srcSum, srcList) as HTMLDetailsElement;
       const sug = el("div", { class: "ai-sug" });
       const foot = el("div", { class: "ai-meta" });
-      const blk = el("div", { class: "ai-a" }, icon("spark", "ai-spark", 1.4), progress, answer, srcs, sug, foot);
+      const raw = { text: "" };
+      let blk: HTMLElement;
+      if (chat) {
+        const copyBtn = el("button", { class: "ai-msg-ib", title: t("Copiar resposta", "Copy answer"), "aria-label": t("Copiar resposta", "Copy answer") },
+          icon("copy", "", 1.6)) as HTMLButtonElement;
+        copyBtn.onclick = async () => {
+          const txt = plainAnswer(raw.text);
+          if (!txt) return;
+          try {
+            await navigator.clipboard.writeText(txt);
+            copyBtn.replaceChildren(icon("check", "", 1.9));
+            setTimeout(() => copyBtn.replaceChildren(icon("copy", "", 1.6)), 1200);
+          } catch {
+            toast(t("Não foi possível copiar", "Could not copy"));
+          }
+        };
+        const regen = q ? el("button", { class: "ai-msg-ib", title: t("Gerar de novo (pergunta outra vez nesta conversa)", "Regenerate (asks again in this conversation)"),
+                                          "aria-label": t("Gerar de novo", "Regenerate"),
+                                          onclick: () => (busy ? toast(t("Aguarde a resposta atual ou pare-a", "Wait for the current answer or stop it")) : send(q.text, q.ctx ?? {})) },
+                                icon("regen", "", 1.6)) : null;
+        blk = el("div", { class: "ai-a ai-msg ai-msg-a" }, el("span", { class: "ai-who" }, t("IA", "AI")),
+          el("div", { class: "ai-msg-b" }, progress, answer, srcs, sug, foot), el("div", { class: "ai-msg-acts" }, copyBtn, regen));
+      } else {
+        blk = el("div", { class: "ai-a" }, icon("spark", "ai-spark", 1.4), progress, answer, srcs, sug, foot);
+      }
       col.append(blk);
       const focusTool = (n: number) => {
         srcs.open = true;
@@ -785,7 +994,7 @@ register({
             el("span", { class: "ai-srcs-w" }, [x.source || info.src, x.name === "api_get" ? String(x.input?.path ?? "") : info.what, shortDate(x.asof), x.error ?? ""].filter(Boolean).join(" · ")));
         }));
       };
-      return { blk, progress, answer, srcs, sug, foot, focusTool, paintSources };
+      return { blk, progress, answer, srcs, sug, foot, raw, focusTool, paintSources };
     }
 
     // A screen button opens in a new panel beside ASK (the thread stays on screen); without the shell wiring it
@@ -840,11 +1049,12 @@ register({
     };
     const resetTools = () => { convTools = []; focusBy.clear(); };
 
-    function renderTurn(turn: any) {
-      const b = answerBlock();
+    function renderTurn(turn: any, q?: { text: string; ctx?: any }) {
+      const b = answerBlock(q);
       const tools: MdTool[] = turn.tools ?? [];
       addTools(tools, b.focusTool);
       b.paintSources(tools);
+      b.raw.text = turn.text || "";
       b.answer.replaceChildren(md(turn.text || "", mdOpts(true)));
       for (const a of turn.actions ?? []) b.sug.append(actionChip(a, false, []));
       for (const s of turn.suggest ?? []) b.sug.append(suggestBtn(s));
@@ -858,7 +1068,11 @@ register({
         resetTools();
         if (!c.transcript?.length) return showHome();
         showThread();
-        for (const turn of c.transcript) turn.role === "user" ? userBubble(turn.text, turn.ctx) : renderTurn(turn);
+        let q: { text: string; ctx?: any } | undefined;
+        for (const turn of c.transcript) {
+          if (turn.role === "user") { userBubble(turn.text, turn.ctx); q = { text: turn.text, ctx: turn.ctx }; }
+          else renderTurn(turn, q);
+        }
         log.scrollTop = log.scrollHeight;
         updDown();
       } catch (e) {
@@ -872,6 +1086,7 @@ register({
       if (busy) busy.abort();
       convId = id;
       save(convKey, id);
+      paintTabs();
       loadConv(id);
     }
 
@@ -886,7 +1101,7 @@ register({
         const d = await post("/api/ai/optimize", { text, ctx: { security: sec, fn: v.ctx.fn, attach: attach.length ? attach : undefined } });
         refreshMeta();
         // Sent or edited while the rewrite was on its way: keep what the user has now.
-        if (mode !== "home" || busy || ta.value.trim() !== text) {
+        if ((!chat && mode !== "home") || busy || ta.value.trim() !== text) {
           toast(t("Pergunta otimizada descartada: a pergunta mudou enquanto era reescrita", "Optimized question discarded: the question changed while it was being rewritten"));
           return;
         }
@@ -903,21 +1118,26 @@ register({
       }
     }
 
-    async function send(text: string) {
+    /** Ask `text`. reuse: the context of an earlier question (Regenerate), sent as it was; the box is left alone. */
+    async function send(text: string, reuse?: any) {
       text = text.trim();
       if (!text || busy) return;
       if (st && !st.key) { keyNote.hidden = false; return; }
       closePops();
       main.querySelector(".ai-sheet")?.remove();
       if (mode !== "thread") showThread();
-      ta.value = "";
-      undoEl.hidden = true;
-      grow();
-      const ctx = { security: sec, fn: v.ctx.fn, attach: attach.length ? attach : undefined };
+      if (!reuse) {
+        ta.value = "";
+        undoEl.hidden = true;
+        grow();
+      }
+      const ctx = reuse ?? { security: sec, fn: v.ctx.fn, attach: attach.length ? attach : undefined };
       userBubble(text, ctx);
-      attach = [];
-      paintAttach();
-      const b = answerBlock();
+      if (!reuse) {
+        attach = [];
+        paintAttach();
+      }
+      const b = answerBlock({ text, ctx });
       log.scrollTop = log.scrollHeight;
       b.progress.textContent = t("pensando…", "thinking…");
       let answer = "", progressText = "", raf = 0;
@@ -925,6 +1145,7 @@ register({
       const opened: number[] = [];
       const paint = (final = false) => {
         raf = 0;
+        b.raw.text = answer;
         const stick = gap() < 60;
         b.answer.replaceChildren(md(answer, mdOpts(final)));
         if (stick) log.scrollTop = log.scrollHeight;
@@ -938,7 +1159,8 @@ register({
           method: "POST", headers: { "Content-Type": "application/json" }, signal: busy.signal,
           // The function catalogue goes with a conversation's first question (and once per panel render, in case
           // the build changed); the worker keeps it with the conversation for the follow-ups.
-          body: JSON.stringify({ conv_id: convId, text, ctx, ...(!convId || !catalogueSent ? { functions: functionCatalogue() } : {}) }),
+          body: JSON.stringify({ conv_id: convId, text, ctx, ...(chat ? { mode: askMode } : {}),
+                                 ...(!convId || !catalogueSent ? { functions: functionCatalogue() } : {}) }),
         });
         if (!res.ok || !res.body) {
           const err = await res.json().catch(() => ({}));
@@ -956,7 +1178,13 @@ register({
             buf = buf.slice(i + 1);
             if (!line.trim()) continue;
             const ev = JSON.parse(line);
-            if (ev.type === "conv") { convId = ev.id; save(convKey, ev.id); catalogueSent = true; }
+            if (ev.type === "conv") {
+              const isNew = convId !== ev.id;
+              convId = ev.id;
+              save(convKey, ev.id);
+              catalogueSent = true;
+              if (isNew) refreshTabs();
+            }
             else if (ev.type === "text") { answer += ev.delta; b.progress.textContent = ""; schedule(); }
             else if (ev.type === "progress") { progressText += ev.delta; b.progress.textContent = progressText.split("\n").filter(Boolean).pop() ?? ""; }
             else if (ev.type === "tool_start") { progressText = ""; b.progress.textContent = t("consultando dados…", "querying data…"); }
@@ -993,11 +1221,19 @@ register({
         b.progress.textContent = "";
         busy = null;
         paintSend();
-        if (!v.signal.aborted) refreshMeta();
+        if (!v.signal.aborted) { refreshMeta(); refreshTabs(); }
       }
     }
 
+    // The layout follows the theme: switching between a modern theme and terminal/navy/dark re-renders the panel
+    // (the conversation is reloaded from the worker; a question tail is not asked again).
+    if (chat) paintMode();
+    const themeObs = new MutationObserver(() => { if (isChatTheme() !== chat) v.retail(v.ctx.tails); });
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    v.onDispose(() => themeObs.disconnect());
+
     await refreshMeta();
+    refreshTabs();
     if (pending) { convId = null; save(convKey, null); }  // a question from the search opens a new conversation
     if (convId) await loadConv(convId);
     else showHome();

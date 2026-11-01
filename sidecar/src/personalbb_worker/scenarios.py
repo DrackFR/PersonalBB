@@ -230,30 +230,35 @@ def estimate(priced: list[dict], closes: dict[str, dict[str, float]], levels: di
         if n_di < MIN_OBS[freq]:
             keep.remove("DI")
             first = min(levels["DI"]) if levels["DI"] else None
-            notes.append(f"DI fora do modelo: só {n_di} observações em comum (mínimo {MIN_OBS[freq]}); histórico DI1 local "
-                         f"desde {first or '—'} — abra CURVE BR e baixe o histórico (refresh) para incluí-lo.")
+            notes.append({"pt": f"DI fora do modelo: só {n_di} observações em comum (mínimo {MIN_OBS[freq]}); histórico DI1 "
+                                f"local desde {first or '—'} — abra CURVE BR e baixe o histórico (refresh) para incluí-lo.",
+                          "en": f"DI left out of the model: only {n_di} common observations (minimum {MIN_OBS[freq]}); local "
+                                f"DI1 history since {first or '—'} — open CURVE BR and download the history (refresh) to include it."})
         else:
             first = min(d for d in levels["DI"] if d >= since) if any(d >= since for d in levels["DI"]) else None
             if first and first > since:
-                notes.append(f"Janela limitada pelo histórico DI1 local: desde {first} (sem DI, use os demais fatores "
-                             "para a janela inteira).")
+                notes.append({"pt": f"Janela limitada pelo histórico DI1 local: desde {first} (sem DI, use os demais fatores "
+                                    "para a janela inteira).",
+                              "en": f"Window limited by the local DI1 history: since {first} (drop DI to use the other factors "
+                                    "over the whole window)."})
     models = []
     for h in priced:
         t = h["ticker"]
         row = {"ticker": t, "mv": h["mv"], "weight": h.get("weight"), "currency": h["currency"], "betas": None}
         if not keep:
-            row["reason"] = "nenhum fator disponível"
+            row["reason"] = {"pt": "nenhum fator disponível", "en": "no factor available"}
             models.append(row)
             continue
         dates, y, xs = align(closes[t], {k: levels[k] for k in keep}, freq, since)
         row.update(n=len(dates), start=dates[0] if dates else None, end=dates[-1] if dates else None)
         if len(dates) < MIN_OBS[freq]:
-            row["reason"] = f"poucas observações em comum ({len(dates)}; mínimo {MIN_OBS[freq]})"
+            row["reason"] = {"pt": f"poucas observações em comum ({len(dates)}; mínimo {MIN_OBS[freq]})",
+                             "en": f"too few common observations ({len(dates)}; minimum {MIN_OBS[freq]})"}
             models.append(row)
             continue
         reg = ols(y, [xs[k] for k in keep], FREQS[freq])
         if reg is None:
-            row["reason"] = "regressão singular (série sem variação?)"
+            row["reason"] = {"pt": "regressão singular (série sem variação?)", "en": "singular regression (constant series?)"}
             models.append(row)
             continue
         row.update(betas=dict(zip(keep, reg["coef"][1:])), t=dict(zip(keep, reg["t"][1:])),
@@ -290,8 +295,12 @@ def historical(models: list[dict], closes: dict, levels: dict[str, dict[str, flo
 
 
 def _parse_factors(q) -> list[str]:
-    raw = (q.get("factors") or ",".join(FIDS)).upper().replace(" ", ",")
+    """All five when the parameter is absent; an explicit empty selection is an error (never silently all five)."""
+    raw = q.get("factors")
+    raw = (",".join(FIDS) if raw is None else raw).upper().replace(" ", ",")
     ids = [x for x in raw.split(",") if x]
+    if not ids:
+        raise ValueError("nenhum fator selecionado / no factor selected")
     bad = [x for x in ids if x not in FIDS]
     if bad:
         raise ValueError(f"fatores desconhecidos: {', '.join(bad)} (use {', '.join(FIDS)})")
@@ -333,13 +342,15 @@ def h_scen(q):
     usable = [k for k in use if k in levels]
     since = since_for(window)
     sig = "|".join(f"{h['ticker']}:{h['qty']:.6g}:{h['price_date']}" for h in book["priced"])
-    key = f"scen:v1:{window}:{freq}:{','.join(usable)}:{date.today().isoformat()}:{hashlib.sha1(sig.encode()).hexdigest()[:12]}"
+    key = f"scen:v2:{window}:{freq}:{','.join(usable)}:{date.today().isoformat()}:{hashlib.sha1(sig.encode()).hexdigest()[:12]}"
     est, _, _ = kvcache.cached(key, CACHE_TTL, lambda: dict(zip(("keep", "models", "notes"),
                                                                   estimate(book["priced"], book["closes"], levels, usable, freq, since))))
     keep, models, notes = est["keep"], est["models"], list(est["notes"])
     if "DI" in use and "DI" not in levels:
-        notes.insert(0, "DI fora do modelo: nenhum ajuste DI1 guardado localmente (o histórico vem do CURVE BR — abra-o e "
-                        "use refresh para baixar ~1 ano de contratos; exige token brapi Pro).")
+        notes.insert(0, {"pt": "DI fora do modelo: nenhum ajuste DI1 guardado localmente (o histórico vem do CURVE BR — abra-o "
+                               "e use refresh para baixar ~1 ano de contratos; exige token brapi Pro).",
+                         "en": "DI left out of the model: no DI1 settlements stored locally (the history comes from CURVE BR — "
+                               "open it and use refresh to download ~1 year of contracts; needs a brapi Pro token)."})
     for m in models:
         h = next(p for p in book["priced"] if p["ticker"] == m["ticker"])
         m["mv"], m["weight"] = h["mv"], h["weight"]

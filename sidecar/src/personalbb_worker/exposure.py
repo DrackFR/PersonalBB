@@ -314,7 +314,8 @@ def h_expo(q):
     except Exception as e:
         book["errors"][BENCH] = str(e)
     betas = _betas(priced, closes, bench)
-    want_states = q.get("states") != "0"
+    # opt-in: up to MAX_STATES HMM K=4 + GARCH fits (~1.3 s each, GIL-bound) — the UI asks for them in a second request
+    want_states = q.get("states") == "1"
     st = states(tickers[:MAX_STATES]) if want_states else {}
     for r in rows:
         r.update({k: v for k, v in (betas.get(r["ticker"]) or {}).items()})
@@ -336,7 +337,7 @@ def h_expo(q):
         "by_sector": by_sector, "by_class": by_class, "by_currency": by_ccy, "by_regime": by_regime, "by_vol_state": by_vol,
         "concentration": concentration([r["weight"] for r in rows]),
         "beta": {"portfolio": beta_p, "coverage": beta_cov, "bench": BENCH, "window": "1Y", "freq": "D"},
-        "factors": fac, "states_for": len(st), "states_years": STATE_YEARS,
+        "factors": fac, "states_for": len(st), "states_requested": want_states, "states_years": STATE_YEARS,
         "unpriced": book["unpriced"], "errors": book["errors"], "excluded": book["excluded"], "fx_note": book["fx_note"],
         "seconds": round(time.time() - t0, 1),
     }

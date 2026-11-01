@@ -9,7 +9,7 @@
 // Modern theme tokens (shell/shell.css); charts in lightweight-charts like vol.ts / regimes.ts.
 import { HistogramSeries, LineSeries, type IChartApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
-import { looksLikeTicker, register } from "../command";
+import { looksLikeTicker, register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
@@ -57,7 +57,15 @@ register({
   ],
   async render(v) {
     const tails = v.ctx.tails;
-    const tickers = tails.filter((x) => !TABS.includes(x) && !PARTS.includes(x) && !YEARS.includes(x) && looksLikeTicker(x));
+    // fold market qualifiers ("LIQ AAPL US" → AAPL.US, "LIQ BTC CRYPTO" → BTC-USD.CRYPTO), as RMAP/CORM/ANOM do
+    const tickers: string[] = [];
+    for (let i = 0; i < tails.length; i++) {
+      const x = tails[i];
+      if (TABS.includes(x) || PARTS.includes(x) || YEARS.includes(x) || !looksLikeTicker(x)) continue;
+      const [id, used] = withMarket(x, tails[i + 1]);
+      if (!tickers.includes(id)) tickers.push(id);
+      i += used;
+    }
     const tab = tails.find((x) => TABS.includes(x)) ?? "CART";
     const partTok = tails.find((x) => PARTS.includes(x)) ?? "P20";
     const yearsTok = tails.find((x) => YEARS.includes(x)) ?? "2Y";

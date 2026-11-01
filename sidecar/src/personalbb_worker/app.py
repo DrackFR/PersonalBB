@@ -513,6 +513,9 @@ ROUTES_GET += pitshares.ROUTES_GET
 from . import license  # noqa: E402  (sign-in for installed copies: username + personal key, session per computer)
 ROUTES_GET += license.ROUTES_GET
 ROUTES_POST += license.ROUTES_POST
+from . import vault  # noqa: E402  (per-account API key vault, end-to-end encrypted, in the accounts database)
+ROUTES_GET += vault.ROUTES_GET
+ROUTES_POST += vault.ROUTES_POST
 from . import ai  # noqa: E402  (ASK assistant, document summaries/Q&A, news brief, plain-language SQL)
 ROUTES_GET += ai.ROUTES_GET
 ROUTES_POST += ai.ROUTES_POST
