@@ -61,5 +61,5 @@
 :root[data-theme^="modern"] .rp-hint { border-radius: 6px; font-family: var(--sans); }
 :root[data-theme^="modern"] .mtf-cell { border-radius: 4px; overflow: hidden; }
 :root[data-theme^="modern"] .mtf-h { font-family: var(--sans); }
-:root[data-theme^="modern"] .mtf-tk { font-family: var(--m-mono); font-weight: 500; }
+:root[data-theme^="modern"] .mtf-tk { font-family: var(--fixed); font-weight: 500; }
 :root[data-theme^="modern"] .rp-hint { box-shadow: var(--m-shadow); }

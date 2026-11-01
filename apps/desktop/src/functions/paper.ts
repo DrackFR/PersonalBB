@@ -12,6 +12,7 @@ import { settings } from "../state";
 import type { View } from "../types";
 import { el, toast } from "../ui";
 import "./paper.css";
+import type { AxisTags } from "./studies";
 
 type Side = "buy" | "sell";
 interface Order { id: number | string; side: Side; qty: number; price: number; ts?: string; price_date?: string | null; source?: string | null; time?: Time }
@@ -56,8 +57,14 @@ function tzShift(tz: string, at: number): number {
 export function attachPaper(opts: {
   v: View; chart: IChartApi; series: ISeriesApi<SeriesType>; host: HTMLElement;
   replay: () => { price: number; time: Time } | null;
+  /** The modern tag layer (null/absent elsewhere): the position's price label joins its de-overlapped stack. */
+  tags?: AxisTags | null;
 }): PaperLayer {
   const { v, chart, series, host, replay } = opts;
+  const tagLayer = opts.tags ?? null;
+  const TAG_KEY = "paper-pos";
+  let posTag: { price: number; color: string } | null = null;
+  tagLayer?.add({ key: TAG_KEY, series, value: () => posTag });
   const security = v.ctx.security!;
   // B3 tickers trade in reais, .US in dollars; indices, FX and crypto pairs show plain numbers.
   const cur = /^[A-Z0-9]+$/i.test(security) ? "R$ " : /\.US$/i.test(security) ? "US$ " : "";
@@ -235,9 +242,14 @@ export function attachPaper(opts: {
 
     // position line at the average price (axis tag shows the price), DOM tag with side, size and P&L
     if (pos.qty && pos.avg != null) {
-      const o = { price: pos.avg, color: pos.qty > 0 ? "#3b82f6" : "#f59e0b", lineWidth: 1 as const, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: "" };
+      const o = { price: pos.avg, color: pos.qty > 0 ? "#3b82f6" : "#f59e0b", lineWidth: 1 as const, lineStyle: LineStyle.Dashed, axisLabelVisible: !tagLayer, title: "" };
       if (line) line.applyOptions(o); else line = series.createPriceLine(o);
-    } else if (line) { series.removePriceLine(line); line = null; }
+      posTag = { price: o.price, color: o.color };
+    } else {
+      if (line) { series.removePriceLine(line); line = null; }
+      posTag = null;
+    }
+    tagLayer?.redraw();
     if (pos.qty && pos.avg != null) {
       const side = el("span", { class: `pp-side ${pos.qty > 0 ? "long" : "short"}` },
         `${pos.qty > 0 ? t("Comprado", "Long") : t("Vendido", "Short")} ${num(Math.abs(pos.qty), qtyDigits(pos.qty))} @ ${num(pos.avg)}`);
@@ -282,6 +294,7 @@ export function attachPaper(opts: {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    tagLayer?.remove(TAG_KEY);
     ro.disconnect();
     clearInterval(poll);
     disarm();

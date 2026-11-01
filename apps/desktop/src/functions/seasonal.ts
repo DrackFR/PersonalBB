@@ -16,7 +16,8 @@ const REF = 2000; // leap year: every calendar day (29 Feb included) maps onto o
 const COLORS = ["#f0a830", "#a9cbf7", "#6a97de", "#5a7ab1", "#3f5f8f", "#6b7488"];
 /** Theme override for the previous years' lines (dark theme: greys, so they never read like its navy current year). */
 const pastColors = () => cssVar("--chart-seas-past").split(",").map((x) => x.trim()).filter(Boolean);
-const AVG_COLOR = "#ffffff";
+/** Dashed average line: white, or the theme's --chart-seas-avg (modern-light: dark ink on the white panel). */
+const avgColor = () => cssVar("--chart-seas-avg") || "#ffffff";
 
 interface Prefs { n: number; avg: boolean; freq: "DAILY" | "WEEKLY" }
 const prefs = (): Prefs => ({ n: 3, avg: false, freq: "DAILY", ...load<Partial<Prefs>>("pbb.seas", {}) });
@@ -154,7 +155,7 @@ register({
         const vals = past.filter((l) => l.pts[0].time <= tm).map((l) => valueAt(l.pts, tm)).filter((x): x is number => x != null);
         if (vals.length >= Math.min(2, past.length)) pts.push({ time: tm, value: vals.reduce((s, x) => s + x, 0) / vals.length });
       }
-      lines.push({ key: "avg", label: t(`MÉDIA ${past.length}A`, `AVG ${past.length}Y`), color: AVG_COLOR, width: 1, dashed: true, pts,
+      lines.push({ key: "avg", label: t(`MÉDIA ${past.length}A`, `AVG ${past.length}Y`), color: avgColor(), width: 1, dashed: true, pts,
         last: pts.length ? pts[pts.length - 1].value : null, issues: past.length < n ? [t(`média sobre ${past.length} de ${n} anos`, `average over ${past.length} of ${n} years`)] : [] });
     }
 

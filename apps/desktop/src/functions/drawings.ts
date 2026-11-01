@@ -11,6 +11,7 @@ import { api, post } from "../api";
 import { num, t } from "../format";
 import type { View } from "../types";
 import { el, toast } from "../ui";
+import type { AxisTags } from "./studies";
 import "./charts2.css";
 
 /** Width of the drawing sidebar (px). The chart host reserves this much padding-left so the plot never sits under it. */
@@ -105,6 +106,8 @@ export function attachDrawings(opts: {
   lastPrice?: () => number | null;
   /** false hides the alert tool (e.g. when the series is not the raw price SALT compares against). Default true. */
   alerts?: boolean;
+  /** The modern tag layer (null/absent elsewhere): level and alert labels join its de-overlapped stack. */
+  tags?: AxisTags | null;
 }): DrawingLayer {
   const { v, chart, series, host, box, times, scope } = opts;
   const ticker = v.ctx.security!;
@@ -267,12 +270,16 @@ export function attachDrawings(opts: {
 
   // ---------------------------------------------------------------- axis tags (hline price, alert bell)
   // The SVG draws the lines; the series' price lines only put the coloured label on the price axis.
-  const tags = new Map<string, { pl: IPriceLine; key: string }>();
+  // With the modern tag layer the label goes there instead, stacked with the last-value and study tags (a DOM tag would
+  // otherwise cover the chart's own label); the price line itself then shows nothing.
+  const tagLayer = opts.tags ?? null;
+  const tagKey = (id: string) => `draw:${id}`;
+  const tags = new Map<string, { pl: IPriceLine; key: string; o: ReturnType<typeof tagOf> }>();
   const tagOf = (d: Drawing) => {
     const color = d.type === "alert" ? (d.fired ? FIRED_GREY : accent()) : d.color;
     const title = d.type !== "alert" ? ""
       : `🔔 ${d.fired ? t("disparou", "fired") : d.kind === "above" ? t("acima", "above") : t("abaixo", "below")}`;
-    return { price: d.p[0].v, color, lineVisible: false, axisLabelVisible: true, title,
+    return { price: d.p[0].v, color, lineVisible: false, axisLabelVisible: !tagLayer, title,
              axisLabelColor: color, axisLabelTextColor: inkOn(color) };
   };
   function syncTags() {
@@ -282,14 +289,22 @@ export function attachDrawings(opts: {
       if (keep.has(id)) continue;
       try { series.removePriceLine(tg.pl); } catch { /* chart already gone */ }
       tags.delete(id);
+      tagLayer?.remove(tagKey(id));
     }
     for (const d of want) {
       const o = tagOf(d);
       const key = `${o.price}|${o.color}|${o.title}`;
       const tg = tags.get(d.id);
-      if (!tg) tags.set(d.id, { pl: series.createPriceLine(o), key });
-      else if (tg.key !== key) { tg.pl.applyOptions(o); tg.key = key; }
+      if (!tg) {
+        const id = d.id;
+        tags.set(id, { pl: series.createPriceLine(o), key, o });
+        tagLayer?.add({ key: tagKey(id), series, value: () => {
+          const e = tags.get(id);
+          return e ? { price: e.o.price, color: e.o.color, title: e.o.title } : null;
+        } });
+      } else if (tg.key !== key) { tg.pl.applyOptions(o); tg.key = key; tg.o = o; }
     }
+    tagLayer?.redraw();
   }
 
   // ---------------------------------------------------------------- render

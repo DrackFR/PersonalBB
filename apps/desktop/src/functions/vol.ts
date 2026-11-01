@@ -15,6 +15,10 @@ import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge } from "../ui";
 import { cssVar, makeChart } from "./charts";
 
+/** Canvas ink "r,g,b": white on the dark panels, the dark text colour on modern-light's white panel. */
+const lightCv = () => document.documentElement.dataset.theme === "modern-light";
+const ink = () => (lightCv() ? "15,23,42" : "255,255,255");
+
 const YEARS: [string, string][] = [["3Y", "3A"], ["5Y", "5A"], ["10Y", "10A"], ["20Y", "20A"]];
 const yearsOf = (tails: string[]) => Number((tails.find((x) => YEARS.some((y) => y[0] === x)) ?? "10Y").slice(0, -1));
 const yearChips = (v: View, current: number) =>
@@ -342,7 +346,7 @@ function renderVols(v: View, d: any) {
     const L = 34, B = 18, T = 6, R = 8;
     const S = Math.min(w - L - R, h - T - B);
     const X = (x: number) => L + ((x - a0) / (a1 - a0)) * S, Y = (y: number) => T + S - ((y - a0) / (a1 - a0)) * S;
-    ctx.strokeStyle = "#2a2a2d";
+    ctx.strokeStyle = lightCv() ? "#cbd5e1" : "#2a2a2d";
     ctx.strokeRect(L, T, S, S);
     ctx.font = "10px sans-serif";
     ctx.fillStyle = cssVar("--text-muted") || "#71717a";
@@ -352,7 +356,7 @@ function renderVols(v: View, d: any) {
       ctx.textAlign = "right"; ctx.fillText(num(x, 0), L - 4, Y(x) + 3);
     }
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "#3a3a3d";
+    ctx.strokeStyle = lightCv() ? "#94a3b8" : "#3a3a3d";
     ctx.beginPath(); ctx.moveTo(X(a0), Y(a0)); ctx.lineTo(X(a1), Y(a1)); ctx.stroke();
     for (const q of [d.thresholds.p50, d.thresholds.p85]) {
       ctx.beginPath(); ctx.moveTo(X(q), T); ctx.lineTo(X(q), T + S); ctx.moveTo(L, Y(q)); ctx.lineTo(L + S, Y(q)); ctx.stroke();
@@ -366,7 +370,7 @@ function renderVols(v: View, d: any) {
     // Trail of the last 20 sessions up to the chosen date, and the point itself.
     const i = cur();
     if (i >= 1) {
-      ctx.strokeStyle = "rgba(255,255,255,.55)";
+      ctx.strokeStyle = `rgba(${ink()},.55)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let k = Math.max(1, i - 20); k <= i; k++) {
@@ -376,7 +380,7 @@ function renderVols(v: View, d: any) {
       ctx.stroke();
       ctx.fillStyle = stateColor(st[i]);
       ctx.beginPath(); ctx.arc(X(vol[i - 1]), Y(vol[i]), 4.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.strokeStyle = `rgb(${ink()})`; ctx.lineWidth = 1.5; ctx.stroke();
     }
     ctx.fillStyle = cssVar("--text-muted") || "#71717a";
     ctx.textAlign = "left";
@@ -415,7 +419,7 @@ function renderVols(v: View, d: any) {
       }
     });
     const x = (cur() + 0.5) * bw;
-    ctx.strokeStyle = at == null ? "rgba(255,255,255,.35)" : "#fff";
+    ctx.strokeStyle = at == null ? `rgba(${ink()},.35)` : `rgb(${ink()})`;
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h - bottom); ctx.stroke();
   });
   tl.cv.style.cursor = "crosshair";

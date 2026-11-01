@@ -122,7 +122,7 @@
   --m-mono: "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   /* numbers: Inter with tabular figures (rule below); dense tables switch --stack-num to the mono stack locally */
   --stack-num: var(--font-num) var(--sans);
-  --m-dense: var(--font-num) var(--m-mono);
+  --m-dense: var(--font-num) var(--font-body) var(--m-mono);  /* an unset numbers role follows default text */
   --fixed: var(--font-fixed) var(--m-mono);
   --m-radius: 6px;
 }
@@ -163,9 +163,11 @@
   --chart-volume: #1a2840;
   --chart-line: #e6edf7;
   --chart-accent: #4c8dff;
+  --chart-ma50: #94a3b8;     /* CHART MA50 / MACD signal / %D: slate, not a second blue next to the accent */
+  --chart-seas-past: #cbd5e1, #94a3b8, #64748b, #475569, #334155;  /* SEAS 1..5 years ago */
   /* modern helpers */
   --m-acc: #3b82f6;          /* accent fills, focus edges, active marks */
-  --m-acc-hi: #5b9bff;       /* accent hover / accent text on dark */
+  --m-acc-hi: #2563eb;       /* accent hover fill (darker, so white text keeps ~5:1) */
   --m-acc-ink: #ffffff;      /* text on an accent fill */
   --m-acc-soft: rgba(59, 130, 246, .16);
   --m-line: #223047;         /* popover and field edges */
@@ -221,6 +223,10 @@
   --chart-line: #0f172a;
   --chart-accent: #2563eb;
   --chart-ma50: #64748b;
+  --chart-seas-past: #475569, #0e7490, #64748b, #7c3aed, #a16207;  /* SEAS 1..5 years ago: read on white, apart from the blue current year */
+  --chart-seas-avg: #0f172a;  /* SEAS dashed average */
+  --chart-mtn-top: rgba(37, 99, 235, .18);   /* Mountain fill: light accent wash under the dark line */
+  --chart-mtn-bottom: rgba(37, 99, 235, .02);
   /* series palette (terminal values are too light on white) */
   --g-a: #ea580c; --g-b: #16a34a; --g-c: #2563eb; --g-d: #c026d3; --g-e: #ca8a04; --g-f: #0d9488;
   --m-acc: #2563eb;
@@ -414,7 +420,7 @@
 :root[data-theme^="modern"] .ct-icon, :root[data-theme^="modern"] .ct-content { border-radius: 4px; }
 :root[data-theme^="modern"] .ct-icon.on { background: var(--m-acc); color: var(--m-acc-ink); }
 :root[data-theme^="modern"] .chart-stats, :root[data-theme^="modern"] .chart-cursor:not(:empty) { background: var(--m-glass); border-color: var(--m-line); border-radius: 4px; }
-:root[data-theme="modern-light"] .chart-cursor .doc { color: #b45309; }
+:root[data-theme^="modern"] .chart-cursor .doc { color: var(--accent); }
 :root[data-theme^="modern"] .ct-btn.on { background: var(--m-acc-soft); color: var(--accent); }
 :root[data-theme^="modern"] .ct-btn.on:hover { background: color-mix(in srgb, var(--m-acc) 24%, transparent); }
 :root[data-theme^="modern"] .ct-sep { background: var(--m-line); }
@@ -425,6 +431,18 @@
 :root[data-theme^="modern"] svg > line[stroke="#1f1f1f"], :root[data-theme^="modern"] svg > line[stroke="#161616"] { stroke: var(--border); }
 :root[data-theme^="modern"] svg > line[stroke="#333"] { stroke: var(--m-active); }
 :root[data-theme^="modern"] svg > text[fill="#8c8c8c"] { fill: var(--text-muted); }
+/* modern-light: the main series these charts draw in white (WIRP median/dots via lightInk in TS; here the meeting labels)
+   and the CORR figures on a pale tint (white on near-white) take dark ink */
+:root[data-theme="modern-light"] svg > text[fill="#cfcfcf"] { fill: var(--text-secondary); }
+:root[data-theme="modern-light"] table.grid td.corr-lo { color: var(--text-primary) !important; }
+/* leftover orange marks next to the blue accent turn blue: BETA points (stats.ts), the PORTOPT CDI point and label
+   (quant.ts), the DI+ p25–p75 band around its accent median (ratesplus.ts), WIRP's current-Selic-target line and its
+   legend glyph (macro.ts). Data series that are orange by palette (CURVE BR Tesouro prefixado) keep their colour. */
+:root[data-theme^="modern"] svg > circle[fill="#ffa028"][r="2.2"] { fill: var(--chart-accent); }
+:root[data-theme^="modern"] svg > circle[fill="#ffb000"][r="3"], :root[data-theme^="modern"] svg > text[fill="#ffb000"] { fill: var(--chart-accent); }
+:root[data-theme^="modern"] svg > polygon[fill="rgba(255,138,31,.15)"] { fill: color-mix(in srgb, var(--chart-accent) 15%, transparent); }
+:root[data-theme^="modern"] svg > line[stroke="#fb8b1e"][stroke-dasharray="4 3"] { stroke: var(--chart-accent); }
+:root[data-theme^="modern"] .covchip > span[style*="color: rgb(251, 139, 30)"] { color: var(--chart-accent) !important; }
 /* bare inputs outside .form/.ptool (e.g. SOURCES API keys) */
 :root[data-theme^="modern"] .pbody input:not([class]):not(.form *):not(.ptool *)::placeholder { color: var(--text-muted); }
 

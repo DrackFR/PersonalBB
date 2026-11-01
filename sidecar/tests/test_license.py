@@ -41,6 +41,12 @@ class FakeServer:
             return {"username": p["p_username"], "key": "ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZ"}
         if fn == "pbb_status":
             return {"has_users": True}
+        if fn == "pbb_admin_reset_key":
+            new = "NNNN-NNNN-NNNN-NNNN-NNNNNNNNNNN"
+            self.users[p["p_username"]] = new
+            for k in [k for k in self.tokens if k[0] == p["p_username"]]:
+                self.tokens.pop(k)  # every session of that user ends, the admin's own included
+            return {"username": p["p_username"], "key": new}
         raise AssertionError(fn)
 
 
@@ -104,6 +110,13 @@ class LicenseTest(unittest.TestCase):
         self.assertFalse(st["signed_in"])
         self.assertEqual(self.vault, {})
         self.assertFalse(license.allowed("/api/fin/PETR4"))
+
+    def test_new_key_for_yourself_keeps_this_computer_signed_in(self):
+        license.h_activate({"username": "owner", "key": "AAAA-BBBB-CCCC-DDDD-EEEEEEEEEEE"})
+        out = license.h_user_reset({}, "OWNER")
+        self.assertEqual(out["new_key"], "NNNN-NNNN-NNNN-NNNN-NNNNNNNNNNN")
+        license._state.update(checked=0.0)
+        self.assertTrue(license.check(force=True)["signed_in"])  # the panel can still show the new key
 
     def test_bootstrap_returns_key_once_and_signs_in(self):
         out = license.h_bootstrap({"username": "eduardo"})

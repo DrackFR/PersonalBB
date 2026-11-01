@@ -90,7 +90,9 @@ register({
     rIn.addEventListener("keydown", (e) => e.key === "Enter" && load());
     v.tool.replaceChildren(expSel, basisSel, el("span", { class: "muted" }, "r %"), rIn,
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
-        t("Atualizar", "Refresh")));
+        t("Atualizar", "Refresh")),
+      el("button", { class: "btn", onclick: () => v.run(`${sec} IVS`), title: t("Superfície de volatilidade implícita (IVS)", "Implied volatility surface (IVS)") },
+        t("Superfície", "Surface")));
 
     const head = el("div");
     const grid = el("div", { class: "opt-chain" });

@@ -13,7 +13,7 @@ import { looksLikeTicker, register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { cssVar, lightInk, makeChart } from "./charts";
 import "./liquidity.css";
 
 const TABS = ["CART", "B3", "GLOBAL"];
@@ -274,9 +274,9 @@ async function globalLiq(v: View) {
     kpi(t("M2 Brasil 12m", "Brazil M2 12m"), signedPct(row("m2br").pct_12m), date(row("m2br").date), signClass(row("m2br").pct_12m)),
     kpi(t("M4 Brasil 12m", "Brazil M4 12m"), signedPct(row("m4br").pct_12m), date(row("m4br").date), signClass(row("m4br").pct_12m)));
   const a = chartBox(v, 280);
-  a.legend.replaceChildren(swatch(C.a, t("liquidez líquida", "net liquidity")), swatch(C.d, "WALCL"), swatch(C.b, "TGA"), swatch(C.c, "RRP"), el("span", { class: "lq-unit" }, t("US$ bi", "US$ bn")));
+  a.legend.replaceChildren(swatch(C.a, t("liquidez líquida", "net liquidity")), swatch(lightInk(C.d), "WALCL"), swatch(C.b, "TGA"), swatch(C.c, "RRP"), el("span", { class: "lq-unit" }, t("US$ bi", "US$ bn")));
   const b = chartBox(v, 220);
-  b.legend.replaceChildren(swatch(C.a, t("liquidez líquida 52s", "net liquidity 52w")), swatch(C.d, t("M2 EUA", "US M2")), swatch(C.up, t("M2 Brasil", "Brazil M2")), swatch(C.e, t("M4 Brasil", "Brazil M4")),
+  b.legend.replaceChildren(swatch(C.a, t("liquidez líquida 52s", "net liquidity 52w")), swatch(lightInk(C.d), t("M2 EUA", "US M2")), swatch(C.up, t("M2 Brasil", "Brazil M2")), swatch(C.e, t("M4 Brasil", "Brazil M4")),
     el("span", { class: "lq-unit" }, t("variação em 12 meses", "12-month change")));
   const cols: Col<any>[] = [
     { key: "label", label: t("Série", "Series"), fmt: (_x, r) => t(r.label, r.label_en) },
@@ -300,7 +300,7 @@ async function globalLiq(v: View) {
     s.setData(data);
     return s;
   };
-  line(ch, C.d, 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.walcl })), fmtBn);
+  line(ch, lightInk(C.d), 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.walcl })), fmtBn);
   line(ch, C.a, 2, d.net.map((r: any) => ({ time: r.date as Time, value: r.net })), fmtBn);
   line(ch, C.b, 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.tga })), fmtBn);
   line(ch, C.c, 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.rrp })), fmtBn);
@@ -309,7 +309,7 @@ async function globalLiq(v: View) {
   const fmtPct = { type: "custom" as const, formatter: (x: number) => `${num(x * 100, 1)}%` };
   const pts = (xs: [string, number][]) => xs.map(([dt, x]) => ({ time: dt as Time, value: x }));
   line(ch2, C.a, 1, pts(d.yoy.net), fmtPct);
-  line(ch2, C.d, 2, pts(d.yoy.m2us), fmtPct);
+  line(ch2, lightInk(C.d), 2, pts(d.yoy.m2us), fmtPct);
   line(ch2, C.up, 2, pts(d.yoy.m2br), fmtPct);
   line(ch2, C.e, 2, pts(d.yoy.m4br), fmtPct);
   ch2.timeScale().fitContent();

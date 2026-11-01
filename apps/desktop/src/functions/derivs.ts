@@ -277,7 +277,9 @@ register({
         t("Retrato agora", "Snapshot now")) : null,
       b3 ? el("button", { class: "btn", onclick: () => go({ backfill: "26" }, t("cadeias passadas da brapi Pro (26 semanas)", "brapi Pro past chains (26 weeks)")),
         title: t("Reconstrói 26 pontos semanais pelas cadeias passadas da brapi Pro (1 requisição por pregão; token pago)",
-                 "Rebuilds 26 weekly points from brapi Pro past chains (1 request per session; paid token)") }, "Backfill 26s") : null));
+                 "Rebuilds 26 weekly points from brapi Pro past chains (1 request per session; paid token)") }, "Backfill 26s") : null,
+      b3 ? el("button", { class: "btn", onclick: () => v.run(`${sec} IVS`), title: t("Superfície de volatilidade implícita (IVS)", "Implied volatility surface (IVS)") },
+        t("Superfície", "Surface")) : null));
 
     async function load(extra: Record<string, string> = {}) {
       const d = idx ? await api(`/api/hivg?${qs({ index: idx, period, rv })}`, { signal: v.signal })

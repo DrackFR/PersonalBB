@@ -268,6 +268,7 @@ class Panel {
     return [
       { label: t("Fontes e tema…", "Fonts and theme…"), run: () => this.mgr.run("FONTS", this) },
       { label: t("Tema moderno", "Modern theme"), run: () => this.mgr.run(":theme modern") },
+      { label: t("Tema moderno claro", "Modern light theme"), run: () => this.mgr.run(":theme modern-light") },
       { label: t("Tema terminal", "Terminal theme"), run: () => this.mgr.run(":theme terminal") },
       { label: t("Tema marinho", "Navy theme"), run: () => this.mgr.run(":theme navy") },
       { label: t("Tema escuro", "Dark theme"), run: () => this.mgr.run(":theme dark") },

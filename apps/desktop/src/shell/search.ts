@@ -240,13 +240,16 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     const desc = (en ? s.desc_en : s.desc) || s.desc || s.name || "";
     const kind = (en ? s.kind_en : s.kind) || s.kind;
     const value = join(s.ticker);
+    const mkt = s.market ? (en ? MARKET_EN[s.market] ?? s.market : s.market) : "";
+    // Crypto / index / commodity (and FX in English) name the same word as kind and market: show it once.
+    const showKind = !!kind && kind.toLowerCase() !== mkt.toLowerCase();
     return { section: "sec", value, key: s.ticker, under: s.market || undefined, main: desc,
              sub: [value !== s.ticker ? `→ ${value}` : "", s.name && !desc.includes(s.name) ? s.name : "", s.fixture ? t("demonstração", "demo") : ""]
                .filter(Boolean).join(" · ") || undefined,
              chips: [kind, s.market].filter((c): c is string => !!c),
              // Kind first: ATIVO and the market then line up at the right edge, row after row (kinds vary in width).
-             badges: [kind ? { text: kind, tone: "kind" } : null, { text: t("Ativo", "Asset"), tone: "type" },
-                      s.market ? { text: en ? MARKET_EN[s.market] ?? s.market : s.market, tone: "mkt" } : null]
+             badges: [showKind ? { text: kind!, tone: "kind" } : null, { text: t("Ativo", "Asset"), tone: "type" },
+                      mkt ? { text: mkt, tone: "mkt" } : null]
                .filter((b): b is Badge => !!b) };
   }
 

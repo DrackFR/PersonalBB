@@ -93,13 +93,14 @@ def month_points(s: dict, month_end: dict[str, str], keep: set[str] | None = Non
     return out
 
 
-def long_short(signal: dict[str, float], ret: dict[str, float], high_long: bool) -> tuple[float | None, int]:
-    """Equal-weighted top 30% minus bottom 30% by signal (high_long: the high-signal group is the long leg)."""
+def long_short(signal: dict[str, float], ret: dict[str, float], high_long: bool, frac: float = TOP_FRAC) -> tuple[float | None, int]:
+    """Equal-weighted top `frac` minus bottom `frac` by signal (default 30%; FCTR uses terciles, 1/3); high_long: the
+    high-signal group is the long leg."""
     names = [t for t in signal if t in ret]
     if len(names) < MIN_STOCKS:
         return None, len(names)
     names.sort(key=lambda t: (signal[t], t))
-    k = max(1, int(len(names) * TOP_FRAC))
+    k = max(1, int(len(names) * frac))
     low, high = names[:k], names[-k:]
     long_, short = (high, low) if high_long else (low, high)
     return sum(ret[t] for t in long_) / k - sum(ret[t] for t in short) / k, len(names)
@@ -107,15 +108,19 @@ def long_short(signal: dict[str, float], ret: dict[str, float], high_long: bool)
 
 def factor_returns(points: dict[str, dict[str, dict]], mcap_now: dict[str, float], close_now: dict[str, float],
                    months: list[str], fund: dict[str, dict[str, dict]] | None = None,
-                   members: dict[str, set[str]] | None = None, ends: dict[str, tuple[str, float]] | None = None) -> list[dict]:
-    """[{month (holding), MOM, LOWVOL, SMB, VALUE, EP, n_*}] for each holding month months[k+1] formed at months[k].
+                   members: dict[str, set[str]] | None = None, ends: dict[str, tuple[str, float]] | None = None,
+                   frac: float = TOP_FRAC) -> list[dict]:
+    """[{month (holding), MOM, LOWVOL, SMB, VALUE, EP, QUAL, CW, n_*}] for each holding month months[k+1] formed at
+    months[k]. QUAL (quality) = ROE = trailing-twelve-month parent net income ÷ parent book equity (E/P ÷ B/P of the
+    same point-in-time signal; positive book only), high minus low; CW = the market-cap-weighted mean return of every
+    eligible stock (a cap-weighted universe market, before CDI).
     fund: {ticker: {month: {mcap, bp, ep}}} point-in-time signals at the formation month (SMB falls back to
     mcap_now × close_m ÷ close_now when there is no CVM market cap); members: {month: tickers allowed}; ends:
     {ticker: (last date, last total-return level)} — a stock whose prices stop during the holding month earns the
     return to its last close."""
     out = []
     for m, nxt in zip(months, months[1:]):
-        ret, mom, vol, size, bp, ep = {}, {}, {}, {}, {}, {}
+        ret, mom, vol, size, bp, ep, roe = {}, {}, {}, {}, {}, {}, {}
         pit_size = 0
         allowed = members.get(m) if members is not None else None
         for t, p in points.items():
@@ -145,12 +150,18 @@ def factor_returns(points: dict[str, dict[str, dict]], mcap_now: dict[str, float
                 bp[t] = f["bp"]
             if f and f.get("ep") is not None and f["ep"] > 0:
                 ep[t] = f["ep"]
+            if f and f.get("ep") is not None and f.get("bp") is not None and f["bp"] > 0:
+                roe[t] = f["ep"] / f["bp"]
         row = {"month": nxt}
-        row["MOM"], row["n_MOM"] = long_short(mom, ret, True)
-        row["LOWVOL"], row["n_LOWVOL"] = long_short(vol, ret, False)
-        row["SMB"], row["n_SMB"] = long_short(size, ret, False)
-        row["VALUE"], row["n_VALUE"] = long_short(bp, ret, True)
-        row["EP"], row["n_EP"] = long_short(ep, ret, True)
+        row["MOM"], row["n_MOM"] = long_short(mom, ret, True, frac)
+        row["LOWVOL"], row["n_LOWVOL"] = long_short(vol, ret, False, frac)
+        row["SMB"], row["n_SMB"] = long_short(size, ret, False, frac)
+        row["VALUE"], row["n_VALUE"] = long_short(bp, ret, True, frac)
+        row["EP"], row["n_EP"] = long_short(ep, ret, True, frac)
+        row["QUAL"], row["n_QUAL"] = long_short(roe, ret, True, frac)
+        cw = [(size[t], ret[t]) for t in size if t in ret and size[t] > 0]
+        tot = sum(w for w, _ in cw)
+        row["CW"], row["n_CW"] = (sum(w * r for w, r in cw) / tot if tot and len(cw) >= MIN_STOCKS else None), len(cw)
         row["n_SMB_pit"] = pit_size
         out.append(row)
     return out
@@ -273,10 +284,13 @@ def pit_signals(book, points: dict[str, dict], data: dict[str, dict], events: di
 def panel(n: int, years: int, mode: str = "TODAY") -> dict:
     """Factor returns over the window (cached CACHE_TTL)."""
     from . import pitshares, quantdata
+    # Same key as before FCTR (EXPO reads it directly); an entry from before the tercile rows is recomputed.
     key = f"fact:panel2:{mode}:{n}:{years}:{date.today().isoformat()[:7]}"
     hit = store.kv_get(key)
-    if hit and time.time() - json.loads(hit)["epoch"] < CACHE_TTL:
-        return json.loads(hit)["data"]
+    if hit:
+        old = json.loads(hit)
+        if time.time() - old["epoch"] < CACHE_TTL and "rows_t3" in old["data"]:
+            return old["data"]
     t0 = time.time()
     today = date.today()
     this_month = today.isoformat()[:7]
@@ -329,10 +343,12 @@ def panel(n: int, years: int, mode: str = "TODAY") -> dict:
     fund, fstats = pit_signals(book, points, data, events, months, month_end, members, traded)
     ends = {t: (s["dates"][-1], s["tr"][-1]) for t, s in data.items()} if mode == "PIT" else None
     rows = factor_returns(points, mcap, close_now, months, fund, members, ends)
+    rows_t3 = factor_returns(points, mcap, close_now, months, fund, members, ends, frac=1 / 3)   # FCTR: terciles
     ibov, cdi, mnotes = _market(months, month_end)
-    for r in rows:
+    for r in rows + rows_t3:
         r["MKT"] = ibov[r["month"]] - cdi[r["month"]] if r["month"] in ibov and r["month"] in cdi else None
         r["CDI"] = cdi.get(r["month"])
+        r["MKTCW"] = r["CW"] - cdi[r["month"]] if r.get("CW") is not None and r["month"] in cdi else None
         r["date"] = month_end[r["month"]]
     if mode == "PIT":
         last = members.get(months[-2], set())
@@ -343,7 +359,7 @@ def panel(n: int, years: int, mode: str = "TODAY") -> dict:
         uni_rows = [{"ticker": r["ticker"], "name": r.get("name"), "sector": r.get("sector"), "market_cap": r.get("market_cap"),
                      "traded": r.get("traded"), "since": data[r["ticker"]]["dates"][0] if r["ticker"] in data else None}
                     for r in uni]
-    data_out = {"rows": rows, "universe": uni_rows, "mode": mode, "coverage": coverage, "pool": len(base),
+    data_out = {"rows": rows, "rows_t3": rows_t3, "universe": uni_rows, "mode": mode, "coverage": coverage, "pool": len(base),
                 "aux": aux, "local": len(local), "fund_stats": fstats, "cvm_notes": cvm_notes,
                 "errors": errors, "notes": notes + mnotes, "seconds": round(time.time() - t0, 1),
                 "month_end": month_end, "computed_at": today.isoformat()}

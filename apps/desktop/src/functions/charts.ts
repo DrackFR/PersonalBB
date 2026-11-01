@@ -81,6 +81,10 @@ export function cutoff(p: string): string {
 }
 
 export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** modern-light only: the dark ink (--chart-line, #0f172a) for a series every other theme draws in near-white `dflt`
+ *  (white on the light panel would vanish). Terminal / navy / dark / modern keep `dflt`, pixel for pixel. */
+export const lightInk = (dflt = "#ffffff") =>
+  document.documentElement.dataset.theme === "modern-light" ? cssVar("--chart-line") || "#0f172a" : dflt;
 
 /** INDEX / CMDTY / FX ids from the worker's macroseries (CDI.IDX, BRENT.CMD, USDBRL.FX…). */
 const MACRO_KEY: Record<string, string> = { INDEX: "Index", CMDTY: "Comdty", FX: "Curncy" };
@@ -187,7 +191,8 @@ function addMain(chart: IChartApi, kind: Kind, extra: { title?: string } = {}, t
   const s = kind === "CANDLE" || kind === "HA"
     ? chart.addSeries(CandlestickSeries, { upColor: up, downColor: dn, borderVisible: false, wickUpColor: up, wickDownColor: dn, ...tag })
     : kind === "BARS" ? chart.addSeries(BarSeries, { upColor: up, downColor: dn, thinBars: true, ...tag })
-    : kind === "MTN" ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, ...MOUNTAIN, ...tag })
+    : kind === "MTN" ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, ...MOUNTAIN,
+                                                 topColor: cssVar("--chart-mtn-top") || MOUNTAIN.topColor, bottomColor: cssVar("--chart-mtn-bottom") || MOUNTAIN.bottomColor, ...tag })
     : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, ...tag });
   if (kind !== "HA") tagged(tags, s, extra.title);  // Heikin-Ashi: realLastLine registers the real close
   return s;
@@ -303,6 +308,8 @@ function chartModes(o: {
   total: () => number; show: (n: number) => void; bar: (i: number) => Bar | undefined; fmt: (i: number) => string;
   /** Rebased (VS Base 100) charts have no tradable price: Paper is off there. */
   paperOk: boolean;
+  /** The modern tag layer (null elsewhere), for the paper position's price label. */
+  tags?: AxisTags | null;
 }): { replaying(): boolean; refresh(): void } {
   const { v, chart, wrap, ui } = o;
   let rb: Replay | null = null;
@@ -350,7 +357,7 @@ function chartModes(o: {
   // Paper: the ticket and the position line (paper.ts); in replay its orders fill at the replay bar's close.
   const setPaper = (on: boolean) => {
     if (on && !paper) {
-      paper = attachPaper({ v, chart, series: o.series, host: wrap,
+      paper = attachPaper({ v, chart, series: o.series, host: wrap, tags: o.tags,
         replay: () => {
           if (!rb?.isOn()) return null;
           const b = o.bar(rb.current() - 1);
@@ -516,7 +523,7 @@ register({
       let shownN = all.length;
       const layer = attachDrawings({ v, chart, series: main, host: wrap, box, times: () => barTimes.slice(0, shownN), scope: "D", enabled: !norm,
                                      disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode"),
-                                     lastPrice: () => (norm ? null : latest?.close ?? last.close), alerts: !macro });
+                                     lastPrice: () => (norm ? null : latest?.close ?? last.close), alerts: !macro, tags });
       const lastTag = realLastLine(main, kind, tags);
       // Price mode: both at their real price on the one right axis, each tagged with its ticker.
       const cmpLine = hasCmp ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
@@ -562,7 +569,7 @@ register({
       show(all.length);
       if (tails.includes("GARCH")) loadGarchBands(v, studies, freq, [...warmRaw, ...bars][0]?.date ?? first.date);
       chartModes({ v, chart, series: main, wrap, box, ui, total: () => all.length, show, bar: (i) => all[i],
-                   fmt: (i) => date(bars[Math.max(0, Math.min(bars.length - 1, i))].date), paperOk: !norm });
+                   fmt: (i) => date(bars[Math.max(0, Math.min(bars.length - 1, i))].date), paperOk: !norm, tags });
       chart.timeScale().fitContent();
       v.setExport(() => ({ name: `${v.ctx.security}_${period || from}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
         rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }));
@@ -685,7 +692,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     const hmTag = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     const tags = axisTags(chart, wrap, { fmtTime: (x) => hmTag.format(new Date(Number(x) * 1000)) });
     v.onDispose(() => tags?.dispose());
-    const main = addMain(chart, kind, {}, tags);
+    const main = addMain(chart, kind, vs && !norm ? { title: v.ctx.security } : {}, tags);
     const cmpLine = vs ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
     if (cmpLine) tagged(tags, cmpLine, norm ? undefined : vs);
     // VWAP resets on the exchange's trading day (per bar, so DST is right), not on midnight of the display zone.
@@ -698,7 +705,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     let all: Bar[] = [], shownN = 0;
     const layer = attachDrawings({ v, chart, series: main, host: wrap, box, times: () => data.bars.slice(0, shownN).map((b: any) => b.time), scope: "I", enabled: !norm,
                                    disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode"),
-                                   lastPrice: () => (norm ? null : data.bars[data.bars.length - 1]?.close ?? null) });
+                                   lastPrice: () => (norm ? null : data.bars[data.bars.length - 1]?.close ?? null), tags });
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
     vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
     let pts: { time: Time; value: number }[] = [];
@@ -756,9 +763,8 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     };
     paint(d, dv);
     modes = chartModes({ v, chart, series: main, wrap, box, ui, total: () => all.length, show, bar: (i) => all[i],
-                         fmt: (i) => at(data.bars[Math.max(0, Math.min(data.bars.length - 1, i))]), paperOk: !norm });
+                         fmt: (i) => at(data.bars[Math.max(0, Math.min(data.bars.length - 1, i))]), paperOk: !norm, tags });
     chart.timeScale().fitContent();
-    if (vs && !norm) main.applyOptions({ title: v.ctx.security });
     v.setExport(() => ({ name: `${v.ctx.security}_${label}`, header: ["time_utc", "open", "high", "low", "close", "volume"],
       rows: data.bars.map((b: any) => [new Date(b.time * 1000).toISOString(), b.open, b.high, b.low, b.close, b.volume]) }));
     // The view's signal aborts a fetch still in flight when the panel moves on, so a late answer never paints here

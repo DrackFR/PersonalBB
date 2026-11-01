@@ -596,6 +596,7 @@ register({
       if (!convId) return newThread();
       if (!confirm(t("Apagar esta conversa do histórico?", "Delete this conversation from the history?"))) return;
       const id = convId;
+      busy?.abort();  // stop the answer first; the worker also refuses to save a deleted conversation again
       try {
         await post(`/api/ai/conv/${id}/delete`, {});
       } catch (e) {
@@ -705,6 +706,7 @@ register({
       if (chat) {
         mode = "home";
         emptyEl.hidden = false;
+        emptyEl.append(disc);  // the disclaimer sits with the empty state, then under the box once a thread shows
         showChat();
         return;
       }
@@ -721,7 +723,7 @@ register({
       ta.rows = 2;
       ta.placeholder = t("Digite sua mensagem…", "Type your message…");
       keyNote.hidden = !st || !!st.key;
-      footIn.replaceChildren(down, keyNote, box);
+      footIn.replaceChildren(down, keyNote, box, ...(mode === "thread" ? [disc] : []));
       main.replaceChildren(thread);
       grow();
       paintTabs();
@@ -862,6 +864,7 @@ register({
             el("span", { class: "ai-hist-d" }, dateTime(c.updated)),
             el("button", { title: t("Apagar conversa", "Delete conversation"), onclick: async (e: Event) => {
               e.stopPropagation();
+              if (c.id === convId) busy?.abort();
               try {
                 await post(`/api/ai/conv/${c.id}/delete`, {});
                 if (c.id === convId) newThread();

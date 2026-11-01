@@ -12,7 +12,7 @@
 .EXAMPLE
   powershell -File scripts\package.ps1
 #>
-param([ValidateRange(1, 2)][int]$Slot = 1)
+param([ValidateRange(1, 3)][int]$Slot = 1)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tauri = Join-Path $repo 'apps\desktop\src-tauri'

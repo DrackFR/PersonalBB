@@ -3,8 +3,12 @@
 Routes come from app.ROUTES_GET / app.ROUTES_POST (every feature module adds its own) plus the POST routes
 handled inline in app.Handler.do_POST. For each: method, regex, a readable path template whose parameters are
 named after the handler's arguments, the handler and its docstring (for a lambda, the expression it runs and
-the docstring of the function it calls), and the query/body fields read in the handler's own source — that
-last part is inferred from the code, so fields parsed further down (in helpers) can be missing.
+the docstring of the function it calls), and the query/body fields read in the handler's source — inferred from
+the code: `q.get("x")`, `q["x"]`, `helper(q, "x", …)` and, two levels deep, the helpers the handler passes `q` /
+`body` to; a "q: name= description; …" paragraph in the docstring documents the query fields.
+Handlers without a docstring (most Etapa 2–4 routes) get a bilingual summary and parameter notes from ROUTE_DOCS
+(end of this module), so every route added in Etapas 2–5 shows what it does and what it reads; `coverage` lists what is
+still undocumented. Etapa 5 modules document themselves through their handlers' docstrings.
 """
 
 import inspect
@@ -96,8 +100,52 @@ def _resolve(fn, dotted: str):
 
 
 def _fields(src: str, var: str) -> list[str]:
-    found = re.findall(rf'\b{var}\.get\(\s*"([A-Za-z_][\w]*)"', src) + re.findall(rf'\b{var}\["([A-Za-z_][\w]*)"\]', src)
+    found = (re.findall(rf'\b{var}\.get\(\s*["\']([A-Za-z_][\w]*)["\']', src)
+             + re.findall(rf'\b{var}\[["\']([A-Za-z_][\w]*)["\']\]', src)
+             + re.findall(rf'\b[A-Za-z_][\w.]*\(\s*{var}\s*,\s*["\']([A-Za-z_][\w]*)["\']', src))  # _int(q, "years", …)
     return list(dict.fromkeys(found))
+
+
+_NOT_HELPERS = {"dict", "list", "len", "str", "int", "float", "bool", "isinstance", "print", "sorted", "set", "tuple",
+                "any", "all", "json.dumps"}
+
+
+def _helper_fields(fn, src: str, var: str, depth: int = 2, seen: set | None = None) -> list[str]:
+    """Fields read by the helpers the handler passes `var` to as their first argument (two levels deep)."""
+    seen = seen if seen is not None else {id(fn)}
+    out: list[str] = []
+    for name in dict.fromkeys(re.findall(rf'\b([A-Za-z_][\w.]*)\(\s*{var}\s*[,)]', src)):
+        if name in _NOT_HELPERS or name.endswith(".get"):
+            continue
+        h = _resolve(fn, name)
+        if h is None or id(h) in seen:
+            continue
+        seen.add(id(h))
+        try:
+            hsrc = inspect.getsource(h)
+            first = next(iter(inspect.signature(h).parameters), None)
+        except (OSError, TypeError, ValueError):
+            continue
+        if not first:
+            continue
+        out += _fields(hsrc, first)
+        if depth > 1:
+            out += _helper_fields(h, hsrc, first, depth - 1, seen)
+    return list(dict.fromkeys(out))
+
+
+def _doc_params(doc: str | None, var: str = "q") -> dict[str, str]:
+    """{name: description} from a docstring paragraph "q: name= description; other= …" (or "body: …")."""
+    out: dict[str, str] = {}
+    for para in (doc or "").split("\n\n"):
+        para = " ".join(para.split())
+        m = re.match(rf"(?:.*?\s)?{var}:\s+(?=[A-Za-z_]\w*=)", para)
+        if not m:
+            continue
+        parts = re.split(r"(?:^|[;,]\s*)([A-Za-z_]\w*)=\s*", para[m.end():])
+        for k in range(1, len(parts) - 1, 2):
+            out.setdefault(parts[k], parts[k + 1].strip().rstrip(".;"))
+    return out
 
 
 def _first_para(doc: str | None) -> str | None:
@@ -122,11 +170,35 @@ def describe(method: str, pattern: str, fn, origin: str = "routes") -> dict:
         src = expr if is_lambda else inspect.getsource(fn)
     except (OSError, TypeError):
         src = ""
-    return {"method": method, "pattern": pattern, "path": tpl, "example_path": example, "path_params": path_names,
-            "query": _fields(src or "", "q") if method == "GET" else [],
-            "body": _fields(src or "", "body") if method == "POST" else [],
-            "module": module, "handler": "<lambda>" if is_lambda else getattr(fn, "__qualname__", str(fn)),
-            "calls": expr, "doc": doc, "summary": _first_para(doc), "origin": origin}
+    var = "q" if method == "GET" else "body"
+    first = var if is_lambda or not params else params[0]
+    fields = _fields(src or "", first) + _helper_fields(fn, src or "", first)
+    return _documented({"method": method, "pattern": pattern, "path": tpl, "example_path": example, "path_params": path_names,
+                        "query": list(dict.fromkeys(fields)) if method == "GET" else [],
+                        "body": list(dict.fromkeys(fields)) if method == "POST" else [],
+                        "module": module, "handler": "<lambda>" if is_lambda else getattr(fn, "__qualname__", str(fn)),
+                        "calls": expr, "doc": doc, "summary": _first_para(doc), "origin": origin})
+
+
+def _documented(it: dict) -> dict:
+    """Summary, parameter notes and the doc text: the handler's docstring first, ROUTE_DOCS for what it lacks."""
+    var = "q" if it["method"] == "GET" else "body"
+    names = it["query"] if it["method"] == "GET" else it["body"]
+    pdoc = _doc_params(it["doc"], var)
+    meta = ROUTE_DOCS.get(f"{it['method']} {it['path']}")
+    own = it["summary"]
+    if own and re.match(r"(q|body):\s", own):  # a docstring that only lists the parameters
+        own = None
+    summary = own or (meta[0] if meta else None)
+    extra = {k: v for k, v in (meta[1] if meta else {}).items() if k not in pdoc}
+    for k in list(pdoc) + list(extra):
+        if k not in names:
+            names.append(k)
+    parts = ([summary] if summary and not own else []) + ([it["doc"]] if it["doc"] else []) + \
+        ([f"{var}: " + "; ".join(f"{k}= {v}" for k, v in extra.items())] if extra else [])
+    it.update(summary=summary, doc="\n\n".join(parts) or None, params_doc={**pdoc, **extra},
+              doc_source="docstring" if own else "apidoc" if summary else None)
+    return it
 
 
 def _inline_posts(app) -> list[dict]:
@@ -151,9 +223,11 @@ def _inline_posts(app) -> list[dict]:
                 obj = getattr(obj, part, None)
             target = obj if callable(obj) else None
         doc = inspect.getdoc(target) if target else None
-        items.append({"method": "POST", "pattern": pattern, "path": tpl, "example_path": example, "path_params": ["id"] if "(" in pattern else [],
-                      "query": [], "body": ["(arquivo binário / raw file body)"] if "import" in pattern else [],
-                      "module": "app", "handler": "Handler.do_POST", "calls": expr, "doc": doc, "summary": _first_para(doc), "origin": "inline"})
+        items.append(_documented({"method": "POST", "pattern": pattern, "path": tpl, "example_path": example,
+                                  "path_params": ["id"] if "(" in pattern else [],
+                                  "query": [], "body": ["(arquivo binário / raw file body)"] if "import" in pattern else [],
+                                  "module": "app", "handler": "Handler.do_POST", "calls": expr, "doc": doc,
+                                  "summary": _first_para(doc), "origin": "inline"}))
     return items
 
 
@@ -165,8 +239,10 @@ def routes() -> dict:
         mod = sys.modules.get(f"personalbb_worker.{it['module']}") or sys.modules.get(f"personalbb_worker.sources.{it['module']}")
         modules.setdefault(it["module"], _first_para(getattr(mod, "__doc__", None)))
     origins = sorted(getattr(app, "ALLOWED_ORIGINS", []))
+    undocumented = [f"{it['method']} {it['path']}" for it in items if not it["summary"]]
     return {
         "version": __version__, "base_url": f"http://{config.HOST}:{config.PORT}", "count": len(items), "routes": items,
+        "coverage": {"documented": len(items) - len(undocumented), "total": len(items), "undocumented": undocumented},
         "modules": [{"name": k, "doc": v} for k, v in sorted(modules.items())],
         "allowed_origins": origins,
         "security": {
@@ -189,6 +265,20 @@ def routes() -> dict:
     }
 
 
+def audit(modules) -> list[dict]:
+    """Routes of feature modules (wired into app or not) without a summary: [{module, method, path, handler, query,
+    body}] — for checking new modules before they are wired."""
+    out = []
+    for mod in modules:
+        for method, lst in (("GET", getattr(mod, "ROUTES_GET", [])), ("POST", getattr(mod, "ROUTES_POST", []))):
+            for p, fn in lst:
+                it = describe(method, p, fn)
+                if not it["summary"]:
+                    out.append({"module": mod.__name__.rsplit(".", 1)[-1], "method": method, "path": it["path"],
+                                "handler": it["handler"], "query": it["query"], "body": it["body"]})
+    return out
+
+
 def h_routes(q):
     """Every route of this local API with its handler, docstring and inferred parameters (this page)."""
     return routes()
@@ -196,3 +286,172 @@ def h_routes(q):
 
 ROUTES_GET = [(r"^/api/_routes$", h_routes)]
 ROUTES_POST: list = []
+
+
+# ---------------------------------------------------------------- route notes for handlers without a docstring
+# "METHOD /path/{template}": (summary "pt / en", {query or body field: "pt / en"}). A docstring in the handler always
+# wins; these fill what it lacks (Etapas 2–4 routes; Etapa 5 modules carry their own docstrings).
+
+_YEARS = "janela em anos / window in years"
+_REFRESH = "1 ignora o cache / 1 bypasses the cache"
+ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
+    # Etapa 2 — charts: drawings, paper trading, drawn alerts (SALT)
+    "GET /api/drawings/{ticker}": (
+        "Desenhos do CHART salvos para o ativo / Saved CHART drawings for the security",
+        {"scope": "D (diário/semanal/mensal, padrão) ou I (intradiário) / D (daily/weekly/monthly, default) or I (intraday)"}),
+    "POST /api/drawings/{ticker}": (
+        "Grava (substitui) os desenhos do CHART do ativo; lista vazia apaga / Saves (replaces) the security's CHART "
+        "drawings; an empty list deletes them",
+        {"scope": "D ou I / D or I", "items": "[{id, type, p: [{t, v}] (1–2 pontos / points), color, text}]"}),
+    "GET /api/paper": (
+        "Paper trading: sem ticker, o resumo das posições simuladas; com ticker, ordens, posição e P&L ao último preço "
+        "(atrasado) / Paper trading: without a ticker, the summary of the simulated positions; with one, its orders, "
+        "position and P&L at the (delayed) last price",
+        {"ticker": "ativo / security"}),
+    "GET /api/salt": (
+        "SALT: disparos recentes dos alertas de preço (inclusive os desenhados no CHART) / SALT: recent price-alert "
+        "firings (CHART-drawn alerts included)",
+        {"days": "dias para trás (padrão 14) / days back (default 14)", "limit": "máximo de linhas (padrão 300) / max rows (default 300)",
+         "unacked": "1 = só os não reconhecidos / 1 = unacknowledged only"}),
+    "POST /api/salt/ack": ("SALT: marca disparos como reconhecidos / SALT: acknowledges firings", {"ids": "[id, …]"}),
+    # Etapa 3 — quant phase 1
+    "GET /api/garch/{ticker}": (
+        "GARCH(1,1) por quase-máxima verossimilhança gaussiana dos retornos log diários: vol condicional, σ∞, meia-vida, "
+        "previsão 1–30 pregões, percentil e vol realizada / GARCH(1,1) by Gaussian QMLE on daily log returns: "
+        "conditional vol, σ∞, half-life, 1–30 session forecast, percentile and realised vol",
+        {"years": f"{_YEARS} 1–30 (padrão / default 10)"}),
+    "GET /api/vols/{ticker}": (
+        "VOLS (Vol State): Calmo / Transição / Estresse pela vol GARCH contra os percentis 50/85 da própria história, "
+        "dispersão de fase, matriz de transição e linha do tempo / VOLS: Calm / Transition / Stress from the GARCH vol "
+        "vs its own 50th/85th percentiles, phase space, transition matrix and timeline",
+        {"years": f"{_YEARS} 1–30 (padrão / default 10)"}),
+    "GET /api/regm/{ticker}": (
+        "REGM: regimes HMM gaussianos (alta, lateral, baixa, crash) dos retornos diários ou semanais — estados, "
+        "probabilidades filtradas, durações e transições (ajuste na amostra toda) / REGM: Gaussian HMM regimes (bull, "
+        "sideways, bear, crash) of daily or weekly returns — states, filtered probabilities, durations and transitions "
+        "(full-sample fit)",
+        {"years": f"{_YEARS} 1–30 (padrão / default 10)", "k": "estados 2–5 (padrão 4) / states 2–5 (default 4)",
+         "freq": "D (padrão / default) | W"}),
+    "GET /api/curve/br/analytics": (
+        "CURVE BR: regime da curva DI (inclinação, achatamento, paralelo, barriga), PU, DV01 e risco por vértice, modelo "
+        "/ CURVE BR: DI curve regime (slope, flattening, parallel, belly), PU, DV01 and risk by vertex, model",
+        {"refresh": _REFRESH}),
+    "GET /api/quotes": (
+        "Tabela de cotações multiativos (FX, ETFs, commodities, índices): último, variações e fonte por id / Multi-asset "
+        "quote table (FX, ETFs, commodities, indices): last, changes and source per id",
+        {"ids": "ids separados por vírgula (até 40); vazio = seções padrão / comma-separated ids (up to 40); empty = default sections",
+         "defaults": "1 = só as seções padrão, sem cotar / 1 = default sections only, no quotes"}),
+    "GET /api/ai/status": (
+        "ASK: configurações, modelos, presença da chave (nunca o valor) e uso/custo do dia por recurso / ASK: settings, "
+        "models, key presence (never the value) and today's usage/cost by feature", {}),
+    "GET /api/ai/conv": ("ASK: as 50 conversas mais recentes / ASK: the 50 most recent conversations", {}),
+    "GET /api/ai/conv/{conv_id}": ("ASK: uma conversa com a transcrição / ASK: one conversation with its transcript", {}),
+    "POST /api/ai/settings": (
+        "ASK: grava as configurações (modelo, esforço, teto de custo diário…) / ASK: saves the settings (model, effort, "
+        "daily cost ceiling…)", {}),
+    "POST /api/ai/conv/{conv_id}/delete": ("ASK: apaga uma conversa / ASK: deletes a conversation", {}),
+    # Etapa 4 — portfolio, macro, risk
+    "GET /api/cycl": (
+        "CYCL: quadrante do ciclo (Recuperação, Expansão, Desaceleração, Recessão) por país — CLI da OCDE (FRED) e "
+        "IBC-Br (BCB) — com o caminho recente / CYCL: business-cycle quadrant (Recovery, Expansion, Slowdown, "
+        "Contraction) by country — OECD CLI (FRED) and IBC-Br (BCB) — with the recent path",
+        {"trail": "meses de caminho 1–36 (padrão 12) / months of path 1–36 (default 12)"}),
+    "GET /api/infl": (
+        "INFL: IPCA por grupos, núcleos e difusão (BCB SGS), expectativas e CPI dos EUA / INFL: IPCA by group, cores and "
+        "diffusion (BCB SGS), expectations and US CPI",
+        {"months": "janela 12–60 meses (padrão 24) / window 12–60 months (default 24)"}),
+    "GET /api/credit": (
+        "CRED: spreads de crédito HY/IG (OAS ICE BofA via FRED) e de debêntures × DI, com percentis, z e histórico / "
+        "CRED: HY/IG credit spreads (ICE BofA OAS via FRED) and debentures vs DI, with percentiles, z and history", {}),
+    "GET /api/usdmon": (
+        "USD: monitor do dólar — DXY, PTAX, cupom cambial (DDI) e fluxo cambial (BCB) / USD: dollar monitor — DXY, PTAX, "
+        "FX coupon (DDI) and FX flow (BCB)", {}),
+    "GET /api/curve/{region}": (
+        "CURVE: curva de juros BR (DI/ETTJ), US (Treasuries) ou EU por vértice / CURVE: BR (DI/ETTJ), US (Treasuries) or "
+        "EU yield curve by tenor", {"issuers": "EU: emissores (lista) / EU: issuers (list)"}),
+    "GET /api/yields": (
+        "YIELDS: tabela de juros soberanos por país e vértice com variações / YIELDS: sovereign yields by country and "
+        "tenor with changes", {}),
+    "GET /api/yields/spreads": (
+        "Spreads da curva dos Treasuries (2s10s, 3m10y) e juros reais (TIPS), com histórico, percentil e z / Treasury "
+        "curve spreads (2s10s, 3m10y) and real yields (TIPS), with history, percentile and z", {}),
+    "GET /api/liq/market": (
+        "LIQ: totais oficiais da B3 (Boletim Diário): volume financeiro médio por mês, últimos pregões e médias "
+        "dia/mês/ano / LIQ: B3 official totals (daily bulletin): average traded value by month, latest sessions and "
+        "day/month/year averages", {"refresh": _REFRESH}),
+    "GET /api/liq/global": (
+        "LIQ: liquidez global — balanço do Fed, RRP, TGA, liquidez líquida, M2 dos EUA e M2/M4 do Brasil / LIQ: global "
+        "liquidity — Fed balance sheet, RRP, TGA, net liquidity, US M2 and Brazil M2/M4",
+        {"years": f"{_YEARS} 1–30 (padrão / default 10)"}),
+    "GET /api/liq/stock/{ticker}": (
+        "LIQ: volume financeiro diário do ativo, ADTV 20/60, percentil do ADTV20 e volume relativo / LIQ: the security's "
+        "daily traded value, ADTV 20/60, ADTV20 percentile and relative volume",
+        {"years": f"{_YEARS} 1–20 (padrão / default 2)"}),
+    "GET /api/liq/holdings": (
+        "LIQ: dias para liquidar cada posição do LEDGER (ou de uma lista) e perfil de liquidação / LIQ: days to liquidate "
+        "each LEDGER position (or a typed list) and the liquidation profile",
+        {"part": "fração do ADTV20 vendida por pregão 0,01–1 (padrão 0,2) / share of ADTV20 sold per session "
+                 "0.01–1 (default 0.2)"}),
+    "GET /api/flow": (
+        "FLOW: participação dos investidores na B3 (Boletim Diário; saldo por tipo, estrangeiro) e fluxo cambial "
+        "contratado (BCB SGS 13961/13967/13970) / FLOW: investor participation on B3 (daily bulletin; net by type, "
+        "foreign) and contracted FX flow (BCB SGS 13961/13967/13970)", {"refresh": _REFRESH}),
+    "GET /api/vcon/{ticker}": (
+        "VCON: cones de volatilidade realizada (mínimo, percentis, máximo e atual por janela) com a vol implícita das "
+        "opções quando houver / VCON: realised-volatility cones (min, percentiles, max and current per window) with the "
+        "options' implied vol when available", {"years": f"{_YEARS} 1–20 (padrão / default 5)"}),
+    "GET /api/rmap": (
+        "RMAP: mapa de regimes HMM de vários ativos (cesta padrão ou tickers) ao longo do período / RMAP: HMM regime map "
+        "of several assets (default basket or tickers) over the span",
+        {"tickers": "lista separada por vírgula (até 24); vazio = cesta padrão / comma list (up to 24); empty = default basket",
+         "years": f"{_YEARS} 1–30 (padrão / default 10)", "k": "estados 2–5 (padrão 4) / states 2–5 (default 4)",
+         "freq": "D (padrão / default) | W", "span": "3M | 6M | 12M (padrão / default) | 24M | 60M"}),
+    "GET /api/expo": (
+        "EXPO: exposição da carteira do LEDGER por setor, moeda, classe de ativo, beta de mercado e, sob pedido, fatores "
+        "e regime / estado de vol / EXPO: LEDGER portfolio exposure by sector, currency, asset class, market beta and, "
+        "on request, factors and regime / vol state",
+        {"factors": "1 = inclui exposições a fatores (painel do FACT) / 1 = include factor exposures (FACT panel)",
+         "states": "1 = inclui regime HMM e estado de vol por posição / 1 = include HMM regime and vol state per holding"}),
+    "GET /api/scen": (
+        "SCEN: choques em Ibovespa, dólar, DI 1 ano, Brent e S&P 500 → P&L estimado da carteira do LEDGER pelos betas "
+        "dos fatores / SCEN: shocks to Ibovespa, USD, 1-year DI, Brent and S&P 500 → estimated LEDGER P&L through factor betas",
+        {"window": "1Y | 2Y (padrão / default) | 3Y", "freq": "D | W (padrão / default)",
+         "factors": "IBOV,USD,DI,BRENT,SPX (padrão: todos / default: all)", "ibov": "choque em % / shock in %",
+         "usd": "choque em % / shock in %", "di": "choque em pontos-base / shock in basis points",
+         "brent": "choque em % / shock in %", "spx": "choque em % / shock in %"}),
+    "GET /api/rrg": (
+        "RRG: gráfico de rotação relativa (RS-Ratio × RS-Momentum) dos ativos contra um índice, com cauda / RRG: "
+        "relative rotation graph (RS-Ratio × RS-Momentum) of the securities against a benchmark, with tails",
+        {"tickers": "lista separada por vírgula (até 30) / comma list (up to 30)", "bench": "índice (padrão ^BVSP) / benchmark (default ^BVSP)",
+         "freq": "W (padrão / default) | D", "window": "5–52 (padrão / default 14)", "tail": "1–26 pontos (padrão 8) / points (default 8)",
+         "universe": "top = acrescenta as ações mais negociadas / top = add the most traded stocks",
+         "n": "3–30 com universe=top (padrão 15) / with universe=top (default 15)"}),
+    "GET /api/corm": (
+        "CORM: matriz de correlação de Pearson dos retornos, ordenada por agrupamento hierárquico / CORM: Pearson "
+        "correlation matrix of returns, ordered by hierarchical clustering",
+        {"tickers": "2–40 ids separados por vírgula / 2–40 comma-separated ids", "period": "6M | 1Y (padrão / default) | 2Y | 3Y | 5Y",
+         "freq": "D (padrão / default) | W | M", "method": "average (padrão / default) | single | complete"}),
+    "GET /api/anom": (
+        "ANOM: movimentos anormais do último pregão — retorno em desvios (z), volume relativo, gap e salto de vol — numa "
+        "lista e/ou nas ações mais negociadas / ANOM: abnormal moves on the last session — z-scored return, relative "
+        "volume, gap and vol jump — over a list and/or the most traded stocks",
+        {"tickers": "lista (até 80) / list (up to 80)", "top": "N mais negociadas (padrão 40 sem tickers) / N most traded (default 40 without tickers)",
+         "z": "limiar |z| (padrão 2,5) / |z| threshold (default 2.5)", "relvol": "volume ÷ ADTV20 (padrão 2) / (default 2)",
+         "gap": "|gap| em % (padrão 2) / |gap| in % (default 2)", "jump": "σ5 ÷ σ60 (padrão 2) / (default 2)", "refresh": _REFRESH}),
+    "GET /api/draw": (
+        "DRAW: probabilidade de estresse (queda ≥ dd% em h pregões) a partir de vol, regime, curva, spreads e momentum, "
+        "com o histórico do sinal / DRAW: stress probability (a drop ≥ dd% within h sessions) from vol, regime, curve, "
+        "spreads and momentum, with the signal's history",
+        {"ticker": "padrão ^BVSP / default ^BVSP", "years": f"{_YEARS} 3–30 (padrão / default 10)",
+         "h": "horizonte 5–252 pregões (padrão 63) / horizon 5–252 sessions (default 63)",
+         "dd": "queda em % 1–50 (padrão 10) / drop in % 1–50 (default 10)"}),
+    "GET /api/draw/{ticker}": (
+        "DRAW para um ativo (ver /api/draw) / DRAW for one security (see /api/draw)",
+        {"years": f"{_YEARS} 3–30 (padrão / default 10)", "h": "horizonte 5–252 pregões (padrão 63) / horizon (default 63)",
+         "dd": "queda em % 1–50 (padrão 10) / drop in % (default 10)"}),
+    "GET /api/risk": (
+        "RISK: VaR e ES da carteira do LEDGER (histórico, paramétrico e GARCH condicional), estresses e correlações / "
+        "RISK: LEDGER portfolio VaR and ES (historical, parametric and conditional GARCH), stresses and correlations",
+        {"conf": "confiança 50–99,9 (padrão 95) / confidence 50–99.9 (default 95)",
+         "horizon": "pregões 1–250 (padrão 1) / sessions 1–250 (default 1)", "window": "6M | 1Y (padrão / default) | 2Y | 3Y | 5Y"}),
+}

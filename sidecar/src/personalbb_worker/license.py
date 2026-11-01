@@ -224,7 +224,12 @@ def h_user_disable(body, username):
 
 
 def h_user_reset(body, username):
+    me = (_session()[0] or "").lower()
     out = rpc("pbb_admin_reset_key", **_admin_args(), p_username=username)
+    if out["username"].lower() == me:
+        # A new key for yourself ends every session of yours, this one included: sign this computer in again with
+        # the new key at once, so the panel stays up and the key can be copied (and the vault key follows it).
+        h_activate({"username": out["username"], "key": out["key"]})
     return {"username": out["username"], "new_key": out["key"]}
 
 

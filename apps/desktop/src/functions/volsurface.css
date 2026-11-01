@@ -1,0 +1,60 @@
+/* IVS (volsurface.ts): KPI strip, 3D surface beside the smile and term-structure charts, then tables. Colours are theme
+   tokens only (shell.css / styles.css), so modern, modern-light, terminal, navy and dark all read. */
+.ivs-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 10px;
+  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+.ivs-lbl { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+.ivs-big { font-family: var(--stack-num); font-size: 34px; line-height: 1.05; font-weight: 600; color: var(--chart-accent, var(--accent));
+  font-variant-numeric: tabular-nums; }
+.ivs-unit { font-size: .45em; margin-left: 3px; color: var(--text-secondary); font-weight: 400; }
+.ivs-sub { font-size: 11.5px; color: var(--text-secondary); font-family: var(--stack-num); }
+.ivs-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 22px; }
+.ivs-big-wrap { display: flex; flex-direction: column; gap: 2px; }
+.ivs-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.ivs-kpi { min-width: 78px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.ivs-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
+.ivs-kv { font-family: var(--stack-num); font-size: 15px; font-variant-numeric: tabular-nums; }
+.ivs-ks { font-size: 10px; color: var(--text-muted); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ivs-chips { gap: 6px; }
+.ivs-fixture { color: var(--fixture); border-color: var(--fixture); }
+
+.ivs-main { display: grid; grid-template-columns: minmax(320px, 1.15fr) minmax(300px, 1fr); gap: 10px; flex: none; }
+.ivs-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ivs-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-raised); padding: 8px 10px; min-width: 0; }
+.ivs-card h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
+.ivs-card-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-bottom: 4px; }
+.ivs-card-h h4 { margin: 0; }
+.ivs-hint { font-size: 10px; color: var(--text-muted); }
+.ivs-3d { display: flex; flex-direction: column; min-height: 380px; }
+.ivs-3d-wrap { position: relative; flex: 1; min-height: 340px; }
+.ivs-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.ivs-canvas:active { cursor: grabbing; }
+.ivs-tip { position: absolute; left: 6px; top: 4px; font-size: 11px; font-family: var(--stack-num); color: var(--text-primary);
+  pointer-events: none; }
+.ivs-tip:not(:empty) { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-panel); }
+.ivs-bar { position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-muted);
+  font-family: var(--stack-num); pointer-events: none; }
+.ivs-bar i { display: inline-block; width: 110px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+.ivs-empty { padding: 30px 10px; text-align: center; color: var(--text-muted); font-size: 12px; }
+
+.ivs-svg { width: 100%; height: auto; display: block; }
+.ivs-grid { stroke: var(--chart-grid); stroke-opacity: .35; stroke-width: 1; }
+.ivs-ax { font-size: 9.5px; fill: var(--text-muted); font-family: var(--stack-num); }
+.ivs-atm { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.ivs-fwd { stroke: var(--text-secondary); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.ivs-legend { display: flex; flex-wrap: wrap; gap: 4px; }
+.ivs-lg { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 10.5px; font-family: var(--stack-num);
+  color: var(--text-secondary); background: transparent; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.ivs-lg i { display: inline-block; width: 9px; height: 3px; border-radius: 1px; }
+.ivs-lg.off { opacity: .4; text-decoration: line-through; }
+.ivs-lg:hover { border-color: var(--accent); }
+
+.ivs-quotes { max-height: 46vh; overflow: auto; }
+.ivs-quotes tr.ivs-excl td { color: var(--text-muted); }
+.ivs-quotes tr.ivs-itm td { opacity: .75; }
+.ivs-quotes td.ivs-mid { font-style: italic; }
+.ivs-quotes td.ivs-stale { color: var(--stale); }
+.ivs-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.35; margin-top: 4px; }
+.ivs-notes { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; }
+.ivs-notes p { margin: 0 0 4px; }
+
+@media (max-width: 900px) { .ivs-main { grid-template-columns: 1fr; } }

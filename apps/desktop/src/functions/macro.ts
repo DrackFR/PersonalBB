@@ -7,7 +7,7 @@ import { date, num, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
-import { PERIODS, cssVar, cutoff, makeChart } from "./charts";
+import { PERIODS, cssVar, cutoff, lightInk, makeChart } from "./charts";
 import "./curvebr.css";
 import { yieldSpreads } from "./ratesplus";
 
@@ -263,9 +263,9 @@ function pathChart(meetings: any[], selic: number | null, w = 560, h = 190): SVG
     add("polyline", { points: pts, fill: "none", stroke, "stroke-width": key === "median" ? 2 : 1.2, ...(dash ? { "stroke-dasharray": dash } : {}) });
   };
   line("w4", "#8c8c8c", "2 3");
-  line("median", "#ffffff");
+  line("median", lightInk());
   meetings.forEach((m, i) => {
-    if (m.median != null) add("circle", { cx: X(i), cy: Y(m.median), r: 2.5, fill: "#fff" });
+    if (m.median != null) add("circle", { cx: X(i), cy: Y(m.median), r: 2.5, fill: lightInk("#fff") });
     add("text", { x: X(i), y: h - B + 14, fill: "#cfcfcf", "font-size": 9.5, "text-anchor": "middle" }, m.meeting.replace(/\/20/, "/"));
   });
   return svg;
@@ -291,7 +291,7 @@ async function renderCopom(v: View, base: number) {
     el("div", { class: "chips", style: { padding: "4px 6px" } },
       el("span", { class: "covchip" }, `${t("Meta Selic atual", "Current Selic target")}: ${cur == null ? "—" : num(cur) + "%"}${d.selic ? ` (${date(d.selic.date)})` : ""}`),
       el("span", { class: "covchip" }, `${t("Pesquisa", "Survey")} ${date(d.date)} · ${t("comparação", "compared with")} ${date(d.w4_date)}`),
-      el("span", { class: "covchip" }, el("span", { style: { color: "#fff" } }, "━ "), t("hoje", "today"), el("span", { style: { color: "#8c8c8c" } }, "  ┄ "), t("há 4 semanas", "4 weeks ago"),
+      el("span", { class: "covchip" }, el("span", { style: { color: lightInk("#fff") } }, "━ "), t("hoje", "today"), el("span", { style: { color: "#8c8c8c" } }, "  ┄ "), t("há 4 semanas", "4 weeks ago"),
         el("span", { style: { color: "#fb8b1e" } }, "  ╌ "), t("meta atual", "current target"))),
     el("div", { style: { padding: "4px 6px" } }, pathChart(d.meetings, cur)),
     table(d.meetings, cols));
@@ -341,7 +341,7 @@ async function renderHistory(v: View, base: number, ind: any, yearTail?: string)
   v.body.replaceChildren(el("div", { class: "chart-wrap" },
     el("div", { class: "chart-legend" },
       `${t(d.label[0], d.label[1])} — ${ref} · ${t("mediana", "median")} ${num(last.median)} (${date(last.date)}, ${last.resp} resp.)`,
-      el("div", { class: "muted" }, sw("#ffffff"), t("mediana", "median"), sw("#6fb7ff"), t("média", "mean"), sw("#8c8c8c", true), "min / max", ` · ${baseText(base)}`)),
+      el("div", { class: "muted" }, sw(lightInk()), t("mediana", "median"), sw("#6fb7ff"), t("média", "mean"), sw("#8c8c8c", true), "min / max", ` · ${baseText(base)}`)),
     box));
   const chart = makeChart(v, box);
   const line = (key: string, color: string, width: number, style = 0) => {
@@ -351,7 +351,7 @@ async function renderHistory(v: View, base: number, ind: any, yearTail?: string)
   line("max", "#5a5a5a", 1, 2);
   line("min", "#5a5a5a", 1, 2);
   line("mean", cssVar("--accent") || "#6fb7ff", 1);
-  line("median", "#ffffff", 2);
+  line("median", lightInk(), 2);
   chart.timeScale().fitContent();
   v.setExport(() => ({ name: `focus_${d.key}_${ref}`, header: ["data", "mediana", "media", "desvio", "min", "max", "respondentes"],
     rows: obs.map((o: any) => [o.date, o.median, o.mean, o.sd, o.min, o.max, o.resp]) }));
@@ -668,7 +668,7 @@ register({
       const lines: CurveLine[] = [
         { label: `1A (${date(d.compare["1Y"])})`, color: "#555", dash: "2 3", points: d.tenors.filter((x: any) => x["1Y"] != null).map((x: any) => [x.years, x["1Y"]]) },
         { label: `1M (${date(d.compare["1M"])})`, color: "#8c8c8c", dash: "5 3", points: d.tenors.filter((x: any) => x["1M"] != null).map((x: any) => [x.years, x["1M"]]) },
-        { label: today, color: "#ffffff", width: 2, dots: true, points: d.tenors.filter((x: any) => x.now != null).map((x: any) => [x.years, x.now]) },
+        { label: today, color: lightInk(), width: 2, dots: true, points: d.tenors.filter((x: any) => x.now != null).map((x: any) => [x.years, x.now]) },
       ];
       if (region === "US") {
         lines.push({ label: t("real (TIPS)", "real (TIPS)"), color: "#6fb7ff", dots: true, points: d.tenors.filter((x: any) => x.real != null).map((x: any) => [x.years, x.real]) },
@@ -699,7 +699,7 @@ function renderCurveBR(v: View, d: any) {
   const pre = d.titles.filter((x: any) => x.kind === "LTN" || x.kind === "NTN-F");
   const real = d.titles.filter((x: any) => x.kind === "NTN-B" || x.kind === "NTN-B-P");
   const lines: CurveLine[] = [
-    { label: t("DI1 (pré, B3)", "DI1 (B3 futures)"), color: "#ffffff", width: 2, points: d.di.map((x: any) => [x.years, x.rate]) },
+    { label: t("DI1 (pré, B3)", "DI1 (B3 futures)"), color: lightInk(), width: 2, points: d.di.map((x: any) => [x.years, x.rate]) },
     { label: t("Tesouro prefixado (compra)", "Tesouro prefixed (buy)"), color: "#fb8b1e", dots: true, points: pre.map((x: any) => [x.years, x.rate]) },
     { label: t("Tesouro IPCA+ (real)", "Tesouro IPCA+ (real)"), color: "#6fb7ff", dots: true, points: real.map((x: any) => [x.years, x.rate]) },
     { label: t("inflação implícita", "implied inflation"), color: "#3ecf4c", dash: "4 3", dots: true, points: real.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) },

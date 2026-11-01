@@ -83,13 +83,18 @@ export type Studies = { update(bars: Bar[], warm?: Bar[]): void; setGarch(g: Gar
 
 // Local copy (charts.ts imports this module, so importing its cssVar back would be circular).
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const lightTheme = () => document.documentElement.dataset.theme === "modern-light";
 const C = {
   accent: () => cssVar("--chart-accent") || "#ffb000",
   blue: () => cssVar("--chart-ma50") || "#4da6ff",
   up: () => cssVar("--up") || "#3ecf4c",
   down: () => cssVar("--down") || "#ff433d",
-  grey: "#8a8a8a", violet: "#c08cff", magenta: "#e05cff", teal: "#00c8b4", orange: "#ff8a3d", yellow: "#ffd84d",
-  pink: "#e0457b", cyan: "#4dd0e1", white: "#e6e6e6",
+  grey: "#8a8a8a", violet: "#c08cff", magenta: "#e05cff", teal: "#00c8b4", orange: "#ff8a3d",
+  // Near-white / pale on dark panels; modern-light (white panel) takes darker shades of the same hue.
+  yellow: () => (lightTheme() ? "#b45309" : "#ffd84d"),
+  pink: "#e0457b",
+  cyan: () => (lightTheme() ? "#0e7490" : "#4dd0e1"),
+  white: () => (lightTheme() ? "#0f172a" : "#e6e6e6"),
 };
 
 /** Adds the studies named in `tails` to `chart`; update(bars, warm) recomputes them all (first paint, live refresh,
@@ -120,7 +125,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   const em = on("EMA") ? ([[P("EMA").n1, C.teal], [P("EMA").n2, C.orange]] as [number, string][])
     .map(([n, c]) => ({ n, s: line(c, 0, `EMA${n}`) })) : [];
   const bb = on("BB") ? { mid: line(C.grey, 0, `BB ${P("BB").n}`, { lineStyle: 2 }), up: line(C.grey, 0), lo: line(C.grey, 0) } : null;
-  const vw = on("VWAP") ? line(C.yellow, 0, "VWAP", { lineWidth: 2 }) : null;
+  const vw = on("VWAP") ? line(C.yellow(), 0, "VWAP", { lineWidth: 2 }) : null;
   // GARCH bands: dotted violet ±1σ / ±2σ, each tagged on the axis; drawn once setGarch brings the fit (daily only).
   const gz = [P("GARCH").z1, P("GARCH").z2];
   const gb = on("GARCH") && !opts.intraday
@@ -160,10 +165,10 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   let adxS: { adx: ISeriesApi<SeriesType>; plus: ISeriesApi<SeriesType>; minus: ISeriesApi<SeriesType> } | null = null;
   if (on("ADX")) {
     const pane = newPane();
-    adxS = { adx: line(C.white, pane, `ADX ${P("ADX").n}`, { lineWidth: 2 }), plus: line(C.up(), pane, "+DI"), minus: line(C.down(), pane, "−DI") };
+    adxS = { adx: line(C.white(), pane, `ADX ${P("ADX").n}`, { lineWidth: 2 }), plus: line(C.up(), pane, "+DI"), minus: line(C.down(), pane, "−DI") };
   }
   const atrS = on("ATR") ? line(C.orange, newPane(), `ATR ${P("ATR").n}`) : null;
-  const obvS = on("OBV") ? line(C.cyan, newPane(), "OBV", { priceFormat: { type: "volume" } }) : null;
+  const obvS = on("OBV") ? line(C.cyan(), newPane(), "OBV", { priceFormat: { type: "volume" } }) : null;
   // The price pane keeps most of the height (3:1 against each study pane).
   if (ownPanes.length) {
     const panes = chart.panes();
@@ -439,15 +444,19 @@ export const modernTheme = () => (document.documentElement.dataset.theme ?? "").
 /** One tag: a series (its pane, price scale and price format) and what to show. */
 export type TagSource = {
   series: ISeriesApi<SeriesType>;
+  /** Identity of the tag (default: the series). Price-line tags of one series (drawing levels, alerts, the paper
+   *  position) each pass their own key, so several tags can share a series and be removed one by one. */
+  key?: unknown;
   /** Name shown in a box just left of the price (e.g. "MA20", "+2σ", the VS ticker). */
   title?: string;
-  /** Price and colour of the tag. Default: the series' last value and colour, exactly what the chart's own tag reads
-   *  (lastValueData(false)); null hides it. */
-  value?: () => { price: number; color: string } | null;
+  /** Price and colour of the tag (and optionally a title that overrides `title`). Default: the series' last value and
+   *  colour, exactly what the chart's own tag reads (lastValueData(false)); null hides it. */
+  value?: () => { price: number; color: string; title?: string } | null;
 };
 export type AxisTags = {
   add(src: TagSource): void;
-  remove(series: ISeriesApi<SeriesType>): void;
+  /** By the key the source was added with (the series, unless it passed its own `key`). */
+  remove(key: unknown): void;
   /** After data changes: repaint on the frame after the chart's own repaint (autoscale may move every tag). */
   redraw(): void;
   dispose(): void;
@@ -492,7 +501,7 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
   const part = (extra: Record<string, string> = {}) => el("span", { style: { padding: "0 5px", borderRadius: "3px", boxSizing: "border-box", ...extra } });
 
   type Tag = { src: TagSource; row: HTMLElement; name: HTMLElement; price: HTMLElement };
-  const srcs = new Map<ISeriesApi<SeriesType>, Tag>();
+  const srcs = new Map<unknown, Tag>();
   // Crosshair: time box above, price box below (accent fill); above the series tags.
   const xTime = part({ background: "color-mix(in srgb, var(--focus) 24%, var(--bg-panel))", border: "1px solid var(--focus)",
                        color: "var(--text-primary)", lineHeight: "14px", textAlign: "center" });
@@ -543,8 +552,9 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
 
   const paintTags = (g: Geo) => {
     const byPane = new Map<number, { row: HTMLElement; y: number }[]>();
-    for (const [series, tag] of srcs) {
-      let v: { price: number; color: string } | null = null;
+    for (const tag of srcs.values()) {
+      const series = tag.src.series;
+      let v: { price: number; color: string; title?: string } | null = null;
       try {
         if (series.options().visible !== false) {
           if (tag.src.value) v = tag.src.value();
@@ -561,7 +571,9 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
       const fg = contrastText(v.color);
       tag.price.textContent = fmt(series, v.price);
       Object.assign(tag.price.style, { background: v.color, color: fg });
-      Object.assign(tag.name.style, { background: v.color, color: fg, display: tag.src.title ? "" : "none" });
+      const title = v.title ?? tag.src.title;
+      if (tag.name.textContent !== (title ?? "")) tag.name.textContent = title ?? "";
+      Object.assign(tag.name.style, { background: v.color, color: fg, display: title ? "" : "none" });
       shown(tag.row, true);
       const list = byPane.get(pane) ?? [];
       list.push({ row: tag.row, y });
@@ -588,7 +600,7 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
     const c = cross;
     const pg = c ? g.panes[c.pane] : undefined;
     // The price at the crosshair, from a tagged series of that pane (its scale and price format).
-    const ser = c ? [...srcs.keys()].find((s) => paneOf(s) === c.pane) : undefined;
+    const ser = c ? [...srcs.values()].map((x) => x.src.series).find((s) => paneOf(s) === c.pane) : undefined;
     const price = c && ser ? ser.coordinateToPrice(c.y) : null;
     if (!c || !pg || !ser || !g.rw || chart.options().crosshair.mode === 2 || price == null) {
       shown(xTimeRow, false);
@@ -647,12 +659,13 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
       row.append(name, price);
       shown(row, false);
       layer.insertBefore(row, xTimeRow);
-      srcs.set(src.series, { src, row, name, price });
+      srcs.get(src.key ?? src.series)?.row.remove();
+      srcs.set(src.key ?? src.series, { src, row, name, price });
       redraw();
     },
-    remove(series) {
-      srcs.get(series)?.row.remove();
-      srcs.delete(series);
+    remove(key) {
+      srcs.get(key)?.row.remove();
+      srcs.delete(key);
       redraw();
     },
     redraw,

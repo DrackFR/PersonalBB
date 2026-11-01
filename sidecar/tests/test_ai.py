@@ -145,6 +145,15 @@ class AiTest(unittest.TestCase):
         self.assertGreater(events[-1]["cost"], 0)
         self.assertEqual(ai.conversation({}, events[-1]["id"])["transcript"][-1]["suggest"][0]["command"], "PETR4 FIN A")
 
+    def test_deleted_conversation_is_not_saved_again(self):
+        # An answer still streaming when its conversation is deleted saves in its finally block: no resurrection.
+        c = ai._load_conv(None)
+        ai._save_conv(c, {})
+        self.assertTrue(any(r["id"] == c["id"] for r in ai.conversations()["items"]))
+        ai.delete_conversation({}, c["id"])
+        ai._save_conv(c, {})
+        self.assertFalse(any(r["id"] == c["id"] for r in ai.conversations()["items"]))
+
     def test_ask_modes_map_to_settings(self):
         s = ai.settings()
         self.assertEqual(ai.ask_mode(None, s), {"id": "normal", "model": "claude-opus-5-5", "label": "Claude Opus 5.5", "effort": "medium"})

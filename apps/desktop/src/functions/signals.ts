@@ -71,6 +71,9 @@ const RRG_TAILS = ["T4", "T8", "T12", "T26"];
 const Q_COL: Record<string, string> = { leading: "#22c55e", weakening: "#eab308", lagging: "#ef4444", improving: "#3b82f6" };
 const SERIES_COLS = ["#ff9d45", "#6fb7ff", "#4ade80", "#f472b6", "#facc15", "#a78bfa", "#2dd4bf", "#fb7185", "#93c5fd", "#fdba74",
   "#86efac", "#c4b5fd", "#f9a8d4", "#fde047", "#67e8f9"];
+/** modern-light (white panel): the same hues, darker where the pale ones would wash out (all about 3:1 or more on white). */
+const SERIES_COLS_LIGHT = ["#ea580c", "#2563eb", "#16a34a", "#db2777", "#ca8a04", "#7c3aed", "#0d9488", "#e11d48", "#3b82f6", "#c2410c",
+  "#15803d", "#6d28d9", "#be185d", "#a16207", "#0e7490"];
 
 register({
   name: "RRG",
@@ -120,7 +123,8 @@ register({
 function drawRrg(v: View, d: any) {
   const items: any[] = d.items.filter((x: any) => x.quadrant);
   const bad: any[] = d.items.filter((x: any) => !x.quadrant);
-  const colOf = new Map(items.map((x, i) => [x.ticker, SERIES_COLS[i % SERIES_COLS.length]]));
+  const pal = document.documentElement.dataset.theme === "modern-light" ? SERIES_COLS_LIGHT : SERIES_COLS;
+  const colOf = new Map(items.map((x, i) => [x.ticker, pal[i % pal.length]]));
   let focus: string | null = null;
   const W = 640, H = 460, P = { l: 46, r: 14, t: 12, b: 34 };
   let mx = 1.5, my = 1.5;

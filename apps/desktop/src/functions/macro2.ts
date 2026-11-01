@@ -5,6 +5,7 @@ import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { ExportData, View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
+import { lightInk } from "./charts";
 import { canView, openDoc } from "./docview";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
@@ -244,9 +245,9 @@ function renderWirpBR(v: View, d: any) {
       d.first_vertex ? kv(d.first_vertex.symbol, rate(d.first_vertex.rate, 3), t("1º vértice: deve ficar perto do CDI", "1st vertex: should sit near the CDI")) : null,
       kv("Focus", date(d.focus_date))),
     el("div", { style: { padding: "2px 6px" } }, stepChart(xs, [
-      { color: "#ffffff", values: ms.map((m: any) => m.selic) },
+      { color: lightInk(), values: ms.map((m: any) => m.selic) },
       { color: "#ffb000", dash: "3 3", values: ms.map((m: any) => m.focus) }], d.selic)),
-    legend([[t("Selic implícita (DI1)", "Implied Selic (DI1)"), "#ffffff"], [t("Focus (mediana)", "Focus (median)"), "#ffb000", "3 3"], [t("Selic hoje", "Selic today"), "#555", "4 3"]]),
+    legend([[t("Selic implícita (DI1)", "Implied Selic (DI1)"), lightInk()], [t("Focus (mediana)", "Focus (median)"), "#ffb000", "3 3"], [t("Selic hoje", "Selic today"), "#555", "4 3"]]),
     table(ms, cols, { numbered: true }),
     el("div", { class: "note" }, t(
       "Bootstrap do DI1 (DU/252): CDI em degraus nas datas de efetivação do Copom, a partir do CDI de hoje; cada reunião resolvida com o último vencimento líquido antes da seguinte (⊕ = reuniões entre vencimentos líquidos, passos iguais). Sem ajuste de prêmio a termo. Probabilidades: divisão linear entre os dois múltiplos de 25 bp vizinhos.",
@@ -285,8 +286,8 @@ function renderWirpUS(v: View, d: any) {
     el("div", { class: "chips", style: { padding: "4px 6px" } },
       d.target ? kv(t("Faixa-alvo", "Target range"), `${num(d.target.lo, 2)}–${num(d.target.hi, 2)}%`, `FRED DFEDTARL/DFEDTARU · ${date(d.target.date)}`) : null,
       kv(t("Âncora", "Anchor"), `${num(d.r0, 2)}%`, d.anchor), d.effr ? kv("EFFR", rate(d.effr.value), `FRED DFF · ${date(d.effr.date)}`) : null),
-    ms.length ? el("div", { style: { padding: "2px 6px" } }, stepChart(xs, [{ color: "#ffffff", values: ms.map((m: any) => m.rate) }], d.r0)) : null,
-    ms.length ? legend([[t("EFFR implícita após a reunião", "Implied EFFR after the meeting"), "#ffffff"], [t("âncora (hoje)", "anchor (today)"), "#555", "4 3"]]) : null,
+    ms.length ? el("div", { style: { padding: "2px 6px" } }, stepChart(xs, [{ color: lightInk(), values: ms.map((m: any) => m.rate) }], d.r0)) : null,
+    ms.length ? legend([[t("EFFR implícita após a reunião", "Implied EFFR after the meeting"), lightInk()], [t("âncora (hoje)", "anchor (today)"), "#555", "4 3"]]) : null,
     ms.length ? table(ms, cols, { numbered: true }) : el("div", { class: "empty" }, t("Nenhuma reunião do FOMC coberta pelos contratos cotados", "No FOMC meeting covered by the quoted contracts")),
     el("div", { class: "note" }, t(
       "Futuros de fed funds de 30 dias liquidam em 100 − média da EFFR do mês. Mês com reunião no dia d de N: média = d/N × taxa anterior + (N−d)/N × nova taxa; mês sem reunião reancora a cadeia; reunião nos últimos 10 dias usa o mês seguinte (convenção do FedWatch). Preços com atraso de minutos (brapi). Probabilidades: divisão linear entre os dois múltiplos de 25 bp vizinhos.",

@@ -7,7 +7,7 @@ import { load } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
 import { LineSeries, type Time } from "lightweight-charts";
-import { PERIODS, cssVar, cutoff, makeChart, resample } from "./charts";
+import { PERIODS, cssVar, cutoff, lightInk, makeChart, resample } from "./charts";
 
 const pctSigned = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const chipRow = (v: View, options: [string, string][], current: string, group: string[]) =>
@@ -98,7 +98,7 @@ function scatter(points: { x: number; y: number }[], alpha: number | null, beta:
   add("line", { x1: X(0), y1: Y(-ly), x2: X(0), y2: Y(ly), stroke: "#333" });
   for (const p of points) add("circle", { cx: X(p.x), cy: Y(p.y), r: 2.2, fill: "#ffa028", "fill-opacity": 0.75 });
   if (alpha != null && beta != null)
-    add("line", { x1: X(-lx), y1: Y(alpha - beta * lx), x2: X(lx), y2: Y(alpha + beta * lx), stroke: "#fff", "stroke-width": 1.5 });
+    add("line", { x1: X(-lx), y1: Y(alpha - beta * lx), x2: X(lx), y2: Y(alpha + beta * lx), stroke: lightInk("#fff"), "stroke-width": 1.5 });
   add("text", { x: w - 8, y: Y(0) - 4, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, labels[0]);
   add("text", { x: X(0) + 4, y: 18, fill: "#8c8c8c", "font-size": 10 }, labels[1]);
   return svg;
@@ -298,7 +298,8 @@ register({
         if (x == null) return el("td", { class: "n missing", title: `${n} obs` }, "—");
         const a = Math.min(1, Math.abs(x));
         const bg = x >= 0 ? `rgba(30, 125, 36, ${0.15 + 0.85 * a})` : `rgba(160, 28, 28, ${0.15 + 0.85 * a})`;
-        return el("td", { class: "n", style: { background: bg, color: "#fff" }, title: `${n} obs` }, num(x, 2));
+        // corr-lo: a pale tint (modern-light repaints its white figure dark, shell.css); the inline colours stay as they are.
+        return el("td", { class: a < 0.6 ? "n corr-lo" : "n", style: { background: bg, color: "#fff" }, title: `${n} obs` }, num(x, 2));
       };
       const tbl = el("table", { class: "grid" },
         el("thead", {}, el("tr", {}, el("th", {}, ""), ...d.labels.map((l: string) => el("th", { class: "n" }, l.replace(/\.(US|CRYPTO)$/, ""))))),

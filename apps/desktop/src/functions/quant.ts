@@ -8,7 +8,7 @@ import { MARKETS, register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { cssVar, lightInk, makeChart } from "./charts";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const chip = (label: string, val: string, cls = "", title?: string) => el("span", { class: `covchip ${cls}`, title }, `${label} `, el("b", {}, val));
@@ -207,7 +207,7 @@ register({
       const d = await api(`/api/portopt?${qs({ tickers: tickers.join(","), window, cov, max: maxW, min: minW })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem posições — informe tickers ou registre operações em LEDGER", "No holdings — type tickers or record trades in LEDGER", ["PORTOPT PETR4 VALE3 ITUB4 WEGE3 BOVA11", "LEDGER"]);
       const ids: string[] = d.methods.map((m: any) => m.id);
-      const colorOf = (id: string) => (id === "CURRENT" ? "#ffffff" : COLORS[ids.indexOf(id)] ?? "#888");
+      const colorOf = (id: string) => (id === "CURRENT" ? lightInk() : COLORS[ids.indexOf(id)] ?? "#888");
       const best = d.methods.reduce((a: any, m: any) => (m.id !== "CURRENT" && (m.sharpe ?? -1e9) > (a?.sharpe ?? -1e9) ? m : a), null);
       const sumCols: Col<any>[] = [
         { key: "id", label: t("Método", "Method"), fmt: (x) => el("span", {}, el("span", { style: { color: colorOf(x) } }, "■ "), methodName(x)), raw: (r) => r.id },

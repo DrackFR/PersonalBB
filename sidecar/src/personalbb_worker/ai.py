@@ -818,7 +818,14 @@ def _load_conv(cid: str | None) -> dict:
     return {"id": uuid.uuid4().hex[:16], "title": None, "messages": [], "transcript": [], "created": now_iso(), "fncat": None}
 
 
+# Conversations deleted during this worker run. An answer still streaming when its conversation is deleted saves in
+# its finally block (an upsert), which would bring the row back; ids are random and never reused, so no cleanup.
+_DELETED: set[str] = set()
+
+
 def _save_conv(c: dict, ctx: dict) -> None:
+    if c["id"] in _DELETED:
+        return
     conn = _db()
     conn.execute("INSERT INTO ai_conv (id, created, updated, title, ctx, messages, transcript, fncat) VALUES (?,?,?,?,?,?,?,?) "
                  "ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, title=excluded.title, ctx=excluded.ctx, "
@@ -843,6 +850,7 @@ def conversation(q: dict, conv_id: str) -> dict:
 
 
 def delete_conversation(body: dict, conv_id: str) -> dict:
+    _DELETED.add(conv_id)
     conn = _db()
     conn.execute("DELETE FROM ai_conv WHERE id=?", (conv_id,))
     conn.commit()

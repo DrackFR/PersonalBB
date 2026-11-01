@@ -11,7 +11,7 @@ import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
-import { makeChart } from "./charts";
+import { lightInk, makeChart } from "./charts";
 import "./cycles.css";
 
 // ------------------------------------------------------------------ shared
@@ -267,6 +267,8 @@ const LINES: [string, string, string, string][] = [
   ["us_cpi", "CPI EUA a/a", "US CPI YoY", "#f4f4f5"],
   ["us_core", "CPI núcleo EUA a/a", "US core CPI YoY", "#71717a"],
 ];
+/** US CPI's near-white line takes the dark chart ink in modern-light (white panel); every other colour is kept. */
+const ink = (col: string) => (col === "#f4f4f5" ? lightInk(col) : col);
 
 register({
   name: "INFL",
@@ -333,7 +335,7 @@ function drawInfl(v: View, d: any) {
 
   // ---- chart: 12-month rates with the target band
   const box = el("div", { class: "chart-box" });
-  const legend = el("div", { class: "cy-legend" }, ...LINES.map(([, pt, en, col]) => el("span", {}, el("i", { style: { background: col } }), t(pt, en))),
+  const legend = el("div", { class: "cy-legend" }, ...LINES.map(([, pt, en, col]) => el("span", {}, el("i", { style: { background: ink(col) } }), t(pt, en))),
     el("span", {}, el("i", { class: "dash" }), t("meta CMN (bandas)", "CMN target (bands)")));
   const chartBox = el("div", { class: "cy-chart" }, el("div", { class: "chart-wrap" }, box), legend);
 
@@ -428,7 +430,7 @@ function drawInfl(v: View, d: any) {
   const start = (d.chart.ipca[0]?.[0] as string | undefined) ?? "2000-01";
   for (const [key, , , col] of LINES) {
     const pts = (d.chart[key] ?? []) as [string, number][];
-    c.addSeries(LineSeries, { color: col, lineWidth: key === "ipca" ? 2 : 1, priceLineVisible: false, lastValueVisible: true })
+    c.addSeries(LineSeries, { color: ink(col), lineWidth: key === "ipca" ? 2 : 1, priceLineVisible: false, lastValueVisible: true })
       .setData(pts.filter((p) => p[0] >= start).map((p) => ({ time: toTime(p[0]), value: p[1] })));
   }
   const months = (d.chart.ipca as [string, number][]).map((p) => p[0]).filter((m) => m >= tg.since.slice(0, 7));
