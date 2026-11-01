@@ -8,19 +8,8 @@
   </head>
   <body>
     <div id="app">
-      <header id="cmdbar" role="search">
-        <span class="clock" id="clock"></span>
-        <span class="title" id="viewtitle">Launchpad</span>
-        <button class="chip" id="saveview">Save View</button>
-        <div class="cmd-wrap">
-          <input id="cmd" type="text" spellcheck="false" autocomplete="off"
-                 aria-label="Linha de comando" placeholder="<Add>  PETR4 DESC · W · NEWS · HELP" />
-          <ul id="suggest" role="listbox" hidden></ul>
-        </div>
-        <div id="groups" aria-label="Grupos"></div>
-        <div id="views" aria-label="Views"></div>
-        <div id="layouts" aria-label="Layout"></div>
-      </header>
+      <!-- Top bar (shell/topbar.ts): filled by main.ts; inside the Tauri app it moves into the window title bar. -->
+      <header id="topbar" role="search"></header>
       <main id="grid"></main>
       <footer id="statusbar" aria-live="polite"></footer>
     </div>

@@ -1,11 +1,28 @@
 // Numbered dropdown menus ("90) Actions ▾"). Items can be picked with the
 // mouse, arrow keys + Enter, or by typing the item number in the command line.
+// The top bar's menus (workspaces, HIST, theme, user) use the plain look: no numbers, a check column, an optional
+// section title above an item and a colour swatch (panel link groups); numbers still pick their items.
 import { el } from "./ui";
 
 export interface MenuItem {
   label: string;
   run: () => void;
   sep?: boolean;
+  /** Plain menus: a check mark column (true = ✓, false = blank). */
+  checked?: boolean;
+  /** Small section title drawn above this item (after the separator, when both are set). */
+  head?: string;
+  /** Colour swatch before the label (CSS colour). */
+  swatch?: string;
+  /** Shown greyed out; picking it does nothing. */
+  disabled?: boolean;
+}
+
+export interface MenuOpts {
+  /** No item numbers (top bar menus). */
+  plain?: boolean;
+  /** Right-align the menu with its anchor (anchors at the right edge of the window). */
+  alignRight?: boolean;
 }
 
 let current: { node: HTMLElement; items: MenuItem[]; anchor: HTMLElement; sel: number } | null = null;
@@ -24,27 +41,38 @@ export function menuOpen() {
 /** Select item n (1-based) of the open menu. Returns false if no such item. */
 export function pickMenu(n: number): boolean {
   const it = current?.items[n - 1];
-  if (!it) return false;
+  if (!it || it.disabled) return false;
   closeMenu();
   it.run();
   return true;
 }
 
-export function openMenu(anchor: HTMLElement, items: MenuItem[]) {
+export function openMenu(anchor: HTMLElement, items: MenuItem[], opts: MenuOpts = {}) {
   const reopen = current?.anchor === anchor;
   closeMenu();
   if (reopen) return;
   const r = anchor.getBoundingClientRect();
-  const node = el("div", { class: "menu", role: "menu", style: { left: `${r.left}px`, top: `${r.bottom}px` } });
+  const checks = items.some((it) => it.checked !== undefined);
+  const node = el("div", { class: `menu${opts.plain ? " plain" : ""}`, role: "menu", style: { left: `${r.left}px`, top: `${r.bottom + (opts.plain ? 4 : 0)}px` } });
   items.forEach((it, i) => {
     if (it.sep) node.append(el("hr"));
-    node.append(el("div", { role: "menuitem", onmousedown: (e: Event) => { e.preventDefault(); pickMenu(i + 1); } },
-      el("span", { class: "no" }, `${i + 1})`), el("span", { class: "tx" }, it.label)));
+    if (it.head) node.append(el("p", { class: "mhead" }, it.head));
+    node.append(el("div", { role: "menuitem", class: it.disabled ? "dis" : "", "aria-disabled": it.disabled ? "true" : null,
+                            onmousedown: (e: Event) => { e.preventDefault(); pickMenu(i + 1); } },
+      opts.plain ? null : el("span", { class: "no" }, `${i + 1})`),
+      checks ? el("span", { class: "ck" }, it.checked ? "✓" : "") : null,
+      it.swatch ? el("span", { class: "sw", style: { background: it.swatch } }) : null,
+      el("span", { class: "tx" }, it.label)));
   });
   document.body.append(node);
+  // The custom window title bar (Tauri) is drawn above every menu: keep menus below it, scrolling when too tall.
+  const minTop = document.getElementById("titlebar")?.getBoundingClientRect().bottom ?? 0;
+  node.style.maxHeight = `${innerHeight - minTop - 4}px`;
+  node.style.overflowY = "auto";
+  if (opts.alignRight) node.style.left = `${Math.max(0, r.right - node.getBoundingClientRect().width)}px`;
   const over = node.getBoundingClientRect();
   if (over.right > innerWidth) node.style.left = `${Math.max(0, innerWidth - over.width - 4)}px`;
-  if (over.bottom > innerHeight) node.style.top = `${Math.max(0, r.top - over.height)}px`;
+  if (over.bottom > innerHeight) node.style.top = `${Math.max(minTop, r.top - over.height)}px`;
   anchor.classList.add("open");
   current = { node, items, anchor, sel: -1 };
 }
@@ -62,5 +90,6 @@ export function enterMenu(): boolean {
 }
 
 document.addEventListener("mousedown", (e) => {
-  if (current && !current.node.contains(e.target as Node) && e.target !== current.anchor) closeMenu();
+  // anchors may hold icons: a press anywhere inside the anchor is left to its click handler (openMenu toggles)
+  if (current && !current.node.contains(e.target as Node) && !current.anchor.contains(e.target as Node)) closeMenu();
 });

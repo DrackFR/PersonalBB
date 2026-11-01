@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window and popped-out panel windows: core defaults, plus creating/closing panel windows (the UI talks to the loopback worker over HTTP).",
+  "description": "Main window and popped-out panel windows: core defaults, creating/closing panel windows, and the custom title bar of the undecorated windows (minimise, maximise/restore, drag, double-click maximise, taskbar title). The UI talks to the loopback worker over HTTP.",
   "windows": [
     "main",
     "panel-*"
@@ -9,6 +9,12 @@
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",
-    "core:window:allow-close"
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized",
+    "core:window:allow-set-title"
   ]
 }

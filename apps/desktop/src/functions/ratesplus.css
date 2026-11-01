@@ -1,0 +1,46 @@
+/* CRED, USD and the YIELDS spreads block (ratesplus.ts). Modern theme tokens (shell.css), numbers in the numeric stack;
+   cards and KPI tiles in the same language as vol.css. */
+.rp-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 10px;
+  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+.rp-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-kpi { min-width: 96px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.rp-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+.rp-kv { font-family: var(--stack-num); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-ks { font-size: 10px; color: var(--text-muted); font-family: var(--stack-num); white-space: nowrap; }
+.rp-hi { color: var(--down); }
+.rp-lo { color: var(--up); }
+
+.rp-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-raised); padding: 8px 10px; min-width: 0;
+  display: flex; flex-direction: column; gap: 6px; }
+.rp-card h4 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
+.rp-sub { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin: 2px 0 3px; }
+.rp-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; }
+.rp-err { color: var(--stale); }
+.rp-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rp-chips .chip { font-size: 10.5px; display: inline-flex; align-items: center; gap: 4px; }
+.rp-chips .chip[disabled] { opacity: .4; cursor: default; }
+.rp-sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+.rp-sw.rp-dot { border-radius: 50%; }
+.rp-legend { font-family: var(--stack-num); font-size: 10.5px; }
+.rp-legend2 { display: flex; flex-wrap: wrap; gap: 12px; font-size: 10.5px; color: var(--text-secondary); }
+
+.rp-chart { position: relative; min-height: 180px; flex: none; }
+.rp-scroll { overflow: auto; max-height: 340px; }
+.rp-scroll.rp-short { max-height: 240px; }
+.rp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.rp-svg { width: 100%; height: auto; display: block; max-width: 900px; }
+line.rp-gl { stroke: #2a2a2d; stroke-width: 1; }
+line.rp-zero { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.rp-ax { font-size: 9.5px; fill: var(--text-muted); font-family: var(--stack-num); }
+.rp-tbl { border-collapse: collapse; font-size: 11.5px; width: 100%; max-width: 720px; }
+.rp-tbl th { text-align: right; font-weight: 500; color: var(--text-muted); font-size: 10.5px; padding: 3px 6px; border-bottom: 1px solid var(--border); }
+.rp-tbl th:first-child { text-align: left; }
+.rp-tbl td { padding: 3px 6px; border-bottom: 1px solid #1c1c1e; }
+.rp-tbl td.num { text-align: right; font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
+.rp-tbl td.up { color: var(--up); }
+.rp-tbl td.down { color: var(--down); }
+
+/* YIELDS: the country table and this block share one scrolling column */
+.rp-yields-root { position: absolute; inset: 0; overflow: auto; padding: 0 0 12px; display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg-panel); }
+.rp-yields { margin: 0 10px; }

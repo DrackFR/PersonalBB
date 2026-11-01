@@ -4,10 +4,12 @@ import { LineSeries, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, signClass, t } from "../format";
-import { settings } from "../state";
+import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
 import { PERIODS, cssVar, cutoff, makeChart } from "./charts";
+import "./curvebr.css";
+import { yieldSpreads } from "./ratesplus";
 
 const signed = (x: number | null | undefined, d = 2, suffix = "") => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}${suffix}`);
 const gap = () => el("span", { style: { width: "6px" } });
@@ -707,7 +709,7 @@ function renderCurveBR(v: View, d: any) {
     { key: "expiry", label: t("Vencimento", "Expiry"), fmt: date },
     { key: "du", label: "DU", num: true },
     { key: "rate", label: t("Taxa", "Rate"), num: true, fmt: (x) => pctOrDash(x, 3) },
-    { key: "chg_bp", label: "Δ bp", num: true, fmt: bp, heat: true, headTitle: t("contra o pregão anterior armazenado", "vs the previous stored session") },
+    { key: "chg_bp", label: "Δ bp", num: true, fmt: bp, heat: true, headTitle: t("contra o pregão imediatamente anterior (em branco sem esse ajuste)", "vs the session right before (blank without that settlement)") },
     { key: "forward", label: "Forward", num: true, fmt: (x) => pctOrDash(x, 3), headTitle: t("taxa a termo desde o vértice anterior", "forward from the previous vertex") },
   ];
   const tdCols: Col<any>[] = [
@@ -726,13 +728,16 @@ function renderCurveBR(v: View, d: any) {
     el("div", { class: "chips", style: { padding: "4px 6px" } },
       el("span", { class: "covchip" }, `DI1 ${date(d.date)} · ${s.DI1.source}`),
       el("span", { class: "covchip" }, `Tesouro Direto ${date(d.td_date)} · ${s["Tesouro Direto"].source ?? ""}`)),
-    el("div", { style: { padding: "2px 6px" } }, curveChart(lines)), legend(lines),
+    el("div", { class: "cba-top" },
+      el("div", { class: "cba-curve" }, el("div", { style: { padding: "2px 6px" } }, curveChart(lines)), legend(lines)),
+      curveAnalytics(v)),
     el("div", { class: "cols" },
       el("div", {}, el("div", { class: "sect" }, t("Futuros DI1 — curva pré", "DI1 futures — pré curve")),
         table(d.di, diCols, { numbered: true, onRow: (r) => v.run(`FUT DI1 ${r.symbol}`) })),
       el("div", {}, el("div", { class: "sect" }, t("Tesouro Direto — prefixados e IPCA+", "Tesouro Direto — prefixed and IPCA+")),
         table(d.titles, tdCols, { onRow: () => v.run("TD") }))),
     s["Tesouro Direto"].error ? el("div", { class: "note" }, `Tesouro Direto: ${s["Tesouro Direto"].error}`) : null,
+    d.chg_note ? el("div", { class: "note" }, t(d.chg_note.pt, d.chg_note.en)) : null,
     el("div", { class: "note" }, t("Taxas de compra do Tesouro Direto (não são as taxas indicativas da ANBIMA). Inflação implícita contra o DI1 interpolado (flat-forward) no mesmo número de dias úteis.",
                                    "Tesouro Direto buy rates (not ANBIMA indicative rates). Implied inflation against DI1 interpolated (flat-forward) at the same business-day count.")));
   v.setExport(() => tableExport(`curva_BR_${d.date}`, d.titles, tdCols));
@@ -741,14 +746,290 @@ function renderCurveBR(v: View, d: any) {
              ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge("", ing, 60 * 24, s.DI1.stale || s["Tesouro Direto"].stale)) });
 }
 
+// ------------------------------------------------------------------ CURVE BR · ANALYTICS (Regime / Risco / PU / Modelo)
+// Worker: curveanalytics.py (/api/curve/br/analytics). Rules (thresholds, interpolation, NS grid) come with the data.
+type CbaTab = "regime" | "risk" | "pu" | "model";
+const CBA_TABS: [CbaTab, string, string][] = [["regime", "Regime", "Regime"], ["risk", "Risco", "Risk"], ["pu", "PU", "PU"], ["model", "Modelo", "Model"]];
+const pctTag = (p: number | null | undefined) => (p == null ? "" : ` · p${Math.round(p)}`);
+
+/** The ANALYTICS card next to the DI curve; fills itself when /api/curve/br/analytics answers. */
+function curveAnalytics(v: View): HTMLElement {
+  const body = el("div", { class: "cba-body" }, el("div", { class: "muted", style: { padding: "8px" } }, t("Carregando análise da curva…", "Loading curve analytics…")));
+  const card = el("div", { class: "cba" }, el("div", { class: "cba-title" }, "ANALYTICS"), body);
+  const go = async (refresh: boolean) => {
+    try {
+      const d = await api(`/api/curve/br/analytics${refresh ? "?refresh=1" : ""}`, { signal: v.signal });
+      renderAnalytics(v, card, body, d, go);
+    } catch (e: any) {
+      if (v.signal.aborted) return;
+      fill(body, el("div", { class: "note" }, `${t("Análise indisponível", "Analytics unavailable")}: ${e?.message ?? e}`));
+    }
+  };
+  void go(false);
+  return card;
+}
+
+function renderAnalytics(v: View, card: HTMLElement, body: HTMLElement, d: any, reload: (refresh: boolean) => Promise<void>) {
+  let tab = load<CbaTab>("pbb.curvebr.tab", "regime");
+  const panes: Record<CbaTab, HTMLElement> = {
+    regime: cbaRegime(v, d, reload), risk: cbaRisk(d), pu: cbaPu(v, d), model: cbaModel(d),
+  };
+  const bar = el("div", { class: "cba-tabs", role: "tablist" });
+  const show = (k: CbaTab) => {
+    tab = k;
+    save("pbb.curvebr.tab", k);
+    for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== k;
+    bar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === k));
+  };
+  bar.append(...CBA_TABS.map(([k, pt, en]) => el("button", { class: "cba-tab", role: "tab", "data-tab": k, onclick: () => show(k) }, t(pt, en))));
+  card.querySelector(".cba-tabs")?.remove();
+  card.insertBefore(bar, body);
+  fill(body, ...Object.values(panes));
+  show(tab in panes ? tab : "regime");
+}
+
+function cbaRegime(v: View, d: any, reload: (refresh: boolean) => Promise<void>): HTMLElement {
+  const r = d.regime;
+  const pane = el("div", { class: "cba-pane" });
+  const bf = d.backfill;
+  const fillBtn = bf.pending > 0
+    ? el("button", { class: "chip", title: t(`Busca até ${bf.per_call} históricos de contratos DI1 (brapi Pro) para estender o histórico local`, `Fetches up to ${bf.per_call} DI1 contract histories (brapi Pro) to extend the local history`),
+        onclick: (e: Event) => { (e.target as HTMLButtonElement).disabled = true; (e.target as HTMLButtonElement).textContent = t("Buscando…", "Fetching…"); void reload(true); } },
+        t(`Completar histórico (${bf.pending} contratos)`, `Complete history (${bf.pending} contracts)`))
+    : null;
+  if (!r.now) {
+    pane.append(el("div", { class: "note" }, t("Sem histórico de ajustes DI1 guardado para montar os vértices.", "No stored DI1 settlements to build the vertices.")), fillBtn ?? "");
+    return pane;
+  }
+  const n = r.now;
+  const lbl = r.label;
+  const slopePct = n.pct.slope;
+  pane.append(
+    el("div", { class: "cba-sub" }, t("REGIME DA CURVA", "CURVE REGIME"), el("span", { class: "muted" }, ` · ${date(n.date)}`)),
+    el("div", { class: "cba-regime" },
+      el("span", { class: `cba-big cba-${lbl?.code ?? "na"}` }, lbl ? t(lbl.pt, lbl.en) : "—"),
+      lbl?.shape ? el("span", { class: "cba-shape" }, t(lbl.shape.pt, lbl.shape.en)) : null),
+    el("div", { class: "cba-pbar", title: t("Percentil da inclinação 5A − 1A no histórico guardado", "Percentile of the 5Y − 1Y slope in the stored history") },
+      el("span", { class: "muted" }, t("Inclinação · percentil", "Slope · percentile")),
+      el("div", { class: "cba-track" }, el("div", { class: "cba-fill", style: { width: `${slopePct ?? 0}%` } })),
+      el("span", {}, slopePct == null ? "—" : `${Math.round(slopePct)}%`)),
+    el("div", { class: "cba-kv" },
+      ...([
+        [t("Nível (1A·2A·5A)", "Level (1Y·2Y·5Y)"), n.level == null ? "—" : `${num(n.level, 2)}%`, n.pct.level],
+        [t("Inclinação 5A−1A", "Slope 5Y−1Y"), n.slope == null ? "—" : `${bp(n.slope)} bp`, n.pct.slope],
+        [t("Inclinação 10A−1A", "Slope 10Y−1Y"), n.slope10 == null ? "—" : `${bp(n.slope10)} bp`, null],
+        [t("Barriga 2·2A−1A−5A", "Belly 2·2Y−1Y−5Y"), n.curvature == null ? "—" : `${bp(n.curvature)} bp`, n.pct.curvature],
+      ] as [string, string, number | null][]).map(([k, val, p]) => el("div", {}, el("span", { class: "muted" }, k), el("b", {}, val), el("span", { class: "muted" }, pctTag(p))))),
+    el("div", { class: "cba-sub" }, t("MOVIMENTO", "MOVE")),
+    ...(["1D", "1S"] as const).map((k) => {
+      const m = r.moves[k];
+      const name = k === "1D" ? t("Último pregão", "Last session") : t("Última semana", "Last week");
+      if (!m?.vs) {
+        return el("div", { class: "cba-move" }, el("b", {}, name), el("span", { class: "muted" },
+          k === "1D" ? t(` sem o ajuste de ${date(m?.target)} (pregão imediatamente anterior)`, ` no settlement for ${date(m?.target)} (the session right before)`)
+                     : t(` sem curva guardada até ${date(m?.target)}`, ` no stored curve up to ${date(m?.target)}`)));
+      }
+      const c = m.class;
+      return el("div", { class: "cba-move", title: t(m.rule.pt, m.rule.en) },
+        el("b", {}, name), el("span", { class: "muted" }, ` ${t("vs", "vs")} ${date(m.vs)}: `),
+        el("span", { class: "cba-movelbl" }, c ? t(c.pt, c.en) : "—"),
+        c?.belly ? el("span", { class: "cba-belly" }, ` · ${t(c.belly.pt, c.belly.en)}`) : null,
+        el("div", { class: "cba-deltas" }, ...d.vertices.map((vx: any, i: number) =>
+          el("span", {}, el("span", { class: "muted" }, vx.label), " ", el("span", { class: signClass(m.d[i]) }, bp(m.d[i]))))));
+    }),
+    el("div", { class: "cba-sub" }, t("HISTÓRICO", "HISTORY"),
+      el("span", { class: "muted" }, ` · ${date(n.range.from)} – ${date(n.range.to)} (${n.range.n} ${t("pregões", "sessions")})`)),
+  );
+  const box = el("div", { class: "cba-chart" });
+  const lg = (c: string, txt: string) => el("span", {}, el("i", { style: { borderTopColor: c } }), txt);
+  const colors = { level: "#f4f4f5", slope: cssVar("--accent") || "#ff9d45", curv: "#a78bfa" };
+  pane.append(el("div", { class: "cba-legend" }, lg(colors.slope, t("inclinação 5A−1A (bp, dir.)", "slope 5Y−1Y (bp, right)")),
+    lg(colors.curv, t("barriga (bp, dir.)", "belly (bp, right)")), lg(colors.level, t("nível (%, esq.)", "level (%, left)"))), box,
+    el("div", { class: "note" }, t(r.rule.pt, r.rule.en)), el("div", { class: "note" }, t(d.history_note.pt, d.history_note.en)), fillBtn ?? "",
+    d.backfill.last?.errors?.length ? el("div", { class: "note" }, d.backfill.last.errors.slice(0, 3).join("; ")) : "");
+  requestAnimationFrame(() => {
+    if (v.signal.aborted) return;
+    const chart = makeChart(v, box);
+    chart.applyOptions({ leftPriceScale: { visible: true, borderColor: cssVar("--border") } });
+    const series = (key: string, color: string, scale: string, width = 1.5) => {
+      const s = chart.addSeries(LineSeries, { color, lineWidth: width as any, priceScaleId: scale, priceLineVisible: false, lastValueVisible: true });
+      s.setData(r.history.filter((h: any) => h[key] != null).map((h: any) => ({ time: h.date as Time, value: h[key] })));
+      return s;
+    };
+    series("slope", colors.slope, "right", 2).createPriceLine({ price: 0, color: "#52525b", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    series("curvature", colors.curv, "right");
+    series("level", colors.level, "left", 1);
+    chart.timeScale().fitContent();
+  });
+  return pane;
+}
+
+const POS_KEY = "pbb.curvebr.positions";
+
+function cbaRisk(d: any): HTMLElement {
+  const pane = el("div", { class: "cba-pane" });
+  let notional = load<number>("pbb.curvebr.notional", 1_000_000);
+  const pos = load<Record<string, number>>(POS_KEY, {});
+  const nIn = el("input", { class: "cba-in", type: "number", min: "0", step: "100000", value: String(notional),
+    title: t("Valor presente (R$) aplicado em cada vértice / contrato", "Present value (BRL) placed at each vertex / contract") }) as HTMLInputElement;
+  const krBody = el("tbody");
+  const ctBody = el("tbody");
+  const total = el("b");
+  const qtyInputs: [any, HTMLInputElement, HTMLElement][] = [];
+  const update = () => {
+    notional = Math.max(0, Number(nIn.value) || 0);
+    save("pbb.curvebr.notional", notional);
+    const kr = new Array(d.key_rates.length).fill(0);
+    let tot = 0;
+    for (const [c, inp, cell] of qtyInputs) {
+      const q = Number(inp.value) || 0;
+      if (q) pos[c.symbol] = q; else delete pos[c.symbol];
+      const pnl = -q * c.dv01;           // P&L of +1 bp: long PU loses when the rate rises
+      cell.textContent = q ? num(pnl, 2) : "—";
+      cell.className = `n ${signClass(pnl)}`;
+      tot += pnl;
+      for (const [i, w] of c.key_weights) kr[i] += pnl * w;
+    }
+    save(POS_KEY, pos);
+    total.textContent = `${num(tot, 2)}`;
+    total.className = signClass(tot);
+    krBody.replaceChildren(...d.key_rates.map((k: any, i: number) => el("tr", {},
+      el("td", {}, k.label), el("td", { class: "n" }, String(k.du)), el("td", { class: "n" }, pctOrDash(k.rate, 3)),
+      el("td", { class: "n" }, k.mod_duration == null ? "—" : num(k.mod_duration, 3)),
+      el("td", { class: "n" }, k.dv01_1mm == null ? "—" : num(k.dv01_1mm * notional / 1e6, 2)),
+      el("td", { class: `n ${signClass(kr[i])}` }, kr[i] ? num(kr[i], 2) : "—"))));
+    ctBody.querySelectorAll<HTMLElement>("[data-n]").forEach((td) => {
+      const c = d.contracts[Number(td.dataset.n)];
+      td.textContent = num(notional / c.pu, 2);
+    });
+  };
+  ctBody.append(...d.contracts.map((c: any, i: number) => {
+    const inp = el("input", { class: "cba-qty", type: "number", step: "1", value: pos[c.symbol] ? String(pos[c.symbol]) : "", placeholder: "0", oninput: update }) as HTMLInputElement;
+    const cell = el("td", { class: "n" }, "—");
+    qtyInputs.push([c, inp, cell]);
+    return el("tr", {}, el("td", {}, c.symbol), el("td", { class: "n" }, String(c.du)), el("td", { class: "n" }, pctOrDash(c.rate, 3)),
+      el("td", { class: "n" }, num(c.pu, 2)), el("td", { class: "n" }, num(c.dv01, 2)), el("td", { class: "n", "data-n": String(i) }, ""),
+      el("td", { class: "n" }, inp), cell);
+  }));
+  nIn.addEventListener("input", update);
+  const th = (txt: string, title?: string, n = true) => el("th", { class: n ? "n" : "", title }, txt);
+  pane.append(
+    el("div", { class: "cba-sub" }, t("DV01 POR VÉRTICE (KEY RATES)", "KEY-RATE DV01"),
+      el("label", { class: "cba-nlabel" }, t("Valor presente R$ ", "Present value BRL "), nIn)),
+    el("table", { class: "grid cba-grid" }, el("thead", {}, el("tr", {}, th(t("Vértice", "Vertex"), undefined, false), th("DU"), th(t("Taxa", "Rate")),
+      th(t("Dur. mod.", "Mod. dur."), t("(DU/252)/(1+i), anos", "(DU/252)/(1+i), years")),
+      th("DV01 R$", t("R$ por bp do valor presente acima no vértice", "BRL per bp of the present value above at the vertex")),
+      th(t("Posição +1bp", "Position +1bp"), t("P&L (R$) da sua posição em DI1 para +1 bp no vértice (DV01 de cada contrato repartido linearmente entre os vértices vizinhos)",
+                                              "P&L (BRL) of your DI1 position for +1 bp at the vertex (each contract's DV01 split linearly between the neighbouring vertices)")))), krBody),
+    el("div", { class: "cba-total" }, t("P&L da posição para +1 bp paralelo: R$ ", "Position P&L for a +1 bp parallel move: BRL "), total),
+    el("div", { class: "cba-sub" }, t("DV01 POR CONTRATO", "DV01 PER CONTRACT")),
+    el("div", { class: "cba-scroll" }, el("table", { class: "grid cba-grid" }, el("thead", {}, el("tr", {}, th(t("Contrato", "Contract"), undefined, false), th("DU"), th(t("Taxa", "Rate")), th("PU"),
+      th(t("DV01/contr.", "DV01/contr."), "PU·(DU/252)/(1+i)·0,0001"), th(t("Contr. p/ VP", "Contr. for PV"), t("valor presente ÷ PU", "present value ÷ PU")),
+      th(t("Qtd", "Qty"), t("+ comprado em PU (aplicado em taxa) · − vendido em PU (tomado)", "+ long PU (receiving the rate) · − short PU (paying)")),
+      th("P&L +1bp", t("−Qtd × DV01", "−Qty × DV01")))), ctBody)),
+    el("div", { class: "note" }, t("DV01 em R$ por contrato (PU de vencimento 100.000) e por bp. Posições ficam só neste computador.",
+                                   "DV01 in BRL per contract (100,000 at expiry) per bp. Positions stay on this computer only.")));
+  update();
+  return pane;
+}
+
+function cbaPu(v: View, d: any): HTMLElement {
+  const cols: Col<any>[] = [
+    { key: "symbol", label: t("Contrato", "Contract") },
+    { key: "du", label: "DU", num: true },
+    { key: "rate", label: t("Taxa", "Rate"), num: true, fmt: (x) => pctOrDash(x, 3) },
+    { key: "pu", label: "PU", num: true, fmt: (x) => num(x, 2), headTitle: "100.000 / (1+i)^(DU/252)" },
+    { key: "pu_b3", label: t("PU ajuste B3", "B3 settle PU"), num: true, fmt: (x) => (x == null ? "—" : num(x, 2)) },
+    { key: "d_pu", label: "Δ PU", num: true, fmt: (x) => signed(x, 2), heat: true,
+      headTitle: t("contra o ajuste do pregão imediatamente anterior (em branco sem ele)", "vs the settlement of the session right before (blank without it)") },
+    { key: "carry", label: t("Carrego", "Carry"), num: true, fmt: (x) => signed(x, 2), headTitle: t("PU(taxa anterior, DU de hoje) − PU anterior", "PU(previous rate, today's DU) − previous PU") },
+    { key: "rate_effect", label: t("Efeito taxa", "Rate effect"), num: true, fmt: (x) => signed(x, 2), headTitle: t("PU − PU(taxa anterior, DU de hoje)", "PU − PU(previous rate, today's DU)") },
+    { key: "chg_bp", label: "Δ bp", num: true, fmt: bp, heat: true },
+  ];
+  return el("div", { class: "cba-pane" },
+    el("div", { class: "cba-sub" }, t("PU POR CONTRATO DI1", "PU PER DI1 CONTRACT"), el("span", { class: "muted" }, ` · ${date(d.date)}`)),
+    el("div", { class: "cba-scroll" }, table(d.contracts, cols, { onRow: (r) => v.run(`FUT DI1 ${r.symbol}`) })),
+    el("div", { class: "note" }, t("PU = 100.000/(1+i)^(DU/252), DU do pregão ao vencimento. ΔPU = carrego (passagem do tempo à taxa anterior) + efeito da variação de taxa.",
+                                   "PU = 100,000/(1+i)^(DU/252), DU from the session to expiry. ΔPU = carry (time passing at the previous rate) + effect of the rate change.")));
+}
+
+function residualBars(points: any[], w = 520, h = 120): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("class", "cba-svg");
+  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const e = document.createElementNS(ns, tag);
+    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
+    if (text) e.textContent = text;
+    svg.append(e);
+    return e;
+  };
+  const m = Math.max(5, ...points.map((p) => Math.abs(p.resid_bp)));
+  const L = 30, B = 4, mid = (h - B) / 2;
+  const bw = (w - L) / Math.max(1, points.length);
+  add("line", { x1: L, x2: w, y1: mid, y2: mid, stroke: "#3f3f46" });
+  add("text", { x: L - 4, y: 10, fill: "#71717a", "font-size": 9, "text-anchor": "end" }, `+${Math.round(m)}`);
+  add("text", { x: L - 4, y: h - B, fill: "#71717a", "font-size": 9, "text-anchor": "end" }, `−${Math.round(m)}`);
+  points.forEach((p, i) => {
+    const y = (p.resid_bp / m) * (mid - 2);
+    const r = add("rect", { x: L + i * bw + 1, width: Math.max(1, bw - 2), y: y > 0 ? mid - y : mid, height: Math.max(0.5, Math.abs(y)),
+      fill: !p.in_fit ? "#52525b" : p.tag === "cheap" ? "#22c55e" : p.tag === "rich" ? "#ef4444" : "#71717a" });
+    const tt = document.createElementNS(ns, "title");
+    tt.textContent = `${p.symbol}: ${num(p.resid_bp, 1)} bp`;
+    r.append(tt);
+  });
+  return svg;
+}
+
+function cbaModel(d: any): HTMLElement {
+  const m = d.model;
+  const pane = el("div", { class: "cba-pane" });
+  if (!m) {
+    pane.append(el("div", { class: "note" }, t("Contratos insuficientes para o ajuste.", "Not enough contracts to fit.")));
+    return pane;
+  }
+  const lines: CurveLine[] = [
+    { label: t("Nelson–Siegel", "Nelson–Siegel"), color: cssVar("--accent") || "#ff9d45", width: 1.5, points: m.grid.map((g: any) => [g.years, g.rate]) },
+    { label: t("DI1 mercado", "DI1 market"), color: "#f4f4f5", width: 0.01, dots: true, points: m.points.map((p: any) => [p.years, p.rate]) },
+  ];
+  const svg = curveChart(lines, 520, 190);
+  svg.setAttribute("class", "cba-svg");
+  const tag = (x: string) => (x === "cheap" ? t("barato", "cheap") : x === "rich" ? t("caro", "rich") : t("justo", "fair"));
+  const cols: Col<any>[] = [
+    { key: "symbol", label: t("Contrato", "Contract") },
+    { key: "du", label: "DU", num: true },
+    { key: "rate", label: t("Mercado", "Market"), num: true, fmt: (x) => pctOrDash(x, 3) },
+    { key: "model", label: t("Modelo", "Model"), num: true, fmt: (x) => pctOrDash(x, 3) },
+    { key: "resid_bp", label: t("Resíduo bp", "Residual bp"), num: true, fmt: bp, heat: true, headTitle: t("mercado − modelo", "market − model") },
+    { key: "tag", label: "", fmt: (x, r) => (r.in_fit ? tag(x) : t("fora do ajuste", "not fitted")), cls: (x) => (x === "cheap" ? "up" : x === "rich" ? "down" : "muted") },
+  ];
+  const f = (k: string, val: string, title: string) => el("div", { title }, el("span", { class: "muted" }, k), el("b", {}, val));
+  pane.append(
+    el("div", { class: "cba-sub" }, t("NELSON–SIEGEL · FATORES", "NELSON–SIEGEL · FACTORS")),
+    el("div", { class: "cba-kv" },
+      f("β0", `${num(m.b0, 2)}%`, t("nível de longo prazo", "long-run level")),
+      f("β1", `${signed(m.b1 * 100, 0)} bp`, t("inclinação (curto − longo = β1)", "slope (short − long = β1)")),
+      f("β2", `${signed(m.b2 * 100, 0)} bp`, t("curvatura (barriga)", "curvature (belly)")),
+      f("τ", `${num(m.tau, 2)} ${t("anos", "yrs")}`, t("decaimento (λ = 1/τ)", "decay (λ = 1/τ)")),
+      f(t("Curto β0+β1", "Short β0+β1"), `${num(m.short, 2)}%`, t("taxa do modelo no prazo zero", "model rate at zero maturity")),
+      f("RMSE", `${num(m.rmse_bp, 1)} bp`, t(`${m.n} contratos no ajuste`, `${m.n} contracts in the fit`))),
+    svg, legend(lines),
+    el("div", { class: "cba-sub" }, t("RESÍDUO POR CONTRATO (MERCADO − MODELO)", "RESIDUAL PER CONTRACT (MARKET − MODEL)")),
+    residualBars(m.points),
+    el("div", { class: "cba-scroll" }, table(m.points, cols)),
+    el("div", { class: "note" }, t(m.rule.pt, m.rule.en)));
+  return pane;
+}
+
 register({
   name: "YIELDS",
   title: ["Juros soberanos por país", "Sovereign yields by country"],
   aliases: ["WB"],
   usage: "YIELDS",
   help: [
-    "Juros de 2 e 10 anos por país, de arquivos oficiais diários: EUA (Treasury, par), zona do euro (BCE, spot AAA e todos os governos), Japão (MoF, par), Reino Unido (BoE, cupom zero; o curto é 5 anos) e Brasil (DI1 interpolado em 504 e 2520 dias úteis). Inclinação 2–10 anos e variações em pontos-base; a coluna Tipo diz o que cada número é — par, spot ou futuro DI. Clique para a curva completa.",
-    "2- and 10-year yields by country from official daily files: US (Treasury, par), euro area (ECB, AAA and all-government spot), Japan (MoF, par), UK (BoE, zero-coupon; the short point is 5 years) and Brazil (DI1 interpolated at 504 and 2,520 business days). 2s10s slope and changes in basis points; the Type column says what each number is — par, spot or DI future. Click for the full curve.",
+    "Juros de 2 e 10 anos por país, de arquivos oficiais diários: EUA (Treasury, par), zona do euro (BCE, spot AAA e todos os governos), Japão (MoF, par), Reino Unido (BoE, cupom zero; o curto é 5 anos) e Brasil (DI1 interpolado em 504 e 2520 dias úteis). Inclinação 2–10 anos e variações em pontos-base; a coluna Tipo diz o que cada número é — par, spot ou futuro DI. Clique para a curva completa. Abaixo: inclinações 2s10s e 3m10y dos EUA (FRED) e DI 5A−1A / 10A−2A do Brasil (histórico local de ajustes DI1), juros reais TIPS 5A/10A e breakevens 5A/10A/5A5A, com histórico, percentil e z-score na janela (5, 10 ou 20 anos).",
+    "2- and 10-year yields by country from official daily files: US (Treasury, par), euro area (ECB, AAA and all-government spot), Japan (MoF, par), UK (BoE, zero-coupon; the short point is 5 years) and Brazil (DI1 interpolated at 504 and 2,520 business days). 2s10s slope and changes in basis points; the Type column says what each number is — par, spot or DI future. Click for the full curve. Below: US 2s10s and 3m10y slopes (FRED) and Brazil DI 5Y−1Y / 10Y−2Y (local history of DI1 settlements), TIPS 5Y/10Y real yields and 5Y/10Y/5Y5Y breakevens, with history, percentile and z-score over the window (5, 10 or 20 years).",
   ],
   async render(v) {
     loading(v, "Treasury / ECB / MoF / BoE / B3");
@@ -769,10 +1050,13 @@ register({
         { key: "note", label: t("Nota", "Note"), cls: () => "muted" },
       ];
       const errs = Object.entries(d.errors ?? {});
-      fill(v.body, table(d.rows, cols, { numbered: true, onRow: (r) => r.cmd && v.run(r.cmd) }),
+      // Etapa 4: the spreads / real yields / breakevens block (ratesplus.ts) below the country table, one scroll.
+      fill(v.body, el("div", { class: "rp-yields-root" },
+        table(d.rows, cols, { numbered: true, onRow: (r) => r.cmd && v.run(r.cmd) }),
         errs.length ? el("div", { class: "note" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null,
         el("div", { class: "note" }, t("Datas diferem por país (fusos e calendários de cada fonte). Δ em pontos-base; 1D = pregão anterior da própria fonte.",
-                                       "Dates differ by country (each source's time zone and calendar). Δ in basis points; 1D = the source's previous session.")));
+                                       "Dates differ by country (each source's time zone and calendar). Δ in basis points; 1D = the source's previous session.")),
+        yieldSpreads(v)));
       v.setExport(() => tableExport("juros_soberanos", d.rows, cols));
       v.status({ source: "Treasury · ECB · MoF · BoE · B3", base: t("% a.a.", "% p.a."), ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" }
                : { badge: "fresh" as const, badgeText: t("oficial", "official") }) });

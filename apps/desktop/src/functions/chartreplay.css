@@ -1,0 +1,64 @@
+/* CHART replay transport bar (chartreplay.ts) and MTF mini charts (chartmtf.ts). Theme tokens only, so it follows
+   the classic and "modern" themes; modern gets rounded controls at the end. */
+
+/* ---- replay bar: in flow at the bottom of the chart host (the chart box shrinks above it) */
+.rp-bar {
+  position: relative; z-index: 4; flex: 0 0 26px; height: 26px; display: flex; align-items: center; gap: 2px;
+  padding: 0 6px; background: var(--bg-raised, #161617); border-top: 1px solid var(--border); color: var(--text-secondary);
+  font-size: 11px; outline: none; user-select: none; font-variant-numeric: tabular-nums;
+}
+.rp-bar:focus-visible { box-shadow: inset 0 0 0 1px var(--focus, var(--accent)); }
+.rp-tag { color: var(--chart-accent, var(--accent)); font-weight: 600; letter-spacing: .4px; font-size: 10px; margin-right: 4px; }
+.rp-btn {
+  width: 22px; height: 20px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.rp-btn:hover { background: var(--bg-hover, #2a2a2a); color: var(--text-primary); }
+.rp-btn.rp-play.on { color: var(--chart-accent, var(--accent)); }
+.rp-speed {
+  min-width: 30px; height: 18px; padding: 0 5px; margin: 0 4px; border: 1px solid var(--border); border-radius: 0;
+  background: transparent; color: var(--text-primary); font-size: 10.5px; cursor: pointer;
+}
+.rp-speed:hover { border-color: var(--text-muted); }
+.rp-slider { flex: 1 1 auto; min-width: 40px; height: 14px; margin: 0 6px; accent-color: var(--chart-accent, var(--accent)); cursor: pointer; }
+.rp-when { color: var(--text-primary); white-space: nowrap; }
+.rp-count { color: var(--text-muted); white-space: nowrap; margin: 0 4px 0 6px; }
+.rp-btn.rp-x { margin-left: 2px; }
+.rp-btn.rp-x:hover { color: var(--down); }
+
+/* pick mode: hint at the top centre of the chart, crosshair cursor on the plot */
+.rp-hint {
+  position: absolute; z-index: 6; top: 26px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 5px 6px 5px 10px; background: var(--bg-raised, #161617); border: 1px solid var(--chart-accent, var(--accent));
+  color: var(--text-primary); font-size: 11.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+.rp-hint-btn {
+  height: 20px; padding: 0 8px; border: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text-secondary);
+  font-size: 11px; cursor: pointer;
+}
+.rp-hint-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.rp-picking, .rp-picking canvas { cursor: crosshair !important; }
+
+/* ---- MTF: N mini charts side by side; one per row when the panel is narrow */
+.mtf { position: absolute; inset: 0; padding: 4px; container-type: inline-size; }
+.mtf-grid { height: 100%; display: grid; gap: 4px; grid-auto-rows: minmax(0, 1fr); }
+@container (max-width: 560px) { .mtf-grid { grid-template-columns: minmax(0, 1fr) !important; } }
+.mtf-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); }
+.mtf-h {
+  flex: 0 0 20px; display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 11px; white-space: nowrap; overflow: hidden;
+  color: var(--text-secondary); border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums;
+}
+.mtf-tk { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 3em; }
+.mtf-px { color: var(--text-primary); }
+.mtf-ma { color: var(--chart-accent, var(--accent)); }
+.mtf-n { margin-left: auto; }
+.mtf-box { flex: 1; min-height: 0; position: relative; }
+.mtf-na { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--text-muted); font-size: 11px; }
+
+/* ---- modern theme */
+:root[data-theme="modern"] .rp-bar { font-family: var(--sans); }
+:root[data-theme="modern"] .rp-btn, :root[data-theme="modern"] .rp-speed, :root[data-theme="modern"] .rp-hint-btn { border-radius: 4px; }
+:root[data-theme="modern"] .rp-hint { border-radius: 6px; font-family: var(--sans); }
+:root[data-theme="modern"] .mtf-cell { border-radius: 4px; overflow: hidden; }
+:root[data-theme="modern"] .mtf-h { font-family: var(--sans); }
+:root[data-theme="modern"] .mtf-tk { font-family: var(--m-mono); font-weight: 500; }

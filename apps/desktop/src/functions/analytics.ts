@@ -103,6 +103,25 @@ function renderBond(v: View, out: HTMLElement, r: any) {
 }
 
 // ------------------------------------------------------------------ SCREEN
+// Column headers for the screen's metric identifiers: [label pt, label en, definition pt, definition en].
+const SCREEN_LABELS: Record<string, [string, string, string, string]> = {
+  receita: ["Receita", "Revenue", "receita líquida", "net revenue"],
+  lucro_bruto: ["Lucro bruto", "Gross profit", "lucro bruto", "gross profit"],
+  ebit: ["EBIT", "EBIT", "resultado antes do resultado financeiro e dos tributos", "earnings before financial result and taxes"],
+  lucro_liq: ["Lucro líq.", "Net income", "lucro líquido consolidado", "consolidated net income"],
+  ativo: ["Ativo", "Assets", "ativo total", "total assets"],
+  pl: ["PL", "Equity", "patrimônio líquido", "shareholders' equity"],
+  caixa: ["Caixa", "Cash", "caixa e equivalentes", "cash and equivalents"],
+  divida_liq: ["Dív. líq.", "Net debt", "empréstimos CP+LP − caixa − aplicações (negativo = caixa líquido)", "ST+LT borrowings − cash − investments (negative = net cash)"],
+  margem_bruta: ["Margem bruta", "Gross margin", "lucro bruto / receita", "gross profit / revenue"],
+  margem_ebit: ["Margem EBIT", "EBIT margin", "EBIT / receita", "EBIT / revenue"],
+  margem_liq: ["Margem líq.", "Net margin", "lucro líquido / receita", "net income / revenue"],
+  roe: ["ROE", "ROE", "lucro líquido / PL", "net income / equity"],
+  roa: ["ROA", "ROA", "lucro líquido / ativo", "net income / assets"],
+  dl_pl: ["Dív. líq./PL", "Net debt/Equity", "dívida líquida / PL (negativo = caixa líquido)", "net debt / equity (negative = net cash)"],
+  dl_ebit: ["Dív. líq./EBIT", "Net debt/EBIT", "dívida líquida / EBIT (negativo = caixa líquido ou EBIT negativo)", "net debt / EBIT (negative = net cash or negative EBIT)"],
+};
+
 register({
   name: "SCREEN",
   title: ["Screening de companhias", "Company screen"],
@@ -136,7 +155,8 @@ register({
         const cols: Col<any>[] = [
           { key: "name", label: t("Companhia", "Company") },
           { key: "cd_cvm", label: "CVM", num: true },
-          ...show.map((m) => ({ key: m, label: m, num: true, fmt: (x: number) => (ratio(m) ? pct(x) : /dl_/.test(m) ? num(x, 2) : big(x)) })),
+          ...show.map((m) => ({ key: m, label: SCREEN_LABELS[m] ? t(SCREEN_LABELS[m][0], SCREEN_LABELS[m][1]) : m,
+            headTitle: SCREEN_LABELS[m] ? `${m}: ${t(SCREEN_LABELS[m][2], SCREEN_LABELS[m][3])}` : m, num: true, fmt: (x: number) => (ratio(m) ? pct(x) : /dl_/.test(m) ? num(x, 2) : big(x)) })),
           { key: "available_at", label: t("Disponível", "Available"), fmt: date },
         ];
         v.body.replaceChildren(

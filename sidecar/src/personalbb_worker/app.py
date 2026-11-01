@@ -1,6 +1,7 @@
 """Local HTTP API (stdlib only). Binds to loopback; the UI talks to /api/*."""
 
 import json
+import os
 import re
 import threading
 import traceback
@@ -77,7 +78,9 @@ def adjusted(bars: list[dict], divs: list[dict]) -> list[dict]:
 # ------------------------------------------------------------------ handlers
 
 def h_health(q):
-    return {"ok": True, "version": __version__, "mode": config.MODE, "time": now_iso(), "universe": _warm,
+    # "login": whether this worker enforces sign-in; the installed shell never reuses one that doesn't.
+    return {"ok": True, "app": "personalbb", "version": __version__, "login": license.required(), "mode": config.MODE,
+            "time": now_iso(), "universe": _warm,
             "keys": {c["id"]: c["key_origin"] is not None for c in connectors.status() if c["secret"]}}
 
 
@@ -89,27 +92,42 @@ def h_status(q):
 
 
 def h_search(q):
+    from . import searchdesc  # market / kind chips and a readable one-liner per item (top-bar search dropdown)
+
+    def enrich(rows):
+        for r in rows:
+            r.update({k: v for k, v in searchdesc.describe(r["ticker"], r.get("name"), r.pop("class", None)).items()
+                      if v or k not in r})
+        return rows
+
     term = (q.get("q") or "").upper().strip()
     if not term:
         return {"items": []}
     if term.isdigit():  # CVM code lookup (used when opening screen results)
-        return {"items": store.rows("SELECT ticker, name FROM security WHERE cd_cvm=? ORDER BY length(ticker), ticker",
-                                    (str(int(term)),))}
+        return {"items": enrich(store.rows("SELECT ticker, name, class FROM security WHERE cd_cvm=? "
+                                           "ORDER BY length(ticker), ticker", (str(int(term)),)))}
     items = []
     if "." in term or "-" in term:  # explicit market suffix / crypto pair
-        r = markets.route(term)
+        try:
+            r = markets.route(term)
+        except Exception:  # malformed term: fall through to the plain searches
+            r = None
         if r:
-            return {"items": [{"ticker": r.id, "name": markets.security(r).get("name")}]}
+            try:
+                sec = markets.security(r) or {}
+            except Exception:  # SEC list unreachable / malformed pair: still offer the id (one keystroke, no error)
+                sec = {}
+            return {"items": enrich([{"ticker": r.id, "name": sec.get("name"), "class": sec.get("class")}])}
     if fixtures.TICKER.startswith(term) or "DEMO" in term:
         items.append({"ticker": fixtures.TICKER, "name": fixtures.SECURITY["name"], "fixture": True})
-    items += store.rows("SELECT ticker, name FROM security WHERE ticker LIKE ? ORDER BY length(ticker), ticker LIMIT 12",
+    items += store.rows("SELECT ticker, name, class FROM security WHERE ticker LIKE ? ORDER BY length(ticker), ticker LIMIT 12",
                         (term + "%",))
     if len(items) < 8 and len(term) >= 3:
-        items += store.rows("SELECT ticker, name FROM security WHERE upper(name) LIKE ? AND ticker NOT LIKE ? "
+        items += store.rows("SELECT ticker, name, class FROM security WHERE upper(name) LIKE ? AND ticker NOT LIKE ? "
                             "ORDER BY ticker LIMIT 8", (f"%{term}%", term + "%"))
     if len(items) < 15 and config.MODE != "fixtures":
         items += markets.search(term)
-    return {"items": items[:15], "universe": _warm["tickers"]}
+    return {"items": enrich(items[:15]), "universe": _warm["tickers"]}
 
 
 def h_security(q, ticker):
@@ -183,9 +201,24 @@ def h_fin(q, ticker):
     return {"security": sec, "doc": doc, "stmt": stmt, "year": year, **res}
 
 
+def _last_years(d: dict, years: int | None) -> dict:
+    """?years=N (CGRID, SEAS): keep only the last N years of bars — brapi's full history can be ~1 MB of JSON.
+    sources / ingested_at describe the bars actually returned."""
+    if not years:
+        return d
+    cut = (date.today() - timedelta(days=366 * years)).isoformat()
+    bars = [b for b in d["bars"] if b["date"] >= cut]
+    return {**d, "bars": bars, "sources": sorted({b["source"] for b in bars}),
+            "ingested_at": max((b["ingested_at"] for b in bars if b.get("ingested_at")), default=None)}
+
+
 def h_prices(q, ticker):
+    years = int(q["years"]) if (q.get("years") or "").isdigit() and int(q["years"]) > 0 else None
     if r := markets.route(ticker):
-        return markets.prices(r)
+        # Macro ids: 'years' only trims. The series keeps its default window — and so the same base-100 origin as
+        # W/DES/CHART for CDI/SELIC/IPCA — unless more history than that window is asked for.
+        window = years if years and markets.is_macro(r) and years > markets.macroseries.default_years(r.id) else None
+        return _last_years(markets.prices(r, window), years)
     sec = resolve(ticker)
     t = sec["ticker"]
     if sec.get("source") == fixtures.SOURCE:
@@ -209,9 +242,9 @@ def h_prices(q, ticker):
     for r in rows:
         merged.setdefault(r["date"], r)  # COTAHIST wins on overlapping dates
     bars = [merged[d] for d in sorted(merged)]
-    return {"security": sec, "bars": adjusted(bars, divs), "sources": sorted({b["source"] for b in bars}),
-            "dividends": divs, "errors": errors,
-            "ingested_at": max((b["ingested_at"] for b in bars), default=None)}
+    return _last_years({"security": sec, "bars": adjusted(bars, divs), "sources": sorted({b["source"] for b in bars}),
+                        "dividends": divs, "errors": errors,
+                        "ingested_at": max((b["ingested_at"] for b in bars), default=None)}, years)
 
 
 def _monitor_row(ticker: str) -> dict:
@@ -234,6 +267,7 @@ def _monitor_row(ticker: str) -> dict:
     month = (date.fromisoformat(last["date"]) - timedelta(days=30)).isoformat()
     ytd = f"{last['date'][:4]}-01-01"
     ytd_base = next((b for b in reversed(bars) if b["date"] < ytd), None)
+    from . import monitorflags  # W row extras (ex-dividend flag, relative volume)
     return {
         "ticker": d["security"]["ticker"], "name": d["security"].get("name"), "last": last["close"],
         "date": last["date"], "volume": last.get("volume"),
@@ -243,11 +277,13 @@ def _monitor_row(ticker: str) -> dict:
         "rytd": last["close"] / ytd_base["close"] - 1 if ytd_base else None,
         "spark": [b["close"] for b in bars[-60:]], "source": " + ".join(d["sources"]),
         "history_from": bars[0]["date"],
+        **monitorflags.extra(d, bars),
     }
 
 
 def h_monitor(q):
-    tickers = [t for t in re.split(r"[,\s]+", (q.get("tickers") or "").upper()) if t][:60]
+    tickers = [t for t in re.split(r"[,\s]+", (q.get("tickers") or "").upper()) if t]
+    tickers = tickers[:60] + [t for t in tickers[60:61] if t == "IBOV.IDX"]  # W's grouped view appends its IBOV root row
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(_monitor_row, tickers))
     fields = [f for f in (q.get("fields") or "").split(",") if f]
@@ -255,6 +291,10 @@ def h_monitor(q):
         from . import monitorfields
         ext = monitorfields.extras([r["ticker"] for r in rows if not r.get("error")], fields)
         rows = [{**r, **ext.get(r["ticker"], {})} for r in rows]
+    if q.get("group") == "sector":  # W's "Setor" grouping: B3 sector classification, other markets by kind
+        from . import sectorgroups
+        groups = sectorgroups.group_of([r["ticker"] for r in rows])
+        rows = [{**r, "group": groups.get(r["ticker"])} for r in rows]
     return {"rows": rows, "time": now_iso()}
 
 
@@ -417,6 +457,8 @@ from . import performance  # noqa: E402  (TWR + benchmarks from the ledger)
 ROUTES_GET += performance.ROUTES_GET
 from . import calc, curves, econcal, ecst, focus, fx  # noqa: E402  (CROSS, FOCUS, ECON, CAL, CURVE/YIELDS, CALC)
 ROUTES_GET += fx.ROUTES_GET + focus.ROUTES_GET + ecst.ROUTES_GET + econcal.ROUTES_GET + curves.ROUTES_GET + calc.ROUTES_GET
+from . import curveanalytics  # noqa: E402  (CURVE BR analytics: Regime / Risco / PU / Modelo)
+ROUTES_GET += curveanalytics.ROUTES_GET
 from . import totalreturn  # noqa: E402  (TRA: price vs total return, any market)
 ROUTES_GET += totalreturn.ROUTES_GET
 from . import fields  # noqa: E402  (FLDS data dictionary)
@@ -433,6 +475,10 @@ from . import alerts  # noqa: E402  (ALRT: CVM IPE / SEC filing alerts for the W
 ROUTES_GET += alerts.ROUTES_GET
 from . import holders, members, wacc  # noqa: E402  (HDS shareholders, MEMB index members, WACC)
 ROUTES_GET += holders.ROUTES_GET + members.ROUTES_GET + wacc.ROUTES_GET
+from . import gmm, marketmap, weather  # noqa: E402  (GMM macro movers, MMAP market map, CLOCK weather)
+ROUTES_GET += gmm.ROUTES_GET + marketmap.ROUTES_GET + weather.ROUTES_GET
+from . import markethours  # noqa: E402  (B3 / NYSE open-closed state for the status bar)
+ROUTES_GET += markethours.ROUTES_GET
 ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
     (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
     (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
@@ -470,13 +516,38 @@ ROUTES_POST += license.ROUTES_POST
 from . import ai  # noqa: E402  (ASK assistant, document summaries/Q&A, news brief, plain-language SQL)
 ROUTES_GET += ai.ROUTES_GET
 ROUTES_POST += ai.ROUTES_POST
+from . import paper  # noqa: E402  (CHART paper trading: simulated orders at the worker's delayed last price)
+ROUTES_GET += paper.ROUTES_GET
+ROUTES_POST += paper.ROUTES_POST
+from . import garch, regimes  # noqa: E402  (GARCH vol, VOLS vol state, CHART GARCH bands, REGM HMM regimes)
+ROUTES_GET += garch.ROUTES_GET + regimes.ROUTES_GET
+from . import quotes  # noqa: E402  (COT multi-asset quote table: /api/quotes?ids=)
+ROUTES_GET += quotes.ROUTES_GET
+# Etapa 4 — Fase 2 (portfólio, macro, risco). /api/yields/spreads is already in curves.ROUTES_GET.
+from . import cycles, inflation  # noqa: E402  (CYCL business-cycle quadrant, INFL IPCA/cores/breakeven/US CPI)
+ROUTES_GET += cycles.ROUTES_GET + inflation.ROUTES_GET
+from . import credit, usdmon  # noqa: E402  (CRED credit spreads, USD dollar monitor)
+ROUTES_GET += credit.ROUTES_GET + usdmon.ROUTES_GET
+from . import flow, liquidity  # noqa: E402  (LIQ liquidity /api/liq/*, FLOW investor + FX flow /api/flow)
+ROUTES_GET += liquidity.ROUTES_GET + flow.ROUTES_GET
+from . import regimemap, volcones  # noqa: E402  (VCON vol cones, RMAP multi-asset regime map)
+ROUTES_GET += volcones.ROUTES_GET + regimemap.ROUTES_GET
+from . import exposure, scenarios  # noqa: E402  (EXPO exposure by sector/currency/class/factor/regime; SCEN scenario shocks)
+ROUTES_GET += exposure.ROUTES_GET + scenarios.ROUTES_GET
+from . import anomalies, corrmap, drawsignal, rrg  # noqa: E402  (RRG, CORM, ANOM, DRAW)
+ROUTES_GET += rrg.ROUTES_GET + corrmap.ROUTES_GET + anomalies.ROUTES_GET + drawsignal.ROUTES_GET
+
+
+class Server(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR lets a second worker bind the same port and share it silently: fail instead.
+    allow_reuse_address = os.name != "nt"
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = f"PersonalBBWorker/{__version__}"
 
-    def log_message(self, fmt, *args):  # quieter console
-        if config.MODE != "fixtures":
+    def log_message(self, fmt, *args):  # quieter console; the shell probes /api/health every 3 s (worker.log)
+        if config.MODE != "fixtures" and not getattr(self, "path", "").startswith("/api/health"):
             super().log_message(fmt, *args)
 
     def _cors(self):
@@ -577,6 +648,13 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(pattern, url.path)
             if m:
                 return self._run(fn, q, *m.groups())
+        # encodeURIComponent turns '^BVSP' into '%5EBVSP', which no [...^] ticker class matches: retry decoded.
+        dec = urllib.parse.unquote(url.path)
+        if dec != url.path:
+            for pattern, fn in ROUTES_GET:
+                m = re.match(pattern, dec)
+                if m:
+                    return self._run(fn, q, *m.groups())
         self._send(404, {"error": f"no route {url.path}"})
 
     def _body(self) -> bytes:
@@ -618,7 +696,7 @@ def main():
     ivhist.start_poller()  # daily ATM-IV snapshot for watched B3 underlyings
     debentures.start_poller()  # ANBIMA 5-day file every 6 h -> local history
     salt.start_poller()
-    srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
+    srv = Server((config.HOST, config.PORT), Handler)
     print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "
           f"state={config.STATE_DIR}", flush=True)
     try:

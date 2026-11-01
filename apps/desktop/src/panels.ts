@@ -1,10 +1,17 @@
-// Panel manager: up to four panels, colour-linked groups (A–F), pin, back-stack,
-// per-panel status line, export. The command bar writes into the active panel;
-// a security change is broadcast to other unpinned panels in the same group.
+// Panel manager: tiled panels (any number, zero = empty workspace), optional floating panels above the grid,
+// colour-linked groups (A–F), pin, back-stack, per-panel status line, export. The search/command line writes into the
+// active panel (or opens a panel when there is none); a security change is broadcast to other unpinned panels in the
+// same group.
+// Panel header (modern shell, one 28 px row): [link icon in the group colour ▾ group menu] [security ▾ related
+// functions] [function ▾ picker] [title] [state pill] … [number] [gear = Options (90 Actions · 91 Output · 92 Settings)]
+// [? help] [↗ pop out] [□ maximise] [× close]. The red numbered action bar (.pact) stays in the DOM but is hidden;
+// "90 GO" etc. open those menus anchored to the gear.
 import { api } from "./api";
-import { ctxToCommand, lookup, parse, registry } from "./command";
+import { ctxToCommand, lookup, macroId, parse, registry } from "./command";
 import { big, date, dateTime, num, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
+import { svgIcon } from "./shell/topbar";
+import { secPill, subscribeMarkets } from "./shell/markets";
 import { load, pushHistory, save, settings, saveSettings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
@@ -14,9 +21,13 @@ import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, type WinMsg
 import { at, ids, insert, isQuad, mapIds, moveTo, preset, reconcile, rects, remove, replace, splits, swap, transpose, type Rect, type Side, type Tile } from "./tiling";
 
 /** Display label in the terminal convention: "PETR4 BZ Equity", "AAPL US Equity", "BTC-USD Crypto". */
-export const secLabel = (sec: string) =>
-  sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`;
-const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto)$/, "");
+const MACRO_KEY: Record<string, string> = { IDX: "Index", CMD: "Comdty", FX: "Curncy" };
+export const secLabel = (sec: string) => {
+  const m = /^(.+)\.(IDX|CMD|FX)$/.exec(macroId(sec) ?? "");  // CDI -> "CDI Index", BRENT.CMD -> "BRENT Comdty"
+  if (m) return `${m[1]} ${MACRO_KEY[m[2]]}`;
+  return sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`;
+};
+const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto|Index|Comdty|Curncy)$/, "");
 
 interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null }
 const quoteCache = new Map<string, { at: number; q: Promise<Quote> }>();
@@ -49,17 +60,21 @@ interface PanelState {
   back: Ctx[];
   /** Token of the separate window this panel was popped out to (its slot here shows a placeholder). */
   detached?: string;
+  /** Floating above the grid (left/top/width/height as fractions of #grid); floating panels are not in the tiling tree. */
+  float?: { x: number; y: number; w: number; h: number };
 }
 
+/** A workspace (formerly "view"): its panels, layout preset and, once arranged by hand, its tiling tree. */
 export interface ViewDef {
   layout: typeof settings.layout;
   panels: PanelState[];
+  tree?: Tile | null;
 }
 
 const P = (id: number, group: Group, fn: string, security?: string, tails: string[] = []): PanelState =>
   ({ id, group, pinned: false, ctx: { fn, security, tails }, back: [] });
 
-/** Built-in views (Launchpad tabs). User views are saved alongside in localStorage. */
+/** Built-in workspaces (templates). User workspaces, and edited built-ins (same name), are saved in localStorage. */
 export const VIEWS: Record<string, ViewDef> = {
   Main: { layout: "2x2", panels: [P(1, "B", "W"), P(2, "B", "CHART", "PETR4", ["3M", "VS", "VALE3"]), P(3, "B", "GD", "PETR4"), P(4, null, "NEWS")] },
   "Sec Analysis": { layout: "2x2", panels: [P(1, "B", "DESC", "PETR4"), P(2, "B", "FIN", "PETR4"), P(3, "B", "CHART", "PETR4"), P(4, "B", "CN", "PETR4")] },
@@ -73,7 +88,8 @@ class Panel {
   bodyEl: HTMLElement;
   statusEl: HTMLElement;
   gchip: HTMLElement;
-  pinBtn: HTMLButtonElement;
+  pill: HTMLElement;
+  maxBtn: HTMLButtonElement | null;
   abort: AbortController | null = null;
   disposers: (() => void)[] = [];
   exporter: (() => ExportData) | null = null;
@@ -85,24 +101,31 @@ class Panel {
   quoteSeq = 0;
 
   constructor(public s: PanelState, private mgr: PanelManager) {
-    this.gchip = el("span", { class: "gchip", title: t("Grupo (clique para trocar)", "Group (click to change)"), onclick: (e: Event) => { e.stopPropagation(); this.cycleGroup(); } });
-    this.pinBtn = el("button", { title: t("Fixar (não segue o grupo)", "Pin (ignore group)"), onclick: () => this.togglePin() }, "⊡");
-    this.secSel = el("span", { class: "secsel", title: t("Funções relacionadas", "Related functions"),
+    this.gchip = el("button", { type: "button", class: "gchip",
+                                onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, this.groupItems(), { plain: true }); } });
+    this.secSel = el("span", { class: "secsel", role: "button",
                                onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, this.relatedItems()) });
-    const opts = el("span", { class: "opts", onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, this.settingsItems()) }, "≡ Options");
+    this.pill = el("span", { class: "spill", hidden: true });
+    // Titles and aria-labels are set in paintChrome(), so a language switch (which re-shows panels) updates them.
+    const iconBtn = (name: string, run: (b: HTMLElement) => void, cls = "") =>
+      el("button", { type: "button", class: `pib ${cls}`,
+                     onclick: (e: Event) => { e.stopPropagation(); run(e.currentTarget as HTMLElement); } }, svgIcon(name));
+    this.maxBtn = mgr.solo ? null : iconBtn("max", () => this.mgr.toggleMax(this), "pmax");
+    const opts = iconBtn("gear", (b) => openMenu(b, this.optionItems()), "opts");
     this.titleEl = el("div", { class: "ptitle" },
-      el("span", { class: "pn" }, String(s.id)),
-      el("span", { class: "fn pick", title: t("Escolher a função deste painel", "Choose this panel's function"),
+      this.gchip,
+      this.secSel,
+      el("span", { class: "fn pick", role: "button",
                    onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); } }),
       el("span", { class: "sub" }),
-      this.secSel, this.gchip, opts,
+      this.pill,
+      el("span", { class: "pn" }, String(s.id)),
       el("span", { class: "tools" },
-        el("button", { title: t("Voltar (Alt+←)", "Back (Alt+←)"), onclick: () => this.goBack() }, "‹"),
-        this.pinBtn,
-        mgr.solo ? null : el("button", { title: t("Destacar em uma nova janela (este espaço fica com um painel vazio)", "Pop out into a new window (this slot becomes an empty panel)"), onclick: () => this.mgr.detach(this) }, "⧉"),
-        mgr.solo ? null : el("button", { title: t("Maximizar / restaurar", "Maximise / restore"), onclick: () => this.mgr.toggleMax(this) }, "□"),
-        el("button", { class: "pclose", title: mgr.solo ? t("Fechar esta janela", "Close this window") : t("Fechar painel", "Close panel"),
-                       onclick: (e: Event) => { e.stopPropagation(); mgr.solo ? closeThisWindow() : this.mgr.closePanel(this); } }, "×")));
+        opts,
+        iconBtn("help", () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`.trim(), this), "phelp"),
+        mgr.solo ? null : iconBtn("popout", () => this.mgr.detach(this), "ppop"),
+        this.maxBtn,
+        iconBtn("close", () => (mgr.solo ? closeThisWindow() : this.mgr.closePanel(this)), "pclose")));
     const bar = (n: number, label: string, items: () => MenuItem[]) =>
       el("button", { "data-menu": n, onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, items()) }, `${n}) ${label} ▾`);
     this.actEl = el("div", { class: "pact" },
@@ -114,11 +137,16 @@ class Panel {
     this.toolEl = el("div", { class: "ptool" });
     this.bodyEl = el("div", { class: "pbody", tabindex: "0" });
     this.statusEl = el("div", { class: "pstatus" });
-    this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": `Painel ${s.id}`,
+    // Bottom-right grip of a floating panel (hidden while the panel is tiled).
+    const grip = el("div", { class: "fresize",
+                             onpointerdown: (e: PointerEvent) => this.mgr.resizeFloat(this, e) });
+    this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl);
+      this.titleEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, grip);
+    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, input, select");
+    this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("pointerdown", (e) => {
-      if (e.button === 0 && !(e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, input, select")) this.mgr.beginDrag(this, e);
+      if (e.button === 0 && !control(e)) this.mgr.beginDrag(this, e);
     });
     this.root.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString() && this.exporter) {
@@ -130,21 +158,83 @@ class Panel {
 
   paintChrome() {
     const g = this.s.group;
-    const color = g ? `var(--g-${g.toLowerCase()})` : "#444";
-    this.gchip.textContent = g ?? "";
-    this.gchip.style.background = color;
-    this.pinBtn.classList.toggle("on", this.s.pinned);
+    this.gchip.replaceChildren(svgIcon(this.s.pinned ? "pin" : "link", 14), ...(g ? [el("b", {}, g)] : []));
+    this.gchip.style.color = g ? `var(--g-${g.toLowerCase()})` : "";
+    this.gchip.classList.toggle("on", !!g);
+    this.gchip.classList.toggle("pinned", this.s.pinned);
+    this.gchip.title = `${g ? t(`Grupo ${g}`, `Group ${g}`) : t("Sem grupo", "No group")}${this.s.pinned ? t(" · fixado", " · pinned") : ""}` +
+      t(" — clique para trocar o grupo ou fixar", " — click to change the group or pin");
     const def = this.s.ctx && registry.get(this.s.ctx.fn);
     const sec = this.s.ctx?.security;
-    (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? `${this.s.ctx.fn}:` : t("Função:", "Function:");
+    (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? this.s.ctx.fn : t("Função", "Function");
     (this.titleEl.querySelector(".sub") as HTMLElement).textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
-    this.secSel.textContent = sec ? secLabel(sec) : t("sem ativo", "no security");
+    this.secSel.textContent = sec ? shortLabel(sec) : t("sem ativo", "no security");
+    this.secSel.title = `${sec ? `${secLabel(sec)} · ` : ""}${t("funções relacionadas", "related functions")}`;
     // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
     this.secSel.style.display = def && !def.needsSecurity ? "none" : "";
     (this.actEl.querySelector(".ptl") as HTMLElement).textContent = def ? t(...def.title) : "";
+    this.paintTips();
+    this.paintPill();
+    this.paintMaxIcon();
+  }
+
+  /** Header tooltips / aria-labels in the current language (repainted on every show, so :lang reaches them). */
+  paintTips() {
+    const q = (sel: string) => this.root.querySelector<HTMLElement>(sel);
+    const tip = (n: HTMLElement | null, s: string, aria = true) => {
+      if (!n) return;
+      n.title = s;
+      if (aria) n.setAttribute("aria-label", s);
+    };
+    tip(q(".ptitle .opts"), t("Opções — 90 Ações · 91 Saída · 92 Configurações", "Options — 90 Actions · 91 Output · 92 Settings"));
+    tip(q(".ptitle .phelp"), t("Ajuda desta função (F1)", "Help on this function (F1)"));
+    tip(q(".ptitle .ppop"), t("Destacar em uma nova janela (este espaço fica com um painel vazio)", "Pop out into a new window (this slot becomes an empty panel)"));
+    tip(this.maxBtn, t("Maximizar / restaurar (duplo clique no cabeçalho)", "Maximise / restore (double-click the header)"));
+    tip(q(".ptitle .pclose"), this.mgr.solo ? t("Fechar esta janela", "Close this window") : t("Fechar painel", "Close panel"));
+    tip(q(".ptitle .fn"), t("Escolher a função deste painel", "Choose this panel's function"), false);
+    tip(q(".ptitle .pn"), t("Número do painel (Ctrl+número ativa)", "Panel number (Ctrl+number activates)"), false);
+    tip(q(".fresize"), t("Arraste para redimensionar", "Drag to resize"), false);
+    this.root.setAttribute("aria-label", t(`Painel ${this.s.id}`, `Panel ${this.s.id}`));
+  }
+
+  /** AO VIVO / ATRASO / FECHADO for security functions (market of the security; shell/markets.ts). */
+  paintPill() {
+    const def = this.s.ctx && registry.get(this.s.ctx.fn);
+    const p = def?.needsSecurity ? secPill(this.s.ctx?.security) : null;
+    this.pill.hidden = !p;
+    this.pill.className = `spill ${p?.kind ?? ""}`;
+    this.pill.textContent = p?.text ?? "";
+    this.pill.title = p?.title ?? "";
+  }
+
+  paintMaxIcon() {
+    if (!this.maxBtn) return;
+    const on = this.mgr.maxed === this;
+    this.maxBtn.replaceChildren(svgIcon(on ? "restore" : "max"));
+    this.maxBtn.classList.toggle("on", on);
   }
 
   // ---- numbered menus ----
+  /** Gear menu: the three numbered menus in one, with section titles (numbers run on across the sections). */
+  optionItems(): MenuItem[] {
+    const part = (head: string, items: MenuItem[], first = false) => items.map((it, i) => (i ? it : { ...it, head, sep: !first }));
+    return [
+      ...part(t("90 · AÇÕES", "90 · ACTIONS"), this.actionItems(), true),
+      ...part(t("91 · SAÍDA", "91 · OUTPUT"), this.outputItems()),
+      ...part(t("92 · CONFIGURAÇÕES", "92 · SETTINGS"), this.settingsItems()),
+    ];
+  }
+
+  /** Link icon menu: group A–F / none, pin. */
+  groupItems(): MenuItem[] {
+    return [
+      ...GROUPS.map((g) => ({ label: t(`Grupo ${g}`, `Group ${g}`), swatch: `var(--g-${g.toLowerCase()})`, checked: this.s.group === g,
+                              run: () => this.setGroup(g) })),
+      { label: t("Sem grupo (não vinculado)", "No group (not linked)"), checked: this.s.group === null, run: () => this.setGroup(null) },
+      { label: t("Fixar (não segue o grupo)", "Pin (ignore the group)"), checked: this.s.pinned, sep: true, run: () => this.togglePin() },
+    ];
+  }
+
   actionItems(): MenuItem[] {
     return [
       { label: t("Voltar", "Back"), run: () => this.goBack() },
@@ -153,7 +243,9 @@ class Panel {
       { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
       { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
       ...(this.mgr.solo ? [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }]
-        : [{ label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
+        : [{ label: this.s.float ? t("Voltar para a grade", "Back to the grid") : t("Flutuar sobre a grade", "Float over the grid"),
+             run: () => this.mgr.toggleFloat(this) },
+           { label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
            { label: t("Fechar painel", "Close panel"), run: () => this.mgr.closePanel(this) }]),
       { label: t("Recarregar", "Refresh"), run: () => this.s.ctx && this.show(this.s.ctx, false) },
       { label: t("Ajuda desta função", "Help on this function"), run: () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`, this) },
@@ -175,14 +267,17 @@ class Panel {
   settingsItems(): MenuItem[] {
     return [
       { label: t("Fontes e tema…", "Fonts and theme…"), run: () => this.mgr.run("FONTS", this) },
+      { label: t("Tema moderno", "Modern theme"), run: () => this.mgr.run(":theme modern") },
       { label: t("Tema terminal", "Terminal theme"), run: () => this.mgr.run(":theme terminal") },
-      { label: t("Tema slate", "Slate theme"), run: () => this.mgr.run(":theme slate") },
+      { label: t("Tema marinho", "Navy theme"), run: () => this.mgr.run(":theme navy") },
+      { label: t("Tema escuro", "Dark theme"), run: () => this.mgr.run(":theme dark") },
       { label: settings.lang === "en" ? "Português" : "English", run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: settings.aliases ? t("Desligar aliases", "Aliases off") : t("Ligar aliases (DES, GP, FA…)", "Aliases on (DES, GP, FA…)"), run: () => this.mgr.run(`:alias ${settings.aliases ? "off" : "on"}`) },
       { label: "Layout 2×2", run: () => this.mgr.setLayout("2x2"), sep: true },
       { label: "Layout 1+2", run: () => this.mgr.setLayout("1p2") },
       { label: "Layout 3", run: () => this.mgr.setLayout("3x1") },
       { label: "Layout 1", run: () => this.mgr.setLayout("1") },
+      { label: "Layout Auto", run: () => this.mgr.setLayout("auto") },
     ];
   }
 
@@ -253,7 +348,11 @@ class Panel {
 
   cycleGroup() {
     const i = this.s.group ? GROUPS.indexOf(this.s.group) : -1;
-    this.s.group = i === GROUPS.length - 1 ? null : GROUPS[i + 1];
+    this.setGroup(i === GROUPS.length - 1 ? null : GROUPS[i + 1]);
+  }
+
+  setGroup(g: Group) {
+    this.s.group = g;
     this.paintChrome();
     this.mgr.persist();
   }
@@ -361,15 +460,21 @@ class Panel {
 
 export class PanelManager {
   panels: Panel[] = [];
-  active!: Panel;
+  /** Active panel; null in an empty workspace. */
+  active: Panel | null = null;
   maxed: Panel | null = null;
+  /** Builds the empty-workspace screen shown in #grid when there are no panels (set by main.ts). */
+  emptyView: (() => HTMLElement) | null = null;
   private storeKey: string;
+  /** Stacking order of floating panels (the last activated one is on top). */
+  private zTop = 0;
 
   /** solo: token of a popped-out window, which holds just that one panel under its own storage key. */
   constructor(private gridEl: HTMLElement, private onChange: () => void, readonly solo: string | null = null) {
     this.storeKey = solo ? `pbb.solo.${solo}` : "pbb.panels";
     const saved = load<PanelState[] | null>(this.storeKey, null);
-    const states = solo ? (saved?.length ? saved.slice(0, 1) : [P(1, null, "HELP")]) : saved?.length ? saved : VIEWS.Main.panels;
+    // An empty saved list is an empty workspace (kept as such); nothing saved yet starts with the Main workspace.
+    const states = solo ? (saved?.length ? saved.slice(0, 1) : [P(1, null, "HELP")]) : Array.isArray(saved) ? saved : VIEWS.Main.panels;
     for (const s of states) {
       const p = new Panel({ ...s, back: s.back ?? [], ...(solo ? { detached: undefined } : {}) }, this);
       this.panels.push(p);
@@ -377,15 +482,16 @@ export class PanelManager {
     }
     if (!solo) {
       const saved = load<Tile | null>("pbb.tree", null);
-      const list = this.panels.map((p) => p.s.id);
-      this.tree = saved && ids(saved).length ? reconcile(saved, list) : preset(settings.layout, list);
+      const list = this.tiledIds();
+      this.tree = !list.length ? null : saved && ids(saved).length ? reconcile(saved, list) : preset(settings.layout, list);
       this.renumber();
     }
     this.applyLayout();
-    this.activate(this.panels[0]);
+    if (this.panels[0]) this.activate(this.panels[0]);
     for (const p of this.panels) (p.s.detached ? p.showDetached() : p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
     if (solo && !this.panels[0].s.ctx) setTimeout(() => this.panels[0].pickFn(this.panels[0].titleEl.querySelector(".fn") as HTMLElement), 50);
     channel?.addEventListener("message", (e: MessageEvent<WinMsg>) => this.onMessage(e.data));
+    subscribeMarkets(() => this.panels.forEach((p) => p.paintPill()));
     if (solo) window.addEventListener("pagehide", () => post({ type: "closed", token: solo }));
     else {
       window.addEventListener("resize", () => setTimeout(() => this.paintSplitters(), 0));
@@ -451,10 +557,15 @@ export class PanelManager {
     return this.panels.length + 1;
   }
 
+  /** Ids of the panels in the tiling tree (every panel that is not floating). */
+  tiledIds() {
+    return this.panels.filter((p) => !p.s.float).map((p) => p.s.id);
+  }
+
   /** New panel: halves the active panel (no other panel moves), or opens straight into its own window. */
   async addPanel(where: "grid" | "window", from?: PanelState) {
     if (this.solo) return;
-    const s: PanelState = from ?? { id: this.nextId(), group: this.active?.s.group ?? null, pinned: false, ctx: null, back: [] };
+    const s: PanelState = from ?? this.blank();
     if (where === "window") {
       const token = `${Date.now().toString(36)}w${s.id}`;
       save(`pbb.solo.${token}`, [s]);
@@ -464,15 +575,26 @@ export class PanelManager {
       }
       return;
     }
+    const p = this.createPanel(s);
+    if (!s.ctx) setTimeout(() => p.pickFn(p.titleEl.querySelector(".fn") as HTMLElement), 50);
+  }
+
+  private blank(): PanelState {
+    return { id: this.nextId(), group: this.active?.s.group ?? null, pinned: false, ctx: null, back: [] };
+  }
+
+  /** Add a panel to the grid at once: it takes half of the active tiled panel (or starts the grid when empty). */
+  createPanel(s: PanelState): Panel {
     s.id = this.nextId();
-    const target = this.active ?? this.panels[this.panels.length - 1];
-    const r = this.tree && rects(this.tree).get(target.s.id);
+    s.float = undefined;
+    const target = [this.active, ...[...this.panels].reverse()].find((q): q is Panel => !!q && !q.s.float);
+    const r = target && this.tree ? rects(this.tree).get(target.s.id) : undefined;
     const g = this.gridEl.getBoundingClientRect();
     const wide = r ? (r.x1 - r.x0) * g.width >= (r.y1 - r.y0) * g.height : true;
     const p = new Panel(s, this);
     this.panels.push(p);
     this.gridEl.append(p.root);
-    this.tree = this.tree ? insert(this.tree, target.s.id, s.id, wide ? "row" : "col") : preset("auto", [s.id]);
+    this.tree = this.tree && target ? insert(this.tree, target.s.id, s.id, wide ? "row" : "col") : preset("auto", [s.id]);
     this.maxed = null;
     if (settings.layout === "1") settings.layout = "auto";
     this.renumber();
@@ -480,12 +602,18 @@ export class PanelManager {
     s.ctx ? p.show(s.ctx, false) : p.showEmpty();
     this.activate(p);
     this.persist();
-    if (!s.ctx) setTimeout(() => p.pickFn(p.titleEl.querySelector(".fn") as HTMLElement), 50);
+    return p;
   }
 
-  /** Close a panel; its neighbour takes the space (the panel above, when the layout allows) and panels renumber 1…n. */
+  /** Run a command in a new panel (function gallery: Shift/Ctrl click or "+"). */
+  runInNewPanel(cmd: string) {
+    if (this.solo) return this.run(cmd);
+    this.run(cmd, this.createPanel(this.blank()));
+  }
+
+  /** Close a panel; its neighbour takes the space (the panel above, when the layout allows) and panels renumber 1…n.
+   *  Closing the last panel leaves the empty workspace. */
   closePanel(p: Panel) {
-    if (this.panels.length <= 1) return toast(t("O último painel não pode ser fechado", "The last panel cannot be closed"));
     if (p.s.detached) {
       post({ type: "close", token: p.s.detached });
       try { localStorage.removeItem(`pbb.solo.${p.s.detached}`); } catch { /* storage unavailable */ }
@@ -493,32 +621,118 @@ export class PanelManager {
     p.dispose();
     p.root.remove();
     this.panels.splice(this.panels.indexOf(p), 1);
-    if (this.tree) this.tree = remove(this.tree, p.s.id) ?? preset("auto", this.panels.map((x) => x.s.id));
+    this.tree = reconcile(this.tree && !p.s.float ? remove(this.tree, p.s.id) : this.tree, this.tiledIds());
     if (this.maxed === p) this.maxed = null;
     if (this.active === p) {
-      (this as any).active = null;
-      this.activate(this.panels[0]);
+      this.active = null;
+      if (this.panels[0]) this.activate(this.panels[0]);
     }
     this.renumber();
     this.applyLayout();
     this.persist();
   }
 
+  // ---------------------------------------------------------------- floating panels
+  /** Float a panel above the grid (it leaves the tiling tree; its neighbour fills the space) or put it back. */
+  toggleFloat(p: Panel) {
+    if (this.solo) return;
+    this.maxed = null;
+    if (p.s.float) {
+      p.s.float = undefined;
+      p.root.style.removeProperty("z-index");
+    } else {
+      const n = this.panels.filter((q) => q.s.float).length;
+      p.s.float = { x: Math.min(0.22 + n * 0.03, 0.5), y: Math.min(0.12 + n * 0.04, 0.4), w: 0.46, h: 0.56 };
+    }
+    this.tree = reconcile(this.tree, this.tiledIds());
+    if (settings.layout === "1") settings.layout = "auto";
+    this.renumber();
+    this.applyLayout();
+    this.activate(p);
+    this.raise(p);
+    this.persist();
+  }
+
+  private raise(p: Panel) {
+    if (p.s.float) p.root.style.zIndex = String(60 + ++this.zTop);
+  }
+
+  private placeFloat(p: Panel) {
+    const f = p.s.float!;
+    const pc = (v: number) => `${(v * 100).toFixed(3)}%`;
+    Object.assign(p.root.style, { position: "absolute", left: pc(f.x), top: pc(f.y), width: pc(f.w), height: pc(f.h) });
+    if (!p.root.style.zIndex) this.raise(p);
+  }
+
+  /** Move a floating panel by its header (kept inside the grid). */
+  private dragFloat(p: Panel, e: PointerEvent) {
+    const f = p.s.float!;
+    const g = this.gridEl.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, fx = f.x, fy = f.y;
+    let moved = false;
+    const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      if (!moved) document.body.classList.add("dragging-panel");
+      moved = true;
+      f.x = clamp(fx + (ev.clientX - x0) / g.width, 0, 1 - f.w);
+      f.y = clamp(fy + (ev.clientY - y0) / g.height, 0, 1 - f.h);
+      this.placeFloat(p);
+    };
+    const end = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", end);
+      document.removeEventListener("pointercancel", end);
+      document.body.classList.remove("dragging-panel");
+      if (moved) this.persist();
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
+  }
+
+  /** Resize a floating panel from its bottom-right grip. */
+  resizeFloat(p: Panel, e: PointerEvent) {
+    const f = p.s.float;
+    if (!f || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const g = this.gridEl.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, fw = f.w, fh = f.h;
+    const h = e.currentTarget as HTMLElement;
+    h.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    const move = (ev: PointerEvent) => {
+      f.w = Math.min(Math.max(fw + (ev.clientX - x0) / g.width, 0.15), 1 - f.x);
+      f.h = Math.min(Math.max(fh + (ev.clientY - y0) / g.height, 0.12), 1 - f.y);
+      this.placeFloat(p);
+    };
+    const up = () => {
+      h.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing");
+      this.persist();
+      window.dispatchEvent(new Event("resize"));
+    };
+    h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", up, { once: true });
+    h.addEventListener("lostpointercapture", up, { once: true });
+  }
+
   /** Panel numbers follow reading order (top to bottom, then left to right) and always run 1…n. */
   private renumber() {
-    if (this.solo || !this.tree) return;
-    const r = rects(this.tree);
+    if (this.solo) return;
+    const r = this.tree ? rects(this.tree) : new Map<number, Rect>();
     const pos = (p: Panel) => r.get(p.s.id) ?? { x0: 1, x1: 1, y0: 1, y1: 1 };
     const order = [...this.panels].sort((a, b) => {
       const A = pos(a), B = pos(b);
       return Math.abs(A.y0 - B.y0) > 1e-6 ? A.y0 - B.y0 : A.x0 - B.x0;
     });
     const map = new Map(order.map((p, i) => [p.s.id, i + 1]));
-    this.tree = mapIds(this.tree, map);
+    this.tree = this.tree && mapIds(this.tree, map);
     for (const p of order) {
       p.s.id = map.get(p.s.id)!;
       p.root.dataset.id = String(p.s.id);
-      p.root.setAttribute("aria-label", `Painel ${p.s.id}`);
+      p.root.setAttribute("aria-label", t(`Painel ${p.s.id}`, `Panel ${p.s.id}`));
       (p.titleEl.querySelector(".pn") as HTMLElement).textContent = String(p.s.id);
       this.gridEl.append(p.root); // DOM order = number order (tab order, Ctrl+1…9)
     }
@@ -529,7 +743,9 @@ export class PanelManager {
   /** Drag a panel by its title: drop on another panel's edge to place it beside that panel (the space it
    *  leaves is filled by its neighbour), or in the middle to swap the two. Panels renumber afterwards. */
   beginDrag(p: Panel, e: PointerEvent) {
-    if (this.solo || !this.tree || this.maxed || settings.layout === "1" || this.panels.length < 2) return;
+    if (this.solo || this.maxed || settings.layout === "1") return;
+    if (p.s.float) return this.dragFloat(p, e);
+    if (!this.tree || this.tiledIds().length < 2) return;
     const x0 = e.clientX, y0 = e.clientY;
     let dragging = false;
     let drop: { target: Panel; side: Side | "center" } | null = null;
@@ -537,7 +753,7 @@ export class PanelManager {
     const zoneOf = (ev: PointerEvent) => {
       const target = this.panels.find((q) => {
         const r = q.root.getBoundingClientRect();
-        return q !== p && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+        return q !== p && !q.s.float && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
       });
       if (!target) return null;
       const r = target.root.getBoundingClientRect();
@@ -591,7 +807,7 @@ export class PanelManager {
   /** In a panel window: hand the panel to the main window's grid and close this window. */
   adoptIntoMain() {
     if (!this.solo) return;
-    post({ type: "adopt", token: this.solo, state: { ...this.panels[0].s, back: [] } });
+    post({ type: "adopt", token: this.solo, state: { ...this.panels[0].s, back: [], float: undefined } });
     closeThisWindow();
   }
 
@@ -613,17 +829,29 @@ export class PanelManager {
     Object.assign(el.style, { position: "absolute", left: start(r.x0), top: start(r.y0), width: size(r.x0, r.x1), height: size(r.y0, r.y1) });
   }
 
+  /** The panel shown alone (pop-out window, maximised panel, layout "1"), or null when the grid shows all. */
+  private single(): Panel | null {
+    return this.solo ? this.panels[0] ?? null : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] ?? null : null);
+  }
+
   private placeAll() {
-    const single = this.solo ? this.panels[0] : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] : null);
+    const single = this.single();
     const r = single || !this.tree ? null : rects(this.tree);
-    for (const p of this.panels) this.place(p.root, r?.get(p.s.id) ?? null);
+    for (const p of this.panels) {
+      const floating = !single && !!p.s.float;
+      p.root.classList.toggle("floating", floating);
+      if (floating) this.placeFloat(p);
+      else {
+        p.root.style.removeProperty("z-index");
+        this.place(p.root, r?.get(p.s.id) ?? null);
+      }
+    }
   }
 
   /** Border handles: one per split (two segments for a 2×2 block), placed with the same formulas as the panels. */
   paintSplitters() {
     this.gridEl.querySelectorAll(".split").forEach((x) => x.remove());
-    const single = this.maxed ?? (settings.layout === "1" ? this.active : null);
-    if (single || this.solo || !this.tree) return;
+    if (this.single() || this.solo || !this.tree) return;
     const pos = (v: number) => `calc(3px + (100% - 6px) * ${v})`;
     const len = (a: number, b: number) => `calc((100% - 6px) * ${b - a})`;
     for (const { node, box, path } of splits(this.tree)) {
@@ -641,7 +869,8 @@ export class PanelManager {
 
   /** Double-click a border: arrange the panels in the current preset again (equal sizes). */
   private resetSizes() {
-    this.tree = preset(settings.layout === "1" ? "auto" : settings.layout, this.panels.map((p) => p.s.id));
+    const list = this.tiledIds();
+    this.tree = list.length ? preset(settings.layout === "1" ? "auto" : settings.layout, list) : null;
     this.renumber();
     this.applyLayout();
     this.persist();
@@ -704,31 +933,37 @@ export class PanelManager {
     this.gridEl.append(h);
   }
 
-  /** Replace the panels with a saved view (Launchpad "views"), any number of panels. */
+  /** Replace the panels with a workspace (any number of panels, zero included). Panels popped out into their own
+   *  windows keep running there as independent windows. */
   applyView(view: ViewDef) {
     if (this.solo) return;
     this.maxed = null;
-    // Match the view's panel count: drop extra panels (popped-out ones keep their windows), add missing ones.
-    for (const p of this.panels.slice(view.panels.length)) if (!p.s.detached && this.panels.length > 1) this.closePanel(p);
-    while (this.panels.length < view.panels.length) {
-      const p = new Panel({ id: 1000 + this.panels.length, group: null, pinned: false, ctx: null, back: [] }, this);
+    for (const p of this.panels) {
+      p.dispose();
+      p.root.remove();
+    }
+    this.panels = [];
+    this.active = null;
+    view.panels.forEach((s, i) => {
+      const p = new Panel({ ...s, id: i + 1, back: [], detached: undefined, ...(s.float ? { float: { ...s.float } } : {}) }, this);
       this.panels.push(p);
       this.gridEl.append(p.root);
-    }
-    this.panels.forEach((p, i) => {
-      const s = view.panels[i];
-      if (!s || p.s.detached) return; // a popped-out panel keeps its window
-      p.s.group = s.group;
-      p.s.pinned = s.pinned;
-      p.s.back = [];
-      p.paintChrome();
-      s.ctx ? p.show(s.ctx, false) : p.showEmpty();
     });
-    this.setLayout(view.layout);
+    settings.layout = view.layout;
+    saveSettings();
+    const list = this.tiledIds();
+    const tree = view.tree ? structuredClone(view.tree) : null;
+    this.tree = !list.length ? null : tree && ids(tree).length ? reconcile(tree, list) : preset(view.layout === "1" ? "auto" : view.layout, list);
+    this.renumber();
+    this.applyLayout();
+    if (this.panels[0]) this.activate(this.panels[0]);
+    for (const p of this.panels) p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty();
+    this.persist();
   }
 
   snapshot(): ViewDef {
-    return { layout: settings.layout, panels: this.panels.map((p) => ({ ...p.s, back: [] })) };
+    return { layout: settings.layout, tree: this.tree ? structuredClone(this.tree) : null,
+             panels: this.panels.map((p) => ({ ...p.s, back: [], detached: undefined, ...(p.s.float ? { float: { ...p.s.float } } : {}) })) };
   }
 
   persist() {
@@ -738,6 +973,7 @@ export class PanelManager {
   }
 
   activate(p: Panel) {
+    if (p.s.float && p.root.style.zIndex !== String(60 + this.zTop)) this.raise(p);
     if (this.active === p) return;
     this.active?.root.classList.remove("active");
     this.active = p;
@@ -758,31 +994,41 @@ export class PanelManager {
   }
 
   applyLayout() {
-    const single = this.solo ? this.panels[0] : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] : null);
+    const single = this.single();
     this.gridEl.className = single ? "l-1" : "tiled";
     this.placeAll();
     this.panels.forEach((p) => {
       p.root.hidden = !!single && p !== single;
-      // Full-screen function look (red numbered action bar) only when a panel fills the screen.
+      // Full-screen function look only when a panel fills the screen.
       p.root.classList.toggle("full", p === single);
+      p.paintMaxIcon();
     });
+    this.paintEmpty();
     window.dispatchEvent(new Event("resize"));
     setTimeout(() => this.paintSplitters(), 0);
+  }
+
+  /** Empty workspace screen (main window, zero panels); rebuild = repaint its texts (language change). */
+  paintEmpty(rebuild = false) {
+    const cur = this.gridEl.querySelector(":scope > .ws-empty");
+    if (rebuild || this.panels.length || this.solo) cur?.remove();
+    if (!this.panels.length && !this.solo && this.emptyView && !this.gridEl.querySelector(":scope > .ws-empty")) this.gridEl.append(this.emptyView());
   }
 
   /** Presets arrange all panels (2×2 and 3 need their panel count; otherwise Auto); "1" shows the active panel alone. */
   setLayout(l: typeof settings.layout) {
     if (this.solo) return;
     const need: Record<string, number> = { "2x2": 4, "1p2": 3, "3x1": 3 };
-    if (need[l] && need[l] !== this.panels.length) {
-      toast(t(`Este layout é para ${need[l]} painéis — usando Auto com ${this.panels.length}`, `This layout is for ${need[l]} panels — using Auto with ${this.panels.length}`));
+    const list = this.tiledIds();
+    if (need[l] && need[l] !== list.length) {
+      toast(t(`Este layout é para ${need[l]} painéis — usando Auto com ${list.length}`, `This layout is for ${need[l]} panels — using Auto with ${list.length}`));
       l = "auto";
     }
     settings.layout = l;
     this.maxed = null;
     saveSettings();
     if (l !== "1") {
-      this.tree = preset(l, this.panels.map((p) => p.s.id));
+      this.tree = list.length ? preset(l, list) : null;
       this.renumber();
       this.saveTree();
     }
@@ -791,17 +1037,20 @@ export class PanelManager {
   }
 
   toggleMax(p: Panel) {
+    if (this.solo) return;
     this.maxed = this.maxed === p ? null : p;
     this.activate(p);
     this.applyLayout();
   }
 
-  /** Execute a command line in a panel (default: active). */
-  run(input: string, target: Panel = this.active) {
+  /** Execute a command line in a panel (default: active; a function with no panel open creates one). */
+  run(input: string, target: Panel | null = this.active) {
     const n = /^\s*(\d{1,3})\s*$/.exec(input)?.[1];
     if (n) return this.pickNumber(Number(n), target);
     closeMenu();
-    const p = parse(input, target.s.ctx ?? undefined);
+    // FLOAT: float the panel above the grid / put it back (shell-only command, handled before the parser)
+    if (/^\s*(FLOAT|FLUTUAR)\s*$/i.test(input)) return target ? this.toggleFloat(target) : toast(t("Nenhum painel aberto", "No panel open"));
+    const p = parse(input, target?.s.ctx ?? undefined);
     switch (p.kind) {
       case "error":
         if (p.message) toast(p.message);
@@ -811,6 +1060,10 @@ export class PanelManager {
       case "shell":
         return this.shell(p.name, p.args, target);
       case "fn": {
+        if (!target) {
+          if (this.solo) return;
+          target = this.createPanel(this.blank());
+        }
         if (target.s.detached) return toast(t("Este painel está em outra janela — use “Trazer de volta”", "This panel is in another window — use “Bring back”"));
         pushHistory(ctxToCommand(p.ctx));
         target.show(p.ctx);
@@ -823,9 +1076,10 @@ export class PanelManager {
 
   /** "<number> <GO>": 90/91/92 open the panel menus; otherwise pick an item of the open
    *  menu, a numbered row in the active panel, or a numbered news line (400+). */
-  pickNumber(n: number, target: Panel) {
+  pickNumber(n: number, target: Panel | null) {
     if (menuOpen() && pickMenu(n)) return;
     closeMenu();
+    if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
     if (n >= 90 && n <= 92) {
       const btn = target.actEl.querySelector<HTMLElement>(`[data-menu="${n}"]`)!;
       const anchor = btn.offsetParent ? btn : (target.titleEl.querySelector(".opts") as HTMLElement);
@@ -852,12 +1106,14 @@ export class PanelManager {
     }
   }
 
-  shell(name: string, args: string[], target: Panel) {
+  shell(name: string, args: string[], target: Panel | null) {
+    if (name === "NEW") return this.addPanel(/^(WIN|WINDOW|JANELA)$/.test(args[0] ?? "") ? "window" : "grid");
     if (name === "LAYOUT") {
       const map: Record<string, typeof settings.layout> = { "2X2": "2x2", "1+2": "1p2", "1P2": "1p2", "3": "3x1", "3X1": "3x1", "1": "1", AUTO: "auto" };
       const l = map[args[0] ?? ""];
       return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1 | AUTO");
     }
+    if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
     if (name === "GROUP") {
       const g = (args[0] ?? "").toUpperCase();
       target.s.group = (GROUPS as readonly string[]).includes(g) ? (g as Group) : null;
@@ -867,7 +1123,6 @@ export class PanelManager {
     if (name === "PIN") return target.togglePin();
     if (name === "BACK") return target.goBack();
     if (name === "CLEAR") return target.showEmpty();
-    if (name === "NEW") return this.addPanel(/^(WIN|WINDOW|JANELA)$/.test(args[0] ?? "") ? "window" : "grid");
     if (name === "CLOSE") return this.closePanel(target);
   }
 
@@ -876,13 +1131,16 @@ export class PanelManager {
     if (key === "lang" && (v === "pt" || v === "en")) settings.lang = v;
     else if (key === "tz") settings.tz = value === "market" || !value ? "America/Sao_Paulo" : value;
     else if (key === "alias") settings.aliases = v === "on";
-    else if (key === "theme" && (v === "terminal" || v === "slate")) {
-      settings.theme = v;
-      document.documentElement.dataset.theme = v;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :theme terminal|slate");
+    else if (key === "theme" && (v === "modern" || v === "moderno" || v === "terminal" || v === "navy" || v === "dark" || v === "slate")) {
+      // "slate" was replaced by "navy": still accepted, quietly, as an alias
+      const th = v === "modern" || v === "moderno" ? "modern" : v === "terminal" ? "terminal" : v === "dark" ? "dark" : "navy";
+      settings.theme = th;
+      document.documentElement.dataset.theme = th;
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :theme modern|terminal|navy|dark");
     saveSettings();
-    toast(`:${key} ${value}`);
+    toast(`:${key} ${key === "theme" ? settings.theme : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
+    this.paintEmpty(true);
     this.onChange();
   }
 }

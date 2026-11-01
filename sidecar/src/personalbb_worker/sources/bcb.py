@@ -63,9 +63,10 @@ def meta(code: str) -> tuple[str, str, str]:
     return (title or f"SGS {code}", "", "")
 
 
-def _fetch(code: str, years: int) -> None:
+def _fetch(code: str, years: int, since: date | None = None) -> None:
+    """Fetch the last `years` years, or only from `since` (incremental refresh; the stored window stays `years`)."""
     end = date.today()
-    start = end - timedelta(days=365 * years)
+    start = since or end - timedelta(days=365 * years)
     ingested = now_iso()
     out = []
     # SGS limits daily series to 10-year windows per request.
@@ -94,9 +95,16 @@ def series(code: str, years: int = 5) -> dict:
     error = None
     parts = key.split("|") if key else None
     # Refetch when old, or when a longer window is asked than was fetched (MACRO loads 2 years, SERIES 5Y more).
-    if not parts or time.time() - float(parts[0]) > TTL or (int(parts[2]) if len(parts) > 2 else 0) < years:
+    fetched = int(parts[2]) if parts and len(parts) > 2 else 0
+    if not parts or time.time() - float(parts[0]) > TTL or fetched < years:
+        # The window is already held and only expired: refetch the recent tail (BCB answers a 10-year window in
+        # up to ~30 s, a few months in well under a second). 100 days catch late monthly prints and revisions.
+        last = store.one("SELECT max(date) AS d FROM macro_obs WHERE series=?", (f"SGS:{code}",))["d"] if fetched >= years else None
         try:
-            _fetch(code, years)
+            if last:
+                _fetch(code, fetched, since=date.fromisoformat(last) - timedelta(days=100))
+            else:
+                _fetch(code, years)
         except Exception as e:  # keep serving the cache when the provider fails
             error = str(e)
             stale = True

@@ -3,16 +3,21 @@
   PETR4            -> Brazil (CVM / brapi / COTAHIST), handled in app.py
   AAPL.US          -> United States (SEC EDGAR + Tiingo)
   BTC-USD.CRYPTO   -> crypto (Coinbase / Binance public data)
+  CDI.IDX / BRENT.CMD / USDBRL.FX (and aliases CDI, OIL, DOLAR …) -> INDEX / CMDTY / FX series (macroseries.py)
 
 route() returns None for Brazilian ids so app.py keeps its existing path.
 Each handler returns the same shapes as the Brazilian handlers, so every UI
-function (DESC, CHART, FIN, DIV, DOCS/CN, W, GD) works unchanged.
+function (DESC, CHART, FIN, DIV, DOCS/CN, W, GD) works unchanged. The macro
+markets (MACRO) only have prices: FIN/DIV/DOCS refuse them with a clear message.
 """
 
-from . import store
+from . import macroseries, store
 from .net import SourceError
 from . import config
 from .sources import coingecko, crypto, edgar, finnhub, tiingo
+
+
+MACRO = ("INDEX", "CMDTY", "FX")  # macroseries markets: price series only (no filings, dividends, holders)
 
 
 class Route:
@@ -28,10 +33,24 @@ def route(raw: str) -> Route | None:
     if s.endswith(".CRYPTO") or s.endswith(".CR"):
         pair = crypto.normalize(s.rsplit(".", 1)[0])
         return Route("CRYPTO", pair, f"{pair}.CRYPTO")
+    if sid := macroseries.lookup(s):
+        return Route(macroseries.market_of(sid), sid.split(".")[0], sid)
     return None
 
 
+def is_macro(r: "Route | None") -> bool:
+    return r is not None and r.market in MACRO
+
+
+def not_applicable(r: Route, fn: str) -> LookupError:
+    """Refusal for equity-only functions on INDEX/CMDTY/FX ids."""
+    kind = {"INDEX": "índices", "CMDTY": "commodities", "FX": "câmbio"}[r.market]
+    return LookupError(f"{fn} não se aplica a {kind} ({r.id}) — use CHART, DES, CORR, BETA ou TRA")
+
+
 def security(r: Route) -> dict:
+    if is_macro(r):
+        return macroseries.security(r.id)
     if r.market == "US":
         row = edgar.lookup(r.symbol)
         return {"id": f"US:{r.symbol}", "ticker": r.id, "name": row["name"] if row else None, "cik": row["cik"] if row else None,
@@ -52,7 +71,9 @@ def _bars(sec_id: str) -> list[dict]:
     return [merged[d] for d in sorted(merged)]
 
 
-def prices(r: Route) -> dict:
+def prices(r: Route, years: int | None = None) -> dict:
+    if is_macro(r):
+        return macroseries.prices(r.id, years)
     sec = security(r)
     errors = []
     if r.market == "US":
@@ -88,6 +109,9 @@ def security_view(r: Route) -> dict:
     """Payload of /api/security for non-Brazilian ids."""
     sec = security(r)
     out = {"security": sec, "company": None, "quote": None, "quote_error": None}
+    if is_macro(r) and sec.get("unresolved"):
+        out["quote_error"] = sec["source"]
+        return out
     if r.market == "US" and sec.get("cik"):
         try:
             p = edgar.profile(sec["cik"])
@@ -122,18 +146,27 @@ def security_view(r: Route) -> dict:
             last, prev = b[-1], (b[-2] if len(b) > 1 else None)
             year = b[-sec["days_per_year"]:]
             out["quote"] = {"price": last["close"], "time": last["date"], "volume": last["volume"], "market_cap": out.get("market_cap") or (out.get("coin") or {}).get("mcap"),
+                            "unit": sec.get("unit"),
                             "change_pct": (last["close"] / prev["close"] - 1) * 100 if prev else None,
                             "high52": max(x["high"] or x["close"] for x in year), "low52": min(x["low"] or x["close"] for x in year),
                             "source": last["source"], "ingested_at": last["ingested_at"], "currency": sec["currency"]}
         if p["errors"] and not b:
             out["quote_error"] = p["errors"][0]
+        if is_macro(r):
+            out["notes"], out["errors"] = p.get("notes") or [], p["errors"]
     except SourceError as e:
+        out["quote_error"] = str(e)
+    except LookupError as e:  # GOLD / IBOV without a brapi token: DES still renders, with the reason
+        if not is_macro(r):
+            raise
         out["quote_error"] = str(e)
     return out
 
 
 def fin(r: Route, q: dict) -> dict:
     sec = security(r)
+    if is_macro(r):
+        raise not_applicable(r, "FIN")
     if r.market != "US":
         raise LookupError("FIN não se aplica a cripto")
     if not sec.get("cik"):
@@ -156,6 +189,8 @@ def fin(r: Route, q: dict) -> dict:
 
 
 def docs(r: Route) -> dict:
+    if is_macro(r):
+        raise not_applicable(r, "DOCS/CN")
     sec = security(r)
     if r.market != "US" or not sec.get("cik"):
         return {"security": sec, "items": [], "meta": {"source": "—"}}
@@ -172,13 +207,15 @@ def docs(r: Route) -> dict:
 
 
 def div(r: Route) -> dict:
+    if is_macro(r):
+        raise not_applicable(r, "DIV")
     p = prices(r)
     return {"security": p["security"], "items": p["dividends"], "source": "Tiingo" if r.market == "US" else "—",
             "ingested_at": p["ingested_at"]}
 
 
 def search(term: str) -> list[dict]:
-    items = crypto.search(term)
+    items = macroseries.search(term) + crypto.search(term)
     try:
         items += [{"ticker": f"{x['ticker']}.US", "name": x["name"]} for x in edgar.search(term)]
     except Exception:

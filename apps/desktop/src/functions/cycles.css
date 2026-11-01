@@ -1,0 +1,72 @@
+/* CYCL and INFL (cycles.ts). CYCL after the "Ciclos globais" widget (references/nofiting-2026-10-31/21 and 19): toolbar
+   label + group dropdown + "1 país" toggle + country dropdown, a four-quadrant chart centred on the axes with the phase
+   names in the corners. Theme tokens only (shell/shell.css), numbers in the numeric stack. */
+.cy-root { container-type: inline-size; font-family: var(--sans); color: var(--text-primary); padding-bottom: 8px; }
+.cy-tlabel { font-size: 10.5px; line-height: 1.1; font-weight: 600; color: var(--text-primary); margin-right: 6px; }
+.cy-sel { margin-left: 4px; max-width: 170px; }
+.cy-one { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; }
+.cy-one .cy-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; display: inline-block; }
+.cy-one.on .cy-dot { background: currentColor; }
+.cy-chips { display: inline-flex; gap: 2px; margin-left: 8px; }
+
+.cy-top { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 6px; padding: 6px; }
+@container (max-width: 680px) { .cy-top { grid-template-columns: minmax(0, 1fr); } }
+.cy-quad { min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
+.cy-svg { width: 100%; height: auto; display: block; }
+.cy-axis { stroke: var(--text-muted); stroke-width: 1; opacity: .7; }
+.cy-grid { stroke: var(--border); stroke-width: 1; }
+.cy-tick { font: 9px var(--stack-num); fill: var(--text-muted); }
+.cy-axlab { font: 9.5px var(--sans); fill: var(--text-muted); }
+.cy-qname { font: 600 11px var(--sans); letter-spacing: .08em; opacity: .75; }
+.cy-foot { font: 9.5px var(--sans); fill: var(--text-muted); }
+.cy-trail { stroke: var(--chart-accent, #ff8a1f); stroke-width: 1.6; }
+.cy-tdot { fill: var(--chart-accent, #ff8a1f); }
+.cy-arrow { fill: var(--chart-accent, #ff8a1f); }
+.cy-tlab { font: 9px var(--stack-num); fill: var(--text-secondary); }
+.cy-pt circle, .cy-pt rect { stroke: var(--bg-panel); stroke-width: 1; }
+.cy-pt.sel circle, .cy-pt.sel rect { stroke: var(--text-primary); stroke-width: 1.6; }
+.cy-lab { font: 600 9.5px var(--sans); fill: var(--text-secondary); pointer-events: none; }
+.cy-pt.sel .cy-lab { fill: var(--text-primary); }
+
+/* side card for the selected country */
+.cy-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 8px 10px; min-width: 0; align-self: start; }
+.cy-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 600; }
+.cy-h span { font-size: 10px; font-weight: 400; color: var(--text-muted); font-family: var(--stack-num); }
+.cy-big { margin: 8px 0 4px; }
+.cy-chip { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: .3px; padding: 1px 6px; border: 1px solid; border-radius: 4px; white-space: nowrap; }
+.cy-chip.big { font-size: 13px; padding: 3px 10px; letter-spacing: .6px; }
+.cy-sub { font-size: 10.5px; color: var(--text-muted); margin: 3px 0; }
+.cy-lag { color: var(--stale); }
+.cy-code { display: inline-block; min-width: 34px; margin-right: 6px; font: 600 10.5px var(--stack-num); color: var(--text-secondary); }
+.cy-selrow td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.cy-bold td { font-weight: 600; }
+
+.cy-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 6px 0; }
+.cy-kpis.wide { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); margin: 6px; }
+.cy-kpi { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); min-width: 0; }
+.cy-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cy-kv { font: 600 16px var(--stack-num); font-variant-numeric: tabular-nums; }
+.cy-kv.up { color: var(--up); }
+.cy-kv.down { color: var(--down); }
+.cy-ks { font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* INFL */
+.cy-chart { position: relative; height: 280px; margin: 0 6px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.cy-legend { position: absolute; top: 5px; left: 8px; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px;
+  color: var(--text-secondary); padding: 3px 6px; border-radius: 4px; background: color-mix(in srgb, var(--bg-panel) 82%, transparent); pointer-events: none; }
+.cy-legend i { display: inline-block; width: 12px; height: 2px; margin-right: 5px; vertical-align: 3px; }
+.cy-legend i.dash { background: none; border-top: 1px dashed rgba(34, 197, 94, .8); }
+.cy-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@container (max-width: 820px) { .cy-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.cy-cbar { display: inline-flex; align-items: center; gap: 5px; justify-content: flex-end; }
+.cy-cbar i { display: inline-block; height: 6px; max-width: 46px; border-radius: 2px; }
+.cy-strong { font-weight: 600; color: var(--text-primary); }
+
+.cy-heat { display: grid; gap: 2px; padding: 6px; overflow-x: auto; font-variant-numeric: tabular-nums; }
+.cy-hh { font-size: 9.5px; color: var(--text-muted); text-align: center; white-space: nowrap; }
+.cy-hl { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; align-self: center; }
+.cy-hl.b { color: var(--text-primary); font-weight: 600; }
+.cy-hc { font: 10px var(--stack-num); color: var(--text-primary); text-align: center; padding: 4px 0; border-radius: 3px; min-width: 0; }
+.cy-dbar { fill: color-mix(in srgb, var(--accent) 70%, transparent); }
+.cy-avg { stroke: var(--text-secondary); stroke-dasharray: 4 3; stroke-width: 1; }
+.cy-bei { min-width: 0; }

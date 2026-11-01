@@ -2,7 +2,8 @@
 
 Quotes come from brapi in batches (international indices and futures need the paid token; without it
 only Ibovespa and crypto are available and the payload says so). %1M / %YTD / %1Y and the 60-session
-sparkline come from each instrument's daily history (brapi range=1y), cached six hours; the live quote
+sparkline come from each instrument's daily history (brapi range=2y, so %1Y has a base close even when the day a
+year back was a weekend or holiday), cached six hours; the live quote
 is cached one minute. brapi labels some foreign indices with a wrong currency, so the currency here comes
 from this module's own table.
 """
@@ -75,7 +76,7 @@ def history(symbol: str) -> list[tuple[str, float]]:
     cached = json.loads(store.kv_get(key) or "null")
     if cached and time.time() - cached["epoch"] < HIST_TTL:
         return [tuple(x) for x in cached["h"]]
-    q = {"range": "1y", "interval": "1d", **_tok()}
+    q = {"range": "2y", "interval": "1d", **_tok()}
     r = (get_json(f"https://brapi.dev/api/quote/{urllib.parse.quote(symbol)}?{urllib.parse.urlencode(q)}", "brapi").get("results") or [{}])[0]
     h = sorted((time.strftime("%Y-%m-%d", time.gmtime(b["date"])), b["close"]) for b in r.get("historicalDataPrice") or [] if b.get("close"))
     store.kv_set(key, json.dumps({"epoch": time.time(), "h": h}))

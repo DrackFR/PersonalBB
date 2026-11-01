@@ -19,7 +19,10 @@ export async function api<T = any>(path: string, init?: RequestInit & { signal?:
     if (init?.signal?.aborted || (e as Error)?.name === "AbortError") throw e;
     throw new ApiError("Worker indisponível (127.0.0.1:18100) — inicie com scripts/dev.ps1 worker", 0);
   }
-  const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  const body = await res.json().catch((e) => {
+    if (init?.signal?.aborted) throw e; // body cut short by a cancelled request: not a response to cache or show
+    return { error: `HTTP ${res.status}` };
+  });
   if (!res.ok) throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status, body.source);
   return body as T;
 }

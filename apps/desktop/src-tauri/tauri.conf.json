@@ -18,6 +18,8 @@
         "minWidth": 900,
         "minHeight": 600,
         "maximized": true,
+        "decorations": false,
+        "shadow": true,
         "backgroundColor": "#000000",
         "label": "main"
       }

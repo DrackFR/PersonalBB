@@ -19,11 +19,13 @@ Stress: historical windows replay each holding's own return between two closes (
 then is proxied by β × the Ibovespa's return); simple shocks apply β × shock for the Ibovespa and the
 shock to the BRL value of USD positions. Both ignore liquidity, gaps inside the window and correlation
 changes — they are approximations, not forecasts.
+Conditional VaR (section "garch"): 1-day VaR/ES 95/99 with each holding's GARCH(1,1) σ for the next session —
+filtered historical simulation and parametric on the residual correlation (see garch_var below).
 """
 
 import math
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from statistics import NormalDist
 
 from .performance import carry_forward, stats as index_stats
@@ -227,6 +229,113 @@ def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: di
     }
 
 
+# ---------------------------------------------------------------- conditional VaR (GARCH)
+# "VaR condicional GARCH": the same modelled holdings and weights, but each holding's volatility is today's GARCH(1,1)
+# σ for the next session (garch.fit on up to GARCH_YEARS of its own BRL log returns) instead of the window's average.
+#   - Filtered historical simulation (Barone-Adesi et al.): on every common date t of the window, each holding's
+#     standardised residual z_i,t = (r_i,t − μ_i) / σ_i,t (σ_i,t = its GARCH σ known at the previous close) is
+#     rescaled by today's σ_i,T+1; scenario P&L_t = Σ w_i σ_i,T+1 z_i,t (zero mean, as the parametric VaR). VaR = k-th
+#     worst scenario, ES = mean of the k worst — the residuals keep the cross-sectional dependence and fat tails.
+#   - Parametric with GARCH σ: σ_p = √(w' D R D w), D = diag(σ_i,T+1), R = correlation of the residuals z over the window
+#     (constant conditional correlation); VaR = z_c σ_p, ES = σ_p φ(z_c)/(1−c). Euler components on D R D.
+# A holding whose GARCH fit fails (short history, constant series) keeps its window sample σ (method "sample").
+# One day only: multi-day GARCH VaR would need the σ term structure and simulation of paths, not √h scaling.
+
+GARCH_YEARS = 10
+GARCH_CACHE = 1
+
+
+def _garch_params(ticker: str, ds: list[str], cs: list[float]) -> dict:
+    """GARCH(1,1) params of a holding's BRL closes, cached per (ticker, last date, n, last close)."""
+    import json
+    from . import garch, store
+    key = f"riskgarch:v{GARCH_CACHE}:{ticker}"
+    sig = f"{ds[-1]}|{len(ds)}|{cs[-1]:.8g}"
+    hit = store.kv_get(key)
+    if hit:
+        old = json.loads(hit)
+        if old.get("sig") == sig:
+            return old["p"]
+    rets = [math.log(b / a) for a, b in zip(cs, cs[1:])]
+    p = garch.fit(rets)
+    keep = {k: p[k] for k in ("mu", "omega", "alpha", "beta", "persistence", "sample_var", "method", "n")}
+    store.kv_set(key, json.dumps({"sig": sig, "p": keep}))
+    return keep
+
+
+def garch_sigmas(ticker: str, closes: dict[str, float]) -> dict:
+    """{'by_date': {date: σ of that date's return known at the previous close}, 'next': σ_T+1, params…} (daily, decimal)."""
+    from . import garch
+    ds = sorted(d for d, c in closes.items() if c and c > 0)
+    if ds:
+        cut = (date.fromisoformat(ds[-1]) - timedelta(days=round(365.25 * GARCH_YEARS))).isoformat()
+        ds = [d for d in ds if d >= cut]
+    cs = [closes[d] for d in ds]
+    if len(cs) - 1 < garch.MIN_RETURNS:
+        raise ValueError(f"histórico curto para GARCH: {max(len(cs) - 1, 0)} retornos (mínimo {garch.MIN_RETURNS})")
+    p = _garch_params(ticker, ds, cs)
+    rets = [math.log(b / a) for a, b in zip(cs, cs[1:])]
+    hs = garch.filter_next(rets, p["mu"], p["omega"], p["alpha"], p["beta"], p["sample_var"])
+    prev = [p["sample_var"]] + hs[:-1]          # variance of return i, known at close i−1
+    return {"by_date": {d: math.sqrt(h) for d, h in zip(ds[1:], prev)}, "next": math.sqrt(hs[-1]), "mu": p["mu"],
+            "persistence": p["persistence"], "method": p["method"], "n": p["n"]}
+
+
+def _corr(cols: list[list[float]]) -> list[list[float]]:
+    cov = cov_matrix(cols)
+    sd = [math.sqrt(cov[i][i]) for i in range(len(cols))]
+    return [[(cov[i][j] / (sd[i] * sd[j]) if sd[i] and sd[j] else (1.0 if i == j else 0.0)) for j in range(len(cols))]
+            for i in range(len(cols))]
+
+
+def garch_var(res: dict, closes: dict[str, dict[str, float]], since: str, sigmas_fn=garch_sigmas) -> dict:
+    """The conditional-VaR section for an analyse() result (same modelled holdings and weights)."""
+    mod = [p for p in res["positions"] if p.get("modelled")]
+    tick = [p["ticker"] for p in mod]
+    w = [p["weight_model"] for p in mod]
+    m_value = res["value_modelled"]
+    dates, rets = align({t: closes[t] for t in tick}, since)
+    cols = [rets[t] for t in tick]
+    n = len(dates)
+    sig, fallback = [], []
+    for t, c in zip(tick, cols):
+        try:
+            g = sigmas_fn(t, closes[t])
+            by = g["by_date"]
+            z = []
+            last = g["next"]
+            for d, r in zip(dates, c):
+                s = by.get(d) or last
+                z.append((r - g["mu"]) / s if s else 0.0)
+            sig.append({"next": g["next"], "z": z, "method": g["method"], "persistence": g["persistence"]})
+        except (ValueError, LookupError) as e:
+            mu = sum(c) / n
+            sd = math.sqrt(sum((x - mu) ** 2 for x in c) / (n - 1)) if n > 1 else 0.0
+            sig.append({"next": sd, "z": [(x - mu) / sd if sd else 0.0 for x in c], "method": "sample", "persistence": None})
+            fallback.append({"ticker": t, "reason": str(e)})
+    s_next = [s["next"] for s in sig]
+    zc = [s["z"] for s in sig]
+    scen = [sum(wi * si * zi[t] for wi, si, zi in zip(w, s_next, zc)) for t in range(n)]
+    R = _corr(zc)
+    cov = [[s_next[i] * s_next[j] * R[i][j] for j in range(len(tick))] for i in range(len(tick))]
+    sigma_p, _, comp = euler(w, cov)
+    rows = []
+    for c in CONFS:
+        fv, fe = hist_var_es(scen, c)
+        pv, pe = param_var_es(sigma_p, c)
+        row = {"conf": c, "horizon": 1, "fhs_var": fv, "fhs_es": fe, "param_var": pv, "param_es": pe}
+        rows.append(row | {k + "_brl": v * m_value for k, v in row.items() if k not in ("conf", "horizon")})
+    window_sd = [math.sqrt(sum((x - sum(c) / n) ** 2 for x in c) / (n - 1)) for c in cols]
+    pos = [{"ticker": t, "weight_model": wi, "sigma_next_ann": s["next"] * math.sqrt(252),
+            "sigma_window_ann": sd * math.sqrt(252), "ratio": s["next"] / sd if sd else None,
+            "persistence": s["persistence"], "method": s["method"], "risk_share": ci / sigma_p if sigma_p else None}
+           for t, wi, s, sd, ci in zip(tick, w, sig, window_sd, comp)]
+    m = res["metrics"]
+    return {"var_table": rows, "positions": pos, "sigma_ann": sigma_p * math.sqrt(252),
+            "sigma_window_ann": m["vol"], "n_obs": n, "since": dates[0], "until": dates[-1], "fallback": fallback,
+            "corr": {"tickers": tick, "matrix": [[round(x, 4) for x in r] for r in R]}, "fit_years": GARCH_YEARS}
+
+
 # ---------------------------------------------------------------- HTTP handler
 
 def _conf(q) -> float:
@@ -292,6 +401,10 @@ def h_risk(q):
                 errors[t] = f"sem PTAX para converter: {e}"
                 closes.pop(t, None)
     res = analyse(holdings, closes, bench, conf, horizon, since_for(window))
+    try:
+        res["garch"] = garch_var(res, closes, since_for(window))
+    except Exception as e:  # noqa: BLE001 — the conditional section must not take the RISK panel down
+        res["garch"] = {"error": str(e)}
     return {**res, "window": window, "errors": errors, "excluded": excluded, "fx_note": fx_note,
             "as_of": date.today().isoformat(), "bench_label": stats_api.label(BENCH)}
 

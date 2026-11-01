@@ -4,7 +4,9 @@
              (brapi OpenAPI enum; intraday needs a paid token)
   Crypto  -> Coinbase candles (1m 5m 15m 1h) for USD/EUR/GBP pairs, else Binance klines
              (any interval; USD pairs are quoted against USDT there and labelled so)
-  US      -> not yet available (Tiingo intraday is a separate IEX product, not wired)
+  US      -> Tiingo IEX (TIINGO_API_KEY): regular session, IEX-only volume; refreshed every
+             US_TTL while trading (the free plan's hourly budget is small), US_CLOSED_TTL after
+  INDEX / CMDTY / FX (macroseries) -> refused with a message pointing to the daily chart
 
 Times are Unix seconds (UTC); the UI shifts them to the display time zone.
 """
@@ -15,10 +17,12 @@ import urllib.parse
 
 from . import config, markets, store
 from .net import SourceError, get_json
+from .sources import tiingo
 
 INTERVALS = ("1m", "2m", "5m", "15m", "30m", "1h", "90m")
 RANGES = {"1d": 86400, "5d": 5 * 86400, "1mo": 31 * 86400, "3mo": 92 * 86400}
 TTL = 45
+US_TTL, US_CLOSED_TTL = 150, 1800
 _SECONDS = {"1m": 60, "2m": 120, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "90m": 5400}
 _COINBASE = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}
 
@@ -78,10 +82,13 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
     cached = store.kv_get(key)
     if cached:
         c = json.loads(cached)
-        if time.time() - c["epoch"] < TTL:
+        if time.time() - c["epoch"] < c.get("ttl", TTL):
             return c["data"]
     r = markets.route(sec_id)
-    note = None
+    if markets.is_macro(r):  # CDI, Brent, PTAX…: daily/monthly series only
+        raise LookupError(f"intraday não disponível para {r.id}: série {'mensal' if r.id == 'IPCA.IDX' else 'diária'} "
+                          f"— use o gráfico diário ({r.id} CHART)")
+    note, ttl = None, TTL
     if r is None:
         data, source = _brapi(sec_id.upper(), interval, range_)
     elif r.market == "CRYPTO":
@@ -94,8 +101,11 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
             if quote == "USD":
                 note = "cotado em USDT na Binance"
     else:
-        raise LookupError("intraday para EUA ainda não disponível (use gráfico diário)")
+        data, source = tiingo.intraday(r.symbol, interval, RANGES[range_]), "Tiingo IEX"
+        note = "volume só da IEX (parcela do volume total dos EUA)"
+        live = data and time.time() - data[-1]["time"] < 1800
+        ttl = US_TTL if live else US_CLOSED_TTL
     out = {"security": sec_id, "interval": interval, "range": range_, "bars": data, "source": source, "note": note,
            "fetched_at": time.time()}
-    store.kv_set(key, json.dumps({"epoch": time.time(), "data": out}))
+    store.kv_set(key, json.dumps({"epoch": time.time(), "ttl": ttl, "data": out}))
     return out

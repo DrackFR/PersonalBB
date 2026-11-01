@@ -253,6 +253,8 @@ def classify(sec: str) -> str:
     r = markets.route(sec)
     if r is None:
         return "br"
+    if markets.is_macro(r):  # CDI.IDX, BRENT.CMD, USDBRL.FX…: price series only (stats_api.closes serves them)
+        return "idx"
     return "us" if r.market == "US" else "cr"
 
 
@@ -452,8 +454,9 @@ class Sec:
             if k in EQ:
                 return (self.prices().get("security") or {}).get("name")
             if k == "idx":
-                from . import stats_api
-                return stats_api.label(self.id)
+                from . import macroseries, markets, stats_api
+                r = markets.route(self.id)
+                return macroseries.SPECS.get(r.id, {}).get("name") if markets.is_macro(r) else stats_api.label(self.id)
             if k == "ser":
                 return self.series().get("label")
             f = self.focus()

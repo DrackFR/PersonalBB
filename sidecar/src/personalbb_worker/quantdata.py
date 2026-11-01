@@ -50,7 +50,7 @@ def series(ticker: str) -> dict:
             except Exception as e:
                 notes.append(f"proventos sem ajuste por eventos societários ({e}): retorno total pode estar superestimado")
         _, tr = totalreturn.chain(rec["closes"], divs, rec["splits"])
-        cur = "USD" if rec["kind"] in ("us", "crypto") else "BRL"
+        cur = rec.get("currency") or ("USD" if rec["kind"] in ("us", "crypto") else "BRL")  # Brent/WTI/ouro: USD
         return {"ticker": t, "kind": rec["kind"], "currency": cur, "name": rec.get("name"), "dates": rec["dates"],
                 "close": rec["closes"], "tr": tr, "divs": [[rec["dates"][i], a] for i, a in sorted(divs.items())],
                 "sources": rec["sources"], "notes": notes}

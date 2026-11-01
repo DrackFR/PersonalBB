@@ -35,3 +35,18 @@ import "./excel";
 import "./users";
 import "./events";
 import "./valuation";
+import "./gmm";
+import "./clock";
+import "./chartgrid";
+import "./seasonal";
+import "./marketmap";
+import "./vol";
+import "./regimes";
+import "./volmulti";
+import "./quotes";
+// Etapa 4 — Fase 2 (portfólio, macro, risco)
+import "./cycles";
+import "./ratesplus";
+import "./liquidity";
+import "./portfolio2";
+import "./signals";

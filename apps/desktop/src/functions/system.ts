@@ -5,7 +5,10 @@ import { big, date, t } from "../format";
 import { history, settings } from "../state";
 import { el, loading, showError, table, toast } from "../ui";
 import { register } from "../command";
-import { fontAvailable, loadFontFile, resetFont, useSystemFont } from "../fonts";
+import { applyBodyToAll, fontAvailable, loadFontFile, resetAllFonts, resetFont, roleFont, useSystemFont, type FontRole } from "../fonts";
+
+/** Theme label for FONTS (the command values stay "terminal" / "navy"). */
+const themeName = (th: string) => (th === "modern" ? t("Moderno", "Modern") : th === "navy" ? t("Marinho", "Navy") : th === "dark" ? t("Escuro", "Dark") : t("Terminal", "Terminal"));
 
 const visible = () => [...registry.values()].filter((d) => !d.name.includes("."));
 
@@ -107,42 +110,71 @@ register({
   title: ["Fontes e tema", "Fonts and theme"],
   usage: "FONTS",
   help: [
-    "Carregue sua própria fonte (.ttf/.otf/.woff/.woff2) ou use uma fonte instalada no Windows. As fontes proprietárias de terminais comerciais não são distribuídas com o app; se você tiver licença e a fonte instalada, informe o nome. O arquivo fica apenas neste computador. Tema: :theme terminal | slate.",
-    "Load your own font (.ttf/.otf/.woff/.woff2) or use a font installed on Windows. Commercial terminals' proprietary fonts are not shipped with the app; if you are licensed and have it installed, enter its name. The file stays on this computer only. Theme: :theme terminal | slate.",
+    "Uma fonte por tipo de texto: texto padrão (corpo, tabelas, notícias, rótulos), cabeçalhos (barras de título, cabeçalhos de tabela, menus, seções), números (células numéricas, preços, blocos do GD, GMM, horas do CLOCK), linha de comando e campos, e monoespaçada (SQL do QL, códigos, chaves). Para cada um, use uma fonte instalada no Windows (nome + Usar) ou carregue um arquivo (.ttf/.otf/.woff/.woff2); Padrão volta à fonte do tema — os outros tipos seguem o texto padrão enquanto estiverem em Padrão (Aplicar a todos faz isso de uma vez). As fontes proprietárias de terminais comerciais não são distribuídas com o app; se você tiver licença e a fonte instalada, informe o nome. Os arquivos ficam apenas neste computador. Tema: :theme modern | terminal | navy | dark (moderno, marinho, escuro).",
+    "One font per kind of text: default text (body, tables, news, labels), headers (title bars, table headers, menus, sections), numbers (numeric cells, prices, GD tiles, GMM, CLOCK times), command line & fields, and fixed (QL SQL, code, keys). For each, use a font installed on Windows (name + Use) or load a file (.ttf/.otf/.woff/.woff2); Default goes back to the theme font — the other kinds follow default text while on Default (Apply to all does that in one go). Commercial terminals' proprietary fonts are not shipped with the app; if you are licensed and have it installed, enter its name. Files stay on this computer only. Theme: :theme modern | terminal | navy | dark.",
   ],
   render(v) {
-    const input = el("input", { type: "file", accept: ".ttf,.otf,.woff,.woff2", style: { display: "none" } }) as HTMLInputElement;
-    const sysName = el("input", { placeholder: t("ex.: Bloomberg Fixed Unicode, IBM Plex Mono", "e.g. Bloomberg Fixed Unicode, IBM Plex Mono"), class: "wide",
-                                  value: settings.fontSource === "system" ? settings.fontName : "" }) as HTMLInputElement;
-    const current = () => settings.fontSource === "default" ? t("padrão (monoespaçada do sistema)", "default (system monospace)")
-      : `${settings.fontSource === "file" ? t("arquivo", "file") : t("instalada", "installed")}: ${settings.fontName}`;
-    const refresh = () => { toast(t("Fonte aplicada", "Font applied")); v.retail(v.ctx.tails); };
-    input.addEventListener("change", async () => {
-      const f = input.files?.[0];
-      if (!f) return;
-      try { await loadFontFile(f); refresh(); } catch { toast(t("Arquivo não é uma fonte válida", "Not a valid font file")); }
-    });
-    const useSys = async () => {
-      const name = sysName.value.trim();
-      if (name && !fontAvailable(name)) toast(t(`“${name}” não parece instalada — usando fallback`, `“${name}” does not seem installed — using fallback`));
-      await useSystemFont(name);
-      refresh();
+    // Every font change re-renders this screen (and the chart panels) through the FONTS_CHANGED event (main.ts).
+    const refresh = (quiet = false) => { if (!quiet) toast(t("Fonte aplicada", "Font applied")); };
+    const describe = (role: FontRole) => {
+      const c = roleFont(role);
+      if (c.source === "default") {
+        if (role === "body") return t("padrão do tema", "theme default");
+        if (role === "fixed") return t("padrão (segue o texto padrão; sem ele, monoespaçada do tema)", "default (follows default text; otherwise the theme's monospace)");
+        return t("padrão (igual ao texto padrão)", "default (same as default text)");
+      }
+      return `${c.source === "file" ? t("arquivo", "file") : t("instalada", "installed")}: ${c.name}`;
     };
-    const sample = el("div", { style: { fontFamily: "var(--mono)", padding: "8px 12px", fontSize: "15px" } },
-      el("div", { style: { color: "var(--text-secondary)" } }, "PETR4 BZ Equity  DESC  FIN  CHART"),
-      el("div", {}, "R$ 52,79  ", el("span", { class: "up" }, "▲ +1,24%"), "  ", el("span", { class: "down" }, "▼ −0,87%")),
-      el("div", { class: "num" }, "0123456789  1.234.567,89  O0 Il1"));
+    const roles: { role: FontRole; label: string; stack: string; sample: string }[] = [
+      { role: "body", label: t("Texto padrão", "Default text"), stack: "var(--sans)",
+        sample: t("Petrobras PN · Notícias, tabelas e rótulos", "Petrobras PN · News, tables and labels") },
+      { role: "head", label: t("Cabeçalhos", "Headers"), stack: "var(--stack-head)",
+        sample: t("PETR4 BZ Equity · Gráfico de preços", "PETR4 BZ Equity · Price chart") },
+      { role: "num", label: t("Números", "Numbers"), stack: "var(--stack-num)", sample: "52,20  +1,24%  1.234.567,89  0O 1lI" },
+      { role: "cmd", label: t("Linha de comando e campos", "Command line & fields"), stack: "var(--stack-cmd)", sample: "PETR4 CHART YTD VS CDI.IDX" },
+      { role: "fixed", label: t("Monoespaçada", "Fixed"), stack: "var(--fixed)", sample: "SELECT ticker, close FROM price_bar" },
+    ];
+    const row = ({ role, label, stack, sample }: (typeof roles)[number]) => {
+      const c = roleFont(role);
+      const file = el("input", { type: "file", accept: ".ttf,.otf,.woff,.woff2", style: { display: "none" } }) as HTMLInputElement;
+      file.addEventListener("change", async () => {
+        const f = file.files?.[0];
+        if (!f) return;
+        try { await loadFontFile(role, f); refresh(); } catch { toast(t("Arquivo não é uma fonte válida", "Not a valid font file")); }
+      });
+      const sysName = el("input", { placeholder: t("nome de fonte instalada, ex.: Segoe UI, Consolas", "installed font name, e.g. Segoe UI, Consolas"),
+                                    value: c.source === "system" ? c.name : "", style: { width: "260px" } }) as HTMLInputElement;
+      const useSys = async () => {
+        const name = sysName.value.trim();
+        // An empty field is not a reset (that is "Padrão"): it would also delete an uploaded file.
+        if (!name) return toast(t("Digite o nome de uma fonte instalada", "Type the name of an installed font"));
+        const missing = !fontAvailable(name);
+        if (missing) toast(t(`“${name}” não parece instalada — usando fallback`, `“${name}” does not seem installed — using fallback`));
+        await useSystemFont(role, name);
+        refresh(missing); // keep the warning on screen
+      };
+      sysName.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useSys(); } });
+      return el("div", { "data-font-role": role },
+        el("div", { class: "sect", style: { display: "flex", gap: "10px" } }, el("span", {}, label),
+          el("span", { style: { marginLeft: "auto", fontWeight: "400", color: "var(--text-muted)" } }, describe(role))),
+        el("div", { class: role === "num" ? "num" : "", style: { fontFamily: stack, padding: "3px 8px 0", fontSize: "15px", textAlign: "left", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" } }, sample),
+        el("div", { class: "form", style: { paddingTop: "3px" } },
+          el("label", {}, t("Fonte instalada", "Installed font"), sysName),
+          el("button", { class: "btn", onclick: useSys }, t("Usar", "Use")),
+          el("button", { class: "btn primary", onclick: () => file.click() }, t("Carregar arquivo…", "Load file…")), file,
+          el("button", { class: "btn", onclick: async () => { await resetFont(role); refresh(); } }, t("Padrão", "Default")),
+          role === "body"
+            ? el("button", { class: "btn", title: t("Os outros tipos de texto voltam ao padrão e passam a usar a fonte do texto padrão", "The other kinds of text go back to default and follow the default-text font"),
+                             onclick: async () => { await applyBodyToAll(); refresh(); } }, t("Aplicar a todos", "Apply to all"))
+            : null));
+    };
     v.body.replaceChildren(
-      el("dl", { class: "kv" }, el("dt", {}, t("Fonte atual", "Current font")), el("dd", {}, current()),
-        el("dt", {}, t("Tema", "Theme")), el("dd", {}, settings.theme)),
-      sample,
+      el("dl", { class: "kv" }, el("dt", {}, t("Tema", "Theme")), el("dd", {}, themeName(settings.theme))),
+      ...roles.map(row),
       el("div", { class: "form" },
-        el("button", { class: "btn primary", onclick: () => input.click() }, t("Carregar arquivo de fonte…", "Load font file…")), input,
-        el("label", { style: { flex: "1" } }, t("ou nome de fonte instalada", "or installed font name"), sysName),
-        el("button", { class: "btn", onclick: useSys }, t("Usar", "Use")),
-        el("button", { class: "btn", onclick: async () => { await resetFont(); refresh(); } }, t("Restaurar padrão", "Reset"))),
+        el("button", { class: "btn", onclick: async () => { await resetAllFonts(); refresh(); } }, t("Restaurar padrão", "Reset all"))),
       el("div", { class: "form" },
-        ...(["terminal", "slate"] as const).map((th) => el("button", { class: `chip ${settings.theme === th ? "on" : ""}`, onclick: () => v.run(`:theme ${th}`) }, th))),
+        ...(["modern", "terminal", "navy", "dark"] as const).map((th) => el("button", { class: `chip ${settings.theme === th ? "on" : ""}`, onclick: () => v.run(`:theme ${th}`) }, themeName(th)))),
       el("div", { class: "note" }, t("Arquivos de fonte comerciais costumam ter licença restrita: carregue apenas fontes que você tem direito de usar.",
                                      "Commercial font files are usually restrictively licensed: load only fonts you are entitled to use.")));
     v.status({ source: t("preferências locais", "local preferences"), badge: "manual", badgeText: "local" });

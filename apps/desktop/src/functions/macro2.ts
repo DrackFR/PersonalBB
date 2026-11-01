@@ -45,6 +45,8 @@ const GLCO_TAILS: Record<string, string> = {
   ENERGIA: "energy", ENERGY: "energy", METAIS: "metals", METALS: "metals", GRAOS: "grains", GRAINS: "grains", SOFTS: "softs",
   PECUARIA: "livestock", LIVESTOCK: "livestock", B3: "b3", EIA: "eia",
 };
+/** Continuous futures that also exist as chartable series (worker macroseries: 10 years of history). */
+const GLCO_CHART: Record<string, string> = { "BZ=F": "BRENT.CMD", "CL=F": "WTI.CMD", "GC=F": "GOLD.CMD" };
 const GLCO_CHIPS: [string, string, string][] = [["energy", "Energia", "Energy"], ["metals", "Metais", "Metals"], ["grains", "Grãos", "Grains"],
   ["softs", "Softs", "Softs"], ["livestock", "Pecuária", "Livestock"], ["b3", "B3", "B3"], ["eia", "Estoques EIA", "EIA stocks"]];
 
@@ -73,7 +75,8 @@ register({
           return emptyState(v, "Sem cotações — verifique o token brapi em SOURCES", "No quotes — check the brapi token in SOURCES", ["SOURCES"]);
         }
         const cols: Col<any>[] = [
-          { key: "name", label: t("Commodity", "Commodity"), fmt: (x, r) => t(x, r.name_en), title: (r) => r.symbol },
+          { key: "name", label: t("Commodity", "Commodity"), fmt: (x, r) => t(x, r.name_en),
+            title: (r) => (GLCO_CHART[r.symbol] ? `${r.symbol} · ${t("clique: gráfico", "click: chart")} ${GLCO_CHART[r.symbol]}` : r.symbol) },
           { key: "contract", label: t("Venc.", "Contract"), fmt: (x, r) => (r.root ? x : month(x)),
             title: (r) => (r.root ? `${t("vencimento", "expiry")} ${date(r.expiry)} · ${t("pregão", "session")} ${date(r.date)}` : r.contract ? undefined
               : t("A brapi não informa o vencimento deste contínuo", "brapi does not state this continuous contract's month")) },
@@ -101,7 +104,8 @@ register({
           d.limited ? el("div", { class: "note" }, t("Sem token brapi: futuros indisponíveis (só os estoques da EIA). Configure em SOURCES.",
             "No brapi token: futures unavailable (EIA stocks only). Set it in SOURCES.")) : null,
           ...groups.flatMap((g: any) => [el("div", { class: "sect" }, t(g.name, g.name_en)),
-            table(g.rows, cols, { onRow: g.b3 ? (r) => v.run(`FUT ${r.root}`) : undefined })]),
+            table(g.rows, cols, { onRow: g.b3 ? (r) => v.run(`FUT ${r.root}`)
+              : g.rows.some((r: any) => GLCO_CHART[r.symbol]) ? (r) => GLCO_CHART[r.symbol] && v.run(`${GLCO_CHART[r.symbol]} CHART`) : undefined })]),
           show("eia") && d.eia ? el("div", { class: "sect" }, t(`Estoques de petróleo e derivados nos EUA — EIA, semana até ${date(d.eia.week)} (milhões de barris)`,
             `US crude and product stocks — EIA, week ending ${date(d.eia.week)} (million barrels)`)) : null,
           show("eia") && d.eia ? table(d.eia.rows, eiaCols) : null,
@@ -110,7 +114,7 @@ register({
             "Continuous (=F) contracts roll on Yahoo's schedule, unadjusted: %1M/%YTD/%1Y across a roll mix two contracts. US¢ = US cents. B3: last session's settlement; returns of the contract shown only (no roll). EIA: WPSR table 4, released Wednesdays 10:30 ET.")),
           errs.length ? el("div", { class: "note" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null);
         v.setExport(() => tableExport("commodities", groups.flatMap((g: any) => g.rows), cols.filter((c) => c.key !== "spark")));
-        v.status({ source: d.source, ingested: d.fetched_at, base: t("atraso de minutos · B3 = ajuste EOD · clique B3 = FUT", "minutes delay · B3 = EOD settlement · click B3 = FUT"),
+        v.status({ source: d.source, ingested: d.fetched_at, base: t("atraso de minutos · B3 = ajuste EOD · clique B3 = FUT · Brent/WTI/Ouro = CHART", "minutes delay · B3 = EOD settlement · click B3 = FUT · Brent/WTI/Gold = CHART"),
                    badge: "fresh", badgeText: "60 s" });
       } catch (e) {
         if (first) showError(v, e);
@@ -202,6 +206,11 @@ register({
   },
 });
 
+/** A DI1 contract as a link to its own screen (FUT: settlement history, PU, DV01). */
+const futLink = (v: View, sym: string, suffix = "") =>
+  el("a", { href: "#", title: t(`Abrir ${sym} (FUT: histórico do contrato)`, `Open ${sym} (FUT: contract history)`),
+            onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.run(`FUT ${sym}`); } }, sym, suffix);
+
 function renderWirpBR(v: View, d: any) {
   const ms = d.meetings;
   if (!ms.length) return emptyState(v, "Nenhuma reunião do Copom à frente no calendário publicado", "No upcoming Copom meeting in the published calendar", ["CAL BR"]);
@@ -216,12 +225,12 @@ function renderWirpBR(v: View, d: any) {
     { key: "cum_bp", label: t("Δ acum. (bp)", "Cum. Δ (bp)"), num: true, fmt: (x) => sNum(x), cls: (x) => signClass(x) },
     { key: "focus", label: t("Focus (mediana)", "Focus (median)"), num: true, fmt: (x) => rate(x), title: (r) => (r.focus_resp ? `${r.focus_resp} ${t("respondentes", "respondents")}` : undefined) },
     { key: "vs_focus_bp", label: t("Impl. − Focus (bp)", "Impl. − Focus (bp)"), num: true, fmt: (x) => sNum(x), cls: (x) => signClass(x) },
-    { key: "vertex", label: "DI1", fmt: (x, r) => (x ? `${x}${r.grouped ? " ⊕" : ""}` : null),
+    { key: "vertex", label: "DI1", fmt: (x, r) => (x ? futLink(v, x, r.grouped ? " ⊕" : "") : null),
       title: (r) => (r.vertex ? `${r.span_du} DU ${t("entre a efetivação e o vencimento", "between the effective date and expiry")}${r.grouped
         ? ` · ${t("reuniões agrupadas: passos iguais até este vencimento", "grouped meetings: equal steps up to this maturity")}` : ""}` : undefined) },
   ];
   const vcols: Col<any>[] = [
-    { key: "symbol", label: t("Contrato", "Contract") }, { key: "expiry", label: t("Vencimento", "Expiry"), fmt: (x) => date(x) },
+    { key: "symbol", label: t("Contrato", "Contract"), fmt: (x) => (x ? futLink(v, x) : null) }, { key: "expiry", label: t("Vencimento", "Expiry"), fmt: (x) => date(x) },
     { key: "du", label: "DU", num: true }, { key: "rate", label: t("Taxa (ajuste)", "Rate (settle)"), num: true, fmt: (x) => rate(x, 3) },
     { key: "volume", label: t("Contratos", "Contracts"), num: true, fmt: (x) => (x == null ? "—" : big(x)) },
     { key: "used", label: t("Usado", "Used"), fmt: (x) => (x ? "✓" : t("não", "no")), cls: (x) => (x ? "" : "muted"),

@@ -339,7 +339,9 @@ def _rate_fields(c: dict, days: int) -> dict:
 def board(root: str, contracts: list[dict], roll_days: int | None = None, prev=None) -> dict:
     """Contracts table (+ DU, rule check, DI1 rate/PU/DV01), generic C1/C2 and the DI curve.
 
-    prev(symbol, date_iso) -> previous stored bar or None (for Δ bp); omitted in fixtures mode.
+    prev(symbol, date_iso) -> previous stored bar or None (for Δ bp); omitted in fixtures mode. Each row's
+    `chg_from` is the date of the bar its Δ is measured from (None without a Δ): it may be several sessions
+    back when the local history has a gap.
     """
     root = root.upper()
     rule = RULES.get(root)
@@ -363,10 +365,12 @@ def board(root: str, contracts: list[dict], roll_days: int | None = None, prev=N
             p = prev(c["symbol"], c["date"]) if prev and c.get("date") else None
             pr = p and (p.get("settle_rate") if p.get("settle_rate") is not None else p.get("close"))
             row["chg_bp"] = (row["rate"] - pr) * 1e4 if pr is not None and row.get("rate") is not None else None
+            row["chg_from"] = p.get("date") if row["chg_bp"] is not None else None
         else:
             row["notional"] = c["settle"] * c["multiplier"] if c.get("settle") is not None and c.get("multiplier") else None
             p = prev(c["symbol"], c["date"]) if prev and c.get("date") else None
             row["chg"] = c["settle"] - p["settle"] if p and p.get("settle") is not None and c.get("settle") is not None else None
+            row["chg_from"] = p.get("date") if row["chg"] is not None else None
         rows.append(row)
     rows.sort(key=lambda r: (r.get("expiry") or "9999", r["symbol"]))
     live = [r for r in rows if not r["expired"]]

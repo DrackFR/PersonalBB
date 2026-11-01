@@ -11,6 +11,9 @@ P is the close as stored, s_t a split factor effective on t (shares × s_t), D_t
   - US (Tiingo): raw closes, with splitFactor and divCash on the ex date.
   - Crypto: no distributions (total return = price). Indices (^BVSP …): as published — Ibovespa is
     already a total-return index.
+  - INDEX / CMDTY / FX ids (CDI, SELIC, IPCA, IBOV, BRENT, WTI, USDBRL … — macroseries.py): the series as served by
+    /api/prices; CDI/SELIC/IPCA are already accumulated (total-return) indices, so "TRA PETR4 VS CDI" compares like
+    with like. IPCA is monthly (annualised with 12 periods a year).
 """
 
 import math
@@ -94,7 +97,7 @@ def dy_12m(dates: list[str], closes: list[float], divs: dict[int, float], splits
 def analyse(rec: dict, period: str, today: date) -> dict:
     dates, closes, divs, splits = rec["dates"], rec["closes"], rec["divs"], rec["splits"]
     pr, tr = chain(closes, divs, splits)
-    per_year = 365 if rec["kind"] == "crypto" else 252
+    per_year = rec.get("per_year") or (365 if rec["kind"] == "crypto" else 252)
     start = period_start(period, today)
     i0 = base_index(dates, start) if start else 0
     partial = i0 is None
@@ -192,6 +195,23 @@ def _crypto(r) -> dict:
             "kind": "crypto", "basis": "sem proventos: retorno total = preço"}
 
 
+_MACRO_BASIS = {"INDEX": "índice como publicado (CDI/Selic/IPCA: retorno acumulado, base 100; Ibovespa já é de retorno total)",
+                "CMDTY": "preço da commodity (US$), sem proventos: retorno total = preço",
+                "FX": "cotação PTAX de venda (R$), sem carrego: retorno total = variação cambial"}
+
+
+def _macro(r) -> dict:
+    from . import markets
+    p = markets.prices(r)
+    bars = [b for b in p["bars"] if b.get("close")]
+    sec = p.get("security") or {}
+    return {"dates": [b["date"] for b in bars], "closes": [b["close"] for b in bars], "divs": {}, "splits": {},
+            "sources": p.get("sources") or [], "notes": list(p.get("errors") or []), "name": sec.get("name"),
+            "kind": {"INDEX": "index", "CMDTY": "cmdty", "FX": "fx"}[r.market], "per_year": sec.get("days_per_year") or 252,
+            "currency": sec.get("currency"),
+            "basis": _MACRO_BASIS[r.market]}
+
+
 def _index(t: str) -> dict:
     from . import stats_api
     c, src = stats_api.closes(t)
@@ -207,7 +227,7 @@ def record(ticker: str) -> dict:
     if t.startswith("^"):
         rec = _index(t)
     elif (r := markets.route(t)) is not None:
-        rec = _us(r) if r.market == "US" else _crypto(r)
+        rec = _us(r) if r.market == "US" else _macro(r) if markets.is_macro(r) else _crypto(r)
     else:
         rec = _brazil(t)
     if len(rec["dates"]) < 2:

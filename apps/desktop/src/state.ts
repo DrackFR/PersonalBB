@@ -1,14 +1,27 @@
 // Small persisted settings + command history. localStorage is a per-viewer
 // convenience only; every access is guarded so the app works without it.
 
+/** Text roles that can each get their own font (FONTS; see fonts.ts and "font roles" in styles.css). */
+export type FontRole = "body" | "head" | "num" | "cmd" | "fixed";
+/** One role's choice: the theme default (inherits), an installed font by name, or an uploaded file (name = file name). */
+export interface RoleFont {
+  source: "default" | "file" | "system";
+  name: string;
+}
+
 export interface Settings {
   lang: "pt" | "en";
   tz: string;
   aliases: boolean;
   layout: "2x2" | "1p2" | "3x1" | "1" | "auto";
-  theme: "terminal" | "slate";
-  fontSource: "default" | "file" | "system";
-  fontName: string;
+  theme: "modern" | "terminal" | "navy" | "dark";
+  /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
+  shell?: number;
+  /** Per-role fonts; a missing role (or source "default") inherits: body from the theme, the others from body. */
+  fonts: Partial<Record<FontRole, RoleFont>>;
+  /** Legacy single font (before per-role fonts); read once by the migration below, no longer written. */
+  fontSource?: "default" | "file" | "system";
+  fontName?: string;
 }
 
 export const settings: Settings = {
@@ -16,11 +29,37 @@ export const settings: Settings = {
   tz: "America/Sao_Paulo",
   aliases: false,
   layout: "2x2",
-  theme: "terminal",
-  fontSource: "default",
-  fontName: "",
+  theme: "modern",
   ...load("pbb.settings", {}),
-};
+} as Settings;
+
+// Fonts: the single font of earlier versions (fontSource/fontName; file in IndexedDB key "user") becomes the
+// default-text role. The fixed role inherits default text, so it keeps prefixing the fixed stack as --font-user did.
+if (!settings.fonts || typeof settings.fonts !== "object") {
+  settings.fonts = {};
+  const src = settings.fontSource, name = (settings.fontName ?? "").trim();
+  if (src === "file" || (src === "system" && name)) settings.fonts.body = { source: src, name };
+  delete settings.fontSource;
+  delete settings.fontName;
+}
+
+// Themes: "slate" was replaced by "navy" (2026-10-30); a saved "slate" moves to "navy" and any other unknown value
+// falls back to the default, so the page never loads with a data-theme that has no styles.
+{
+  const th = String(settings.theme);
+  if (th === "slate") settings.theme = "navy";
+  else if (th !== "modern" && th !== "terminal" && th !== "navy" && th !== "dark") settings.theme = "modern";
+}
+// Modern shell (Etapa 1, 2026-10-31): once per profile the theme switches to "modern"; the user can pick another
+// theme again from the top bar (moon icon) or :theme, and that choice then stays.
+// The same run marks the workspaces as legacy (pbb.wsLegacy): views were saved only on "Save View" then, so the
+// first automatic store on a workspace switch must not overwrite the saved entry (see storeCurrent in main.ts).
+if (settings.shell !== 2) {
+  save("pbb.wsLegacy", true);
+  settings.theme = "modern";
+  settings.shell = 2;
+  save("pbb.settings", settings);
+}
 
 export const history: string[] = load("pbb.history", []);
 

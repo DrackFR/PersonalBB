@@ -1,6 +1,6 @@
-// Chart toolbar shared by daily and intraday CHART: Chart Content, Track / Annotate / News / Zoom icons, the cog
-// (date range, import) and the
-// Bloomberg-style stats box (last, high with date, average, low with date over what is on screen).
+// Chart toolbar shared by daily and intraday CHART: the calendar (date range), Chart Content, Track / News / Zoom
+// icons, the cog (fit, import) and the Bloomberg-style stats box (last, high with date, average, low with date over
+// what is on screen). Drawing tools live in the left sidebar (drawings.ts), so there is no Annotate toggle here.
 import { createSeriesMarkers, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { num, t } from "../format";
 import { load, save } from "../state";
@@ -12,7 +12,7 @@ import { canView, openDoc, type DocItem } from "./docview";
 export const MOUNTAIN = { topColor: "rgba(22, 54, 98, 0.78)", bottomColor: "rgba(10, 28, 54, 0.78)" };
 
 type Pt = { time: Time; value: number };
-interface Prefs { track: boolean; annotate: boolean; news: boolean }
+interface Prefs { track: boolean; news: boolean }
 
 export interface ToolOpts {
   v: View; chart: IChartApi; series: ISeriesApi<any>; wrap: HTMLElement; box: HTMLElement; legend: HTMLElement;
@@ -25,11 +25,13 @@ export interface ToolOpts {
   news?: () => Promise<DocItem[]>;
   /** Value label in the stats box ("Último" / "Last Price"; "Índice 100" when rebased). */
   valueLabel?: string;
-  /** "Chart Content" popover: chart type, studies, comparison (built by the chart); `active` labels the button. */
+  /** "Chart Content" popover: adjustment and comparison (built by the chart); `active` labels the button. */
   content?: { body: HTMLElement; active?: string };
+  /** Where the calendar button goes in the toolbar line (after the interval dropdown); appended on the right if absent. */
+  slot?: HTMLElement;
 }
 
-export type IconName = "track" | "annotate" | "news" | "zoom" | "cog" | "content";
+export type IconName = "track" | "annotate" | "news" | "zoom" | "cog" | "content" | "calendar" | "studies" | "replay" | "mtf" | "paper";
 const PATHS: Record<IconName, string> = {
   track: "M8 1v4M8 11v4M1 8h4M11 8h4M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3",
   annotate: "M13.5 2.5c-3 0-6.5 2.5-8.5 6.5l-1.5 4.5 4.5-1.5c4-2 6.5-5.5 6.5-8.5zM3.5 13.5l4-4M9 4.5l2.5 2.5",
@@ -37,6 +39,11 @@ const PATHS: Record<IconName, string> = {
   zoom: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3l3.7 3.7M5 7h4M7 5v4",
   cog: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4",
   content: "M1.5 13.5h13M2.5 11l3.5-4 3 2.5 4.5-6",
+  calendar: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3M5 9h1.5M9.5 9H11M5 11.5h1.5",
+  studies: "M1.5 12.5c2-4 3.5-6 5-6s2.5 3 4 3 2.5-3 4-6M1.5 14.5h13",
+  replay: "M3 3v10M6 3.5l7 4.5-7 4.5z",
+  mtf: "M1.5 3.5h3.5v9h-3.5zM6.25 3.5h3.5v9h-3.5zM11 3.5h3.5v9h-3.5z",
+  paper: "M8 1.5v13M11 4H6.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H5",
 };
 
 /** 15-px stroke icon in the text colour. */
@@ -56,6 +63,12 @@ export function icon(name: IconName): SVGSVGElement {
   path.setAttribute("stroke-linejoin", "round");
   svg.append(path);
   return svg;
+}
+
+/** Labelled toolbar button ("Indicadores (3)", "Replay", "MTF", "Paper"): icon + text, blue when on. */
+export function toolBtn(o: { icon?: IconName; label: string; title: string; on?: boolean; badge?: string }): HTMLButtonElement {
+  return el("button", { class: `ct-content ct-btn ${o.on ? "on" : ""}`, title: o.title, "aria-label": o.title },
+    o.icon ? icon(o.icon) : null, el("span", {}, o.label), o.badge ? el("span", { class: "ct-badge" }, o.badge) : null);
 }
 
 let openPop: { body: HTMLElement; close: () => void } | null = null;
@@ -93,7 +106,7 @@ const ALERT = /fato relevante|^8-k/i;
 
 export function chartTools(o: ToolOpts) {
   const { v, chart, series, wrap, box, legend } = o;
-  const prefs = { track: false, annotate: false, news: false, ...load<Partial<Prefs>>("pbb.chart.tools", {}) } as Prefs;
+  const prefs = { track: false, news: false, ...load<Partial<Prefs>>("pbb.chart.tools", {}) } as Prefs;
   const store = () => save("pbb.chart.tools", prefs);
 
   // ---------------------------------------------------------------- layout: sub-bar, info column
@@ -141,9 +154,19 @@ export function chartTools(o: ToolOpts) {
   const zoomBtn = btn("zoom", t("Zoom: arraste sobre o gráfico para ampliar um período; duplo clique volta ao período todo",
                                 "Zoom: drag across the chart to zoom into a period; double-click shows the whole period"),
                       () => zooming, () => { zooming = !zooming; overlay.style.display = zooming ? "block" : "none"; });
-  // Cog: custom date range, fit, manual COTAHIST import.
+  // Calendar (daily charts): the custom date range, in a popover next to the interval dropdown.
+  if (o.range) {
+    const calBody = el("div", { class: "ct-pop-body" },
+      el("div", { class: "ct-row" }, el("span", { class: "ct-lbl" }, t("Período", "Range")), fromIn, "–", toIn),
+      el("div", { class: "muted", style: { fontSize: "10.5px" } }, t("Enter ou sair do campo aplica", "Enter or leaving the field applies")));
+    const cal = el("button", { class: "ct-icon", title: t(`Período: ${o.range.from} – ${o.range.to}`, `Range: ${o.range.from} – ${o.range.to}`),
+                               "aria-label": t("Período", "Date range") }, icon("calendar"));
+    cal.addEventListener("click", () => popover(cal, calBody));
+    if (o.slot) o.slot.append(cal);
+    else v.tool.append(cal);
+  }
+  // Cog: fit, manual COTAHIST import.
   const cogBody = el("div", { class: "ct-pop-body" },
-    o.range ? el("div", { class: "ct-row" }, el("span", { class: "ct-lbl" }, t("Período", "Range")), fromIn, "–", toIn) : null,
     el("div", { class: "ct-row" },
       el("button", { class: "chip", onclick: () => chart.timeScale().fitContent() }, t("Mostrar tudo", "Fit all")),
       el("button", { class: "chip", onclick: () => v.run("IMPORT") }, t("Importar COTAHIST…", "Import COTAHIST…"))));
@@ -151,7 +174,8 @@ export function chartTools(o: ToolOpts) {
   cog.addEventListener("click", () => popover(cog, cogBody));
   const right: (HTMLElement | null)[] = [];
   if (o.content) {
-    const cb = el("button", { class: `ct-content ${o.content.active ? "on" : ""}`, title: t("Tipo de gráfico, estudos e comparação", "Chart type, studies and comparison") },
+    const cb = el("button", { class: `ct-content ${o.content.active ? "on" : ""}`, title: t("Ajuste por proventos e comparação", "Dividend adjustment and comparison") },
+
       icon("content"), el("span", {}, t("Conteúdo", "Chart Content")), o.content.active ? el("span", { class: "ct-badge" }, o.content.active) : null);
     cb.addEventListener("click", () => popover(cb, o.content!.body));
     right.push(cb);
@@ -159,8 +183,6 @@ export function chartTools(o: ToolOpts) {
   right.push(
     btn("track", t("Track: cruz, leitura do valor e quadro de estatísticas", "Track: crosshair, value readout and stats box"),
         () => prefs.track, () => { prefs.track = !prefs.track; store(); applyTrack(); }),
-    btn("annotate", t("Anotar: linhas, texto, Fibonacci…", "Annotate: lines, text, Fibonacci…"),
-        () => prefs.annotate, () => { prefs.annotate = !prefs.annotate; store(); applyAnnotate(); }),
     o.news ? btn("news", t("Notícias: fatos relevantes e arquivamentos marcados no preço; clique para abrir",
                            "News: material facts and filings marked on the price; click to open"),
                  () => prefs.news, () => { prefs.news = !prefs.news; store(); applyNews(); }) : null,
@@ -207,13 +229,6 @@ export function chartTools(o: ToolOpts) {
   };
   chart.subscribeCrosshairMove(onMove);
   v.onDispose(() => chart.unsubscribeCrosshairMove(onMove));
-
-  // ---------------------------------------------------------------- Annotate (drawing tools strip)
-  const applyAnnotate = () => {
-    wrap.classList.toggle("annotate-on", prefs.annotate);
-    // Leaving annotate mode drops any half-chosen tool so the chart pans and zooms again.
-    if (!prefs.annotate) (wrap.querySelector(".draw-tools button") as HTMLButtonElement | null)?.click();
-  };
 
   // ---------------------------------------------------------------- News markers
   let markers: ISeriesMarkersPluginApi<Time> | null = null;
@@ -276,7 +291,6 @@ export function chartTools(o: ToolOpts) {
   box.addEventListener("dblclick", () => chart.timeScale().fitContent());
 
   applyTrack();
-  applyAnnotate();
   if (prefs.news) applyNews();
   return {
     /** Re-run after the series data changes (intraday refresh). */

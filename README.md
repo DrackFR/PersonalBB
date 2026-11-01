@@ -33,14 +33,14 @@ Anthropic key. It is not affiliated with Bloomberg.
 | `PETR4 CHART 5MIN` (`1MIN 2MIN 15MIN 30MIN 1H 90MIN`, `WEEKLY`, `MONTHLY`) | Intraday bars, live every 60 s (brapi paid token for B3; exchanges for crypto) | brapi, Coinbase, Binance |
 | `LEDGER` / `PORT` | Append-only ledger (reversals, never edits), weighted-average cost, realised P&L, MWR | local |
 | `IMPORT` | Drop a manually downloaded B3 COTAHIST zip/txt | B3 (manual only) |
-| `FONTS` | Load your own font file or use an installed font; `:theme terminal\|slate` | local |
+| `FONTS` | A font per kind of text (default text, headers, numbers, command line & fields, fixed): installed font by name or your own font file; `:theme terminal\|navy\|dark` | local |
 | `HELP`, `HELP FIN`, `LAST`, `STATUS` | Catalogue, history, worker/cache status | — |
 
 ### More functions (by area)
 
 | Area | Functions |
 |---|---|
-| Markets | `WEI` world indices · `MOST` movers · `GLCO` commodities · `CROSS` FX fixings · `CRYPTO` · `TRA` total return (any market) · `HP` price table · `BETA` · `CORR` |
+| Markets | `WEI` world indices · `GMM` global macro movers (indices, yields in bp, commodities, FX, crypto) · `MMAP` market map sunburst (B3 index by sector, world by region) · `MOST` movers · `GLCO` commodities · `CROSS` FX fixings · `CRYPTO` · `TRA` total return (any market) · `HP` price table · `CGRID` chart grid of a list or index · `SEAS` seasonality · `BETA` · `CORR` · `CLOCK` world clock + weather (Open-Meteo) |
 | Company / equity research | `DESC` · `FIN` (ratios, as filed) · `COMP` peers · `DCF` valuation (FCFF; residual income for banks) · `ERN` results calendar · `EST` estimates & surprise · `WACC` · `HDS` holders · `INS` insiders · `MEMB` index members · `RELS` share classes, ADRs, BDRs, debt · `SCREEN` · `ALRT` material facts / 8-K |
 | Macro and rates | `MACRO` · `SERIES` · `ECON` · `CAL` calendar · `FOCUS` · `CURVE` · `YIELDS` · `CALC` workbench · `WIRP` implied Copom/FOMC path · `SWAP` · `CENB` Copom/FOMC documents · `VINT` revisions (ALFRED + local capture) |
 | Fixed income | `BOND` (DU/252, validated on Tesouro) · `TD` Tesouro Direto · `DEB` debentures, CRI/CRA trades · `FUT` DI1/DOL/WIN |
@@ -49,7 +49,7 @@ Anthropic key. It is not affiliated with Bloomberg.
 | Portfolio and risk | `LEDGER` · `PORT` · `PERF` (TWR, benchmarks) · `RISK` (VaR/ES, stress) · `ATTR` (Brinson) |
 | Quant | `PORTOPT` optimiser · `BTST` back-tester with costs/FX · `FACT` factors (incl. VALUE/EP, point-in-time universe) · `EVTS` event studies · `QL` read-only SQL (✦ ask in plain language) · `NB` notebooks · `SNAP` reproducible snapshots · `APIDOC` local API · `XL` Excel formulas · `notebooks/pbb.py` Python client |
 | News and documents | `NEWS` (✦ AI brief) · `CN` · `DOCS` with the as-filed viewer (✦ AI summary and questions with page links) · `NSE` full-text search · `SALT` price/news alerts |
-| AI | `ASK` research assistant (Claude): answers from the terminal's own data with source and date, suggests screens, workflow shortcuts; your portfolio stays out unless allowed; daily spend ceiling |
+| AI | `ASK` research assistant (Claude), ASKB-style home and threads: answers from the terminal's own data with inline source chips ([Tn]) and dates, suggests screens, workflows, Optimize, attach a ticker or W list; your portfolio stays out unless allowed; daily spend ceiling |
 | Tracking | `AIR` aircraft (adsb.lol; OpenSky with written permission) · `SHIP` vessels at BR ports (AISStream key) |
 
 Shell: 4 panels (`LAYOUT 2x2|1+2|3x1|1`), colour-linked groups A–F (a ticker typed in one panel updates the other
@@ -65,6 +65,8 @@ row, or open a bottom-strip headline (`401`…).
 
 ### Look and fonts
 The default `terminal` theme uses a black background, amber labels, white figures, blue title bands and green/red ticks.
+`:theme navy` (Marinho) keeps the black background with navy chrome and light-blue labels; `:theme dark` (Escuro) is black,
+greys and white with navy-blue highlights (green/red kept for up/down).
 Proprietary terminal typefaces are not shipped. If you are licensed and have such a font installed, the font stack
 already tries it first; otherwise use `FONTS` to load a `.ttf/.otf/.woff2` you have rights to (stored locally in
 IndexedDB) or name any installed font.

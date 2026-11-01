@@ -84,6 +84,7 @@ def markets(vs: str = "usd", n: int = 100) -> list[dict]:
             "r1y": _pct(r.get("price_change_percentage_1y_in_currency")),
             "ath": r.get("ath"), "ath_chg": _pct(r.get("ath_change_percentage")),
             "spark": ((r.get("sparkline_in_7d") or {}).get("price") or [])[::4],
+            "updated": r.get("last_updated"),  # CoinGecko's own quote time (GMM tile as-of)
         })
     # Remember symbol -> id for profile lookups (largest market cap wins).
     ids = json.loads(store.kv_get("coingecko:ids") or "{}")

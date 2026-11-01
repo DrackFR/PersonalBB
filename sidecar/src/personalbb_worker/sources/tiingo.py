@@ -8,7 +8,7 @@ refreshed incrementally, so a symbol costs about one request per refresh window.
 import json
 import time
 import urllib.parse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from .. import config, store
 from ..net import SourceError, get_json, now_iso
@@ -73,6 +73,69 @@ def refresh(ticker: str, sec_id: str, years: int = 10) -> None:
         (sec_id, r["date"][:10], r.get("adjClose"), r.get("divCash"), r.get("splitFactor")) for r in rows])
     conn.commit()
     store.kv_set(f"tiingo:{ticker}", str(time.time()))
+
+
+IEX_FREQ = {"1m": "1min", "2m": "2min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1hour", "90m": "90min"}
+IEX_CAP = 9000      # Tiingo returns at most 10,000 bars per call and keeps the newest: stay under it per chunk
+IEX_HIST_TTL = 6 * 3600
+SESSION_SECONDS = 23400  # 09:30–16:00 ET
+
+
+def _iso_epoch(s: str) -> int:
+    return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
+
+
+def _iex(ticker: str, freq: str, start: date, end: date | None = None) -> list[dict]:
+    q = {"startDate": start.isoformat(), "resampleFreq": freq, "columns": "open,high,low,close,volume"}
+    if end:
+        q["endDate"] = end.isoformat()
+    rows = get_json(f"{BASE}/iex/{urllib.parse.quote(ticker.lower())}/prices?{urllib.parse.urlencode(q)}", SOURCE,
+                    headers=_headers())
+    if not isinstance(rows, list):
+        raise SourceError(SOURCE, f"resposta inesperada: {str(rows)[:120]}")
+    return [{"time": _iso_epoch(r["date"]), "open": r.get("open"), "high": r.get("high"), "low": r.get("low"),
+             "close": r.get("close"), "volume": r.get("volume")} for r in rows if r.get("close") is not None]
+
+
+def chunks(start: date, end: date, interval: str) -> list[tuple[date, date]]:
+    """Date windows small enough that one regular-session call stays under the 10,000-bar cap."""
+    per_day = SESSION_SECONDS // {"1m": 60, "2m": 120, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "90m": 5400}[interval]
+    span = max(1, IEX_CAP // per_day)  # trading days per call; calendar days are never fewer
+    out, s = [], start
+    while s <= end:
+        e = min(end, s + timedelta(days=span - 1))
+        out.append((s, e))
+        s = e + timedelta(days=1)
+    return out
+
+
+def intraday(ticker: str, interval: str, seconds: int) -> list[dict]:
+    """IEX intraday bars (regular session, IEX-only volume), oldest first.
+
+    1d / 5d mean the last 1 / 5 sessions (a Monday 1D shows Friday), longer ranges are calendar windows.
+    Free plan: the hourly request budget is small, so days before the recent window are fetched once (in chunks
+    under the bar cap) and kept IEX_HIST_TTL; each refresh asks only for the last few days and merges them in."""
+    if interval not in IEX_FREQ:
+        raise ValueError(f"intervalo intraday EUA deve ser um de {', '.join(IEX_FREQ)}")
+    freq = IEX_FREQ[interval]
+    now = datetime.now(timezone.utc)
+    sessions = {86400: 1, 5 * 86400: 5}.get(seconds)
+    recent = now.date() - timedelta(days=(sessions or 1) + 4 if sessions else 1)  # weekend/holiday slack
+    start = recent if sessions else (now - timedelta(seconds=seconds)).date()
+    key = f"tiingo:iex:{ticker}:{interval}:{start.isoformat()}"
+    hit = json.loads(store.kv_get(key) or "null")
+    if hit and time.time() - hit["epoch"] < IEX_HIST_TTL:
+        hist = hit["bars"]
+    else:
+        hist = [b for s, e in chunks(start, recent - timedelta(days=1), interval) for b in _iex(ticker, freq, s, e)]
+        store.kv_set(key, json.dumps({"epoch": time.time(), "bars": hist}))
+    merged = {b["time"]: b for b in hist}
+    merged.update({b["time"]: b for b in _iex(ticker, freq, recent)})
+    bars = [merged[t] for t in sorted(merged)]
+    if sessions:  # a US regular session never crosses a UTC midnight
+        days = sorted({time.strftime("%Y-%m-%d", time.gmtime(b["time"])) for b in bars})[-sessions:]
+        return [b for b in bars if time.strftime("%Y-%m-%d", time.gmtime(b["time"])) in days]
+    return [b for b in bars if b["time"] >= now.timestamp() - seconds]
 
 
 def extras(sec_id: str) -> dict[str, dict]:

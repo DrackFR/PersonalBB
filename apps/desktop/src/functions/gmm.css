@@ -1,0 +1,92 @@
+/* GMM — Global Macro Movers (reference: Bloomberg "Global Macro Movers" launchpad component, plus the crypto-perp
+   board's sparkline at the right of each tile). Two sections (Most Up / Most Down) × 6 columns × 8 tiles. Type
+   scales with the panel through container query units; below the minimum size the panel scrolls, as the original does. */
+.gmm-root { position: absolute; inset: 0; overflow: auto; container-type: size; background: #000; }
+.gmm-board {
+  display: flex; flex-direction: column; min-height: 100%; padding: 0 4px 3px;
+  font-family: var(--sans); color: #fff; line-height: 1.15;
+  font-size: clamp(9.5px, min(0.74cqw, 1.2cqh), 15px);
+}
+.gmm-sect { color: #fff; font-size: 1.2em; line-height: 1.2; padding: 0.25em 0.05em 0.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gmm-sper { color: #b8b8b8; font-size: 0.85em; }
+.gmm-sperp { color: #f0b54a; font-size: 0.85em; }
+.gmm-rule { height: 1px; background: #262626; margin: 3px -4px 0; flex: none; }
+.gmm-grid {
+  flex: 1 1 0; display: grid; grid-auto-flow: column; column-gap: 5px; row-gap: 2px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: auto repeat(8, minmax(min-content, 1fr));
+}
+
+/* column header: grey cell, name at left, count and small blue sort arrow at right */
+.gmm-head {
+  display: flex; align-items: center; gap: 4px; min-width: 0; height: 1.4em; margin-bottom: 1px; padding: 0 0 0 0.3em;
+  background: #3f3f3f; color: #cfcfcf; cursor: pointer; user-select: none;
+}
+.gmm-head:hover { background: #4a4a4a; }
+.gmm-hname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gmm-hcount { flex: none; color: #9a9a9a; font-size: 0.85em; font-variant-numeric: tabular-nums; }
+.gmm-partial { color: #f0b54a; }
+.gmm-sort { flex: none; border: 0; background: none; padding: 0 0.35em; color: #7fa7ea; font: inherit; line-height: 1; cursor: pointer; }
+.gmm-sort:hover { color: #b5cdf5; }
+
+/* tile: name on top, then the box: big move + foot line at left, sparkline at right (the box turns black when selected) */
+.gmm-tile { position: relative; display: flex; flex-direction: column; min-width: 0; padding-top: 0.12em; cursor: pointer; outline: none; }
+.gmm-tile:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
+.gmm-tile:focus-visible { box-shadow: inset 0 0 0 1px var(--focus); }
+.gmm-name { display: flex; gap: 0.3em; padding: 0 0.35em; color: #e8e8e8; white-space: nowrap; min-width: 0; }
+.gmm-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gmm-p { flex: none; align-self: center; padding: 0 0.25em; font-size: 0.8em; line-height: 1.15; color: #f0b54a; border: 1px solid rgba(240, 181, 74, .7); }
+.gmm-box { flex: 1; display: flex; align-items: stretch; gap: 0.3em; margin: 0 3px 3px; padding: 0 calc(0.35em - 3px); min-width: 0; min-height: 0; }
+.gmm-txt { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.gmm-big { white-space: nowrap; line-height: 1.05; overflow: hidden; }
+.gmm-num { font-size: 1.6em; font-variant-numeric: tabular-nums; }
+.gmm-unit { font-size: 0.95em; margin-left: 0.2em; }
+.gmm-foot { display: flex; justify-content: space-between; gap: 0.4em; font-size: 0.92em; color: #e2e2e2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gmm-foot > span { overflow: hidden; text-overflow: ellipsis; }
+.gmm-last { min-width: 0; }
+.gmm-right { flex: none; }
+.gmm-arr { margin-right: 0.2em; }
+.gmm-arr.gmm-tick-up { color: #46d846; }
+.gmm-arr.gmm-tick-down { color: #ff4a3d; }
+.gmm-st { margin-left: 0.25em; }
+
+/* sparkline (period path), right side of the tile like the reference; colour follows the move */
+.gmm-sp { position: relative; flex: 0 0 34%; min-width: 0; margin: 0.25em 0 0.2em; }
+/* absolutely placed: the SVG's aspect ratio must not set the tile's height (the text does) */
+.gmm-spark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gmm-spark-line { fill: none; stroke-width: 1.3; stroke-linejoin: round; }
+.gmm-spark-up .gmm-spark-line { stroke: #8af07a; }
+.gmm-spark-down .gmm-spark-line { stroke: #ff8a7d; }
+.gmm-spark-up .gmm-spark-area { fill: rgba(138, 240, 122, .12); }
+.gmm-spark-down .gmm-spark-area { fill: rgba(255, 138, 125, .12); }
+/* narrow panel (a 2x2 quarter): a slimmer chart leaves room for the numbers */
+@container (max-width: 1100px) { .gmm-sp { flex-basis: 24%; } .gmm-num { font-size: 1.45em; } .gmm-board { column-gap: 3px; } }
+
+/* shading by magnitude inside the column (3 steps, strongest = brightest) */
+.gmm-up .gmm-l3 { background: #3c7e1e; }
+.gmm-up .gmm-l2 { background: #265415; }
+.gmm-up .gmm-l1 { background: #102c0a; }
+.gmm-down .gmm-l3 { background: #601721; }
+.gmm-down .gmm-l2 { background: #320613; }
+.gmm-down .gmm-l1 { background: #1e040b; }
+.gmm-tile.gmm-empty { background: #0a0a0a; cursor: default; }
+.gmm-tile.gmm-empty:hover { box-shadow: none; }
+.gmm-empty .gmm-name { color: var(--text-muted); }
+
+/* selected: bright frame, dark name on it, black box (as in the reference) */
+.gmm-up .gmm-tile.gmm-sel { background: #7cf948; }
+.gmm-up .gmm-tile.gmm-sel .gmm-name { color: #2f7a1c; }
+.gmm-down .gmm-tile.gmm-sel { background: #e33823; }
+.gmm-down .gmm-tile.gmm-sel .gmm-name { color: #8a1a10; }
+.gmm-tile.gmm-sel .gmm-box { background: #000; }
+.gmm-tile.gmm-sel:hover { box-shadow: none; }
+
+/* a value that changed since the previous refresh flashes a pale frame */
+@keyframes gmm-flash-up { from { box-shadow: inset 0 0 0 3px #a8f0a1; } to { box-shadow: inset 0 0 0 3px rgba(168, 240, 161, 0); } }
+@keyframes gmm-flash-down { from { box-shadow: inset 0 0 0 3px #f3a297; } to { box-shadow: inset 0 0 0 3px rgba(243, 162, 151, 0); } }
+.gmm-up .gmm-tile.gmm-flash { animation: gmm-flash-up 2.5s ease-out; }
+.gmm-down .gmm-tile.gmm-flash { animation: gmm-flash-down 2.5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .gmm-tile.gmm-flash { animation: none; } }
+
+.gmm-note { flex: none; padding: 0.35em 0.1em 0; color: var(--text-muted); font-size: 0.8em; line-height: 1.35; }
+.gmm-note-err { color: var(--stale); }

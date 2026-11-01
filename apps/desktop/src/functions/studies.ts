@@ -1,0 +1,419 @@
+// Chart studies (CHART tails MA, EMA, BB, VWAP, ICHI, VAP, GARCH, RSI, MACD, STOCH, ADX, ATR, OBV): series on the price
+// pane or one pane each, every line with its last value tagged on the price axis; VAP and the Ichimoku cloud are painted
+// on a canvas over the price pane. The math lives in indicators.ts; this file only places it on a lightweight-charts
+// chart. GARCH bands need the worker's fit (/api/garch, garch.py): charts.ts fetches it and hands it over with setGarch.
+import { HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type SeriesType, type Time } from "lightweight-charts";
+import { t } from "../format";
+import { el } from "../ui";
+import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
+
+export type StudyDef = {
+  tail: string;
+  /** Short name on the popover and the toolbar count (Portuguese; labelEn when English differs). */
+  label: string;
+  labelEn?: string;
+  /** One-line description (popover). */
+  pt: string;
+  en: string;
+  pane: "price" | "own";
+  group: "overlay" | "osc";
+  params: Record<string, number>;
+};
+
+/** Every study, in popover order; the key is the CHART tail token. */
+export const STUDY_DEFS: Record<string, StudyDef> = {
+  MA: { tail: "MA", label: "MA", pane: "price", group: "overlay", params: { n1: 20, n2: 50, n3: 200 },
+        pt: "Médias móveis simples 20 / 50 / 200", en: "Simple moving averages 20 / 50 / 200" },
+  EMA: { tail: "EMA", label: "EMA", pane: "price", group: "overlay", params: { n1: 9, n2: 21 },
+         pt: "Médias móveis exponenciais 9 / 21", en: "Exponential moving averages 9 / 21" },
+  BB: { tail: "BB", label: "BB", pane: "price", group: "overlay", params: { n: 20, k: 2 },
+        pt: "Bandas de Bollinger (20, 2σ)", en: "Bollinger bands (20, 2σ)" },
+  VWAP: { tail: "VWAP", label: "VWAP", pane: "price", group: "overlay", params: { n: 20 },
+          pt: "Preço médio ponderado por volume (intraday: do dia; diário: 20 barras)",
+          en: "Volume-weighted average price (intraday: session; daily: 20 bars)" },
+  ICHI: { tail: "ICHI", label: "Ichimoku", pane: "price", group: "overlay", params: { tenkan: 9, kijun: 26, senkou: 52 },
+          pt: "Ichimoku 9/26/52: tenkan, kijun, nuvem (26 à frente) e chikou",
+          en: "Ichimoku 9/26/52: tenkan, kijun, cloud (26 ahead) and chikou" },
+  VAP: { tail: "VAP", label: "VAP", pane: "price", group: "overlay", params: { bins: 24 },
+         pt: "Volume por preço das barras visíveis (POC e área de valor 70%)",
+         en: "Volume at price of the visible bars (POC and 70% value area)" },
+  GARCH: { tail: "GARCH", label: "Bandas GARCH", labelEn: "GARCH bands", pane: "price", group: "overlay", params: { z1: 1, z2: 2 },
+           pt: "Bandas de vol GARCH(1,1): fech. anterior × (1 ± z·σ/√252), z = 1 e 2 (só diário)",
+           en: "GARCH(1,1) vol bands: previous close × (1 ± z·σ/√252), z = 1 and 2 (daily only)" },
+  RSI: { tail: "RSI", label: "IFR", labelEn: "RSI", pane: "own", group: "osc", params: { n: 14 },
+         pt: "IFR / RSI 14 (Wilder), níveis 70 / 30", en: "RSI 14 (Wilder), levels 70 / 30" },
+  MACD: { tail: "MACD", label: "MACD", pane: "own", group: "osc", params: { fast: 12, slow: 26, signal: 9 },
+          pt: "MACD 12/26/9: linha, sinal e histograma", en: "MACD 12/26/9: line, signal and histogram" },
+  STOCH: { tail: "STOCH", label: "Estoc.", labelEn: "Stoch.", pane: "own", group: "osc", params: { k: 14, d: 3, smooth: 3 },
+           pt: "Estocástico lento 14/3/3, níveis 80 / 20", en: "Slow stochastic 14/3/3, levels 80 / 20" },
+  ADX: { tail: "ADX", label: "ADX", pane: "own", group: "osc", params: { n: 14 },
+         pt: "ADX 14 com +DI / −DI (força da tendência)", en: "ADX 14 with +DI / −DI (trend strength)" },
+  ATR: { tail: "ATR", label: "ATR", pane: "own", group: "osc", params: { n: 14 },
+         pt: "Amplitude média verdadeira 14 (Wilder)", en: "Average true range 14 (Wilder)" },
+  OBV: { tail: "OBV", label: "OBV", pane: "own", group: "osc", params: {},
+         pt: "Saldo de volume (on-balance volume)", en: "On-balance volume" },
+};
+export const STUDY_TAILS = Object.keys(STUDY_DEFS);
+/** A study's short name in the UI language. */
+export const studyLabel = (d: StudyDef) => t(d.label, d.labelEn ?? d.label);
+
+/** The study tails present in `tails`, in popover order (for the "Indicadores (n)" button). */
+export const activeStudies = (tails: string[]) => STUDY_TAILS.filter((k) => tails.includes(k));
+
+/** rawOpen: the source's open (null when it had none); `open` is filled with the close for drawing, so VAP reads this
+ *  one to fall back to the previous-close rule for its up/down split. */
+export type Bar = { time: Time; open: number; high: number; low: number; close: number; volume?: number | null; rawOpen?: number | null };
+export type StudiesOpts = {
+  intraday: boolean;
+  /** Main price series and the element that holds the chart: needed by VAP and the Ichimoku cloud (canvas overlay). */
+  series?: ISeriesApi<SeriesType>;
+  host?: HTMLElement;
+  /** Intraday: the bar's trading day in the exchange's own zone (VWAP resets when it changes). Without it the
+   *  session is the UTC day of the (display-shifted) bar time. */
+  session?: (b: Bar) => string | number;
+};
+/** The worker's GARCH fit for the bands: next-session conditional vol (annualised %) at each close's ISO date, plus a
+ *  short summary for the note; or the reason there are no bands. */
+export type GarchBands = { vol: Map<string, number>; note: string } | { error: string };
+export type Studies = { update(bars: Bar[], warm?: Bar[]): void; setGarch(g: GarchBands): void; dispose(): void };
+
+// Local copy (charts.ts imports this module, so importing its cssVar back would be circular).
+const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const C = {
+  accent: () => cssVar("--chart-accent") || "#ffb000",
+  blue: () => cssVar("--chart-ma50") || "#4da6ff",
+  up: () => cssVar("--up") || "#3ecf4c",
+  down: () => cssVar("--down") || "#ff433d",
+  grey: "#8a8a8a", violet: "#c08cff", magenta: "#e05cff", teal: "#00c8b4", orange: "#ff8a3d", yellow: "#ffd84d",
+  pink: "#e0457b", cyan: "#4dd0e1", white: "#e6e6e6",
+};
+
+/** Adds the studies named in `tails` to `chart`; update(bars, warm) recomputes them all (first paint, live refresh,
+ *  replay slices) and dispose() removes every series, pane and overlay it made. `warm` are the bars before the shown
+ *  window (same scale): the indicators run over warm + bars, so MA200, Ichimoku or a Wilder RSI start already warmed up
+ *  and read the same on every period, and only the outputs at the shown bars are drawn. */
+export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts): Studies {
+  const on = (k: string) => tails.includes(k);
+  const made: ISeriesApi<SeriesType>[] = [];
+  const line = (color: string, pane: number, title = "", extra: object = {}) => {
+    const s = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: true,
+                                            crosshairMarkerVisible: false, title, ...extra }, pane);
+    made.push(s);
+    return s;
+  };
+  const ownPanes: number[] = [];
+  const newPane = () => { const i = chart.panes().length; ownPanes.push(i); return i; };
+  const levels = (s: ISeriesApi<SeriesType>, ...ps: number[]) =>
+    ps.forEach((price) => s.createPriceLine({ price, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+  const P = (k: string) => STUDY_DEFS[k].params;
+
+  // ---- price pane
+  const ma = on("MA") ? ([[P("MA").n1, C.accent()], [P("MA").n2, C.blue()], [P("MA").n3, C.magenta]] as [number, string][])
+    .map(([n, c]) => ({ n, s: line(c, 0, `MA${n}`) })) : [];
+  const em = on("EMA") ? ([[P("EMA").n1, C.teal], [P("EMA").n2, C.orange]] as [number, string][])
+    .map(([n, c]) => ({ n, s: line(c, 0, `EMA${n}`) })) : [];
+  const bb = on("BB") ? { mid: line(C.grey, 0, `BB ${P("BB").n}`, { lineStyle: 2 }), up: line(C.grey, 0), lo: line(C.grey, 0) } : null;
+  const vw = on("VWAP") ? line(C.yellow, 0, "VWAP", { lineWidth: 2 }) : null;
+  // GARCH bands: dotted violet ±1σ / ±2σ, each tagged on the axis; drawn once setGarch brings the fit (daily only).
+  const gz = [P("GARCH").z1, P("GARCH").z2];
+  const gb = on("GARCH") && !opts.intraday
+    ? gz.flatMap((z) => [1, -1].map((sgn) => ({ z: sgn * z, s: line(withAlpha(C.violet, z === gz[0] ? 0.95 : 0.7), 0, `${sgn > 0 ? "+" : "−"}${z}σ`, { lineStyle: 1 }) })))
+    : null;
+  let garch: Map<string, number> | null = null;
+  const gNote = on("GARCH") && opts.host ? el("div", { class: "study-note", style: {
+    position: "absolute", left: "8px", bottom: "34px", zIndex: "3", pointerEvents: "none", fontSize: "10px",
+    color: C.violet, background: "color-mix(in srgb, var(--bg-panel) 80%, transparent)", padding: "1px 4px", borderRadius: "3px" } },
+    opts.intraday ? t("Bandas GARCH: só no gráfico diário", "GARCH bands: daily chart only") : t("Bandas GARCH: carregando…", "GARCH bands: loading…")) : null;
+  if (gNote && opts.host) {
+    if (getComputedStyle(opts.host).position === "static") opts.host.style.position = "relative";
+    opts.host.append(gNote);
+  }
+  const ichi = on("ICHI") ? {
+    tenkan: line(C.blue(), 0, "Tenkan"), kijun: line(C.pink, 0, "Kijun"),
+    a: line(C.up(), 0, "Senkou A", { lineWidth: 1 }), b: line(C.down(), 0, "Senkou B", { lineWidth: 1 }),
+    chikou: line(C.grey, 0, "Chikou", { lineStyle: 1 }),
+  } : null;
+
+  // ---- own panes (one each)
+  let rsiS: ISeriesApi<SeriesType> | null = null;
+  if (on("RSI")) { rsiS = line(C.violet, newPane(), `RSI ${P("RSI").n}`); levels(rsiS, 70, 30); }
+  let macdS: { hist: ISeriesApi<"Histogram">; macd: ISeriesApi<SeriesType>; sig: ISeriesApi<SeriesType> } | null = null;
+  if (on("MACD")) {
+    const pane = newPane();
+    const hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
+    made.push(hist);
+    macdS = { hist, macd: line(C.blue(), pane, "MACD"), sig: line(C.accent(), pane, t("Sinal", "Signal")) };
+  }
+  let stoch: { k: ISeriesApi<SeriesType>; d: ISeriesApi<SeriesType> } | null = null;
+  if (on("STOCH")) {
+    const pane = newPane();
+    stoch = { k: line(C.blue(), pane, "%K"), d: line(C.accent(), pane, "%D") };
+    levels(stoch.k, 80, 20);
+  }
+  let adxS: { adx: ISeriesApi<SeriesType>; plus: ISeriesApi<SeriesType>; minus: ISeriesApi<SeriesType> } | null = null;
+  if (on("ADX")) {
+    const pane = newPane();
+    adxS = { adx: line(C.white, pane, `ADX ${P("ADX").n}`, { lineWidth: 2 }), plus: line(C.up(), pane, "+DI"), minus: line(C.down(), pane, "−DI") };
+  }
+  const atrS = on("ATR") ? line(C.orange, newPane(), `ATR ${P("ATR").n}`) : null;
+  const obvS = on("OBV") ? line(C.cyan, newPane(), "OBV", { priceFormat: { type: "volume" } }) : null;
+  // The price pane keeps most of the height (3:1 against each study pane).
+  if (ownPanes.length) {
+    const panes = chart.panes();
+    panes[0]?.setStretchFactor(3);
+    for (const i of ownPanes) panes[i]?.setStretchFactor(1);
+  }
+
+  // ---- overlay canvas (VAP, Ichimoku cloud) over the price pane
+  const vap = on("VAP");
+  const overlay = (vap || ichi) && opts.series && opts.host ? makeOverlay(chart, opts.host) : null;
+
+  let bars: Bar[] = [];   // the shown window (VAP reads these)
+  let all: Bar[] = [];    // warm-up + shown: what the indicators run on
+  let W = 0;              // warm-up length: outputs before index W are not drawn
+  let cloud: { a: { time: Time; value: number }[]; b: { time: Time; value: number }[] } = { a: [], b: [] };
+  const shownAt = (i: number) => (i >= W ? all[i]?.time : undefined);
+  const data = (vals: Series, at: (i: number) => Time | undefined = shownAt) =>
+    vals.flatMap((x, i) => { const time = at(i); return x == null || time === undefined ? [] : [{ time, value: x }]; });
+
+  const draw = (ctx: CanvasRenderingContext2D, g: Geometry) => {
+    if (ichi && opts.series) {
+      // Cloud between senkou A and B, green where A ≥ B, red below; only where both lines exist.
+      const pa = cloud.a;
+      const pb = new Map(cloud.b.map((p) => [String(p.time), p.value]));
+      const ts = chart.timeScale();
+      let prev: { x: number; ya: number; yb: number; up: boolean } | null = null;
+      for (const p of pa) {
+        const b = pb.get(String(p.time));
+        const x = ts.timeToCoordinate(p.time), ya = ichi.a.priceToCoordinate(p.value), yb = b == null ? null : ichi.a.priceToCoordinate(b);
+        if (b == null || x == null || ya == null || yb == null) { prev = null; continue; }
+        const cur = { x: g.left + x, ya, yb, up: p.value >= b };
+        if (prev) {
+          ctx.fillStyle = withAlpha(prev.up ? C.up() : C.down(), 0.13);
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.ya); ctx.lineTo(cur.x, cur.ya); ctx.lineTo(cur.x, cur.yb); ctx.lineTo(prev.x, prev.yb);
+          ctx.closePath(); ctx.fill();
+        }
+        prev = cur;
+      }
+    }
+    if (vap && opts.series && bars.length) {
+      const r = chart.timeScale().getVisibleRange();
+      const vis = r ? bars.filter((b) => cmpTime(b.time, r.from) >= 0 && cmpTime(b.time, r.to) <= 0) : bars;
+      const prof = volumeProfile(vis.map((b) => ({ ...b, open: b.rawOpen === undefined ? b.open : b.rawOpen })), P("VAP").bins);
+      if (!prof) return;
+      const max = Math.max(...prof.bins.map((x) => x.vol));
+      const maxW = Math.min(g.width * 0.25, 220);
+      const right = g.left + g.width;
+      prof.bins.forEach((bin, i) => {
+        const y1 = opts.series!.priceToCoordinate(bin.hi), y2 = opts.series!.priceToCoordinate(bin.lo);
+        if (y1 == null || y2 == null || bin.vol <= 0) return;
+        const top = Math.min(y1, y2) + 0.5, h = Math.max(1, Math.abs(y2 - y1) - 1);
+        const w = (bin.vol / max) * maxW, wUp = (bin.upVol / max) * maxW;
+        const inVa = i >= prof.vaLo && i <= prof.vaHi;
+        if (i === prof.poc) {
+          ctx.fillStyle = withAlpha(C.accent(), 0.75);
+          ctx.fillRect(right - w, top, w, h);
+          ctx.strokeStyle = withAlpha(C.accent(), 0.6);
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(g.left, top + h / 2); ctx.lineTo(right - w, top + h / 2); ctx.stroke();
+          ctx.setLineDash([]);
+          return;
+        }
+        const a = inVa ? 0.42 : 0.2;
+        ctx.fillStyle = withAlpha(C.down(), a);
+        ctx.fillRect(right - w, top, w - wUp, h);
+        ctx.fillStyle = withAlpha(C.up(), a);
+        ctx.fillRect(right - wUp, top, wUp, h);
+      });
+      ctx.fillStyle = withAlpha(C.violet, 0.9);
+      ctx.font = "10px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`VAP ${P("VAP").bins}`, right - 4, g.height - 6);  // bottom corner: the paper ticket sits at the top
+    }
+  };
+  overlay?.setDraw(draw);
+
+  // Band at bar i from the close and the next-session σ known at bar i − 1, plus one projected session after the last
+  // bar (the forecast for tomorrow). Warm-up bars feed the first shown band.
+  const paintGarch = () => {
+    if (!gb) return;
+    const pts: { time: Time; value: number }[][] = gb.map(() => []);
+    if (garch && all.length) {
+      const k = (b: Bar) => garch!.get(typeof b.time === "string" ? b.time : String(b.time));
+      const ts = all.map((b) => b.time);
+      const next = ts.every((x) => typeof x === "string") ? (futureTimes(ts as string[], 1)[0] as Time | undefined) : undefined;
+      for (let i = Math.max(1, W); i <= all.length; i++) {
+        const prev = all[i - 1], sig = k(prev), time = i < all.length ? all[i].time : next;
+        if (sig == null || time === undefined) continue;
+        const d = sig / 100 / Math.sqrt(252);
+        gb.forEach((g, j) => pts[j].push({ time, value: prev.close * (1 + g.z * d) }));
+      }
+    }
+    gb.forEach((g, j) => g.s.setData(pts[j]));
+  };
+
+  return {
+    update(next: Bar[], warm: Bar[] = []) {
+      bars = next;
+      all = warm.length ? [...warm, ...next] : next;
+      W = all.length - next.length;
+      const close: Series = all.map((b) => b.close);
+      const high: Series = all.map((b) => b.high), low: Series = all.map((b) => b.low);
+      const vol: Series | undefined = all.some((b) => b.volume != null && b.volume > 0) ? all.map((b) => b.volume ?? null) : undefined;
+      for (const m of ma) m.s.setData(data(sma(close, m.n)));
+      for (const m of em) m.s.setData(data(ema(close, m.n)));
+      if (bb) {
+        const b = bollinger(close, P("BB").n, P("BB").k);
+        bb.mid.setData(data(b.mid)); bb.up.setData(data(b.upper)); bb.lo.setData(data(b.lower));
+      }
+      // Intraday: reset on each trading day of the exchange (opts.session); fallback: UTC day of the shifted time.
+      const session = opts.session ?? ((b: Bar) => Math.floor(Number(b.time) / 86400));
+      if (vw) vw.setData(data(vwap(high, low, close, vol, opts.intraday ? all.map(session) : null, P("VWAP").n)));
+      if (ichi) {
+        const p = P("ICHI");
+        const r = ichimoku(high, low, close, p.tenkan, p.kijun, p.senkou);
+        const ts = all.map((b) => b.time);
+        const future = (ts.every((x) => typeof x !== "object") ? futureTimes(ts as (string | number)[], r.shift) : []) as Time[];
+        // Senkou i is drawn at bar i + 26 (or a projected time past the last bar), chikou at bar i − 26: shown bars only.
+        const ahead = (i: number) => (i + r.shift < all.length ? shownAt(i + r.shift) : future[i + r.shift - all.length]);
+        ichi.tenkan.setData(data(r.tenkan)); ichi.kijun.setData(data(r.kijun));
+        cloud = { a: data(r.senkouA, ahead), b: data(r.senkouB, ahead) };
+        ichi.a.setData(cloud.a); ichi.b.setData(cloud.b);
+        ichi.chikou.setData(data(r.chikou, (i) => shownAt(i - r.shift)));
+      }
+      if (rsiS) rsiS.setData(data(rsi(close, P("RSI").n)));
+      if (macdS) {
+        const m = macd(close, P("MACD").fast, P("MACD").slow, P("MACD").signal);
+        macdS.macd.setData(data(m.macd)); macdS.sig.setData(data(m.signal));
+        const up = withAlpha(C.up(), 0.7), dn = withAlpha(C.down(), 0.7);
+        macdS.hist.setData(m.hist.flatMap((x, i) => (x == null || i < W ? [] : [{ time: all[i].time, value: x, color: x >= 0 ? up : dn }])));
+      }
+      if (stoch) {
+        const s = stochastic(high, low, close, P("STOCH").k, P("STOCH").d, P("STOCH").smooth);
+        stoch.k.setData(data(s.k)); stoch.d.setData(data(s.d));
+      }
+      if (adxS) {
+        const a = adx(high, low, close, P("ADX").n);
+        adxS.adx.setData(data(a.adx)); adxS.plus.setData(data(a.plus)); adxS.minus.setData(data(a.minus));
+      }
+      if (atrS) atrS.setData(data(atr(high, low, close, P("ATR").n)));
+      if (obvS) obvS.setData(data(obv(close, vol)));
+      paintGarch();
+      overlay?.redraw();
+    },
+    setGarch(g: GarchBands) {
+      garch = "vol" in g ? g.vol : null;
+      if (gNote) gNote.textContent = "vol" in g ? g.note : g.error;
+      paintGarch();
+    },
+    dispose() {
+      overlay?.dispose();
+      gNote?.remove();
+      // Removing a pane's last series removes the pane too.
+      for (const s of made) { try { chart.removeSeries(s); } catch { /* chart already gone */ } }
+      made.length = 0;
+    },
+  };
+}
+
+/** Order of two chart times of the same kind (ISO date strings or epoch seconds). */
+function cmpTime(a: Time, b: Time): number {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const s = (x: Time) => (typeof x === "object" ? `${x.year}-${String(x.month).padStart(2, "0")}-${String(x.day).padStart(2, "0")}` : String(x));
+  return s(a) < s(b) ? -1 : s(a) > s(b) ? 1 : 0;
+}
+
+/** "#rrggbb" / "rgb(…)" → rgba with alpha (canvas fills). */
+function withAlpha(c: string, a: number): string {
+  const h = /^#([0-9a-f]{6})$/i.exec(c.trim());
+  if (h) { const n = parseInt(h[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+  const m = /^rgba?\(([^)]+)\)$/.exec(c.trim());
+  if (m) { const [r, g, b] = m[1].split(",").map((x) => x.trim()); return `rgba(${r},${g},${b},${a})`; }
+  return c;
+}
+
+type Geometry = { left: number; width: number; height: number };
+
+/** A canvas over the chart's price pane (pane 0), redrawn on scroll/zoom, resize and pointer moves (price-scale drags
+ *  have no event of their own); `draw` gets pane coordinates, y as given by series.priceToCoordinate. */
+function makeOverlay(chart: IChartApi, host: HTMLElement) {
+  const canvas = el("canvas", { class: "study-overlay", style: { position: "absolute", pointerEvents: "none", zIndex: "2", left: "0", top: "0" } });
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  host.append(canvas);
+  let draw: ((ctx: CanvasRenderingContext2D, g: Geometry) => void) | null = null;
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    const ce = chart.chartElement();
+    const hr = host.getBoundingClientRect(), cr = ce.getBoundingClientRect();
+    const pane = chart.panes()[0];
+    const height = pane ? pane.getHeight() : 0;
+    let left = 0;
+    try { left = chart.priceScale("left").width(); } catch { /* no left scale */ }
+    const width = chart.timeScale().width();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.left = `${cr.left - hr.left + host.scrollLeft}px`;
+    canvas.style.top = `${cr.top - hr.top + host.scrollTop}px`;
+    canvas.style.width = `${left + width}px`;
+    canvas.style.height = `${height}px`;
+    canvas.width = Math.max(1, Math.round((left + width) * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !draw || !height || !width) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, left + width, height);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(left, 0, width, height); ctx.clip();
+    draw(ctx, { left, width, height });
+    ctx.restore();
+  };
+  // Two frames: the chart repaints (and re-scales the price axis) on its own next frame.
+  const redraw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(paint); }); };
+  const ts = chart.timeScale();
+  ts.subscribeVisibleLogicalRangeChange(redraw);
+  ts.subscribeSizeChange(redraw);
+  chart.subscribeCrosshairMove(redraw);
+  // The chart element, not the host: the replay bar takes height inside the host without resizing it.
+  const ro = new ResizeObserver(redraw);
+  ro.observe(chart.chartElement());
+  return {
+    setDraw(f: typeof draw) { draw = f; redraw(); },
+    redraw,
+    dispose() {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      try {
+        ts.unsubscribeVisibleLogicalRangeChange(redraw);
+        ts.unsubscribeSizeChange(redraw);
+        chart.unsubscribeCrosshairMove(redraw);
+      } catch { /* chart already removed */ }
+      canvas.remove();
+    },
+  };
+}
+
+/** "Indicadores" popover body: one checkbox per study, grouped Sobreposição / Osciladores, each with its one-line
+ *  description. Every change calls apply(tails) at once with the study tokens added/removed (other tails kept). */
+export function studiesPopover(tails: string[], apply: (tails: string[]) => void): HTMLElement {
+  const toggle = (k: string, onNow: boolean) => apply(onNow ? [...tails.filter((x) => x !== k), k] : tails.filter((x) => x !== k));
+  const row = (d: StudyDef) => {
+    const box = el("input", { type: "checkbox", checked: tails.includes(d.tail) }) as HTMLInputElement;
+    box.addEventListener("change", () => toggle(d.tail, box.checked));
+    return el("label", { class: "st-item", title: t(d.pt, d.en),
+                         style: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", padding: "2px 0" } },
+      box,
+      el("span", { style: { minWidth: "62px", color: "var(--text-primary)" } }, studyLabel(d)),
+      el("span", { class: "muted", style: { fontSize: "11px", whiteSpace: "nowrap" } }, t(d.pt, d.en)));
+  };
+  const group = (g: StudyDef["group"], pt: string, en: string) =>
+    el("div", { class: "st-group", style: { display: "flex", flexDirection: "column" } },
+      el("div", { class: "ct-lbl", style: { marginBottom: "2px", textTransform: "uppercase", letterSpacing: ".04em" } }, t(pt, en)),
+      ...Object.values(STUDY_DEFS).filter((d) => d.group === g).map(row));
+  const n = activeStudies(tails).length;
+  return el("div", { class: "ct-pop-body st-pop" },
+    group("overlay", "Sobreposição", "Overlays"),
+    group("osc", "Osciladores", "Oscillators"),
+    n ? el("div", { class: "ct-row" },
+      el("button", { class: "chip", onclick: () => apply(tails.filter((x) => !STUDY_TAILS.includes(x))) }, t(`Remover todos (${n})`, `Remove all (${n})`))) : null);
+}

@@ -111,3 +111,23 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | Sign-in screen (first run creates the administrator), user menu with Sair, `USERS` admin | A | done |
 | Windows installer: embedded Python 3.13.17, NSIS with custom art, PT-BR/EN, `scripts/package.ps1` | A | done — `PersonalBB_0.1.0_x64-setup.exe` (11.7 MB), unsigned |
 
+
+## UI references 2026-10-29 (session D "ui-refs"; sub-agents D-sub1…7 own only new files, D wires them in)
+
+| Item | Owner | Status |
+|---|---|---|
+| W: rename the main list ("Principal") without breaking saved lists/panels | D-sub1 | done — inline orange field (Renomear/Nova); display name `pbb.watch.name` (storage key and id PRINCIPAL unchanged); `@PRINCIPAL`, the display name and old names (`pbb.lists.renamed`) all resolve in W/ERN/CGRID; per-list settings move with the list |
+| W monitor groups (Top/Bottom N + Average rows), tick arrows, in-cell %chg bars, ex-dividend flag, volume glyph | D-sub1 | done — 'Grupos' 5/10/20 with IBOV root row; d/xd flags (B3 session calendar), same-source rvol glyph, tick arrows, %1D bars |
+| `GMM` Global Macro Movers (indices, sovereign yields in bp, commodities, FX, crypto; no free CDS) | D-sub2 | done — bonds 1D only between consecutive sessions (DI1/Tesouro/JGB), CDS column = Cripto |
+| `CURVE BR` / `YIELDS` (BR, JP) 1D only between consecutive sessions | D-curve-fix (2026-10-29) | done: DI1 Δ bp blank unless measured from the B3 session right before (gmm.di_ok); missing previous bars backfilled from contract history, 12 per call; YIELDS BR Δ on the vertices that have it (as GMM); JP merges MoF's historical last date on a month's first business day; CURVE BR shows a note when Δs are blank |
+| `CLOCK` International clock + weather (Open-Meteo, keyless) | D-sub3 | done — row/stack layouts, up to 12 cities, °C/°F |
+| `CGRID` chart grid of a list / index members + `SEAS` seasonality chart | D-sub4 | done — /api/prices `?years=N` trims (macro ids keep their base-100 origin) |
+| `MMAP` market map sunburst (B3 by sector, world by region) | D-sub5 | done — MEMB weights, B3 sectors/subsectors, stale-batch fallback |
+| Custom window title bar (Tauri `decorations: false`, own min/max/close) | D-sub6 | done — 36 px (user asked smaller than the 50 px reference); native behaviour not yet tried in the installed app |
+| ASK visual rework (ASKB home + thread layout) | D-sub7 | done — nav, home, thread, [Tn] source chips, Optimize, attach; not yet run against the real model |
+| CHART/CGRID/SERIES YTD 'Invalid time value' (cutoff treated YTD as a day period) | D | done |
+| WIRP: DI1 contracts link to `FUT <contract>` | D | done |
+| GMM 360: 1D/1M/YTD/1Y, sparklines, 'Ações e temas' column, 8 tiles, Oficial/Perp 24/7 (Hyperliquid, keyless; synthetic 24/7 contracts labelled as such) | D (workflow) | done |
+| Chart annotate: arrow tool; double-click edits a text label | D | done |
+| Themes: `navy` (Marinho, replaced slate; black backgrounds) and `dark` (Escuro: black/greys/white, light-blue highlights) | D (workflows) | done |
+| FONTS: per-role fonts (default text, headers, numbers, command line & fields, fixed); chart axes follow numbers | D (workflow) | done |

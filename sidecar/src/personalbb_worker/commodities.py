@@ -101,7 +101,8 @@ def parse_quote(r: dict) -> dict:
     pct = r.get("regularMarketChangePercent")
     return {"last": r.get("regularMarketPrice"), "chg": r.get("regularMarketChange"), "pct": pct / 100 if pct is not None else None,
             "prev": r.get("regularMarketPreviousClose"), "currency": r.get("currency"),
-            "contract": contract_month(r.get("shortName")) or contract_month(r.get("longName"))}
+            "contract": contract_month(r.get("shortName")) or contract_month(r.get("longName")),
+            "time": r.get("regularMarketTime")}  # quote time (GMM shows it as the tile's "as of")
 
 
 def front(contracts: list[dict]) -> dict | None:

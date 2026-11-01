@@ -1,0 +1,41 @@
+/* CHART paper trading (paper.ts): order ticket top-right of the plot, position tag on the average-price line. */
+.pp-ticket { position: absolute; top: 4px; right: 64px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  font: 11px/1 var(--sans); color: var(--text-secondary); pointer-events: auto; }
+.pp-ticket.busy { opacity: .6; pointer-events: none; }
+.pp-row { display: flex; align-items: center; gap: 3px; padding: 3px; background: color-mix(in srgb, var(--bg-raised, #161617) 92%, transparent);
+  border: 1px solid var(--border, #2a2a2a); border-radius: 6px; }
+.pp-mode { padding: 0 5px; font-weight: 700; letter-spacing: .3px; color: var(--accent); white-space: nowrap; cursor: help; }
+.pp-ticket.replay .pp-mode { color: #a78bfa; }
+.pp-qty { width: 64px; height: 20px; padding: 0 5px; border: 1px solid var(--border, #2a2a2a); border-radius: 4px;
+  background: var(--bg-panel, #000); color: var(--text-primary); font: 11px var(--stack-num, monospace); text-align: right; }
+.pp-qty:focus { outline: none; border-color: var(--accent); }
+.pp-btn { height: 20px; padding: 0 8px; border: 0; border-radius: 4px; font: 600 11px var(--sans); color: #fff; cursor: pointer; white-space: nowrap; }
+.pp-btn.buy { background: var(--up); }
+.pp-btn.sell { background: var(--down); }
+.pp-btn.flat, .pp-btn.reset { background: var(--btn, #2a2a2a); color: var(--text-primary); }
+.pp-btn.reset.armed { background: var(--down); color: #fff; }
+.pp-btn:hover:not(:disabled) { filter: brightness(1.15); }
+.pp-btn:disabled { opacity: .45; cursor: default; }
+.pp-info { display: flex; gap: 8px; padding: 0 4px; font-size: 10.5px; color: var(--text-muted, #888); white-space: nowrap; }
+.pp-info .up { color: var(--up); }
+.pp-info .down { color: var(--down); }
+.pp-sim { font-style: italic; }
+/* Narrow chart (paper.ts COMPACT_W): no PAPER label or info line, one-letter buttons, so the legend stays readable. */
+.pp-ticket.compact .pp-mode, .pp-ticket.compact .pp-info { display: none; }
+.pp-ticket.compact .pp-qty { width: 48px; }
+.pp-ticket.compact .pp-btn { padding: 0 6px; }
+.pp-ticket.compact .pp-btn[data-short] { font-size: 0; }
+.pp-ticket.compact .pp-btn[data-short]::after { content: attr(data-short); font-size: 11px; }
+
+
+/* "Comprado 100 @ 52,40 | +R$ 31,00 | ✕" sitting on the average-price line, at the left edge of the plot */
+.pp-pos { position: absolute; z-index: 5; display: flex; align-items: stretch; height: 18px; border-radius: 4px; overflow: hidden;
+  font: 600 11px/18px var(--stack-num, monospace); color: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: auto; }
+.pp-pos[hidden] { display: none; }
+.pp-side { padding: 0 6px; background: #3b82f6; font-family: var(--sans); }
+.pp-side.short { background: #f59e0b; color: #111; }
+.pp-pnl { padding: 0 6px; background: #3f3f46; }
+.pp-pnl.up { background: color-mix(in srgb, var(--up) 85%, #000); }
+.pp-pnl.down { background: color-mix(in srgb, var(--down) 85%, #000); }
+.pp-x { width: 18px; padding: 0; border: 0; background: #b91c1c; color: #fff; font-size: 10px; cursor: pointer; }
+.pp-x:hover { background: var(--down); }

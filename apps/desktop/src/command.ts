@@ -22,16 +22,38 @@ export function lookup(token: string): FnDef | undefined {
   return undefined;
 }
 
-export const looksLikeTicker = (s: string) =>
-  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s);
+/** Non-equity series the worker serves as securities (macroseries.py): bare alias -> canonical id. Bare aliases stay
+ *  as typed in commands (the worker resolves them; BTST/PERF treat a bare "CDI" specially); this map is for the
+ *  parser and for labels. A registered function name always wins over an alias (none collide today). */
+export const MACRO_IDS: Record<string, string> = {
+  CDI: "CDI.IDX", SELIC: "SELIC.IDX", IPCA: "IPCA.IDX", IBOV: "IBOV.IDX", IBOVESPA: "IBOV.IDX",
+  BRENT: "BRENT.CMD", OIL: "BRENT.CMD", CO1: "BRENT.CMD", WTI: "WTI.CMD", CL1: "WTI.CMD", GOLD: "GOLD.CMD", OURO: "GOLD.CMD",
+  USDBRL: "USDBRL.FX", DOLAR: "USDBRL.FX", PTAX: "USDBRL.FX", EURBRL: "EURBRL.FX", EURO: "EURBRL.FX",
+};
+const MACRO_SUFFIX = /^[A-Z0-9]{2,10}\.(IDX|CMD|FX)$/;
+/** Canonical macro id (CDI -> CDI.IDX, OIL.CMD -> BRENT.CMD) or undefined for anything else. */
+export function macroId(s: string): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(MACRO_IDS, s)) return MACRO_IDS[s];
+  if (!MACRO_SUFFIX.test(s)) return undefined;
+  const [base, sfx] = s.split(".");
+  const hit = Object.prototype.hasOwnProperty.call(MACRO_IDS, base) ? MACRO_IDS[base] : undefined;
+  return hit?.endsWith(`.${sfx}`) ? hit : s;
+}
 
-/** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO. */
-export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR" };
+export const looksLikeTicker = (s: string) =>
+  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
+  || macroId(s) !== undefined;
+
+/** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO,
+ *  "BRENT CMDTY" -> BRENT.CMD, "CDI INDEX" -> CDI.IDX, "USDBRL CURNCY" -> USDBRL.FX. */
+export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR",
+  INDEX: "IDX", IDX: "IDX", CMDTY: "CMD", COMDTY: "CMD", CMD: "CMD", CURNCY: "FX", FX: "FX" };
 
 /** Fold an optional market token into the security id; returns [id, tokensConsumed]. */
 export function withMarket(ticker: string, next?: string): [string, number] {
   const m = next ? MARKETS[next] : undefined;
-  if (/\.(US|CRYPTO|CR)$/.test(ticker)) return [ticker, 0];
+  if (/\.(US|CRYPTO|CR|IDX|CMD|FX)$/.test(ticker)) return [ticker, 0];
+  if (m === "IDX" || m === "CMD" || m === "FX") return [`${ticker}.${m}`, 1];
   if (/^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(ticker) && m !== "BR") return [`${ticker}.CRYPTO`, m ? 1 : 0];
   if (m === "US") return [`${ticker}.US`, 1];
   if (m === "CRYPTO") return [`${ticker.includes("-") ? ticker : ticker + "-USD"}.CRYPTO`, 1];
@@ -67,7 +89,7 @@ export function parse(input: string, current?: Ctx): Parsed {
     }
     const explicit = security !== undefined;
     security ??= first.needsSecurity ? current?.security : undefined;
-    return { kind: "fn", ctx: { fn: first.name, security, tails: rest }, explicitSecurity: explicit };
+    return { kind: "fn", ctx: { fn: first.name, security, tails: foldVs(rest) }, explicitSecurity: explicit };
   }
 
   // security-first form
@@ -86,8 +108,19 @@ export function parse(input: string, current?: Ctx): Parsed {
     rest = cur?.needsSecurity ? current!.tails : [];
   }
   if (!fn) return { kind: "error", message: "DESC não registrado" };
-  if (!fn.needsSecurity) return { kind: "fn", ctx: { fn: fn.name, tails: [security, ...rest] }, explicitSecurity: false };
+  rest = foldVs(rest);
+  // Functions without a security take the token as a plain tail: "IBOV IDX MEMB" stays MEMB IBOV.
+  const plain = used && /\.(IDX|CMD|FX)$/.test(security) ? tokens[0] : security;
+  if (!fn.needsSecurity) return { kind: "fn", ctx: { fn: fn.name, tails: [plain, ...rest] }, explicitSecurity: false };
   return { kind: "fn", ctx: { fn: fn.name, security, tails: rest }, explicitSecurity: true };
+}
+
+/** "VS BRENT CMDTY" / "VS AAPL US" -> one id after VS ("VS BRENT.CMD", "VS AAPL.US"). */
+function foldVs(tails: string[]): string[] {
+  const i = tails.indexOf("VS");
+  if (i < 0 || i + 1 >= tails.length) return tails;
+  const [id, used] = withMarket(tails[i + 1], tails[i + 2]);
+  return used || id !== tails[i + 1] ? [...tails.slice(0, i + 1), id, ...tails.slice(i + 2 + used)] : tails;
 }
 
 export function ctxToCommand(c: Ctx): string {

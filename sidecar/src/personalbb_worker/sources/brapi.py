@@ -74,7 +74,8 @@ def quote(ticker: str, range_: str | None = None) -> dict:
     cached = store.kv_get(cache_key)
     if cached:
         c = json.loads(cached)
-        if time.time() - c["epoch"] < ttl:
+        from ..monitorflags import closing_refresh_due  # lazy: monitorflags imports futures
+        if time.time() - c["epoch"] < ttl and not (ttl == TTL and closing_refresh_due(c["epoch"])):
             return c["data"]
     params = {"range": range_, "interval": "1d", "dividends": "true"}
     if config.BRAPI_TOKEN:

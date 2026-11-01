@@ -1,0 +1,51 @@
+/* CHART, Etapa 2 (functions/drawings.ts): the drawing-tool sidebar — a narrow icon column on the left edge of the chart,
+   beside the plot and under the toolbar line (NoFiting 14), active tool in the accent colour — and its colour popover.
+   Width = SIDEBAR_W (30px); the chart host reserves it as padding-left. Built on the theme tokens so it reads in every
+   theme; the "modern" look is the default. */
+.draw-side {
+  position: absolute; left: 0; bottom: 0; z-index: 6; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0;
+  background: var(--bg-panel); border-right: 1px solid var(--border);
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+}
+.draw-side::-webkit-scrollbar { display: none; }
+.draw-side .ds-b {
+  flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  display: grid; place-items: center; background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.draw-side .ds-b:hover { background: var(--bg-hover); color: var(--text-primary); }
+.draw-side .ds-b.on { color: var(--chart-accent, var(--accent)); background: color-mix(in srgb, var(--chart-accent, var(--accent)) 16%, transparent); }
+.draw-side .ds-b:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.draw-side .ds-ico { display: grid; place-items: center; width: 16px; height: 16px; pointer-events: none; }
+.draw-side .ds-ico svg { display: block; }
+.draw-side .ds-sep { flex: 0 0 auto; width: 16px; height: 1px; margin: 4px 0; background: var(--border); }
+.draw-side .ds-color i { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
+.draw-side .ds-off { display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-muted); opacity: .6; cursor: help; }
+
+.ds-pop {
+  position: absolute; z-index: 8; display: flex; gap: 4px; padding: 5px;
+  background: var(--bg-raised); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 22px rgba(0, 0, 0, .55);
+}
+.ds-pop .ds-sw { width: 18px; height: 18px; padding: 0; border: 1px solid rgba(255, 255, 255, .18); border-radius: 50%; cursor: pointer; }
+.ds-pop .ds-sw:hover { transform: scale(1.12); }
+.ds-pop .ds-sw.on { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3px var(--chart-accent, var(--accent)); }
+
+/* Classic terminal theme keeps its square, flatter chrome. */
+:root:not([data-theme="modern"]) .draw-side .ds-b { border-radius: 0; }
+:root:not([data-theme="modern"]) .ds-pop { border-radius: 0; }
+
+/* CHART toolbar on one line (NoFiting 14): the bar that holds the calendar slot (charts.ts chartBar) never wraps.
+   As the panel narrows, the toolbar buttons drop their labels (Indicadores keeps its count), then the less used
+   period chips (2Y, 5Y) go, so a quarter tile still reads as one line instead of jumping to two rows. */
+.ptool:has(> .ct-slot) { flex-wrap: nowrap; overflow: hidden; container: ctbar / inline-size; }
+.ptool:has(> .ct-slot) > * { flex-shrink: 0; }
+.ptool:has(> .ct-slot) > .ct-spacer { flex: 1 1 auto; min-width: 0; }
+@container ctbar (max-width: 980px) {
+  .ct-btn > span:not(.ct-badge), .ct-right .ct-content > span:not(.ct-badge) { display: none; }
+  .ct-btn[data-n]::after { content: attr(data-n); margin-left: 3px; font-size: 10px; font-weight: 600; }
+  .ct-right .ct-content .ct-badge { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@container ctbar (max-width: 640px) {
+  .chip[data-p="2Y"]:not(.on), .chip[data-p="5Y"]:not(.on) { display: none; }
+  .ct-right .ct-content .ct-badge { display: none; }
+}

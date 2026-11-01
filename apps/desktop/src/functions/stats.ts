@@ -6,7 +6,8 @@ import { secLabel } from "../panels";
 import { load } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
-import { PERIODS, cutoff, resample } from "./charts";
+import { LineSeries, type Time } from "lightweight-charts";
+import { PERIODS, cssVar, cutoff, makeChart, resample } from "./charts";
 
 const pctSigned = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const chipRow = (v: View, options: [string, string][], current: string, group: string[]) =>
@@ -73,7 +74,8 @@ register({
 const B_PERIODS = ["6M", "1Y", "2Y", "3Y", "5Y"];
 const B_FREQ: [string, string][] = [["D", t("Diário", "Daily")], ["W", t("Semanal", "Weekly")], ["M", t("Mensal", "Monthly")]];
 
-function scatter(points: { x: number; y: number }[], alpha: number, beta: number, w = 360, h = 300): SVGSVGElement {
+function scatter(points: { x: number; y: number }[], alpha: number | null, beta: number | null, w = 360, h = 300,
+                 labels: [string, string] = ["benchmark →", "↑ ativo"]): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", String(w));
@@ -95,9 +97,10 @@ function scatter(points: { x: number; y: number }[], alpha: number, beta: number
   add("line", { x1: X(-lx), y1: Y(0), x2: X(lx), y2: Y(0), stroke: "#333" });
   add("line", { x1: X(0), y1: Y(-ly), x2: X(0), y2: Y(ly), stroke: "#333" });
   for (const p of points) add("circle", { cx: X(p.x), cy: Y(p.y), r: 2.2, fill: "#ffa028", "fill-opacity": 0.75 });
-  add("line", { x1: X(-lx), y1: Y(alpha - beta * lx), x2: X(lx), y2: Y(alpha + beta * lx), stroke: "#fff", "stroke-width": 1.5 });
-  add("text", { x: w - 8, y: Y(0) - 4, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, "benchmark →");
-  add("text", { x: X(0) + 4, y: 18, fill: "#8c8c8c", "font-size": 10 }, "↑ ativo");
+  if (alpha != null && beta != null)
+    add("line", { x1: X(-lx), y1: Y(alpha - beta * lx), x2: X(lx), y2: Y(alpha + beta * lx), stroke: "#fff", "stroke-width": 1.5 });
+  add("text", { x: w - 8, y: Y(0) - 4, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, labels[0]);
+  add("text", { x: X(0) + 4, y: 18, fill: "#8c8c8c", "font-size": 10 }, labels[1]);
   return svg;
 }
 
@@ -153,27 +156,134 @@ register({
   },
 });
 
-// ------------------------------------------------------------------ CORR
+// ------------------------------------------------------------------ CORR (pair view: exactly two securities)
+const P_PERIODS = [...B_PERIODS, "10Y"];
+const P_WINDOWS: Record<string, number[]> = { D: [21, 63, 126, 252], W: [13, 26, 52], M: [6, 12, 24] };
+const P_UNIT: Record<string, string> = { D: "d", W: "s", M: "m" };
+const WIN = /^R(\d+)$/;
+// Yellow-key style qualifiers for the macro ids, in case the shared parser has not folded them: "BRENT CMDTY" -> BRENT.CMD
+const PAIR_Q: Record<string, string> = { INDEX: "IDX", IDX: "IDX", CMDTY: "CMD", COMDTY: "CMD", CMD: "CMD", CURNCY: "FX", FX: "FX" };
+const COL_A = "#ffa028", COL_B = "#6fb7ff", COL_REL = "#9a9a9a";
+const r2 = (x: number | null | undefined, d = 2) => (x == null ? "—" : num(x, d));
+const cssVarOr = (name: string, fallback: string) => cssVar(name) || fallback;
+
+async function renderPair(v: View, a: string, b: string) {
+  const tails = v.ctx.tails;
+  const period = tails.find((x) => P_PERIODS.includes(x)) ?? "2Y";
+  const freq = tails.find((x) => ["D", "W", "M"].includes(x)) ?? "D";
+  const winTok = tails.find((x) => WIN.test(x));
+  const isOpt = (x: string) => P_PERIODS.includes(x) || ["D", "W", "M"].includes(x) || WIN.test(x) || x === "MATRIX";
+  const input = el("input", { class: "wide", value: `${a} ${b}`, title: t("Dois ativos = par; três ou mais = matriz", "Two securities = pair; three or more = matrix") }) as HTMLInputElement;
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/\s+/).filter(Boolean), ...tails.filter(isOpt)]);
+  });
+  const toolbar = (f: string, w?: number) => v.tool.replaceChildren(
+    ...chipRow(v, P_PERIODS.map((p) => [p, p]), period, P_PERIODS), el("span", { style: { width: "6px" } }),
+    ...B_FREQ.map(([k, label]) => el("button", { class: `chip ${k === f ? "on" : ""}`,
+      onclick: () => v.retail([...tails.filter((x) => !["D", "W", "M"].includes(x) && !WIN.test(x)), k]) }, label)),
+    el("span", { style: { width: "6px" } }),
+    ...P_WINDOWS[f].map((n) => el("button", { class: `chip ${n === w ? "on" : ""}`, title: t(`Janela móvel de ${n} períodos`, `Rolling window of ${n} periods`),
+      onclick: () => v.retail([...tails.filter((x) => !WIN.test(x)), `R${n}`]) }, `${n}${P_UNIT[f]}`)),
+    input);
+  toolbar(freq, winTok ? Number(WIN.exec(winTok)![1]) : P_WINDOWS[freq][1]);  // [1] = worker default (63d / 26s / 12m)
+  loading(v, t(`preços de ${a} e ${b}`, `${a} and ${b} prices`));
+  try {
+    const d = await api(`/api/corr/pair?${qs({ a, b, period, freq, window: winTok ? WIN.exec(winTok)![1] : undefined })}`, { signal: v.signal });
+    toolbar(d.freq, d.window);
+    const A = d.a.id, B = d.b.id;
+    const fLabel = B_FREQ.find((f) => f[0] === d.freq)![1];
+    const chip = (text: string, title?: string, cls = "") => el("span", { class: `covchip ${cls}`, title: title ?? "" }, text);
+    const ci = d.ci95 ? `[${num(d.ci95[0], 2)} ; ${num(d.ci95[1], 2)}]` : "—";
+    const head = el("div", { class: "chips", style: { padding: "4px 6px" } },
+      chip(`ρ ${t("retornos", "returns")} ${r2(d.corr)}`, t("Correlação de Pearson dos retornos logarítmicos", "Pearson correlation of log returns"), d.corr == null ? "muted" : signClass(d.corr)),
+      chip(`IC 95% ${ci}`, t("Intervalo de confiança de 95% (transformação z de Fisher)", "95% confidence interval (Fisher z)")),
+      chip(`β ${r2(d.beta)}${d.t_beta != null ? ` (t ${num(d.t_beta, 1)})` : ""}`, t(`Beta de ${A} sobre ${B} (MQO), estatística t`, `Beta of ${A} on ${B} (OLS), t-stat`)),
+      chip(`α ${t("a.a.", "p.a.")} ${pctSigned(d.alpha_ann)}`, t("Alfa anualizado da regressão", "Annualised regression alpha"), signClass(d.alpha_ann)),
+      chip(`R² ${r2(d.r2)}`),
+      chip(`n ${d.n}`, `${date(d.start)} → ${date(d.end)}`),
+      chip(`⚠ ρ ${t("níveis", "levels")} ${r2(d.level_corr)}`, d.level_warning, "muted"),
+      chip(`${A} ${pctSigned(d.ret_a)}`, t("Retorno no período", "Return over the period"), signClass(d.ret_a)),
+      chip(`${B} ${pctSigned(d.ret_b)}`, t("Retorno no período", "Return over the period"), signClass(d.ret_b)),
+      chip(`${t("Relativo", "Relative")} ${pctSigned(d.rel)}`, t(`(1 + ${A}) ÷ (1 + ${B}) − 1`, `(1 + ${A}) ÷ (1 + ${B}) − 1`), signClass(d.rel)),
+      chip(`vol ${pct(d.vol_a, 1)} / ${pct(d.vol_b, 1)}`, t("Volatilidade anualizada dos retornos (A / B)", "Annualised volatility of returns (A / B)")));
+    const showRel = d.rate_like.some(Boolean);
+    const sw = (c: string, txt: string, dash = false) => el("span", { style: { marginRight: "10px" } },
+      el("span", { style: { color: c } }, dash ? "┄ " : "━ "), txt);
+    const cBox = el("div", { class: "chart-box" });
+    const curves = el("div", { style: { position: "relative", height: "260px" } }, el("div", { class: "chart-wrap" },
+      el("div", { class: "chart-legend" }, sw(COL_A, A), sw(COL_B, B), showRel ? sw(COL_REL, `${A} ÷ ${B}`, true) : null,
+        `${t("base 100 em", "base 100 on")} ${date(d.start)}`), cBox));
+    const rBox = el("div", { class: "chart-box" });
+    const rolling = d.rolling.length
+      ? el("div", { style: { position: "relative", height: "220px" } }, el("div", { class: "chart-wrap" },
+          el("div", { class: "chart-legend" }, sw(cssVarOr("--accent", COL_B), `ρ ${t("móvel", "rolling")} ${d.window}${P_UNIT[d.freq]}`)), rBox))
+      : el("div", { class: "note" }, t("Sem correlação móvel (ver notas).", "No rolling correlation (see notes)."));
+    const sc = d.scatter.length
+      ? scatter(d.scatter, d.alpha, d.beta, 320, 220, [`${B} →`, `↑ ${A}`])
+      : el("div", { class: "note", style: { width: "300px" } }, t("Sem dispersão: retornos sem variação significativa.", "No scatter: returns barely vary."));
+    fill(v.body,
+      el("div", { class: "sect" }, `${A} × ${B} · ${period} · ${fLabel} · ${t("retornos log", "log returns")} · ${date(d.start)} → ${date(d.end)}`),
+      head, curves,
+      el("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-start" } },
+        el("div", { style: { flex: "1 1 320px", minWidth: "260px" } },
+          el("div", { class: "sect" }, `${t("Correlação móvel", "Rolling correlation")} (${d.window} ${t("períodos", "periods")})`), rolling),
+        el("div", { style: { flex: "0 0 auto" } },
+          el("div", { class: "sect" }, `${t("Dispersão dos retornos", "Return scatter")} · ${B} (x) × ${A} (y)`), sc)),
+      d.notes.length ? el("div", { class: "note" }, d.notes.join(" · ")) : null,
+      el("div", { class: "note" }, `${A}: ${d.a.source} · ${B}: ${d.b.source}`));
+
+    const pxFmt = { type: "custom" as const, formatter: (x: number) => num(x, 1), minMove: 0.01 };
+    const ch = makeChart(v, cBox);
+    const line = (c: string, key: string, extra = {}) => ch.addSeries(LineSeries, { color: c, lineWidth: 1, priceLineVisible: false, priceFormat: pxFmt, ...extra })
+      .setData(d.curves.map((p: any) => ({ time: p.date as Time, value: p[key] })));
+    if (showRel) line(COL_REL, "rel", { lineStyle: 2, lastValueVisible: false });
+    line(COL_B, "b");
+    line(COL_A, "a", { lineWidth: 2 });
+    ch.timeScale().fitContent();
+    if (d.rolling.length) {
+      const rc = makeChart(v, rBox);
+      const s = rc.addSeries(LineSeries, { color: cssVarOr("--accent", COL_B), lineWidth: 1, priceLineVisible: false,
+        priceFormat: { type: "custom", formatter: (x: number) => num(x, 2), minMove: 0.01 },
+        autoscaleInfoProvider: () => ({ priceRange: { minValue: -1, maxValue: 1 } }) });
+      s.setData(d.rolling.map((p: any) => (p.corr == null ? { time: p.date as Time } : { time: p.date as Time, value: p.corr })));
+      s.createPriceLine({ price: 0, color: "#666", lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+      if (d.corr != null) s.createPriceLine({ price: d.corr, color: COL_A, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "ρ" });
+      rc.timeScale().fitContent();
+    }
+    v.subtitle(`${d.a.name ?? A} × ${d.b.name ?? B}`);
+    const roll = new Map(d.rolling.map((p: any) => [p.date, p.corr]));
+    const ret = new Map(d.scatter.map((p: any) => [p.date, p]));
+    v.setExport(() => ({ name: `corr_${A}_${B}_${period}`, header: ["date", `${A}_base100`, `${B}_base100`, `${A}_logret`, `${B}_logret`, "rolling_corr"],
+      rows: d.curves.map((p: any) => [p.date, p.a, p.b, (ret.get(p.date) as any)?.y ?? null, (ret.get(p.date) as any)?.x ?? null, roll.get(p.date) ?? null]) }));
+    v.status({ source: d.sources.join(" · "), base: `${t("retornos log", "log returns")} · ${period} · ${d.freq}${d.freq_forced ? "*" : ""}`,
+               badge: "fresh", badgeText: t("calculado", "computed") });
+  } catch (e) {
+    showError(v, e);
+  }
+}
+
 register({
   name: "CORR",
-  title: ["Matriz de correlação", "Correlation matrix"],
-  tails: [...B_PERIODS, "D", "W", "M"],
-  usage: "CORR [TICKER …] [6M…5Y] [D|W|M]   (sem tickers: lista do monitor W + Ibovespa)",
+  title: ["Correlação", "Correlation"],
+  tails: [...P_PERIODS, "D", "W", "M", "MATRIX", ...Object.values(P_WINDOWS).flat().map((n) => `R${n}`)],
+  usage: "<A> CORR <B> | CORR <A> <B> [6M…10Y] [D|W|M] [R<janela>]   ·   CORR [TICKER …] [6M…5Y] [D|W|M] [MATRIX]   (sem tickers: monitor W + Ibovespa)",
   help: [
-    "Correlação dos retornos entre ativos (até 20), em células coloridas: verde = positiva, vermelho = negativa. Sem tickers, usa a lista do monitor W mais o Ibovespa. Aceita 'AAPL US', 'BTC CRYPTO', '^BVSP'.",
-    "Return correlation between securities (up to 20) as heat cells: green = positive, red = negative. Without tickers it uses the W monitor list plus the Ibovespa. Accepts 'AAPL US', 'BTC CRYPTO', '^BVSP'.",
+    "Dois ativos (PETR4 CORR BRENT, CORR PETR4 IBOV): curvas rebaseadas a 100, correlação dos retornos logarítmicos com IC 95% (Fisher), beta de A sobre B com alfa, R² e estatística t, correlação móvel (janela R21/R63/R126/R252 no diário) e dispersão dos retornos com a reta. A correlação de níveis aparece com aviso: séries com tendência correlacionam por construção. Contra CDI/Selic (taxa quase constante) não há ρ/β com significado: mostra as curvas e o retorno relativo. Séries mensais (IPCA) forçam frequência mensal. Só datas em que os dois têm preço. Três ou mais ativos (ou MATRIX): matriz colorida (verde = positiva, vermelho = negativa), até 20; sem tickers, lista do monitor W + Ibovespa. Aceita 'AAPL US', 'BTC CRYPTO', '^BVSP', CDI, BRENT, USDBRL.",
+    "Two securities (PETR4 CORR BRENT, CORR PETR4 IBOV): curves rebased to 100, correlation of log returns with a 95% CI (Fisher), beta of A on B with alpha, R² and t-stat, rolling correlation (R21/R63/R126/R252 window on daily) and the return scatter with the fitted line. The correlation of levels is shown with a warning: trending series correlate by construction. Against CDI/Selic (a nearly constant rate) ρ/β are meaningless: it shows the curves and the relative return. Monthly series (IPCA) force monthly frequency. Common dates only. Three or more securities (or MATRIX): heat-cell matrix (green = positive, red = negative), up to 20; without tickers, the W monitor list plus the Ibovespa. Accepts 'AAPL US', 'BTC CRYPTO', '^BVSP', CDI, BRENT, USDBRL.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
-    const period = tails.find((x) => B_PERIODS.includes(x)) ?? "1Y";
-    const freq = tails.find((x) => ["D", "W", "M"].includes(x)) ?? "D";
-    const raw = tails.filter((x) => !B_PERIODS.includes(x) && !["D", "W", "M"].includes(x));
+    const raw = tails.filter((x) => !P_PERIODS.includes(x) && !["D", "W", "M", "MATRIX"].includes(x) && !WIN.test(x));
     const list: string[] = [];
     for (let i = 0; i < raw.length; i++) {
-      const [id, used] = withMarket(raw[i], raw[i + 1]);
+      let [id, used] = withMarket(raw[i], raw[i + 1]);
+      if (!used && raw[i + 1] && PAIR_Q[raw[i + 1]] && !id.includes(".")) [id, used] = [`${id}.${PAIR_Q[raw[i + 1]]}`, 1];
       list.push(id);
       i += used;
     }
+    if (list.length === 2 && !tails.includes("MATRIX")) return renderPair(v, list[0], list[1]);
+    const period = tails.find((x) => B_PERIODS.includes(x)) ?? "1Y";
+    const freq = tails.find((x) => ["D", "W", "M"].includes(x)) ?? "D";
     const tickers = list.length ? list : [...load<string[]>("pbb.watch", ["PETR4", "VALE3", "ITUB4", "MGLU3"]), "^BVSP"];
     const input = el("input", { class: "wide", value: list.join(" "), placeholder: t("tickers separados por espaço (vazio = monitor W)", "space-separated tickers (empty = W monitor)") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {

@@ -1,0 +1,96 @@
+/* Top-bar search dropdown (search.ts). Colours come from the theme tokens, so every theme gets a usable dropdown;
+   the "modern" theme pins the exact neutral greys + orange accent of the new shell. */
+.sx {
+  --sx-bg: var(--bg-raised);
+  --sx-hover: var(--bg-hover);
+  --sx-border: var(--border);
+  --sx-text: var(--text-primary);
+  --sx-label: var(--text-primary);
+  --sx-muted: var(--text-muted);
+  --sx-accent: var(--focus);
+  --sx-chip: rgba(255, 255, 255, .06);
+  position: fixed; z-index: 1100; display: flex; flex-direction: column; min-width: 0;
+  background: var(--sx-bg); color: var(--sx-text); border: 1px solid var(--sx-border); border-radius: 8px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .55); font: 12px var(--sans); overflow: hidden;
+}
+.sx[hidden] { display: none; }
+:root[data-theme="modern"] .sx {
+  --sx-bg: #0f0f10; --sx-hover: #1f1f21; --sx-border: #2a2a2d; --sx-text: #f4f4f5; --sx-label: #a1a1aa;
+  --sx-muted: #71717a; --sx-accent: #ff8a1f; --sx-chip: #1f1f21;
+}
+
+/* tabs */
+.sx-tabs { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--sx-border); flex: none; }
+.sx-tab {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--sx-muted); font: 500 12px var(--sans); cursor: pointer;
+}
+.sx-tab:hover { color: var(--sx-text); }
+.sx-tab.on { background: var(--sx-hover); color: var(--sx-text); }
+
+/* list */
+.sx-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 0 4px; }
+.sx-h {
+  padding: 8px 12px 3px; color: var(--sx-muted); font: 600 10px var(--sans); letter-spacing: .08em; text-transform: uppercase;
+}
+.sx-row {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; column-gap: 12px;
+  min-height: 36px; padding: 3px 12px 3px 10px; border-left: 2px solid transparent; cursor: pointer;
+}
+.sx-row[aria-selected="true"] { background: var(--sx-hover); border-left-color: var(--sx-accent); }
+.sx-k { display: flex; flex-direction: column; min-width: 0; color: var(--sx-text); }
+.sx-k b { font: 700 12px var(--stack-num); letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-k small { color: var(--sx-muted); font: 10px var(--sans); }
+.sx-k svg { color: var(--sx-accent); }
+.sx-m { min-width: 0; }
+.sx-main, .sx-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-main { color: var(--sx-text); font-weight: 500; }
+.sx-sub { color: var(--sx-muted); font-size: 11px; margin-top: 1px; }
+.sx-chips { display: flex; gap: 4px; }
+.sx-chip {
+  padding: 1px 6px; border-radius: 4px; background: var(--sx-chip); border: 1px solid var(--sx-border);
+  color: var(--sx-label); font: 600 10px var(--sans); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap;
+}
+/* functions: mnemonic in the accent colour; command / recent rows: a narrow glyph column */
+.sx-fn .sx-k b { color: var(--sx-accent); }
+.sx-cmd .sx-k b, .sx-recent .sx-k b { color: var(--sx-muted); font-weight: 400; }
+.sx-cmd .sx-main { font-family: var(--stack-num); }
+.sx-recent .sx-main { font-family: var(--stack-num); font-weight: 400; }
+.sx-empty, .sx-note { padding: 10px 12px; color: var(--sx-muted); line-height: 1.45; }
+.sx-note { padding-top: 4px; font-size: 11px; }
+
+/* footer: key hints + function gallery */
+.sx-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
+  padding: 5px 10px; border-top: 1px solid var(--sx-border); color: var(--sx-muted); font-size: 11px;
+}
+.sx-keys { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sx-foot kbd {
+  display: inline-block; padding: 0 4px; border: 1px solid var(--sx-border); border-radius: 3px; background: var(--sx-chip);
+  color: var(--sx-label); font: 10px var(--sans); line-height: 15px;
+}
+.sx-gal {
+  display: inline-flex; align-items: center; gap: 5px; flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--sx-border);
+  border-radius: 6px; background: transparent; color: var(--sx-label); font: 500 11px var(--sans); cursor: pointer;
+}
+.sx-gal:hover { color: var(--sx-text); border-color: var(--sx-accent); }
+
+/* "Buscando…" at the right of the input while /api/search runs (the input's wrapper gets .sx-host / .sx-busy) */
+.sx-host { position: relative; }
+.sx-spin {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 5px;
+  color: var(--text-muted); font: 11px var(--sans); pointer-events: none; background: inherit; padding-left: 4px;
+}
+.sx-spin[hidden] { display: none; }
+.sx-spin i {
+  width: 10px; height: 10px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: sx-rot .7s linear infinite;
+}
+.sx-busy > kbd { visibility: hidden; }
+@keyframes sx-rot { to { transform: rotate(360deg); } }
+
+@media (max-width: 640px) {
+  .sx-row { grid-template-columns: 84px minmax(0, 1fr); }
+  .sx-chips { display: none; }
+  .sx-keys { display: none; }
+}

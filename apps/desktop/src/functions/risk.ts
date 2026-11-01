@@ -29,8 +29,8 @@ register({
   tails: [...CONFS, ...HORIZONS, ...WINDOWS],
   usage: "RISK [95|99] [1D|10D] [6M|1Y|2Y|3Y]",
   help: [
-    "Risco das posições atuais do LEDGER (somadas entre contas, avaliadas no último fechamento; caixa fora, então os % são do valor investido; posições em USD convertidas pela PTAX). VaR e Expected Shortfall de 1 e 10 dias a 95% e 99%, em R$ e %: histórico (simulação com os pesos de hoje sobre os retornos diários da janela; VaR = k-ésimo pior dia, k = ⌈n(1−c)⌉; ES = média dos k piores) e paramétrico (normal, média zero, matriz de covariância). 10 dias = 1 dia × √10. Beta vs Ibovespa por regressão diária (Σ peso × beta), volatilidade anualizada, queda máxima da carteira simulada e, por posição, peso, volatilidade, beta, participação no risco (decomposição de Euler) e contribuição para o VaR paramétrico e o ES histórico. Estresse: janelas históricas (2008, Joesley Day, greve dos caminhoneiros 2018, Covid-19) repetidas nas posições atuais — sem histórico na janela, usa beta × Ibovespa — e choques simples (Ibovespa −10%/−20% via beta; dólar ±10% nas posições em USD). Posições com menos de 60 pregões na janela ficam fora da estatística de retornos. Aproximações: pesos constantes, retornos i.i.d. para escalar o horizonte, sem liquidez.",
-    "Risk of the current LEDGER holdings (summed across accounts, valued at the last close; cash left out, so % are of the invested value; USD positions converted at PTAX). 1- and 10-day VaR and Expected Shortfall at 95% and 99%, in R$ and %: historical (today's weights on the window's daily returns; VaR = k-th worst day, k = ⌈n(1−c)⌉; ES = mean of the k worst) and parametric (normal, zero mean, covariance matrix). 10-day = 1-day × √10. Beta vs Ibovespa from daily regressions (Σ weight × beta), annualised volatility, max drawdown of the simulated portfolio and, per holding, weight, volatility, beta, risk share (Euler decomposition) and contribution to parametric VaR and historical ES. Stress: historical windows (2008, Joesley Day, 2018 truckers' strike, Covid-19) replayed on today's holdings — without history in the window, beta × Ibovespa is used — and simple shocks (Ibovespa −10%/−20% via beta; USD ±10% on USD positions). Holdings with fewer than 60 sessions in the window are left out of the return statistics. Approximations: constant weights, i.i.d. returns for horizon scaling, no liquidity.",
+    "Risco das posições atuais do LEDGER (somadas entre contas, avaliadas no último fechamento; caixa fora, então os % são do valor investido; posições em USD convertidas pela PTAX). VaR e Expected Shortfall de 1 e 10 dias a 95% e 99%, em R$ e %: histórico (simulação com os pesos de hoje sobre os retornos diários da janela; VaR = k-ésimo pior dia, k = ⌈n(1−c)⌉; ES = média dos k piores) e paramétrico (normal, média zero, matriz de covariância). 10 dias = 1 dia × √10. Beta vs Ibovespa por regressão diária (Σ peso × beta), volatilidade anualizada, queda máxima da carteira simulada e, por posição, peso, volatilidade, beta, participação no risco (decomposição de Euler) e contribuição para o VaR paramétrico e o ES histórico. Estresse: janelas históricas (2008, Joesley Day, greve dos caminhoneiros 2018, Covid-19) repetidas nas posições atuais — sem histórico na janela, usa beta × Ibovespa — e choques simples (Ibovespa −10%/−20% via beta; dólar ±10% nas posições em USD). Posições com menos de 60 pregões na janela ficam fora da estatística de retornos. Aproximações: pesos constantes, retornos i.i.d. para escalar o horizonte, sem liquidez. VaR condicional GARCH (1 dia, 95/99): σ GARCH(1,1) de amanhã de cada posição — simulação histórica filtrada (resíduos padronizados da janela reescalados) e paramétrico com a correlação dos resíduos —, ao lado do VaR incondicional.",
+    "Risk of the current LEDGER holdings (summed across accounts, valued at the last close; cash left out, so % are of the invested value; USD positions converted at PTAX). 1- and 10-day VaR and Expected Shortfall at 95% and 99%, in R$ and %: historical (today's weights on the window's daily returns; VaR = k-th worst day, k = ⌈n(1−c)⌉; ES = mean of the k worst) and parametric (normal, zero mean, covariance matrix). 10-day = 1-day × √10. Beta vs Ibovespa from daily regressions (Σ weight × beta), annualised volatility, max drawdown of the simulated portfolio and, per holding, weight, volatility, beta, risk share (Euler decomposition) and contribution to parametric VaR and historical ES. Stress: historical windows (2008, Joesley Day, 2018 truckers' strike, Covid-19) replayed on today's holdings — without history in the window, beta × Ibovespa is used — and simple shocks (Ibovespa −10%/−20% via beta; USD ±10% on USD positions). Holdings with fewer than 60 sessions in the window are left out of the return statistics. Approximations: constant weights, i.i.d. returns for horizon scaling, no liquidity. GARCH conditional VaR (1 day, 95/99): each holding's GARCH(1,1) σ for tomorrow — filtered historical simulation (the window's standardised residuals rescaled) and parametric with the residual correlation — next to the unconditional VaR.",
   ],
   async render(v) {
     ensureStyle();
@@ -131,7 +131,8 @@ register({
         table(d.positions, posCols, { sortable: true, rowClass: (r) => (r.modelled ? "" : "risk-muted") }),
         el("div", { class: "sect" }, t("Estresse", "Stress")),
         table(d.scenarios, scCols),
-        el("div", { class: "note" }, notes));
+        el("div", { class: "note" }, notes),
+        ...garchSection(d));
       v.setExport(() => tableExport(`risco_${conf}_${hz}_${window}`, d.positions, posCols));
       v.status({ source: t("LEDGER + preços ajustados · Ibovespa: brapi", "LEDGER + adjusted prices · Ibovespa: brapi"),
                  base: `VaR ${confLabel} · ${hzLabel} · ${window}`, badge: "fresh", badgeText: t("calculado", "computed") });
@@ -140,6 +141,49 @@ register({
     }
   },
 });
+
+/** "VaR condicional GARCH" (risk.garch_var): 1-day VaR/ES with each holding's GARCH σ for the next session. */
+function garchSection(d: any): (HTMLElement | null)[] {
+  const g = d.garch;
+  const head = el("div", { class: "sect" }, t("VaR condicional GARCH (1 dia)", "GARCH conditional VaR (1 day)"));
+  if (!g) return [];
+  if (g.error) return [head, el("div", { class: "note" }, t(`Indisponível: ${g.error}`, `Unavailable: ${g.error}`))];
+  const hist = new Map((d.var_table as any[]).filter((r) => r.horizon === 1).map((r) => [r.conf, r]));
+  const rows = (g.var_table as any[]).map((r) => ({ ...r, hist_var: hist.get(r.conf)?.hist_var, hist_param: hist.get(r.conf)?.param_var }));
+  const cols: Col<any>[] = [
+    { key: "conf", label: t("Confiança", "Confidence"), fmt: (x) => `${num(x * 100, 0)}%` },
+    { key: "fhs_var", label: t("VaR FHS", "FHS VaR"), num: true, fmt: (x) => pct(x, 2),
+      headTitle: t("Simulação histórica filtrada: resíduos padronizados da janela × σ GARCH de amanhã", "Filtered historical simulation: the window's standardised residuals × tomorrow's GARCH σ") },
+    { key: "fhs_var_brl", label: "R$", num: true, fmt: (x) => big(x) },
+    { key: "fhs_es", label: t("ES FHS", "FHS ES"), num: true, fmt: (x) => pct(x, 2) },
+    { key: "fhs_es_brl", label: "R$", num: true, fmt: (x) => big(x) },
+    { key: "param_var", label: t("VaR param. GARCH", "GARCH param. VaR"), num: true, fmt: (x) => pct(x, 2),
+      headTitle: t("Normal com σ GARCH de cada posição e a correlação dos resíduos", "Normal with each holding's GARCH σ and the residual correlation") },
+    { key: "param_var_brl", label: "R$", num: true, fmt: (x) => big(x) },
+    { key: "param_es", label: t("ES param. GARCH", "GARCH param. ES"), num: true, fmt: (x) => pct(x, 2) },
+    { key: "hist_var", label: t("VaR hist. (incond.)", "Hist. VaR (uncond.)"), num: true, fmt: (x) => (x == null ? "—" : pct(x, 2)),
+      headTitle: t("O VaR histórico de 1 dia da tabela acima, para comparar", "The 1-day historical VaR of the table above, for comparison") },
+  ];
+  const pcols: Col<any>[] = [
+    { key: "ticker", label: "Ticker" },
+    { key: "weight_model", label: t("Peso", "Weight"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "sigma_next_ann", label: t("σ GARCH amanhã", "GARCH σ tomorrow"), num: true, fmt: (x) => pct(x, 1),
+      headTitle: t("σ condicional do próximo pregão, anualizado (√252)", "Next-session conditional σ, annualised (√252)") },
+    { key: "sigma_window_ann", label: t("σ da janela", "Window σ"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "ratio", label: t("GARCH / janela", "GARCH / window"), num: true, fmt: (x) => (x == null ? "—" : `${num(x, 2)}×`),
+      cls: (x) => (x == null ? "" : x > 1.15 ? "down" : x < 0.85 ? "up" : "") },
+    { key: "persistence", label: "α+β", num: true, fmt: (x) => (x == null ? "—" : num(x, 3)) },
+    { key: "risk_share", label: t("% do risco", "% of risk"), num: true, fmt: (x) => (x == null ? "—" : pct(x, 1)) },
+    { key: "method", label: t("Método", "Method"), fmt: (x) => (x === "sample" ? t("σ amostral (sem GARCH)", "sample σ (no GARCH)") : x === "qmle" ? "QMLE" : t("alvo de variância", "variance targeting")) },
+  ];
+  const note = [
+    t(`σ da carteira hoje (GARCH): ${pct(g.sigma_ann, 1)} a.a. vs ${pct(g.sigma_window_ann, 1)} na janela. GARCH(1,1) ajustado em até ${g.fit_years} anos dos retornos em R$ de cada posição; resíduos e correlação na janela ${date(g.since)} → ${date(g.until)} (${g.n_obs} dias). FHS: cenário_t = Σ wᵢ σᵢ,amanhã zᵢ,t; paramétrico: σ_p = √(w′DRDw), correlação constante dos resíduos. Média zero, só 1 dia.`,
+      `Portfolio σ today (GARCH): ${pct(g.sigma_ann, 1)} p.a. vs ${pct(g.sigma_window_ann, 1)} over the window. GARCH(1,1) fitted on up to ${g.fit_years} years of each holding's BRL returns; residuals and correlation over ${date(g.since)} → ${date(g.until)} (${g.n_obs} days). FHS: scenario_t = Σ wᵢ σᵢ,tomorrow zᵢ,t; parametric: σ_p = √(w′DRDw), constant residual correlation. Zero mean, 1 day only.`),
+    g.fallback?.length ? t(`Sem GARCH (σ amostral da janela): ${g.fallback.map((f: any) => `${f.ticker} (${f.reason})`).join("; ")}.`,
+                           `No GARCH (window sample σ): ${g.fallback.map((f: any) => `${f.ticker} (${f.reason})`).join("; ")}.`) : "",
+  ].filter(Boolean).join(" ");
+  return [head, table(rows, cols, {}), table(g.positions, pcols, { sortable: true }), el("div", { class: "note" }, note)];
+}
 
 // ------------------------------------------------------------------ ATTR
 

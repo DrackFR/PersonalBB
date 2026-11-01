@@ -1,0 +1,61 @@
+/* MMAP — intraday market map (sunburst). Layout after the launchpad's "Intraday Market: All Securities":
+   amber breadcrumb + security count, white title line, the chart on black, "Group by" radio row at the bottom. */
+.mmap { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; font-family: var(--sans); overflow: hidden; }
+.mmap-head { flex: 0 0 auto; padding: 3px 7px 0; font-size: 13px; line-height: 18px; }
+.mmap-l1 { display: flex; justify-content: space-between; gap: 10px; color: var(--label); white-space: nowrap; }
+.mmap-crumbs { overflow: hidden; text-overflow: ellipsis; }
+.mmap-crumb { color: var(--label); }
+.mmap-crumb.link { color: var(--accent); cursor: pointer; }
+.mmap-crumb.link:hover { text-decoration: underline; }
+.mmap-sep { color: var(--label); margin: 0 5px; }
+.mmap-count { color: var(--label); flex: 0 0 auto; }
+.mmap-l2 { color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.mmap-chart { position: relative; flex: 1; min-height: 0; }
+.mmap-svg { position: absolute; left: 0; top: 0; display: block; }
+.mmap-layer { position: absolute; inset: 0; pointer-events: none; }
+.mmap-layer > * { pointer-events: auto; }
+.mmap-wedge { stroke: rgba(0, 0, 0, 0.55); stroke-width: 0.8; cursor: pointer; }
+.mmap-wedge:hover { filter: brightness(1.45); }
+.mmap-div { stroke-width: 1.8; pointer-events: none; }
+.mmap-rim { pointer-events: none; }
+.mmap-centre.back { cursor: pointer; }
+.mmap-centre.back:hover { filter: brightness(1.3); }
+.mmap-wt { fill: #e9e9e9; pointer-events: none; font-family: var(--sans); }
+
+.mmap-ctext {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  color: #fff; line-height: 1.2; pointer-events: none !important; overflow: hidden; overflow-wrap: anywhere;
+}
+.mmap-lbl { position: absolute; color: var(--text-primary); line-height: 1.22; cursor: pointer; text-align: left; white-space: normal; }
+.mmap-lbl:hover .mmap-ln { text-decoration: underline; }
+.mmap-ln, .mmap-lr { display: block; }
+.mmap-lr { color: var(--text-muted); }
+.mmap-lr.up { color: var(--up); }
+.mmap-lr.down { color: var(--down); }
+
+.mmap-tip {
+  position: absolute; z-index: 5; pointer-events: none !important; background: #101010; border: 1px solid #555; padding: 4px 8px;
+  font-size: 12px; line-height: 16px; color: var(--text-primary); white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+}
+.mmap-tip b { color: var(--label); font-weight: 600; }
+.mmap-tip .up { color: var(--up); }
+.mmap-tip .down { color: var(--down); }
+.mmap-hint { color: var(--text-muted); font-size: 11px; }
+.mmap-stale { color: var(--stale); font-size: 11px; }
+.mmap-cov { font-size: 0.82em; color: #d8d8d8; }
+
+.mmap-foot { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 2px 7px 4px; font-size: 13px; line-height: 18px; color: var(--label); }
+.mmap-gb { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+.mmap-radio { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; color: var(--label); font-size: 13px; cursor: pointer; }
+.mmap-radio::before { content: ""; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: #5c5c5c; }
+.mmap-radio[aria-checked="true"]::before { width: 11px; height: 11px; background: #000; border: 2.5px solid #2f6cd6; }
+.mmap-radio:hover { color: #ffc070; }
+.mmap-legend { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.mmap-scale { display: inline-block; width: 120px; height: 9px; border: 1px solid #333; }
+.mmap-noq { display: inline-block; width: 11px; height: 9px; background: #262626; border: 1px solid #444; margin-left: 8px; }
+.mmap-info { color: var(--text-muted); cursor: help; font-size: 12px; margin-left: 6px; }
+.mmap-info:hover { color: var(--label); }
+
+.mmap-toollbl { color: var(--label); font-size: 11px; margin: 0 4px 0 2px; }
+.ptool select.mmap-index { max-width: none; }

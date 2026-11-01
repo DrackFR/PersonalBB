@@ -10,7 +10,7 @@ import json
 from . import store
 from .net import now_iso
 
-TYPES = {"trend", "hline", "vline", "rect", "text", "fib"}
+TYPES = {"trend", "arrow", "hline", "vline", "rect", "text", "fib"}
 MAX_ITEMS = 500
 
 

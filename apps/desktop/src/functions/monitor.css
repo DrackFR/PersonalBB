@@ -1,0 +1,53 @@
+/* W monitor (functions/launchpad.ts): relative-volume bars, last-tick arrow, d/xd flag, in-cell % bar,
+   grouped view (root index row, '- 1) Top N (n)' sections, Average rows) and the inline list-name field. */
+
+/* thin row rules, as in the reference monitor */
+table.grid.wmon td { border-bottom: 1px solid #1c1c1c; }
+
+/* ticker cell: [volume bars] ticker ........ flag */
+.wmon-tk { display: flex; align-items: center; }
+.wmon-vol { display: inline-flex; flex: 0 0 14px; width: 14px; height: 11px; margin-right: 7px; }
+.wmon-vol svg { display: block; }
+.wmon-vol rect.wmon-off { fill: #2b2b2b; }
+.wmon-vol rect.wmon-on { fill: #e8e8e8; }
+.wmon-vol svg.wmon-hot rect.wmon-on { fill: var(--label); }
+.wmon-sym { color: var(--label); }
+.wmon-flag { display: inline-block; min-width: 12px; text-align: center; color: var(--label); }
+.wmon-xd { color: var(--label); }
+.wmon-hicon { display: inline-block; margin-right: 7px; vertical-align: -1px; }
+.wmon-hicon svg { display: block; }
+.wmon-hicon rect.wmon-on { fill: #e8e8e8; }
+
+/* last price: tick arrow then the price, coloured by the day's change */
+.wmon-px { display: inline-flex; align-items: baseline; justify-content: flex-end; }
+.wmon-tick { display: inline-block; min-width: 9px; margin-right: 1px; text-align: center; font-weight: 700; }
+.wmon-tup { color: var(--up); }
+.wmon-tdn { color: var(--down); }
+table.grid tbody td.wmon-up { color: var(--up); }
+table.grid tbody td.wmon-down { color: var(--down); }
+
+/* %1D: bar from the cell's centre, number on top */
+.wmon-bar { position: relative; display: block; }
+.wmon-bar-fill { position: absolute; top: 1px; bottom: 1px; }
+.wmon-bar-fill.wmon-pos { left: 50%; background: var(--up); }
+.wmon-bar-fill.wmon-neg { right: 50%; background: var(--down); }
+.wmon-bar-tx { position: relative; z-index: 1; color: var(--text-primary); }
+table.grid tr.sel .wmon-bar-tx { color: #fff; }
+
+/* grouped view */
+table.grid.wmon-groups th.wmon-rank { color: var(--label); }
+table.grid.wmon-groups tr.wmon-root td { background: #3d4046; color: #fff; }
+table.grid.wmon-groups tr.wmon-root .wmon-sym, table.grid.wmon-groups tr.wmon-root .wmon-flag { color: #fff; }
+table.grid.wmon-groups tr.wmon-root td.wmon-up { color: var(--up); }
+table.grid.wmon-groups tr.wmon-root td.wmon-down { color: var(--down); }
+table.grid.wmon-groups tr.wmon-grp td { background: #2b2c30; color: #a6a8ad; cursor: pointer; }
+table.grid.wmon-groups tr.wmon-avg td { color: #fff; }
+table.grid.wmon-groups tbody tr:not(.wmon-root) .wmon-sym { padding-left: 24px; }
+table.grid.wmon-groups .wmon-sym.wmon-avglbl { color: #fff; }
+.wmon-glabel { display: inline-block; padding-left: 33px; }
+.wmon-tog { display: inline-block; min-width: 9px; cursor: pointer; }
+.wmon-tog:hover { color: #fff; }
+
+/* inline list-name field in the toolbar (orange = editable) */
+.ptool input.wmon-name { width: 150px; text-transform: uppercase; }
+.ptool input.wmon-name.wmon-bad { outline: 1px solid var(--down); outline-offset: 0; }

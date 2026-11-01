@@ -10,7 +10,7 @@ function keyBox(username: string, key: string): HTMLElement {
   return el("div", { class: "covchip", style: { display: "block", padding: "8px", margin: "6px 8px", borderColor: "var(--accent)" } },
     el("div", {}, t(`Chave pessoal de ${username} (mostrada só agora — envie por um canal privado):`,
                     `Personal key for ${username} (shown only now — send it privately):`)),
-    el("div", { style: { fontFamily: "var(--mono)", fontSize: "16px", color: "var(--field-bg)", margin: "6px 0", userSelect: "all" } }, key),
+    el("div", { style: { fontFamily: "var(--mono)", fontSize: "16px", color: "var(--editable)", margin: "6px 0", userSelect: "all" } }, key),
     el("button", { class: "btn", onclick: () => navigator.clipboard?.writeText(`${username}\n${key}`).then(() => toast(t("Usuário e chave copiados", "Login and key copied"))) },
       t("Copiar usuário e chave", "Copy login and key")));
 }

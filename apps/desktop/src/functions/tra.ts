@@ -121,7 +121,7 @@ register({
       const yrRows = items.map((a) => ({ ticker: a.ticker,
         ...Object.fromEntries(a.years.map((y: any) => [String(y.year), { v: y[mode], partial: y.partial }])) }));
 
-      const bases = [...new Set(items.map((a) => `${a.kind === "br" ? "B3" : a.kind === "us" ? "EUA" : a.kind === "crypto" ? "Cripto" : t("Índice", "Index")}: ${a.basis}`))];
+      const bases = [...new Set(items.map((a) => `${a.kind === "br" ? "B3" : a.kind === "us" ? "EUA" : a.kind === "crypto" ? "Cripto" : a.kind === "cmdty" ? "Commodity" : a.kind === "fx" ? t("Câmbio", "FX") : t("Índice", "Index")}: ${a.basis}`))];
       const notes = items.flatMap((a) => a.notes.map((n: string) => `${a.ticker}: ${n}`));
       fill(v.body, chips, chartArea,
         table(sumRows, sumCols, { sortable: true }),

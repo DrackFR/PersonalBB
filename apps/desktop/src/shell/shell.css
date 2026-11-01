@@ -1,0 +1,235 @@
+/* Modern shell (Etapa 1): top bar, empty workspace, floating panels, and the "modern" theme (the default since the
+   migration in state.ts). Layout after references/nofiting-2026-10-31/15 (top bar + empty workspace) and 14/19
+   (panel headers); only layout and usability are taken from them.
+   The structural rules use the theme tokens, so the top bar also reads well in terminal / navy / dark; the "modern"
+   tokens and its component overrides are at the end, all scoped to :root[data-theme="modern"]. */
+
+/* ==== top bar ================================================================================================= */
+/* plain browser: the first row of #app; Tauri: inside the window title bar (.titlebar-content, titlebar.css) */
+#topbar { flex: 0 0 36px; display: flex; align-items: stretch; padding: 0 10px; background: var(--bg-base); border-bottom: 1px solid var(--border); }
+.tb-root { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; font: 12.5px/1 var(--sans); color: var(--text-primary); }
+/* the left side may shrink (ellipsis), the right icons never do, so the user/theme menus stay clickable */
+.tb-left, .tb-right { display: flex; align-items: center; gap: 2px; flex: none; }
+.tb-left { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.tb-right { gap: 4px; }
+.tb-root button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+.tb-ws { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px 0 8px !important; border-radius: 6px; font-weight: 600 !important; color: var(--text-primary) !important; max-width: 220px; }
+.tb-wsname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-ws .ico { color: var(--text-muted); }
+.tb-solo { padding: 0 8px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-ib { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; color: var(--text-secondary) !important; }
+.tb-tx { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px !important; border-radius: 6px; color: var(--text-secondary) !important; font-size: 12px !important; font-weight: 600 !important; white-space: nowrap; }
+.tb-ws:hover, .tb-ib:hover, .tb-tx:hover, .tb-ws.open, .tb-ib.open, .tb-tx.open, .tb-avatar.open { background: rgba(255, 255, 255, .07) !important; color: var(--text-primary) !important; }
+.tb-root button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+
+/* search box: magnifier, input (#cmd), "Ctrl K" hint; search.ts adds its spinner inside and its dropdown in <body> */
+.tb-search { position: relative; flex: 1 1 auto; max-width: 560px; min-width: 80px; margin: 0 auto; height: 26px; display: flex; align-items: center; gap: 7px;
+  padding: 0 8px 0 9px; background: var(--bg-raised); border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); cursor: text; }
+.tb-search:focus-within { border-color: var(--focus); }
+.tb-search #cmd { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0; border: 0; outline: none; background: transparent; color: var(--text-primary);
+  font-size: 12.5px; font-weight: 400; }
+.tb-search #cmd::placeholder { color: var(--text-muted); }
+.tb-kbd { flex: none; font: 10.5px/1 var(--sans); color: var(--text-muted); padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; background: rgba(255, 255, 255, .03); }
+.tb-search:focus-within .tb-kbd, .tb-search:has(.sx-spin:not([hidden])) .tb-kbd { visibility: hidden; }
+
+/* market pills: ● B3  ● NYSE (green open, grey closed; tooltip = state, reason, next open/close) */
+.tb-mkts { display: flex; gap: 4px; margin-right: 2px; }
+.tb-mkt { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 10.5px; font-weight: 600;
+  letter-spacing: .3px; color: var(--text-secondary); border: 1px solid var(--border); cursor: default; white-space: nowrap; }
+.tb-mkt i { width: 6px; height: 6px; border-radius: 50%; background: #6b6b70; }
+.tb-mkt.open i { background: var(--up); box-shadow: 0 0 6px color-mix(in srgb, var(--up) 60%, transparent); }
+.tb-mkt.closed { color: var(--text-muted); }
+
+.tb-avatar { width: 26px; height: 26px; margin-left: 2px; border-radius: 50% !important; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--focus) !important; color: #0a0a0a !important; font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: .3px; }
+.tb-avatar.anon { background: rgba(255, 255, 255, .08) !important; color: var(--text-secondary) !important; }
+.tb-avatar:hover { filter: brightness(1.1); }
+
+@media (max-width: 1180px) { .tb-tx .tb-txt { display: none; } .tb-tx { padding: 0 6px !important; } }
+@media (max-width: 900px) { .tb-mkts { display: none; } }
+/* narrow windows (a popped-out panel can be 420px wide): drop the labels and the Ctrl K hint */
+@media (max-width: 640px) { .tb-solo, .tb-tx, .tb-kbd { display: none; } }
+
+/* ==== empty workspace ========================================================================================= */
+.ws-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+.ws-empty-in { max-width: 420px; }
+.ws-empty h2 { margin: 0 0 8px; font: 600 15px/1.3 var(--sans); color: var(--text-primary); }
+.ws-empty p { margin: 0 auto 4px; max-width: 340px; color: var(--text-muted); font-size: 12.5px; line-height: 1.5; }
+.ws-empty .ws-hint { margin-top: 10px; font-size: 11px; }
+.ws-empty kbd { font: 10.5px/1 var(--sans); padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-raised); color: var(--text-secondary); }
+.ws-ex { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 18px; }
+.ws-btn { height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); color: var(--text-primary);
+  font: 12px var(--sans); cursor: pointer; }
+.ws-btn:hover { border-color: var(--text-muted); }
+.ws-btn.primary { border-color: var(--focus); color: var(--focus); }
+.ws-btn.primary:hover { background: color-mix(in srgb, var(--focus) 10%, transparent); }
+
+/* ==== floating panels ========================================================================================= */
+.panel.floating { box-shadow: 0 14px 36px rgba(0, 0, 0, .65); }
+.fresize { display: none; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; z-index: 6; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 0 55%, var(--text-muted) 55% 62%, transparent 62% 72%, var(--text-muted) 72% 79%, transparent 79%); }
+.panel.floating .fresize { display: block; }
+
+/* ==== "modern" theme ========================================================================================== */
+:root[data-theme="modern"] {
+  --bg-base: #0a0a0a;
+  --bg-panel: #0f0f10;
+  --bg-raised: #161617;
+  --bg-hover: #1f1f21;
+  --chrome: #0f0f10;
+  --chrome-text: #a1a1aa;
+  --hdr: #161617;
+  --hdr-text: #a1a1aa;
+  --title-bg: var(--chrome);
+  --title-text: var(--chrome-text);
+  --border: #242426;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --label: #a1a1aa;
+  --field-bg: #161617;
+  --field-text: #f4f4f5;
+  --action-bar: #161617;
+  --action-text: #f4f4f5;
+  --editable: #ff8a1f;
+  --accent: #ff9d45;
+  --select: #27272a;
+  --btn: #1f1f21;
+  --btn-on: #c2410c;
+  --up: #22c55e;
+  --down: #ef4444;
+  --heat-up: #15803d;
+  --heat-down: #b91c1c;
+  --stale: #f59e0b;
+  --fixture: #a78bfa;
+  --focus: #ff8a1f;
+  --chart-grid: #71717a;
+  --chart-volume: #27272a;
+  --chart-line: #f4f4f5;
+  --chart-accent: #ff8a1f;
+  /* modern helpers */
+  --m-orange: #ff8a1f;
+  --m-line: #2a2a2d;
+  --m-active: #3a3a3d;
+  --sans: var(--font-body) "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --m-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --stack-num: var(--font-num) var(--m-mono);
+}
+
+/* frame */
+:root[data-theme="modern"] body { background: var(--bg-base); }
+:root[data-theme="modern"] .titlebar { background: var(--bg-base); border-bottom-color: #1a1a1c; }
+:root[data-theme="modern"] #topbar { border-bottom-color: #1a1a1c; }
+:root[data-theme="modern"] #grid { background: var(--bg-base); }
+:root[data-theme="modern"] #statusbar { background: var(--bg-base); color: var(--text-muted); border-top: 1px solid #1a1a1c; font-size: 10.5px; }
+
+/* panels: rounded, 1 px borders, the active one lighter with a 1 px orange top accent */
+:root[data-theme="modern"] .panel { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+:root[data-theme="modern"] .panel.active { border-color: var(--m-active); }
+:root[data-theme="modern"] .panel.active > .ptitle { box-shadow: inset 0 1px 0 var(--m-orange); }
+:root[data-theme="modern"] .panel.floating { box-shadow: 0 14px 36px rgba(0, 0, 0, .7); border-color: var(--m-active); }
+:root[data-theme="modern"] .ptitle { flex-basis: 28px; border-bottom: 1px solid var(--border); font-family: var(--sans); }
+:root[data-theme="modern"] .ptitle .fn { color: #ff9d45; font-family: var(--m-mono); font-size: 11.5px; }
+:root[data-theme="modern"] .ptitle .fn.pick::after { color: var(--text-muted); }
+:root[data-theme="modern"] .ptitle .spill.live { color: #4ade80; background: rgba(34, 197, 94, .14); }
+:root[data-theme="modern"] .pquote { gap: 2px 12px; padding: 3px 8px; font-size: 12px; border-bottom-color: var(--border); }
+:root[data-theme="modern"] .pquote .tk { color: var(--text-primary); }
+:root[data-theme="modern"] .pquote .l { color: var(--text-muted); font-size: 10.5px; }
+:root[data-theme="modern"] .pquote .v { color: var(--text-primary); font-size: 12.5px; }
+:root[data-theme="modern"] .pquote .v.up { color: var(--up); }
+:root[data-theme="modern"] .pquote .v.down { color: var(--down); }
+:root[data-theme="modern"] .ptool { border-bottom-color: var(--border); padding: 3px 6px; gap: 3px; }
+/* the header shows the security: the tool row's security field hides, and so does a row left with nothing in it */
+:root[data-theme="modern"] .ptool .secfield { display: none; }
+:root[data-theme="modern"] .ptool:not(:has(> span:not(.secfield) > *)) { display: none; }
+:root[data-theme="modern"] .pstatus { background: transparent; border-top: 1px solid #1a1a1c; color: var(--text-muted); }
+:root[data-theme="modern"] .badge { border-radius: 3px; }
+
+/* menus, pickers, popovers, toasts */
+:root[data-theme="modern"] .menu { background: var(--bg-raised); border: 1px solid var(--m-line); border-radius: 6px; padding: 4px; box-shadow: 0 10px 28px rgba(0, 0, 0, .6); font-family: var(--sans); font-size: 12.5px; }
+:root[data-theme="modern"] .menu div { border-radius: 4px; }
+:root[data-theme="modern"] .menu div .no { color: var(--text-muted); }
+:root[data-theme="modern"] .menu div .tx { color: var(--text-primary); }
+:root[data-theme="modern"] .menu div .ck { color: var(--m-orange); }
+:root[data-theme="modern"] .menu div:hover, :root[data-theme="modern"] .menu div.sel { background: var(--bg-hover); }
+:root[data-theme="modern"] .menu hr { border-top-color: var(--m-line); margin: 4px 2px; }
+:root[data-theme="modern"] .fnpick, :root[data-theme="modern"] .colpick, :root[data-theme="modern"] .ct-pop {
+  background: var(--bg-raised); border-color: var(--m-line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, .6); }
+:root[data-theme="modern"] .fnpick input { background: var(--bg-base); border-color: var(--m-line); border-radius: 4px; }
+:root[data-theme="modern"] .fnpick input:focus { border-color: var(--m-orange); outline: none; }
+:root[data-theme="modern"] .fnpick li { border-radius: 4px; margin: 0 4px; }
+:root[data-theme="modern"] .fnpick li b { color: #ff9d45; font-family: var(--m-mono); font-weight: 600; }
+:root[data-theme="modern"] .fnpick li.on { background: var(--bg-hover); }
+:root[data-theme="modern"] .toast { background: var(--bg-raised); border-color: var(--m-line); border-radius: 6px; color: var(--text-primary); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+
+/* tables */
+:root[data-theme="modern"] table.grid th { background: var(--hdr); color: var(--hdr-text); border-right-color: transparent; font-weight: 500; }
+:root[data-theme="modern"] table.grid td { border-right-color: transparent; }
+:root[data-theme="modern"] table.grid tr:hover td { background: var(--bg-hover); }
+:root[data-theme="modern"] table.grid tr.sel td { background: var(--select); }
+:root[data-theme="modern"] table.grid.mx th.grp { border-bottom-color: transparent; }
+:root[data-theme="modern"] table.grid.mx tr.gh td { background: #141415; }
+:root[data-theme="modern"] table.grid.mx td.diag { background: #121213; }
+:root[data-theme="modern"] table.grid.mx.cal tr.past td.lbl { color: #8a8a93; }
+:root[data-theme="modern"] table.grid.mx.cal tr.next td { background: #1d1d20; }
+:root[data-theme="modern"] .sect { background: var(--bg-raised); border-radius: 4px; }
+:root[data-theme="modern"] .help h3 { background: var(--bg-raised); border-radius: 4px; }
+:root[data-theme="modern"] .covchip { background: var(--bg-raised); border-radius: 4px; }
+:root[data-theme="modern"] .tkchip { background: var(--bg-hover); border-radius: 4px; }
+
+/* chips, buttons (orange = primary), tiles, notes, states */
+:root[data-theme="modern"] .chip { border-radius: 4px; background: var(--btn); }
+:root[data-theme="modern"] .chip:hover { background: #2a2a2d; }
+:root[data-theme="modern"] .chip.on, :root[data-theme="modern"] .btn.primary { background: var(--m-orange); color: #0a0a0a; }
+:root[data-theme="modern"] .btn { border-radius: 4px; background: var(--btn); }
+:root[data-theme="modern"] .btn:not(.primary):hover { background: #2a2a2d; }
+:root[data-theme="modern"] .btn.primary:hover { background: #ff9d45; }
+:root[data-theme="modern"] .tile { background: var(--bg-raised); border-color: var(--border); border-radius: 6px; }
+:root[data-theme="modern"] .tile:hover { border-color: #3f3f46; }
+:root[data-theme="modern"] .empty { border: 1px dashed var(--m-line); border-radius: 6px; }
+:root[data-theme="modern"] .err { background: #1c0b0b; border-radius: 4px; }
+:root[data-theme="modern"] .note, :root[data-theme="modern"] .seas-note { border-left-color: var(--m-orange); }
+:root[data-theme="modern"] .skeleton div:not(.slow) { background-image: linear-gradient(90deg, #141415, #1f1f21, #141415); border-radius: 3px; }
+:root[data-theme="modern"] .drop { border-color: var(--m-line); border-radius: 6px; color: var(--text-secondary); }
+:root[data-theme="modern"] .drop.over { background: rgba(255, 138, 31, .06); border-color: var(--m-orange); }
+:root[data-theme="modern"] .ptool select.dark-select, :root[data-theme="modern"] select.dark-select { background: var(--btn); border-radius: 4px; }
+:root[data-theme="modern"] .ptool select.dark-select:hover { background: #2a2a2d; }
+:root[data-theme="modern"] .ptool select.dark-select.on { background: var(--m-orange); color: #0a0a0a; }
+:root[data-theme="modern"] select.dark-select option { background: var(--bg-raised); }
+
+/* editable fields: dark field, 1 px grey edge, orange edge on focus (no orange fill) */
+:root[data-theme="modern"] .form input:not([type="checkbox"]):not([type="radio"]), :root[data-theme="modern"] .form select,
+:root[data-theme="modern"] .ptool input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="modern"] .ptool select:not(.dark-select):not(.cgrid-freq),
+:root[data-theme="modern"] .ct-vs, :root[data-theme="modern"] .ai-pop-row input, :root[data-theme="modern"] input.dcf-in,
+:root[data-theme="modern"] .cgrid-field, :root[data-theme="modern"] .ptool .cgrid-field,
+:root[data-theme="modern"] .chart-sub .date-in, :root[data-theme="modern"] .date-in,
+:root[data-theme="modern"] .pbody input:not([class]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+  background: var(--field-bg); color: var(--field-text); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--m-line); color-scheme: dark; font-weight: 500; }
+:root[data-theme="modern"] .form input:focus, :root[data-theme="modern"] .form select:focus, :root[data-theme="modern"] .ptool input:focus,
+:root[data-theme="modern"] .ptool select:focus, :root[data-theme="modern"] .ct-vs:focus, :root[data-theme="modern"] .date-in:focus,
+:root[data-theme="modern"] .pbody input:not([class]):focus, :root[data-theme="modern"] input.dcf-in:focus, :root[data-theme="modern"] .cgrid-field:focus {
+  outline: none; box-shadow: inset 0 0 0 1px var(--m-orange); }
+:root[data-theme="modern"] .form input::placeholder, :root[data-theme="modern"] .ptool input::placeholder,
+:root[data-theme="modern"] input.dcf-in::placeholder, :root[data-theme="modern"] .pbody input::placeholder { color: var(--text-muted); }
+:root[data-theme="modern"] .chart-sub .date-in.bad, :root[data-theme="modern"] .date-in.bad { background: #2a1212; }
+:root[data-theme="modern"] .draw-text { background: var(--bg-base); border-color: var(--m-orange); border-radius: 4px; }
+
+/* chart chrome */
+:root[data-theme="modern"] .chart-sub button.mini { border-radius: 4px; }
+:root[data-theme="modern"] .chart-sub button.mini:hover, :root[data-theme="modern"] .ct-icon:hover, :root[data-theme="modern"] .ct-content:hover,
+:root[data-theme="modern"] .ct-icon.open, :root[data-theme="modern"] .ct-content.open { background: var(--bg-hover); }
+:root[data-theme="modern"] .chart-sub button.mini.on { background: #27272a; color: #fff; }
+:root[data-theme="modern"] .ct-icon, :root[data-theme="modern"] .ct-content { border-radius: 4px; }
+:root[data-theme="modern"] .chart-stats, :root[data-theme="modern"] .chart-cursor:not(:empty) { background: rgba(15, 15, 16, .88); border-color: var(--m-line); border-radius: 4px; }
+:root[data-theme="modern"] .ct-btn.on { background: color-mix(in srgb, var(--m-orange) 16%, transparent); color: var(--m-orange); }
+:root[data-theme="modern"] .ct-btn.on:hover { background: color-mix(in srgb, var(--m-orange) 24%, transparent); }
+:root[data-theme="modern"] .ct-sep { background: var(--m-line); }
+
+/* sign-in screen */
+:root[data-theme="modern"] .lg-wrap { background: var(--bg-base); }
+:root[data-theme="modern"] .lg-title { background: var(--bg-panel); border-bottom-color: var(--border); }
+:root[data-theme="modern"] .lg-in { background: var(--field-bg); color: var(--field-text); border-color: var(--m-line); border-radius: 4px; }
+:root[data-theme="modern"] .lg-in:focus { outline: none; border-color: var(--m-orange); }
+:root[data-theme="modern"] .lg-btn { background: var(--m-orange); color: #0a0a0a; border-radius: 4px; }
+:root[data-theme="modern"] .lg-btn:hover { background: #ff9d45; }

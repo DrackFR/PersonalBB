@@ -11,6 +11,7 @@ import { el, emptyState, fill, loading, showError, table, tableExport, toast, ty
 import { watchSet } from "./alerts";
 import { cssVar, makeChart } from "./charts";
 import { canView, openDoc } from "./docview";
+import { mainListName, resolveListId, watchListTickers } from "./launchpad";
 
 // Panel-local styles (styles.css is shared; keep it untouched).
 function ensureStyle() {
@@ -63,8 +64,8 @@ function tickersIn(tails: string[], isOpt: (x: string) => boolean): string[] {
 
 function listTickers(name: string | null): string[] {
   if (!name) return watchSet();
-  if (name === "PRINCIPAL") return load<string[]>("pbb.watch", []);
-  return load<Record<string, string[]>>("pbb.lists", {})[name] ?? [];
+  // W list by any of its names: PRINCIPAL or the main list's display name, a named list, or a renamed list's old name.
+  return watchListTickers(name);
 }
 
 const docButton = (v: View, link: string | null | undefined, item: { delivered?: string; category?: string; subject?: string }) =>
@@ -103,7 +104,7 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
   const daysTok = tails.find((x) => ERN_DAYS.includes(x)) ?? "90D";
   const all = tails.includes("ALL");
   const keep = tails.filter((x) => !ERN_DAYS.includes(x) && x !== "ALL");
-  const lists = ["PRINCIPAL", ...Object.keys(load<Record<string, string[]>>("pbb.lists", {}))];
+  const lists = [mainListName(), ...Object.keys(load<Record<string, string[]>>("pbb.lists", {}))];
   const input = el("input", { class: "wide", value: listName ? "" : tickers.join(" "), placeholder: t("tickers (vazio = todas as listas do W)", "tickers (empty = every W list)") }) as HTMLInputElement;
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean), daysTok, ...(all ? ["ALL"] : [])]);
@@ -115,7 +116,7 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
     el("button", { class: `chip ${all ? "" : "on"}`, onclick: () => v.retail([...keep, daysTok]) }, t("Resultados", "Results")),
     el("button", { class: `chip ${all ? "on" : ""}`, onclick: () => v.retail([...keep, daysTok, "ALL"]) }, t("Todos os eventos", "All events")),
     gap(),
-    ...lists.map((n) => el("button", { class: `chip ${listName?.toUpperCase() === n ? "on" : ""}`, title: t("Lista do W", "W list"),
+    ...lists.map((n) => el("button", { class: `chip ${listName && resolveListId(listName) === resolveListId(n) ? "on" : ""}`, title: t("Lista do W", "W list"),
                                        onclick: () => v.retail([`@${n}`, daysTok, ...(all ? ["ALL"] : [])]) }, `@${n}`)),
     input);
   if (!tickers.length) return emptyState(v, "Nenhum ticker — adicione ativos ao W ou digite tickers", "No tickers — add securities to W or type tickers", ["ERN PETR4 VALE3 ITUB4 WEGE3", "W"]);

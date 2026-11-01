@@ -231,7 +231,7 @@ class Panel:
 
 def _bench_for(ticker: str) -> str:
     r = markets.route(ticker)
-    return "^BVSP" if r is None else "SPY.US" if r.market == "US" else "BTC-USD.CRYPTO"
+    return "^BVSP" if r is None or r.market in markets.MACRO else "SPY.US" if r.market == "US" else "BTC-USD.CRYPTO"
 
 
 def _closes(ticker: str, cache: dict) -> tuple[dict[str, float], str]:

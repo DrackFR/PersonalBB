@@ -1,0 +1,31 @@
+/* LIQ / FLOW (liquidity.ts). Card + KPI layout like vol.css; modern theme tokens (shell/shell.css), numbers in the
+   numeric stack. */
+.lq-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+.lq-root .sect { margin-top: 4px; border-radius: 4px; }
+.lq-root table.grid { flex: none; }
+.lq-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.lq-kpi { min-width: 120px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.lq-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+.lq-kv { font-family: var(--stack-num); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.lq-kv.up { color: var(--up); }
+.lq-kv.down { color: var(--down); }
+.lq-ks { font-size: 10px; color: var(--text-muted); margin-top: 1px; }
+.lq-chart { position: relative; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.lq-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; right: 70px; color: var(--text-secondary); font-size: 10.5px; }
+.lq-sw { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.lq-sw i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.lq-unit { color: var(--text-muted); }
+.lq-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; padding: 2px 2px; }
+.lq-err { color: var(--stale); }
+.lq-errtxt { color: var(--stale); font-size: 11px; }
+.lq-warn { color: var(--stale); font-weight: 600; }
+.lq-tsep { font-size: 10.5px; color: var(--text-muted); margin: 0 4px 0 10px; align-self: center; }
+
+/* liquidation profile: horizontal bars per horizon */
+.lq-prof { flex: 1 1 260px; min-width: 220px; max-width: 420px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.lq-pr { display: grid; grid-template-columns: 56px minmax(0, 1fr) 40px; gap: 6px; align-items: center; font-size: 11px; margin-top: 3px; }
+.lq-prl { color: var(--text-secondary); white-space: nowrap; }
+.lq-prt { height: 7px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; }
+.lq-prt i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.lq-prv { text-align: right; font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
