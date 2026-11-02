@@ -5,7 +5,7 @@ import "./theme-classic.css";
 import "./scrollbars.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
-import { installTitlebar, mountTitlebarContent, setTitlebarMenu } from "./titlebar";
+import { installTitlebar, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
 import "./functions";
 import { api } from "./api";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
@@ -267,10 +267,8 @@ const topbar = createTopbar({
   userItems,
   userName: () => (session?.signed_in ? session.display_name || session.username || null : null),
 });
-// Tauri: inside the window title bar (one row for both); plain browser: the first row of #app.
-const topRow = document.getElementById("topbar")!;
-if (mountTitlebarContent(topbar.root)) topRow.remove();
-else topRow.append(topbar.root);
+// The first row of #app, under the thin window title bar (Tauri) or at the top of the page (plain browser).
+document.getElementById("topbar")!.append(topbar.root);
 const cmd = topbar.input;
 
 // Boot focus before the search is wired, so the dropdown does not pop open at launch.
@@ -300,7 +298,7 @@ mgr.emptyView = () => el("div", { class: "ws-empty" },
       el("button", { type: "button", class: "ws-btn primary", onclick: showGallery }, t("Menu de Funções", "Function Menu")))));
 mgr.paintEmpty();
 
-// Title bar menu (≡; shown only on the sign-in screen once the top bar is mounted): the app-level actions.
+// Title bar menu (≡; shown only on the sign-in screen): the app-level actions.
 setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
   ...(solo ? [] : [
     { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid") },
@@ -312,7 +310,9 @@ setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
 
 function paintChrome() {
   topbar.paint();
-  if (solo && mgr.active?.s.ctx) document.title = `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn} — PersonalBB`;
+  const panel = mgr.active?.s.ctx ? `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn}` : "";
+  if (solo && panel) document.title = `${panel} — PersonalBB`;
+  setTitlebarLabel(solo ? panel : workspaces().find((w) => w.name === currentView)?.label ?? currentView);
   paintStatus();
 }
 

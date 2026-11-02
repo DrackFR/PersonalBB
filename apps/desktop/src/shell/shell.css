@@ -6,7 +6,7 @@
    the end, all scoped to :root[data-theme^="modern"] or to one of the two values. */
 
 /* ==== top bar ================================================================================================= */
-/* plain browser: the first row of #app; Tauri: inside the window title bar (.titlebar-content, titlebar.css) */
+/* the first row of #app (under the thin window title bar in Tauri, titlebar.css) */
 #topbar { flex: 0 0 36px; display: flex; align-items: stretch; padding: 0 10px; background: var(--bg-base); border-bottom: 1px solid var(--border); }
 .tb-root { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; font: 12.5px/1 var(--sans); color: var(--text-primary); }
 /* the left side may shrink (ellipsis), the right icons never do, so the user/theme menus stay clickable */
@@ -253,7 +253,6 @@
 /* frame */
 :root[data-theme^="modern"] body { background: var(--bg-base); }
 :root[data-theme^="modern"] .titlebar { background: var(--bg-base); border-bottom-color: var(--m-sep); }
-:root[data-theme^="modern"] .titlebar-title.titlebar-logo { color: var(--m-acc); }
 :root[data-theme^="modern"] #topbar { border-bottom-color: var(--m-sep); }
 :root[data-theme^="modern"] #grid { background: var(--bg-base); }
 :root[data-theme^="modern"] #statusbar { background: var(--bg-base); color: var(--text-muted); border-top: 1px solid var(--m-sep); font-size: 10.5px; }

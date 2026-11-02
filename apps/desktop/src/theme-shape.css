@@ -129,7 +129,6 @@ html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .ds-pop { bord
 /* ---- from shell/shell.css ---- */
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) body { background: var(--bg-base); }
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .titlebar { background: var(--bg-base); border-bottom-color: var(--t-sep); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .titlebar-title.titlebar-logo { color: var(--t-acc); }
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #topbar { border-bottom-color: var(--t-sep); }
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #grid { background: var(--bg-base); }
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #statusbar { background: var(--bg-base); color: var(--text-muted); border-top: 1px solid var(--t-sep); font-size: 10.5px; }

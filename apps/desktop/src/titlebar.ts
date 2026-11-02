@@ -1,8 +1,8 @@
-// Custom window title bar for the Tauri shell (main window and popped-out ?solo= windows), laid out after
-// references/ui-2026-10-29/2-askb-home-titlebar.png measured at 1:1: a pure black bar (36 px, cut from the
-// reference's 50 px at the user's request) with a 1 px #373737 bottom separator, the app name in bold white 18 px
-// from the left, and four thin #bebebe 10 px glyph buttons on a 38 px pitch ending 18 px from the right: menu
-// (three lines), minimise, maximise / restore, close.
+// Custom window title bar for the Tauri shell (main window and popped-out ?solo= windows), after the Bloomberg
+// "BLOOMBERG: Login" window bar the user sent (2026-11-02): a thin 20 px grey strip with "PERSONALBB: <workspace>"
+// (or the popped-out panel) in small light text on the left and small minimise, maximise / restore and close glyphs
+// on the right. The app's own top bar (search, HIST, function menu…) is a separate row below it, in #app.
+// The ≡ menu button only shows on the sign-in screen (elsewhere its items live in the top bar's user menu).
 //  * The windows are undecorated: tauri.conf.json ("decorations": false, "shadow": true) and windows.ts (pop-outs).
 //  * Moving: data-tauri-drag-region="deep" on the bar. Tauri's drag.js turns a mousedown on the bar or the title
 //    into start_dragging, which enters the native move loop (Aero Snap to edges and corners, dragging a maximised
@@ -12,9 +12,7 @@
 //    resize strip along the top edge.
 //  * In a plain browser (Vite dev) nothing renders, except the dev-only preview `?titlebar=preview`
 //    (`?titlebar=preview-max` starts with the restore icon), whose buttons do nothing.
-//  * Modern shell: main.ts mounts the top bar (shell/topbar.ts) inside this bar with mountTitlebarContent(), between a
-//    small "PBB" mark (in place of the name) and the window buttons; the ≡ menu then hides (the user menu holds its
-//    items) and comes back only on the sign-in screen, where the top bar is hidden.
+//  * main.ts names the context with setTitlebarLabel() (workspace, or the popped-out panel).
 import "./titlebar.css";
 import { isTauri } from "./api";
 import { t } from "./format";
@@ -24,16 +22,23 @@ import { toast } from "./ui";
 const APP_NAME = "PersonalBB";
 
 const svg = (body: string, crisp = true) =>
-  `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" ` +
+  `<svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" stroke-width="1" ` +
   `shape-rendering="${crisp ? "crispEdges" : "geometricPrecision"}" aria-hidden="true" focusable="false">${body}</svg>`;
 
+// Small glyphs as in the reference: "_" sits low, the square and the cross are 7–8 px.
 const GLYPHS = {
-  menu: svg('<path d="M0 1.5h10M0 5.5h10M0 9.5h10"/>'),
-  min: svg('<path d="M0 9.5h10"/>'),
-  max: svg('<rect x="0.5" y="0.5" width="9" height="9"/>'),
-  restore: svg('<path d="M2.5 2.5v-2h7v7h-2"/><rect x="0.5" y="2.5" width="7" height="7"/>'),
-  close: svg('<path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/>', false),
+  menu: svg('<path d="M0 1.5h9M0 4.5h9M0 7.5h9"/>'),
+  min: svg('<path d="M1 7.5h7"/>'),
+  max: svg('<rect x="1.5" y="1.5" width="6" height="6"/>'),
+  restore: svg('<path d="M3.5 1.5h4v4"/><rect x="1.5" y="3.5" width="4" height="4"/>'),
+  close: svg('<path d="M1 1l7 7M8 1l-7 7"/>', false),
 };
+
+/** "PERSONALBB: <context>" in the bar (the workspace, or the popped-out panel). */
+export function setTitlebarLabel(context: string): void {
+  const title = document.querySelector("#titlebar .titlebar-title");
+  if (title) title.textContent = context ? `${APP_NAME.toUpperCase()}: ${context}` : APP_NAME.toUpperCase();
+}
 
 let menuItems: (() => MenuItem[]) | null = null;
 
@@ -81,7 +86,7 @@ export function installTitlebar(): void {
   bar.setAttribute("data-tauri-drag-region", "deep");
   const title = document.createElement("span");
   title.className = "titlebar-title";
-  title.textContent = APP_NAME;
+  title.textContent = APP_NAME.toUpperCase();
   const menu = button("menu", t("Menu", "Menu"));
   const min = button("min", t("Minimizar", "Minimize"));
   const max = button("max", t("Maximizar", "Maximize"));
@@ -98,12 +103,9 @@ export function installTitlebar(): void {
   // function picker, column picker, popovers) would never run: close an open menu here (capture phase) and replay
   // a plain mousedown on <body> for the others (drag.js ignores it: no drag region in its path). Buttons are left
   // alone; the menu button is handled by openMenu, which toggles.
-  // Controls of the mounted top bar (buttons, the search box, anything focusable) work like anywhere else in the page:
-  // drag.js leaves them alone, so their own and the document's mousedown handlers run normally.
   bar.addEventListener("mousedown", (e) => {
     const tg = e.target as Element;
     if (tg.closest(".titlebar-btn")) return;
-    if (tg.closest('.titlebar-content :is(button, a, input, select, textarea, label, [role="button"], [tabindex]:not([tabindex="-1"]), [data-tauri-drag-region="false"])')) return;
     closeMenu();
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -124,26 +126,6 @@ export function installTitlebar(): void {
     return;
   }
   void wire(min, max, close, paintMax);
-}
-
-/** Put the app's top bar into the window title bar (between the name and the window buttons). Returns false when
- *  there is no title bar (plain browser): the caller then shows the content in the page instead. */
-export function mountTitlebarContent(node: HTMLElement): boolean {
-  const bar = document.getElementById("titlebar");
-  if (!bar) return false;
-  const box = document.createElement("div");
-  box.className = "titlebar-content";
-  box.append(node);
-  bar.querySelector(".titlebar-content")?.remove();
-  bar.insertBefore(box, bar.querySelector(".titlebar-btns"));
-  const title = bar.querySelector(".titlebar-title");
-  if (title) {
-    title.textContent = "PBB";
-    title.classList.add("titlebar-logo");
-    title.setAttribute("title", APP_NAME);
-  }
-  bar.classList.add("has-content");
-  return true;
 }
 
 async function wire(min: HTMLButtonElement, max: HTMLButtonElement, close: HTMLButtonElement, paintMax: (on: boolean) => void) {
