@@ -539,6 +539,13 @@ from . import exposure, scenarios  # noqa: E402  (EXPO exposure by sector/curren
 ROUTES_GET += exposure.ROUTES_GET + scenarios.ROUTES_GET
 from . import anomalies, corrmap, drawsignal, rrg  # noqa: E402  (RRG, CORM, ANOM, DRAW)
 ROUTES_GET += rrg.ROUTES_GET + corrmap.ROUTES_GET + anomalies.ROUTES_GET + drawsignal.ROUTES_GET
+# Etapa 5 — Fase 3 (gestão, pesquisa, extras)
+from . import decisions, hypo, thesis  # noqa: E402  (TESE theses, DECI decision journal, HYPO hypothesis tests)
+ROUTES_GET += thesis.ROUTES_GET + decisions.ROUTES_GET + hypo.ROUTES_GET
+ROUTES_POST += thesis.ROUTES_POST + decisions.ROUTES_POST + hypo.ROUTES_POST
+from . import brfactors, pairs, rulebt, seasstats, volsurface, vtgt  # noqa: E402  (FCTR, PAIR, RBT, SEAS sig, IVS, VTGT)
+ROUTES_GET += (rulebt.ROUTES_GET + vtgt.ROUTES_GET + pairs.ROUTES_GET + brfactors.ROUTES_GET + seasstats.ROUTES_GET
+               + volsurface.ROUTES_GET)
 
 
 class Server(ThreadingHTTPServer):
