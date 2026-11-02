@@ -212,8 +212,8 @@ class NotebookTest(unittest.TestCase):
         self.assertTrue(info["url"].startswith("http://127.0.0.1:40123/?access_token="))
         argv = popen.call_args.args[0]
         kw = popen.call_args.kwargs
-        self.assertEqual(Path(argv[3]), self.nbdir / "fresh.py")
-        self.assertEqual(kw["cwd"], str(self.nbdir))
+        self.assertEqual(Path(argv[3]).resolve(), (self.nbdir / "fresh.py").resolve())  # Windows: 8.3 short vs long temp path
+        self.assertEqual(Path(kw["cwd"]).resolve(), self.nbdir.resolve())
         env = kw["env"]
         self.assertEqual(env["PERSONALBB_STATE_DIR"], str(notebook.config.STATE_DIR))
         self.assertEqual(env["PERSONALBB_DATA_DIR"], str(notebook.config.DATA_DIR))

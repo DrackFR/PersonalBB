@@ -53,6 +53,11 @@ class StateCase(unittest.TestCase):
         self.addCleanup(conn.close)
         return conn
 
+    def count_trades(self, day=DAY) -> int:
+        """Read the copy and close it at once: Windows refuses to rename a set folder while a file in it is open."""
+        with contextlib.closing(sqlite3.connect(backup.backups_dir() / day.isoformat() / "personalbb.sqlite")) as conn:
+            return conn.execute("SELECT COUNT(*) FROM ledger_txn").fetchone()[0]
+
 
 class SnapshotTest(StateCase):
     def test_set_holds_every_database_without_derived_tables(self):
@@ -112,7 +117,7 @@ class SnapshotTest(StateCase):
         backup.run(DAY)
         self.add_trade("VALE3")
         backup.run(DAY)
-        self.assertEqual(self.open_copy().execute("SELECT COUNT(*) FROM ledger_txn").fetchone()[0], 2)
+        self.assertEqual(self.count_trades(), 2)
         self.assertEqual(sorted(p.name for p in backup.backups_dir().iterdir()), ["2026-11-02"])
 
     def test_failure_keeps_the_previous_set_and_is_reported(self):
@@ -121,7 +126,7 @@ class SnapshotTest(StateCase):
             with self.assertRaises(sqlite3.OperationalError):
                 backup.run(DAY)
         self.assertEqual(sorted(p.name for p in backup.backups_dir().iterdir()), ["2026-11-02"])
-        self.assertEqual(self.open_copy().execute("SELECT COUNT(*) FROM ledger_txn").fetchone()[0], 1)
+        self.assertEqual(self.count_trades(), 1)
         self.assertEqual(backup.listing()["error"], "OperationalError: disk full")
         backup.run(DAY)
         self.assertIsNone(backup.listing()["error"])
