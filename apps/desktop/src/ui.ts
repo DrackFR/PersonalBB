@@ -304,8 +304,15 @@ function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string
   const fit = tbl.classList.contains("fit");
   const absorb = new Set<number>(fit ? ths.flatMap((_, i) => (keys[i] !== "#" && !original[i] ? [i] : [])) : []);
   if (fit && !absorb.size) absorb.add(ths.length - 1);
+  // A fit table's short columns (a time, a source…) have a width of their own by design. A saved width more than 3×
+  // that is a leftover of the bug where the last column took the panel's spare width (frozen into the saved widths
+  // by any later drag): it is ignored and the column goes back to its own width, so the headline gets the space.
+  const own = (i: number) => (fit && original[i].endsWith("px") ? parseFloat(original[i]) : 0);
   const apply = (w: Record<string, number>) => {
-    const px = (i: number) => Math.abs(w[keys[i]] ?? (ths[i].offsetWidth || 100));
+    const px = (i: number) => {
+      const saved = Math.abs(w[keys[i]] ?? (ths[i].offsetWidth || 100));
+      return own(i) && saved > 3 * own(i) ? own(i) : saved;
+    };
     ths.forEach((th, i) => { th.style.width = absorb.has(i) ? "" : `${px(i)}px`; });
     if (fit) {
       tbl.classList.add("sized");
