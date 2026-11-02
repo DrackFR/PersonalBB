@@ -95,7 +95,7 @@ function renderBond(v: View, out: HTMLElement, r: any) {
         el("dt", {}, t("Duration modificada", "Modified duration")), el("dd", {}, num(r.modified, 4)),
         el("dt", {}, "DV01"), el("dd", {}, perVna && r.pu == null ? `${num(r.dv01, 6)} (% VNA)` : `R$ ${num(r.dv01, 6)}`),
         el("dt", {}, t("Truncamento", "Truncation")), el("dd", { class: "muted" }, t("PU 6 casas · cotação 4 casas", "PU 6 dp · quote 4 dp")))),
-    el("div", { class: "cols" }, table(r.flows, flowCols), table(r.scenarios, scen)),
+    el("div", { class: "cols cols-wide" }, el("div", { class: "cols-cell" }, table(r.flows, flowCols)), el("div", { class: "cols-cell" }, table(r.scenarios, scen))),
   );
   v.setExport(() => tableExport(`${r.kind}_${r.maturity}_fluxos`, r.flows, flowCols));
   v.status({ source: t("motor interno DU/252 (calendário nacional)", "in-house DU/252 engine (national calendar)"), event: r.settle,

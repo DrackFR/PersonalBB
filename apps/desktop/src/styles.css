@@ -463,6 +463,9 @@ td.missing { color: var(--text-muted) !important; }
 .hero .name { font-size: 15px; color: var(--text-primary); font-weight: 600; }
 .hero .px { font-size: 20px; color: var(--label); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; gap: 0 8px; }
+/* side-by-side tables: stack when narrow, scroll sideways instead of overlapping the neighbour */
+.cols-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.cols-cell { min-width: 0; overflow-x: auto; }
 .sect { background: var(--hdr); color: var(--text-primary); padding: 1px 6px; font-weight: 600; font-size: 12.5px; }
 .more { color: var(--label); cursor: pointer; }
 .more::after { content: " »"; }
