@@ -1,8 +1,10 @@
 /* SEAS significance strip (seasonal.ts sigPanel): a compact month × statistic table under the seasonality chart (and a
    weekday table in daily mode); significant columns tinted with the accent and marked ● (vs zero) / ○ (vs the rest).
    Theme tokens only. */
-.seas-sig { flex: 0 0 auto; max-height: 46%; overflow: auto; padding: 3px 6px 4px; border-top: 1px solid var(--border);
+.seas-sig { flex: 0 1 auto; min-height: 56px; max-height: 46%; overflow: auto; padding: 3px 6px 4px; border-top: 1px solid var(--border);
   background: var(--bg-panel); color: var(--text-primary); font-family: var(--sans); font-size: 11px; }
+/* in a short panel the strip scrolls and the chart keeps a usable height */
+.seas:has(> .seas-sig) > .seas-chart { min-height: 160px; }
 .seas-sig-h { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; margin-bottom: 3px; font-size: 10.5px; color: var(--text-muted); }
 .seas-sig-h b { color: var(--text-secondary); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .seas-sig-yr { font-size: 10.5px; height: 18px; }

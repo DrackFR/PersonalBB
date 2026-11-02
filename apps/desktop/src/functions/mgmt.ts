@@ -34,7 +34,8 @@ function numBox(v: View, label: string, value: string, rx: RegExp, prefix: strin
     const rest = v.ctx.tails.filter((x) => !rx.test(x));
     v.retail(raw && Number.isFinite(Number(raw)) ? [...rest, `${prefix}${raw}`] : rest);
   });
-  return [lbl(label), input];
+  // label and box stay together when the toolbar wraps in a narrow panel
+  return [el("span", { class: "mg-pair" }, lbl(label), input)];
 }
 
 const chipGroup = (v: View, opts: [string, string, string?][], cur: string, group: string[], dflt?: string) =>
@@ -286,7 +287,7 @@ function backtestSection(v: View, bt: any, tgt: number): { node: HTMLElement; dr
   const c1 = chartBox([swatch(vt, t(`Vol ${bt.rv_window}d com alvo`, `${bt.rv_window}d vol targeted`)), " ", swatch(base, t("sem alvo", "untargeted")), " ",
     swatch(cssVar("--stale") || "#f59e0b", t(`alvo ${num(tgt, 1)}%`, `target ${num(tgt, 1)}%`), true)]);
   const c2 = chartBox([swatch(vt, t("Patrimônio com alvo", "Equity targeted")), " ", swatch(base, t("sem alvo", "untargeted")), " ",
-    swatch(cssVar("--up") || "#22c55e", t("exposição (eixo esq.)", "exposure (left axis)"), true)]);
+    swatch(cssVar("--up") || "#22c55e", t("exposição (eixo esq.)", "exposure (left axis)"), true)], "mg-chart mg-chart-l");
   const node = el("div", { class: "mg-bt" },
     el("div", { class: "mg-sec" }, t(`Histórico · vol-alvo ${bt.model.toUpperCase()} · ${bt.years} anos`, `History · vol target ${bt.model.toUpperCase()} · ${bt.years} years`)),
     el("div", { class: "mg-two" }, c1.wrap, c2.wrap),
@@ -544,7 +545,7 @@ function renderScan(v: View, d: any, years: string) {
     { key: "rank", label: "#", num: true, width: "40px" },
     { key: "a", label: "A", fmt: (x) => shortId(x) },
     { key: "b", label: "B", fmt: (x) => shortId(x) },
-    { key: "pvalue", label: "p", num: true, cls: (x) => (x < 0.05 ? "up" : ""), fmt: (x) => num(x, 3), headTitle: t("p-valor Engle–Granger (MacKinnon)", "Engle–Granger p-value (MacKinnon)") },
+    { key: "pvalue", label: "p", num: true, cls: (x) => (x < 0.05 ? "up" : ""), fmt: (x) => num(x, 3), headTitle: t("p-valor Engle–Granger (MacKinnon), ajustado pelas duas direções testadas (2×p, Bonferroni)", "Engle–Granger p-value (MacKinnon), adjusted for the two directions tested (2×p, Bonferroni)") },
     { key: "stat", label: "τ", num: true, fmt: (x) => num(x, 2) },
     { key: "half_life", label: t("Meia-vida", "Half-life"), num: true, fmt: (x) => (x == null ? "∞" : num(x, 0)) },
     { key: "beta", label: "β", num: true, fmt: (x) => num(x, 3) },
