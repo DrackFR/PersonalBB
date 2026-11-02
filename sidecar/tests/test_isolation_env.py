@@ -1,0 +1,60 @@
+import _isolation  # noqa: F401  (must precede personalbb_worker imports)
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from personalbb_worker import config, connectors
+
+HERE = Path(__file__).resolve().parent
+SRC = HERE.parent / "src"
+
+# What a developer shell may still export after running the fixtures worker or the installed app's launcher.
+HOSTILE = {
+    "PERSONALBB_MODE": "fixtures", "PERSONALBB_REQUIRE_LOGIN": "1", "PERSONALBB_AUTH_URL": "https://auth.invalid",
+    "PERSONALBB_AUTH_KEY": "sb_publishable_leak", "PERSONALBB_SESSION_SUFFIX": "_LEAK", "BRAPI_TOKEN": "leaked-token",
+    "PERSONALBB_STATE_DIR": "/nonexistent/state", "PERSONALBB_VAULT": "1",
+}
+
+PROBE = """
+import _isolation, json, os
+from personalbb_worker import config, license, secrets
+print(json.dumps({"mode": config.MODE, "login": license.required(), "auth_url": license.AUTH_URL,
+                  "token_secret": license.TOKEN_SECRET, "brapi": secrets.read_env("BRAPI_TOKEN"),
+                  "state_dir": str(config.STATE_DIR), "tmp": _isolation.TMP, "vault": os.environ["PERSONALBB_VAULT"]}))
+"""
+
+
+class IsolationEnvTest(unittest.TestCase):
+    def test_this_process_is_pinned(self):
+        self.assertEqual(config.MODE, "live")
+        for name in _isolation.LEAKY + _isolation.SECRET_ENV:
+            self.assertNotIn(name, os.environ)
+
+    def test_hostile_shell_is_neutralised(self):
+        env = {k: v for k, v in os.environ.items() if k != "PERSONALBB_TEST_TMP"} | HOSTILE
+        env["PYTHONPATH"] = str(SRC)
+        out = subprocess.run([sys.executable, "-c", PROBE], cwd=HERE, env=env, capture_output=True, text=True,
+                             timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        got = json.loads(out.stdout.strip().splitlines()[-1])
+        self.assertEqual(got["mode"], "live")
+        self.assertFalse(got["login"])
+        self.assertNotEqual(got["auth_url"], HOSTILE["PERSONALBB_AUTH_URL"])
+        self.assertFalse(got["token_secret"].endswith("_LEAK"))
+        self.assertIsNone(got["brapi"])
+        self.assertTrue(got["state_dir"].startswith(got["tmp"]))
+        self.assertEqual(got["vault"], "0")
+
+    def test_secret_list_covers_every_known_secret(self):
+        names = set(config.SECRET_NAMES)
+        for c in connectors.CONNECTORS:
+            names.update(n for n in [c.get("secret"), *(x.get("secret") for x in c.get("extra", []))] if n)
+        self.assertEqual(names - set(_isolation.SECRET_ENV), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

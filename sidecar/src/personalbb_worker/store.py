@@ -11,6 +11,8 @@ from . import config
 
 _DB_PATH = config.STATE_DIR / "personalbb.sqlite"
 _local = threading.local()
+_init_lock = threading.Lock()
+_initialized: set[str] = set()  # database files whose schema is current in this process
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS security (
@@ -94,8 +96,7 @@ CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 """
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    """Bring an existing database up to SCHEMA. Must run before SCHEMA's CREATE ... IF NOT EXISTS."""
+def _m1_fact_key(conn: sqlite3.Connection) -> None:
     row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='fundamental_fact'").fetchone()
     if row and "PRIMARY KEY" in row[0]:
         # The old key lacked dt_ini/dt_fim, so ITR loads kept only one of the 3-month and
@@ -109,16 +110,64 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute("DELETE FROM fact_loaded")
 
 
+# MIGRATIONS[i] takes a database from PRAGMA user_version i to i + 1. Append only: a step that shipped is never
+# edited, removed or reordered. Steps see a database written by an older version, before SCHEMA's
+# CREATE ... IF NOT EXISTS, so they must not assume any table exists, and they must be idempotent: a step runs
+# again if the worker stops between the step and the version bump.
+MIGRATIONS = (_m1_fact_key,)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring an existing database up to SCHEMA. Must run before SCHEMA's CREATE ... IF NOT EXISTS."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version == 0 and conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
+        # A new database: SCHEMA creates it in its current shape, there is nothing to convert.
+        conn.execute(f"PRAGMA user_version = {len(MIGRATIONS)}")
+        return
+    if version > len(MIGRATIONS):
+        # Written by a newer worker (an update rolled back). Refusing would lock the user out of their own data,
+        # and the steps so far only add or re-key, so keep going.
+        print(f"store: database schema v{version} is newer than this worker's v{len(MIGRATIONS)}", flush=True)
+        return
+    for n in range(version, len(MIGRATIONS)):
+        MIGRATIONS[n](conn)
+        conn.execute(f"PRAGMA user_version = {n + 1}")
+        conn.commit()
+
+
+def _prepare(conn: sqlite3.Connection) -> None:
+    """WAL, migrations and SCHEMA once per database file and process: every new thread used to repeat them all
+    on its own connection, and two threads switching a fresh file to WAL at once could fail."""
+    key = str(_DB_PATH)
+    with _init_lock:
+        if key in _initialized:
+            return
+        conn.execute("PRAGMA journal_mode=WAL")
+        _migrate(conn)
+        conn.executescript(SCHEMA)
+        _initialized.add(key)
+
+
 def db() -> sqlite3.Connection:
     conn = getattr(_local, "conn", None)
     if conn is None:
         conn = sqlite3.connect(_DB_PATH, timeout=30)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        _migrate(conn)
-        conn.executescript(SCHEMA)
+        _prepare(conn)
         _local.conn = conn
     return conn
+
+
+def close() -> None:
+    """Close this thread's connection, if it opened one (for a thread that is about to end)."""
+    conn = getattr(_local, "conn", None)
+    if conn is not None:
+        _local.conn = None
+        conn.close()
+
+
+def schema_version() -> int:
+    return db().execute("PRAGMA user_version").fetchone()[0]
 
 
 def rows(sql: str, params=()) -> list[dict]:

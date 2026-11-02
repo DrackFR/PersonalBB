@@ -1,0 +1,60 @@
+# Nightly live check of the public data sources (sidecar/canary.py). On failure it opens an issue labelled
+# "canary", or comments on the one already open; when every source passes again it closes that issue. API keys are
+# optional repository secrets: without FRED_API_KEY / SEC_USER_AGENT those checks are skipped, and BRAPI_TOKEN only
+# raises brapi's limits. canary.py redacts every secret value from its output.
+name: Canary
+
+on:
+  schedule:
+    - cron: "17 9 * * *"  # 06:17 in Brasília, after the overnight BCB/CVM/B3 publications
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "Canário: fonte de dados falhou"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Live sources
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          BRAPI_TOKEN: ${{ secrets.BRAPI_TOKEN }}
+        run: python sidecar/canary.py --markdown canary.md
+      - name: Job summary
+        if: always()
+        run: '[ -f canary.md ] && cat canary.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - name: Open or update the canary issue
+        if: failure()
+        run: |
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          { echo "Execução: ${run_url}"; echo; [ -f canary.md ] && cat canary.md || echo "canary.py não terminou; veja o log."; } > body.md
+          gh label create canary --color B60205 --description "Falha no canário de fontes" --force
+          number=$(gh issue list --state open --label canary --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --label canary --body-file body.md
+          fi
+      - name: Close the canary issue on recovery
+        if: success()
+        run: |
+          number=$(gh issue list --state open --label canary --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue close "$number" --comment "Todas as fontes voltaram a passar: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          fi

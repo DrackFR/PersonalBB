@@ -1,4 +1,5 @@
-"""Shared throwaway state/data dirs for tests that touch the sqlite store.
+"""Shared throwaway state/data dirs for tests that touch the sqlite store, and an environment pinned so the suite
+gives the same result whatever the caller's shell exports.
 
 config.py and store.py bind their paths at first import, so every test module
 must import this BEFORE importing personalbb_worker. The first import wins;
@@ -20,3 +21,20 @@ os.environ["PERSONALBB_DATA_DIR"] = os.path.join(TMP, "data")
 # The account key vault stays off in tests: no real Credential Manager/Keychain item, no call with a real session.
 # test_vault.py turns it on with fakes.
 os.environ["PERSONALBB_VAULT"] = "0"
+
+# A developer shell often still has the fixtures worker's PERSONALBB_MODE=fixtures, or the installed app's sign-in
+# settings: tests assume live mode (the ones about fixtures mode patch config.MODE) and no sign-in gate.
+os.environ["PERSONALBB_MODE"] = "live"
+LEAKY = (
+    "PERSONALBB_REQUIRE_LOGIN", "PERSONALBB_AUTH_URL", "PERSONALBB_AUTH_KEY", "PERSONALBB_SESSION_SUFFIX",
+    "PERSONALBB_URL", "PERSONALBB_WORKER_URL", "PERSONALBB_HTTP_THREADS", "PERSONALBB_BRAPI_QUOTA",
+    "PERSONALBB_RAW_CACHE_GIB", "PERSONALBB_NOTEBOOK_DIR", "PERSONALBB_NB_WITH", "PERSONALBB_AIR_TRAIL_HOURS",
+)
+# Connector keys in the process environment (secrets.py lookup step 3); test_isolation_env checks this list
+# against config.SECRET_NAMES and the connector registry.
+SECRET_ENV = (
+    "BRAPI_TOKEN", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT", "COINGECKO_API_KEY", "FINNHUB_API_KEY",
+    "AISSTREAM_API_KEY", "OPENSKY_PERMISSION", "OPENSKY_CLIENT_ID", "OPENSKY_CLIENT_SECRET", "ANTHROPIC_API_KEY",
+)
+for _name in LEAKY + SECRET_ENV:
+    os.environ.pop(_name, None)

@@ -8,7 +8,14 @@
   2. Removes __pycache__ from the worker sources (only .py files are shipped).
   3. tauri build (Vite production build + Rust release build) with Cargo output in the shared slot
      %LOCALAPPDATA%\PersonalBB-Dev\slots\1\cargo (the same slot dev.ps1 uses; refuses while it is busy).
-  4. Prints the installer path (…\cargo\release\bundle\nsis\PersonalBB_<version>_x64-setup.exe).
+  4. Optional code signing (Authenticode, signtool) of the app exe and the installer when a certificate is
+     configured; skipped silently otherwise. No certificate lives in the repo:
+       PBB_SIGN_CERT       path to a .pfx code-signing certificate (IV/OV), with PBB_SIGN_PASS its password, or
+       PBB_SIGN_THUMBPRINT SHA-1 thumbprint of a certificate in the user's store (e.g. on a hardware token)
+     Tauri runs the sign command on the exe before it is packed and on the installer it produces
+     (bundle.windows.signCommand, merged with --config from a temporary file deleted after the build), so the copy
+     inside the installer is signed too; both signatures are verified at the end.
+  5. Prints the installer path (…\cargo\release\bundle\nsis\PersonalBB_<version>_x64-setup.exe).
 .EXAMPLE
   powershell -File scripts\package.ps1
 #>
@@ -42,6 +49,36 @@ $pth = Get-ChildItem $pyDir -Filter 'python*._pth' | Select-Object -First 1
 Get-ChildItem (Join-Path $repo 'sidecar\src\personalbb_worker') -Recurse -Directory -Filter '__pycache__' |
   Remove-Item -Recurse -Force
 
+# ---------------------------------------------------------------- optional code signing
+function Find-SignTool {
+  $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+  $found = Get-ChildItem $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object { $_.Directory.Parent.Name -as [version] } | Select-Object -Last 1
+  if (-not $found) { throw 'Code signing requested but signtool.exe was not found (install the Windows SDK).' }
+  $found.FullName
+}
+
+$signTool = $null
+$signId = $null
+$signConfig = $null
+if ($env:PBB_SIGN_CERT) {
+  if (-not (Test-Path $env:PBB_SIGN_CERT)) { throw "PBB_SIGN_CERT points to a missing file." }
+  $signId = @('/f', (Resolve-Path $env:PBB_SIGN_CERT).Path)
+  if ($env:PBB_SIGN_PASS) { $signId += @('/p', $env:PBB_SIGN_PASS) }
+} elseif ($env:PBB_SIGN_THUMBPRINT) {
+  $signId = @('/sha1', ($env:PBB_SIGN_THUMBPRINT -replace '\s', ''))
+}
+if ($signId) {
+  $signTool = Find-SignTool
+  $signArgs = @('sign', '/fd', 'sha256', '/tr', 'http://timestamp.digicert.com', '/td', 'sha256') + $signId + @('%1')
+  $signConfig = Join-Path $env:TEMP "personalbb-sign-$PID.json"  # holds the password: removed right after the build
+  $json = @{ bundle = @{ windows = @{ signCommand = @{ cmd = $signTool; args = $signArgs } } } } | ConvertTo-Json -Depth 6
+  [IO.File]::WriteAllText($signConfig, $json)  # UTF-8 without BOM: the Tauri CLI's JSON parser rejects a BOM
+  Write-Host "Code signing on ($(if ($env:PBB_SIGN_CERT) { 'certificate file' } else { 'certificate store' }))."
+}
+
 # ---------------------------------------------------------------- build
 $slotDir = Join-Path $devRoot "slots\$Slot"
 $lock = Join-Path $slotDir 'owner.json'
@@ -58,11 +95,20 @@ $env:CARGO_TARGET_DIR = Join-Path $slotDir 'cargo'
 # PowerShell's execution policy blocks nested scripts.
 Push-Location (Join-Path $repo 'apps\desktop')
 try {
-  node 'node_modules\@tauri-apps\cli\tauri.js' build
+  $tauriArgs = @('build') + $(if ($signConfig) { @('--config', $signConfig) } else { @() })
+  node 'node_modules\@tauri-apps\cli\tauri.js' @tauriArgs
   if ($LASTEXITCODE) { throw "tauri build failed ($LASTEXITCODE)" }
 } finally {
   Pop-Location
   Remove-Item $lock -ErrorAction SilentlyContinue
+  if ($signConfig) { Remove-Item $signConfig -ErrorAction SilentlyContinue }
 }
 $setup = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis') -Filter '*-setup.exe' | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($signTool) {
+  foreach ($f in @((Join-Path $env:CARGO_TARGET_DIR 'release\personalbb.exe'), $setup.FullName)) {
+    & $signTool verify /pa /q $f
+    if ($LASTEXITCODE) { throw "Signature check failed for $f" }
+  }
+  Write-Host 'Signed and verified: personalbb.exe and the installer.'
+}
 Write-Host "Installer: $($setup.FullName)  ($([math]::Round($setup.Length / 1MB, 1)) MB)"
