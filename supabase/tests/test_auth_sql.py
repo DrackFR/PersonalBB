@@ -25,8 +25,8 @@ from pathlib import Path
 
 PG_BIN = Path(os.environ.get("PBB_PG_BIN", "/usr/lib/postgresql/16/bin"))
 ROOT = Path(__file__).resolve().parents[1]
-V2 = ROOT / "migrations" / "20261102120000_pbb_auth_v2.sql"
-ROLLBACK = ROOT / "rollback" / "20261102120000_pbb_auth_v2_down.sql"
+V2 = ROOT / "migrations" / "20261102180357_pbb_auth_v2.sql"
+ROLLBACK = ROOT / "rollback" / "20261102180357_pbb_auth_v2_down.sql"
 LEGACY = sorted(p for p in (ROOT / "migrations").glob("*.sql") if p.name < V2.name)
 KEY_RE = re.compile(r"^PBB(-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{5}){4}$")
 PASSWORD = "cavalo correto 42"

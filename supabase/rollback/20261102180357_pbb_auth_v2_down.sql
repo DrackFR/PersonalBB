@@ -1,4 +1,4 @@
--- Rollback of 20261102120000_pbb_auth_v2 (not a migration: run it by hand, in one transaction, only if v2 must go).
+-- Rollback of 20261102180357_pbb_auth_v2 (not a migration: run it by hand, in one transaction, only if v2 must go).
 -- It restores the pre-v2 schema exactly (the function bodies below are the last pre-v2 definitions, verbatim).
 -- Data loss: activation keys, redemptions, synced settings and the published release are dropped, and the license,
 -- password and forced-change columns go with them. The old schema has no expiry, so every account that had a license

@@ -31,7 +31,7 @@ same columns, indexes and constraints (see *Checking for drift*).
 | 20261101030143 | `pbb_vault` | `vault_meta` (check tag) and `vault` (encrypted API keys); `pbb_vault_get/put/reset`. |
 | 20261101030152 | `pbb_vault_revoke_authenticated` | Revokes the vault functions from `authenticated`. |
 | 20261101033950 | `pbb_recovery_codes` | `recovery` (SHA-256 of a one-time code the operator inserts) and `pbb_recover_key`. |
-| 20261102120000 | `pbb_auth_v2` | **Accounts v2, not applied yet.** See below. |
+| 20261102180357 | `pbb_auth_v2` | **Accounts v2, not applied yet.** See below. |
 
 ### `pbb_auth_v2`
 
@@ -104,6 +104,9 @@ A second database applies v2 and then the rollback script and compares the catal
 
 ## Applying
 
+**Status:** `pbb_auth_v2` was applied to production on 2026-11-02 (recorded version `20261102180357`).
+
+
 Apply only after the tests pass, and only to production when you mean to:
 
 - **Supabase CLI** (keeps the file's version): `supabase link --project-ref afspvnkjhddzpspdonhg`, then
@@ -119,7 +122,7 @@ keeps working before and after: old clients call `pbb_activate`/`pbb_check`, who
 
 ## Rollback of v2
 
-`rollback/20261102120000_pbb_auth_v2_down.sql` restores the pre-v2 schema exactly (the test checks the catalog
+`rollback/20261102180357_pbb_auth_v2_down.sql` restores the pre-v2 schema exactly (the test checks the catalog
 against the pre-v2 one). Run it in one transaction: `psql -1 -f ...`, or as a new migration through `apply_migration`
 (name `pbb_auth_v2_rollback`) so the history stays linear. It drops activation keys, redemptions, synced settings and
 the release row, and the license and password columns. The old schema has no expiry, so before dropping the column
