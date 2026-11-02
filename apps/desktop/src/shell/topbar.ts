@@ -5,7 +5,10 @@
 // the workspace controls are replaced by a "popped-out panel" label.
 // Empty parts of the bar stay a window drag region (Tauri drag.js skips buttons and inputs); the search box opts out
 // (data-tauri-drag-region="false") so clicking its icon or padding focuses the input instead of moving the window.
+// The avatar carries a dot when the account needs attention (license ending, pending password change, offline) and
+// repaints whenever account.ts re-reads the session.
 import "./shell.css";
+import { accountAlert, SESSION_EVENT } from "../account";
 import { t } from "../format";
 import { history, settings } from "../state";
 import { openMenu, type MenuItem } from "../menus";
@@ -61,7 +64,7 @@ export interface TopbarHost {
   newPanel(where: "grid" | "window"): void;
   run(cmd: string): void;
   openGallery(): void;
-  /** User menu items (FONTS, SOURCES, STATUS, HELP, USERS, sign out). */
+  /** User menu items (FONTS, SOURCES, STATUS, HELP, USERS, then account.ts accountMenuItems()). */
   userItems(): MenuItem[];
   /** Signed-in user's display name, or null (no account on this copy). */
   userName(): string | null;
@@ -182,9 +185,12 @@ export function createTopbar(host: TopbarHost): Topbar {
     const initials = name ? name.split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") : "";
     avatar.replaceChildren(initials ? el("span", {}, initials) : svgIcon("user"));
     avatar.classList.toggle("anon", !initials);
-    avatar.title = name ? `${name} · ${t("conta, fontes, ajuda", "account, fonts, help")}` : t("Configurações e ajuda", "Settings and help");
+    const alert = name ? accountAlert() : null;
+    avatar.classList.toggle("alert", !!alert);
+    avatar.title = name ? `${name} · ${alert ? `${alert} · ` : ""}${t("conta, fontes, ajuda", "account, fonts, help")}` : t("Configurações e ajuda", "Settings and help");
     paintPills();
   }
+  addEventListener(SESSION_EVENT, paint);
   paint();
   return { root, input, paint };
 }

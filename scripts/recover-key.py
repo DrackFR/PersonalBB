@@ -7,7 +7,8 @@ Two steps, run by the account owner on their own computer:
       the operator, who registers it in the accounts database (valid for 1 hour, single use).
 
   python scripts/recover-key.py redeem <username>
-      Trades the saved code for a new personal key, printed here once. Write it down, then sign in with it.
+      Trades the saved code for a new personal key, printed here once. Write it down, then sign in with it as the
+      password; the app then asks for a new password (accounts v2: recovery sets must_change_password).
       The local code file is deleted afterwards.
 
 The operator never sees the code or the new key: only the hash travels.
@@ -51,7 +52,8 @@ def redeem(username: str) -> None:
     CODE_FILE.unlink(missing_ok=True)
     print(f"Usuário: {out['username']}")
     print(f"Nova chave pessoal (anote agora, ela não aparece de novo): {out['key']}")
-    print("Abra o PersonalBB e entre com esse usuário e essa chave.")
+    print("Abra o PersonalBB e entre com esse usuário, digitando essa chave no campo senha: o app pede em seguida")
+    print("uma senha nova. As chaves de API salvas na conta precisam ser cadastradas de novo (SOURCES).")
 
 
 if __name__ == "__main__":
