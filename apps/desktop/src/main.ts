@@ -1,6 +1,7 @@
 import "./styles.css";
 import "./theme-dark.css";
 import "./theme-shape.css";
+import "./theme-classic.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, mountTitlebarContent, setTitlebarMenu } from "./titlebar";
@@ -14,7 +15,11 @@ import type { MenuItem } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
 import { startSaltBadge } from "./functions/tools";
 import { el, fill, toast } from "./ui";
-import { licenseGate, session, signOut } from "./login";
+import { licenseGate, session } from "./login";
+import { accountMenuItems, startAccount } from "./account";
+import { maybeShowOnboarding } from "./onboarding";
+import { startSync, syncMenuItems } from "./sync";
+import { mountUpdateBanner } from "./update";
 import { waitForWorker } from "./boot";
 import { createTopbar, type WorkspaceInfo } from "./shell/topbar";
 import { startMarkets } from "./shell/markets";
@@ -43,7 +48,11 @@ if (solo) document.body.classList.add("solo");
 await waitForWorker();
 
 // Installed copies ask for username + personal key once per computer (the worker decides whether it is required).
-licenseGate().then(() => paintChrome());
+licenseGate().then(() => {
+  startAccount(); // licence banner, account menu state
+  if (!solo) void startSync(); // encrypted settings sync (no-op unless signed in with the vault unlocked)
+  paintChrome();
+});
 
 let ready = false;
 const grid = document.getElementById("grid")!;
@@ -233,7 +242,8 @@ function userItems(): MenuItem[] {
     { label: t("Estado do worker (STATUS)", "Worker status (STATUS)"), run: () => mgr.run("STATUS") },
     { label: t("Ajuda (HELP)", "Help (HELP)"), run: () => mgr.run(helpCmd()) },
     ...(isAdmin() ? [{ label: t("Usuários e chaves (USERS)", "Users and keys (USERS)"), run: () => mgr.run("USERS"), sep: true }] : []),
-    ...(session?.signed_in ? [{ label: t("Sair (log off)", "Sign out"), run: () => void signOut(), sep: !isAdmin() }] : []),
+    ...syncMenuItems(),
+    ...accountMenuItems(),
   ];
 }
 
@@ -272,6 +282,10 @@ const openSearch = installSearch(cmd, {
   leave: () => mgr.active?.bodyEl.focus(),
 });
 startMarkets();
+if (!solo) {
+  mountUpdateBanner();
+  void maybeShowOnboarding({ openWorkspace: (name) => openWorkspace(name), run: (cmd) => mgr.run(cmd) });
+}
 
 // Empty workspace (zero panels): centred instructions and a few starting points (after the reference's empty state).
 mgr.emptyView = () => el("div", { class: "ws-empty" },
@@ -288,8 +302,8 @@ mgr.paintEmpty();
 // Title bar menu (≡; shown only on the sign-in screen once the top bar is mounted): the app-level actions.
 setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
   ...(solo ? [] : [
-    { label: t("Novo painel", "New panel"), run: () => void mgr.addPanel("grid") },
-    { label: t("Novo painel em janela", "New panel in a window"), run: () => void mgr.addPanel("window") },
+    { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid") },
+    { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => void mgr.addPanel("window") },
     { label: t("Salvar workspace como…", "Save workspace as…"), run: saveWorkspaceAs },
   ]),
   ...userItems().filter((it) => !it.disabled).map((it, i) => (i === 0 ? { ...it, sep: !solo } : it)),
@@ -322,7 +336,7 @@ function paintStatus() {
                               onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
     saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
                              onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
-    el("span", { class: "sp" }, "Ctrl+K · F1 · Alt+← · Ctrl+1–9"),
+    el("span", { class: "sp" }, "Ctrl+K · Ctrl+T · F1 · Alt+← · Ctrl+1–9"),
     el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
   );
 }
@@ -360,6 +374,10 @@ document.addEventListener("keydown", (e) => {
   } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e") {
     e.preventDefault();
     mgr.active?.exportCsv();
+  } else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "t" && !solo) {
+    // Ctrl+T: new panel (splits the active one); Ctrl+Shift+T: new panel in its own window.
+    e.preventDefault();
+    void mgr.addPanel(e.shiftKey ? "window" : "grid");
   } else if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-zA-Z]$/.test(e.key)) {
     // Typing anywhere starts a command, like a terminal.
     cmd.focus();

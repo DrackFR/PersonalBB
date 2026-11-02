@@ -2,7 +2,7 @@
 
 The terminal / navy / dark themes take the same shapes and components as "modern" (user's request, 2026-10-31). Rather
 than copy the modern rules by hand, this script reads the rules scoped to [data-theme^="modern"] in the files below,
-rescopes them to html:root:not([data-theme^="modern"]) and swaps the modern colour helpers (--m-*) for the per-theme
+rescopes them to html:root:not([data-theme^="modern"]):not([data-theme="classic"]) and swaps the modern colour helpers (--m-*) for the per-theme
 helpers (--t-*) defined at the top of theme-shape.css. Rules that only exist for one modern variant
 ([data-theme="modern"] / [data-theme="modern-light"]) are left out, and so are modern's recolourings of the terminal's
 hard-coded SVG / function colours (the three themes keep their own).
@@ -17,7 +17,7 @@ TARGET = SRC / "theme-shape.css"
 BEGIN = "/* ==== BEGIN MIRROR"
 END = "/* ==== END MIRROR"
 MODERN = ':root[data-theme^="modern"]'
-SCOPE = 'html:root:not([data-theme^="modern"])'
+SCOPE = 'html:root:not([data-theme^="modern"]):not([data-theme="classic"])'
 
 # (file, first line marker, end marker or None) — only the part of shell.css with the modern component rules
 SOURCES = [

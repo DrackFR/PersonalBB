@@ -385,8 +385,9 @@ def text_of(msg: dict) -> str:
 # Accounts, the key vault, synced settings, notebook servers (their URLs carry a token), diagnostics, backups and
 # cache maintenance never reach the model, whatever the portfolio setting.
 _NEVER = re.compile(r"^/api/(ai|connectors|doc/raw|xl/addin|status|_routes|health|license|vault|settings|nb|diag|backup|cache)(/|$)")
-_PRIVATE = re.compile(r"^/api/(ledger|port|perf|risk|attr|snapshots?|snapshot|salt|alerts|fact|expo|scen|liq/holdings)(/|$)")
-PRIVATE_TABLES = {"ledger_txn", "snapshot", "salt_rule", "salt_trigger", "alert_watch", "air_watch", "chart_drawing"}
+_PRIVATE = re.compile(r"^/api/(ledger|port|perf|risk|attr|snapshots?|snapshot|salt|alerts|fact|expo|scen|liq/holdings|tese|deci)(/|$)")
+PRIVATE_TABLES = {"ledger_txn", "snapshot", "salt_rule", "salt_trigger", "alert_watch", "air_watch", "chart_drawing",
+                  "thesis", "decision"}
 OWN_TABLES = {"ai_usage", "ai_conv"}
 
 
@@ -398,7 +399,7 @@ def route_allowed(path: str, q: dict, allow_portfolio: bool) -> str | None:
         return None
     if _PRIVATE.match(path):
         return "dados da carteira/alertas do usuário: desativado em ASK → Ajustes"
-    if path in ("/api/portopt", "/api/btst"):
+    if path in ("/api/portopt", "/api/btst", "/api/vtgt"):
         vals = " ".join(str(v) for v in q.values()).upper()
         if not q.get("tickers") or "LEDGER" in vals or "CURRENT" in vals:
             return "sem 'tickers' explícitos esta rota usa a carteira do usuário (desativado em Ajustes)"
@@ -580,6 +581,13 @@ PLATFORM_TIPS: list[tuple[str, str]] = [
              "with transparent components (hit rate shown in-sample)."),
     ("EXPO", "Portfolio (Etapa 4): EXPO exposure by sector/class/currency/beta/regime ('EXPO FACT' adds factor betas); "
              "SCEN factor-shock scenarios (IBOV, USD, DI, Brent, S&P) and historical replays; RISK also shows GARCH VaR."),
+    ("VTGT", "Management (Etapa 5): 'VTGT [TICKER[:w%] …] [T15] [GARCH|EWMA] [IVOL|RP|SCALE]' vol-target sizing (no tickers "
+             "= the LEDGER portfolio) with lots, cash residual, risk contributions and a no-look-ahead history; TESE "
+             "investment theses (target/invalidation become SALT alerts); DECI decision journal with later review."),
+    ("HYPO", "Research (Etapa 5): HYPO event-study hypothesis tester (plain language → editable spec → forward returns, "
+             "Welch/bootstrap p, in/out-of-sample); '<TICKER> RBT MA=50/200 [REGM] [VT=15]' rule back-test with "
+             "Monte Carlo; 'PAIR <A> <B>' / 'PAIR SCAN <list>' cointegration; '<TICKER> IVS' implied-vol surface (B3); "
+             "FCTR Brazil factor returns and a ticker's loadings; SEAS has a 'Signif.' strip (Holm-adjusted)."),
 ]
 
 

@@ -43,7 +43,7 @@ const MAP: Record<string, [Cat, Pic]> = {
   // Mercado: monitors, movers, listed instruments
   W: ["market", "table"], MOST: ["market", "bars"], WEI: ["market", "table"], MMAP: ["market", "tree"],
   GMM: ["market", "heat"], CRYPTO: ["market", "list"], CROSS: ["market", "matrix"], GLCO: ["market", "heat"],
-  FUT: ["market", "curve"], OPT: ["market", "table"], IVS: ["market", "heat"], FII: ["market", "big"], FIIS: ["market", "list"],
+  FUT: ["market", "curve"], OPT: ["market", "table"], FII: ["market", "big"], FIIS: ["market", "list"],
   FUND: ["market", "big"], FUNDS: ["market", "list"], MEMB: ["market", "donut"], HP: ["market", "table"],
   COT: ["market", "quotes"],
   // Gráficos
@@ -54,17 +54,18 @@ const MAP: Record<string, [Cat, Pic]> = {
   COMP: ["company", "table"], EST: ["company", "bars"], ERN: ["company", "calendar"], INS: ["company", "list"],
   HDS: ["company", "donut"], WACC: ["company", "big"], DCF: ["company", "waterfall"], RELS: ["company", "tree"],
   SI: ["company", "area"], SCREEN: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"],
-  TESE: ["company", "doc"], DECI: ["company", "list"],
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], FACT: ["quant", "line"], BTST: ["quant", "area"],
   PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"],
   NB: ["quant", "code"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"], REGM: ["quant", "regime"],
   VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
-  ANOM: ["quant", "table"], DRAW: ["quant", "gauge"], HYPO: ["quant", "hist"], RBT: ["quant", "area"], FCTR: ["quant", "bars"],
-  PAIR: ["quant", "scatter"],
+  ANOM: ["quant", "table"], DRAW: ["quant", "gauge"],
+  PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"], IVS: ["quant", "heat"],
+  FCTR: ["quant", "line"],
   // Risco e Carteira
   PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"],
-  ATTR: ["risk", "waterfall"], EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"], VTGT: ["risk", "gauge"],
+  ATTR: ["risk", "waterfall"], EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"],
+  VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
   // Juros e Macro
   MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"],
   ECON: ["macro", "table"], CAL: ["macro", "calendar"], CALC: ["macro", "code"], WIRP: ["macro", "bars"],

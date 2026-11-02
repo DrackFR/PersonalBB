@@ -412,6 +412,22 @@ def scan(series: dict[str, dict[str, float]], since: str) -> list[dict]:
 
 # ---------------------------------------------------------------- handlers
 
+def load_series(tickers: list[str]) -> tuple[dict[str, dict], dict[str, str], dict[str, str]]:
+    """corrmap.load_closes (parallel), then one serial retry of the tickers that hit a locked sqlite store (a fresh
+    store migrating in several threads at once)."""
+    from . import corrmap
+    closes, errors, sources = corrmap.load_closes(tickers)
+    again = [t for t, e in errors.items() if "locked" in e]
+    if again:
+        c2, e2, s2 = corrmap.load_closes(again, workers=1)
+        closes.update(c2)
+        sources.update(s2)
+        for t in again:
+            errors.pop(t, None)
+        errors.update(e2)
+    return closes, errors, sources
+
+
 def _float(q, key, default, lo, hi) -> float:
     raw = (q.get(key) or "").strip().replace(",", ".").rstrip("%")
     if not raw:
@@ -431,8 +447,11 @@ def _since(q) -> tuple[int, str]:
 
 
 def h_pair(q):
-    """GET /api/pair?a=PETR4&b=PETR3&years=3&split=70&entry=2&exit=0.5&cost=10&window=120"""
-    from .corrmap import load_closes, parse_tickers
+    """PAIR cointegration of two securities: OLS and rolling hedge ratio, Engle–Granger ADF (MacKinnon p), half-life,
+    spread z-score and an entry/exit back-test split in- vs out-of-sample.
+
+    GET /api/pair?a=PETR4&b=PETR3&years=3&split=70&entry=2&exit=0.5&cost=10&window=120"""
+    from .corrmap import parse_tickers
     a, b = (parse_tickers(q.get("a"), 1) or [""])[0], (parse_tickers(q.get("b"), 1) or [""])[0]
     if not a or not b:
         raise ValueError("informe a e b (ex.: a=PETR4&b=PETR3)")
@@ -446,7 +465,7 @@ def h_pair(q):
         raise ValueError("exit deve ser menor que entry")
     cost = _float(q, "cost", COST_DEFAULT, 0, 200)
     window = int(_float(q, "window", WINDOW_DEFAULT, 20, 750))
-    closes, errors, sources = load_closes([a, b])
+    closes, errors, sources = load_series([a, b])
     for t in (a, b):
         if t not in closes:
             raise LookupError(f"{t}: {errors.get(t) or 'sem preços'}")
@@ -456,15 +475,17 @@ def h_pair(q):
 
 
 def h_pair_scan(q):
-    """GET /api/pair/scan?tickers=PETR4,PETR3,VALE3&years=3  (≤ 15 tickers)"""
-    from .corrmap import load_closes, parse_tickers
+    """PAIR SCAN: Engle–Granger test of every pair in a list (both directions), ranked by p-value then half-life.
+
+    GET /api/pair/scan?tickers=PETR4,PETR3,VALE3&years=3  (≤ 15 tickers)"""
+    from .corrmap import parse_tickers
     tickers = parse_tickers(q.get("tickers"), 100)
     if len(tickers) < 2:
         raise ValueError("informe ao menos 2 tickers (tickers=PETR4,PETR3,…)")
     if len(tickers) > SCAN_MAX:
         raise ValueError(f"no máximo {SCAN_MAX} tickers ({SCAN_MAX * (SCAN_MAX - 1) // 2} pares)")
     years, since = _since(q)
-    closes, errors, sources = load_closes(tickers)
+    closes, errors, sources = load_series(tickers)
     sig = json.dumps([years, since] + [[t, max(c), len(c), c[max(c)]] for t, c in sorted(closes.items())])
     key = f"pairscan:v{SCAN_CACHE}:" + hashlib.sha1(sig.encode()).hexdigest()
     hit = store.kv_get(key)

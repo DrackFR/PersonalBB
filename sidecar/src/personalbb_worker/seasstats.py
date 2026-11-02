@@ -24,6 +24,7 @@ B_MONTH = 2000
 B_DAY = 1000
 SEED = 20261101
 CACHE_TTL = 12 * 3600
+MIN_MONTHS = 24  # two years of complete months, at least two observations per calendar month
 MONTHS_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 DAYS_PT = ["Seg", "Ter", "Qua", "Qui", "Sex"]
@@ -202,8 +203,10 @@ def h_seas_sig(q, ticker):
         raise ValueError("years entre 3 e 30 / years between 3 and 30")
     years, adj = int(y), q.get("adj") == "1"
     closes, d = _closes(t, years, adj)
-    if len(closes) < 60:
-        raise LookupError(f"{t}: histórico curto para estatística ({len(closes)} pregões) / history too short ({len(closes)} sessions)")
+    n_m = len(monthly_returns(closes))
+    if n_m < MIN_MONTHS:
+        raise LookupError(f"{t}: histórico curto para estatística ({n_m} meses completos; mínimo {MIN_MONTHS}) / "
+                          f"history too short for statistics ({n_m} complete months; minimum {MIN_MONTHS})")
     ds = sorted(closes)
     key = f"seas:sig:v1:{t}:{years}:{int(adj)}:{ds[0]}:{ds[-1]}:{len(ds)}:{closes[ds[-1]]:.6g}:{date.today().isoformat()[:7]}"
     data, ingested, _ = kvcache.cached(key, CACHE_TTL, lambda: analyse(closes))

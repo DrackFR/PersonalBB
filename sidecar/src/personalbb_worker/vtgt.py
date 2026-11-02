@@ -638,9 +638,13 @@ def _run_backtest(assets, closes, model, method, w0, target, max_w, lev, years, 
 # ---------------------------------------------------------------- handler
 
 def h_vtgt(q):
-    """GET /api/vtgt?tickers=PETR4:30,VALE3&target=15&model=garch|ewma&method=ivol|rp|scale&max_w=100&lev=1&lot=auto
+    """VTGT vol targeting: weights and lot-rounded quantities that hit a target annual vol (GARCH or EWMA σ,
+    correlation-aware), risk contributions before/after and a monthly-rebalanced no-look-ahead history.
+
+    GET /api/vtgt?tickers=PETR4:30,VALE3&target=15&model=garch|ewma&method=ivol|rp|scale&max_w=100&lev=1&lot=auto
     &capital=&window=1Y&bt=5  — no tickers: the LEDGER portfolio."""
-    from . import corrmap, markets
+    from . import markets
+    from .pairs import load_series
     target = _num(q, "target", TARGET_DEFAULT, 1, 100)
     model = _choice(q, "model", MODELS, "garch")
     method = _choice(q, "method", METHODS, "ivol")
@@ -672,7 +676,7 @@ def h_vtgt(q):
             r = markets.route(h["ticker"])
             h["market"] = r.market if r else None
     tickers = [h["ticker"] for h in held]
-    closes, errs, sources = corrmap.load_closes(tickers)
+    closes, errs, sources = load_series(tickers)
     errors.update(errs)
     native_last = {t: c[max(c)] for t, c in closes.items() if c}
     fx_note = _to_brl(closes, [h["ticker"] for h in held if h["currency"] == "USD" and h["ticker"] in closes], errors)
