@@ -268,22 +268,57 @@ function movableColumns(tbl: HTMLTableElement, head: HTMLElement, offset: number
   });
 }
 
+/** Per table shape, one shared <style> with the "cut" rule for the columns sized below their content (a W list
+ *  re-renders every few seconds: a rule per render would pile up). */
+function clipRule(sig: string, cut: [number, number][]): string {
+  let h = 0;
+  for (const ch of sig) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  const id = `c${(h >>> 0).toString(36)}`;
+  let st = document.getElementById(`pbb-colclip-${id}`);
+  if (!st) {
+    st = el("style", { id: `pbb-colclip-${id}` });
+    document.head.append(st);
+  }
+  // max-width: 0 lets an automatic-layout cell go below its content; min-width holds it at the chosen width.
+  st.textContent = cut.map(([i, w]) => ["thead > tr > th", "tbody > tr > td", "tfoot > tr > td"]
+    .map((c) => `table[data-colsig="${id}"] > ${c}:nth-child(${i + 1})`).join(", ")
+    + ` { max-width: 0; min-width: ${w}px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`).join("\n");
+  return id;
+}
+
 /** Drag the right edge of any column header to resize it; widths are remembered per table shape
- *  (its column keys), and double-clicking an edge goes back to automatic widths. Once sized, the table
- *  uses those exact widths: text cuts with "…" when narrower, the panel scrolls sideways when wider. */
+ *  (its column keys), and double-clicking an edge goes back to automatic widths.
+ *  Saved widths are preferences, not fixed sizes: the table keeps the panel's width (automatic layout), so in a wide
+ *  panel the columns take those widths (the last one takes what is left) and in a narrower one they shrink in
+ *  proportion, never below their content (numbers are not cut); only below that the panel scrolls sideways.
+ *  Dragging a column narrower than its content cuts it on purpose: it keeps that width and shows "…" (full value on
+ *  hover); such widths are saved as negative numbers. Fit tables (opts.fit, fixed layout with "…" cuts by design)
+ *  keep the exact widths. */
 function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string[], sig: string) {
   const ths = [...head.children] as HTMLElement[];
   const original = ths.map((th) => th.style.width);
   const originalMin = tbl.style.minWidth; // fit tables keep text columns from collapsing; restored on reset
+  const fit = tbl.classList.contains("fit");
   const apply = (w: Record<string, number>) => {
-    const px = (i: number) => w[keys[i]] ?? (ths[i].offsetWidth || 100);
-    // Every column but the last keeps its exact width; the last one also takes any space left in the panel,
+    const px = (i: number) => Math.abs(w[keys[i]] ?? (ths[i].offsetWidth || 100));
+    // Every column but the last asks for its width; the last one also takes any space left in the panel,
     // so a narrow set of columns still fills the width instead of leaving an empty band.
     ths.forEach((th, i) => { th.style.width = i < ths.length - 1 ? `${px(i)}px` : ""; });
-    tbl.classList.add("sized");
-    tbl.style.minWidth = "";
-    tbl.style.width = `max(100%, ${keys.reduce((s, _, i) => s + px(i), 0)}px)`;
+    if (fit) {
+      tbl.classList.add("sized");
+      tbl.style.minWidth = "";
+      tbl.style.width = `max(100%, ${keys.reduce((s, _, i) => s + px(i), 0)}px)`;
+    } else {
+      tbl.style.width = "100%";
+      tbl.dataset.colsig = clipRule(sig, keys.flatMap((k, i): [number, number][] =>
+        ((w[k] ?? 0) < 0 && i < ths.length - 1 ? [[i, -w[k]]] : [])));
+    }
   };
+  // Cut cells show their full value on hover.
+  if (!fit) tbl.addEventListener("mouseover", (e) => {
+    const td = (e.target as HTMLElement).closest("td");
+    if (td && !td.title && td.scrollWidth > td.clientWidth + 1) td.title = td.textContent ?? "";
+  });
   const saved = load<Record<string, Record<string, number>>>("pbb.colw", {})[sig];
   if (saved) apply(saved);
   ths.forEach((th, i) => {
@@ -296,6 +331,7 @@ function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string
       tbl.classList.remove("sized");
       tbl.style.width = "";
       tbl.style.minWidth = originalMin;
+      if (tbl.dataset.colsig) clipRule(sig, []);
       ths.forEach((h, j) => { h.style.width = original[j]; });
     });
     grip.addEventListener("click", (e) => e.stopPropagation());
@@ -303,15 +339,24 @@ function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string
       e.preventDefault();
       e.stopPropagation();
       grip.setPointerCapture(e.pointerId);
-      // Freeze every column at its current width first, so only the dragged one changes.
-      const widths: Record<string, number> = Object.fromEntries(keys.map((k, j) => [k, ths[j].getBoundingClientRect().width]));
+      // Freeze every column at its current width first, so only the dragged one changes (cut columns stay cut).
+      const prev = load<Record<string, Record<string, number>>>("pbb.colw", {})[sig] ?? {};
+      const widths: Record<string, number> = Object.fromEntries(keys.map((k, j) =>
+        [k, (prev[k] ?? 0) < 0 ? prev[k] : ths[j].getBoundingClientRect().width]));
       apply(widths);
       tbl.dataset.resizing = "1";
       document.body.classList.add("resizing-col");
-      const x0 = e.clientX, w0 = widths[keys[i]];
+      const x0 = e.clientX, w0 = Math.abs(widths[keys[i]]);
       const move = (ev: PointerEvent) => {
-        widths[keys[i]] = Math.max(28, Math.round(w0 + ev.clientX - x0));
+        const want = Math.max(28, Math.round(w0 + ev.clientX - x0));
+        // Try the width as a preference first; if the content keeps the column wider, cut it on purpose.
+        widths[keys[i]] = want;
         apply(widths);
+        if (fit || i === ths.length - 1) return;
+        if (ths[i].getBoundingClientRect().width > want + 1) {
+          widths[keys[i]] = -want;
+          apply(widths);
+        }
       };
       const up = () => {
         grip.removeEventListener("pointermove", move);
