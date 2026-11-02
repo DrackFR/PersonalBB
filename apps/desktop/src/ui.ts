@@ -289,8 +289,11 @@ function clipRule(sig: string, cut: [number, number][]): string {
 /** Drag the right edge of any column header to resize it; widths are remembered per table shape
  *  (its column keys), and double-clicking an edge goes back to automatic widths.
  *  Saved widths are preferences, not fixed sizes: the table keeps the panel's width (automatic layout), so in a wide
- *  panel the columns take those widths (the last one takes what is left) and in a narrower one they shrink in
- *  proportion, never below their content (numbers are not cut); only below that the panel scrolls sideways.
+ *  panel the columns take those widths and in a narrower one they shrink in proportion, never below their content
+ *  (numbers are not cut); only below that the panel scrolls sideways.
+ *  Space left over in a wide panel never piles onto one short column such as a time or a number: in fit tables it
+ *  goes to the columns that are flexible by design (no width of their own, e.g. a headline); in other sized tables
+ *  every column has its width, so the browser spreads any extra in proportion (or the table ends at its columns).
  *  Dragging a column narrower than its content cuts it on purpose: it keeps that width and shows "…" (full value on
  *  hover); such widths are saved as negative numbers. Fit tables (opts.fit, fixed layout with "…" cuts by design)
  *  keep the exact widths. */
@@ -299,19 +302,22 @@ function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string
   const original = ths.map((th) => th.style.width);
   const originalMin = tbl.style.minWidth; // fit tables keep text columns from collapsing; restored on reset
   const fit = tbl.classList.contains("fit");
+  const absorb = new Set<number>(fit ? ths.flatMap((_, i) => (keys[i] !== "#" && !original[i] ? [i] : [])) : []);
+  if (fit && !absorb.size) absorb.add(ths.length - 1);
   const apply = (w: Record<string, number>) => {
     const px = (i: number) => Math.abs(w[keys[i]] ?? (ths[i].offsetWidth || 100));
-    // Every column but the last asks for its width; the last one also takes any space left in the panel,
-    // so a narrow set of columns still fills the width instead of leaving an empty band.
-    ths.forEach((th, i) => { th.style.width = i < ths.length - 1 ? `${px(i)}px` : ""; });
+    ths.forEach((th, i) => { th.style.width = absorb.has(i) ? "" : `${px(i)}px`; });
     if (fit) {
       tbl.classList.add("sized");
       tbl.style.minWidth = "";
-      tbl.style.width = `max(100%, ${keys.reduce((s, _, i) => s + px(i), 0)}px)`;
+      // the flexible columns keep at least 160 px each (as table() does), the panel scrolls sideways below that
+      tbl.style.width = `max(100%, ${keys.reduce((s, _, i) => s + (absorb.has(i) ? 160 : px(i)), 0)}px)`;
     } else {
-      tbl.style.width = "100%";
+      // The table ends at its columns (no stretched column) and still shrinks with a narrower panel.
+      tbl.style.width = "auto";
+      tbl.style.maxWidth = "100%";
       tbl.dataset.colsig = clipRule(sig, keys.flatMap((k, i): [number, number][] =>
-        ((w[k] ?? 0) < 0 && i < ths.length - 1 ? [[i, -w[k]]] : [])));
+        ((w[k] ?? 0) < 0 && !absorb.has(i) ? [[i, -w[k]]] : [])));
     }
   };
   // Cut cells show their full value on hover.
@@ -330,6 +336,7 @@ function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string
       save("pbb.colw", all);
       tbl.classList.remove("sized");
       tbl.style.width = "";
+      tbl.style.maxWidth = "";
       tbl.style.minWidth = originalMin;
       if (tbl.dataset.colsig) clipRule(sig, []);
       ths.forEach((h, j) => { h.style.width = original[j]; });
@@ -352,7 +359,7 @@ function resizableColumns(tbl: HTMLTableElement, head: HTMLElement, keys: string
         // Try the width as a preference first; if the content keeps the column wider, cut it on purpose.
         widths[keys[i]] = want;
         apply(widths);
-        if (fit || i === ths.length - 1) return;
+        if (fit || absorb.has(i)) return;
         if (ths[i].getBoundingClientRect().width > want + 1) {
           widths[keys[i]] = -want;
           apply(widths);
