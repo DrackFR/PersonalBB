@@ -10,6 +10,7 @@
 // "90 GO" etc. open those menus anchored to the gear.
 import { api } from "./api";
 import { ctxToCommand, lookup, macroId, parse, registry } from "./command";
+import { openSettings, SETTINGS_FNS } from "./settingsdialog";
 import { big, date, dateTime, num, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
@@ -1471,6 +1472,11 @@ export class PanelManager {
       case "shell":
         return this.shell(p.name, p.args, target);
       case "fn": {
+        // Settings and technical functions open in the settings pop-up (settingsdialog.ts), not in a panel.
+        if (SETTINGS_FNS.has(p.ctx.fn) && !this.solo) {
+          pushHistory(ctxToCommand(p.ctx));
+          return openSettings(p.ctx, (cmd) => this.run(cmd));
+        }
         if (!target) {
           if (this.solo) return;
           target = this.createPanel(this.blank());

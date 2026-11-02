@@ -26,6 +26,7 @@ import { createTopbar, type WorkspaceInfo } from "./shell/topbar";
 import { startMarkets } from "./shell/markets";
 import { installSearch } from "./shell/search";
 import { openGallery, closeGallery } from "./shell/gallery";
+import { listenSettings, mountSettingsPage } from "./settingsdialog";
 
 installTitlebar(); // no-op when titlebar.ts already installed it on import
 
@@ -48,6 +49,15 @@ if (solo) document.body.classList.add("solo");
 // Wait for the local worker (splash while the shell starts/restarts it) before anything calls the API.
 await waitForWorker();
 
+// The settings window (settingsdialog.ts) is this same app opened with ?settings=<FN>: only that screen, no panels,
+// top bar or status bar — the rest of this module is not for it, so evaluation stops here.
+const settingsCmd = new URLSearchParams(location.search).get("settings");
+if (settingsCmd) {
+  await licenseGate();
+  mountSettingsPage(settingsCmd);
+  await new Promise<never>(() => {});
+}
+
 // Installed copies ask for username + personal key once per computer (the worker decides whether it is required).
 licenseGate().then(() => {
   startAccount(); // licence banner, account menu state
@@ -59,6 +69,8 @@ let ready = false;
 const grid = document.getElementById("grid")!;
 const mgr = new PanelManager(grid, () => ready && paintChrome(), solo);
 ready = true;
+// Commands the settings window sends back (a setting such as :theme, or a function that opens in a panel).
+if (!solo) listenSettings((cmd) => mgr.run(cmd));
 
 // ASK opens panels (functions/ai.ts ASK_OPEN_EVENT): the active panel unless it is ASK itself or one ASK just opened, else a new one.
 addEventListener("pbb:ask-open", (e) => {
