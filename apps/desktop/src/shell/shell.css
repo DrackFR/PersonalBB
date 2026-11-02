@@ -142,7 +142,7 @@
   --border: #1b2535;
   --text-primary: #e6edf7;
   --text-secondary: #a3b1c7;
-  --text-muted: #5d6b82;
+  --text-muted: #8391a9;     /* secondary text ≥ 4.5:1 on every surface, the selection included (was #5d6b82, 3.5:1) */
   --label: #8b9ab3;
   --field-bg: #0a0f17;
   --field-text: #e6edf7;
@@ -201,7 +201,7 @@
   --border: #d5deea;
   --text-primary: #0f172a;
   --text-secondary: #42506a;
-  --text-muted: #7a879c;
+  --text-muted: #5d6a80;     /* ≥ 4.5:1 on white, the canvas and hover rows (was #7a879c, 3.6:1) */
   --label: #51607a;
   --field-bg: #ffffff;
   --field-text: #0f172a;
@@ -520,9 +520,9 @@
 :root[data-theme^="modern"] .wmon-vol rect.wmon-off { fill: var(--bg-hover); }
 :root[data-theme^="modern"] .wmon-vol rect.wmon-on, :root[data-theme^="modern"] .wmon-hicon rect.wmon-on { fill: var(--text-secondary); }
 :root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-root td { background: var(--bg-hover); color: var(--text-primary); }
-:root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-root .wmon-sym, :root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-root .wmon-flag,
+:root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-root .wmon-sym,
 :root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-avg td, :root[data-theme^="modern"] table.grid.wmon-groups .wmon-sym.wmon-avglbl,
-:root[data-theme^="modern"] .wmon-tog:hover, :root[data-theme^="modern"] table.grid tr.sel .wmon-bar-tx { color: var(--text-primary); }
+:root[data-theme^="modern"] .wmon-tog:hover { color: var(--text-primary); }
 :root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-grp td { background: var(--bg-raised); color: var(--label); }
 :root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-root td.wmon-up { color: var(--up); }
 :root[data-theme^="modern"] table.grid.wmon-groups tr.wmon-root td.wmon-down { color: var(--down); }

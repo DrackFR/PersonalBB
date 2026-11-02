@@ -17,6 +17,7 @@ import { secPill, subscribeMarkets } from "./shell/markets";
 import { load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
+import { nextSteps } from "./nextsteps";
 import { pickFunction } from "./fnpicker";
 import { saveSnapshot } from "./functions/tools";
 import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, type WinMsg } from "./windows";
@@ -54,6 +55,19 @@ function quoteFor(sec: string): Promise<Quote> {
   return q;
 }
 
+/** Colour palette for up/down (":palette"): "cb" swaps green/red for blue/orange, which colour-blind users tell apart.
+ *  Stored apart from the theme (it combines with every theme) and applied as <html data-palette="cb">; the CSS tokens
+ *  --up/--down/--heat-up/--heat-down change with it, so tables, cells and charts (which read the tokens when drawn) follow. */
+const PALETTE_KEY = "pbb.palette";
+type Palette = "default" | "cb";
+const PALETTE_WORDS: Record<string, Palette> = { cb: "cb", daltonico: "cb", "daltônico": "cb", colorblind: "cb", "blue-orange": "cb",
+  default: "default", padrao: "default", "padrão": "default", normal: "default", "green-red": "default" };
+export const palette = (): Palette => (load<string>(PALETTE_KEY, "default") === "cb" ? "cb" : "default");
+function applyPalette(p: Palette) {
+  if (p === "cb") document.documentElement.dataset.palette = "cb";
+  else delete document.documentElement.dataset.palette;
+}
+
 export const GROUPS = ["A", "B", "C", "D", "E", "F"] as const;
 type Group = (typeof GROUPS)[number] | null;
 
@@ -83,11 +97,51 @@ export interface ViewDef {
 const P = (id: number, group: Group, fn: string, security?: string, tails: string[] = []): PanelState =>
   ({ id, group, pinned: false, ctx: { fn, security, tails }, back: [] });
 
+/** Recipes ("receitas"): a common task opened as one workspace whose panels share link group A, so a ticker typed in
+ *  any of them reaches the others. Keys are namespaced ("recipe:…") so they never collide with a workspace the user
+ *  saved under the same words. Panel: [function, security?, tails?]. */
+type RecipePanel = [fn: string, security?: string, tails?: string[]];
+export interface Recipe { key: string; label: [pt: string, en: string]; blurb: [pt: string, en: string]; panels: RecipePanel[] }
+export const RECIPES: Recipe[] = [
+  { key: "recipe:company", label: ["Analisar empresa", "Analyse a company"],
+    blurb: ["Descrição, demonstrações, gráfico, comparáveis, documentos e estimativas do mesmo ativo", "Description, financials, chart, comparables, filings and estimates of one security"],
+    panels: [["DESC", "PETR4"], ["FIN", "PETR4"], ["CHART", "PETR4"], ["COMP", "PETR4"], ["DOCS", "PETR4"], ["EST", "PETR4"]] },
+  { key: "recipe:portfolio", label: ["Revisar carteira", "Review the portfolio"],
+    blurb: ["Posições, desempenho, risco, exposições e atribuição", "Positions, performance, risk, exposures and attribution"],
+    panels: [["PORT"], ["PERF"], ["RISK"], ["EXPO"], ["ATTR"]] },
+  { key: "recipe:macro", label: ["Macro do dia", "Today's macro"],
+    blurb: ["Monitor global, agenda, Focus e curva de juros", "Global monitor, calendar, Focus survey and the yield curve"],
+    panels: [["GMM"], ["CAL"], ["FOCUS"], ["CURVE", undefined, ["BR"]]] },
+  { key: "recipe:flow", label: ["Fluxo", "Flows"],
+    blurb: ["Fluxo cambial, liquidez e dólar", "FX flows, liquidity and the dollar"],
+    panels: [["FLOW"], ["LIQ"], ["USD"]] },
+  { key: "recipe:credit", label: ["Crédito privado", "Private credit"],
+    blurb: ["Debêntures, spreads de crédito e a curva", "Debentures, credit spreads and the curve"],
+    panels: [["DEB"], ["CRED"], ["CURVE", undefined, ["BR"]]] },
+  { key: "recipe:quant", label: ["Fatores e quant", "Factors and quant"],
+    blurb: ["Fatores, fatores Brasil, backtest por regras e vol-targeting", "Factors, Brazil factors, rule back-test and vol targeting"],
+    panels: [["FACT"], ["FCTR"], ["RBT", "PETR4"], ["VTGT"]] },
+  { key: "recipe:options", label: ["Opções", "Options"],
+    blurb: ["Grade de opções, superfície de vol, vol implícita histórica e backtest de estratégias", "Option chain, vol surface, implied-vol history and strategy back-test"],
+    panels: [["OPT", "PETR4"], ["IVS", "PETR4"], ["HIVG", "PETR4"], ["OBT", "PETR4"]] },
+];
+/** Arrangement by panel count: 3 = one large and two stacked, 4 = 2×2, more = an even grid. */
+const recipeLayout = (n: number): ViewDef["layout"] => (n === 3 ? "1p2" : n === 4 ? "2x2" : "auto");
+const recipeView = (r: Recipe): ViewDef =>
+  ({ layout: recipeLayout(r.panels.length), panels: r.panels.map(([fn, sec, tails], i) => P(i + 1, "A", fn, sec, tails ?? [])) });
+
 /** Built-in workspaces (templates). User workspaces, and edited built-ins (same name), are saved in localStorage. */
 export const VIEWS: Record<string, ViewDef> = {
   Main: { layout: "2x2", panels: [P(1, "B", "W"), P(2, "B", "CHART", "PETR4", ["3M", "VS", "VALE3"]), P(3, "B", "GD", "PETR4"), P(4, null, "NEWS")] },
   "Sec Analysis": { layout: "2x2", panels: [P(1, "B", "DESC", "PETR4"), P(2, "B", "FIN", "PETR4"), P(3, "B", "CHART", "PETR4"), P(4, "B", "CN", "PETR4")] },
   Macro: { layout: "2x2", panels: [P(1, "C", "MACRO", undefined, ["BR"]), P(2, "C", "SERIES", undefined, ["SGS:432"]), P(3, "C", "SERIES", undefined, ["SGS:1"]), P(4, null, "BOND", undefined, ["NTN-B", "2035"])] },
+  ...Object.fromEntries(RECIPES.map((r) => [r.key, recipeView(r)])),
+};
+
+/** On-screen names of the built-in workspaces (the keys above are stored in pbb.view / pbb.views and never change). */
+export const VIEW_LABELS: Record<string, [pt: string, en: string]> = {
+  Main: ["Principal", "Main"], "Sec Analysis": ["Análise de ativo", "Security analysis"], Macro: ["Macro", "Macro"],
+  ...Object.fromEntries(RECIPES.map((r) => [r.key, r.label])),
 };
 
 class Panel {
@@ -96,6 +150,9 @@ class Panel {
   toolEl: HTMLElement;
   bodyEl: HTMLElement;
   statusEl: HTMLElement;
+  /** Footer halves: the status line (source · ingested · badge) and the next-step links. */
+  infoEl: HTMLElement;
+  nextEl: HTMLElement;
   gchip: HTMLElement;
   pill: HTMLElement;
   maxBtn: HTMLButtonElement | null;
@@ -145,7 +202,9 @@ class Panel {
     this.quoteEl = el("div", { class: "pquote" });
     this.toolEl = el("div", { class: "ptool" });
     this.bodyEl = el("div", { class: "pbody", tabindex: "0" });
-    this.statusEl = el("div", { class: "pstatus" });
+    this.infoEl = el("span", { class: "pst" });
+    this.nextEl = el("nav", { class: "pnext", hidden: true });
+    this.statusEl = el("div", { class: "pstatus" }, this.infoEl, this.nextEl);
     // Resize handles of a free window: four edges and four corners (hidden while snapped); the bottom-right corner is
     // also the visible grip.
     const grips = (["n", "s", "e", "w", "nw", "ne", "sw", "se"] as Dir[]).map((d) =>
@@ -284,6 +343,9 @@ class Panel {
       { label: t("Tema escuro", "Dark theme"), run: () => this.mgr.run(":theme dark") },
       { label: settings.lang === "en" ? "Português" : "English", run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: settings.aliases ? t("Desligar aliases", "Aliases off") : t("Ligar aliases (DES, GP, FA…)", "Aliases on (DES, GP, FA…)"), run: () => this.mgr.run(`:alias ${settings.aliases ? "off" : "on"}`) },
+      { label: palette() === "cb" ? t("Paleta para daltonismo (azul/laranja): ligada (desligar)", "Colour-blind palette (blue/orange): on (turn off)")
+                                  : t("Paleta para daltonismo (azul/laranja): desligada (ligar)", "Colour-blind palette (blue/orange): off (turn on)"),
+        run: () => this.mgr.run(`:palette ${palette() === "cb" ? "default" : "cb"}`) },
       { label: settings.snap ? t("Encaixe de janelas: ligado (desligar)", "Window snapping: on (turn off)") : t("Encaixe de janelas: desligado (ligar)", "Window snapping: off (turn on)"),
         run: () => this.mgr.setSnap(!settings.snap), sep: true },
       { label: t("Organizar 2×2", "Arrange 2×2"), run: () => this.mgr.setLayout("2x2") },
@@ -319,7 +381,7 @@ class Panel {
     this.paintChrome();
     this.paintQuote(undefined);
     this.toolEl.replaceChildren();
-    this.statusEl.replaceChildren();
+    this.paintFooter(null);
     const what = this.s.ctx ? ctxToCommand(this.s.ctx) : "";
     this.bodyEl.replaceChildren(el("div", { class: "empty" },
       el("div", {}, t("Painel destacado em outra janela", "Panel popped out into another window"), what ? ` (${what})` : ""),
@@ -388,6 +450,21 @@ class Panel {
     downloadCsv(this.exporter(), [`PersonalBB ${ctxToCommand(c)}`, `exportado ${new Date().toISOString()}`]);
   }
 
+  /** Clear the status line and offer the next steps for `ctx` (none for an empty or popped-out panel): small links
+   *  that open a related function in this panel, so it keeps its link group. */
+  paintFooter(ctx: Ctx | null) {
+    this.infoEl.replaceChildren();
+    const steps = nextSteps(ctx, (fn) => registry.get(fn));
+    this.nextEl.hidden = !steps.length;
+    this.nextEl.setAttribute("aria-label", t("Próximos passos", "Next steps"));
+    this.nextEl.replaceChildren(...(steps.length ? [el("span", { class: "pnext-h", "aria-hidden": "true" }, t("Próximo:", "Next:"))] : []),
+      ...steps.map(({ fn, cmd }) => {
+        const title = t(...registry.get(fn)!.title);
+        return el("button", { type: "button", class: "pnext-a", title: `${cmd} — ${title}`, "aria-label": `${fn}: ${title}`,
+                              onclick: () => this.mgr.run(cmd, this) }, fn);
+      }));
+  }
+
   setStatus(s: StatusInfo) {
     this.lastStatus = s; // kept for SNAP: the snapshot records the source/ingested stamp shown
     const parts: (string | Node)[] = [];
@@ -402,7 +479,7 @@ class Panel {
       nodes.push(typeof p === "string" ? document.createTextNode(p) : p);
     });
     if (s.badge) nodes.push(el("span", { class: `badge ${s.badge}` }, s.badgeText ?? s.badge));
-    this.statusEl.replaceChildren(...nodes);
+    this.infoEl.replaceChildren(...nodes);
   }
 
   dispose() {
@@ -426,7 +503,7 @@ class Panel {
     // Tab row: orange security field first, then the function's own tabs/inputs.
     const inner = el("span", { style: { display: "contents" } });
     this.toolEl.replaceChildren(...(def?.needsSecurity && ctx.security ? [el("span", { class: "secfield" }, secLabel(ctx.security))] : []), inner);
-    this.statusEl.replaceChildren();
+    this.paintFooter(ctx);
     this.paintQuote(def?.needsSecurity ? ctx.security : undefined);
     this.abort = new AbortController();
     const view: View = {
@@ -465,7 +542,7 @@ class Panel {
     this.paintChrome();
     this.paintQuote(undefined);
     this.toolEl.replaceChildren();
-    this.statusEl.replaceChildren();
+    this.paintFooter(null);
     this.bodyEl.replaceChildren(el("div", { class: "empty" },
       t("Painel vazio — digite um comando (ex.: ", "Empty panel — type a command (e.g. "),
       el("code", {}, "PETR4 DESC"), ")"));
@@ -494,6 +571,7 @@ export class PanelManager {
   /** solo: token of a popped-out window, which holds just that one panel under its own storage key. */
   constructor(private gridEl: HTMLElement, private onChange: () => void, readonly solo: string | null = null) {
     this.storeKey = solo ? `pbb.solo.${solo}` : "pbb.panels";
+    applyPalette(palette());
     const saved = load<PanelState[] | null>(this.storeKey, null);
     // An empty saved list is an empty workspace (kept as such); nothing saved yet starts with the Main workspace.
     const states = solo ? (saved?.length ? saved.slice(0, 1) : [P(1, null, "HELP")]) : Array.isArray(saved) ? saved : VIEWS.Main.panels;
@@ -1466,6 +1544,10 @@ export class PanelManager {
     if (key === "lang" && (v === "pt" || v === "en")) settings.lang = v;
     else if (key === "tz") settings.tz = value === "market" || !value ? "America/Sao_Paulo" : value;
     else if (key === "alias") settings.aliases = v === "on";
+    else if (key === "palette" && PALETTE_WORDS[v]) {
+      save(PALETTE_KEY, PALETTE_WORDS[v]);
+      applyPalette(PALETTE_WORDS[v]);
+    }
     else if (key === "theme" && (v === "modern" || v === "moderno" || v === "modern-light" || v === "moderno-claro" || v === "light" ||
                                  v === "terminal" || v === "navy" || v === "dark" || v === "slate")) {
       // "slate" was replaced by "navy": still accepted, quietly, as an alias; "light" / "moderno-claro" = "modern-light"
@@ -1473,9 +1555,9 @@ export class PanelManager {
         : v === "terminal" ? "terminal" : v === "dark" ? "dark" : "navy";
       settings.theme = th;
       document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :theme modern|modern-light|terminal|navy|dark");
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :theme modern|modern-light|terminal|navy|dark · :palette default|cb");
     saveSettings();
-    toast(`:${key} ${key === "theme" ? settings.theme : value}`);
+    toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
     this.paintEmpty(true);
     this.onChange();

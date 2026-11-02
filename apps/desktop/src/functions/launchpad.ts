@@ -6,6 +6,7 @@ import { register, withMarket } from "../command";
 import { big, curSym, date, dateTime, num, pct, sectorName, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
+import { closeMenu, enterMenu, menuOpen, moveMenu, openMenu } from "../menus";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
 import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
@@ -320,6 +321,18 @@ function tickArrow(r: any): HTMLElement {
 /** The change shown includes an ex-date's payout drop (xd on the latest session, not pending pre-open). */
 const xdInChange = (r: any) => !!r.xd && !r.xd_pending;
 
+/** Legend of the Flag column (header tooltip). Meanings from the worker (monitorflags.py). */
+const FLAG_LEGEND: [string, string] = [
+  "Flag\nd = cotação não é ao vivo: atrasada (brapi, ~15 min), de fim de dia (COTAHIST, Tiingo) ou série diária\n"
+    + "xd = data ex de provento em dinheiro (dividendo, JCP, rendimento): a variação do dia inclui a queda do provento\n"
+    + "xd contornado = hoje é a data ex, mas o pregão ainda não tem cotação: a variação ainda é a do último pregão, com direito\n"
+    + "vazio = cotação ao vivo (Finnhub, cripto)\nPasse o mouse na marca para a data com, o valor e a hora da coleta; Colunas oculta a coluna.",
+  "Flag\nd = not a live quote: delayed (brapi, ~15 min), end-of-day (COTAHIST, Tiingo) or a daily series\n"
+    + "xd = ex-date of a cash distribution (dividend, JCP, income): the day's change includes the payout drop\n"
+    + "outlined xd = today is the ex-date but the session has no quote yet: the change is still the last session's, cum rights\n"
+    + "blank = live quote (Finnhub, crypto)\nHover a mark for the cum date, the amount and when it was fetched; Columns hides the column.",
+];
+
 /** Flag column: 'xd' on the ex-date of a cash distribution, else 'd' for a delayed / end-of-day source. */
 function flagOf(r: any): HTMLElement {
   const lines: string[] = [];
@@ -342,21 +355,82 @@ function flagOf(r: any): HTMLElement {
     const asOf = r.as_of ? t(` · ingerido em ${dateTime(r.as_of)}`, ` · ingested ${dateTime(r.as_of)}`) : "";
     lines.push(`${t(pt, en)}${asOf} · ${r.source ?? ""}`);
   }
-  const txt = r.xd ? "xd" : r.delayed ? "d" : "";
-  return el("span", { class: `wmon-flag ${r.xd ? "wmon-xd" : ""}`, title: lines.join("\n") || undefined }, txt);
+  if (!r.xd && !r.delayed) return el("span");
+  const kind = r.xd ? (r.xd_pending ? "wmon-fl-xd wmon-fl-pend" : "wmon-fl-xd") : "wmon-fl-d";
+  const tip = lines.join("\n");
+  return el("span", { class: `wmon-fl ${kind}`, title: tip, "aria-label": tip }, r.xd ? "xd" : "d");
 }
 
 /** Ticker cell: volume glyph | ticker (the d / xd flag has its own column). */
 const tickerCell = (r: any, label?: string, glyph = true) =>
   el("span", { class: "wmon-tk" }, glyph ? volGlyph(r) : el("span", { class: "wmon-vol" }), el("span", { class: "wmon-sym" }, label ?? r.ticker));
 
-/** % change with a bar from the cell's centre (right = up, left = down), scaled to the largest move shown. */
+/** % change with a bar from the cell's centre (right = up, left = down), scaled to the largest move shown. The bar is
+ *  a translucent wash painted behind the figure (styles.css, "W monitor"), so it never hides a digit. */
 function pctBar(x: number | null | undefined, maxAbs: number): Node | string {
   if (x == null) return "—";
   const w = Math.min(50, (Math.abs(x) / maxAbs) * 50);
-  return el("span", { class: "wmon-bar" },
-    el("i", { class: `wmon-bar-fill ${x >= 0 ? "wmon-pos" : "wmon-neg"}`, style: { width: `${w.toFixed(1)}%` } }),
-    el("span", { class: "wmon-bar-tx" }, pctSigned(x)));
+  return el("span", { class: "wmon-pb" },
+    el("i", { class: `wmon-pb-fill ${x >= 0 ? "wmon-pos" : "wmon-neg"}`, style: { width: `${w.toFixed(1)}%` }, "aria-hidden": "true" }),
+    el("span", { class: "wmon-pb-tx" }, pctSigned(x)));
+}
+
+/** A secondary toolbar control: a chip inline, or an entry of the "⋯" menu once its group folds. `on` marks a toggle
+ *  (pressed chip, checked entry). */
+interface ToolAct { label: string; menu: string; title?: string; on?: boolean; run: () => void }
+/** Chips that fold together, under one heading in the "⋯" menu. */
+interface ToolGroup { head: string; acts: ToolAct[] }
+
+/** W toolbar: elements show as they are, each group as a small gap plus its chips. When the row would wrap (narrow
+ *  panel), groups fold into one "⋯" menu, the last group first, until the rest fits on one row; the menu offers the
+ *  folded groups' actions. A ResizeObserver on the panel decides again on every resize (the panel's size does not
+ *  depend on the toolbar, so folding never re-triggers it). */
+function foldingToolbar(v: View, slots: (HTMLElement | ToolGroup)[]) {
+  const groups = slots.filter((x): x is ToolGroup => !(x instanceof HTMLElement));
+  const nodes = new Map(groups.map((g) => [g, [el("span", { class: "wtb-gap" }), ...g.acts.map((a) =>
+    el("button", { type: "button", class: `chip${a.on ? " on" : ""}`, title: a.title, "aria-pressed": a.on === undefined ? undefined : String(a.on),
+                   onclick: a.run }, a.label))]]));
+  const folded = new Set<ToolGroup>();
+  const more = el("button", {
+    type: "button", class: "chip wtb-more", "aria-haspopup": "menu", title: t("Mais ações", "More actions"), "aria-label": t("Mais ações", "More actions"),
+    onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, groups.filter((g) => folded.has(g)).flatMap((g, gi) =>
+      g.acts.map((a, i) => ({ label: a.menu, checked: a.on, head: i ? undefined : g.head, sep: gi > 0 && !i, run: a.run }))), { plain: true, alignRight: true }),
+    // The open menu is driven from its button: arrows move, Enter picks, Esc closes (Enter with nothing picked toggles it).
+    onkeydown: (e: KeyboardEvent) => {
+      if (!menuOpen()) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") moveMenu(e.key === "ArrowDown" ? 1 : -1);
+      else if (e.key === "Escape") closeMenu();
+      else if (!(e.key === "Enter" && enterMenu())) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  }, "⋯");
+  const bar = v.tool;
+  bar.classList.add("wtb");
+  bar.replaceChildren(...slots.flatMap((x) => (x instanceof HTMLElement ? [x] : nodes.get(x)!)), more);
+  const fold = (g: ToolGroup, on: boolean) => {
+    if (on) folded.add(g);
+    else folded.delete(g);
+    for (const n of nodes.get(g)!) n.hidden = on;
+  };
+  // Items of one row are centred on it (their tops differ by their heights); a wrapped item starts below the first row.
+  const wraps = () => {
+    const [first, ...rest] = ([...bar.children] as HTMLElement[]).filter((c) => c.offsetParent);
+    return !!first && rest.some((c) => c.offsetTop >= first.offsetTop + first.offsetHeight);
+  };
+  const fit = () => {
+    if (!bar.isConnected) return;
+    groups.forEach((g) => fold(g, false));
+    more.hidden = true;
+    if (!wraps()) return;
+    more.hidden = false;
+    for (let i = groups.length - 1; i >= 0 && wraps(); i--) fold(groups[i], true);
+  };
+  const panel = bar.closest(".panel");
+  if (!panel) return;
+  const ro = new ResizeObserver(fit);
+  ro.observe(panel);
+  v.onDispose(() => ro.disconnect());
 }
 
 const pxClass = (x: number | null | undefined) => (x == null || x === 0 ? "" : x > 0 ? "wmon-up" : "wmon-down");
@@ -513,32 +587,37 @@ register({
     const colsBtn = el("button", { class: "chip", title: t("Escolher as colunas desta lista (até 14)", "Choose this list's columns (up to 14)"),
                                    onclick: (e: Event) => { const at = e.currentTarget as HTMLElement; onList((cur) => pickColumns(at, cur, (now) => (now === null ? gone() : go(now)), listLabel(cur))); } },
       t("Colunas", "Columns"));
-    v.tool.replaceChildren(...[picker, colsBtn,
-      el("button", { class: "chip", title: t("Criar uma lista (campo laranja: Enter cria, Esc cancela)", "Create a list (orange field: Enter creates, Esc cancels)"),
-                     onclick: () => editName("new") }, t("Nova", "New")),
-      el("button", { class: "chip", title: t("Renomear esta lista (campo laranja: Enter salva, Esc cancela)", "Rename this list (orange field: Enter saves, Esc cancels)"),
-                     onclick: () => editName("rename") }, t("Renomear", "Rename")),
-      id !== MAIN ? el("button", { class: "chip", onclick: () => onList((cur) => {
-        if (cur === MAIN) return gone(); // its name now belongs to the main list: never delete that one from here
-        if (!confirm(t(`Excluir a lista ${cur}?`, `Delete list ${cur}?`))) return;
-        if (!deleteList(cur)) return gone();
-        go(MAIN);
-      }) }, t("Excluir", "Delete")) : null,
-      el("span", { style: { width: "6px" } }),
-      el("button", { class: `chip ${gp.on ? "on" : ""}`, title: t("Agrupar: Top N e Bottom N pela variação do dia, Demais; cada grupo com a média", "Group: Top N and Bottom N by the day's change, Everything Else; each with its average"),
-                     onclick: () => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), on: !gp.on }); go(cur); }) }, t("Grupos", "Groups")),
-      ...GROUP_NS.map((k) => el("button", { class: `chip ${gp.on && gp.by !== "sector" && gp.n === k ? "on" : ""}`, title: t(`Grupos de ${k} (Top ${k} / Bottom ${k})`, `Groups of ${k} (Top ${k} / Bottom ${k})`),
-                                             onclick: () => onList((cur) => { setGroupPref(cur, { on: true, n: k, by: "rank" }); go(cur); }) }, String(k))),
-      el("button", { class: `chip ${gp.on && gp.by === "sector" ? "on" : ""}`,
-                     title: t("Agrupar por setor (classificação setorial da B3; EUA, cripto, índices e câmbio por tipo), cada setor com a média",
-                              "Group by sector (B3 sector classification; US, crypto, indices and FX by kind), each sector with its average"),
-                     onclick: () => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), on: true, by: "sector" }); go(cur); }) }, t("Setor", "Sector")),
-      el("span", { style: { width: "6px" } }), add,
-      ...EVERY.map((s) => el("button", { class: `chip ${s === every ? "on" : ""}`, title: t("Intervalo de atualização", "Refresh interval"),
-                                         onclick: () => { save("pbb.watch.every", s); onList((cur) => go(cur)); } }, `${s}s`)),
-      id === MAIN ? el("button", { class: "chip", title: t("Voltar à lista padrão", "Back to the default list"),
-                     onclick: () => { if (confirm(t("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?"))) go(MAIN, DEFAULT_WATCH); } },
-        t("Padrão", "Default")) : null].filter((x): x is HTMLElement => x !== null));
+    const dropList = () => onList((cur) => {
+      if (cur === MAIN) return gone(); // its name now belongs to the main list: never delete that one from here
+      if (!confirm(t(`Excluir a lista ${cur}?`, `Delete list ${cur}?`))) return;
+      if (!deleteList(cur)) return gone();
+      go(MAIN);
+    });
+    const groupBy = (p: Partial<GroupPref>) => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), ...p }); go(cur); });
+    foldingToolbar(v, [picker, colsBtn,
+      { head: t("LISTA", "LIST"), acts: [
+        { label: t("Nova", "New"), menu: t("Nova lista…", "New list…"), run: () => editName("new"),
+          title: t("Criar uma lista (campo laranja: Enter cria, Esc cancela)", "Create a list (orange field: Enter creates, Esc cancels)") },
+        { label: t("Renomear", "Rename"), menu: t("Renomear a lista…", "Rename the list…"), run: () => editName("rename"),
+          title: t("Renomear esta lista (campo laranja: Enter salva, Esc cancela)", "Rename this list (orange field: Enter saves, Esc cancels)") },
+        ...(id !== MAIN ? [{ label: t("Excluir", "Delete"), menu: t("Excluir a lista", "Delete the list"), run: dropList }] : [])] },
+      { head: t("AGRUPAMENTO", "GROUPING"), acts: [
+        { label: t("Grupos", "Groups"), menu: t("Agrupar (Top N / Bottom N)", "Group (Top N / Bottom N)"), on: gp.on,
+          title: t("Agrupar: Top N e Bottom N pela variação do dia, Demais; cada grupo com a média", "Group: Top N and Bottom N by the day's change, Everything Else; each with its average"),
+          run: () => groupBy({ on: !gp.on }) },
+        ...GROUP_NS.map((k): ToolAct => ({ label: String(k), menu: t(`Grupos de ${k}`, `Groups of ${k}`), on: gp.on && gp.by !== "sector" && gp.n === k,
+          title: t(`Grupos de ${k} (Top ${k} / Bottom ${k})`, `Groups of ${k} (Top ${k} / Bottom ${k})`), run: () => groupBy({ on: true, n: k, by: "rank" }) })),
+        { label: t("Setor", "Sector"), menu: t("Agrupar por setor", "Group by sector"), on: gp.on && gp.by === "sector",
+          title: t("Agrupar por setor (classificação setorial da B3; EUA, cripto, índices e câmbio por tipo), cada setor com a média",
+                   "Group by sector (B3 sector classification; US, crypto, indices and FX by kind), each sector with its average"),
+          run: () => groupBy({ on: true, by: "sector" }) }] },
+      add,
+      { head: t("ATUALIZAÇÃO", "REFRESH"), acts: EVERY.map((sec): ToolAct => ({ label: `${sec}s`, menu: t(`A cada ${sec} s`, `Every ${sec} s`),
+        on: sec === every, title: t("Intervalo de atualização", "Refresh interval"), run: () => { save("pbb.watch.every", sec); onList((cur) => go(cur)); } })) },
+      ...(id === MAIN ? [{ head: t("LISTA PADRÃO", "DEFAULT LIST"), acts: [{ label: t("Padrão", "Default"), menu: t("Restaurar a lista padrão", "Reset to the default list"),
+        title: t("Voltar à lista padrão", "Back to the default list"),
+        run: () => { if (confirm(t("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?"))) go(MAIN, DEFAULT_WATCH); } }] }] : []),
+    ]);
     v.subtitle(`${name} (${list.length})`);
 
     // Flash-on-update: each price is compared with this panel's previous refresh.
@@ -692,14 +771,13 @@ register({
           { key: "r1m", label: "%1M", num: true, fmt: (x) => pctSigned(x), heat: true },
           { key: "rytd", label: "%YTD", num: true, fmt: (x) => pctSigned(x), heat: true },
           { key: "volume", label: "Volume", num: true, fmt: (x) => (x == null ? "—" : num(x, 0)) },
-          { key: "date", label: t("Data", "Date"), fmt: date },
+          { key: "date", label: t("Data", "Date"), fmt: date, cls: () => "wmon-date" },
           { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", cls: (_, r) => (r.error ? "muted" : "") },
         ] as Col<any>[]) builtin[c.key] = c;
         const cols: Col<any>[] = [
           { key: "ticker", label: "Ticker", fmt: (_, r) => tickerCell(r), headTitle: t("Barras: volume relativo", "Bars: relative volume") },
           ...(flagHidden(id) ? [] : [{ key: "flag", label: "Flag", fmt: (_: unknown, r: any) => flagOf(r), raw: (r: any) => (r.xd ? "xd" : r.delayed ? "d" : ""),
-            headTitle: t("d = cotação atrasada · xd = data ex de provento (passe o mouse; Colunas oculta)",
-                         "d = delayed quote · xd = ex-dividend date (hover for details; Columns hides it)") } as Col<any>]),
+            headTitle: t(...FLAG_LEGEND) } as Col<any>]),
           // No per-row × button: Delete (or Backspace) removes the selected row.
           ...keys.map((k) => builtin[k] ?? (defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
         ];
@@ -723,7 +801,8 @@ register({
         v.setExport(() => tableExport(`monitor_${name}`, rows, exportCols));
         const srcs = [...new Set(d.rows.map((r: any) => r.source).filter(Boolean))].join(" · ");
         v.status({ source: srcs || "—", ingested: d.time,
-                   base: t("clique = carregar no grupo · Del = remover · d atrasado · xd data ex", "click = load into group · Del = remove · d delayed · xd ex-date"),
+                   base: t("clique = carregar no grupo · Del = remover · d = não é ao vivo · xd = data ex (variação inclui o provento)",
+                           "click = load into group · Del = remove · d = not live · xd = ex-date (change includes the payout)"),
                    badge: "fresh", badgeText: `${every} s` });
       } catch (e) {
         if (first) showError(v, e);

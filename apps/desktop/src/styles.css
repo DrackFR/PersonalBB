@@ -382,6 +382,15 @@ button, input, select { font: inherit; color: inherit; }
 .pbody { overflow: auto; min-height: 0; position: relative; flex: 1; }
 .ptitle { flex: 0 0 26px; }
 .pstatus { flex: 0 0 16px; }
+/* footer halves (panels.ts): the status line shrinks with an ellipsis, the next-step links keep their width */
+.pstatus .pst { display: flex; gap: 6px; align-items: center; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pstatus .pnext { display: flex; align-items: center; gap: 1px; flex: none; margin-left: auto; padding-left: 6px; }
+.panel.floating .pstatus { padding-right: 14px; }  /* keep the last link clear of the resize grip (.fresize) */
+.pstatus .pnext[hidden] { display: none; }
+.pnext-h { margin-right: 2px; }
+.pnext-a { height: 14px; padding: 0 4px; border: 0; border-radius: 3px; background: none; color: var(--accent); font: 600 10px/14px var(--sans);
+  letter-spacing: .02em; cursor: pointer; }
+.pnext-a:hover { background: var(--bg-hover); text-decoration: underline; }
 .pstatus { display: flex; gap: 6px; align-items: center; padding: 0 4px; font-size: 10.5px; color: var(--text-muted); background: #0a0a0a; white-space: nowrap; overflow: hidden; }
 .badge { padding: 0 4px; font-size: 10px; font-weight: 600; }
 .badge.fresh { color: var(--up); }
@@ -540,9 +549,9 @@ table.grid.mx.cal tr.past td.lbl { color: #a86a1c; }
 table.grid.mx.cal tr.next td { background: #10233f; }
 table.grid.mx.cal td.imp { color: var(--label); letter-spacing: -1px; }
 
-/* W monitor: price cells flash when the value changes between refreshes */
-@keyframes pbb-flash-up { from { background: rgba(0, 200, 83, 0.55); } to { background: transparent; } }
-@keyframes pbb-flash-down { from { background: rgba(255, 59, 48, 0.55); } to { background: transparent; } }
+/* W monitor: price cells flash when the value changes between refreshes (direction colours, so :palette cb applies) */
+@keyframes pbb-flash-up { from { background: color-mix(in srgb, var(--up) 55%, transparent); } to { background: transparent; } }
+@keyframes pbb-flash-down { from { background: color-mix(in srgb, var(--down) 55%, transparent); } to { background: transparent; } }
 table.grid td.flash-up { animation: pbb-flash-up 1.6s ease-out; }
 table.grid td.flash-down { animation: pbb-flash-down 1.6s ease-out; }
 
@@ -742,6 +751,53 @@ body.login-open > *:not(.lg-wrap) { visibility: hidden; }
 .lg-foot { padding: 10px 64px 16px; }
 .lg-ids { color: #8a8a8a; font-size: 15px; margin-bottom: 14px; }
 .lg-legal { color: #bdbdbd; font-size: 12px; line-height: 1.4; }
+
+/* ==== W monitor (functions/launchpad.ts) =====================================================================
+   Toolbar whose chip groups fold into "⋯" when the row would wrap (hidden attribute, set by a ResizeObserver); the %1D
+   bar as a translucent wash behind its figure, so every digit stays readable in every theme; the d / xd flag badges;
+   and the type split: text columns (ticker, name, "sem preços") in the body font, figures in the table's numbers stack. */
+.wtb > .wtb-gap { flex: none; width: 6px; }
+.wtb > [hidden] { display: none; }
+.wtb > .wtb-more { min-width: 26px; font-weight: 700; letter-spacing: .08em; }
+.wmon-pb { position: relative; display: block; isolation: isolate; }
+.wmon-pb-fill { position: absolute; top: 2px; bottom: 2px; z-index: -1; }
+.wmon-pb-fill.wmon-pos { left: 50%; background: color-mix(in srgb, var(--up) 28%, transparent); }
+.wmon-pb-fill.wmon-neg { right: 50%; background: color-mix(in srgb, var(--down) 28%, transparent); }
+.wmon-pb-tx { color: var(--text-primary); }
+.wmon-fl { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 3px; font: 600 10px/14px var(--sans); text-align: center; letter-spacing: .02em; }
+.wmon-fl-d { color: var(--text-muted); box-shadow: inset 0 0 0 1px var(--border); }
+.wmon-fl-xd { color: #000; background: var(--stale); }
+.wmon-fl-xd.wmon-fl-pend { color: var(--text-primary); background: none; box-shadow: inset 0 0 0 1px var(--stale); }
+html:root table.grid.wmon tr:not(.wmon-grp) > td:not(.n, .rn, .wmon-date) { font-family: var(--sans); }
+
+/* ==== notifications (notify.ts): the in-app stack, bottom right above the status bar ============================= */
+.ntf-stack { position: fixed; right: 12px; bottom: 26px; z-index: 110; display: flex; flex-direction: column-reverse; gap: 6px; width: min(360px, calc(100vw - 24px)); }
+.ntf { position: relative; padding: 8px 30px 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--focus); border-radius: 6px;
+  background: var(--bg-raised); color: var(--text-primary); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); font-size: 12px; cursor: pointer; }
+.ntf.ntf-salt { border-left-color: var(--stale); }
+.ntf .ntf-open { display: block; max-width: 100%; margin: 0 0 2px; padding: 0; border: 0; background: none; color: inherit; font: 600 12px/1.3 var(--sans);
+  text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ntf p { margin: 0; color: var(--text-secondary); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.ntf .ntf-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none;
+  color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.ntf .ntf-x:hover { color: var(--text-primary); background: var(--bg-hover); }
+@media (prefers-reduced-motion: no-preference) { .ntf { animation: ntf-in .18s ease-out; } }
+@keyframes ntf-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ==== accessibility ============================================================================================
+   Colour-blind palette (:palette cb, or the panel menu; panels.ts sets <html data-palette="cb">): up = blue,
+   down = orange in every theme. Only the direction tokens change, so whatever reads them follows: table cells, heat
+   cells, the W bars and flashes, the quote strip and the charts (charts.ts reads --up/--down when a chart is drawn;
+   the palette switch redraws every panel). html:root + two attributes outrank each theme's token block whatever the
+   import order. Dark themes: text colours ≥ 7:1 on their panels, white on the heat fills ≥ 5.5:1; light: ≥ 4.5:1. */
+html:root[data-palette="cb"]:not([data-theme="modern-light"]) { --up: #5aaeff; --down: #ff9330; --heat-up: #1d5bb5; --heat-down: #a84f00; }
+html:root[data-palette="cb"][data-theme="modern-light"] { --up: #1d4ed8; --down: #c2410c; --heat-up: #1d4ed8; --heat-down: #c2410c; }
+/* Visible focus on every control reached by the keyboard: a 2 px ring in the theme's focus colour. Text fields keep
+   their own focus edge (border or inner shadow, per theme) and are left out; inside the 1-row strips (panel header and
+   footer, top bar, status bar) the ring is drawn inside the control so the strip does not clip it. */
+html:root :is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 1px; }
+html:root :is(.ptitle, .pstatus, .tb-root, #statusbar, .titlebar) :focus-visible, html:root .pbody:focus-visible { outline-offset: -2px; }
 
 /* ==== font roles (FONTS) =======================================================================================
    Which elements use which role stack (defined on :root at the top). Default text (--sans) is the body font and

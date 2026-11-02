@@ -2,8 +2,11 @@
 // grouped by category chips and filtered as you type. Click runs in the active panel, Shift/Ctrl/middle click or the
 // "+" corner button opens a new panel. Thumbnails are inline SVG pictograms of the function's output, generated
 // deterministically from the function name (no images, no randomness), dark like the widget ring reference.
+// Recipes (panels.ts RECIPES: ready workspaces of linked panels for a common task) lead the browsing view when the host
+// can open workspaces, and follow the function matches when filtering.
 import { registry } from "../command";
 import { t } from "../format";
+import { RECIPES, type Recipe } from "../panels";
 import type { FnDef } from "../types";
 import { el } from "../ui";
 import "./gallery.css";
@@ -11,6 +14,8 @@ import "./gallery.css";
 export interface GalleryHost {
   run(cmd: string, opts?: { newPanel?: boolean }): void;
   activeSecurity(): string | undefined;
+  /** Open a workspace by name (the recipe cards); without it the gallery shows functions only. */
+  openWorkspace?(name: string): void;
 }
 
 // ---------------------------------------------------------------- categories
@@ -38,7 +43,7 @@ const MAP: Record<string, [Cat, Pic]> = {
   // Mercado: monitors, movers, listed instruments
   W: ["market", "table"], MOST: ["market", "bars"], WEI: ["market", "table"], MMAP: ["market", "tree"],
   GMM: ["market", "heat"], CRYPTO: ["market", "list"], CROSS: ["market", "matrix"], GLCO: ["market", "heat"],
-  FUT: ["market", "curve"], OPT: ["market", "table"], FII: ["market", "big"], FIIS: ["market", "list"],
+  FUT: ["market", "curve"], OPT: ["market", "table"], IVS: ["market", "heat"], FII: ["market", "big"], FIIS: ["market", "list"],
   FUND: ["market", "big"], FUNDS: ["market", "list"], MEMB: ["market", "donut"], HP: ["market", "table"],
   COT: ["market", "quotes"],
   // Gráficos
@@ -48,16 +53,18 @@ const MAP: Record<string, [Cat, Pic]> = {
   DESC: ["company", "doc"], FIN: ["company", "table"], DIV: ["company", "bars"], DOCS: ["company", "doc"],
   COMP: ["company", "table"], EST: ["company", "bars"], ERN: ["company", "calendar"], INS: ["company", "list"],
   HDS: ["company", "donut"], WACC: ["company", "big"], DCF: ["company", "waterfall"], RELS: ["company", "tree"],
-  SI: ["company", "area"], SCREEN: ["company", "table"],
+  SI: ["company", "area"], SCREEN: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"],
+  TESE: ["company", "doc"], DECI: ["company", "list"],
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], FACT: ["quant", "line"], BTST: ["quant", "area"],
   PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"],
   NB: ["quant", "code"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"], REGM: ["quant", "regime"],
   VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
-  ANOM: ["quant", "table"], DRAW: ["quant", "gauge"],
+  ANOM: ["quant", "table"], DRAW: ["quant", "gauge"], HYPO: ["quant", "hist"], RBT: ["quant", "area"], FCTR: ["quant", "bars"],
+  PAIR: ["quant", "scatter"],
   // Risco e Carteira
   PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"],
-  ATTR: ["risk", "waterfall"], EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"],
+  ATTR: ["risk", "waterfall"], EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"], VTGT: ["risk", "gauge"],
   // Juros e Macro
   MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"],
   ECON: ["macro", "table"], CAL: ["macro", "calendar"], CALC: ["macro", "code"], WIRP: ["macro", "bars"],
@@ -66,7 +73,7 @@ const MAP: Record<string, [Cat, Pic]> = {
   CRED: ["macro", "bars"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
   // Notícias e IA (and alternative data)
   NEWS: ["news", "news"], CN: ["news", "news"], ASK: ["news", "chat"], ALRT: ["news", "news"], SALT: ["news", "gauge"],
-  NSE: ["news", "doc"], AIR: ["news", "map"], SHIP: ["news", "map"],
+  NSE: ["news", "doc"], TRNS: ["news", "doc"], AIR: ["news", "map"], SHIP: ["news", "map"],
   // Ferramentas / Sistema
   HELP: ["tools", "doc"], LAST: ["tools", "list"], IMPORT: ["tools", "code"], FONTS: ["tools", "doc"],
   STATUS: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"], FLDS: ["tools", "table"],
@@ -565,6 +572,23 @@ export function openGallery(host: GalleryHost): void {
     return c;
   };
 
+  /** A recipe card: opens its workspace (the gallery closes first, as for a function). */
+  const recipeCard = (r: Recipe) => {
+    const fns = r.panels.map(([fn]) => fn);
+    return el("div", {
+      class: "gal-card gal-recipe", role: "button", tabindex: "0", title: `${t(...r.label)}\n${t(...r.blurb)}`,
+      onclick: () => { closeGallery(); host.openWorkspace?.(r.key); },
+      onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); closeGallery(); host.openWorkspace?.(r.key); } },
+    }, el("span", { class: "gal-rname" }, t(...r.label)), el("span", { class: "gal-rfns" }, fns.join(" · ")),
+      el("span", { class: "gal-name" }, t(...r.blurb)));
+  };
+  const recipeBlock = (list: Recipe[]) => (host.openWorkspace && list.length
+    ? el("section", { class: "gal-sec-block" },
+        el("h3", {}, t("Receitas — workspaces prontos", "Recipes — ready workspaces"), el("span", {}, String(list.length))),
+        el("div", { class: "gal-grid gal-rgrid" }, list.map(recipeCard)))
+    : null);
+  const recipeHits = (q: string) => RECIPES.filter((r) => fold(`${r.label.join(" ")} ${r.blurb.join(" ")} ${r.panels.map(([fn]) => fn).join(" ")}`).includes(q));
+
   const matches = (d: FnDef, q: string) =>
     !q || fold(`${d.name} ${d.title[0]} ${d.title[1]} ${(d.aliases ?? []).join(" ")} ${d.help[0]} ${d.help[1]}`).includes(q);
   /** Name/title hits first, help-only hits after, so "div" finds DIV before every function that mentions dividends. */
@@ -583,19 +607,20 @@ export function openGallery(host: GalleryHost): void {
     }));
     const shown = hits.filter((d) => cat === "all" || catOf(d) === cat);
     count.textContent = t(`${shown.length} funções`, `${shown.length} functions`);
+    const recipes = recipeBlock(q ? recipeHits(q) : cat === "all" ? RECIPES : []);
     if (!shown.length) {
-      body.replaceChildren(el("div", { class: "gal-none" }, t("Nenhuma função encontrada.", "No function found.")));
+      body.replaceChildren(el("div", { class: "gal-none" }, t("Nenhuma função encontrada.", "No function found.")), ...(recipes ? [recipes] : []));
       return;
     }
     if (q) {
-      // Filtering: one flat grid, best matches first.
+      // Filtering: one flat grid, best matches first (Enter opens the first function), matching recipes after it.
       shown.sort((a, b) => rank(a, q) - rank(b, q) || a.name.localeCompare(b.name));
-      body.replaceChildren(el("div", { class: "gal-grid" }, shown.map(card)));
+      body.replaceChildren(el("div", { class: "gal-grid" }, shown.map(card)), ...(recipes ? [recipes] : []));
       return;
     }
-    // Browsing: a section per category (or just the chosen one).
+    // Browsing: the recipes, then a section per category (or just the chosen one).
     let i = 0;
-    body.replaceChildren(...CATS.filter(([k]) => cat === "all" || k === cat).map(([k, pt, en]) => {
+    body.replaceChildren(...(recipes ? [recipes] : []), ...CATS.filter(([k]) => cat === "all" || k === cat).map(([k, pt, en]) => {
       const items = shown.filter((d) => catOf(d) === k);
       if (!items.length) return null;
       return el("section", { class: "gal-sec-block" },
@@ -629,7 +654,7 @@ export function openGallery(host: GalleryHost): void {
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); move(null, e.key); }
     else if (e.key === "Enter") {
-      const first = cards()[0];
+      const first = cards().find((c) => !c.classList.contains("gal-recipe"));
       if (first) { e.preventDefault(); first.click(); }
     }
   });
