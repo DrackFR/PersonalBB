@@ -1,0 +1,168 @@
+// Worker API client: deadlines, cancellation, shared GETs, error kinds. Run: pnpm test.
+import assert from "node:assert/strict";
+
+type Call = { url: string; init: RequestInit; resolve: (r: Response) => void; reject: (e: unknown) => void };
+const calls: Call[] = [];
+/** A fetch the test answers by hand; like the real one it rejects with an AbortError when its signal aborts. */
+globalThis.fetch = ((url: string, init: RequestInit = {}) => new Promise<Response>((resolve, reject) => {
+  calls.push({ url, init, resolve, reject });
+  init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+})) as typeof fetch;
+const g = globalThis as any;
+g.window = globalThis;
+g.location = new URL("http://127.0.0.1:1420/");
+
+const dev = await import("../src/api.ts");
+g.__TAURI_INTERNALS__ = {};
+const tauri = await import("../src/api.ts?installed");
+delete g.__TAURI_INTERNALS__;
+const { api, post, ApiError } = dev;
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const last = () => calls[calls.length - 1];
+
+let n = 0;
+const ok = async (name: string, f: () => Promise<void>) => { calls.length = 0; await f(); n++; console.log("ok -", name); };
+
+await ok("a response is parsed and returned", async () => {
+  const p = api("/api/x");
+  last().resolve(json({ a: 1 }));
+  assert.deepEqual(await p, { a: 1 });
+  assert.equal(last().url, "/api/x");
+});
+
+await ok("a slow request fails with kind timeout and cancels the fetch", async () => {
+  const p = api("/api/slow", { timeoutMs: 20 });
+  const err = await p.catch((e) => e);
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.kind, "timeout");
+  assert.equal(err.status, 0);
+  assert.notEqual(err.name, "AbortError"); // panels hide AbortErrors: a timeout must be shown
+  assert.equal(calls[0].init.signal?.aborted, true);
+});
+
+await ok("timeoutMs 0 disables the deadline", async () => {
+  const p = api("/api/long", { timeoutMs: 0 });
+  await new Promise((r) => setTimeout(r, 30));
+  last().resolve(json({ done: true }));
+  assert.deepEqual(await p, { done: true });
+});
+
+await ok("the caller's signal cancels its request with an AbortError", async () => {
+  const ctrl = new AbortController();
+  const p = api("/api/y", { signal: ctrl.signal });
+  ctrl.abort();
+  const err = await p.catch((e) => e);
+  assert.equal(err.name, "AbortError");
+  assert.ok(!(err instanceof ApiError));
+  assert.equal(calls[0].init.signal?.aborted, true);
+});
+
+await ok("an already aborted signal rejects at once", async () => {
+  const err = await api("/api/y", { signal: AbortSignal.abort() }).catch((e) => e);
+  assert.equal(err.name, "AbortError");
+});
+
+await ok("concurrent GETs of one URL share a fetch and each get their own copy", async () => {
+  const a = api("/api/same"), b = api("/api/same");
+  assert.equal(calls.length, 1);
+  last().resolve(json({ rows: [1, 2] }));
+  const [ra, rb] = await Promise.all([a, b]);
+  assert.deepEqual(ra, rb);
+  assert.notEqual(ra, rb);
+  ra.rows.push(3);
+  assert.deepEqual(rb.rows, [1, 2]);
+});
+
+await ok("one caller aborting does not cancel the others", async () => {
+  const ctrl = new AbortController();
+  const a = api("/api/shared", { signal: ctrl.signal }), b = api("/api/shared");
+  ctrl.abort();
+  assert.equal((await a.catch((e) => e)).name, "AbortError");
+  assert.equal(calls[0].init.signal?.aborted, false);
+  calls[0].resolve(json({ v: 1 }));
+  assert.deepEqual(await b, { v: 1 });
+});
+
+await ok("when every caller has gone the fetch is cancelled and the next GET starts afresh", async () => {
+  const c1 = new AbortController(), c2 = new AbortController();
+  const a = api("/api/gone", { signal: c1.signal }), b = api("/api/gone", { signal: c2.signal });
+  c1.abort();
+  c2.abort();
+  await Promise.allSettled([a, b]);
+  assert.equal(calls[0].init.signal?.aborted, true);
+  const c = api("/api/gone");
+  assert.equal(calls.length, 2);
+  calls[1].resolve(json({ fresh: true }));
+  assert.deepEqual(await c, { fresh: true });
+});
+
+await ok("finished GETs are not cached", async () => {
+  const a = api("/api/z");
+  last().resolve(json(1));
+  await a;
+  const b = api("/api/z");
+  assert.equal(calls.length, 2);
+  last().resolve(json(2));
+  assert.equal(await b, 2);
+});
+
+await ok("POSTs and GETs with their own headers are never shared", async () => {
+  const p1 = post("/api/p", { a: 1 }), p2 = post("/api/p", { a: 1 });
+  const h1 = api("/api/h", { headers: { "X-A": "1" } }), h2 = api("/api/h", { headers: { "X-A": "2" } });
+  assert.equal(calls.length, 4);
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.body, JSON.stringify({ a: 1 }));
+  calls.forEach((c, i) => c.resolve(json(i)));
+  assert.deepEqual(await Promise.all([p1, p2, h1, h2]), [0, 1, 2, 3]);
+});
+
+await ok("post accepts a deadline", async () => {
+  const err = await post("/api/p", {}, {}, { timeoutMs: 10 }).catch((e) => e);
+  assert.equal(err.kind, "timeout");
+});
+
+await ok("HTTP errors carry kind http, the status, the worker's message and source", async () => {
+  const p = api("/api/bad");
+  last().resolve(json({ error: "sem dados", source: "B3" }, 502));
+  const err = await p.catch((e) => e);
+  assert.equal(err.kind, "http");
+  assert.equal(err.status, 502);
+  assert.equal(err.message, "sem dados");
+  assert.equal(err.source, "B3");
+});
+
+await ok("a body that is not JSON reports the HTTP status", async () => {
+  const p = api("/api/html");
+  last().resolve(new Response("<html>", { status: 500 }));
+  const err = await p.catch((e) => e);
+  assert.equal(err.message, "HTTP 500");
+});
+
+await ok("an unreachable worker is kind offline; dev windows point at dev.ps1", async () => {
+  const p = api("/api/off");
+  last().reject(new TypeError("Failed to fetch"));
+  const err = await p.catch((e) => e);
+  assert.equal(err.kind, "offline");
+  assert.equal(err.status, 0);
+  assert.match(err.message, /dev\.ps1/);
+});
+
+await ok("the installed app says the data service is restarting, without dev.ps1", async () => {
+  assert.equal(tauri.API_BASE, "http://127.0.0.1:18100");
+  const p = tauri.api("/api/off");
+  last().reject(new TypeError("Failed to fetch"));
+  const err = await p.catch((e) => e);
+  assert.equal(err.kind, "offline");
+  assert.match(err.message, /reiniciando/);
+  assert.doesNotMatch(err.message, /dev\.ps1/);
+});
+
+await ok("ApiError keeps its two-argument form (status 0 = offline)", async () => {
+  assert.equal(new ApiError("x", 0).kind, "offline");
+  assert.equal(new ApiError("x", 404).kind, "http");
+});
+
+await tick();
+console.log(`${n} passed`);

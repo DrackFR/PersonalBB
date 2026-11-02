@@ -9,7 +9,9 @@
     "check": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "node --experimental-strip-types --no-warnings tests/tiling.test.ts && node --experimental-strip-types --no-warnings tests/desktop.test.ts && node --experimental-strip-types --no-warnings tests/indicators.test.ts"
+    "test": "node --experimental-strip-types --no-warnings tests/tiling.test.ts && node --experimental-strip-types --no-warnings tests/desktop.test.ts && node --experimental-strip-types --no-warnings tests/indicators.test.ts && node --experimental-strip-types --no-warnings --import ./tests/resolve-ts.mjs tests/api.test.ts && node --experimental-strip-types --no-warnings tests/fnmeta.test.ts",
+    "budget": "vite build && node scripts/budget.mjs",
+    "smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

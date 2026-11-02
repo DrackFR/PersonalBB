@@ -6,6 +6,7 @@ import { register } from "../command";
 import { date, dateTime, num, t } from "../format";
 import { load, save, settings } from "../state";
 import type { ExportData, StatusInfo, View } from "../types";
+import { announce, notifyToggle } from "../notify";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { nlSql } from "./ai";
 import { canView, openDoc } from "./docview";
@@ -141,13 +142,16 @@ function triggerText(tr: any): string {
 
 let saltTick: (() => void) | null = null;
 
-/** Poll the count of unacknowledged SALT triggers every 60 s (mirrors startAlertBadge). Returns a stop function. */
+/** Poll the count of unacknowledged SALT triggers every 60 s and hand the latest ones to the notices (mirrors
+ *  startAlertBadge). Returns a stop function. */
 export function startSaltBadge(onCount: (n: number) => void): () => void {
   let stopped = false;
   const tick = async () => {
     try {
-      const d = await api("/api/salt?unacked=1&limit=1");
-      if (!stopped) onCount(d.unacked_count ?? 0);
+      const d = await api("/api/salt?unacked=1&limit=20");
+      if (stopped) return;
+      onCount(d.unacked_count ?? 0);
+      announce("salt", (d.triggers as any[]).map((tr) => ({ id: tr.id, title: `SALT · ${tr.ticker ?? t("notícia", "news")}`, body: triggerText(tr) })));
     } catch {
       /* worker unavailable: keep the last count */
     }
@@ -243,7 +247,9 @@ register({
           toast(errMsg(e));
         }
       }, title: t("Avaliar todas as regras agora", "Evaluate every rule now") }, t("Verificar agora", "Check now")),
-      el("button", { class: "btn", onclick: () => ackIds("all") }, t("Marcar todos como vistos", "Mark all as seen")));
+      el("button", { class: "btn", onclick: () => ackIds("all") }, t("Marcar todos como vistos", "Mark all as seen")),
+      el("span", { style: { width: "6px" } }),
+      notifyToggle());
 
     const trigCols: Col<any>[] = [
       { key: "at", label: t("Hora", "Time"), width: "70px", num: true, fmt: (x) => when(x), title: (r) => dateTime(r.at) },

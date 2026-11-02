@@ -1,0 +1,128 @@
+# Every push and pull request: the Python worker suite, the desktop UI (types, unit tests, production build, size
+# budget), the accounts SQL against a throwaway PostgreSQL 16, and on Windows the worker suite again plus the native
+# shell's Rust tests. No secrets are used: every job runs offline-safe tests only.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  python:
+    name: Worker (Python 3.13, Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Unit tests
+        working-directory: sidecar/tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/sidecar/src
+        run: python -m unittest discover -s . -v
+
+  supabase-sql:
+    name: Accounts SQL (PostgreSQL 16)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for the SQL tests
+        id: present
+        run: echo "found=$([ -f supabase/tests/test_auth_sql.py ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        if: steps.present.outputs.found == 'true'
+        with:
+          python-version: "3.13"
+      - name: Install PostgreSQL 16 server binaries
+        if: steps.present.outputs.found == 'true'
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends postgresql-16
+          fi
+          sudo systemctl stop postgresql || true  # the tests start their own cluster
+      - name: SQL tests
+        if: steps.present.outputs.found == 'true'
+        env:
+          PBB_PG_BIN: /usr/lib/postgresql/16/bin
+        run: python -m unittest discover -s supabase/tests -v
+
+  ui:
+    name: Desktop UI (Node 22)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4  # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Type check
+        working-directory: apps/desktop
+        run: pnpm exec tsc --noEmit
+      - name: Unit tests
+        working-directory: apps/desktop
+        run: pnpm run test
+      - name: Production build
+        working-directory: apps/desktop
+        run: pnpm exec vite build
+      - name: Bundle size budget
+        working-directory: apps/desktop
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.budget ? 0 : 1)"; then
+            pnpm run budget
+          else
+            echo "no budget script in apps/desktop/package.json; skipped"
+          fi
+
+  windows:
+    name: Windows (worker, UI build, native shell)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Worker unit tests
+        working-directory: sidecar/tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}\sidecar\src
+        run: python -m unittest discover -s .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Production build
+        working-directory: apps/desktop
+        run: pnpm exec vite build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Native shell tests (cargo test)
+        working-directory: apps/desktop/src-tauri
+        env:
+          # The embedded Python (resources\python) only exists after scripts/package.ps1 downloads it; a JSON
+          # merge-patch null drops that resource so tauri-build does not fail on the missing folder.
+          TAURI_CONFIG: '{"bundle":{"resources":{"python":null}}}'
+        run: cargo test --locked

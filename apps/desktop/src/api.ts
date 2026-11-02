@@ -1,34 +1,61 @@
 // Worker API client. Under the Vite dev server /api is proxied to the worker;
 // inside a built Tauri window the page is not served by Vite, so we talk to the
 // loopback worker directly.
+//
+// Every request has a deadline (30 s unless the caller asks otherwise) merged with the caller's AbortSignal, and
+// concurrent GETs of the same URL share one fetch: each caller gets its own parsed copy, and one caller giving up
+// does not cancel the others (the fetch is cancelled only when every caller has gone).
+import { t } from "./format";
+
 export const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === "tauri:" || location.hostname === "tauri.localhost";
 export const API_BASE = isTauri ? "http://127.0.0.1:18100" : "";
+/** The installed app, whose shell restarts the worker by itself; dev windows (Vite) start it with scripts/dev.ps1. */
+const installed = isTauri && !import.meta.env?.DEV;
+
+export type ApiErrorKind = "timeout" | "offline" | "http";
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public source?: string) {
+  status: number;
+  source?: string;
+  kind: ApiErrorKind;
+
+  constructor(message: string, status: number, source?: string, kind: ApiErrorKind = status === 0 ? "offline" : "http") {
     super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.source = source;
+    this.kind = kind;
   }
 }
 
-export async function api<T = any>(path: string, init?: RequestInit & { signal?: AbortSignal }): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(API_BASE + path, init);
-  } catch (e) {
-    // A panel that re-renders cancels its in-flight request: that is not a worker outage.
-    if (init?.signal?.aborted || (e as Error)?.name === "AbortError") throw e;
-    throw new ApiError("Worker indisponível (127.0.0.1:18100) — inicie com scripts/dev.ps1 worker", 0);
-  }
-  const body = await res.json().catch((e) => {
-    if (init?.signal?.aborted) throw e; // body cut short by a cancelled request: not a response to cache or show
-    return { error: `HTTP ${res.status}` };
-  });
-  if (!res.ok) throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status, body.source);
+export interface ApiInit extends RequestInit {
+  /** Milliseconds before the request fails with kind "timeout"; 0 = no deadline. Default: DEFAULT_TIMEOUT_MS. */
+  timeoutMs?: number;
+}
+
+export const DEFAULT_TIMEOUT_MS = 30_000;
+/** Endpoints that legitimately take longer than the default: the AI routes wait on a model (ai.py allows 600 s). */
+const SLOW_ROUTES: [RegExp, number][] = [[/^\/api\/ai\//, 600_000]];
+
+interface Raw { ok: boolean; status: number; text: string }
+/** One fetch and the callers waiting on it; key is its entry in inflight, for shared GETs. */
+interface Flight { raw: Promise<Raw>; ctrl: AbortController; users: number; key?: string }
+
+/** GETs in flight, by URL. */
+const inflight = new Map<string, Flight>();
+
+export async function api<T = any>(path: string, init: ApiInit = {}): Promise<T> {
+  const { timeoutMs = defaultTimeout(path), signal, ...req } = init;
+  const url = API_BASE + path;
+  const raw = await join(shareable(req) ? sharedFlight(url, req) : flight(url, req), signal, timeoutMs);
+  const body = parse(raw);
+  if (!raw.ok) throw new ApiError(body?.error ?? `HTTP ${raw.status}`, raw.status, body?.source);
   return body as T;
 }
 
-export const post = <T = any>(path: string, body: unknown, headers: Record<string, string> = {}) =>
+export const post = <T = any>(path: string, body: unknown, headers: Record<string, string> = {}, init: ApiInit = {}) =>
   api<T>(path, {
+    ...init,
     method: "POST",
     body: body instanceof ArrayBuffer ? body : JSON.stringify(body),
     headers: { "Content-Type": body instanceof ArrayBuffer ? "application/octet-stream" : "application/json", ...headers },
@@ -39,3 +66,100 @@ export const qs = (o: Record<string, string | number | undefined | null>) =>
     .filter(([, v]) => v !== undefined && v !== null && v !== "")
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
     .join("&");
+
+function defaultTimeout(path: string): number {
+  return SLOW_ROUTES.find(([re]) => re.test(path))?.[1] ?? DEFAULT_TIMEOUT_MS;
+}
+
+/** Plain GETs only: a request with a body or its own headers may not mean the same thing as another one. */
+function shareable(req: RequestInit): boolean {
+  return (req.method ?? "GET").toUpperCase() === "GET" && req.body == null && req.headers == null;
+}
+
+function flight(url: string, req: RequestInit): Flight {
+  const ctrl = new AbortController();
+  return { ctrl, users: 0, raw: fetchRaw(url, { ...req, signal: ctrl.signal }) };
+}
+
+function sharedFlight(url: string, req: RequestInit): Flight {
+  const hit = inflight.get(url);
+  if (hit) return hit;
+  const f = { ...flight(url, req), key: url };
+  inflight.set(url, f);
+  f.raw.then(() => forget(f), () => forget(f));
+  return f;
+}
+
+function forget(f: Flight) {
+  if (f.key && inflight.get(f.key) === f) inflight.delete(f.key);
+}
+
+/** Waits for a flight on behalf of one caller; the last caller to leave cancels it (a no-op once it has finished). */
+async function join(f: Flight, signal: AbortSignal | null | undefined, timeoutMs: number): Promise<Raw> {
+  f.users++;
+  try {
+    return await within(f.raw, signal, timeoutMs);
+  } finally {
+    if (--f.users === 0) {
+      forget(f); // before the abort settles, so a new caller starts a fresh fetch
+      f.ctrl.abort();
+    }
+  }
+}
+
+/** p, unless the caller's signal aborts first (rejects with its reason, as fetch does) or the deadline passes. */
+function within<T>(p: Promise<T>, signal: AbortSignal | null | undefined, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      done();
+      reject(signal!.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+    };
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (timeoutMs > 0) timer = setTimeout(() => { done(); reject(timeoutError(timeoutMs)); }, timeoutMs);
+    p.then((v) => { done(); resolve(v); }, (e) => { done(); reject(e); });
+  });
+}
+
+async function fetchRaw(url: string, req: RequestInit): Promise<Raw> {
+  let res: Response;
+  try {
+    res = await fetch(url, req);
+  } catch (e) {
+    // A cancelled request is not a worker outage.
+    if (req.signal?.aborted || (e as Error)?.name === "AbortError") throw e;
+    throw new ApiError(offlineMessage(), 0, undefined, "offline");
+  }
+  let text = "";
+  try {
+    text = await res.text();
+  } catch (e) {
+    if (req.signal?.aborted) throw e; // body cut short by a cancelled request: not a response to show
+  }
+  return { ok: res.ok, status: res.status, text };
+}
+
+function parse(raw: Raw): any {
+  try {
+    return JSON.parse(raw.text);
+  } catch {
+    return { error: `HTTP ${raw.status}` };
+  }
+}
+
+function offlineMessage(): string {
+  return installed
+    ? t("O serviço de dados está reiniciando… tente de novo em instantes.", "The data service is restarting… try again in a moment.")
+    : t("Worker indisponível (127.0.0.1:18100) — inicie com scripts/dev.ps1 worker", "Worker unavailable (127.0.0.1:18100) — start it with scripts/dev.ps1 worker");
+}
+
+function timeoutError(ms: number): ApiError {
+  const s = Math.round(ms / 1000);
+  return new ApiError(t(`O serviço de dados não respondeu em ${s} s — tente de novo.`, `The data service did not answer within ${s} s — try again.`),
+    0, undefined, "timeout");
+}

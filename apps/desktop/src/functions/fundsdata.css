@@ -1,0 +1,40 @@
+/* FHLD / FFLOW / FIIM (fundsdata.ts): KPI strip, cards with tables and SVG charts, loading banner, notes. Theme
+   tokens only, so terminal / navy / dark / modern themes all apply; numbers in the numeric stack. */
+.fd-root { position: absolute; inset: 0; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px;
+  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+.fd-root table.grid { flex: none; }
+.fd-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.fd-kpi { min-width: 108px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.fd-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+.fd-kv { font-family: var(--stack-num); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; white-space: nowrap; }
+.fd-kv.up { color: var(--up); }
+.fd-kv.down { color: var(--down); }
+.fd-ks { font-size: 10px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
+.fd-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 6px 8px; min-width: 0;
+  display: flex; flex-direction: column; gap: 6px; }
+.fd-h { font-size: 10.5px; font-weight: 600; letter-spacing: .5px; color: var(--text-muted); text-transform: uppercase; }
+.fd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px; }
+/* fixed height: the shared SVG charts size their viewBox by bar count, so width: 100% would blow a short series up */
+.fd-chart svg { display: block; height: 140px; width: auto; max-width: 100%; }
+.fd-note { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.fd-warn { color: var(--stale); }
+.fd-err { color: var(--down); }
+.fd-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-secondary);
+  padding: 4px 8px; border: 1px dashed var(--border); border-radius: 6px; }
+.fd-spin { width: 10px; height: 10px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%;
+  animation: fd-spin 0.9s linear infinite; }
+@keyframes fd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fd-spin { animation: none; } }
+.fd-st { font-size: 11px; }
+.fd-st.up { color: var(--up); }
+.fd-st.down { color: var(--down); }
+table.grid tr.fd-exited td { color: var(--text-muted); }
+.fd-gap { width: 8px; flex: none; }
+.fd-lbl { font-size: 11px; color: var(--text-secondary); padding: 0 4px; align-self: center; }
+.fd-reg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--text-secondary); }
+.fd-reg b { font-weight: 600; color: var(--text-muted); }
+.fd-mix { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
+.fd-mixrow { display: grid; grid-template-columns: minmax(110px, auto) 1fr 44px; align-items: center; gap: 8px; }
+.fd-bar { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.fd-bar i { display: block; height: 100%; background: var(--accent); }
+.fd-num { font-family: var(--stack-num); font-variant-numeric: tabular-nums; text-align: right; }

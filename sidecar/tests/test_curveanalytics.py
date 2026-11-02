@@ -181,7 +181,9 @@ class FixtureRouteTest(unittest.TestCase):
     def test_analytics(self):
         t = time.time()
         d = C.h_analytics({})
-        self.assertLess(time.time() - t, 10)
+        # Guards against a network wait in fixtures mode (net timeouts are 30 s and up), not CPU speed: ~4 s here,
+        # ~12 s on the slower Windows CI runner.
+        self.assertLess(time.time() - t, 25)
         self.assertTrue(d["fixture"])
         self.assertEqual(len(d["vertices"]), 7)
         reg = d["regime"]

@@ -13,8 +13,8 @@ import math
 import time
 import urllib.parse
 
-from .. import config, store
-from ..net import get_json, now_iso
+from .. import config, kvcache, store
+from ..net import SingleFlight, get_json, now_iso
 
 SOURCE = "brapi"
 TTL = 15 * 60
@@ -24,6 +24,8 @@ DEFAULT_RANGE = "3mo"
 # Documented `range` values for /api/quote/{tickers} (brapi OpenAPI, v1 quote).
 RANGES = ("1d", "2d", "5d", "7d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max")
 FREE_RANGES = ("1d", "2d", "5d", "7d", "1mo", "3mo")
+CACHE_VERSION = "v3"  # v3: dividends restated by share events only (not mergers)
+_flights = SingleFlight()
 
 
 def check_range(range_: str) -> str:
@@ -63,20 +65,54 @@ def restate_dividends(divs: list[dict], events: list[dict]) -> list[dict]:
     return out
 
 
+def cache_key(ticker: str, range_: str) -> str:
+    return f"brapi:{ticker}:{range_}:{CACHE_VERSION}"
+
+
+def is_cache_key(key: str) -> bool:
+    """A quote stored by quote() under the current cache version."""
+    parts = key.split(":")
+    return len(parts) == 4 and parts[0] == "brapi" and parts[2] in RANGES and parts[3] == CACHE_VERSION
+
+
+def is_superseded_key(key: str) -> bool:
+    """A quote stored under an older cache version (brapi:<ticker>:<range>[:vN]): nothing reads it any more."""
+    parts = key.split(":")
+    return (parts[0] == "brapi" and len(parts) in (3, 4) and parts[2] in RANGES
+            and (len(parts) == 3 or parts[3] != CACHE_VERSION))
+
+
+def _record(key: str) -> dict | None:
+    hit = store.kv_get(key)
+    return json.loads(hit) if hit else None
+
+
+def _is_fresh(rec: dict, ttl: float) -> bool:
+    from ..monitorflags import closing_refresh_due  # lazy: monitorflags imports futures
+    return time.time() - rec["epoch"] < ttl and not (ttl == TTL and closing_refresh_due(rec["epoch"]))
+
+
 def quote(ticker: str, range_: str | None = None) -> dict:
     """Quote + daily bars (upserted into price_bar) + cash dividends.
 
-    range_=None keeps the historical 3mo behaviour for existing callers.
+    range_=None keeps the historical 3mo behaviour for existing callers. Concurrent misses for one
+    ticker and range share a single brapi request (each counts against the monthly quota).
     """
     range_ = check_range(range_ or DEFAULT_RANGE)
     ttl = TTL if range_ in FREE_RANGES else LONG_TTL
-    cache_key = f"brapi:{ticker}:{range_}:v3"  # v3: dividends restated by share events only (not mergers)
-    cached = store.kv_get(cache_key)
-    if cached:
-        c = json.loads(cached)
-        from ..monitorflags import closing_refresh_due  # lazy: monitorflags imports futures
-        if time.time() - c["epoch"] < ttl and not (ttl == TTL and closing_refresh_due(c["epoch"])):
-            return c["data"]
+    key = cache_key(ticker, range_)
+    rec = _record(key)
+    if rec and _is_fresh(rec, ttl):
+        kvcache.touch(key)
+        return rec["data"]
+    return json.loads(_flights.do(key, lambda: _refresh(ticker, range_, key, ttl)))  # a private copy per caller
+
+
+def _refresh(ticker: str, range_: str, key: str, ttl: float) -> str:
+    """JSON text of what quote() returns, for one caller per key at a time."""
+    rec = _record(key)
+    if rec and _is_fresh(rec, ttl):  # refreshed by the request this call waited behind
+        return json.dumps(rec["data"])
     params = {"range": range_, "interval": "1d", "dividends": "true"}
     if config.BRAPI_TOKEN:
         params["token"] = config.BRAPI_TOKEN  # never logged: SourceError messages carry no URL
@@ -84,9 +120,17 @@ def quote(ticker: str, range_: str | None = None) -> dict:
     try:
         payload = get_json(url, SOURCE)
     except Exception:
-        if cached:
-            return {**json.loads(cached)["data"], "stale": True}
+        if rec:
+            return json.dumps({**rec["data"], "stale": True})
         raise
+    data = _ingest(ticker, range_, payload)
+    store.kv_set(key, json.dumps({"epoch": time.time(), "data": data}))
+    kvcache.touch(key)
+    return json.dumps(data)
+
+
+def _ingest(ticker: str, range_: str, payload: dict) -> dict:
+    """Upsert the daily bars into price_bar and shape the quote."""
     res = (payload.get("results") or [{}])[0]
     ingested = now_iso()
     bars = []
@@ -108,7 +152,7 @@ def quote(ticker: str, range_: str | None = None) -> dict:
     events = [{"date": (e.get("lastDatePrior") or "")[:10], "factor": e.get("factor"), "label": e.get("label")}
               for e in ((res.get("dividendsData") or {}).get("stockDividends") or [])]
     divs = restate_dividends(divs, events)
-    data = {
+    return {
         "ticker": ticker, "name": res.get("longName") or res.get("shortName"), "currency": res.get("currency"),
         "price": res.get("regularMarketPrice"), "change_pct": res.get("regularMarketChangePercent"),
         "time": res.get("regularMarketTime"), "volume": res.get("regularMarketVolume"),
@@ -116,8 +160,6 @@ def quote(ticker: str, range_: str | None = None) -> dict:
         "dividends": divs, "share_events": events, "bars": len(bars), "range": res.get("usedRange") or range_,
         "source": SOURCE, "ingested_at": ingested,
     }
-    store.kv_set(cache_key, json.dumps({"epoch": time.time(), "data": data}))
-    return data
 
 
 def history(ticker: str, range_: str = "max") -> dict:

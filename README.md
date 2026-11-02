@@ -112,15 +112,31 @@ Optional environment: `BRAPI_TOKEN`, `FRED_API_KEY`, `PERSONALBB_MODE=fixtures` 
 
 - **Build the installer:** `powershell -File scripts\package.ps1` (downloads the official Python 3.13 embeddable
   package once, verified by SHA-256, and runs `tauri build`). The installer is a per-user NSIS setup, no admin rights.
-- **Sign-in:** the installed app asks for a username and a personal key (`XXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX`) once per
-  computer and stays signed in until **Sair** (user menu). Accounts live in the Supabase project `personalbb`; keys are
-  bcrypt hashes there, and each computer gets its own session token (Windows Credential Manager). The first sign-in of
-  the whole system creates the administrator; after that, `USERS` creates users (the key is shown once), resets keys,
-  disables accounts and frees computers. Each user saves their own API keys in SOURCES.
+- **Accounts (v2, `docs/auth-v2.md`):** username + password, checked against the Supabase project `personalbb`
+  (private `pbb` schema, bcrypt cost 12, sessions per computer in Windows Credential Manager, 8-failure lockout,
+  60-day idle sessions). **Creating an account needs an activation key** `PBB-XXXXX-XXXXX-XXXXX-XXXXX` that the
+  administrator generates in `USERS` → *Chaves de ativação* (N keys of D days, shown once); the key is bound to the
+  account and starts an N-day licence. When it expires the app asks for a new key (renewal adds days). Accounts created
+  before v2 keep signing in with their personal key and have no expiry. User menu: licence line, *Alterar senha*
+  (re-encrypts the key vault and synced settings), *Renovar licença*, *Sair*. `USERS` also sets expiries, issues
+  temporary passwords, frees computers, shows events and publishes the version for the update banner.
+- Workspaces, W lists and preferences sync between computers, end-to-end encrypted with the vault key.
 - A source checkout (`dev.ps1`) never asks for sign-in.
 
+## Robustness and checks
+
+- CI (`.github/workflows/ci.yml`): Python suite, accounts SQL on Postgres 16, UI typecheck/tests/build/boot-JS budget,
+  Windows build; a nightly canary (`sidecar/canary.py`) calls the live sources and opens an issue when one breaks.
+- `pnpm run budget` (boot JS budget) and `pnpm run smoke` (opens every function in fixtures mode) in `apps/desktop`.
+- Worker: routes registered in `app.ROUTE_MODULES` (a test lists any module left out), bounded HTTP pool, schema
+  versions, single-flight fetches with retries and per-source circuit breakers, raw-cache size limit (`cachegc`),
+  daily SQLite backups (`/api/backup`, restore with `python -m personalbb_worker.backup restore YYYY-MM-DD`),
+  cross-site request guard, `/api/diag` redacted support bundle, rotated worker log.
+
 ## Not done yet
-- **Packaging:** code signing for the installer (Windows SmartScreen warns on unsigned setups) and data refresh while
-  the app is closed (a scheduled task).
+- **Packaging:** `scripts/package.ps1` signs when `PBB_SIGN_CERT`/`PBB_SIGN_THUMBPRINT` is set, but no certificate has
+  been bought yet (Azure Artifact Signing is not open to individuals in Brazil; an IV/OV certificate is); data refresh
+  while the app is closed (a scheduled task).
+- **B3 order execution:** researched only (`docs/pesquisa-execucao-ordens/`), waiting for a decision.
 - **P3 rows:** tax records for Brazil (IRPF/DARF helpers), shared context with other apps, manual credit ratings and
   M&A tags. Consensus estimates, transcripts and evaluated pricing have no free source — see `docs/paid-data-sources.md`.

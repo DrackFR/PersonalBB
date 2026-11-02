@@ -1,13 +1,17 @@
 """Per-account API key vault: each user's keys live in the PersonalBB accounts database (Supabase), encrypted end to
 end, so a signed-in computer (Windows app, Mac browser…) gets them without typing them again.
 
-  * Vault key: scrypt(personal key, salt = "personalbb-vault|<username>"), derived when the user signs in (the only
-    moment the worker sees the personal key) and kept in this computer's secure store (Credential Manager /
-    Keychain) as VAULT_KEY. Logging out forgets it.
+  * Vault key, derived when the user signs in (the only moment the worker sees the secret) and kept in this
+    computer's secure store (Credential Manager / Keychain) as VAULT_KEY; logging out forgets it:
+      - pw_kind "key" (personal keys from before accounts v2): scrypt(normalised key, "personalbb-vault|<username>"),
+        unchanged, so existing vaults keep opening;
+      - pw_kind "password": scrypt(exact password, "personalbb-vault-v2|<username>").
+    Changing the password re-encrypts every item, and the synced settings (settingsync), for the new key in the same
+    server call (rekey).
   * Each value is encrypted here before it leaves: HMAC-SHA256 in counter mode for the keystream and an
     HMAC-SHA256 tag over (version, name, nonce, ciphertext) — standard library only, separate subkeys for each.
     The server stores ciphertext plus a check tag derived from the vault key, so a device can tell when its key is
-    stale (the admin issued a new personal key: the old ciphertext is unreadable and the user re-saves the keys).
+    stale (the admin issued a temporary password: the old ciphertext is unreadable and the user re-saves the keys).
   * Decrypted values stay in memory only. The ciphertext of the last download is kept in the local store, so the
     keys keep working offline for license.OFFLINE_DAYS.
   * Lookup order (secrets.lookup): account vault, then Credential Manager / Keychain, then the environment.
@@ -43,8 +47,18 @@ _loading = threading.Lock()
 # ------------------------------------------------------------------ crypto
 
 def derive(personal_key: str, username: str) -> bytes:
+    """Vault key of a pw_kind "key" account (pinned by known-answer tests: existing vaults depend on it)."""
     k = re.sub(r"\s", "", personal_key or "").upper()  # same normalisation as the server (pbb.norm_key)
     return hashlib.scrypt(k.encode(), salt=f"personalbb-vault|{username.strip().lower()}".encode(), **SCRYPT)
+
+
+def derive_password(password: str, username: str) -> bytes:
+    """Vault key of a pw_kind "password" account: the password exactly as typed (the server compares it exactly)."""
+    return hashlib.scrypt(password.encode(), salt=f"personalbb-vault-v2|{username.strip().lower()}".encode(), **SCRYPT)
+
+
+def master_for(secret: str, username: str, pw_kind: str) -> bytes:
+    return derive_password(secret, username) if pw_kind == "password" else derive(secret, username)
 
 
 def _sub(master: bytes, label: str) -> bytes:
@@ -101,11 +115,16 @@ def _master() -> bytes | None:
         return None
 
 
-def remember_key(personal_key: str, username: str) -> None:
-    """Called at sign-in, the only moment the worker sees the personal key."""
+def remember_key(secret: str, username: str, pw_kind: str = "key") -> None:
+    """Called at sign-in, the only moment the worker sees the password (or personal key)."""
+    if enabled():
+        store_master(master_for(secret, username, pw_kind))
+
+
+def store_master(master: bytes) -> None:
     if not enabled():
         return
-    secrets.write_local(KEY_SECRET, base64.b64encode(derive(personal_key, username)).decode())
+    secrets.write_local(KEY_SECRET, base64.b64encode(master).decode())
     invalidate()
 
 
@@ -202,10 +221,10 @@ def put_many(items: dict[str, str | None]) -> int:
     if not sess:
         raise ValueError("entre na sua conta (SOURCES → Conta) para salvar chaves no cofre")
     if not master:
-        raise ValueError("desbloqueie o cofre com sua chave pessoal (SOURCES → Conta)")
+        raise ValueError("desbloqueie o cofre com sua senha (SOURCES → Conta)")
     load(force=True)
     if _state["mismatch"]:
-        raise ValueError("o cofre foi cifrado com outra chave pessoal: redefina o cofre e salve as chaves de novo")
+        raise ValueError("o cofre foi cifrado com outra senha: redefina o cofre e salve as chaves de novo")
     body = []
     for name, value in items.items():
         if not NAME_RE.match(name) or name.startswith(LOCAL_ONLY):
@@ -217,6 +236,62 @@ def put_many(items: dict[str, str | None]) -> int:
         _rpc("pbb_vault_put", p_username=user, p_device=device, p_token=token, p_check=check_tag(master), p_items=body)
     load(force=True)
     return len(body)
+
+
+def rekey(old_secret: str, old_kind: str, new_password: str, username: str) -> tuple[dict | None, dict, bytes]:
+    """The vault and the synced settings re-encrypted for a new password, for pbb_change_password:
+    (p_vault, report, new master key).
+
+    p_vault is {"check", "items", "settings"?} (pbb.replace_vault): every vault item and every synced setting
+    decrypted with the key of the current secret and encrypted with the new one. "settings" is sent only when the
+    account has some, so the server leaves them alone otherwise. A vault the current secret cannot open (an
+    administrator reset the password) is sent back exactly as stored and reported as report["unreadable"]: the user
+    resets it and saves the keys again. p_vault is None when there is nothing to carry over. Items or settings that
+    fail their own tag are left out and named in report["lost"] / report["settings_lost"]."""
+    new = derive_password(new_password, username)
+    sess = _session()
+    if not sess:
+        raise ValueError("entre na sua conta primeiro")
+    user, device, token = sess
+    stored = _rpc("pbb_vault_get", p_username=user, p_device=device, p_token=token) or {}
+    rows = (_rpc("pbb_settings_get", p_username=user, p_device=device, p_token=token) or {}).get("items") or []
+    check, items = stored.get("check"), stored.get("items") or []
+    report = {"items": 0, "unreadable": False, "lost": [], "settings": 0, "settings_lost": []}
+    if not check and not items and not rows:
+        return None, report, new
+    old = master_for(old_secret, username, old_kind)
+    if check and check != check_tag(old):
+        if not rows:
+            return None, {**report, "items": len(items), "unreadable": True}, new
+        payload = {"check": check, "items": [{"name": it["name"], "blob": it["blob"]} for it in items]}
+        report.update(items=len(items), unreadable=True)
+    else:
+        moved, lost = _reencrypt(old, new, items, decrypt, encrypt)
+        payload = {"check": check_tag(new), "items": moved}
+        report.update(items=len(moved), lost=lost)
+    if rows:
+        payload["settings"], report["settings_lost"] = _reseal_settings(old, new, rows)
+        report["settings"] = len(payload["settings"])
+    return payload, report, new
+
+
+def _reencrypt(old: bytes, new: bytes, rows: list, open_, close) -> tuple[list, list]:
+    """[{name, blob}] opened with `old` and closed with `new`; rows that do not open are left out and named."""
+    moved, lost = [], []
+    for it in rows:
+        name = it.get("name") or ""
+        try:
+            moved.append({"name": name, "blob": close(new, name, open_(old, name, it.get("blob") or ""))})
+        except (ValueError, KeyError, UnicodeDecodeError):
+            lost.append(name)
+    return moved, lost
+
+
+def _reseal_settings(old: bytes, new: bytes, rows: list) -> tuple[list, list]:
+    """Synced settings (settingsync) moved to the new key with the same name, value and timestamp."""
+    from . import settingsync
+    return _reencrypt(old, new, rows, settingsync.unseal,
+                      lambda key, name, opened: settingsync.seal(key, name, *opened))
 
 
 def reset() -> None:
@@ -262,9 +337,12 @@ def h_status(q):
 
 
 def h_unlock(body):
-    """Sign in (or re-sign in) with username + personal key: also derives and stores the vault key."""
+    """Sign in (or re-sign in) with username + password (or the old personal key, sent as "key"): also derives and
+    stores the vault key. A refusal comes back as license's {"ok": false, "error", "code"}."""
     from . import license
-    view = license.h_activate(body)
+    view = license.h_login({"username": body.get("username"), "password": body.get("password") or body.get("key")})
+    if view.get("ok") is False:
+        return view
     load(force=True)
     return {**view, "vault": h_status({})}
 

@@ -4,6 +4,7 @@ import { api, post } from "../api";
 import { register } from "../command";
 import { date, t } from "../format";
 import { load, settings } from "../state";
+import { announce, notifyToggle } from "../notify";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { canView, openDoc } from "./docview";
 
@@ -31,15 +32,17 @@ async function syncWatch(force = false) {
 
 let badgeTick: (() => void) | null = null;
 
-/** Poll the unread count every 60 s (also keeps the worker's watch set in step with the W lists).
- *  Returns a stop function. */
+/** Poll the unread count every 60 s (also keeps the worker's watch set in step with the W lists) and hand the latest
+ *  unread filings to the notices (notify.ts announces the new ones). Returns a stop function. */
 export function startAlertBadge(onCount: (n: number) => void): () => void {
   let stopped = false;
   const tick = async () => {
     try {
       await syncWatch().catch(() => null);
-      const d = await api("/api/alerts?unread=1&limit=1");
-      if (!stopped) onCount(d.unread_count ?? 0);
+      const d = await api("/api/alerts?unread=1&limit=20");
+      if (stopped) return;
+      onCount(d.unread_count ?? 0);
+      announce("alrt", d.items.map((r: any) => ({ id: r.id, title: `${r.ticker} · ${r.category || r.source}`, body: r.subject || r.company || "" })));
     } catch {
       /* worker unavailable: keep the last count */
     }
@@ -121,7 +124,9 @@ register({
       el("span", { style: { width: "6px" } }),
       el("button", { class: "btn", onclick: markAll }, t("Marcar todos como lidos", "Mark all as read")),
       el("button", { class: "btn", onclick: refresh, title: t("Consultar as fontes agora (SEC no máximo a cada ~10 min)", "Check the sources now (SEC at most every ~10 min)") },
-        t("Atualizar", "Refresh")));
+        t("Atualizar", "Refresh")),
+      el("span", { style: { width: "6px" } }),
+      notifyToggle());
 
     const open = async (r: any) => {
       if (!r.read) {

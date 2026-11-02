@@ -132,3 +132,21 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | Themes: `navy` (Marinho, replaced slate; black backgrounds) and `dark` (Escuro: black/greys/white, light-blue highlights) | D (workflows) | done |
 | FONTS: per-role fonts (default text, headers, numbers, command line & fields, fixed); chart axes follow numbers | D (workflow) | done |
 | Panels as free windows (drag, resize from every edge/corner, overlap, stacking order) with optional Windows-style snapping: halves/quarters at the desktop's sides and corners, Shift = beside a snapped panel, snapped windows re-arrange together, Snap Assist, `:snap on\|off`, `LAYOUT CASCADE` (user request 2026-11-01) | A | done — tiled-era saves load with the panels exactly where they were; snapping is off by default |
+
+## Analysis round 2026-11-02 (docs/analise-e-roadmap-2026-11.md)
+
+| Item | Status |
+|---|---|
+| Accounts v2: passwords, activation keys with licence days, renewal, admin keys/events/release (`docs/auth-v2.md`) | done — migration applied to production as `20261102180357_pbb_auth_v2` |
+| Worker core: route registry, HTTP pool, schema versions, upload spooling, cross-site guard, backups | done |
+| Network: single-flight, retries, circuit breaker, quota counter, cache size limit (`cachegc`) | done |
+| Ops: test isolation, CI, nightly canary, log rotation, `/api/diag`, update banner, optional signing | done (no certificate yet) |
+| Frontend: lazy-loaded functions (boot JS −70%), api timeouts/dedupe, auto-registration, budget, smoke test | done |
+| UX: W fixes, first-run assistant, workspace recipes, next steps, notifications, colour-blind palette | done |
+| Encrypted settings sync | done |
+| `DVDCAL`, `SETOR`, `TEAR` | done |
+| CVM funds `FHLD`/`FFLOW`/`FIIM`, IPE `RATG`/`TRNS`, `NEFIN`, `ALT`/`NOWC`/`TERMP` | done — layouts not verified against live sources |
+| Stage 5 final review (statistics, P&L, narrow panels) | done |
+| ASK/QL/document viewer: account data never reachable, XML sandboxed | done |
+| B3 order execution from the panels | researched (`docs/pesquisa-execucao-ordens/`), waiting for a decision |
+

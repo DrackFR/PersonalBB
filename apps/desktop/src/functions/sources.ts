@@ -1,10 +1,11 @@
 // SOURCES: every data connector with its status, key (stored in the account vault — end-to-end encrypted in the
 // accounts database — or on this computer: Windows Credential Manager / macOS Keychain; never shown back), live test
-// and terms. The "Conta e cofre" block on top signs in, unlocks the vault and sends this computer's keys to it.
+// and terms. The "Conta e cofre" block on top signs in (username + password, or the old personal key as the
+// password), unlocks the vault and sends this computer's keys to it.
+import { passwordField, refusalText, type AuthResult } from "../account";
 import { api, post } from "../api";
 import { register } from "../command";
 import { dateTime, t } from "../format";
-import { formatKey } from "../login";
 import { el, loading, showError, toast } from "../ui";
 
 const ORIGIN: Record<string, [string, string]> = { account: ["conta", "account"], credential: ["este computador", "this computer"], env: ["ambiente", "env"] };
@@ -54,9 +55,9 @@ register({
       showError(v, e);
     }
 
-    /** Account vault: sign in / unlock, status, send this computer's keys, reset after a personal key change. */
+    /** Account vault: sign in / unlock, status, send this computer's keys, reset after a password reset. */
     function vaultBox(s: any): HTMLElement {
-      const box = el("div", { class: "vault-box", style: { padding: "6px 8px 8px", borderBottom: "1px solid #1a1a1a" } });
+      const box = el("div", { class: "vault-box", style: { padding: "6px 8px 8px", borderBottom: "1px solid var(--border)" } });
       const head = el("div", { class: "sect" }, t("Conta e cofre de chaves", "Account and key vault"));
       const run = async (fn: () => Promise<any>, ok: string) => {
         try {
@@ -67,32 +68,31 @@ register({
           toast(String((e as Error).message));
         }
       };
-      const keyField = () => {
-        const k = el("input", { type: "password", autocomplete: "off", spellcheck: "false", style: { width: "300px" },
-                                placeholder: "XXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX" }) as HTMLInputElement;
-        k.addEventListener("input", () => { k.value = formatKey(k.value); });
-        return k;
-      };
       if (!s.signed_in || !s.unlocked) {
-        const user = el("input", { type: "text", autocomplete: "username", spellcheck: "false", style: { width: "160px" },
-                                   placeholder: t("usuário", "username") }) as HTMLInputElement;
+        const user = el("input", { type: "text", class: "acct-in", autocomplete: "username", spellcheck: "false", style: { width: "160px" },
+                                   placeholder: t("usuário", "username"), "aria-label": t("Usuário", "Username") }) as HTMLInputElement;
         user.value = s.username ?? "";
-        const key = keyField();
-        const go = () => run(() => post("/api/vault/unlock", { username: user.value.trim(), key: key.value }),
-                             t("Cofre desbloqueado neste computador", "Vault unlocked on this computer"));
-        key.addEventListener("keydown", (e) => e.key === "Enter" && go());
+        const pw = passwordField({ autocomplete: "current-password", label: t("Senha", "Password") });
+        pw.input.placeholder = t("senha (ou chave pessoal)", "password (or personal key)");
+        pw.root.style.width = "260px";
+        const unlock = async () => {
+          const r = await post<AuthResult>("/api/vault/unlock", { username: user.value.trim(), password: pw.input.value });
+          if (!r.ok) throw new Error(refusalText(r));
+        };
+        const go = () => run(unlock, t("Cofre desbloqueado neste computador", "Vault unlocked on this computer"));
+        pw.input.addEventListener("keydown", (e) => e.key === "Enter" && go());
         box.append(head, el("div", { class: "muted", style: { margin: "2px 0 6px" } }, s.signed_in
-          ? t("Digite sua chave pessoal uma vez para desbloquear o cofre neste computador (a chave não fica guardada; só a chave derivada do cofre).",
-              "Type your personal key once to unlock the vault on this computer (the key is not stored; only the derived vault key).")
+          ? t("Digite sua senha uma vez para desbloquear o cofre neste computador (a senha não fica guardada; só a chave derivada do cofre).",
+              "Type your password once to unlock the vault on this computer (the password is not stored; only the derived vault key).")
           : t("Entre na sua conta para usar as chaves salvas nela em qualquer computador.", "Sign in to your account to use its saved keys on any computer.")),
-          el("div", { style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } },
-            user, key, el("button", { class: "btn primary", onclick: go }, s.signed_in ? t("Desbloquear", "Unlock") : t("Entrar", "Sign in"))));
+          el("div", { style: { display: "flex", gap: "6px", alignItems: "flex-start", flexWrap: "wrap" } },
+            user, pw.root, el("button", { class: "btn primary", onclick: go }, s.signed_in ? t("Desbloquear", "Unlock") : t("Entrar", "Sign in"))));
         return box;
       }
       if (s.mismatch) {
         box.append(head, el("div", { class: "down", style: { margin: "2px 0 6px" } }, t(
-          "O cofre da conta foi cifrado com outra chave pessoal (o administrador gerou uma chave nova). As chaves antigas não podem ser lidas: redefina o cofre e salve as chaves de novo.",
-          "The account vault was encrypted with another personal key (the administrator issued a new one). The old keys cannot be read: reset the vault and save the keys again.")),
+          "O cofre da conta foi cifrado com outra senha (o administrador gerou uma senha temporária). As chaves antigas não podem ser lidas: redefina o cofre e salve as chaves de novo.",
+          "The account vault was encrypted with another password (the administrator issued a temporary one). The old keys cannot be read: reset the vault and save the keys again.")),
           el("button", { class: "btn", onclick: () => confirm(t("Apagar todas as chaves do cofre da conta?", "Delete every key in the account vault?"))
                                                      && run(() => post("/api/vault/reset", {}), t("Cofre redefinido", "Vault reset")) },
              t("Redefinir cofre", "Reset vault")));
@@ -157,7 +157,7 @@ register({
             keyInput(c), ...(c.extra ?? []).map((x: any) => keyInput(x)))
         : null;
       const st = c.stats ?? {};
-      return el("div", { style: { padding: "4px 8px", borderBottom: "1px solid #1a1a1a" } },
+      return el("div", { style: { padding: "4px 8px", borderBottom: "1px solid var(--border)" } },
         el("div", { style: { display: "flex", gap: "10px", alignItems: "baseline", flexWrap: "wrap" } },
           el("span", { class: "lbl", style: { minWidth: "170px", fontWeight: "600" } }, c.name),
           el("span", { class: cls, style: { minWidth: "120px" } }, `● ${t(pt, en)}`),

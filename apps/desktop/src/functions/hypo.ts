@@ -77,7 +77,9 @@ register({
   render(v) {
     let spec: Spec = { ...defaultSpec(), ...load<Partial<Spec>>(KEY, {}) };
     if (!Array.isArray(spec.conditions) || !spec.conditions.length) spec.conditions = defaultSpec().conditions;
-    if (v.ctx.security) spec.subject = v.ctx.security;
+    // HYPO takes no security in the parser ("HYPO PETR4" and "PETR4 HYPO" both leave the ticker in the tails).
+    const subj = v.ctx.security ?? v.ctx.tails.find((x) => /^[A-Z0-9][A-Z0-9.]{2,15}$/.test(x) && !/^\d+$/.test(x));
+    if (subj) spec.subject = subj;
     const keep = () => save(KEY, spec);
     const results = el("div", { class: "hy-results" });
     const builder = el("div", { class: "hy-builder" });
@@ -95,7 +97,7 @@ register({
       parseBtn.disabled = true;
       fill(nlOut, el("div", { class: "hy-muted" }, t("traduzindo…", "translating…")));
       try {
-        const d = await post("/api/hypo/parse", { text, subject: spec.subject || v.ctx.security || undefined });
+        const d = await post("/api/hypo/parse", { text, subject: spec.subject || subj || undefined });
         spec = { ...defaultSpec(spec.subject), ...d.spec };
         keep();
         drawBuilder();

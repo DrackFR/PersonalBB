@@ -71,8 +71,7 @@
    labels on a selected (navy) row turn navy-white */
 :root[data-theme="dark"] table.grid tr.sel td:first-child, :root[data-theme="dark"] table.grid tr.sel td.lbl,
 :root[data-theme="dark"] table.grid tr.sel td.rn + td, :root[data-theme="dark"] table.grid tr.sel .lbl,
-:root[data-theme="dark"] table.grid tr.sel .wmon-sym, :root[data-theme="dark"] table.grid tr.sel .wmon-flag,
-:root[data-theme="dark"] table.grid tr.sel .wmon-xd { color: var(--dk-on-fill); }
+:root[data-theme="dark"] table.grid tr.sel .wmon-sym { color: var(--dk-on-fill); }
 :root[data-theme="dark"] table.grid.mx.cal tr.past td.lbl { color: #789cc5; }
 :root[data-theme="dark"] table.grid.mx.cal tr.next td { background: #031e3c; }
 /* other rows painted with the navy selection fill (COMP/FII target row, DCF current row) and the OPT in-the-money

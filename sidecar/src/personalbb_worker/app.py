@@ -1,16 +1,21 @@
 """Local HTTP API (stdlib only). Binds to loopback; the UI talks to /api/*."""
 
+import importlib
 import json
 import os
+import queue
 import re
+import tempfile
 import threading
 import traceback
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
 
-from . import __version__, bonds, comps, config, connectors, estimates, fixtures, intraday, ledger, markets, newsfeed, ratios, notebook, screen, store, vintages
+from . import (__version__, ai, aircraft, alerts, backup, bonds, cachegc, config, connectors, debentures, docviewer,
+               fixtures, intraday, ivhist, ledger, license, markets, newsfeed, ratios, salt, screen, store, vintages)
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
@@ -86,7 +91,7 @@ def h_health(q):
 
 def h_status(q):
     return {"mode": config.MODE, "data_dir": str(config.DATA_DIR), "state_dir": str(config.STATE_DIR),
-            "raw_cache": raw_cache_usage(), "universe": _warm,
+            "raw_cache": raw_cache_usage(), "universe": _warm, "schema_version": store.schema_version(),
             "counts": {t: store.one(f"SELECT COUNT(*) AS n FROM {t}")["n"]
                        for t in ("security", "company", "fundamental_fact", "price_bar", "macro_obs", "ledger_txn")}}
 
@@ -424,145 +429,234 @@ def h_ledger(q):
     return {"entries": ledger.entries(), **ledger.positions()}
 
 
-ROUTES_GET = [
-    (r"^/api/health$", h_health),
-    (r"^/api/status$", h_status),
-    (r"^/api/search$", h_search),
-    (r"^/api/security/([A-Za-z0-9.\-]+)$", h_security),
-    (r"^/api/fin/([A-Za-z0-9.\-]+)$", h_fin),
-    (r"^/api/prices/([A-Za-z0-9.\-]+)$", h_prices),
-    (r"^/api/div/([A-Za-z0-9.\-]+)$", h_div),
-    (r"^/api/docs/([A-Za-z0-9.\-]+)$", h_docs),
-    (r"^/api/series/([A-Za-z0-9:%_.\-]+)$", h_series),
-    (r"^/api/macro/([A-Za-z]+)$", h_macro),
-    (r"^/api/bond$", h_bond),
-    (r"^/api/screen$", h_screen),
-    (r"^/api/ledger$", h_ledger),
-    (r"^/api/monitor$", h_monitor),
-    (r"^/api/news$", h_news),
-    (r"^/api/connectors$", h_connectors),
-    (r"^/api/crypto/markets$", h_crypto_markets),
-    (r"^/api/bars/([A-Za-z0-9.\-]+)$", h_bars),
-]
-# Feature modules contribute their own routes (POST handlers take the decoded JSON body).
-ROUTES_GET += comps.ROUTES_GET + estimates.ROUTES_GET + notebook.ROUTES_GET
-from . import fii, funds, futures, insiders, options, tesouro  # noqa: E402  (brapi Pro data)
-ROUTES_GET += (options.ROUTES_GET + futures.ROUTES_GET + fii.ROUTES_GET + funds.ROUTES_GET + insiders.ROUTES_GET
-               + tesouro.ROUTES_GET)
-from . import stats_api  # noqa: E402  (BETA, CORR, corporate events; imports app lazily)
-ROUTES_GET += stats_api.ROUTES_GET
-from . import drawings  # noqa: E402  (chart drawings per security)
-ROUTES_GET += drawings.ROUTES_GET
-from . import performance  # noqa: E402  (TWR + benchmarks from the ledger)
-ROUTES_GET += performance.ROUTES_GET
-from . import calc, curves, econcal, ecst, focus, fx  # noqa: E402  (CROSS, FOCUS, ECON, CAL, CURVE/YIELDS, CALC)
-ROUTES_GET += fx.ROUTES_GET + focus.ROUTES_GET + ecst.ROUTES_GET + econcal.ROUTES_GET + curves.ROUTES_GET + calc.ROUTES_GET
-from . import curveanalytics  # noqa: E402  (CURVE BR analytics: Regime / Risco / PU / Modelo)
-ROUTES_GET += curveanalytics.ROUTES_GET
-from . import totalreturn  # noqa: E402  (TRA: price vs total return, any market)
-ROUTES_GET += totalreturn.ROUTES_GET
-from . import fields  # noqa: E402  (FLDS data dictionary)
-ROUTES_GET += fields.ROUTES_GET
-from . import docviewer  # noqa: E402  (document viewer: filings as filed, by SHA-256)
-ROUTES_GET += docviewer.ROUTES_GET
-from . import movers, worldmarkets  # noqa: E402  (MOST movers, WEI world markets)
-ROUTES_GET += movers.ROUTES_GET + worldmarkets.ROUTES_GET
-from . import monitorfields  # noqa: E402  (W custom columns catalogue)
-ROUTES_GET += monitorfields.ROUTES_GET
-from . import attribution, risk  # noqa: E402  (RISK: VaR/ES/stress; ATTR: Brinson–Fachler vs Ibovespa)
-ROUTES_GET += risk.ROUTES_GET + attribution.ROUTES_GET
-from . import alerts  # noqa: E402  (ALRT: CVM IPE / SEC filing alerts for the W lists)
-ROUTES_GET += alerts.ROUTES_GET
-from . import holders, members, wacc  # noqa: E402  (HDS shareholders, MEMB index members, WACC)
-ROUTES_GET += holders.ROUTES_GET + members.ROUTES_GET + wacc.ROUTES_GET
-from . import gmm, marketmap, weather  # noqa: E402  (GMM macro movers, MMAP market map, CLOCK weather)
-ROUTES_GET += gmm.ROUTES_GET + marketmap.ROUTES_GET + weather.ROUTES_GET
-from . import markethours  # noqa: E402  (B3 / NYSE open-closed state for the status bar)
-ROUTES_GET += markethours.ROUTES_GET
-ROUTES_POST =estimates.ROUTES_POST + notebook.ROUTES_POST + [
-    (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
-    (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
-    (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""), body.get("secret"))),
-    (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
-]
-ROUTES_POST += drawings.ROUTES_POST
-ROUTES_POST += alerts.ROUTES_POST
-from . import apidoc, nse, ql, salt, snapshots  # noqa: E402  (SALT alerts, QL console, NSE search, SNAP exports, API reference)
-ROUTES_GET += salt.ROUTES_GET + ql.ROUTES_GET + nse.ROUTES_GET + snapshots.ROUTES_GET + apidoc.ROUTES_GET
-ROUTES_POST += salt.ROUTES_POST + nse.ROUTES_POST + snapshots.ROUTES_POST
-from . import cbank, commodities, ratepath, swaps  # noqa: E402  (GLCO, WIRP, SWAP, CENB)
-ROUTES_GET += commodities.ROUTES_GET + ratepath.ROUTES_GET + swaps.ROUTES_GET + cbank.ROUTES_GET
-from . import aircraft, vessels  # noqa: E402  (AIR aircraft map/watchlist/trails, SHIP AIS vessels)
-ROUTES_GET += aircraft.ROUTES_GET + vessels.ROUTES_GET
-ROUTES_POST += aircraft.ROUTES_POST
-from . import backtest, factors, optimiser  # noqa: E402  (PORTOPT optimiser, BTST back-tester, FACT factor research)
-ROUTES_GET += optimiser.ROUTES_GET + backtest.ROUTES_GET + factors.ROUTES_GET
-from . import debentures, ivhist, lending, optbacktest, relsec  # noqa: E402  (OBT, HIVG, SI, RELS, DEB)
-ROUTES_GET += optbacktest.ROUTES_GET + ivhist.ROUTES_GET + lending.ROUTES_GET + relsec.ROUTES_GET + debentures.ROUTES_GET
-ROUTES_GET += vintages.ROUTES_GET  # VINT: /api/vint, /api/vint/<id>, /asof, /compare
-from . import xl  # noqa: E402  (XL: Excel BDP/BDH/BDS formulas, PersonalBB.bas download)
-ROUTES_GET += xl.ROUTES_GET
-from . import events  # noqa: E402  (ERN results calendar, EVTS event study)
-ROUTES_GET += events.ROUTES_GET
-ROUTES_POST += events.ROUTES_POST
-from . import dcf  # noqa: E402  (DCF: FCFF / residual-income valuation, saved cases)
-ROUTES_GET += dcf.ROUTES_GET
-ROUTES_POST += dcf.ROUTES_POST
-from . import pitshares  # noqa: E402  (PIT shares/universe: /api/pitshares/<ticker|cd_cvm>?date=, /api/pitu?date=&n=&min=)
-ROUTES_GET += pitshares.ROUTES_GET
-from . import license  # noqa: E402  (sign-in for installed copies: username + personal key, session per computer)
-ROUTES_GET += license.ROUTES_GET
-ROUTES_POST += license.ROUTES_POST
-from . import vault  # noqa: E402  (per-account API key vault, end-to-end encrypted, in the accounts database)
-ROUTES_GET += vault.ROUTES_GET
-ROUTES_POST += vault.ROUTES_POST
-from . import ai  # noqa: E402  (ASK assistant, document summaries/Q&A, news brief, plain-language SQL)
-ROUTES_GET += ai.ROUTES_GET
-ROUTES_POST += ai.ROUTES_POST
-from . import paper  # noqa: E402  (CHART paper trading: simulated orders at the worker's delayed last price)
-ROUTES_GET += paper.ROUTES_GET
-ROUTES_POST += paper.ROUTES_POST
-from . import garch, regimes  # noqa: E402  (GARCH vol, VOLS vol state, CHART GARCH bands, REGM HMM regimes)
-ROUTES_GET += garch.ROUTES_GET + regimes.ROUTES_GET
-from . import quotes  # noqa: E402  (COT multi-asset quote table: /api/quotes?ids=)
-ROUTES_GET += quotes.ROUTES_GET
-# Etapa 4 — Fase 2 (portfólio, macro, risco). /api/yields/spreads is already in curves.ROUTES_GET.
-from . import cycles, inflation  # noqa: E402  (CYCL business-cycle quadrant, INFL IPCA/cores/breakeven/US CPI)
-ROUTES_GET += cycles.ROUTES_GET + inflation.ROUTES_GET
-from . import credit, usdmon  # noqa: E402  (CRED credit spreads, USD dollar monitor)
-ROUTES_GET += credit.ROUTES_GET + usdmon.ROUTES_GET
-from . import flow, liquidity  # noqa: E402  (LIQ liquidity /api/liq/*, FLOW investor + FX flow /api/flow)
-ROUTES_GET += liquidity.ROUTES_GET + flow.ROUTES_GET
-from . import regimemap, volcones  # noqa: E402  (VCON vol cones, RMAP multi-asset regime map)
-ROUTES_GET += volcones.ROUTES_GET + regimemap.ROUTES_GET
-from . import exposure, scenarios  # noqa: E402  (EXPO exposure by sector/currency/class/factor/regime; SCEN scenario shocks)
-ROUTES_GET += exposure.ROUTES_GET + scenarios.ROUTES_GET
-from . import anomalies, corrmap, drawsignal, rrg  # noqa: E402  (RRG, CORM, ANOM, DRAW)
-ROUTES_GET += rrg.ROUTES_GET + corrmap.ROUTES_GET + anomalies.ROUTES_GET + drawsignal.ROUTES_GET
-# Etapa 5 — Fase 3 (gestão, pesquisa, extras)
-from . import pairs, vtgt  # noqa: E402  (VTGT vol targeting /api/vtgt; PAIR cointegration /api/pair, /api/pair/scan)
-ROUTES_GET += vtgt.ROUTES_GET + pairs.ROUTES_GET
-from . import decisions, thesis  # noqa: E402  (TESE theses linked to SALT rules, DECI decision journal)
-ROUTES_GET += thesis.ROUTES_GET + decisions.ROUTES_GET
-ROUTES_POST += thesis.ROUTES_POST + decisions.ROUTES_POST
-from . import hypo  # noqa: E402  (HYPO hypothesis tester: /api/hypo, /api/hypo/grammar, POST /api/hypo/run, /api/hypo/parse)
-ROUTES_GET += hypo.ROUTES_GET
-ROUTES_POST += hypo.ROUTES_POST
-from . import rulebt  # noqa: E402  (RBT rule back-test per security: /api/rbt/<ticker>)
-ROUTES_GET += rulebt.ROUTES_GET
-from . import volsurface  # noqa: E402  (IVS implied-vol surface /api/ivs/<TICKER>)
-ROUTES_GET += volsurface.ROUTES_GET
-from . import brfactors, seasstats  # noqa: E402  (FCTR fatores Brasil /api/fctr; SEAS significance /api/seas/sig/<ticker>)
-ROUTES_GET += brfactors.ROUTES_GET + seasstats.ROUTES_GET
+APP_GET, APP_POST = "app:GET", "app:POST"  # this module's own routes in ROUTE_MODULES
+_OWN_ROUTES = {
+    APP_GET: SimpleNamespace(ROUTES_GET=[
+        (r"^/api/health$", h_health),
+        (r"^/api/status$", h_status),
+        (r"^/api/search$", h_search),
+        (r"^/api/security/([A-Za-z0-9.\-]+)$", h_security),
+        (r"^/api/fin/([A-Za-z0-9.\-]+)$", h_fin),
+        (r"^/api/prices/([A-Za-z0-9.\-]+)$", h_prices),
+        (r"^/api/div/([A-Za-z0-9.\-]+)$", h_div),
+        (r"^/api/docs/([A-Za-z0-9.\-]+)$", h_docs),
+        (r"^/api/series/([A-Za-z0-9:%_.\-]+)$", h_series),
+        (r"^/api/macro/([A-Za-z]+)$", h_macro),
+        (r"^/api/bond$", h_bond),
+        (r"^/api/screen$", h_screen),
+        (r"^/api/ledger$", h_ledger),
+        (r"^/api/monitor$", h_monitor),
+        (r"^/api/news$", h_news),
+        (r"^/api/connectors$", h_connectors),
+        (r"^/api/crypto/markets$", h_crypto_markets),
+        (r"^/api/bars/([A-Za-z0-9.\-]+)$", h_bars),
+    ]),
+    APP_POST: SimpleNamespace(ROUTES_POST=[
+        (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
+        (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
+        (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""), body.get("secret"))),
+        (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
+    ]),
+}
+
+# Where every route comes from, in precedence order: a request goes to the first pattern that matches, so an earlier
+# entry shadows a later one. Each name is a module of this package with ROUTES_GET and/or ROUTES_POST (POST handlers
+# take the decoded JSON body). New modules go at the end; test_app_core names any module left out.
+ROUTE_MODULES = (
+    APP_GET, "comps", "estimates", "notebook", APP_POST,
+    "options", "futures", "fii", "funds", "insiders", "tesouro",  # brapi Pro data
+    "stats_api",  # BETA, CORR, corporate events
+    "drawings",  # chart drawings per security
+    "performance",  # TWR + benchmarks from the ledger
+    "fx", "focus", "ecst", "econcal", "curves", "calc",  # CROSS, FOCUS, ECON, CAL, CURVE/YIELDS, CALC
+    "curveanalytics",  # CURVE BR analytics: Regime / Risco / PU / Modelo
+    "totalreturn",  # TRA: price vs total return
+    "fields",  # FLDS data dictionary
+    "docviewer",  # filings as filed, by SHA-256
+    "movers", "worldmarkets",  # MOST, WEI
+    "monitorfields",  # W custom columns catalogue
+    "risk", "attribution",  # RISK VaR/ES/stress, ATTR Brinson–Fachler
+    "alerts",  # ALRT: CVM IPE / SEC filing alerts for the W lists
+    "holders", "members", "wacc",  # HDS, MEMB, WACC
+    "gmm", "marketmap", "weather",  # GMM, MMAP, CLOCK weather
+    "markethours",  # B3 / NYSE open-closed state for the status bar
+    "salt", "ql", "nse", "snapshots", "apidoc",  # SALT, QL, NSE, SNAP, APIDOC
+    "commodities", "ratepath", "swaps", "cbank",  # GLCO, WIRP, SWAP, CENB
+    "aircraft", "vessels",  # AIR, SHIP
+    "optimiser", "backtest", "factors",  # PORTOPT, BTST, FACT
+    "optbacktest", "ivhist", "lending", "relsec", "debentures",  # OBT, HIVG, SI, RELS, DEB
+    "vintages",  # VINT revision history
+    "xl",  # Excel BDP/BDH/BDS, PersonalBB.bas
+    "events",  # ERN results calendar, EVTS event study
+    "dcf",  # DCF valuation, saved cases
+    "pitshares",  # point-in-time shares and universe
+    "license",  # sign-in for installed copies
+    "vault",  # per-account API key vault
+    "ai",  # ASK assistant; also serves aidocs' routes (summaries, Q&A, news brief, SQL)
+    "paper",  # CHART paper trading
+    "garch", "regimes",  # GARCH, VOLS, REGM
+    "quotes",  # COT multi-asset quote table
+    # Etapa 4 — portfolio, macro, risk (/api/yields/spreads is in curves)
+    "cycles", "inflation", "credit", "usdmon", "liquidity", "flow", "volcones", "regimemap", "exposure", "scenarios",
+    "rrg", "corrmap", "anomalies", "drawsignal",
+    # Etapa 5 — management, research, extras
+    "thesis", "decisions", "hypo", "rulebt", "vtgt", "pairs", "brfactors", "seasstats", "volsurface",
+    "backup",  # daily backup of the state databases
+    "cachegc",  # raw download / kv cache size limit
+    "diag",  # /api/diag support bundle (zip, redacted), /api/app/info
+    "settingsync",  # encrypted settings sync with the account
+    "dvdcal", "sectorpanel",  # DVDCAL dividend calendar, SETOR sector panel
+    "cvmfunds",  # FHLD, FFLOW, FIIM: CVM fund open data
+    "iperatings", "nefin",  # RATG/TRNS (IPE), NEFIN factors
+    "altdata", "nowcast", "termprem",  # ALT, NOWC, TERMP
+)
 
 
-class Server(ThreadingHTTPServer):
+def _provider(name: str):
+    return _OWN_ROUTES.get(name) or importlib.import_module(f".{name}", __package__)
+
+
+def _collect(attr: str) -> list:
+    return [route for name in ROUTE_MODULES for route in getattr(_provider(name), attr, ())]
+
+
+# Module-level lists: apidoc, ai and tests read them, and tests patch them.
+ROUTES_GET = _collect("ROUTES_GET")
+ROUTES_POST = _collect("ROUTES_POST")
+
+
+# ------------------------------------------------------------------ dispatch
+
+_LITERAL_HEAD = re.compile(r"\^?/api/([A-Za-z0-9_-]+)(?:/(?![?*+{])|\$\Z)")
+
+
+def first_segment(pattern: str) -> str | None:
+    """The literal first segment after /api/ of every path the pattern matches, or None when the pattern does not
+    pin one down (an alternation, a quantified or partial segment, inline flags…)."""
+    m = None if "|" in pattern else _LITERAL_HEAD.match(pattern)
+    return m.group(1) if m else None
+
+
+class RouteTable:
+    """Routes grouped by the first path segment after /api/: a request is tried only against its own group plus
+    the patterns without a literal segment, in list order — the same answer as scanning the whole list."""
+
+    def __init__(self, routes: list):
+        self.routes, self.size = routes, len(routes)
+        compiled = [(re.compile(p), fn, first_segment(p)) for p, fn in routes]
+        self._unpinned = [(rx, fn) for rx, fn, seg in compiled if seg is None]
+        self._groups = {seg: [(rx, fn) for rx, fn, s in compiled if s in (seg, None)]
+                        for seg in {s for *_, s in compiled if s is not None}}
+
+    def match(self, path: str) -> tuple | None:
+        """(handler, groups) of the first matching route, or None."""
+        # '$' also matches before one trailing newline (a decoded %0A), so that newline is not part of the segment.
+        seg = path[5:].split("/", 1)[0].removesuffix("\n") if path.startswith("/api/") else None
+        for rx, fn in self._groups.get(seg, self._unpinned):
+            if m := rx.match(path):
+                return fn, m.groups()
+        return None
+
+
+_tables: dict[str, RouteTable] = {}
+
+
+def _match(method: str, routes: list, path: str) -> tuple | None:
+    table = _tables.get(method)
+    if table is None or table.routes is not routes or table.size != len(routes):
+        table = _tables[method] = RouteTable(routes)  # first request, or the list was patched / extended
+    return table.match(path)
+
+
+# ------------------------------------------------------------------ request guard
+
+def _loopback_host(host: str | None) -> bool:
+    host = (host or "").strip().lower()
+    name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+    return name in ("127.0.0.1", "localhost", "::1")
+
+
+def _origin_of(url: str | None) -> str | None:
+    parts = urllib.parse.urlsplit((url or "").strip())
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else None
+
+
+def refusal(headers) -> str | None:
+    """Why this worker must answer 403 instead of serving the request, or None.
+
+    Host must name the loopback: a page that rebinds its own domain to 127.0.0.1 (DNS rebinding) still sends that
+    domain in Host, so it gets nothing back — not the ledger, the cache or the QL console.
+    Browsers mark a request started by another site's page Sec-Fetch-Site: cross-site. It is served only when its
+    Origin, or the origin of its Referer (an iframe navigation carries no Origin), is this app; so other sites cannot
+    spend source quotas or start work with plain GETs either. Requests without the header (curl, Excel WEBSERVICE,
+    notebooks) and same-origin / same-site / typed-in (none) ones pass; the Vite proxy forwards the page's
+    same-origin."""
+    if not _loopback_host(headers.get("Host")):
+        return "host not allowed"
+    if (headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site" and \
+            headers.get("Origin") not in ALLOWED_ORIGINS and _origin_of(headers.get("Referer")) not in ALLOWED_ORIGINS:
+        return "cross-site request not allowed"
+    return None
+
+
+# ------------------------------------------------------------------ server
+
+HTTP_THREADS_DEFAULT = 16
+UPLOAD_MAX_BYTES = 600 * 1024 * 1024
+UPLOAD_SPOOL_BYTES = 8 * 1024 * 1024  # a larger body is written to a temp file as it arrives
+_CHUNK = 1024 * 1024
+
+
+def http_threads() -> int:
+    """Request threads: PERSONALBB_HTTP_THREADS (1–256), default 16."""
+    try:
+        n = int(os.environ.get("PERSONALBB_HTTP_THREADS") or HTTP_THREADS_DEFAULT)
+    except ValueError:
+        return HTTP_THREADS_DEFAULT
+    return max(1, min(n, 256))
+
+
+class Server(HTTPServer):
+    """Answers on a fixed pool of threads instead of a new thread per request: concurrency stays bounded, and each
+    thread keeps its sqlite connection. Connections are queued while every thread is busy. Responses keep the
+    HTTP/1.0 close-after-response semantics, which the NDJSON streams rely on to end."""
+
     # Windows SO_REUSEADDR lets a second worker bind the same port and share it silently: fail instead.
     allow_reuse_address = os.name != "nt"
+
+    def __init__(self, address, handler, threads: int | None = None):
+        self._queue: queue.SimpleQueue = queue.SimpleQueue()
+        self._threads: list[threading.Thread] = []  # set before binding: a failed bind calls server_close()
+        super().__init__(address, handler)
+        self._threads = [threading.Thread(target=self._serve_queue, name=f"http-{i}", daemon=True)
+                         for i in range(threads or http_threads())]
+        for t in self._threads:
+            t.start()
+
+    def process_request(self, request, client_address):
+        self._queue.put((request, client_address))
+
+    def _serve_queue(self):
+        while (item := self._queue.get()) is not None:
+            request, client_address = item
+            try:
+                self.finish_request(request, client_address)
+            except Exception:
+                self.handle_error(request, client_address)
+            finally:
+                self.shutdown_request(request)
+        store.close()
+
+    def server_close(self):
+        super().server_close()
+        for _ in self._threads:
+            self._queue.put(None)
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = f"PersonalBBWorker/{__version__}"
+    # A connection that never sends its request (a browser's speculative preconnect) frees its thread after this.
+    timeout = 60
 
     def log_message(self, fmt, *args):  # quieter console; the shell probes /api/health every 3 s (worker.log)
         if config.MODE != "fixtures" and not getattr(self, "path", "").startswith("/api/health"):
@@ -637,52 +731,77 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
-    def _host_ok(self) -> bool:
-        """Only answer requests addressed to a loopback name. A page on another site that rebinds its own
-        domain to 127.0.0.1 (DNS rebinding) still sends its domain in Host, so it gets nothing back —
-        not the ledger, the cache or the QL console."""
-        host = (self.headers.get("Host") or "").strip().lower()
-        name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
-        if name in ("127.0.0.1", "localhost", "::1"):
-            return True
-        self._send(403, {"error": "host not allowed"})
-        return False
+    def _refused(self) -> bool:
+        reason = refusal(self.headers)
+        if reason:
+            self._send(403, {"error": reason})
+        return reason is not None
 
     def do_OPTIONS(self):
-        if not self._host_ok():
+        if self._refused():
             return
         self.send_response(204)
         self._cors()
         self.end_headers()
 
     def do_GET(self):
-        if not self._host_ok():
+        if self._refused():
             return
         url = urllib.parse.urlsplit(self.path)
         if not license.allowed(url.path):
             return self._send(401, {"error": "entre com seu usuário e chave / sign in first", "login": True})
         q = dict(urllib.parse.parse_qsl(url.query))
-        for pattern, fn in ROUTES_GET:
-            m = re.match(pattern, url.path)
-            if m:
-                return self._run(fn, q, *m.groups())
+        hit = _match("GET", ROUTES_GET, url.path)
         # encodeURIComponent turns '^BVSP' into '%5EBVSP', which no [...^] ticker class matches: retry decoded.
-        dec = urllib.parse.unquote(url.path)
-        if dec != url.path:
-            for pattern, fn in ROUTES_GET:
-                m = re.match(pattern, dec)
-                if m:
-                    return self._run(fn, q, *m.groups())
-        self._send(404, {"error": f"no route {url.path}"})
+        if hit is None and (dec := urllib.parse.unquote(url.path)) != url.path:
+            hit = _match("GET", ROUTES_GET, dec)
+        if hit is None:
+            return self._send(404, {"error": f"no route {url.path}"})
+        fn, groups = hit
+        self._run(fn, q, *groups)
+
+    def _content_length(self) -> int:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ValueError("invalid Content-Length") from None
+        if n < 0:
+            raise ValueError("invalid Content-Length")
+        if n > UPLOAD_MAX_BYTES:
+            raise ValueError("upload too large")
+        return n
 
     def _body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 600 * 1024 * 1024:
-            raise ValueError("upload too large")
-        return self.rfile.read(n)
+        n = self._content_length()
+        data = self.rfile.read(n)
+        if len(data) < n:
+            raise ValueError("request body truncated")
+        return data
+
+    def _upload(self):
+        """The request body as a file at position 0: in memory up to UPLOAD_SPOOL_BYTES, then on disk, so a large
+        upload is never held in memory while it arrives. The caller closes it (the temp file goes with it)."""
+        left = self._content_length()
+        f = tempfile.SpooledTemporaryFile(max_size=UPLOAD_SPOOL_BYTES)
+        try:
+            while left:
+                chunk = self.rfile.read(min(left, _CHUNK))
+                if not chunk:
+                    raise ValueError("request body truncated")
+                f.write(chunk)
+                left -= len(chunk)
+            f.seek(0)
+            return f
+        except BaseException:
+            f.close()
+            raise
+
+    def _import_cotahist(self) -> dict:
+        with self._upload() as f:
+            return cotahist.import_bytes(f.read(), self.headers.get("X-Filename") or "")
 
     def do_POST(self):
-        if not self._host_ok():
+        if self._refused():
             return
         path = urllib.parse.urlsplit(self.path).path
         # Browsers always send Origin on cross-site POSTs: refuse any page that is not this app,
@@ -692,21 +811,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "origin not allowed"})
         if not license.allowed(path):
             return self._send(401, {"error": "entre com seu usuário e chave / sign in first", "login": True})
+        # Inline routes keep the `return self._run(lambda: ...)` shape: apidoc reads them from this source.
         if path == "/api/import/cotahist":
-            return self._run(lambda: cotahist.import_bytes(self._body(), self.headers.get("X-Filename") or ""))
+            return self._run(lambda: self._import_cotahist())
         if path == "/api/ledger":
             return self._run(lambda: ledger.add(json.loads(self._body() or b"{}")))
         m = re.match(r"^/api/ledger/(\d+)/reverse$", path)
         if m:
             return self._run(lambda: ledger.reverse(int(m.group(1))))
-        for pattern, fn in ROUTES_POST:
-            m = re.match(pattern, path)
-            if m:
-                return self._run(lambda: fn(json.loads(self._body() or b"{}"), *m.groups()))
-        self._send(404, {"error": f"no route {path}"})
+        hit = _match("POST", ROUTES_POST, path)
+        if hit is None:
+            return self._send(404, {"error": f"no route {path}"})
+        fn, groups = hit
+        self._run(lambda: fn(json.loads(self._body() or b"{}"), *groups))
 
 
-def main():
+def _start_pollers():
     threading.Thread(target=_warm_universe, daemon=True).start()
     newsfeed.start_poller()
     alerts.start_poller()
@@ -714,9 +834,15 @@ def main():
     ivhist.start_poller()  # daily ATM-IV snapshot for watched B3 underlyings
     debentures.start_poller()  # ANBIMA 5-day file every 6 h -> local history
     salt.start_poller()
+    backup.start_poller()  # daily copy of the state databases
+    cachegc.start_poller()  # raw download / kv cache size limit
+
+
+def main():
+    _start_pollers()
     srv = Server((config.HOST, config.PORT), Handler)
     print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "
-          f"state={config.STATE_DIR}", flush=True)
+          f"state={config.STATE_DIR} threads={http_threads()}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

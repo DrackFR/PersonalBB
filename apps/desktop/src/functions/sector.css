@@ -1,0 +1,24 @@
+/* SETOR — sector panel */
+.sec-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+.sec-warn { color: var(--stale); }
+.sec-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 6px; padding: 0 6px 6px; }
+.sec-card { border: 1px solid var(--border); background: var(--bg-raised); padding: 6px 8px; min-width: 0; }
+.sec-h { font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+.sec-boxrow { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; column-gap: 6px; font-size: 11.5px; }
+.sec-boxl { color: var(--label); }
+.sec-boxv { grid-column: 2; color: var(--text-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+svg.sec-box { width: 100%; height: 34px; }
+svg.sec-box .whisker { stroke: var(--text-muted); stroke-width: 1; }
+svg.sec-box .iqr { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); }
+svg.sec-box .median { stroke: var(--text-primary); stroke-width: 2; }
+svg.sec-box .pt { fill: var(--text-secondary); fill-opacity: .7; }
+svg.sec-box .hl, svg.sec-scatter .hl { fill: var(--focus, var(--accent)); stroke: var(--bg-panel); stroke-width: 1; }
+svg.sec-scatter { width: 100%; max-height: 320px; }
+svg.sec-scatter .axis { stroke: var(--border); }
+svg.sec-scatter .fit { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 5 3; }
+svg.sec-scatter .pt { fill: var(--accent); fill-opacity: .8; }
+svg.sec-scatter .tick, svg.sec-scatter .axlabel { fill: var(--text-muted); font-size: 10px; }
+svg.sec-scatter .lbl { fill: var(--text-secondary); font-size: 9.5px; }
+svg.sec-scatter text.lbl.hl { fill: var(--text-primary); font-weight: 600; stroke: none; }
+table.grid tr.sec-hlrow td { background: var(--bg-hover); font-weight: 600; }
+table.grid tr.sec-nodata td { color: var(--text-muted); }

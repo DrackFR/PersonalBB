@@ -128,6 +128,8 @@ def clean(body, old: dict | None = None) -> dict:
     if old:
         for k in ("ledger_ids", "emotions", "tags"):
             base[k] = json.loads(old.get(k) or "[]")
+        if old.get("price_basis") != "manual":
+            base["price"] = None  # a derived (ledger) price is re-derived, never kept as if typed in
     m = {**base, **{k: body[k] for k in FIELDS if k in body}}
     ticker = str(m.get("ticker") or "").strip().upper()
     if not thesis.TICKER_RX.match(ticker):

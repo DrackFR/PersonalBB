@@ -16,7 +16,8 @@
 //  * Release (installed): the bundled embeddable Python (resources\python) runs the
 //    bundled worker (resources\sidecar); sign-in with username + personal key is
 //    required (PERSONALBB_REQUIRE_LOGIN=1); the worker log goes to
-//    %LOCALAPPDATA%\PersonalBB\logs\worker.log.
+//    %LOCALAPPDATA%\PersonalBB\logs\worker.log (the shell's own notes go to the same file), rotated before each
+//    spawn once it passes 5 MB: worker.log -> worker.1.log … worker.5.log. The worker's /api/diag bundles its tail.
 // The UI reads the state with the `worker_status` command (boot.ts splash).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -24,7 +25,7 @@ use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -35,6 +36,8 @@ use tauri::{Manager, RunEvent};
 const WORKER_ADDR: &str = "127.0.0.1:18100";
 const MAX_STARTS_PER_MIN: usize = 5;
 const START_TIMEOUT: Duration = Duration::from_secs(90); // own child alive but never healthy -> kill + retry
+const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
+const LOG_KEEP: u32 = 5; // rotated generations: worker.1.log (newest) … worker.5.log
 
 #[derive(Clone)]
 struct Status {
@@ -174,6 +177,27 @@ fn log_path(app: &tauri::AppHandle) -> Option<PathBuf> {
     Some(logs.join("worker.log"))
 }
 
+/// `worker.log` -> `worker.N.log`.
+fn rotated(path: &Path, n: u32) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    path.with_file_name(format!("{stem}.{n}{ext}"))
+}
+
+/// Shifts a log past LOG_MAX_BYTES down one generation, dropping the oldest. Called right before a spawn, when no
+/// child of ours holds the file (Windows refuses to rename a file another process has open); a failed rename just
+/// leaves the log growing until the next spawn.
+fn rotate_log(path: &Path) {
+    if fs::metadata(path).map_or(true, |m| m.len() <= LOG_MAX_BYTES) {
+        return;
+    }
+    let _ = fs::remove_file(rotated(path, LOG_KEEP));
+    for n in (1..LOG_KEEP).rev() {
+        let _ = fs::rename(rotated(path, n), rotated(path, n + 1));
+    }
+    let _ = fs::rename(path, rotated(path, 1));
+}
+
 fn no_window(cmd: &mut Command) {
     #[cfg(windows)]
     {
@@ -200,6 +224,7 @@ fn worker_command(app: &tauri::AppHandle, log: Option<&PathBuf>) -> Command {
         cmd
     };
     if let Some(p) = log {
+        rotate_log(p);
         if let Ok(f) = OpenOptions::new().create(true).append(true).open(p) {
             if let Ok(f2) = f.try_clone() {
                 cmd.stdout(Stdio::from(f)).stderr(Stdio::from(f2));
@@ -446,6 +471,35 @@ fn supervise(app: tauri::AppHandle, sup: Arc<Sup>) {
     }
 }
 
+/// Opens an https link in the default browser (the update banner's download link): the webview itself does not open
+/// new windows. Only https, so a page can never make the shell launch a file or a custom protocol handler.
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !is_web_link(&url) {
+        return Err("só links https podem ser abertos".into());
+    }
+    let mut cmd = if cfg!(windows) {
+        let mut c = Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &url]);
+        c
+    } else {
+        let mut c = Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
+        c.arg(&url);
+        c
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    no_window(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait()); // reap the launcher
+    Ok(())
+}
+
+fn is_web_link(url: &str) -> bool {
+    url.len() <= 2048
+        && url.strip_prefix("https://").is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+        && url.chars().all(|c| c.is_ascii_graphic())
+}
+
 #[tauri::command]
 fn worker_status(sup: tauri::State<'_, Arc<Sup>>) -> String {
     let s = sup.status.lock().unwrap().clone();
@@ -459,7 +513,7 @@ fn worker_status(sup: tauri::State<'_, Arc<Sup>>) -> String {
 
 fn main() {
     let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![worker_status])
+        .invoke_handler(tauri::generate_handler![worker_status, open_external])
         .setup(|app| {
             let h = app.handle().clone();
             let sup = Arc::new(Sup {
@@ -514,5 +568,33 @@ mod tests {
         assert!(ver_tuple("1.0.0") >= ver_tuple("1.0.0"));
         assert_eq!(json_esc("C:\\x\"y"), "\"C:\\\\x\\\"y\"");
         assert_eq!(json_str("{\"a\" :  \"b\"}", "a").as_deref(), Some("b"));
+        assert!(is_web_link("https://github.com/x/releases/tag/v0.2.0"));
+        for bad in ["http://x.com", "file:///C:/x.exe", "https://", "https:///x", "https://a b", "javascript:alert(1)"] {
+            assert!(!is_web_link(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn log_rotation() {
+        let dir = std::env::temp_dir().join(format!("pbb-rotate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("worker.log");
+        assert_eq!(rotated(&log, 3), dir.join("worker.3.log"));
+        fs::write(&log, b"small").unwrap();
+        rotate_log(&log);
+        assert!(log.exists() && !rotated(&log, 1).exists(), "under the limit: untouched");
+        for n in 1..=LOG_KEEP {
+            fs::write(rotated(&log, n), n.to_string()).unwrap();
+        }
+        fs::write(&log, vec![b'x'; LOG_MAX_BYTES as usize + 1]).unwrap();
+        rotate_log(&log);
+        assert!(!log.exists());
+        assert_eq!(fs::metadata(rotated(&log, 1)).unwrap().len(), LOG_MAX_BYTES + 1);
+        for n in 2..=LOG_KEEP {
+            assert_eq!(fs::read_to_string(rotated(&log, n)).unwrap(), (n - 1).to_string());
+        }
+        assert!(!rotated(&log, LOG_KEEP + 1).exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

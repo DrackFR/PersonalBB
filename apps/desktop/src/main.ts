@@ -15,7 +15,11 @@ import type { MenuItem } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
 import { startSaltBadge } from "./functions/tools";
 import { el, fill, toast } from "./ui";
-import { licenseGate, session, signOut } from "./login";
+import { licenseGate, session } from "./login";
+import { accountMenuItems, startAccount } from "./account";
+import { maybeShowOnboarding } from "./onboarding";
+import { startSync, syncMenuItems } from "./sync";
+import { mountUpdateBanner } from "./update";
 import { waitForWorker } from "./boot";
 import { createTopbar, type WorkspaceInfo } from "./shell/topbar";
 import { startMarkets } from "./shell/markets";
@@ -44,7 +48,11 @@ if (solo) document.body.classList.add("solo");
 await waitForWorker();
 
 // Installed copies ask for username + personal key once per computer (the worker decides whether it is required).
-licenseGate().then(() => paintChrome());
+licenseGate().then(() => {
+  startAccount(); // licence banner, account menu state
+  if (!solo) void startSync(); // encrypted settings sync (no-op unless signed in with the vault unlocked)
+  paintChrome();
+});
 
 let ready = false;
 const grid = document.getElementById("grid")!;
@@ -234,7 +242,8 @@ function userItems(): MenuItem[] {
     { label: t("Estado do worker (STATUS)", "Worker status (STATUS)"), run: () => mgr.run("STATUS") },
     { label: t("Ajuda (HELP)", "Help (HELP)"), run: () => mgr.run(helpCmd()) },
     ...(isAdmin() ? [{ label: t("Usuários e chaves (USERS)", "Users and keys (USERS)"), run: () => mgr.run("USERS"), sep: true }] : []),
-    ...(session?.signed_in ? [{ label: t("Sair (log off)", "Sign out"), run: () => void signOut(), sep: !isAdmin() }] : []),
+    ...syncMenuItems(),
+    ...accountMenuItems(),
   ];
 }
 
@@ -273,6 +282,10 @@ const openSearch = installSearch(cmd, {
   leave: () => mgr.active?.bodyEl.focus(),
 });
 startMarkets();
+if (!solo) {
+  mountUpdateBanner();
+  void maybeShowOnboarding({ openWorkspace: (name) => openWorkspace(name), run: (cmd) => mgr.run(cmd) });
+}
 
 // Empty workspace (zero panels): centred instructions and a few starting points (after the reference's empty state).
 mgr.emptyView = () => el("div", { class: "ws-empty" },

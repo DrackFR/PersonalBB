@@ -104,6 +104,8 @@ function toolbar(o: Opts, go: (p: Partial<Opts>) => void): (Node | string)[] {
     e.addEventListener("change", fire);
     return e;
   };
+  // label and box stay together when the toolbar wraps in a narrow panel
+  const pair = (label: string, box: HTMLElement) => el("span", { class: "rb-pair" }, el("span", { class: "rb-lbl" }, label), box);
   const tog = (on: boolean, label: string, title: string, click: () => void) =>
     el("button", { class: `chip ${on ? "on" : ""}`, title, onclick: click }, label);
   const [fast, slow] = (o.ma ?? "").split(/[/\-x:]/);
@@ -137,18 +139,15 @@ function toolbar(o: Opts, go: (p: Partial<Opts>) => void): (Node | string)[] {
       onchange: (e: Event) => go({ close: (e.target as HTMLSelectElement).value === "CLOSE" }) },
       el("option", { value: "OPEN", selected: !o.close }, t("abertura t+1", "open t+1")),
       el("option", { value: "CLOSE", selected: o.close }, t("fechamento t+1", "close t+1"))),
-    el("span", { class: "rb-lbl" }, "bps"),
-    inp(o.cost, "5", t("Custo por operação, bps do valor negociado", "Cost per trade, bps of traded value"), (x) => go({ cost: x })),
-    el("span", { class: "rb-lbl" }, t("derr.", "slip")),
-    inp(o.slip, "5", t("Derrapagem, bps do valor negociado", "Slippage, bps of traded value"), (x) => go({ slip: x })),
-    o.ls ? el("span", { class: "rb-lbl" }, t("aluguel", "borrow")) : null,
-    o.ls ? inp(o.borrow, "0", t("Taxa de aluguel, % a.a. sobre o valor vendido", "Lending fee, % p.a. on the shorted value"), (x) => go({ borrow: x })) : null,
+    pair("bps", inp(o.cost, "5", t("Custo por operação, bps do valor negociado", "Cost per trade, bps of traded value"), (x) => go({ cost: x }))),
+    pair(t("derr.", "slip"), inp(o.slip, "5", t("Derrapagem, bps do valor negociado", "Slippage, bps of traded value"), (x) => go({ slip: x }))),
+    o.ls ? pair(t("aluguel", "borrow"), inp(o.borrow, "0", t("Taxa de aluguel, % a.a. sobre o valor vendido", "Lending fee, % p.a. on the shorted value"), (x) => go({ borrow: x }))) : null,
     gap(),
     el("select", { class: "dark-select rb-sel", title: t("Ajuste do HMM/GARCH", "HMM/GARCH fit"), onchange: (e: Event) => go({ full: (e.target as HTMLSelectElement).value === "FULL" }) },
       el("option", { value: "EXP", selected: !o.full }, t("ajuste anual (passado)", "yearly refit (past)")),
       el("option", { value: "FULL", selected: o.full }, t("ajuste amostra inteira", "full-sample fit"))),
-    el("span", { class: "rb-lbl" }, t("divisão", "split")),
-    inp(o.split, "70", t("Início do fora da amostra: % das sessões ou data AAAA-MM-DD", "Out-of-sample start: % of sessions or a YYYY-MM-DD date"), (x) => go({ split: x }), "rb-num rb-wide"),
+    pair(t("divisão", "split"),
+      inp(o.split, "70", t("Início do fora da amostra: % das sessões ou data AAAA-MM-DD", "Out-of-sample start: % of sessions or a YYYY-MM-DD date"), (x) => go({ split: x }), "rb-num rb-wide")),
     tog(o.wf, "WF", t("Walk-forward anual: parâmetros reescolhidos a cada ano pelo Sharpe passado", "Yearly walk-forward: parameters re-chosen each year by past Sharpe"), () => go({ wf: !o.wf })),
     tog(!o.nomc, "MC", t("Monte Carlo (bootstrap em blocos, 500 trajetórias)", "Monte Carlo (block bootstrap, 500 paths)"), () => go({ nomc: !o.nomc })),
   ].filter((x): x is HTMLElement => x !== null);
@@ -382,12 +381,12 @@ function draw(v: View, d: any) {
     el("div", { class: "sect" }, sp ? t(`Métricas — período inteiro, dentro (${num(sp.is_sessions, 0)} pregões) e fora da amostra (${num(sp.oos_sessions, 0)})`,
                                         `Metrics — full period, in sample (${num(sp.is_sessions, 0)} sessions) and out of sample (${num(sp.oos_sessions, 0)})`)
                                      : t("Métricas", "Metrics")),
-    table(mrows, mcols),
+    el("div", { class: "rb-x" }, table(mrows, mcols)),
     mcBlock,
     ...wfBlock,
     el("div", { class: "sect rb-sect" }, t(`Operações (${d.trades.length}, mais recentes primeiro)`, `Trades (${d.trades.length}, most recent first)`),
       el("button", { class: "chip rb-exp", onclick: tradeExport, title: t("Exportar operações (CSV)", "Export trades (CSV)") }, "CSV")),
-    d.trades.length ? table(trades, tcols, { sortable: true }) : el("div", { class: "note" }, t("Nenhuma operação no período.", "No trades in the period.")),
+    d.trades.length ? el("div", { class: "rb-x" }, table(trades, tcols, { sortable: true })) : el("div", { class: "note" }, t("Nenhuma operação no período.", "No trades in the period.")),
     el("div", { class: "note" },
       t(d.timing.pt, d.timing.en), " ",
       d.params.cash === "CDI" ? t("Caixa rende CDI; alavancagem paga CDI. ", "Cash earns the CDI; leverage pays the CDI. ") : t("Caixa sem remuneração. ", "Cash earns nothing. "),

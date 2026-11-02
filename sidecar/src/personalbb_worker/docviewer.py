@@ -102,8 +102,8 @@ def h_raw(q, sha, kind):
     data = path.read_bytes()
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable",
                "Content-Disposition": f'inline; filename="{sha[:12]}.{kind}"'}
-    if kind == "html":
-        base = (q.get("base") or "").replace('"', "")
+    if kind in ("html", "xml"):  # XML may be XHTML/SVG with script: same sandbox as HTML
+        base = (q.get("base") or "").replace('"', "") if kind == "html" else ""
         if base:
             try:
                 source_of(base)

@@ -35,7 +35,7 @@ LENGTH_LIMIT = 64 * 1024 * 1024  # largest string/blob a query may produce (cach
 KV_VIEW = "kv_public"
 # Keys of kv rows that must never be shown (GLOB patterns on lower(k)), and value markers of a credential.
 SECRET_KEY_GLOBS = ("*token*", "*secret*", "*passw*", "*api?key*", "*apikey*", "*credential*", "*bearer*", "*authoriz*",
-                    "*private*")
+                    "*private*", "vault:*", "license:*", "session*", "settings*", "sync:*")
 SECRET_VALUE_LIKES = ("%token=%", "%api_key=%", "%apikey=%", "%x-finnhub-token%", "%-api-key%", "%authorization%",
                       "%password%")
 

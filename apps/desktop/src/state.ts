@@ -67,7 +67,7 @@ if (settings.shell !== 2) {
   save("pbb.settings", settings);
 }
 // Development only: ?theme=<name> opens in that theme without saving it (headless screenshots of each theme).
-if (import.meta.env.DEV) {
+if (import.meta.env?.DEV) {  // ?. : undefined outside Vite (node unit tests)
   const q = new URLSearchParams(location.search).get("theme");
   if (q && ["modern", "modern-light", "terminal", "classic", "navy", "dark"].includes(q)) settings.theme = q as Settings["theme"];
 }

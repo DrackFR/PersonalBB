@@ -28,8 +28,11 @@ capital; daily return = pos × (w_A r_A − w_B r_B) with simple returns; ?cost 
 every position change. A position still open at the end of a sample is closed at its last close.
 
 Scanner: every pair of a list (≤ 15 tickers → ≤ 105 pairs), both directions tested, the direction with the lower
-p-value kept; ranked by p-value, then half-life. With many pairs some low p-values are luck (≈ 5% of unrelated pairs
-fall below 0.05), so the scan reports how many pairs were tested.
+p-value kept. Keeping the better of two tests roughly doubles the false-positive rate (≈ 8% of unrelated random walks
+fall below 0.05 on the raw minimum), so the scan's `pvalue` is Bonferroni-adjusted for the two directions,
+min(1, 2 p_min) (≤ 5% false positives per pair again); the one-direction p is `pvalue_raw` (the PAIR view of that
+direction shows it). Ranked by p-value, then half-life. With many pairs some low p-values are still luck (≈ 5% of
+unrelated pairs), so the scan reports how many pairs were tested.
 """
 
 import hashlib
@@ -51,7 +54,7 @@ COST_DEFAULT = 10.0
 WINDOW_DEFAULT = 120
 MIN_OBS = 120
 SCAN_MAX = 15
-SCAN_CACHE = 1
+SCAN_CACHE = 2
 _N = NormalDist()
 
 # MacKinnon (2010), Table 2 (constant): [τ∞, β₁, β₂] for 1%, 5%, 10%; N = number of variables.
@@ -388,7 +391,8 @@ def scan_pair(da: dict[str, float], db: dict[str, float], since: str) -> dict | 
     ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
     va, vb = sum((x - ma) ** 2 for x in ra), sum((x - mb) ** 2 for x in rb)
     rho = sum((x - ma) * (y - mb) for x, y in zip(ra, rb)) / math.sqrt(va * vb) if va > 0 and vb > 0 else None
-    return {"flip": flip, "beta": eg["beta"], "stat": eg["stat"], "pvalue": eg["pvalue"], "lag": eg["lag"],
+    return {"flip": flip, "beta": eg["beta"], "stat": eg["stat"], "pvalue": min(1.0, 2 * eg["pvalue"]),
+            "pvalue_raw": eg["pvalue"], "lag": eg["lag"],
             "half_life": hl["half_life"], "z_now": eg["resid"][-1] / sd if sd else None, "corr_returns": rho,
             "n": len(ds), "start": ds[0], "end": ds[-1]}
 
