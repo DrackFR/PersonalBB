@@ -112,6 +112,21 @@ class EngleGrangerTest(unittest.TestCase):
         self.assertGreater(rej / 150, 0.005)
         self.assertLess(rej / 150, 0.13)
 
+    def test_scan_size_under_the_null_with_both_directions(self):
+        # the raw minimum over the two directions rejects ~8% of unrelated pairs; the scan's adjusted p stays ≤ ~5%
+        rng = random.Random(5)
+        base = date(2020, 1, 1)
+        ds = [(base + timedelta(days=i)).isoformat() for i in range(300)]
+        raw = adj = 0
+        for _ in range(120):
+            a = dict(zip(ds, [math.exp(v) for v in rw(rng, 300, 0.01, 3)]))
+            b = dict(zip(ds, [math.exp(v) for v in rw(rng, 300, 0.01, 3)]))
+            r = pairs.scan_pair(a, b, "2000-01-01")
+            raw += r["pvalue_raw"] < 0.05
+            adj += r["pvalue"] < 0.05
+        self.assertLessEqual(adj, raw)
+        self.assertLess(adj / 120, 0.09)
+
     def test_half_life(self):
         rng = random.Random(2)
         hl = pairs.half_life(ar1(rng, 6000, 0.95, 1.0))
@@ -201,6 +216,8 @@ class ScanAndHandlerTest(unittest.TestCase):
         top = res["pairs"][0]
         self.assertEqual({top["a"], top["b"]}, {"AAAA3", "BBBB4"})
         self.assertLess(top["pvalue"], 0.01)
+        for r in res["pairs"]:   # both directions tried: Bonferroni over the two
+            self.assertAlmostEqual(r["pvalue"], min(1.0, 2 * r["pvalue_raw"]))
         self.assertEqual(res["errors"], {"ZZZZ3": "sem preços"})
         self.assertEqual([p["rank"] for p in res["pairs"]], list(range(1, len(res["pairs"]) + 1)))
         with mock.patch.object(corrmap, "load_closes", self.load):

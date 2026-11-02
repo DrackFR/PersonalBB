@@ -127,18 +127,22 @@ def bar_on(p: dict, day: str) -> tuple | None:
     return best
 
 
-def moves(p: dict, entry: float | None, day: str | None, sign: int = 1, last: float | None = None) -> dict:
-    """Price and total-return move from `entry` (a raw price on `day`) to `last` (default: the last close).
-    Total return divides the entry by the bar's adjustment factor adj_close/close on that day."""
-    last = p["last"] if last is None else last
+def moves(p: dict, entry: float | None, day: str | None, sign: int = 1, last: float | None = None,
+          last_day: str | None = None) -> dict:
+    """Price and total-return move from `entry` (a raw price on `day`) to `last` (default: the last close; a frozen
+    exit price passes its own `last_day`). Total return scales each raw price by its bar's adjustment factor
+    adj_close/close: (last · f_last) / (entry · f_entry) − 1, so proceeds paid after `last_day` do not count."""
+    if last is None:
+        last, last_day = p["last"], None
     if not entry or entry <= 0 or not last:
         return {"move": None, "move_tr": None}
     mv = last / entry - 1
     tr = None
     b = bar_on(p, day) if day else None
-    if b and b[1]:
-        f = b[2] / b[1]
-        tr = last / (entry * f) - 1 if f > 0 else None
+    e = bar_on(p, last_day) if last_day else (p["bars"][-1] if p.get("bars") else None)
+    if b and b[1] and e and e[1]:
+        f, fl = b[2] / b[1], e[2] / e[1]
+        tr = last * fl / (entry * f) - 1 if f > 0 and fl > 0 else None
     return {"move": sign * mv, "move_tr": None if tr is None else sign * tr}
 
 
@@ -440,8 +444,9 @@ def _out(th: dict, p: dict | None, today_s: str) -> dict:
         o["price_error"] = p["error"]
         return o
     o.update(last=p["last"], last_date=p["date"], price_source=p["source"])
-    ref = th["exit_price"] if th["status"] != "ativa" and th["exit_price"] else p["last"]
-    m = moves(p, th["entry_price"], th["entry_date"], sign, ref)
+    closed = th["status"] != "ativa" and th["exit_price"]
+    ref = th["exit_price"] if closed else p["last"]
+    m = moves(p, th["entry_price"], th["entry_date"], sign, ref, th["exit_date"] if closed else None)
     o["pnl"], o["pnl_tr"] = m["move"], m["move_tr"]
     last = p["last"]
     if th["target"]:

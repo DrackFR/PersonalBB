@@ -140,6 +140,24 @@ class ThesisTest(Base):
         with self.assertRaises(ValueError):
             thesis.op({"op": "status", "id": th["id"], "status": "talvez"}, self.p)
 
+    def test_closed_total_return_ignores_proceeds_after_exit(self):
+        # entry and exit both before the 2 % proceeds of 2026-10-01: the total return equals the price move
+        th = self.mk()["thesis"]
+        p = thesis.price_path("PETR4", self.p)
+        e, x = thesis.bar_on(p, "2026-09-10"), thesis.bar_on(p, "2026-09-25")
+        m = thesis.moves(p, e[1], e[0], 1, x[1], x[0])
+        self.assertAlmostEqual(m["move_tr"], m["move"])
+        conn = store.db()
+        with conn:
+            conn.execute("UPDATE thesis SET status='encerrada', entry_price=?, entry_date=?, exit_price=?, exit_date=?, "
+                         "closed_at=? WHERE id=?", (e[1], e[0], x[1], x[0], x[0] + "T18:00:00+00:00", th["id"]))
+        c = thesis.card(th["id"], self.p)
+        self.assertAlmostEqual(c["pnl"], x[1] / e[1] - 1)
+        self.assertAlmostEqual(c["pnl_tr"], c["pnl"])
+        # still open across the payout: the proceeds count (entry scaled by 0.98)
+        m = thesis.moves(p, e[1], e[0], 1)
+        self.assertAlmostEqual(m["move_tr"], p["last"] / (e[1] * 0.98) - 1, places=3)
+
     def test_salt_trigger_shows_as_fired(self):
         th = self.mk()["thesis"]
         self.p.last = 19.0
@@ -220,6 +238,15 @@ class DecisionTest(Base):
         self.assertEqual(d["price_basis"], f"ledger #{buy}")
         self.assertEqual(d["ledger"][0]["id"], buy)
         self.assertEqual(self.dec(ledger_ids=[buy], price=13.0)["price_basis"], "manual")
+        # an edit that does not touch the price re-derives it (still the ledger's, not "manual")
+        u = decisions.op({"op": "update", "id": d["id"], "decision": {"reason": "outra"}}, self.p)["decision"]
+        self.assertEqual((u["price"], u["price_basis"]), (13.5, f"ledger #{buy}"))
+        u = decisions.op({"op": "update", "id": d["id"], "decision": {"ledger_ids": []}}, self.p)["decision"]
+        self.assertNotEqual(u["price_basis"], "manual")
+        self.assertNotEqual(u["price"], 13.5)                  # unlinked: back to the day's close
+        m = decisions.op({"op": "update", "id": d["id"], "decision": {"price": 12.0}}, self.p)["decision"]
+        m = decisions.op({"op": "update", "id": d["id"], "decision": {"reason": "mais uma"}}, self.p)["decision"]
+        self.assertEqual((m["price"], m["price_basis"]), (12.0, "manual"))   # a typed price is kept
         for bad in ([other], [rev], [99999], ["x"]):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.dec(ledger_ids=bad)
