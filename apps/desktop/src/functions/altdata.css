@@ -1,0 +1,38 @@
+/* ALT, NOWC and TERMP (altdata.ts, nowcast.ts): KPI strip, cards with charts and tables, source footer. Theme tokens
+   only (styles.css for terminal / navy / dark, shell/shell.css for modern / modern-light); numbers in the numeric stack. */
+.alt-root { position: absolute; inset: 0; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px;
+  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+.alt-root table.grid { flex: none; }
+.alt-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.alt-kpi { min-width: 112px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.alt-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+.alt-kv { font-family: var(--stack-num); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; white-space: nowrap; }
+.alt-kv.up { color: var(--up); }
+.alt-kv.down { color: var(--down); }
+.alt-ks { font-size: 10px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
+.alt-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 6px 8px; min-width: 0;
+  display: flex; flex-direction: column; gap: 6px; }
+.alt-h { font-size: 10.5px; font-weight: 600; letter-spacing: .5px; color: var(--text-muted); text-transform: uppercase; }
+.alt-chart { position: relative; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.alt-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; right: 70px; font-size: 10.5px; }
+.alt-note { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.alt-err { color: var(--stale); }
+.alt-gap { width: 8px; }
+.alt-hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; text-transform: none; letter-spacing: 0; }
+.alt-sel { max-width: 220px; }
+.alt-in { width: 54px; font-family: var(--stack-num); }
+.alt-lbl { font-size: 11px; color: var(--text-secondary); padding: 0 4px; align-self: center; }
+.alt-src { font-size: 11px; color: var(--text-secondary); border-top: 1px solid var(--border); padding-top: 4px; display: flex;
+  flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.alt-src a { color: var(--accent); }
+.alt-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px; }
+/* Contribution bars (NOWC): one row per indicator, the bar grows left (negative) or right (positive) of the centre. */
+.alt-bars { display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.alt-bar-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 64px; align-items: center; gap: 6px; }
+.alt-bar-name { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alt-bar-track { position: relative; height: 12px; border-left: 1px dashed var(--border); margin-left: 50%; }
+.alt-bar { position: absolute; top: 1px; height: 10px; border-radius: 2px; }
+.alt-bar.up { left: 0; background: var(--up); }
+.alt-bar.down { right: 100%; background: var(--down); }
+.alt-bar-val { font-family: var(--stack-num); font-variant-numeric: tabular-nums; text-align: right; }
+.alt-bar-row.total { border-top: 1px solid var(--border); padding-top: 3px; font-weight: 600; }

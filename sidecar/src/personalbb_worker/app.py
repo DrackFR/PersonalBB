@@ -506,6 +506,9 @@ ROUTE_MODULES = (
     "diag",  # /api/diag support bundle (zip, redacted), /api/app/info
     "settingsync",  # encrypted settings sync with the account
     "dvdcal", "sectorpanel",  # DVDCAL dividend calendar, SETOR sector panel
+    "cvmfunds",  # FHLD, FFLOW, FIIM: CVM fund open data
+    "iperatings", "nefin",  # RATG/TRNS (IPE), NEFIN factors
+    "altdata", "nowcast", "termprem",  # ALT, NOWC, TERMP
 )
 
 
