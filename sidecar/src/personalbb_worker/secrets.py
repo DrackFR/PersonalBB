@@ -66,6 +66,8 @@ if sys.platform == "win32":
         _advapi.CredDeleteW(PREFIX + name, _CRED_TYPE_GENERIC, 0)
 
     def _user_env(name: str) -> str | None:
+        if os.environ.get("PERSONALBB_USER_ENV") == "0":
+            return None  # the test suite: a key set with `setx` on this computer must not reach the tests
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
                 return str(winreg.QueryValueEx(k, name)[0]) or None

@@ -16,7 +16,7 @@ SRC = HERE.parent / "src"
 HOSTILE = {
     "PERSONALBB_MODE": "fixtures", "PERSONALBB_REQUIRE_LOGIN": "1", "PERSONALBB_AUTH_URL": "https://auth.invalid",
     "PERSONALBB_AUTH_KEY": "sb_publishable_leak", "PERSONALBB_SESSION_SUFFIX": "_LEAK", "BRAPI_TOKEN": "leaked-token",
-    "PERSONALBB_STATE_DIR": "/nonexistent/state", "PERSONALBB_VAULT": "1",
+    "PERSONALBB_STATE_DIR": "/nonexistent/state", "PERSONALBB_VAULT": "1", "PERSONALBB_USER_ENV": "1",
 }
 
 PROBE = """
@@ -45,7 +45,7 @@ class IsolationEnvTest(unittest.TestCase):
         self.assertFalse(got["login"])
         self.assertNotEqual(got["auth_url"], HOSTILE["PERSONALBB_AUTH_URL"])
         self.assertFalse(got["token_secret"].endswith("_LEAK"))
-        self.assertIsNone(got["brapi"])
+        self.assertTrue(got["brapi"] is None, "a BRAPI_TOKEN reached the test process")  # never print the value
         self.assertTrue(got["state_dir"].startswith(got["tmp"]))
         self.assertEqual(got["vault"], "0")
 

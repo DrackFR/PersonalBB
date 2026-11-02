@@ -21,6 +21,8 @@ os.environ["PERSONALBB_DATA_DIR"] = os.path.join(TMP, "data")
 # The account key vault stays off in tests: no real Credential Manager/Keychain item, no call with a real session.
 # test_vault.py turns it on with fakes.
 os.environ["PERSONALBB_VAULT"] = "0"
+# Keys saved with `setx` live in HKCU\Environment, which popping os.environ below cannot reach: secrets.py skips it.
+os.environ["PERSONALBB_USER_ENV"] = "0"
 
 # A developer shell often still has the fixtures worker's PERSONALBB_MODE=fixtures, or the installed app's sign-in
 # settings: tests assume live mode (the ones about fixtures mode patch config.MODE) and no sign-in gate.
