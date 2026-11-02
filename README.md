@@ -1,142 +1,300 @@
-# PersonalBB Terminal
+<div align="center">
 
-A private, single-user, keyboard-driven research terminal for Brazilian markets (plus US and global coverage),
-built from `Personal Bloomberg style terminal blueprint.md`. The blueprint's P0, P1 and P2 feature rows are built
-(about 75 functions over free/official data, brapi Pro and optional keyed sources), plus an AI assistant on your own
-Anthropic key. It is not affiliated with Bloomberg.
+# 📟 PersonalBB Terminal
 
-## What works
+**A keyboard-driven research terminal for Brazilian and global markets, inspired by Bloomberg.**<br>
+Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one desktop app on free and official data.
 
-| Command | What it does | Data |
-|---|---|---|
-| `PETR4` / `PETR4 DESC` | Company card: CVM registry, CNPJ, sector, quote, 52-week range | CVM cadastro + FCA, brapi |
-| `PETR4 FIN [A\|Q] [DRE\|BPA\|BPP\|DFC] [year] [D1–D4] [FILED]` | A = last 4 fiscal years; Q = last 6 quarters incl. the current year (4T derived as year − 9M, marked *); per-column PIT date (DT_RECEB) on hover; FILED = one filing as filed | CVM DFP/ITR, SEC (US) |
-| `PETR4 CHART [1M…MAX] [ADJ]` | Candles + volume, dividend-adjusted overlay, base printed on chart | brapi (~3 months free), manual COTAHIST |
-| `PETR4 DIV` | Dividends / JCP with cum, payment and approval dates | brapi |
-| `PETR4 DOCS` | IPE filings (fatos relevantes, comunicados…) with links | CVM IPE |
-| `MACRO BR` / `MACRO US` | Indicator tiles with sparkline, event date, freshness badge | BCB SGS / FRED (key) |
-| `SERIES SGS:432` | Chart of any SGS, FRED, Ipeadata (`IPEA:`), IMF WEO (`IMF:NGDP_RPCH.BRA`), PTAX (`PTAX:EUR`) or ECB (`ECB:BRL`) series | BCB / FRED / Ipeadata / IMF / ECB |
-| `CROSS [PTAX\|ECB] [USD EUR…] [VAR]` | Cross-rate matrix from one official fixing at a time (never mixed) + the day's PTAX bulletins (open, interim, close; bid/ask, parity) or ECB reference rates; past dates | BCB PTAX (Olinda), ECB EXR |
-| `FOCUS` / `FOCUS COPOM` / `FOCUS MENSAL` / `FOCUS IPCA 2027` | Focus report table (4 weeks / 1 week / today, weekly behaviour, respondents, 5-day median), Selic path by Copom meeting vs current target, monthly + 12-month-ahead inflation, daily history of any annual expectation | BCB Focus (Olinda) |
-| `CAL [BR\|US] [SEMANA\|MES\|PASSADO] [ALTA\|TODOS]` | Economic calendar in the terminal time zone: IBGE releases, Copom decisions/minutes, Focus, US releases (BLS/BEA/Census/Fed) and FOMC, with prior / Focus consensus / actual | IBGE, BCB, FRED (key), federalreserve.gov |
-| `CURVE [BR\|US\|EU]` / `YIELDS` | Yield curves: BR DI1 pré + Tesouro prefixados/IPCA+ + implied inflation; US Treasury nominal/real/breakeven; EU ECB AAA spot; changes vs 1D/1W/1M/1Y. YIELDS = 2y/10y by country | B3 DI1 + Tesouro (brapi Pro), US Treasury, ECB, MoF Japan, Bank of England |
-| `CALC SGS:432 - SGS:13522` / `CALC ACC(SGS:433, 12)` | Macro workbench: formulas over any SERIES id (+ − × ÷ ^, YOY, MOM, DIFF, LAG, MA, ACC, ANN, LOG, REBASE), mixed frequencies aligned on the lower one | as the input series |
-| `ECON [BR\|US\|ARG\|China\|Mundo]` / `ECON <search words>` | Country statistics (BR ≈30 SGS series, US via FRED, any country = IMF WEO with projections) and a series browser over the BCB open-data catalogue, Ipeadata (~4 000 series) and FRED | BCB, Ipeadata, IMF, FRED |
-| `BOND NTN-B 2035` | DU/252 pricing: PU, quote, duration, DV01, flows, scenarios; solve rate from price | in-house engine |
-| `SCREEN roe > 15% and dl_ebit < 2` | Screen all ~440 companies with consolidated DFP, per-criterion coverage, missing-data policy | CVM DFP |
-| `W [TICKER…]` (`W + X`, `W - X`) | Monitor: last, chg, %1D/%1M/%YTD heat cells, volume, sparklines; click/number links the group | brapi, COTAHIST |
-| `PETR4 GD` | Graphic dashboard tiles: price, 1D %chg, 20D avg vol, 30D vol, 52w range, dividends/yield, mkt cap, last filing | brapi, CVM |
-| `PETR4 CN` / `NEWS` | Company / market-wide headlines from CVM filings; fatos relevantes in red | CVM IPE |
-| `PETR4 CHART 3M VS VALE3` | White line chart, dotted comparison: Base 100 (performance) or Preço (both real prices, same axis); the last choice sticks | brapi, COTAHIST |
-| `SOURCES` | Connectors (BR / US / crypto / global: Anthropic, OpenSky, AISStream): status, live test, keys saved to Windows Credential Manager | — |
-| `AAPL US DESC`, `BTC CRYPTO CHART`, `ETH-BRL CRYPTO` | Same functions across markets (`.US` = SEC EDGAR + Tiingo, `.CRYPTO` = Coinbase/Binance) | per market |
-| `PETR4 CHART 5MIN` (`1MIN 2MIN 15MIN 30MIN 1H 90MIN`, `WEEKLY`, `MONTHLY`) | Intraday bars, live every 60 s (brapi paid token for B3; exchanges for crypto) | brapi, Coinbase, Binance |
-| `LEDGER` / `PORT` | Append-only ledger (reversals, never edits), weighted-average cost, realised P&L, MWR | local |
-| `IMPORT` | Drop a manually downloaded B3 COTAHIST zip/txt | B3 (manual only) |
-| `FONTS` | A font per kind of text (default text, headers, numbers, command line & fields, fixed): installed font by name or your own font file; `:theme terminal\|navy\|dark` | local |
-| `HELP`, `HELP FIN`, `LAST`, `STATUS` | Catalogue, history, worker/cache status | — |
+![Windows](https://img.shields.io/badge/Windows-desktop%20app-0078D6?logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-browser%20mode-555555?logo=apple&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20only-3776AB?logo=python&logoColor=white)
+![Functions](https://img.shields.io/badge/functions-125-ff9800)
+![Tests](https://img.shields.io/badge/tests-1700%2B-2ea44f)
+![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
-### More functions (by area)
+<br>
 
-| Area | Functions |
+<img src="docs/screenshots/theme-modern.png" alt="PersonalBB in the Modern theme: watchlist, chart, dashboard and news" width="100%">
+
+[Highlights](#-highlights) ·
+[Themes](#-themes) ·
+[Functions](#-functions) ·
+[Shortcuts](#%EF%B8%8F-keyboard) ·
+[Getting started](#-getting-started) ·
+[Architecture](#%EF%B8%8F-architecture) ·
+[Accounts & security](#-accounts--security) ·
+[Development](#-development)
+
+</div>
+
+---
+
+## ✨ Highlights
+
+- ⌨️ **Command-line first.** Type `PETR4 FIN`, `WIRP`, `AAPL US CHART 5MIN` and the function opens. Ctrl+K opens a search for securities, functions and commands, with an *Ask ASK* tab.
+- 🪟 **A desktop of panels.** Free windows you drag, resize and overlap, with optional Windows-style snapping. Panels in colour-linked groups (A–F) follow the same ticker. You can save workspaces and pop a panel out into its own window.
+- 🇧🇷 **Brazil in depth.** CVM filings and statements, B3 quotes, DI1 curve, Copom path implied by the curve, Focus, Tesouro, debentures, FIIs, options, short interest, CVM fund holdings and flows.
+- 🌎 **US, global and crypto too.** SEC EDGAR, Tiingo (including IEX intraday), FRED, world indices, commodities, FX and crypto exchanges, with the same functions on every market.
+- 📐 **Quant toolkit:**
+  - GARCH volatility and *Vol State* regimes, HMM market regimes
+  - factor research, portfolio optimiser and back-testers
+  - pairs and cointegration, vol targeting, scenarios, VaR/ES and Brinson attribution
+- 🤖 **ASK, an AI analyst** on your own Anthropic key. It answers from the terminal's own data with source chips, can open panels for you, and summarises filings and news. A daily spending cap applies.
+- 🔐 **Accounts and an encrypted key vault.** Sign in once per computer. Your API keys and workspaces sync between computers, end-to-end encrypted.
+- 🎨 **Six themes**, from a NoFiting-style modern look to *Terminal Classic*, a faithful Bloomberg Launchpad look.
+
+## 🎨 Themes
+
+| Modern (default) | Terminal Classic | Modern light |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/theme-modern.png" width="100%"> | <img src="docs/screenshots/theme-classic.png" width="100%"> | <img src="docs/screenshots/theme-modern-light.png" width="100%"> |
+| Near-black with bluish lines, Inter + JetBrains Mono, status pills | The original Bloomberg look: amber command line, grey bars, `≡ Options`, square buttons | Same layout, light surfaces |
+
+Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Escuro** (black with light blues). Switch with the moon button in the top bar or `:theme modern|modern-light|terminal|classic|navy|dark`. `FONTS` sets a font per kind of text: an installed font, or a font file you have rights to.
+
+<details>
+<summary><b>📸 More screenshots</b></summary>
+<br>
+
+**Vol State** (`PETR4 VOLS`): the GARCH state shown big, the phase space, the transition matrix and a 10-year regime timeline with replay.
+
+<img src="docs/screenshots/vol-state.jpg" alt="Vol State panel" width="80%">
+
+</details>
+
+## 🧭 Functions
+
+125 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+
+<details open>
+<summary><b>📈 Markets and monitors</b></summary>
+
+| Function | What it does |
 |---|---|
-| Markets | `WEI` world indices · `GMM` global macro movers (indices, yields in bp, commodities, FX, crypto) · `MMAP` market map sunburst (B3 index by sector, world by region) · `MOST` movers · `GLCO` commodities · `CROSS` FX fixings · `CRYPTO` · `TRA` total return (any market) · `HP` price table · `CGRID` chart grid of a list or index · `SEAS` seasonality · `BETA` · `CORR` · `CLOCK` world clock + weather (Open-Meteo) |
-| Company / equity research | `DESC` · `FIN` (ratios, as filed) · `COMP` peers · `DCF` valuation (FCFF; residual income for banks) · `ERN` results calendar · `EST` estimates & surprise · `WACC` · `HDS` holders · `INS` insiders · `MEMB` index members · `RELS` share classes, ADRs, BDRs, debt · `SCREEN` · `ALRT` material facts / 8-K |
-| Macro and rates | `MACRO` · `SERIES` · `ECON` · `CAL` calendar · `FOCUS` · `CURVE` · `YIELDS` · `CALC` workbench · `WIRP` implied Copom/FOMC path · `SWAP` · `CENB` Copom/FOMC documents · `VINT` revisions (ALFRED + local capture) |
-| Fixed income | `BOND` (DU/252, validated on Tesouro) · `TD` Tesouro Direto · `DEB` debentures, CRI/CRA trades · `FUT` DI1/DOL/WIN |
-| Derivatives | `OPT` chains and Greeks · `OBT` option-strategy back-test (real B3 premiums, model fallback) · `HIVG` implied vs realised vol · `SI` short interest / B3 lending |
-| Funds | `FII`, `FIIS`, `FUNDS` |
-| Portfolio and risk | `LEDGER` · `PORT` · `PERF` (TWR, benchmarks) · `RISK` (VaR/ES, stress) · `ATTR` (Brinson) |
-| Quant | `PORTOPT` optimiser · `BTST` back-tester with costs/FX · `FACT` factors (incl. VALUE/EP, point-in-time universe) · `EVTS` event studies · `QL` read-only SQL (✦ ask in plain language) · `NB` notebooks · `SNAP` reproducible snapshots · `APIDOC` local API · `XL` Excel formulas · `notebooks/pbb.py` Python client |
-| News and documents | `NEWS` (✦ AI brief) · `CN` · `DOCS` with the as-filed viewer (✦ AI summary and questions with page links) · `NSE` full-text search · `SALT` price/news alerts |
-| AI | `ASK` research assistant (Claude), ASKB-style home and threads: answers from the terminal's own data with inline source chips ([Tn]) and dates, suggests screens, workflows, Optimize, attach a ticker or W list; your portfolio stays out unless allowed; daily spend ceiling |
-| Tracking | `AIR` aircraft (adsb.lol; OpenSky with written permission) · `SHIP` vessels at BR ports (AISStream key) |
+| `W` | Watchlists: heat cells, sparklines, relative-volume bars, d/xd flags, custom columns, grouping by Top/Bottom or **sector** |
+| `CHART` | Candles/line, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), indicators, drawings, replay, multi-timeframe, paper trading |
+| `GD` · `TEAR` | Graphic dashboard and one-page tear sheet |
+| `COT` · `HP` · `MOST` · `MMAP` | Quote table, historical prices, movers, intraday market map (sunburst by sector or region) |
+| `WEI` · `GMM` · `GLCO` · `CROSS` · `CRYPTO` · `USD` | World indices, global macro movers, commodities, cross rates and fixings, crypto, dollar monitor |
+| `CGRID` · `SEAS` · `TRA` · `CLOCK` | Chart grid, seasonality, total return, world clock with weather |
 
-Shell: a desktop of panel windows — each panel is a free window you drag by its header, resize from any edge or corner
-and overlap with the others (a click brings it to the front; positions and stacking order are saved per workspace).
-Window snapping, like Windows' Snap, is a setting (workspace menu → *Encaixar janelas*, or `:snap on|off`, off by
-default): drag a window to a side of the desktop for a half or to a corner for a quarter, or hold Shift to drop it
-beside a snapped panel (edges) or swap the two (middle). Snapped windows re-arrange together — the border between two
-resizes both, a window dragged away goes back to its free size and its neighbours fill the space, a new panel takes an
-empty zone, and Snap Assist offers the free windows for the zones left empty. `LAYOUT 2x2|1+2|3x1|AUTO` arranges every
-window (snapped when snapping is on), `LAYOUT CASCADE` cascades them, `LAYOUT 1` shows the active panel alone.
-Also: colour-linked groups A–F (a ticker typed in one panel updates the other unpinned panels in its group), pin, back
-(`Alt+←`), `Ctrl+1–9`, `F1`, CSV export (`Ctrl+Shift+E`), `Ctrl+C` copies tables as TSV, `:lang pt|en`, `:tz`,
-`:alias on` (DES/GP/FA… muscle-memory aliases, off by default).
-`DEMO3` is a fictional fixture company for offline testing; it is always labelled FIXTURE.
+</details>
 
-Launchpad: the top bar has a clock, Save View, the orange `<Add>` command field, link-group squares and view tabs
-(`Main`, `Sec Analysis`, `Macro`, plus your saved views). Each component has a dark-grey title bar with the
-*Related Functions* (`⁝ PETR4 BZ Equity ▾`) and `≡ Options` menus. A maximised panel (□) shows the red
-`90) Actions 91) Output 92) Settings` bar. Type a number + Enter to open those menus, pick a menu item or a numbered
-row, or open a bottom-strip headline (`401`…).
+<details>
+<summary><b>🏢 Companies and equity research</b></summary>
 
-### Look and fonts
-The default `terminal` theme uses a black background, amber labels, white figures, blue title bands and green/red ticks.
-`:theme navy` (Marinho) keeps the black background with navy chrome and light-blue labels; `:theme dark` (Escuro) is black,
-greys and white with navy-blue highlights (green/red kept for up/down).
-Proprietary terminal typefaces are not shipped. If you are licensed and have such a font installed, the font stack
-already tries it first; otherwise use `FONTS` to load a `.ttf/.otf/.woff2` you have rights to (stored locally in
-IndexedDB) or name any installed font.
+| Function | What it does |
+|---|---|
+| `DESC` · `FIN` · `FLDS` | Company card; statements (annual/quarterly, as filed, point in time); field catalogue |
+| `COMP` · `DCF` · `WACC` · `EST` · `ERN` | Peers, valuation (FCFF or residual income for banks), cost of capital, estimates and surprises, earnings calendar |
+| `DIV` · `DVDCAL` · `HDS` · `INS` · `MEMB` · `RELS` | Dividends, dividend calendar, shareholders, insider trades, index members, share classes / ADRs / BDRs / debt |
+| `SCREEN` · `SETOR` | Screen ~440 companies with formulas (`roe > 15% and dl_ebit < 2`); sector panel |
+| `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
 
-## Run it
+</details>
 
-Requirements (already on this PC): Python 3.11+, Node + pnpm. Rust is only needed for the desktop window.
+<details>
+<summary><b>🏦 Macro, rates and fixed income</b></summary>
+
+| Function | What it does |
+|---|---|
+| `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series; country statistics; a formula workbench over series; vintages and revisions |
+| `CAL` · `FOCUS` · `NOWC` · `CENB` | Economic calendar, Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
+| `CURVE` · `YIELDS` · `WIRP` · `SWAP` · `TERMP` | Yield curves (DI1, Tesouro, UST, ECB…), sovereign yields, implied Copom/FOMC path, swaps, term premium and Taylor rule |
+| `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
+| `BOND` · `TD` · `DEB` · `FUT` | DU/252 bond pricing, Tesouro Direto, debentures and CRI/CRA, B3 futures (DI1, DOL, WIN…) |
+
+</details>
+
+<details>
+<summary><b>📐 Quant, volatility and derivatives</b></summary>
+
+| Function | What it does |
+|---|---|
+| `GARCH` · `VOLS` · `VCON` · `HIVG` · `IVS` | GARCH volatility, Vol State regimes, volatility cones, implied vs realised vol, implied-vol surface |
+| `REGM` · `RMAP` · `RRG` · `CORR` · `CORM` · `BETA` | HMM regimes, multi-asset regime map, relative rotation graph, correlation (pair and clustered matrix), beta |
+| `FACT` · `FCTR` · `NEFIN` · `EVTS` · `HYPO` | Factor research, Brazil factor exposures, NEFIN-USP factors, event studies, a hypothesis tester you can write in plain language |
+| `BTST` · `RBT` · `PAIR` · `PORTOPT` | Portfolio back-test, rule back-test per security (in/out of sample, Monte Carlo), pairs and cointegration, optimiser |
+| `OPT` · `OBT` · `SI` | B3 options chains and Greeks, option-strategy back-test, short interest and securities lending |
+| `ANOM` · `DRAW` | Abnormal moves; a drawdown (stress) signal with its history |
+
+</details>
+
+<details>
+<summary><b>💼 Portfolio, risk and journal</b></summary>
+
+| Function | What it does |
+|---|---|
+| `LEDGER` · `PORT` · `PERF` | Append-only ledger, positions with average cost and realised P&L, TWR/MWR against benchmarks |
+| `RISK` · `ATTR` · `EXPO` · `SCEN` · `VTGT` | VaR/ES and stress, Brinson attribution, exposure by sector/currency/factor, scenario shocks, vol targeting and position sizing |
+| `TESE` · `DECI` | Investment theses (target and invalidation become alerts) and a decision journal with reviews and hit-rate stats |
+| `SALT` | Price and news alerts |
+
+</details>
+
+<details>
+<summary><b>🧾 Funds, news, AI, data and tools</b></summary>
+
+| Function | What it does |
+|---|---|
+| `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
+| `NEWS` · `NSE` · `ALT` | Market news (official + press, topic filter, ✦ AI brief), full-text search of the local corpus, alternative data |
+| `ASK` | AI research assistant (Claude): answers from the terminal's data with source chips, opens functions for you |
+| `QL` · `NB` · `SNAP` · `XL` · `APIDOC` | Read-only SQL (✦ ask in plain language), notebooks, reproducible snapshots, Excel formulas, local API reference |
+| `AIR` · `SHIP` | Aircraft (adsb.lol) and vessels at Brazilian ports (AISStream) |
+| `SOURCES` · `IMPORT` · `STATUS` · `USERS` · `FONTS` · `HELP` · `LAST` | Data connectors and key vault, manual B3 COTAHIST import, worker status, account admin, fonts and theme, help, history |
+
+</details>
+
+Securities use Bloomberg-style ids:
+- `PETR4` for B3;
+- `AAPL US` / `AAPL.US` for the US;
+- `BTC CRYPTO` for crypto;
+- `CDI`, `IBOV`, `BRENT`, `DOLAR` for indices, commodities and FX.
+
+`DEMO3` is a fictional company for offline testing and is always labelled FIXTURE.
+
+## ⌨️ Keyboard
+
+| Keys | Action |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> · <kbd>F2</kbd> · <kbd>/</kbd> · any letter | Search and command line |
+| <kbd>Ctrl</kbd>+<kbd>T</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | New panel · new panel in its own window |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Focus panel 1–9 |
+| <kbd>Alt</kbd>+<kbd>←</kbd> | Back (panel history) |
+| <kbd>F1</kbd> | Help for the active function |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> · <kbd>Ctrl</kbd>+<kbd>C</kbd> | Export the panel as CSV · copy a table as TSV |
+| <kbd>Del</kbd> | Remove the selected row from a W list |
+| number + <kbd>Enter</kbd> | Pick a numbered row or menu item |
+
+Shell commands:
+- `LAYOUT 2x2|1+2|3x1|AUTO|CASCADE|1`
+- `:snap on|off`
+- `:theme …`
+- `:lang pt|en`
+- `:tz <IANA>`
+- `:alias on` (muscle-memory aliases such as `DES`, `GP`, `FA`)
+
+## 🚀 Getting started
+
+### Windows: installed app
+Build the per-user installer (no admin rights needed):
 
 ```powershell
-# terminal A — worker (stdlib only: no venv, nothing to install)
-powershell -File scripts\dev.ps1 worker
-# terminal B — UI with hot reload at http://127.0.0.1:1420
-powershell -File scripts\dev.ps1 web
-# or the native window (reuses the worker if running; else starts it)
-powershell -File scripts\dev.ps1 desktop
-# tests: python unit tests + TypeScript check
-powershell -File scripts\dev.ps1 test
+powershell -File scripts\package.ps1
 ```
 
-Optional environment: `BRAPI_TOKEN`, `FRED_API_KEY`, `PERSONALBB_MODE=fixtures` (no network). See `.env.example`.
+It downloads the official Python 3.13 embeddable package once, checks its SHA-256 and runs `tauri build`. Run the setup it produces. On first launch the app asks you to sign in or create an account (see [Accounts & security](#-accounts--security)).
 
-## Keeping the disk small (blueprint Deliverable 14)
+### Windows: from source
+Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native window.
 
-- **No per-edit builds.** UI work = Vite hot reload; worker work = Python from source. No installer unless you run
-  `pnpm --dir apps/desktop exec tauri build` on purpose.
-- **Shared stores outside the repo:** pnpm content store (`%LOCALAPPDATA%\pnpm\store`, hard-linked into
-  `node_modules`), Cargo output in one reusable slot (`%LOCALAPPDATA%\PersonalBB-Dev\slots\1\cargo`, `-Slot 2` only
-  for a second parallel native session, guarded by a lock), Vite cache per slot, one shared raw-data cache
-  (`%LOCALAPPDATA%\PersonalBB\data`), small sqlite state per checkout/slot.
-- **Zero Python dependencies**, so worktrees need no virtualenvs.
-- `scripts\dev-storage.ps1 status|plan` reports usage against the budgets (read-only; `plan` is a dry run).
-- Worktrees: plain `git worktree add` gives a source-only checkout; run `pnpm install` there only if you work on the UI.
+```powershell
+powershell -File scripts\dev.ps1 worker    # terminal A: Python worker (stdlib only, nothing to install)
+powershell -File scripts\dev.ps1 web       # terminal B: UI with hot reload at http://127.0.0.1:1420
+powershell -File scripts\dev.ps1 desktop   # or: the native window
+powershell -File scripts\dev.ps1 test      # Python tests + TypeScript check
+```
 
-## Installed app and accounts
+### macOS (browser mode)
+```bash
+brew install python@3.12 node@22
+cd PersonalBB/apps/desktop && npm install && cd ../..
+PYTHONPATH=sidecar/src python3.12 -m personalbb_worker                 # terminal A
+node apps/desktop/node_modules/vite/bin/vite.js apps/desktop           # terminal B
+```
 
-- **Build the installer:** `powershell -File scripts\package.ps1` (downloads the official Python 3.13 embeddable
-  package once, verified by SHA-256, and runs `tauri build`). The installer is a per-user NSIS setup, no admin rights.
-- **Accounts (v2, `docs/auth-v2.md`):** username + password, checked against the Supabase project `personalbb`
-  (private `pbb` schema, bcrypt cost 12, sessions per computer in Windows Credential Manager, 8-failure lockout,
-  60-day idle sessions). **Creating an account needs an activation key** `PBB-XXXXX-XXXXX-XXXXX-XXXXX` that the
-  administrator generates in `USERS` → *Chaves de ativação* (N keys of D days, shown once); the key is bound to the
-  account and starts an N-day licence. When it expires the app asks for a new key (renewal adds days). Accounts created
-  before v2 keep signing in with their personal key and have no expiry. User menu: licence line, *Alterar senha*
-  (re-encrypts the key vault and synced settings), *Renovar licença*, *Sair*. `USERS` also sets expiries, issues
-  temporary passwords, frees computers, shows events and publishes the version for the update banner.
-- Workspaces, W lists and preferences sync between computers, end-to-end encrypted with the vault key.
-- A source checkout (`dev.ps1`) never asks for sign-in.
+Then open <http://127.0.0.1:1420> and sign in under `SOURCES` to load your keys from the account vault. On macOS, keys can also live in the Keychain or in environment variables.
 
-## Robustness and checks
+### API keys
+Every key is optional; each one unlocks more data. Save them in `SOURCES`, which stores them in your account vault when signed in, otherwise in the OS credential store. Environment variables also work; see `.env.example`.
 
-- CI (`.github/workflows/ci.yml`): Python suite, accounts SQL on Postgres 16, UI typecheck/tests/build/boot-JS budget,
-  Windows build; a nightly canary (`sidecar/canary.py`) calls the live sources and opens an issue when one breaks.
-- `pnpm run budget` (boot JS budget) and `pnpm run smoke` (opens every function in fixtures mode) in `apps/desktop`.
-- Worker: routes registered in `app.ROUTE_MODULES` (a test lists any module left out), bounded HTTP pool, schema
-  versions, single-flight fetches with retries and per-source circuit breakers, raw-cache size limit (`cachegc`),
-  daily SQLite backups (`/api/backup`, restore with `python -m personalbb_worker.backup restore YYYY-MM-DD`),
-  cross-site request guard, `/api/diag` redacted support bundle, rotated worker log.
+| Key | Unlocks |
+|---|---|
+| `BRAPI_TOKEN` | B3 quotes, history, dividends; Pro: fundamentals, futures, options, intraday |
+| `TIINGO_API_KEY` | US daily prices and dividends, IEX intraday |
+| `FINNHUB_API_KEY` | Live US quote, profile, consensus, company news |
+| `FRED_API_KEY` | US macro, ALFRED vintages |
+| `SEC_USER_AGENT` | SEC EDGAR (your name + e-mail, required by the SEC) |
+| `ANTHROPIC_API_KEY` | ASK and the ✦ AI features |
+| `COINGECKO_API_KEY` · `AISSTREAM_API_KEY` · `OPENSKY_*` | Crypto profiles · vessels · aircraft |
 
-## Not done yet
-- **Packaging:** `scripts/package.ps1` signs when `PBB_SIGN_CERT`/`PBB_SIGN_THUMBPRINT` is set, but no certificate has
-  been bought yet (Azure Artifact Signing is not open to individuals in Brazil; an IV/OV certificate is); data refresh
-  while the app is closed (a scheduled task).
-- **B3 order execution:** researched only (`docs/pesquisa-execucao-ordens/`), waiting for a decision.
-- **P3 rows:** tax records for Brazil (IRPF/DARF helpers), shared context with other apps, manual credit ratings and
-  M&A tags. Consensus estimates, transcripts and evaluated pricing have no free source — see `docs/paid-data-sources.md`.
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+  subgraph Desktop["Tauri shell (Rust)"]
+    UI["Web UI<br/>TypeScript · Vite<br/>panels, search, themes"]
+    SUP["Worker supervisor<br/>health · respawn · sign-in"]
+  end
+  W["Python worker<br/>127.0.0.1:18100<br/>stdlib only · SQLite cache"]
+  SRC[("Data sources<br/>CVM · B3 · BCB · brapi · SEC<br/>Tiingo · FRED · ECB · IMF …")]
+  AI[("Anthropic API<br/>ASK")]
+  SB[("Supabase<br/>accounts · encrypted vault<br/>settings sync")]
+  UI -- "HTTP /api" --> W
+  SUP -. "starts and watches" .-> W
+  W --> SRC
+  W --> AI
+  W --> SB
+```
+
+- **UI** (`apps/desktop/src`): one module per function, lazy-loaded. The panel manager handles windows, snapping, workspaces and link groups. The shell provides the top bar, search, function gallery and themes.
+- **Worker** (`sidecar/src/personalbb_worker`): routes registered per module. It has a bounded HTTP pool, single-flight fetches with retries, per-source circuit breakers, a raw cache with a size limit, daily SQLite backups and a cross-site request guard.
+- **Shell** (`apps/desktop/src-tauri`): starts and supervises the worker, replaces stale or dev workers, and requires sign-in in installed builds.
+
+<details>
+<summary><b>📁 Repository layout</b></summary>
+
+```text
+apps/desktop/        Tauri app: src/ (UI), src-tauri/ (Rust shell), tests/
+sidecar/             Python worker (src/personalbb_worker) and its test suite
+supabase/            Accounts schema: migrations, rollbacks, SQL tests
+scripts/             dev.ps1, package.ps1, recover-key.py, storage and theme tools
+notebooks/           Research notebooks and the pbb.py Python client
+excel/               Excel formula add-in
+docs/                Design notes, plans, research, screenshots
+```
+</details>
+
+## 🔐 Accounts & security
+
+- **Accounts v2** (`docs/auth-v2.md`):
+  - **Sign-in:** username + password, checked against the Supabase project `personalbb` (private `pbb` schema).
+  - **Protection:** bcrypt cost 12, per-computer sessions in the OS credential store, 8-failure lockout, 60-day idle sessions.
+  - **Activation keys:** creating an account needs a key (`PBB-XXXXX-…`) that the administrator generates in `USERS`. The key starts an N-day licence, and renewal adds days.
+- **End-to-end encrypted key vault:**
+  - **Encryption:** API keys are encrypted on your computer before they leave, with a key derived from your credentials. The server stores only ciphertext.
+  - **Sync:** workspaces, W lists and preferences sync the same way.
+  - **Password change:** re-encrypts the vault.
+- **Recovery:** `scripts/recover-key.py` uses a single-use, expiring code. Only its SHA-256 reaches the operator.
+- **Privacy:** ASK keeps your portfolio and account data out unless you allow it. Keys are never shown back in the UI or written to the repository. A source checkout never asks for sign-in.
+
+## 🧪 Development
+
+- **Tests:**
+  - 1700+ Python tests: `python -m unittest discover -s sidecar/tests -t sidecar/tests`, with `PYTHONPATH=sidecar/src`
+  - UI tests: `npm test` in `apps/desktop`
+  - type check: `tsc --noEmit -p apps/desktop`
+- **CI** (`.github/workflows/ci.yml`): Python suite, accounts SQL on Postgres 16, UI typecheck/tests/build/boot-JS budget and a Windows build. A nightly canary calls the live sources and opens an issue when one breaks.
+- **Tools:** `pnpm run budget` checks the boot-JS budget; `pnpm run smoke` opens every function in fixtures mode. `PERSONALBB_MODE=fixtures` runs fully offline.
+- **Disk-friendly:** no per-edit builds, shared pnpm/Cargo/Vite stores outside the repo, zero Python dependencies. `scripts\dev-storage.ps1 status` reports usage.
+
+## 🗺️ Roadmap
+
+- [ ] Code-signed installer (the script is ready; it needs a certificate)
+- [ ] Data refresh while the app is closed (scheduled task)
+- [ ] B3 order execution (researched in `docs/pesquisa-execucao-ordens/`)
+- [ ] Brazil tax helpers (IRPF/DARF), manual credit ratings, M&A tags
+- [ ] Paid-only data (consensus, evaluated pricing): see `docs/paid-data-sources.md`
+
+---
+
+<div align="center">
+<sub>
+Personal project, not affiliated with Bloomberg L.P. or NoFiting; the names are used only to describe the look.
+Data belongs to its providers and is used under their terms, mostly for personal use.
+Proprietary terminal typefaces are not shipped.
+</sub>
+</div>
