@@ -503,6 +503,9 @@ ROUTE_MODULES = (
     "thesis", "decisions", "hypo", "rulebt", "vtgt", "pairs", "brfactors", "seasstats", "volsurface",
     "backup",  # daily backup of the state databases
     "cachegc",  # raw download / kv cache size limit
+    "diag",  # /api/diag support bundle (zip, redacted), /api/app/info
+    "settingsync",  # encrypted settings sync with the account
+    "dvdcal", "sectorpanel",  # DVDCAL dividend calendar, SETOR sector panel
 )
 
 
