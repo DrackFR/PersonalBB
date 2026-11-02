@@ -171,12 +171,24 @@ def _apply(master: bytes | None, payload: dict, error: str | None) -> None:
 
 
 def load(force: bool = False) -> None:
-    """Download the user's vault (at most every REFRESH_S); offline, fall back to the last copy (ciphertext)."""
+    """Download the user's vault (at most every REFRESH_S); offline, fall back to the last copy (ciphertext).
+
+    The first load (and a forced one) blocks: no key is served before the vault answered. A routine refresh runs in
+    a background thread and callers keep the values they have, so no request waits on the accounts database (a free
+    Supabase project that went idle can take seconds to answer)."""
     if not force and time.time() - _state["loaded_at"] < REFRESH_S:
         return
-    # The first load blocks (no key is served before the vault answered); later refreshes never make callers wait.
-    if not _loading.acquire(blocking=_state["loaded_at"] == 0.0, timeout=30 if _state["loaded_at"] == 0.0 else -1):
+    if not force and _state["loaded_at"] != 0.0:
+        if _loading.acquire(blocking=False):
+            threading.Thread(target=_refresh_held, name="vault-refresh", daemon=True).start()
         return
+    if not _loading.acquire(timeout=30):
+        return
+    _refresh_held(force)
+
+
+def _refresh_held(force: bool = False) -> None:
+    """The download itself; runs with _loading held and releases it."""
     try:
         if not force and time.time() - _state["loaded_at"] < REFRESH_S:
             return  # another thread loaded it while this one waited

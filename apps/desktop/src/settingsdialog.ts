@@ -2,8 +2,8 @@
 // functions open apart from the panels — a row of tabs, the function's own screen and a "Concluir" button at the
 // bottom right.
 //  * Inside the Tauri app: its own OS window (label "settings"), which is this same app opened with ?settings=<FN>
-//    (main.ts stops after mounting this page). It has the thin title bar of the other windows; asking for another
-//    settings function while it is open switches its tab and brings it to the front.
+//    (main.ts stops after mounting this page). It has the thin title bar of the other windows; closing it only hides
+//    it, and asking for a settings function again switches its tab and shows it at once.
 //  * In a plain browser: a modal over the panels (thin title bar with ×, Esc closes, the bar drags it).
 // Each tab renders an ordinary function (FnDef.render) into a View whose body is the content area, so the functions
 // themselves are unchanged. A command run from inside switches tab when it is another settings function, applies in
@@ -54,7 +54,9 @@ async function openWindow(ctx: Ctx) {
   const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const existing = await WebviewWindow.getByLabel(LABEL);
   if (existing) {
+    // Kept alive (hidden) after the first opening: switching tab and showing it is instant.
     channel?.postMessage({ type: "tab", fn: ctx.fn, tails: ctx.tails } satisfies Msg);
+    await existing.show();
     await existing.unminimize().catch(() => {});
     await existing.setFocus();
     return;
@@ -73,12 +75,17 @@ export function mountSettingsPage(cmd: string): void {
   const [fn = "SOURCES", ...tails] = cmd.trim().split(/\s+/);
   document.body.classList.add("settings-window");
   document.getElementById("app")?.setAttribute("hidden", "");
+  // Closing (×, Concluir, Alt+F4) only hides the window, so the next opening is instant; the app ends with the main
+  // window (main.rs), so a hidden settings window never keeps it running.
+  const hide = async () => {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().hide();
+  };
+  if (isTauri) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+    getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); void hide(); }));
   const ui = build({ fn: fn.toUpperCase(), tails }, "page", {
     run: (c) => channel?.postMessage({ type: "run", cmd: c } satisfies Msg),
-    close: async () => {
-      const { closeThisWindow } = await import("./windows");
-      await closeThisWindow();
-    },
+    close: () => void (isTauri ? hide() : window.close()),
     titled: (s) => { setTitlebarLabel(s); document.title = `${s} — PersonalBB`; },
   });
   document.body.append(ui.root);

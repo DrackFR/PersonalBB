@@ -511,9 +511,40 @@ fn worker_status(sup: tauri::State<'_, Arc<Sup>>) -> String {
     )
 }
 
+/// Windows 11 rounds the corners of every top-level window (the undecorated ones too): ask DWM for square corners,
+/// as in the Bloomberg terminal. Earlier Windows versions ignore the attribute (the call just fails).
+#[cfg(windows)]
+fn square_corners<R: tauri::Runtime>(window: &tauri::Window<R>) {
+    use std::ffi::c_void;
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_DONOTROUND: u32 = 1;
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const c_void, size: u32) -> i32;
+    }
+    if let Ok(hwnd) = window.hwnd() {
+        let pref = DWMWCP_DONOTROUND;
+        unsafe {
+            DwmSetWindowAttribute(hwnd.0 as *mut c_void, DWMWA_WINDOW_CORNER_PREFERENCE,
+                                  &pref as *const u32 as *const c_void, std::mem::size_of::<u32>() as u32);
+        }
+    }
+}
+#[cfg(not(windows))]
+fn square_corners<R: tauri::Runtime>(_: &tauri::Window<R>) {}
+
 fn main() {
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![worker_status, open_external])
+        // Every window of the app (main, popped-out panels, settings) gets square corners once its page loads.
+        .on_page_load(|webview, _| square_corners(&webview.window()))
+        // The settings window only hides when closed (it reopens instantly): closing the main window ends the app,
+        // so a hidden window never keeps it running.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
         .setup(|app| {
             let h = app.handle().clone();
             let sup = Arc::new(Sup {
