@@ -539,6 +539,21 @@ from . import exposure, scenarios  # noqa: E402  (EXPO exposure by sector/curren
 ROUTES_GET += exposure.ROUTES_GET + scenarios.ROUTES_GET
 from . import anomalies, corrmap, drawsignal, rrg  # noqa: E402  (RRG, CORM, ANOM, DRAW)
 ROUTES_GET += rrg.ROUTES_GET + corrmap.ROUTES_GET + anomalies.ROUTES_GET + drawsignal.ROUTES_GET
+# Etapa 5 — Fase 3 (gestão, pesquisa, extras)
+from . import pairs, vtgt  # noqa: E402  (VTGT vol targeting /api/vtgt; PAIR cointegration /api/pair, /api/pair/scan)
+ROUTES_GET += vtgt.ROUTES_GET + pairs.ROUTES_GET
+from . import decisions, thesis  # noqa: E402  (TESE theses linked to SALT rules, DECI decision journal)
+ROUTES_GET += thesis.ROUTES_GET + decisions.ROUTES_GET
+ROUTES_POST += thesis.ROUTES_POST + decisions.ROUTES_POST
+from . import hypo  # noqa: E402  (HYPO hypothesis tester: /api/hypo, /api/hypo/grammar, POST /api/hypo/run, /api/hypo/parse)
+ROUTES_GET += hypo.ROUTES_GET
+ROUTES_POST += hypo.ROUTES_POST
+from . import rulebt  # noqa: E402  (RBT rule back-test per security: /api/rbt/<ticker>)
+ROUTES_GET += rulebt.ROUTES_GET
+from . import volsurface  # noqa: E402  (IVS implied-vol surface /api/ivs/<TICKER>)
+ROUTES_GET += volsurface.ROUTES_GET
+from . import brfactors, seasstats  # noqa: E402  (FCTR fatores Brasil /api/fctr; SEAS significance /api/seas/sig/<ticker>)
+ROUTES_GET += brfactors.ROUTES_GET + seasstats.ROUTES_GET
 
 
 class Server(ThreadingHTTPServer):

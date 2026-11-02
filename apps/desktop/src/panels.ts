@@ -1133,13 +1133,13 @@ export class PanelManager {
     else if (key === "tz") settings.tz = value === "market" || !value ? "America/Sao_Paulo" : value;
     else if (key === "alias") settings.aliases = v === "on";
     else if (key === "theme" && (v === "modern" || v === "moderno" || v === "modern-light" || v === "moderno-claro" || v === "light" ||
-                                 v === "terminal" || v === "navy" || v === "dark" || v === "slate")) {
+                                 v === "terminal" || v === "classic" || v === "classico" || v === "navy" || v === "dark" || v === "slate")) {
       // "slate" was replaced by "navy": still accepted, quietly, as an alias; "light" / "moderno-claro" = "modern-light"
       const th = v === "modern" || v === "moderno" ? "modern" : v === "modern-light" || v === "moderno-claro" || v === "light" ? "modern-light"
-        : v === "terminal" ? "terminal" : v === "dark" ? "dark" : "navy";
+        : v === "terminal" ? "terminal" : v === "classic" || v === "classico" ? "classic" : v === "dark" ? "dark" : "navy";
       settings.theme = th;
       document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :theme modern|modern-light|terminal|navy|dark");
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :theme modern|modern-light|terminal|classic|navy|dark");
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());

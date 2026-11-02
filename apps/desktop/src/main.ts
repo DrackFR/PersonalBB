@@ -1,6 +1,7 @@
 import "./styles.css";
 import "./theme-dark.css";
 import "./theme-shape.css";
+import "./theme-classic.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, mountTitlebarContent, setTitlebarMenu } from "./titlebar";
@@ -288,8 +289,8 @@ mgr.paintEmpty();
 // Title bar menu (≡; shown only on the sign-in screen once the top bar is mounted): the app-level actions.
 setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
   ...(solo ? [] : [
-    { label: t("Novo painel", "New panel"), run: () => void mgr.addPanel("grid") },
-    { label: t("Novo painel em janela", "New panel in a window"), run: () => void mgr.addPanel("window") },
+    { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid") },
+    { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => void mgr.addPanel("window") },
     { label: t("Salvar workspace como…", "Save workspace as…"), run: saveWorkspaceAs },
   ]),
   ...userItems().filter((it) => !it.disabled).map((it, i) => (i === 0 ? { ...it, sep: !solo } : it)),
@@ -322,7 +323,7 @@ function paintStatus() {
                               onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
     saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
                              onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
-    el("span", { class: "sp" }, "Ctrl+K · F1 · Alt+← · Ctrl+1–9"),
+    el("span", { class: "sp" }, "Ctrl+K · Ctrl+T · F1 · Alt+← · Ctrl+1–9"),
     el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
   );
 }
@@ -360,6 +361,10 @@ document.addEventListener("keydown", (e) => {
   } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e") {
     e.preventDefault();
     mgr.active?.exportCsv();
+  } else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "t" && !solo) {
+    // Ctrl+T: new panel (splits the active one); Ctrl+Shift+T: new panel in its own window.
+    e.preventDefault();
+    void mgr.addPanel(e.shiftKey ? "window" : "grid");
   } else if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-zA-Z]$/.test(e.key)) {
     // Typing anywhere starts a command, like a terminal.
     cmd.focus();

@@ -73,7 +73,8 @@ export interface Topbar {
 
 export const THEMES: [typeof settings.theme, string, string][] = [
   ["modern", "Moderno", "Modern"], ["modern-light", "Moderno claro", "Modern light"],
-  ["terminal", "Terminal", "Terminal"], ["navy", "Marinho", "Navy"], ["dark", "Escuro", "Dark"],
+  ["terminal", "Terminal", "Terminal"], ["classic", "Terminal Classic", "Terminal Classic"],
+  ["navy", "Marinho", "Navy"], ["dark", "Escuro", "Dark"],
 ];
 
 /** Moon button (after references/nofiting-2026-10-31/15): in the modern themes a click toggles dark ↔ light; in
@@ -139,8 +140,8 @@ export function createTopbar(host: TopbarHost): Topbar {
       ...(cur?.builtin ? [{ label: t("Restaurar padrão", "Restore default"), disabled: !cur.edited, run: () => host.restoreWorkspace() }] : []),
       ...layouts.map(([label, l], i) => ({ label: `Layout: ${label}`, checked: settings.layout === l, sep: i === 0,
                                            head: i === 0 ? t("LAYOUT", "LAYOUT") : undefined, run: () => host.setLayout(l) })),
-      { label: t("Novo painel", "New panel"), run: () => host.newPanel("grid"), sep: true, head: t("PAINÉIS", "PANELS") },
-      { label: t("Novo painel em janela", "New panel in a window"), run: () => host.newPanel("window") },
+      { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => host.newPanel("grid"), sep: true, head: t("PAINÉIS", "PANELS") },
+      { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => host.newPanel("window") },
     ];
   }
 

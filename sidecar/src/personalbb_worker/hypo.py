@@ -753,7 +753,10 @@ def hypo_for(spec_in: dict) -> dict:
 # ================================================================== routes
 
 def h_hypo(q):
-    """GET /api/hypo?spec=<JSON> — run a hypothesis test (see the module docstring for the spec)."""
+    """HYPO event study: forward returns of the subject after days matching the spec's conditions, with t, Welch and
+    bootstrap p-values, effect size, in/out-of-sample split and the events table.
+
+    GET /api/hypo?spec=<JSON> — see /api/hypo/grammar and the module docstring for the spec."""
     raw = q.get("spec")
     if not raw:
         raise ValueError("informe spec (JSON) — veja /api/hypo/grammar")
@@ -765,12 +768,14 @@ def h_hypo(q):
 
 
 def h_run(body: dict):
-    """POST /api/hypo/run {spec} — same as GET /api/hypo, for long specs."""
+    """HYPO event study for a long spec (same result as GET /api/hypo).
+
+    body: spec= the JSON spec (see /api/hypo/grammar)."""
     return hypo_for((body or {}).get("spec") or body or {})
 
 
 def h_grammar(q=None):
-    """GET /api/hypo/grammar — condition types, operators, states and defaults (for the UI and the AI prompt)."""
+    """HYPO grammar: condition types, operators, states and defaults (for the UI and the AI prompt)."""
     return {"types": [{"type": t, "pt": TYPE_NAMES[t][0], "en": TYPE_NAMES[t][1]} for t in TYPES],
             "num_ops": list(NUM_OPS), "ma_ops": list(MA_OPS), "vol_states": list(VOL_STATES), "regimes": list(REGIMES),
             "state_names": STATE_NAMES, "horizons": HORIZONS, "max_horizon": MAX_H, "max_conditions": MAX_CONDITIONS,

@@ -6,9 +6,11 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, t } from "../format";
 import { load, save, settings } from "../state";
+import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge } from "../ui";
 import { cssVar, makeChart } from "./charts";
 import "./chartgrid.css";
+import "./seassig.css";
 
 const BACK = ["1Y", "2Y", "3Y", "4Y", "5Y"];
 const REF = 2000; // leap year: every calendar day (29 Feb included) maps onto one shared axis
@@ -19,8 +21,8 @@ const pastColors = () => cssVar("--chart-seas-past").split(",").map((x) => x.tri
 /** Dashed average line: white, or the theme's --chart-seas-avg (modern-light: dark ink on the white panel). */
 const avgColor = () => cssVar("--chart-seas-avg") || "#ffffff";
 
-interface Prefs { n: number; avg: boolean; freq: "DAILY" | "WEEKLY" }
-const prefs = (): Prefs => ({ n: 3, avg: false, freq: "DAILY", ...load<Partial<Prefs>>("pbb.seas", {}) });
+interface Prefs { n: number; avg: boolean; freq: "DAILY" | "WEEKLY"; sig: boolean; sigYears: number }
+const prefs = (): Prefs => ({ n: 3, avg: false, freq: "DAILY", sig: true, sigYears: 15, ...load<Partial<Prefs>>("pbb.seas", {}) });
 
 interface Pt { time: string; value: number }
 interface Line {
@@ -60,12 +62,12 @@ register({
   title: ["Sazonalidade", "Seasonality"],
   needsSecurity: true,
   aliases: ["SEAG"],
-  tails: [...BACK, "AVG", "NOAVG", "DAILY", "WEEKLY"],
+  tails: [...BACK, "AVG", "NOAVG", "DAILY", "WEEKLY", "SIG", "NOSIG"],
   examples: ["PETR4 SEAS", "IBOV.IDX SEAS", "USDBRL.FX SEAS", "BRENT.CMD SEAS 5Y AVG"],
-  usage: "<TICKER> SEAS [1Y|2Y|3Y|4Y|5Y] [AVG] [WEEKLY]",
+  usage: "<TICKER> SEAS [1Y|2Y|3Y|4Y|5Y] [AVG] [WEEKLY] [NOSIG]",
   help: [
-    "Sazonalidade: o caminho de cada ano civil rebaseado no último fechamento do ano anterior (variação %, para os anos ficarem comparáveis), com o ano atual em laranja e os N anos anteriores em tons de azul (1Y–5Y; padrão 3). AVG acrescenta a média dos anos anteriores (linha branca tracejada). Eixo de meses Jan–Dez, etiqueta com o último valor de cada linha no eixo direito e legenda com o acumulado no ano (YTD) do ano atual e o resultado de cada ano anterior; passe o mouse para ler todos os anos na mesma data. 'Chart Content' ou um clique na legenda liga/desliga linhas. Funciona com ações (preço de fechamento, sem proventos) e com índices, commodities e câmbio (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Anos sem histórico suficiente aparecem marcados como incompletos (ex.: sem o fechamento do ano anterior a base vira o 1º pregão do ano).",
-    "Seasonality: each calendar year's path rebased to the previous year's last close (% change, so years are comparable), with the current year in orange and the N previous years in blues (1Y–5Y; default 3). AVG adds the average of the previous years (dashed white line). Jan–Dec month axis, a tag with each line's last value on the right axis and a legend with the current year's YTD and each previous year's full-year result; hover to read every year on the same date. 'Chart Content' or a click on the legend toggles lines. Works for equities (closing price, dividends not reinvested) and for indices, commodities and FX (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Years without enough history are flagged as incomplete (e.g. without the prior year's close the base becomes the year's first session).",
+    "Sazonalidade: o caminho de cada ano civil rebaseado no último fechamento do ano anterior (variação %, para os anos ficarem comparáveis), com o ano atual em laranja e os N anos anteriores em tons de azul (1Y–5Y; padrão 3). AVG acrescenta a média dos anos anteriores (linha branca tracejada). Eixo de meses Jan–Dez, etiqueta com o último valor de cada linha no eixo direito e legenda com o acumulado no ano (YTD) do ano atual e o resultado de cada ano anterior; passe o mouse para ler todos os anos na mesma data. 'Chart Content' ou um clique na legenda liga/desliga linhas. Funciona com ações (preço de fechamento, sem proventos) e com índices, commodities e câmbio (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Anos sem histórico suficiente aparecem marcados como incompletos (ex.: sem o fechamento do ano anterior a base vira o 1º pregão do ano). Abaixo do gráfico, a significância por mês (e por dia da semana no modo diário) sobre 10–30 anos: média, mediana, % de alta, t e p contra zero e contra os demais meses (Welch), IC 95% por bootstrap e p ajustado por Holm; ● marca o mês com p de Holm < 5% contra zero e ○ contra os demais. NOSIG oculta.",
+    "Seasonality: each calendar year's path rebased to the previous year's last close (% change, so years are comparable), with the current year in orange and the N previous years in blues (1Y–5Y; default 3). AVG adds the average of the previous years (dashed white line). Jan–Dec month axis, a tag with each line's last value on the right axis and a legend with the current year's YTD and each previous year's full-year result; hover to read every year on the same date. 'Chart Content' or a click on the legend toggles lines. Works for equities (closing price, dividends not reinvested) and for indices, commodities and FX (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Years without enough history are flagged as incomplete (e.g. without the prior year's close the base becomes the year's first session). Below the chart, per-month (and per-weekday in daily mode) significance over 10–30 years: mean, median, % up, t and p vs zero and vs the other months (Welch), bootstrap 95% CI and Holm-adjusted p; ● marks a month with Holm p < 5% vs zero and ○ vs the rest. NOSIG hides it.",
   ],
   async render(v) {
     const sec = v.ctx.security!;
@@ -75,10 +77,11 @@ register({
     const n = back ? +back[0] : Math.min(5, Math.max(1, p.n));
     const avg = tails.includes("AVG") ? true : tails.includes("NOAVG") ? false : p.avg;
     const freq: "DAILY" | "WEEKLY" = tails.includes("WEEKLY") ? "WEEKLY" : tails.includes("DAILY") ? "DAILY" : p.freq;
+    const sig = tails.includes("NOSIG") ? false : tails.includes("SIG") ? true : p.sig;
     const go = (o: Partial<Prefs>) => {
-      const q = { n, avg, freq, ...o };
+      const q = { n, avg, freq, sig, sigYears: p.sigYears, ...o };
       save("pbb.seas", q);
-      v.retail([`${q.n}Y`, ...(q.avg ? ["AVG"] : []), ...(q.freq === "WEEKLY" ? ["WEEKLY"] : [])]);
+      v.retail([`${q.n}Y`, ...(q.avg ? ["AVG"] : []), ...(q.freq === "WEEKLY" ? ["WEEKLY"] : []), ...(q.sig ? [] : ["NOSIG"])]);
     };
     const hidden = new Set<string>();
     const ccBtn = el("button", { class: "seas-cc", title: t("Linhas exibidas", "Lines shown") }, "« Chart Content");
@@ -92,6 +95,8 @@ register({
       el("button", { class: `chip ${avg ? "on" : ""}`, onclick: () => go({ avg: !avg }), disabled: n < 2 ? true : undefined,
         title: t("Média dos anos anteriores (linha branca tracejada)", "Average of the previous years (dashed white line)") }, t("Média", "Avg")),
       freqSel,
+      el("button", { class: `chip ${sig ? "on" : ""}`, onclick: () => go({ sig: !sig }),
+        title: t("Significância estatística por mês / dia da semana (abaixo do gráfico)", "Statistical significance by month / weekday (below the chart)") }, t("Signif.", "Signif.")),
       el("span", { class: "seas-sp" }),
       ccBtn,
     );
@@ -169,6 +174,7 @@ register({
     fill(v.body, root);
     root.append(chartWrap, el("div", { class: "seas-years" }, `${t("Ano civil", "Calendar year")} ${Y}`));
     if (issues.length) root.append(el("div", { class: "seas-note" }, `${t("Incompleto", "Incomplete")}: ${issues.join(" · ")}`));
+    if (sig) root.append(sigPanel(v, sec, freq, p.sigYears, (sigYears) => go({ sigYears })));
     const chart = makeChart(v, box);
     chart.applyOptions({
       timeScale: {
@@ -278,3 +284,76 @@ register({
     }));
   },
 });
+
+// ------------------------------------------------------------------ significance (worker seasstats.py)
+
+const SIG_YEARS = [10, 15, 20, 30];
+const sgn = (x: number | null | undefined, d: number) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x * 100, d)}%`);
+const pv = (x: number | null | undefined) => (x == null ? "—" : x < 0.001 ? "<0,001" : num(x, 3));
+
+/** Strip under the chart: per-month (and per-weekday when daily) mean, median, % up, t, p, Holm p, vs-rest and the
+ *  bootstrap CI; ● = Holm p < 5% vs zero, ○ = vs the other groups. Loads after the chart, which never waits for it. */
+function sigPanel(v: View, sec: string, freq: "DAILY" | "WEEKLY", years: number, setYears: (y: number) => void): HTMLElement {
+  const box = el("div", { class: "seas-sig" }, el("div", { class: "seas-sig-h" }, t("calculando significância…", "computing significance…")));
+  const yrSel = el("select", { class: "seas-sig-yr", title: t("Anos de histórico para a estatística", "Years of history for the statistics"),
+    onchange: (e: Event) => setYears(+(e.target as HTMLSelectElement).value) },
+    ...SIG_YEARS.map((y) => el("option", { value: String(y) }, t(`${y} anos`, `${y} years`)))) as HTMLSelectElement;
+  yrSel.value = String(years);
+  const now = new Date();
+  const curDay = now.getDay() - 1;  // 0 = Monday, as the worker
+  api(`/api/seas/sig/${encodeURIComponent(sec)}?${qs({ years })}`, { signal: v.signal }).then((d: any) => {
+    const sigM = d.months.filter((r: any) => r.sig || r.sig_vs);
+    const sigD = freq === "DAILY" ? d.weekdays.filter((r: any) => r.sig || r.sig_vs) : [];
+    const an = d.months_anova ?? {};
+    box.replaceChildren(
+      el("div", { class: "seas-sig-h" },
+        el("b", {}, t("Significância", "Significance")),
+        yrSel,
+        el("span", {}, `${d.first ?? "—"} → ${d.last ?? "—"} · ${d.n_months} ${t("meses", "months")}${freq === "DAILY" ? ` · ${d.n_days} ${t("pregões", "sessions")}` : ""}`),
+        el("span", { title: t("ANOVA de um fator: as 12 médias mensais são iguais?", "One-way ANOVA: are the 12 monthly means equal?") },
+          `ANOVA p ${pv(an.p)}`),
+        el("span", { class: sigM.length || sigD.length ? "seas-sig-yes" : "" },
+          sigM.length || sigD.length
+            ? `${t("Significativos (Holm 5%)", "Significant (Holm 5%)")}: ${[...sigM, ...sigD].map((r: any) => t(r.pt, r.en)).join(", ")}`
+            : t("Nenhum mês significativo após Holm (5%)", "No month significant after Holm (5%)"))),
+      el("div", { class: "seas-sig-grid" },
+        groupTable(d.months, now.getMonth() + 1, 2),
+        freq === "DAILY" ? groupTable(d.weekdays, curDay, 3) : null),
+      el("div", { class: "seas-sig-note" },
+        el("span", { class: "seas-sig-dot" }), t(" p de Holm < 5% contra zero · ", " Holm p < 5% vs zero · "),
+        el("span", { class: "seas-sig-dot vs" }), t(" contra os demais (Welch) · ", " vs the rest (Welch) · "),
+        t(d.method?.pt ?? "", d.method?.en ?? ""),
+        d.adjusted ? "" : t(" Fechamento sem proventos, como o gráfico.", " Closing price without proceeds, as the chart.")));
+  }).catch((e) => {
+    if ((e as any)?.name === "AbortError") return;
+    box.replaceChildren(el("div", { class: "seas-sig-h" }, el("b", {}, t("Significância", "Significance")), yrSel,
+      el("span", { class: "seas-sig-err" }, e instanceof Error ? e.message : String(e))));
+  });
+  return box;
+}
+
+function groupTable(rows: any[], current: number, digits: number): HTMLTableElement {
+  const mark = (r: any) => (r.sig || r.sig_vs ? "on" : "");
+  const head = el("tr", {}, el("th", {}, ""), ...rows.map((r) => el("th", {
+    class: [r.id === current ? "cur" : "", mark(r)].join(" "),
+    title: `${t(r.pt, r.en)} · n ${r.n}${r.first_year ? ` (${r.first_year}–${r.last_year})` : ""}`,
+  }, t(r.pt, r.en), r.sig ? el("span", { class: "seas-sig-dot" }) : null, r.sig_vs ? el("span", { class: "seas-sig-dot vs" }) : null)));
+  const cs = (x: number | null | undefined) => (x == null ? "" : x > 0 ? "up" : x < 0 ? "down" : "");
+  const line = (label: string, title: string, cell: (r: any) => [string, string?]) =>
+    el("tr", {}, el("th", { scope: "row", title }, label), ...rows.map((r) => {
+      const [txt, cls] = cell(r);
+      return el("td", { class: [cls ?? "", mark(r)].join(" ") }, txt);
+    }));
+  return el("table", { class: "seas-sig-t" }, el("thead", {}, head), el("tbody", {},
+    line(t("Média", "Mean"), t("Retorno médio", "Mean return"), (r) => [sgn(r.mean, digits), cs(r.mean)]),
+    line(t("Mediana", "Median"), t("Retorno mediano", "Median return"), (r) => [sgn(r.median, digits), cs(r.median)]),
+    line(t("% alta", "% up"), t("Parcela de retornos > 0", "Share of returns > 0"), (r) => [r.hit == null ? "—" : `${num(r.hit * 100, 0)}%`]),
+    line("t", t("t de Student contra zero", "Student t vs zero"), (r) => [r.t == null ? "—" : num(r.t, 2)]),
+    line("p", t("p bicaudal contra zero, sem ajuste", "Two-sided p vs zero, unadjusted"), (r) => [pv(r.p)]),
+    line("p Holm", t("p contra zero ajustado por Holm entre os grupos", "p vs zero, Holm-adjusted across the groups"), (r) => [pv(r.p_holm), r.sig ? "strong" : ""]),
+    line(t("vs demais", "vs rest"), t("Diferença para a média dos demais grupos · p de Welch ajustado por Holm", "Difference to the other groups' mean · Holm-adjusted Welch p"),
+      (r) => [r.diff_vs == null ? "—" : `${sgn(r.diff_vs, digits)} · ${pv(r.p_vs_holm)}`, r.sig_vs ? "strong" : ""]),
+    line("IC 95%", t("Intervalo de confiança da média por bootstrap (semente fixa)", "Bootstrap confidence interval of the mean (fixed seed)"),
+      (r) => [r.ci_lo == null ? "—" : `${sgn(r.ci_lo, digits)} … ${sgn(r.ci_hi, digits)}`, r.ci_lo > 0 ? "up" : r.ci_hi < 0 ? "down" : ""]),
+    line("n", t("Observações", "Observations"), (r) => [String(r.n)])));
+}

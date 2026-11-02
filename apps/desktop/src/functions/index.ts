@@ -50,3 +50,10 @@ import "./ratesplus";
 import "./liquidity";
 import "./portfolio2";
 import "./signals";
+// Etapa 5 — Fase 3 (gestão, pesquisa, extras)
+import "./mgmt";
+import "./journal";
+import "./hypo";
+import "./rulebt";
+import "./volsurface";
+import "./fctr";

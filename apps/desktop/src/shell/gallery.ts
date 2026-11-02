@@ -55,9 +55,12 @@ const MAP: Record<string, [Cat, Pic]> = {
   NB: ["quant", "code"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"], REGM: ["quant", "regime"],
   VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
   ANOM: ["quant", "table"], DRAW: ["quant", "gauge"],
+  PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"], IVS: ["quant", "heat"],
+  FCTR: ["quant", "line"],
   // Risco e Carteira
   PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"],
   ATTR: ["risk", "waterfall"], EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"],
+  VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
   // Juros e Macro
   MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"],
   ECON: ["macro", "table"], CAL: ["macro", "calendar"], CALC: ["macro", "code"], WIRP: ["macro", "bars"],

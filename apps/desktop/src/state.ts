@@ -15,7 +15,7 @@ export interface Settings {
   aliases: boolean;
   layout: "2x2" | "1p2" | "3x1" | "1" | "auto";
   /** "modern-light" is the light variant of "modern" (Etapa 1b; the top-bar moon toggles the two). */
-  theme: "modern" | "modern-light" | "terminal" | "navy" | "dark";
+  theme: "modern" | "modern-light" | "terminal" | "classic" | "navy" | "dark";
   /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
   shell?: number;
   /** Per-role fonts; a missing role (or source "default") inherits: body from the theme, the others from body. */
@@ -49,7 +49,7 @@ if (!settings.fonts || typeof settings.fonts !== "object") {
 {
   const th = String(settings.theme);
   if (th === "slate") settings.theme = "navy";
-  else if (th !== "modern" && th !== "modern-light" && th !== "terminal" && th !== "navy" && th !== "dark") settings.theme = "modern";
+  else if (!["modern", "modern-light", "terminal", "classic", "navy", "dark"].includes(th)) settings.theme = "modern";
 }
 // Modern shell (Etapa 1, 2026-10-31): once per profile the theme switches to "modern"; the user can pick another
 // theme again from the top bar (moon icon) or :theme, and that choice then stays.
@@ -60,6 +60,11 @@ if (settings.shell !== 2) {
   settings.theme = "modern";
   settings.shell = 2;
   save("pbb.settings", settings);
+}
+// Development only: ?theme=<name> opens in that theme without saving it (headless screenshots of each theme).
+if (import.meta.env.DEV) {
+  const q = new URLSearchParams(location.search).get("theme");
+  if (q && ["modern", "modern-light", "terminal", "classic", "navy", "dark"].includes(q)) settings.theme = q as Settings["theme"];
 }
 
 export const history: string[] = load("pbb.history", []);
