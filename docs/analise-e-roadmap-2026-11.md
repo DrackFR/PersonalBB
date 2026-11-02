@@ -29,7 +29,9 @@ confira antes de assinar.
 ## 1. Tarefas pendentes (o que está aberto hoje)
 
 ### 1.1 Etapa 5 — conectar o que já existe (prioridade 1, esforço S–M)
-Verificado: `curl` nas rotas abaixo devolve **404**, enquanto `/api/garch` (Etapa 3) devolve 200.
+Verificado no commit `9d6af3b`: `curl` nas rotas abaixo devolvia **404**, enquanto `/api/garch` (Etapa 3) devolvia 200.
+**Atualização**: rotas e imports foram ligados nesta sessão (commit `628bd37`); as telas que faltam estão sendo
+construídas.
 
 | Comando | Worker (pronto + testes) | Rota registrada em `app.py`? | Tela |
 |---|---|---|---|
@@ -53,16 +55,21 @@ falha se algum não estiver em `app.ROUTES_*` — hoje o `test_apidoc_coverage` 
 - P3: ajuda para IRPF/DARF, contexto compartilhado com outros apps, ratings manuais e tags de M&A.
 - Itens marcados como **não testados** no BACKLOG: barra de título própria no app instalado; ASK novo visual "not yet
   run against the real model"; `excel/PersonalBB.bas` nunca importado no Excel.
-- Plano `docs/plan-modern-quant.md`: Etapa 1b (tema claro equivalente, ASK no estilo chat com Histórico/Nova) e
-  Etapa 5 aparecem como "em andamento" nos commits `4661779` e `a045771`; conferir item a item.
+- Plano `docs/plan-modern-quant.md`: o código indica a Etapa 1b concluída (tema moderno claro em `topbar.ts`/`panels.ts`,
+  ASK em estilo chat com Histórico/Nova, copiar e regenerar); a Etapa 5 era a pendência real (seção 1.1).
+- README e BACKLOG não citam as Etapas 1–5, os temas moderno/moderno claro nem a contagem atual de funções.
 
 ### 1.3 Dados gratuitos identificados e ainda não usados
 - **CVM IPE "Relatório de Agência de Rating"** (375 arquivos só em 2026, segundo `docs/paid-data-sources.md`): nada no
   código consome. Dá uma lista de relatórios de rating por emissor no `DEB`/`RELS`/`DOCS` e, com o pipeline de IA que
   já existe, a extração da nota.
-- **CVM IPE "Transcrição Call de Resultados"**: aparece no IPE e pode alimentar um visualizador de transcrições com
-  resumo por IA, sem custo.
-- **CADE "atos de concentração"** e fatos relevantes de M&A: base para a tag de M&A pendente da P3.
+- **Transcrições de calls no IPE**: não há categoria própria; aparecem só quando a empresa as arquiva por vontade
+  própria (em geral em "Comunicado ao Mercado › Apresentações a analistas"). Servem de complemento — para as ADRs, o
+  EarningsCall (seção 8) cobre melhor.
+- **CADE "atos de concentração"** (a API do catálogo gov.br pode ser restrita a órgãos públicos; alternativa: busca
+  pública do CADE/SEI) e fatos relevantes de M&A: base para a tag de M&A pendente da P3.
+- **SEC Form 13F data sets** (trimestrais, gratuitos): permitem a lista completa de gestores por ação nos EUA — o
+  README e `holders.py` dizem que o 13F completo "não é grátis"; corrigir.
 
 ### 1.4 Defeitos e dívidas encontrados nesta revisão
 | # | Achado (verificado) | Efeito | Correção |
@@ -141,15 +148,16 @@ Observado nos prints da interface (Vite + worker em modo fixtures, 1600×900) e 
 | **Fluxo e desempenho de fundos** | CVM — informe diário de fundos (cota, PL, captação, resgate) | ranking, fluxo por classe, "smart money" |
 | **FIIs a fundo** | CVM — informe mensal/trimestral de FII (vacância, inquilinos, imóveis) | hoje o `FII` depende do brapi |
 | **Remuneração, partes relacionadas, principais clientes** | CVM — FRE (o `HDS` já lê o FRE para acionistas) | governança e, quando divulgados, clientes relevantes (um "SPLC" parcial) |
-| **Informações ASG** | CVM — FRE (seção ASG da Resolução CVM 59; conferir se vem estruturada nos dados abertos ou só no documento) | ESG sem pagar provedor |
+| **Informações ASG** | CVM — FRE: só os dados de diversidade (gênero, raça, PcD, idade de administradores e empregados) vêm estruturados; o item 1.9 (relatórios ASG, materialidade, inventário de GEE) só no documento | ESG parcial sem pagar provedor |
 | **Ratings e transcrições** | CVM IPE (item 1.3) + IA | fecha lacunas que a doc de dados pagos dizia não ter fonte barata |
 | **Base de fundamentos padronizada** | CVM DFP/ITR (desde 2010) mapeados para um plano único (receita, EBITDA, dívida líquida, FCFF) | comparação entre empresas e séries longas para quant |
 | **KPIs setoriais extraídos dos releases** | IPE (releases/ITR) + extração por IA, com revisão | bancos (carteira, inadimplência), varejo (SSS), energia, saneamento |
-| **Tesouro Direto desde 2002** | Tesouro Transparente (CSV) | histórico de taxas para BOND/CURVE |
+| **Tesouro Direto desde 2004** | Tesouro Transparente (CSV desde dez/2004; 2002–2004 só em planilhas anuais) | histórico de taxas para BOND/CURVE |
 
 ### 4.2 Macro e dados alternativos brasileiros (diferencial real)
-Comex Stat (exportações por produto e destino — minério, soja, petróleo), ONS (carga de energia, proxy diário de
-atividade), ANP (preços de combustíveis), CAGED (emprego formal), Anfavea (veículos), arrecadação federal, IBGE
+Comex Stat (API REST oficial: exportações por produto e destino — minério, soja, petróleo), ONS (portal de dados
+abertos e bucket S3 público: carga de energia, proxy diário de atividade), ANP (preços de combustíveis, arquivos CSV
+semestrais, sem API), Novo CAGED (microdados mensais no FTP do PDET, sem API), Anfavea (veículos), arrecadação federal, IBGE
 PIM/PMC/PMS desagregados. Com isso dá para montar um **nowcast do PIB/IBC-Br** (modelo de fatores sobre séries mensais)
 e painéis setoriais que nenhum terminal internacional tem para o Brasil.
 
@@ -163,6 +171,9 @@ e painéis setoriais que nenhum terminal internacional tem para o Brasil.
   aberto da B3.
 - **Juros**: prêmio a termo (ACM do NY Fed para os EUA, grátis; estimativa própria para a curva DI), juro real ex-ante
   (Focus × DI), regra de Taylor.
+- **Painéis fundamentalistas com o que já existe**: escores de qualidade (Piotroski F, Altman Z adaptado, Beneish M),
+  decomposição DuPont do ROE, *accruals* e conversão de caixa, sustentabilidade do dividendo (payout × FCF), recompras
+  (IPE + FRE), muro de vencimentos da dívida por emissor (notas + SND), surpresa de indicadores macro (Focus × real).
 - **Painéis novos sugeridos**: Painel Empresa (tear sheet em PDF gerado pelo ASK), Painel Setor (KPIs + múltiplos +
   dispersão), Painel Fatores (retornos e exposição), Painel Fluxo (estrangeiro na B3 + fundos CVM + câmbio),
   Painel Dividendos (agenda de data-com, *yield on cost*), Painel Crédito Privado (debêntures × DI com histórico
@@ -179,8 +190,11 @@ e painéis setoriais que nenhum terminal internacional tem para o Brasil.
 | **Testes de UI** | 32 testes de funções puras | Playwright contra o worker em fixtures: abrir cada função e checar que renderiza sem erro (smoke de ~104 telas) | M |
 | **Registro de rotas** | imports manuais em cascata em `app.py` | descoberta automática dos módulos com `ROUTES_*` + teste de cobertura (evita outra Etapa 5 "sumida") | S |
 | **Atualização** | manual | `tauri-plugin-updater` com manifesto assinado no GitHub Releases; canais estável/beta | M |
-| **Assinatura** | instalador sem assinatura | certificado de *code signing* (OV ou serviço em nuvem); sem isso o SmartScreen assusta o público | S + custo anual |
+| **Assinatura** | instalador sem assinatura | certificado de *code signing* IV/OV (ex.: SSL.com ~US$ 129/ano [P]); o Azure Artifact (Trusted) Signing **não** aceita pessoa física no Brasil (só EUA/Canadá) | S + custo anual |
 | **Erros** | só log local | Sentry/GlitchTip opcional (opt-in), com limpeza de dados pessoais, para TS e Python; botão "Exportar diagnóstico" no `STATUS` | S |
+| **Observabilidade** | estatísticas por fonte só em memória | latência p50/p95, taxa de erro, último sucesso e quota por fonte persistidos e em gráfico no `SOURCES`; meta de frescor por base (ex.: Focus até segunda 09:00) com alerta | M |
+| **Qualidade de dados** | não há validação dos números | checagens noturnas e na ingestão: saltos de preço sem evento corporativo, brapi × COTAHIST no mesmo dia, Ativo = Passivo + PL, caixa da DFC × balanço, ações em circulação × FRE; resultado no `STATUS` | M |
+| **Contas (Supabase)** | projeto gratuito (sa-east-1) | o plano gratuito pausa projetos inativos — o login depende dele: tarefa agendada que chama `pbb_status` (mantém ativo), `pg_dump` cifrado do esquema `pbb` e procedimento de restauração; ou Supabase Pro (~US$ 25/mês) | S |
 | **Dados do usuário** | ledger, teses, decisões e desenhos só no SQLite local | backup diário automático (API de backup do SQLite) + backup cifrado opcional na conta | S |
 | **Cache** | sem limite efetivo | limite LRU, TTL na `kv`, `VACUUM` (itens 2–3 da seção 1.4) | S |
 | **Resiliência de fontes** | erro → cópia velha quando há | *single-flight*, *retry* com *jitter* em erros transitórios, *circuit breaker* por fonte, contador de quota (brapi 500 mil/mês) visível em `SOURCES` | M |
@@ -223,16 +237,17 @@ e painéis setoriais que nenhum terminal internacional tem para o Brasil.
 
 ## 8. Provedores de dados baratos ou gratuitos (orçamento R$ 500–800/mês)
 
-Pesquisa de 2026-11-02, continuação de `docs/paid-data-sources.md`. **Limitação**: nesta rodada os sites dos
-fornecedores não abriram (rede da sessão), então a maior parte dos preços veio de trechos de busca. Rótulos:
-**[P]** página oficial vista só pelo trecho de busca, **[D]** página aberta em 28/10, **[G]** conferido no
-GitHub/PyPI, **[T]** terceiros, não verificado. Câmbio conservador: **R$ 5,60/US$** já com IOF de 3,5% (o dólar
-estava perto de R$ 5,0–5,2; os totais em reais podem cair 7–10%).
+Pesquisa de 2026-11-02, continuação de `docs/paid-data-sources.md`, conferida por uma segunda rodada de checagem.
+**Limitação**: os sites dos fornecedores não abriram nesta sessão (rede), então a maior parte dos preços veio de
+trechos de busca. Rótulos: **[P]** página oficial vista só pelo trecho de busca, **[D]** página aberta em 28/10,
+**[G]** conferido no GitHub/PyPI, **[T]** terceiros, não verificado.
+**Premissas**: orçamento **mensal recorrente**; totais com e sem o brapi; câmbio **R$ 5,60/US$** = PTAX de 30/10
+(R$ 5,42) + IOF de 3,5%.
 
 ### 8.1 Grátis primeiro (maior ganho por real)
 | Fonte | O que acrescenta | Rótulo |
 |---|---|---|
-| **NEFIN-USP** | fatores de risco brasileiros diários (Mkt, SMB, HML, WML, IML, Rf), custo de capital por setor, IVol-BR, curva de juros; pacote oficial `nefin` 0.1.0 no PyPI (set/2026) | [G] |
+| **NEFIN-USP** | fatores de risco brasileiros diários (Mkt, SMB, HML, WML, IML, Rf), custo de capital por setor, IVol-BR, curva de juros; há um carregador `nefin` 0.1.0 no PyPI (set/2026) **de terceiro, não oficial**; termos de redistribuição dos dados não encontrados | [G] |
 | CVM — CDA, informe diário de fundos, informe mensal de FII, FRE, IPE (ratings, transcrições) | "quem detém a ação", fluxo de fundos, FIIs a fundo, governança, ratings e calls | [P] (ODbL) |
 | BCB IF.data (Olinda) | balanços de bancos e instituições financeiras | [P] (ODbL) |
 | Tesouro Transparente | preços e taxas do Tesouro Direto desde 2002 | [T] (ODbL) |
@@ -245,7 +260,11 @@ Totais **incluindo** o brapi Pro anual (R$ 116,66/mês) que você já paga.
 |---|---|---|---|
 | **1 — Fundamentalista** (recomendado) | brapi Pro + **EODHD Fundamentals** (US$ 599,90/ano) [P] + **EarningsCall Starter** anual (US$ 48/mês) [D] | **≈ R$ 665** | consenso, revisões, preço-alvo e *ratings* (EUA verificado; `.SA` só alegado), fundamentos globais, calendário de resultados, eventos econômicos com consenso, transcrições das ADRs brasileiras (ABEV, SBS, WEGZY, PBR) |
 | **2 — Quant/backtest** | brapi Pro + EODHD EOD+Intraday (US$ 299,90/ano) [D] + **Sharadar** Bundle histórico completo (US$ 499/ano; PIT dos EUA com deslistadas) [D] + **OpLab PRO** (R$ 154,17/mês anual; B3 em tempo real, latência da API não verificada) [D] | **≈ R$ 644** | EOD global 30+ anos, intraday, base dos EUA sem viés de sobrevivência, B3 em tempo real |
-| **3 — Equilibrado** | brapi Pro + **EODHD ALL-IN-ONE** (US$ 999,90/ano) [P] (+ opcional IBKR B3 L1 US$ 4,50/mês [P], Sharadar 5 anos US$ 199/ano [D]) | **≈ R$ 583** (até R$ 701 com os opcionais) | tudo do pacote 1 sem transcrições + EOD global + intraday |
+| **3 — Equilibrado** | brapi Pro + **EODHD ALL-IN-ONE** (US$ 999,90/ano) [P] (+ opcional Sharadar 5 anos US$ 199/ano [D]) | **≈ R$ 583** (≈ R$ 676 com o opcional) | tudo do pacote 1 sem transcrições + EOD global + intraday |
+
+**Tempo real B3 para uso pessoal**: além do OpLab, o **MetaTrader 5 de corretoras brasileiras** costuma ser gratuito
+para clientes (disponibilidade por corretora a confirmar). A IBKR **não** oferece B3 a residentes no Brasil
+(comunicados de dez/2025 e ago/2026) [P].
 
 **Recomendação**: pacote 1, começando com **um mês** de EODHD (US$ 59,99) para testar se `.SA` traz mesmo
 `Earnings`/`AnalystRatings` antes de anualizar; somar NEFIN e os dados CVM (grátis) já implementados nesta rodada.
@@ -272,12 +291,12 @@ isso não bloqueia nada hoje; está registrado para o futuro.
 | Koyfin | US$ 39–299/mês (anual) [T] | dashboards com estimativas e transcrições, fundos/ETFs globais |
 | TradingView | US$ 12,95–199,95/mês (anual) [T] | tempo real licenciado, Pine Script, alertas no servidor, corretoras integradas |
 | OpenBB Workspace | Community grátis; Lite ~US$ 2.400/ano [T] | copiloto de IA sobre dados próprios, widgets de qualquer backend |
-| **TradeMap Pro** | **R$ 349,90/mês** [P] | **estimativas e preços-alvo de casas de research** (o único no varejo BR), opções, gráficos TradingView |
+| **TradeMap Pro** | R$ 349,90/mês no anual à vista (≈ R$ 409/mês no mensal) [P]; há também uma linha nova "Plus/Pro" de R$ 29,90–49,90 com roteamento de ordens [P] | **estimativas e preços-alvo de casas de research** (o único no varejo BR), opções, gráficos TradingView |
 | Status Invest | grátis; Bull ~R$ 21,90/mês [T] | comunidade, proventos, carteira (sem API) |
 | ProfitChart (Nelogica) | varia por corretora | tempo real B3 com livro/*times & trades*, roteamento de ordens, automação |
 | Economatica, Comdinheiro, Quantum Axis | sem preço público | bases históricas padronizadas da América Latina, fundos, Excel/API |
-| Fiscal.ai, TIKR, GuruFocus, Simply Wall St | US$ 10–549/ano ou mês, conforme o plano [T] | IA sobre *filings*, estimativas, 13F de "gurus", valuation visual (foco EUA) |
-| QuantConnect | Researcher ~US$ 60–84/mês [T] | backtest na nuvem com dados curados e *live trading* (sem B3) |
+| Fiscal.ai, TIKR, GuruFocus, Simply Wall St | Fiscal.ai Pro US$ 39–49/mês [T]; TIKR Plus/Pro US$ 24,95/54,95 [P]; GuruFocus ~US$ 549/ano [P]; Simply Wall St ~US$ 131/ano [T] | IA sobre *filings*, estimativas, 13F de "gurus", valuation visual (foco EUA) |
+| QuantConnect | Researcher US$ 84/mês ou US$ 888/ano [P] | backtest na nuvem com dados curados e *live trading* (sem B3) |
 
 O que os caros vendem e nós não temos: **consenso de analistas**, **tempo real licenciado**, **rede/notícias
 próprias** e **precificação de renda fixa/OTC**. Em dados oficiais brasileiros, opções históricas, proveniência e IA
@@ -295,14 +314,14 @@ integrada, o PersonalBB já empata ou supera os produtos brasileiros de varejo.
 
 | Função Bloomberg (mnemônico) | O que faz | Dá para fazer? | Como / por que não |
 |---|---|---|---|
-| Cotação em tempo real, livro (MBO/MBP), *times & trades* | nível 1 e 2 ao vivo | **Uso pessoal: sim, pago. Público: só com licença B3** | OpLab/Cedro/Nelogica para uso individual; redistribuir exige contrato com a B3 |
+| Cotação em tempo real, livro (MBO/MBP), *times & trades* | nível 1 e 2 ao vivo | **Uso pessoal: sim. Público: só com licença B3** | MT5 de corretora (muitas vezes grátis), OpLab, Cedro, Nelogica; redistribuir exige contrato com a B3 |
 | EMSX / TSOX / FXGO | envio de ordens, OMS/EMS | **Não** (escopo) | exigiria integração com corretora (FIX/API) e responsabilidades regulatórias |
 | IB / MSG | chat e e-mail com centenas de milhares de assinantes | **Não** | o valor é a rede de usuários, não o software |
-| BN / NI / TOP | jornalismo próprio em tempo real | **Não** | só títulos e links de terceiros; texto completo licenciado custa ≥ US$ 99/mês e só EUA |
+| BN / NI / TOP | jornalismo próprio em tempo real | **Não** | APIs baratas dão só título, metadados e trechos (Marketaux US$ 29–99; NewsAPI US$ 449, sem texto completo); texto completo exige licença com o veículo |
 | EE / BEst / ANR | consenso de analistas, recomendações, preço-alvo | **EUA: barato; B3: não verificado** | Finnhub grátis (EUA) já usado no `ERN`; EODHD diz cobrir `.SA` (testar 1 mês) |
 | BRC / BI | relatórios de corretoras e Bloomberg Intelligence | **Parcial** | substituto: resumos por IA de releases, transcrições e fatos relevantes (CVM) |
 | BVAL / ALLQ / SRCH | preço avaliado de títulos, cotações de *dealers*, busca no universo de renda fixa | **Parcial** | debêntures (SND + ANBIMA acumulada dia a dia), Tesouro; sem BVAL nem universo global |
-| CDSW / CDS | preços e modelos de CDS | **Não** (grátis) | sem fonte barata; `GMM` mostra a coluna CDS vazia por isso |
+| CDSW / CDS | preços e modelos de CDS | **Não** (grátis) | sem fonte barata; no `GMM` a coluna de CDS soberano virou Cripto; aproximação grátis possível: EMBI+ Risco-Brasil (Ipeadata, conferir atualização e licença) |
 | CRPR / RATC | ratings e mudanças | **Parcial, grátis** | relatórios de rating no IPE da CVM + extração por IA (seção 1.3) |
 | MA | base de fusões e aquisições com termos | **Parcial, grátis** | fatos relevantes + CADE + EDGAR; sem valores padronizados |
 | SPLC | cadeia de suprimentos | **Parcial** | FRE (clientes relevantes, quando divulgados) |
@@ -313,10 +332,16 @@ integrada, o PersonalBB já empata ou supera os produtos brasileiros de varejo.
 | CACS / DVD | eventos corporativos completos | **Quase** | `DIV`, desdobramentos, agenda CVM; falta subscrição, OPA, incorporações num só calendário |
 | Cobertura | ~35 milhões de instrumentos, décadas de histórico global | **Não** | o foco é Brasil + EUA + macro global |
 | Bloomberg Anywhere / app | celular, B-Unit, suporte 24 h (HELP HELP), treinamento (BMC) | **Parcial** | notificações e uma visão móvel só de leitura (alertas, carteira) são viáveis |
+| MGMT / BIO | administradores, biografias, remuneração | **Sim, grátis** | FRE da CVM |
+| DDIS | distribuição de vencimentos da dívida | **Parcial** | notas explicativas + SND |
+| IPO / ECM | calendário de ofertas | **Sim, grátis** | ofertas públicas da CVM |
+| BTMM | monitor do mercado monetário | **Sim** | CDI, Selic, DI1, compromissadas (BCB) |
+| ECO (surpresa) | real × consenso dos indicadores | **Sim (BR)** | Focus × divulgação; EUA exige fonte paga |
+| EVTS (Bloomberg) | calendário de eventos com áudio e transcrição ao vivo | **Não** (ao vivo) | atenção: o `EVTS` do PersonalBB é estudo de eventos, outra coisa |
 
 **Já equivalentes (em versão própria)**: Launchpad, monitores (W), DES, FA (FIN), GP (CHART), HP, DVD (DIV), CN/NI
 (parcial), ECO/ECFC (CAL/FOCUS), WIRP, GC/YCRV (CURVE), YAS/BOND, OMON (OPT), WEI, MOST, GMM, HDS, MEMB, RELS, WACC,
-EQS (SCREEN), BTST, EVTS, PORT/PERF/RISK/ATTR (versões simples), ALRT, FLDS, BDP/BDH/BDS (XL), ASKB (ASK).
+EQS (SCREEN), BTST, PORT/PERF/RISK/ATTR (versões simples), ALRT, FLDS, BDP/BDH/BDS (XL), ASKB (ASK).
 
 ---
 
@@ -327,7 +352,7 @@ EQS (SCREEN), BTST, EVTS, PORT/PERF/RISK/ATTR (versões simples), ALRT, FLDS, BD
 | **Testes** | 1.413 testes Python em ~21 s; `tsc` limpo; 32 testes TS | sem CI; testes dependem do ambiente (`PERSONALBB_MODE`); sem testes de UI de ponta a ponta nem de contrato com fontes reais | 7/10 |
 | **Arquitetura** | worker só com a biblioteca padrão (instalação trivial, sem risco de dependências); módulos por função; fixtures rotuladas | monólito de 206 rotas registradas à mão (a Etapa 5 "sumiu" assim); schemas espalhados sem versão | 6/10 |
 | **Dados** | proveniência ("fonte · ingerido"), selo de frescor, *point-in-time* com `DT_RECEB`, cópia velha quando a fonte cai, viés de sobrevivência declarado | dependência forte do brapi para preços; formatos de órgãos públicos mudam sem aviso; cache sem limite | 8/10 |
-| **Segurança** | filtro de `Host` contra *DNS rebinding*, checagem de `Origin` nos POST, CSP restrita no Tauri, chaves no Credential Manager, bcrypt + bloqueio após 8 falhas, nunca põe URL com token em erro | sem token UI↔worker; login só no cliente; cripto própria no cofre; upload grande em memória | 7/10 |
+| **Segurança** | filtro de `Host` contra *DNS rebinding*, checagem de `Origin` nos POST, CSP restrita no Tauri, chaves no Credential Manager, bcrypt + bloqueio após 8 falhas, nunca põe URL com token em erro, console `QL` realmente só leitura, cofre com construção correta (nonce aleatório de 16 bytes, subchaves separadas, *encrypt-then-MAC*) | sem token UI↔worker; login só no cliente; upload grande em memória; o assistente ASK alcança rotas sensíveis (lista de usuários, URL do Jupyter com token); documentos XML/SVG servidos sem a CSP de *sandbox*; com login obrigatório e sessão inválida, cada requisição pode travar numa chamada de 20 s ao servidor de contas | 6/10 |
 | **Interface** | consistente, densa, bilíngue, toda por teclado, temas, painéis livres com *snap*, ajuda por função | descoberta difícil (~104 mnemônicos), estados de erro sem ação, preferências só no `localStorage`, pequenos defeitos visuais (seção 3) | 7/10 |
 | **Operação** | supervisor do worker no Tauri (sonda, reinício com espera, Job Object), Python embutido verificado por SHA-256 | sem atualização automática, sem assinatura, só Windows, log sem rotação, sem relatório de erros, sem backup | 4/10 |
 
