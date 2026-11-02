@@ -305,3 +305,29 @@ Estimativas de esforço de desenvolvimento são **opinião do sintetizador [N]**
 14. Tipos de ordem, validades, túneis de preço e leilão do fracionário no MPO de Negociação (16/03/2026).
 15. Lote padrão oficial das units (100?) e a grade oficial do OC 050/2026-VNC (pré-abertura; conflito "18h45").
 16. Limite do MRP da BSM; isenção de R$ 20 mil/mês para ações e units em 2026.
+
+---
+
+## 7. Corretoras preferidas: BTG, XP e Genial (decisão de 2026-11-02)
+
+O usuário aceita qualquer corretora brasileira, de preferência **BTG, XP ou Genial**. O que a pesquisa encontrou para
+cada uma (rótulos como acima):
+
+| Corretora | MetaTrader 5 | ProfitDLL (roteamento Nelogica) | API própria |
+|---|---|---|---|
+| **Genial** | "MetaTrader Swing Trade": **única evidência oficial** de ações em swing, fracionário com sufixo F e robôs; só conta real [S] | listada no Profit Pro [S] | Client API da TraderEvolution só se a corretora liberar [S] |
+| **XP** | MT5 grátis (servidor XPMT5-PRD) [S]; swing em ações **não confirmado** [T] | listada no Profit Pro [S] | XP Inc. Developer Portal existe; conteúdo para ordens de PF não verificado [T] |
+| **BTG** | MT5 para "ações à vista" segundo a página de plataformas [S] | listada no Profit Pro [S] | BTG Pactual Solutions Trade API (SDK Python): elegibilidade de PF **não confirmada** [O/S] |
+
+**Recomendação.** Um único conector, independente de corretora:
+1. **Etapa E1 (sem corretora):** interface `BrokerAdapter`, adaptador *paper* (reaproveita `paper.py`), boleta no
+   CHART/W/DESC com pré-visualização e confirmação em duas etapas, limites, divisão lote + fração e registro auditável.
+2. **Etapa E2a, primeiro adaptador real: MT5.** Serve às três corretoras, porque cada uma tem o próprio terminal MT5, e
+   é validado primeiro na **Genial**, a única com evidência oficial de fracionário e robôs em swing. XP e BTG entram
+   depois de confirmarem os pontos abaixo.
+3. **Etapa E2b, alternativa: ProfitDLL.** Também cobre as três; fica condicionada a preço e licença da Nelogica.
+
+**Confirmar com cada corretora antes de E2:** (a) o MT5 da conta real aceita ações em swing/posição; (b) os símbolos
+fracionários (sufixo F), as units e os FIIs estão publicados no servidor; (c) robôs e o pacote Python são permitidos
+e há limites de taxa; (d) existe conta demo com dados de ações da B3. Para o BTG, perguntar também se a Trade API
+atende pessoa física.

@@ -1,0 +1,37 @@
+# Keeps the accounts project (Supabase "personalbb", free plan) from being paused for inactivity: the free plan pauses
+# a project after about a week without traffic, and sign-in depends on it. Every 3 days this calls pbb_status() through
+# the worker's own client (same URL and publishable key as the app), so it stays in step with license.py.
+# A failed call fails the job, which GitHub reports by e-mail to the repository owner.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "37 11 */3 * *"  # every 3 days, 11:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Call pbb_status
+        working-directory: sidecar/src
+        env:
+          PERSONALBB_STATE_DIR: ${{ runner.temp }}/pbb-state
+          PERSONALBB_DATA_DIR: ${{ runner.temp }}/pbb-data
+          PERSONALBB_VAULT: "0"
+        run: |
+          python - <<'EOF'
+          from personalbb_worker import license
+          status = license.rpc("pbb_status")
+          if not isinstance(status, dict) or "has_users" not in status:
+              raise SystemExit(f"unexpected answer from pbb_status: {status!r}")
+          print(f"accounts server up at {status.get('server_time')}")
+          EOF
