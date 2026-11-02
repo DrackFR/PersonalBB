@@ -36,7 +36,38 @@ const RENAMED_KEY = "pbb.lists.renamed";
 const GROUP_KEY = "pbb.watch.group";
 const COLLAPSE_KEY = "pbb.watch.collapsed";
 const NOFLAG_KEY = "pbb.watch.noflag"; // lists whose Flag (d / xd) column is hidden (Columns picker)
-const PER_LIST_KEYS = ["pbb.watch.cols", GROUP_KEY, COLLAPSE_KEY, NOFLAG_KEY];
+const CGROUP_KEY = "pbb.watch.cgroups"; // the user's own groups per list: names in order + ticker -> group
+const PER_LIST_KEYS = ["pbb.watch.cols", GROUP_KEY, COLLAPSE_KEY, NOFLAG_KEY, CGROUP_KEY];
+interface CustomGroups { groups: { id: string; name: string }[]; of: Record<string, string> }
+const cgroupsOf = (list: string): CustomGroups => {
+  const g = load<Record<string, CustomGroups>>(CGROUP_KEY, {})[list];
+  return { groups: [...(g?.groups ?? [])], of: { ...(g?.of ?? {}) } };
+};
+const saveCgroups = (list: string, g: CustomGroups) => {
+  const all = load<Record<string, CustomGroups>>(CGROUP_KEY, {});
+  all[list] = g;
+  save(CGROUP_KEY, all);
+};
+const groupName = (s: string | null) => (s ?? "").trim().slice(0, 40);
+/** Asks for a name and appends a group to the list; returns its id (null when cancelled or a duplicate). */
+function newGroup(list: string, assign?: string): string | null {
+  const name = groupName(prompt(t("Nome do novo grupo:", "New group name:")));
+  if (!name) return null;
+  const g = cgroupsOf(list);
+  if (g.groups.some((x) => x.name.toLowerCase() === name.toLowerCase())) { toast(t(`Já existe o grupo ${name}`, `Group ${name} already exists`)); return null; }
+  const id = `g${Date.now().toString(36)}`;
+  g.groups.push({ id, name });
+  if (assign) g.of[assign] = id;
+  saveCgroups(list, g);
+  return id;
+}
+/** Puts a ticker in a group of the list (null = no group). */
+function assignGroup(list: string, ticker: string, gid: string | null) {
+  const g = cgroupsOf(list);
+  if (gid) g.of[ticker] = gid;
+  else delete g.of[ticker];
+  saveCgroups(list, g);
+}
 const flagHidden = (list: string) => !!load<Record<string, boolean>>(NOFLAG_KEY, {})[list];
 const setFlagHidden = (list: string, hide: boolean) => {
   const all = load<Record<string, boolean>>(NOFLAG_KEY, {});
@@ -169,8 +200,9 @@ function deleteList(id: string): boolean {
   return true;
 }
 
-/** by: "rank" = Top N / Bottom N / Everything Else by %1D; "sector" = one group per sector (B3 classification). */
-interface GroupPref { on: boolean; n: number; by?: "rank" | "sector" }
+/** by: "rank" = Top N / Bottom N / Everything Else by %1D; "sector" = one group per sector (B3 classification);
+ *  "custom" = the user's own groups (pbb.watch.cgroups), filled by dragging rows or a row's right-click menu. */
+interface GroupPref { on: boolean; n: number; by?: "rank" | "sector" | "custom" }
 const groupPref = (id: string): GroupPref => ({ on: false, n: 10, by: "rank", ...(load<Record<string, Partial<GroupPref>>>(GROUP_KEY, {})[id] ?? {}) });
 const setGroupPref = (id: string, p: GroupPref) => {
   const all = load<Record<string, GroupPref>>(GROUP_KEY, {});
@@ -605,12 +637,18 @@ register({
         { label: t("Grupos", "Groups"), menu: t("Agrupar (Top N / Bottom N)", "Group (Top N / Bottom N)"), on: gp.on,
           title: t("Agrupar: Top N e Bottom N pela variação do dia, Demais; cada grupo com a média", "Group: Top N and Bottom N by the day's change, Everything Else; each with its average"),
           run: () => groupBy({ on: !gp.on }) },
-        ...GROUP_NS.map((k): ToolAct => ({ label: String(k), menu: t(`Grupos de ${k}`, `Groups of ${k}`), on: gp.on && gp.by !== "sector" && gp.n === k,
+        ...GROUP_NS.map((k): ToolAct => ({ label: String(k), menu: t(`Grupos de ${k}`, `Groups of ${k}`), on: gp.on && (gp.by ?? "rank") === "rank" && gp.n === k,
           title: t(`Grupos de ${k} (Top ${k} / Bottom ${k})`, `Groups of ${k} (Top ${k} / Bottom ${k})`), run: () => groupBy({ on: true, n: k, by: "rank" }) })),
         { label: t("Setor", "Sector"), menu: t("Agrupar por setor", "Group by sector"), on: gp.on && gp.by === "sector",
           title: t("Agrupar por setor (classificação setorial da B3; EUA, cripto, índices e câmbio por tipo), cada setor com a média",
                    "Group by sector (B3 sector classification; US, crypto, indices and FX by kind), each sector with its average"),
-          run: () => groupBy({ on: true, by: "sector" }) }] },
+          run: () => groupBy({ on: true, by: "sector" }) },
+        { label: t("Meus grupos", "My groups"), menu: t("Agrupar pelos meus grupos", "Group by my groups"), on: gp.on && gp.by === "custom",
+          title: t("Seus próprios grupos: crie com + Grupo e arraste as ações entre eles (ou botão direito numa linha → Mover para)",
+                   "Your own groups: create them with + Group and drag stocks between them (or right-click a row → Move to)"),
+          run: () => groupBy({ on: true, by: "custom" }) },
+        ...(gp.on && gp.by === "custom" ? [{ label: t("+ Grupo", "+ Group"), menu: t("Novo grupo…", "New group…"),
+          title: t("Criar um grupo nesta lista", "Create a group in this list"), run: () => onList((cur) => { if (newGroup(cur)) go(cur); }) } as ToolAct] : [])] },
       add,
       { head: t("ATUALIZAÇÃO", "REFRESH"), acts: EVERY.map((sec): ToolAct => ({ label: `${sec}s`, menu: t(`A cada ${sec} s`, `Every ${sec} s`),
         on: sec === every, title: t("Intervalo de atualização", "Refresh interval"), run: () => { save("pbb.watch.every", sec); onList((cur) => go(cur)); } })) },
@@ -653,6 +691,16 @@ register({
           bySec.set(g.id, s);
         }
         sections = [...bySec.values()].sort((a, b) => Number(a.id === "sec:na") - Number(b.id === "sec:na") || a.label.localeCompare(b.label, "pt-BR"));
+      }
+      const custom = gp.by === "custom";
+      const cg = custom ? cgroupsOf(id) : null;
+      if (cg) {
+        // The user's groups in their order, then "Sem grupo"; inside, the list's own order.
+        const known = new Set(cg.groups.map((g) => g.id));
+        sections = [
+          ...cg.groups.map((g) => ({ id: `cg:${g.id}`, label: g.name, rows: rows.filter((r) => cg.of[r.ticker] === g.id) })),
+          { id: "cg:", label: t("Sem grupo", "Ungrouped"), rows: rows.filter((r) => !known.has(cg.of[r.ticker])) },
+        ];
       }
       if (sort) {
         const col = cols.find((c) => c.key === sort!.key);
@@ -701,10 +749,57 @@ register({
           el("td", { class: "rn" }), benchCols.map((c) => cellFor(c, bench))));
       }
       const avgFmt: Record<string, (x: number) => string> = { last: (x) => num(x), chg: signedNum, r1d: pctSigned, r1m: pctSigned, rytd: pctSigned, volume: (x) => num(x, 0) };
+      // My groups: rows drag onto a group (its header or any of its rows); right-click menus move, rename, delete.
+      const gidOf = (sid: string) => sid.slice(3) || null; // "cg:<id>" -> id, "cg:" -> no group
+      const regroup = (ticker: string, sid: string) => onList((cur) => { assignGroup(cur, ticker, gidOf(sid)); paintGrouped(); });
+      const dropOn = (tr: HTMLElement, sid: string) => {
+        if (!custom) return;
+        tr.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("text/pbb-ticker")) { e.preventDefault(); tr.classList.add("wmon-drop"); } });
+        tr.addEventListener("dragleave", () => tr.classList.remove("wmon-drop"));
+        tr.addEventListener("drop", (e) => {
+          e.preventDefault();
+          tr.classList.remove("wmon-drop");
+          const tk = e.dataTransfer?.getData("text/pbb-ticker");
+          if (tk) regroup(tk, sid);
+        });
+      };
+      const rowMenu = (anchor: HTMLElement, r: any, sid: string) => openMenu(anchor, [
+        ...cg!.groups.map((g, i) => ({ label: g.name, checked: sid === `cg:${g.id}`, head: i === 0 ? t(`MOVER ${r.ticker} PARA`, `MOVE ${r.ticker} TO`) : undefined,
+                                        run: () => regroup(r.ticker, `cg:${g.id}`) })),
+        { label: t("Sem grupo", "Ungrouped"), checked: sid === "cg:", head: cg!.groups.length ? undefined : t(`MOVER ${r.ticker} PARA`, `MOVE ${r.ticker} TO`),
+          run: () => regroup(r.ticker, "cg:") },
+        { label: t("Novo grupo…", "New group…"), sep: true, run: () => onList((cur) => { if (newGroup(cur, r.ticker)) paintGrouped(); }) },
+      ], { plain: true });
+      const groupMenu = (anchor: HTMLElement, sid: string) => {
+        const gid = gidOf(sid);
+        if (!gid) return;
+        const edit = (fn: (g: CustomGroups, i: number) => void) => onList((cur) => {
+          const g = cgroupsOf(cur);
+          const i = g.groups.findIndex((x) => x.id === gid);
+          if (i < 0) return;
+          fn(g, i);
+          saveCgroups(cur, g);
+          paintGrouped();
+        });
+        const i = cg!.groups.findIndex((x) => x.id === gid);
+        openMenu(anchor, [
+          { label: t("Renomear…", "Rename…"), run: () => edit((g, j) => { const n = groupName(prompt(t("Novo nome do grupo:", "New group name:"), g.groups[j].name)); if (n) g.groups[j].name = n; }) },
+          { label: t("Mover para cima", "Move up"), disabled: i <= 0, run: () => edit((g, j) => { if (j > 0) [g.groups[j - 1], g.groups[j]] = [g.groups[j], g.groups[j - 1]]; }) },
+          { label: t("Mover para baixo", "Move down"), disabled: i >= cg!.groups.length - 1,
+            run: () => edit((g, j) => { if (j < g.groups.length - 1) [g.groups[j + 1], g.groups[j]] = [g.groups[j], g.groups[j + 1]]; }) },
+          { label: t("Excluir o grupo (as ações vão para Sem grupo)", "Delete the group (its stocks become ungrouped)"), sep: true,
+            run: () => edit((g, j) => { for (const k of Object.keys(g.of)) if (g.of[k] === gid) delete g.of[k]; g.groups.splice(j, 1); }) },
+          { label: t("Novo grupo…", "New group…"), sep: true, run: () => onList((cur) => { if (newGroup(cur)) paintGrouped(); }) },
+        ], { plain: true });
+      };
       if (!(bench && collapsed.has("all"))) sections.forEach((s, i) => {
-        tbody.append(el("tr", { class: "wmon-grp", onclick: () => flip(s.id) },
+        const gtr = el("tr", { class: "wmon-grp", onclick: () => flip(s.id),
+          title: custom ? t("Arraste ações para cá · botão direito: renomear, ordenar, excluir", "Drag stocks here · right-click: rename, reorder, delete") : undefined },
           el("td", { class: "rn" }),
-          el("td", { colspan: String(cols.length) }, el("span", { class: "wmon-glabel" }, toggle(s.id), ` ${i + 1}) ${s.label} (${s.rows.length})`))));
+          el("td", { colspan: String(cols.length) }, el("span", { class: "wmon-glabel" }, toggle(s.id), ` ${i + 1}) ${s.label} (${s.rows.length})`)));
+        dropOn(gtr, s.id);
+        if (custom) gtr.addEventListener("contextmenu", (e) => { e.preventDefault(); groupMenu(gtr, s.id); });
+        tbody.append(gtr);
         if (collapsed.has(s.id)) return;
         tbody.append(el("tr", { class: "wmon-avg" }, el("td", { class: "rn" }), cols.map((c) => {
           if (c.key === "ticker") return el("td", {}, el("span", { class: "wmon-tk" }, el("span", { class: "wmon-vol" }), el("span", { class: "wmon-sym wmon-avglbl" }, t("Média", "Average"))));
@@ -717,6 +812,17 @@ register({
           const tr = el("tr", { class: r.ticker === selected ? "sel" : "", style: { cursor: "pointer" } },
             el("td", { class: "rn" }, `${picks.length + 1})`), cols.map((c) => cellFor(c, r)));
           tr.addEventListener("click", () => select(tr, r));
+          if (custom) {
+            tr.draggable = true;
+            tr.addEventListener("dragstart", (e) => {
+              e.dataTransfer?.setData("text/pbb-ticker", r.ticker);
+              if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+              document.body.classList.add("wmon-dragging");
+            });
+            tr.addEventListener("dragend", () => document.body.classList.remove("wmon-dragging"));
+            tr.addEventListener("contextmenu", (e) => { e.preventDefault(); select(tr, r); rowMenu(tr, r, s.id); });
+            dropOn(tr, s.id);
+          }
           picks.push({ tr, r });
           tbody.append(tr);
         }
@@ -740,7 +846,7 @@ register({
 
     const paint = async (first: boolean) => {
       // Don't swap the table out from under a column being dragged or resized; the next tick catches up.
-      if (!first && (document.body.classList.contains("moving-col") || document.body.classList.contains("resizing-col"))) return;
+      if (!first && ["moving-col", "resizing-col", "wmon-dragging"].some((c) => document.body.classList.contains(c))) return;
       if (!list.length) {
         if (first) emptyState(v, `Lista ${name} vazia — adicione tickers no campo acima`, `List ${name} is empty — add tickers in the box above`);
         return;

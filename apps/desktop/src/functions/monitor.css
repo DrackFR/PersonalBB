@@ -51,3 +51,9 @@ table.grid.wmon-groups .wmon-sym.wmon-avglbl { color: #fff; }
 /* inline list-name field in the toolbar (orange = editable) */
 .ptool input.wmon-name { width: 150px; text-transform: uppercase; }
 .ptool input.wmon-name.wmon-bad { outline: 1px solid var(--down); outline-offset: 0; }
+
+/* My groups (W, grouped by the user's groups): drag a row onto a group header or one of its rows. */
+table.grid.wmon-groups tr[draggable="true"] { cursor: grab; }
+body.wmon-dragging table.grid.wmon-groups tr[draggable="true"] { cursor: grabbing; }
+table.grid.wmon-groups tr.wmon-drop > td { box-shadow: inset 0 2px 0 var(--t-acc, var(--m-acc, #fb8b1e)), inset 0 -2px 0 var(--t-acc, var(--m-acc, #fb8b1e)); }
+table.grid.wmon-groups tr.wmon-grp.wmon-drop > td { background: color-mix(in srgb, var(--t-acc, var(--m-acc, #fb8b1e)) 22%, transparent); }
