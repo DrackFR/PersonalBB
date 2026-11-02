@@ -13,7 +13,11 @@ export interface Settings {
   lang: "pt" | "en";
   tz: string;
   aliases: boolean;
+  /** Last arrangement preset of the panel windows ("1" = only the active panel, a view mode). */
   layout: "2x2" | "1p2" | "3x1" | "1" | "auto";
+  /** Window snapping (like Windows' Snap): windows dragged to a side or corner snap there and the snapped ones
+   *  re-arrange together. Off = free windows only. */
+  snap: boolean;
   /** "modern-light" is the light variant of "modern" (Etapa 1b; the top-bar moon toggles the two). */
   theme: "modern" | "modern-light" | "terminal" | "classic" | "navy" | "dark";
   /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
@@ -30,6 +34,7 @@ export const settings: Settings = {
   tz: "America/Sao_Paulo",
   aliases: false,
   layout: "2x2",
+  snap: false,
   theme: "modern",
   ...load("pbb.settings", {}),
 } as Settings;

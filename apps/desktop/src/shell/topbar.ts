@@ -55,6 +55,9 @@ export interface TopbarHost {
   deleteWorkspace(): void;
   restoreWorkspace(): void;
   setLayout(l: typeof settings.layout): void;
+  /** Window snapping on/off (settings.snap). */
+  setSnap(on: boolean): void;
+  cascade(): void;
   newPanel(where: "grid" | "window"): void;
   run(cmd: string): void;
   openGallery(): void;
@@ -127,7 +130,9 @@ export function createTopbar(host: TopbarHost): Topbar {
   function wsItems(): MenuItem[] {
     const list = host.workspaces();
     const cur = list.find((w) => w.name === host.current());
-    const layouts: [string, typeof settings.layout][] = [["2×2", "2x2"], ["1+2", "1p2"], ["3", "3x1"], ["1", "1"], ["Auto", "auto"]];
+    const layouts: [string, string, typeof settings.layout][] = [
+      ["Organizar 2×2", "Arrange 2×2", "2x2"], ["Organizar 1+2", "Arrange 1+2", "1p2"], ["Organizar 3 lado a lado", "Arrange 3 side by side", "3x1"],
+      ["Organizar automático", "Arrange automatically", "auto"]];
     return [
       ...list.map((w, i) => ({ label: w.label + (w.builtin && w.edited ? " *" : ""), checked: w.name === host.current(),
                                head: i === 0 ? t("WORKSPACES", "WORKSPACES") : undefined, run: () => host.openWorkspace(w.name) })),
@@ -138,8 +143,11 @@ export function createTopbar(host: TopbarHost): Topbar {
         { label: t("Excluir", "Delete"), run: () => host.deleteWorkspace() },
       ] : []),
       ...(cur?.builtin ? [{ label: t("Restaurar padrão", "Restore default"), disabled: !cur.edited, run: () => host.restoreWorkspace() }] : []),
-      ...layouts.map(([label, l], i) => ({ label: `Layout: ${label}`, checked: settings.layout === l, sep: i === 0,
-                                           head: i === 0 ? t("LAYOUT", "LAYOUT") : undefined, run: () => host.setLayout(l) })),
+      { label: t("Encaixar janelas (como no Windows)", "Snap windows (like Windows)"), checked: settings.snap, sep: true, head: t("JANELAS", "WINDOWS"),
+        run: () => host.setSnap(!settings.snap) },
+      ...layouts.map(([pt, en, l]) => ({ label: t(pt, en), checked: false, run: () => host.setLayout(l) })),
+      { label: t("Cascata", "Cascade"), checked: false, run: () => host.cascade() },
+      { label: t("Só o painel ativo", "Active panel only"), checked: settings.layout === "1", run: () => host.setLayout(settings.layout === "1" ? "auto" : "1") },
       { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => host.newPanel("grid"), sep: true, head: t("PAINÉIS", "PANELS") },
       { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => host.newPanel("window") },
     ];

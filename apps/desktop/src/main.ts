@@ -12,7 +12,6 @@ import { t } from "./format";
 import { PanelManager, VIEWS, type ViewDef } from "./panels";
 import { load, save, settings } from "./state";
 import type { MenuItem } from "./menus";
-import { preset } from "./tiling";
 import { startAlertBadge } from "./functions/alerts";
 import { startSaltBadge } from "./functions/tools";
 import { el, fill, toast } from "./ui";
@@ -93,14 +92,13 @@ function workspaces(): WorkspaceInfo[] {
   return names.map((name) => ({ name, label: wsLabel(name), builtin: name in VIEWS, edited: edited(name) }));
 }
 
-/** A built-in workspace left as its template (same panels, layout and preset arrangement) needs no override. */
+/** A built-in workspace left as its template (same panels and layout, windows still in the preset arrangement, free or
+ *  snapped; the stacking order does not count) needs no override. */
 function sameAsTemplate(name: string, v: ViewDef): boolean {
   const tpl = VIEWS[name];
   if (!tpl) return false;
-  const norm = (ps: ViewDef["panels"]) => JSON.stringify(ps.map((p) => ({ g: p.group, pin: p.pinned, ctx: p.ctx, f: p.float ?? null })));
-  if (v.layout !== tpl.layout || norm(v.panels) !== norm(tpl.panels)) return false;
-  const list = v.panels.map((_, i) => i + 1);
-  return !v.tree || JSON.stringify(v.tree) === JSON.stringify(preset(tpl.layout === "1" ? "auto" : tpl.layout, list));
+  const norm = (ps: ViewDef["panels"]) => JSON.stringify(ps.map((p) => ({ g: p.group, pin: p.pinned, ctx: p.ctx })));
+  return v.layout === tpl.layout && norm(v.panels) === norm(tpl.panels) && mgr.inPreset(v);
 }
 
 // First store after the upgrade to workspaces: the live panels may have drifted far from the saved view (views were
@@ -251,6 +249,8 @@ const topbar = createTopbar({
   deleteWorkspace,
   restoreWorkspace,
   setLayout: (l) => mgr.setLayout(l),
+  setSnap: (on) => mgr.setSnap(on),
+  cascade: () => mgr.cascade(),
   newPanel: (where) => void mgr.addPanel(where),
   run: (cmd) => mgr.run(cmd),
   openGallery: showGallery,

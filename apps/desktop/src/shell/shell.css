@@ -65,8 +65,9 @@
 .ws-btn.primary { border-color: var(--focus); color: var(--focus); }
 .ws-btn.primary:hover { background: color-mix(in srgb, var(--focus) 10%, transparent); }
 
-/* ==== floating panels ========================================================================================= */
-.panel.floating { box-shadow: 0 14px 36px rgba(0, 0, 0, .65); }
+/* ==== free windows ============================================================================================= */
+.panel.floating { box-shadow: 0 4px 16px rgba(0, 0, 0, .45); }
+.panel.floating.active, .panel.moving { box-shadow: 0 14px 36px rgba(0, 0, 0, .65); }
 .fresize { display: none; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; z-index: 6; cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 0 55%, var(--text-muted) 55% 62%, transparent 62% 72%, var(--text-muted) 72% 79%, transparent 79%); }
 .panel.floating .fresize { display: block; }
@@ -280,8 +281,10 @@
 :root[data-theme^="modern"] .panel { border: 1px solid var(--border); border-radius: var(--m-radius); overflow: hidden; }
 :root[data-theme^="modern"] .panel.active { border-color: var(--m-active); }
 :root[data-theme^="modern"] .panel.active > .ptitle { box-shadow: inset 0 1px 0 var(--m-acc); }
-:root[data-theme^="modern"] .panel.floating { box-shadow: 0 14px 36px rgba(0, 0, 0, .7); border-color: var(--m-active); }
-:root[data-theme="modern-light"] .panel.floating { box-shadow: 0 14px 36px rgba(15, 23, 42, .18); }
+:root[data-theme^="modern"] .panel.floating { box-shadow: 0 4px 16px rgba(0, 0, 0, .5); }
+:root[data-theme^="modern"] .panel.floating.active, :root[data-theme^="modern"] .panel.moving { box-shadow: 0 14px 36px rgba(0, 0, 0, .7); }
+:root[data-theme="modern-light"] .panel.floating { box-shadow: 0 2px 10px rgba(15, 23, 42, .1); }
+:root[data-theme="modern-light"] .panel.floating.active, :root[data-theme="modern-light"] .panel.moving { box-shadow: 0 14px 36px rgba(15, 23, 42, .18); }
 :root[data-theme^="modern"] .ptitle { flex-basis: 28px; border-bottom: 1px solid var(--border); font-family: var(--stack-head); }
 :root[data-theme^="modern"] .ptitle .fn { color: var(--accent); font-size: 11.5px; font-weight: 700; letter-spacing: .02em; }
 :root[data-theme^="modern"] .ptitle .fn.pick::after { color: var(--text-muted); }
