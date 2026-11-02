@@ -430,7 +430,8 @@ export function fnMeta({ dir }) {
     enforce: "pre",
     load(id) {
       if (!id.endsWith(QUERY)) return null;
-      const file = id.slice(0, -QUERY.length);
+      // Vite ids use forward slashes on Windows too (D:/…); path.resolve gives the native form fnDir uses.
+      const file = path.resolve(id.slice(0, -QUERY.length));
       if (path.dirname(file) !== fnDir) return null;
       const m = analyze(file, { srcRoot, boot: bootModules(fnDir, srcRoot).has(file) });
       for (const f of m.files) this.addWatchFile(f);
