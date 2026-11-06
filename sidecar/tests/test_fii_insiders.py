@@ -517,6 +517,40 @@ PORT_MXRF = {"symbol": "MXRF11", "cnpj": "97521225000125", "referenceDate": "202
              "fundHoldings": [{"assetClass": "fii", "name": "ALIANZA CREDITO IMOBILIARIO FII", "quantity": 497470,
                                "value": 3706151.5, "maturityDate": None, "confidential": False}],
              "lands": [], "rights": []}
+# /api/v2/fii/portfolio for FATN11 (2026-06-30): two of its 142 buildings kept as returned, plus a
+# synthetic confidential "for sale" row with only soldRate (no live example of those fields yet).
+_NO_EXTRA = {"leasedRate": None, "soldRate": None, "constructionProgressActual": None,
+             "constructionProgressExpected": None, "constructionCostActual": None,
+             "constructionCostExpected": None, "investedShare": None}
+PORT_FATN = {"symbol": "FATN11", "cnpj": "30567216000102", "referenceDate": "2026-06-30", "version": 1,
+             "summary": {"totalItems": 145, "declaredValue": 47758842,
+                         "properties": {"count": 142, "totalArea": 45242.167006, "vacancyRate": 0.13300386455444013,
+                                        "averageVacancyRate": 0.035056492802971684, "propertiesWithVacancy": 142},
+                         "financialAssets": {"count": 3, "declaredValue": 47758842},
+                         "lands": {"count": 0, "totalArea": None}, "rights": {"count": 0, "declaredValue": None}},
+             "allocations": [{"assetClass": "fii", "count": 2, "value": 39038632},
+                             {"assetClass": "fund_share", "count": 1, "value": 8720210},
+                             {"assetClass": "real_estate", "count": 142, "value": None}],
+             "properties": [
+                 {"name": "ED. LED CORPORATE", "identifier": "731594e4961f35cdd56447a9ffca7984",
+                  "address": "Rua Robert Bush, 45,67 e 235", "propertyClass": "Imóveis para renda acabados",
+                  "area": 1965.07, "unitCount": 2, "vacancyRate": 0, "delinquencyRate": 0, "revenueShare": 0.034903,
+                  **_NO_EXTRA, "confidential": False},
+                 {"name": "Brasilinterpart", "identifier": "624c09beac076b211dfe9f7138f8c206",
+                  "address": "Avenida das Nações Unidas, 11.633", "propertyClass": "Imóveis para renda acabados",
+                  "area": 886.88, "unitCount": 4, "vacancyRate": 0.373626373626374, "delinquencyRate": 0,
+                  "revenueShare": 0.018629, **_NO_EXTRA, "confidential": False},
+                 {"name": None, "identifier": None, "address": None, "propertyClass": "Imóveis para venda acabados",
+                  "area": None, "unitCount": None, "vacancyRate": None, "delinquencyRate": None, "revenueShare": None,
+                  **_NO_EXTRA, "soldRate": 0.5, "confidential": True}],
+             "financialAssets": [{"assetClass": "fund_share", "name": "Aplicação Trust DI Banco Itaú",
+                                  "issuer": "Aplicação Trust DI Banco Itaú", "issuerCnpj": "60701190000104",
+                                  "quantity": 18205.623, "value": 8720210, "issue": None, "series": None, "ticker": None,
+                                  "maturityDate": None, "confidential": False}],
+             "fundHoldings": [{"assetClass": "fii", "name": "OXIGÊNIO 2 FII DE RESPONSABILIDADE LTDA",
+                               "issuer": "OXIGÊNIO 2 FII DE RESPONSABILIDADE LTDA", "issuerCnpj": None,
+                               "quantity": 144275, "value": 26503524, "maturityDate": None, "confidential": False}],
+             "lands": [], "rights": []}
 PORT_HIST = [
     {"symbol": "HGLG11", "referenceDate": "2026-06-30", "version": 1, "summary": {"declaredValue": 1252195638.68},
      "allocations": [{"assetClass": "fii", "count": 8, "value": 200503834},
@@ -577,7 +611,29 @@ class FiiSectionParserTest(unittest.TestCase):
         self.assertEqual(p["financial_assets"][0]["issuer"], "BARI SECURITIZADORA S.A.")
         self.assertEqual(p["fund_holdings"][0]["value"], 3706151.5)
         self.assertIsNone(p["allocations"][2]["value"])            # buildings are not priced in this report
+        self.assertEqual(p["properties"], [])                      # payload without a building list
         self.assertIsNone(brapi_fii.parse_portfolio(None))
+
+    def test_portfolio_keeps_buildings(self):
+        p = brapi_fii.parse_portfolio(PORT_FATN)
+        self.assertEqual(p["summary"]["properties"], 142)
+        self.assertAlmostEqual(p["summary"]["properties_area"], 45242.167006)
+        self.assertAlmostEqual(p["summary"]["vacancy_rate"], 0.13300386455444013)
+        self.assertEqual(len(p["properties"]), 3)
+        led, bip, conf = p["properties"]
+        self.assertEqual((led["name"], led["address"], led["class"]),
+                         ("ED. LED CORPORATE", "Rua Robert Bush, 45,67 e 235", "Imóveis para renda acabados"))
+        self.assertEqual((led["area"], led["units"], led["revenue_share"]), (1965.07, 2, 0.034903))
+        self.assertEqual(led["vacancy_rate"], 0)                    # provided zero stays zero
+        self.assertIsNone(led["leased_rate"])                       # absent stays null
+        self.assertIsNone(led["construction_cost"])
+        self.assertAlmostEqual(bip["vacancy_rate"], 0.373626373626374)
+        self.assertEqual((conf["name"], conf["area"], conf["sold_rate"], conf["confidential"]), (None, None, 0.5, True))
+        # Same building parser as /fii/properties.
+        self.assertEqual(brapi_fii.parse_properties({"properties": PORT_FATN["properties"]})["properties"],
+                         p["properties"])
+        # Holdings are unchanged by the building list.
+        self.assertEqual([h["value"] for h in p["financial_assets"] + p["fund_holdings"]], [8720210, 26503524])
 
     def test_histories_keep_latest_version(self):
         ph = brapi_fii.parse_portfolio_history(PORT_HIST)
@@ -721,6 +777,23 @@ class FiiSectionRoutesTest(_Live):
         self.assertEqual(r["latest"]["reference_date"], "2026-09-01")
         self.assertEqual(len(r["financials"]), 2)
 
+    def test_portfolio_route_lists_buildings(self):
+        def fake(url, source):
+            if "/fii/portfolio/history" in url:
+                return {"history": []}
+            if "/fii/portfolio" in url:
+                return {"fiis": [PORT_FATN]}
+            raise AssertionError(url)
+        with mock.patch.object(net, "get_json", side_effect=fake):
+            p = fii.h_fii_portfolio({}, "fatn11")
+        self.assertEqual(len(p["portfolio"]["properties"]), 3)
+        self.assertEqual(p["allocation"]["unpriced"], ["real_estate"])
+        self.assertAlmostEqual(p["concentration"]["top_value"], 8720210 + 26503524)   # buildings carry no value
+        # A cached raw payload (stored before this parser change too) is re-parsed with the buildings.
+        with mock.patch.object(net, "get_json", side_effect=AssertionError("cache hit expected")):
+            again = fii.h_fii_portfolio({}, "FATN11")
+        self.assertEqual(again["portfolio"]["properties"], p["portfolio"]["properties"])
+
     def test_sections_no_token_and_fixtures(self):
         with mock.patch.object(config, "BRAPI_TOKEN", ""), mock.patch.object(net, "get_json") as g:
             with self.assertRaises(brapi_pro.TokenMissing):
@@ -735,6 +808,11 @@ class FiiSectionRoutesTest(_Live):
         self.assertTrue(h["fixture"] and p["fixture"] and r["fixture"])
         self.assertEqual(len(h["indicators"]), 36)
         self.assertEqual(p["allocation"]["unpriced"], ["real_estate"])
+        props = p["portfolio"]["properties"]
+        self.assertEqual(len(props), p["portfolio"]["summary"]["properties"])
+        self.assertEqual(props, brapi_fii.fixture_properties("DEMO11")["properties"])   # CART and RES agree
+        obra = next(x for x in props if x["construction_progress"] is not None)
+        self.assertIsNone(obra["vacancy_rate"])
         self.assertEqual(r["monthly"], r2["monthly"])                 # deterministic
         with self.assertRaises(ValueError):
             fii.h_fii_history({}, "PETR4")

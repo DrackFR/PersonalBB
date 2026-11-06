@@ -355,6 +355,7 @@ export function stackedBars(rows: { label: string; parts: Record<string, number 
 const ASSET_CLASS: Record<string, [string, string]> = {
   real_estate: ["Imóveis", "Properties"], real_estate_company: ["Sociedades imobiliárias", "Real-estate companies"],
   cri: ["CRI", "CRI"], lci: ["LCI", "LCI"], fii: ["Cotas de FII", "FII units"], fund_share: ["Cotas de fundos", "Fund units"],
+  financial_asset: ["Ativos financeiros", "Financial assets"],
   lands: ["Terrenos", "Land"], rights: ["Direitos", "Rights"],
 };
 const className = (k: string) => (ASSET_CLASS[k] ? t(...ASSET_CLASS[k]) : k);
@@ -451,6 +452,42 @@ function renderPortfolio(v: View, d: any) {
     { key: "value", label: t("Valor (R$)", "Value (R$)"), num: true, fmt: (x) => (x == null ? null : big(x)) },
   ];
   const holdings = p ? [...p.financial_assets, ...p.fund_holdings].sort((x: any, y: any) => (y.value ?? -1) - (x.value ?? -1)) : [];
+
+  // Imóveis: every building of the report, biggest revenue share first. Columns that only apply to some
+  // classes (for sale, under construction) appear when the report fills them for at least one building.
+  const props: any[] = (p?.properties ?? []).slice().sort((x: any, y: any) => (y.revenue_share ?? -1) - (x.revenue_share ?? -1));
+  const s = p?.summary ?? {};
+  const pc = (x: any) => (x == null ? null : pct(x, 1));
+  const n0 = (x: any) => (x == null ? null : num(x, 0));
+  const asGiven = (x: any) => (x == null ? null : Math.abs(x) >= 1000 ? big(x) : num(x, 2));
+  const noUnit = t("Valor como veio da brapi (a fonte não documenta a unidade)", "Value as provided by brapi (the source documents no unit)");
+  const propCols: Col<any>[] = [
+    { key: "name", label: t("Imóvel", "Property"), fmt: (x, r) => x ?? (r.confidential ? t("(confidencial)", "(confidential)") : null) },
+    { key: "address", label: t("Endereço", "Address") },
+    { key: "class", label: t("Classe", "Class") },
+    { key: "area", label: t("Área (m²)", "Area (m²)"), num: true, fmt: n0 },
+    { key: "units", label: t("Unid.", "Units"), num: true, fmt: n0 },
+    { key: "vacancy_rate", label: t("Vacância", "Vacancy"), num: true, fmt: pc },
+    { key: "delinquency_rate", label: t("Inadimpl.", "Delinquency"), num: true, fmt: pc },
+    { key: "revenue_share", label: t("% receita", "% revenue"), num: true, fmt: (x) => (x == null ? null : pct(x, 2)),
+      headTitle: t("Participação do imóvel nas receitas do fundo", "Property's share of the fund's revenue") },
+  ];
+  const optCols: Col<any>[] = [
+    { key: "leased_rate", label: t("% locado", "% leased"), num: true, fmt: pc },
+    { key: "sold_rate", label: t("% vendido", "% sold"), num: true, fmt: pc },
+    { key: "construction_progress", label: t("Obra realiz.", "Built (actual)"), num: true, fmt: pc },
+    { key: "construction_progress_expected", label: t("Obra prev.", "Built (planned)"), num: true, fmt: pc },
+    { key: "construction_cost", label: t("Custo obra realiz.", "Build cost (actual)"), num: true, fmt: asGiven, headTitle: noUnit },
+    { key: "construction_cost_expected", label: t("Custo obra prev.", "Build cost (planned)"), num: true, fmt: asGiven, headTitle: noUnit },
+    { key: "invested_share", label: t("% investido", "% invested"), num: true, fmt: pc },
+  ];
+  propCols.push(...optCols.filter((c) => props.some((r) => r[c.key] != null)));
+  const propHead = [
+    props.length === s.properties || s.properties == null ? `${props.length}` : `${props.length}/${s.properties}`,
+    s.properties_area != null ? `${t("área total", "total area")} ${num(s.properties_area, 0)} m²` : null,
+    s.vacancy_rate != null ? `${t("vacância física", "physical vacancy")} ${pct(s.vacancy_rate, 2)}` : null,
+  ].filter(Boolean).join(" · ");
+
   fill(v.body,
     fixtureNote(d), errChips(d),
     p ? el("div", { class: "chips", style: { padding: "6px 8px" } },
@@ -464,6 +501,10 @@ function renderPortfolio(v: View, d: any) {
     a ? table(a.rows, allocCols, { sortable: true }) : null,
     mx.rows.length > 1 ? sect("Histórico da alocação (R$, classes com valor)", "Allocation history (R$, priced classes)") : null,
     mx.rows.length > 1 ? stackedBars(mx.rows.map((r: any) => ({ label: `${r.date.slice(5, 7)}/${r.date.slice(2, 4)}`, parts: r.values })), mx.classes, className, (x) => big(x)) : null,
+    props.length ? sect("Imóveis", "Properties", propHead) : null,
+    props.length ? table(props, propCols, { sortable: true }) : null,
+    !props.length && s.properties ? el("div", { class: "note" },
+      t(`O informe conta ${s.properties} imóveis, mas a fonte não trouxe a lista.`, `The report counts ${s.properties} properties, but the source sent no list.`)) : null,
     holdings.length ? sect("Ativos financeiros e cotas de fundos", "Financial assets and fund units", `${holdings.length}`) : null,
     holdings.length ? table(holdings, holdCols, { sortable: true }) : null,
     p?.lands?.length ? sect("Terrenos", "Land") : null,
@@ -472,7 +513,35 @@ function renderPortfolio(v: View, d: any) {
     p?.rights?.length ? sect("Direitos", "Rights") : null,
     p?.rights?.length ? table(p.rights, [{ key: "name", label: t("Direito", "Right") }, { key: "description", label: t("Descrição", "Description") },
       { key: "value", label: t("Valor (R$)", "Value (R$)"), num: true, fmt: (x) => (x == null ? null : big(x)) }]) : null);
-  v.setExport(() => tableExport(`${d.symbol}_carteira`, holdings, holdCols));
+  // Export: every item of the report in one sheet (one row per item, "Seção" column), raw values (rates as fractions);
+  // columns the report leaves empty for this fund are left out.
+  const tag = (pt: string, en: string, rows: any[] | undefined, extra: (r: any) => any = () => ({})) =>
+    (rows ?? []).map((r) => ({ ...r, section: t(pt, en), ...extra(r) }));
+  const items = [
+    ...tag("Imóvel", "Property", props),
+    ...tag("Ativo financeiro", "Financial asset", p?.financial_assets, (r) => ({ class: className(r.asset_class) })),
+    ...tag("Cota de fundo", "Fund unit", p?.fund_holdings, (r) => ({ class: className(r.asset_class) })),
+    ...tag("Terreno", "Land", p?.lands),
+    ...tag("Direito", "Right", p?.rights),
+  ];
+  const expCols = ([
+    { key: "section", label: t("Seção", "Section") },
+    ...propCols,
+    ...optCols,
+    { key: "issuer", label: t("Emissor", "Issuer") },
+    { key: "issuer_cnpj", label: t("CNPJ do emissor", "Issuer CNPJ") },
+    { key: "ticker", label: "Ticker" },
+    { key: "issue", label: t("Emissão", "Issue") },
+    { key: "series", label: t("Série", "Series") },
+    { key: "maturity", label: t("Vencimento", "Maturity") },
+    { key: "quantity", label: t("Qtde", "Qty") },
+    { key: "value", label: t("Valor (R$)", "Value (R$)") },
+    { key: "equity_share", label: t("% do PL", "% of equity") },
+    { key: "description", label: t("Descrição", "Description") },
+    { key: "confidential", label: t("Confidencial", "Confidential"), raw: (r) => (r.confidential ? t("sim", "yes") : null) },
+  ] as Col<any>[]).filter((c, i, all) => all.findIndex((x) => x.key === c.key) === i
+    && items.some((r) => { const x = c.raw ? c.raw(r) : r[c.key]; return x != null && x !== ""; }));
+  v.setExport(() => tableExport(`${d.symbol}_carteira`, items, expCols));
   sectionStatus(v, d, t("% e concentração calculados", "% and concentration computed"));
 }
 

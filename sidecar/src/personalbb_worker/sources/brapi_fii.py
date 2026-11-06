@@ -24,8 +24,9 @@ and live responses for HGLG11, KNRI11 and MXRF11:
       totalInvestors, sharesOutstanding, equity, totalAssets (since 2016-09).
   GET /api/v2/fii/portfolio    latest quarterly portfolio: summary (totals per
       list), allocations [{assetClass, count, value}] (value is null for
-      real_estate: the report does not price the buildings), financialAssets
-      (CRI, shares of SPEs…), fundHoldings (other FIIs), lands, rights.
+      real_estate: the report does not price the buildings), properties (the
+      same building list as /fii/properties), financialAssets (CRI, shares of
+      SPEs…), fundHoldings (other FIIs), lands, rights.
   GET /api/v2/fii/portfolio/history, /fii/properties/history  quarterly
       summary (+ allocations) series, latest report version per quarter.
   GET /api/v2/fii/reports      monthly CVM informe: equity, NAV, admin fee,
@@ -153,16 +154,31 @@ def parse_dividends(items: list) -> list[dict]:
     return out
 
 
+def _property(p: dict) -> dict:
+    """One building of a quarterly CVM report (/fii/properties or /fii/portfolio `properties`).
+
+    Rates and shares are fractions. leasedRate / soldRate and the construction fields only come
+    for the classes they apply to (for sale, under construction); brapi documents no unit for
+    constructionCost*, so they pass through as given.
+    """
+    return {"name": p.get("name"), "identifier": p.get("identifier"), "address": p.get("address"),
+            "class": p.get("propertyClass"), "area": _num(p.get("area")), "units": _num(p.get("unitCount")),
+            "vacancy_rate": _num(p.get("vacancyRate")), "delinquency_rate": _num(p.get("delinquencyRate")),
+            "revenue_share": _num(p.get("revenueShare")), "leased_rate": _num(p.get("leasedRate")),
+            "sold_rate": _num(p.get("soldRate")),
+            "construction_progress": _num(p.get("constructionProgressActual")),
+            "construction_progress_expected": _num(p.get("constructionProgressExpected")),
+            "construction_cost": _num(p.get("constructionCostActual")),
+            "construction_cost_expected": _num(p.get("constructionCostExpected")),
+            "invested_share": _num(p.get("investedShare")), "confidential": p.get("confidential")}
+
+
 def parse_properties(x: dict | None) -> dict | None:
     """/fii/properties item -> summary + properties (vacancy etc. are fractions)."""
     if not x:
         return None
     s = x.get("summary") or {}
-    props = [{"name": p.get("name"), "address": p.get("address"), "class": p.get("propertyClass"),
-              "area": _num(p.get("area")), "units": _num(p.get("unitCount")),
-              "vacancy_rate": _num(p.get("vacancyRate")), "delinquency_rate": _num(p.get("delinquencyRate")),
-              "revenue_share": _num(p.get("revenueShare")), "confidential": p.get("confidential")}
-             for p in x.get("properties") or [] if isinstance(p, dict)]
+    props = [_property(p) for p in x.get("properties") or [] if isinstance(p, dict)]
     return {"reference_date": _day(x.get("referenceDate")), "version": x.get("version"),
             "count": _num(s.get("count")), "total_area": _num(s.get("totalArea")),
             "vacancy_rate": _num(s.get("vacancyRate")), "avg_vacancy_rate": _num(s.get("averageVacancyRate")),
@@ -206,6 +222,7 @@ def _summary(s: dict | None) -> dict:
     sub = lambda k: s.get(k) or {}  # noqa: E731
     return {"total_items": _num(s.get("totalItems")), "declared_value": _num(s.get("declaredValue")),
             "properties": _num(sub("properties").get("count")), "vacancy_rate": _num(sub("properties").get("vacancyRate")),
+            "properties_area": _num(sub("properties").get("totalArea")),
             "financial_assets": _num(sub("financialAssets").get("count")),
             "financial_assets_value": _num(sub("financialAssets").get("declaredValue")),
             "lands": _num(sub("lands").get("count")), "rights": _num(sub("rights").get("count")),
@@ -220,11 +237,12 @@ def _holding(h: dict) -> dict:
 
 
 def parse_portfolio(x: dict | None) -> dict | None:
-    """/fii/portfolio item -> summary, allocations and item lists (buildings are in /properties)."""
+    """/fii/portfolio item -> summary, allocations and every item list of the report (buildings included)."""
     if not x:
         return None
     return {"reference_date": _day(x.get("referenceDate")), "version": x.get("version"),
             "summary": _summary(x.get("summary")), "allocations": _alloc(x.get("allocations")),
+            "properties": [_property(p) for p in x.get("properties") or [] if isinstance(p, dict)],
             "financial_assets": [_holding(h) for h in x.get("financialAssets") or [] if isinstance(h, dict)],
             "fund_holdings": [_holding(h) for h in x.get("fundHoldings") or [] if isinstance(h, dict)],
             "lands": [{"name": a.get("name"), "address": a.get("address"), "area": _num(a.get("area")),
@@ -566,24 +584,33 @@ def fixture_dividends(symbol: str, today: date | None = None) -> list[dict]:
     return parse_dividends(out)
 
 
+def _fix_props_raw() -> dict:
+    """DEMO11's last quarterly report in /fii/properties shape: three finished buildings + one under construction."""
+    done = [("Galpão Alfa (fictício)", 52_000, 0.0, 0.42), ("Galpão Beta (fictício)", 38_000, 0.12, 0.31),
+            ("Galpão Gama (fictício)", 25_000, 0.0, 0.27)]
+    props = [{"name": n, "address": "Endereço fictício", "propertyClass": "Imóveis para renda acabados",
+              "area": a, "unitCount": 1, "vacancyRate": v, "delinquencyRate": 0.0, "revenueShare": r,
+              "confidential": False}
+             for n, a, v, r in done]
+    props.append({"name": "Galpão Delta em obras (fictício)", "address": "Endereço fictício",
+                  "propertyClass": "Imóveis para renda em construção", "area": 18_000, "unitCount": 1,
+                  "vacancyRate": None, "delinquencyRate": None, "revenueShare": None,
+                  "constructionProgressActual": 0.45, "constructionProgressExpected": 0.6,
+                  "constructionCostActual": 21_000_000, "constructionCostExpected": 48_000_000,
+                  "investedShare": 0.08, "confidential": False})
+    area = sum(p[1] for p in done)
+    return {"referenceDate": _quarter_ends(1)[0], "version": 1,
+            "summary": {"count": len(props), "totalArea": area + 18_000,
+                        "vacancyRate": sum(p[1] * p[2] for p in done) / area,  # area-weighted over leasable buildings
+                        "averageVacancyRate": sum(p[2] for p in done) / len(done),
+                        "propertiesWithVacancy": sum(1 for p in done if p[2] > 0)},
+            "properties": props}
+
+
 def fixture_properties(symbol: str) -> dict | None:
     if symbol.upper() != FIXTURE_TICKER:
         return None
-    props = [("Galpão Alfa (fictício)", 52_000, 0.0, 0.42), ("Galpão Beta (fictício)", 38_000, 0.12, 0.31),
-             ("Galpão Gama (fictício)", 25_000, 0.0, 0.27)]
-    area = sum(p[1] for p in props)
-    today = date.today()
-    quarter_end = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1) - timedelta(days=1)  # last closed quarter
-    return parse_properties({
-        "referenceDate": quarter_end.isoformat(),
-        "version": 1,
-        "summary": {"count": len(props), "totalArea": area,
-                    "vacancyRate": sum(p[1] * p[2] for p in props) / area,
-                    "averageVacancyRate": sum(p[2] for p in props) / len(props),
-                    "propertiesWithVacancy": sum(1 for p in props if p[2] > 0)},
-        "properties": [{"name": n, "address": "Endereço fictício", "propertyClass": "Imóveis para renda acabados",
-                        "area": a, "unitCount": 1, "vacancyRate": v, "delinquencyRate": 0.0, "revenueShare": r}
-                       for n, a, v, r in props]})
+    return parse_properties(_fix_props_raw())
 
 
 def fixture_prices(symbol: str, days: int = 260) -> list[dict]:
@@ -657,7 +684,7 @@ def fixture_indicators_history(symbol: str) -> list[dict]:
 
 
 def _fix_alloc(i: int) -> list[dict]:
-    return [{"assetClass": "real_estate", "count": 3, "value": None},
+    return [{"assetClass": "real_estate", "count": 4, "value": None},
             {"assetClass": "cri", "count": 4 + i % 2, "value": 40_000_000 + 2_000_000 * i},
             {"assetClass": "fii", "count": 2, "value": 15_000_000 - 500_000 * i}]
 
@@ -673,13 +700,14 @@ def fixture_portfolio(symbol: str) -> dict | None:
               "quantity": 600_000, "value": 6_750_000.0, "confidential": False},
              {"assetClass": "fii", "name": "DEMS11 - Épsilon Shoppings FII (fictício)", "issuer": None,
               "quantity": 90_000, "value": 6_750_000.0, "confidential": False}]
-    return parse_portfolio({"referenceDate": _quarter_ends(1)[0], "version": 1,
-                            "summary": {"totalItems": 9, "declaredValue": 59_500_000.0,
-                                        "properties": {"count": 3, "vacancyRate": 0.0397},
+    pr = _fix_props_raw()
+    return parse_portfolio({"referenceDate": pr["referenceDate"], "version": 1,
+                            "summary": {"totalItems": 10, "declaredValue": 59_500_000.0,
+                                        "properties": {k: pr["summary"][k] for k in ("count", "totalArea", "vacancyRate")},
                                         "financialAssets": {"count": 6, "declaredValue": 59_500_000.0},
                                         "lands": {"count": 0}, "rights": {"count": 0}},
-                            "allocations": alloc, "financialAssets": fin, "fundHoldings": funds,
-                            "lands": [], "rights": []})
+                            "allocations": alloc, "properties": pr["properties"], "financialAssets": fin,
+                            "fundHoldings": funds, "lands": [], "rights": []})
 
 
 def fixture_portfolio_history(symbol: str) -> list[dict]:
@@ -693,7 +721,7 @@ def fixture_properties_history(symbol: str) -> list[dict]:
     if symbol.upper() != FIXTURE_TICKER:
         return []
     return parse_properties_history([{"referenceDate": d, "version": 1,
-                                      "summary": {"count": 3, "totalArea": 115_000, "vacancyRate": round(0.09 - 0.007 * i, 4),
+                                      "summary": {"count": 4, "totalArea": 133_000, "vacancyRate": round(0.09 - 0.007 * i, 4),
                                                   "averageVacancyRate": round(0.1 - 0.007 * i, 4),
                                                   "propertiesWithVacancy": 1}}
                                      for i, d in enumerate(_quarter_ends(12))])
