@@ -319,18 +319,6 @@ html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .lg-show { col
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .lg-msg,
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .lg-side,
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .lg-legal { color: var(--text-secondary); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot { background: var(--bg-base); color: var(--text-primary); font-family: var(--sans); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-box { border-color: var(--border); border-top-color: var(--t-acc); background: var(--bg-panel); border-radius: var(--t-radius); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-logo { color: var(--t-acc); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-logo span,
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-log { color: var(--text-muted); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-msg { color: var(--text-primary); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-bar { background: var(--bg-raised); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot:not(.stopped) .pb-bar i { background: var(--t-acc); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-detail { color: var(--label); }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-log button { background: var(--btn); color: var(--text-primary); border-radius: 4px; }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-act button { background: var(--t-fill); color: var(--t-on-fill); border-radius: 4px; }
-html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-boot .pb-foot { color: var(--text-muted); }
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) #pbb-reconn { background: var(--t-pop); color: var(--t-acc-text); border-color: var(--t-acc); border-radius: 999px; box-shadow: var(--t-shadow); }
 /* ---- from shell/search.css ---- */
 html:root:not([data-theme^="modern"]):not([data-theme="classic"]) .sx {

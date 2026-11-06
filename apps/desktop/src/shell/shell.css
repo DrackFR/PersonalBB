@@ -466,18 +466,7 @@
 :root[data-theme="modern-light"] .lg-msg.ok { color: var(--up); }
 :root[data-theme="modern-light"] .lg-warn { color: #b45309; }
 
-/* boot splash and reconnect pill (boot.ts) */
-:root[data-theme^="modern"] #pbb-boot { background: var(--bg-base); color: var(--text-primary); font-family: var(--sans); }
-:root[data-theme^="modern"] #pbb-boot .pb-box { border-color: var(--border); border-top-color: var(--m-acc); background: var(--bg-panel); border-radius: var(--m-radius); }
-:root[data-theme^="modern"] #pbb-boot .pb-logo { color: var(--m-acc); }
-:root[data-theme^="modern"] #pbb-boot .pb-logo span, :root[data-theme^="modern"] #pbb-boot .pb-log { color: var(--text-muted); }
-:root[data-theme^="modern"] #pbb-boot .pb-msg { color: var(--text-primary); }
-:root[data-theme^="modern"] #pbb-boot .pb-bar { background: var(--bg-raised); }
-:root[data-theme^="modern"] #pbb-boot:not(.stopped) .pb-bar i { background: var(--m-acc); }
-:root[data-theme^="modern"] #pbb-boot .pb-detail { color: var(--label); }
-:root[data-theme^="modern"] #pbb-boot .pb-log button { background: var(--btn); color: var(--text-primary); border-radius: 4px; }
-:root[data-theme^="modern"] #pbb-boot .pb-act button { background: var(--m-acc); color: var(--m-acc-ink); border-radius: 4px; }
-:root[data-theme^="modern"] #pbb-boot .pb-foot { color: var(--text-muted); }
+/* reconnect pill (boot.ts; the loading screen is always black, boot.css) */
 :root[data-theme^="modern"] #pbb-reconn { background: var(--m-pop); color: var(--accent); border-color: var(--m-acc); border-radius: 999px; box-shadow: var(--m-shadow); }
 
 /* ==== older function CSS (functions/*.css hard-codes the terminal's black/grey) ================================ */

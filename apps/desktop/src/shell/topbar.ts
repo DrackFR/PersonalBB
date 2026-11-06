@@ -71,6 +71,9 @@ export interface TopbarHost {
   userName(): string | null;
   /** The active panel's command line (null: no panel or an empty one), for ★ FAV › Adicionar. */
   activeCommand(): string | null;
+  /** Independent windows (each panel a window, this one the bar), as on the Bloomberg terminal. */
+  winMode(): boolean;
+  setWinMode(on: boolean): void;
 }
 
 export interface Topbar {
@@ -150,13 +153,18 @@ export function createTopbar(host: TopbarHost): Topbar {
         { label: t("Excluir", "Delete"), run: () => host.deleteWorkspace() },
       ] : []),
       ...(cur?.builtin ? [{ label: t("Restaurar padrão", "Restore default"), disabled: !cur.edited, run: () => host.restoreWorkspace() }] : []),
-      { label: t("Encaixar janelas (como no Windows)", "Snap windows (like Windows)"), checked: settings.snap, sep: true, head: t("JANELAS", "WINDOWS"),
-        run: () => host.setSnap(!settings.snap) },
-      ...layouts.map(([pt, en, l]) => ({ label: t(pt, en), checked: false, run: () => host.setLayout(l) })),
-      { label: t("Cascata", "Cascade"), checked: false, run: () => host.cascade() },
-      { label: t("Só o painel ativo", "Active panel only"), checked: settings.layout === "1", run: () => host.setLayout(settings.layout === "1" ? "auto" : "1") },
-      { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => host.newPanel("grid"), sep: true, head: t("PAINÉIS", "PANELS") },
-      { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => host.newPanel("window") },
+      { label: t("Janelas independentes (estilo Bloomberg)", "Independent windows (Bloomberg style)"), checked: host.winMode(), sep: true, head: t("JANELAS", "WINDOWS"),
+        run: () => host.setWinMode(!host.winMode()) },
+      // Arranging panels inside this window: not in independent windows (there are no panels here then).
+      ...(host.winMode() ? [] : [
+        { label: t("Encaixar janelas (como no Windows)", "Snap windows (like Windows)"), checked: settings.snap, run: () => host.setSnap(!settings.snap) },
+        ...layouts.map(([pt, en, l]) => ({ label: t(pt, en), checked: false, run: () => host.setLayout(l) })),
+        { label: t("Cascata", "Cascade"), checked: false, run: () => host.cascade() },
+        { label: t("Só o painel ativo", "Active panel only"), checked: settings.layout === "1", run: () => host.setLayout(settings.layout === "1" ? "auto" : "1") },
+      ]),
+      { label: host.winMode() ? t("Nova janela de painel (Ctrl+T)", "New panel window (Ctrl+T)") : t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"),
+        run: () => host.newPanel("grid"), sep: true, head: t("PAINÉIS", "PANELS") },
+      ...(host.winMode() ? [] : [{ label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => host.newPanel("window") }]),
     ];
   }
 

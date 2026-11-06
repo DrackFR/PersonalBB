@@ -21,7 +21,8 @@ import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
 import { pickFunction } from "./fnpicker";
 import { saveSnapshot } from "./functions/tools";
-import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, windowRect, type WinMsg, type WinRect } from "./windows";
+import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, openPanelWindow, post, raiseThisWindow, setMainWindowBar, windowRect, winModeOn,
+         type WinMsg, type WinRect } from "./windows";
 import { isTauri } from "./api";
 import { ribbonOn, setRibbon } from "./shell/ribbon";
 import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
@@ -594,7 +595,7 @@ class Panel {
       { label: t("Trocar grupo de vínculo", "Change link group"), run: () => this.cycleGroup() },
       { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
       { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
-      ...(this.mgr.solo ? [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }]
+      ...(this.mgr.solo ? (winModeOn() ? [] : [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }])
         : [...(settings.snap ? [{ label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),
                                   run: () => this.mgr.toggleSnap(this) }] : []),
            { label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
@@ -893,9 +894,15 @@ export class PanelManager {
       const alive = () => post({ type: "alive", token: solo, rect: windowRect() });
       alive();
       setInterval(alive, 3000);
+      // The bar's command line writes into the window the user worked in last.
+      const focused = () => post({ type: "focus", token: solo });
+      window.addEventListener("focus", focused);
+      window.addEventListener("pointerdown", focused, true);
+      if (document.hasFocus()) focused();
     } else {
       post({ type: "ping" });
       setTimeout(() => this.settleWindows(), 900);
+      if (this.winMode) void this.enterBar();
     }
     subscribeMarkets(() => this.panels.forEach((p) => p.paintPill()));
     if (solo) window.addEventListener("pagehide", () => post({ type: "closed", token: solo }));
@@ -966,6 +973,14 @@ export class PanelManager {
       closeThisWindow();
     } else if (m.type === "ping" && this.solo) {
       post({ type: "alive", token: this.solo, rect: windowRect() });
+    } else if (m.type === "run" && this.solo === m.token) {
+      this.run(m.cmd);
+    } else if (m.type === "raise" && this.solo === m.token) {
+      void raiseThisWindow();
+    } else if (m.type === "return" && this.solo) {
+      this.adoptIntoMain();
+    } else if (m.type === "focus" && !this.solo) {
+      this.focusWin = m.token;
     } else if (m.type === "alive" && !this.solo) {
       this.liveWindows.set(m.token, { rect: m.rect, at: Date.now() });
       this.saveWindowLayout();
@@ -980,6 +995,8 @@ export class PanelManager {
       const p = this.panels.find((x) => x.s.detached === m.token);
       if (p) return this.reattach(p, false);
       const s = m.state as PanelState;
+      // Independent windows: there is no grid to come back to, so the panel opens as a window again.
+      if (this.winMode) return void this.openWindows([{ panel: { ...s, back: [] }, rect: { ...windowRect(), w: 960, h: 620 } }]);
       this.addPanel("grid", { ...s, id: this.nextId(), back: [], detached: undefined, float: undefined, z: undefined });
     }
   }
@@ -1024,6 +1041,96 @@ export class PanelManager {
         try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       }
     }
+  }
+
+  // ---------------------------------------------------------------- independent windows (Bloomberg panels)
+  /** Every panel a window of its own and this window a thin command bar (main window only). */
+  get winMode(): boolean {
+    return !this.solo && winModeOn();
+  }
+
+  /** Window the user worked in last: the bar's command line runs there. */
+  private focusWin: string | null = null;
+
+  /** Turn independent windows on (each panel opens as its own window where it was on screen; this window becomes the
+   *  bar) or off (every window comes back as a panel and this window regains its size). */
+  async setWinMode(on: boolean) {
+    if (this.solo || on === this.winMode) return;
+    if (on) {
+      const list = this.panels.map((p) => ({ panel: this.windowState(p), rect: this.screenRectOf(p) }));
+      save(WINMODE_KEY, true);
+      for (const p of this.panels) {
+        p.dispose();
+        p.root.remove();
+      }
+      this.panels = [];
+      this.active = this.maxed = null;
+      this.tree = null;
+      this.persist();
+      await this.enterBar();
+      await this.openWindows(list);
+      this.saveWindowLayout();
+      toast(t("Janelas independentes: cada painel é uma janela; a linha de comando escreve na última janela usada",
+              "Independent windows: every panel is a window; the command line writes into the window used last"), 6000);
+    } else {
+      save(WINMODE_KEY, false);
+      document.body.classList.remove("winbar");
+      await setMainWindowBar(false);
+      post({ type: "return" }); // each window comes back as a panel (adopt) and closes
+      this.applyLayout();
+    }
+    this.onChange();
+  }
+
+  /** This window as the bar: the desktop is hidden and the window shrinks to the bar's height (Tauri). */
+  private async enterBar() {
+    document.body.classList.add("winbar");
+    await new Promise((r) => requestAnimationFrame(r));
+    await setMainWindowBar(true, Math.ceil(document.documentElement.scrollHeight) + 2);
+  }
+
+  private windowState(p: Panel): PanelState {
+    return { ...p.s, id: 1, back: [], detached: undefined, float: undefined, z: undefined,
+             tabs: p.s.tabs ? p.tabsNow().map((x) => ({ ...x, back: [] })) : undefined };
+  }
+
+  /** Where a panel is on the screens: its place in this window, plus room for the window's own command line. */
+  private screenRectOf(p: Panel): WinRect {
+    const b = this.boxOf(p) ?? { x: 0.1, y: 0.1, w: 0.5, h: 0.6 };
+    const g = this.gridEl.getBoundingClientRect();
+    const top = window.screenY + (window.outerHeight - window.innerHeight);
+    return { x: window.screenX + g.left + b.x * g.width, y: top + g.top + b.y * g.height,
+             w: Math.max(420, b.w * g.width), h: Math.max(300, b.h * g.height + 56) };
+  }
+
+  /** A workspace's panel box (fractions) on the bar's screen, under the bar. */
+  private boxToScreen(b: Box): WinRect {
+    const sc = window.screen as Screen & { availLeft?: number; availTop?: number };
+    const x0 = sc.availLeft ?? 0, y0 = Math.max(sc.availTop ?? 0, window.screenY + window.outerHeight);
+    const W = sc.availWidth, H = Math.max(300, (sc.availTop ?? 0) + sc.availHeight - y0);
+    return { x: x0 + b.x * W, y: y0 + b.y * H, w: Math.max(420, b.w * W), h: Math.max(300, b.h * H) };
+  }
+
+  /** A command typed in the bar: into the window used last (that window reads a bare ticker with its own function);
+   *  with none, a new window. */
+  private runInWindow(input: string, ctx: Ctx | null) {
+    const token = this.focusWin && this.liveWindows.has(this.focusWin) ? this.focusWin : [...this.liveWindows.keys()].at(-1);
+    if (token) return post({ type: "run", token, cmd: input });
+    if (!ctx) return toast(t("Nenhuma janela de painel aberta", "No panel window open"));
+    pushHistory(ctxToCommand(ctx));
+    void this.addPanel("window", { ...this.blank(), id: 1, ctx });
+  }
+
+  /** Panel windows open now (the bar's status line). */
+  get windowCount(): number {
+    const now = Date.now();
+    return [...this.liveWindows.values()].filter((w) => now - w.at < 15_000).length;
+  }
+
+  /** Ctrl+1…9 in the bar: bring the n-th window to the front. */
+  raiseWindow(i: number) {
+    const token = [...this.liveWindows.keys()][i];
+    if (token) post({ type: "raise", token });
   }
 
   /** A workspace that has its own windows: the open ones close and the workspace's reopen where they were. */
@@ -1152,6 +1259,7 @@ export class PanelManager {
    *  straight into its own window. */
   async addPanel(where: "grid" | "window", from?: PanelState) {
     if (this.solo) return;
+    if (this.winMode) where = "window";
     const s: PanelState = from ?? this.blank();
     if (where === "window") {
       const token = `${Date.now().toString(36)}w${s.id}`;
@@ -1200,6 +1308,10 @@ export class PanelManager {
   /** Run a command in a new panel (function gallery: Shift/Ctrl click or "+"). */
   runInNewPanel(cmd: string) {
     if (this.solo) return this.run(cmd);
+    if (this.winMode) {
+      const p = parse(cmd);
+      return p.kind === "fn" ? void this.addPanel("window", { ...this.blank(), id: 1, ctx: p.ctx }) : this.run(cmd);
+    }
     this.run(cmd, this.createPanel(this.blank()));
   }
 
@@ -1748,6 +1860,17 @@ export class PanelManager {
    *  windows keep running there as independent windows. */
   applyView(view: ViewDef) {
     if (this.solo) return;
+    if (this.winMode) {
+      // Independent windows: the panels (placed as their layout would place them, under the bar) and the saved
+      // windows all open as windows.
+      const tiles = rects(preset(view.layout === "1" ? "auto" : view.layout, view.panels.map((_, i) => i + 1)));
+      const boxOfTile = (r?: Rect): Box => (r ? { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 } : { x: 0.1, y: 0.1, w: 0.5, h: 0.6 });
+      const placed = view.panels.map((s, i) => ({ panel: { ...s, id: 1, back: [], detached: undefined, float: undefined, z: undefined },
+        rect: this.boxToScreen(s.float ?? boxOfTile(tiles.get(i + 1))) }));
+      settings.layout = view.layout;
+      saveSettings();
+      return this.replaceWindows([...placed, ...(view.windows ?? [])]);
+    }
     this.maxed = null;
     for (const p of this.panels) {
       p.dispose();
@@ -1917,6 +2040,12 @@ export class PanelManager {
 
   /** Execute a command line in a panel (default: active; a function with no panel open creates one). */
   run(input: string, target: Panel | null = this.active) {
+    if (this.winMode) {
+      // The bar: settings and shell commands run here; functions, tickers and "n <GO>" go to the window used last.
+      const p = parse(input);
+      if (/^\s*\d{1,3}\s*$/.test(input) && !menuOpen()) return this.runInWindow(input, null);
+      if (p.kind === "fn" && !SETTINGS_FNS.has(p.ctx.fn)) return this.runInWindow(input, p.ctx);
+    }
     const n = /^\s*(\d{1,3})\s*$/.exec(input)?.[1];
     if (n) return this.pickNumber(Number(n), target);
     closeMenu();
@@ -2007,6 +2136,7 @@ export class PanelManager {
   setting(key: string, value: string) {
     const v = value.toLowerCase();
     if (key === "snap" && (v === "on" || v === "off")) return this.setSnap(v === "on");
+    if ((key === "windows" || key === "janelas") && (v === "on" || v === "off")) return void this.setWinMode(v === "on");
     if (key === "ribbon" && (v === "on" || v === "off")) {
       setRibbon(v === "on");
       return toast(`:ribbon ${v}`);
@@ -2025,7 +2155,7 @@ export class PanelManager {
         : v === "terminal" ? "terminal" : v === "classic" || v === "classico" ? "classic" : v === "dark" ? "dark" : "navy";
       settings.theme = th;
       document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :ribbon on|off · :theme modern|modern-light|terminal|classic|navy|dark · :palette default|cb");
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme modern|modern-light|terminal|classic|navy|dark · :palette default|cb");
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());

@@ -29,3 +29,7 @@
 body.ptab-dragging .ptab { cursor: grabbing; }
 .panel.pdrop { outline: 2px dashed #fb8b1e; outline-offset: -2px; }
 #grid.desk-drop { outline: 2px dashed #5c5c5c; outline-offset: -4px; }
+
+/* Independent windows (Bloomberg style): this window is only the command bar; the panels are windows of their own. */
+body.winbar #grid { display: none; }
+body.winbar #app { height: auto; }

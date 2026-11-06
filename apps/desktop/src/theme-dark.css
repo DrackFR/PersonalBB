@@ -134,12 +134,7 @@
 :root[data-theme="dark"] .lg-newkey { color: var(--dk-navy-hi); border-color: var(--label); }
 :root[data-theme="dark"] .lg-warn { color: var(--dk-navy-hi); }
 
-/* boot splash and reconnect pill (boot.ts) */
-:root[data-theme="dark"] #pbb-boot .pb-box { border-top-color: var(--label); }
-:root[data-theme="dark"] #pbb-boot .pb-logo { color: var(--label); }
-:root[data-theme="dark"] #pbb-boot:not(.stopped) .pb-bar i { background: var(--label); }
-:root[data-theme="dark"] #pbb-boot .pb-detail { color: var(--label); }
-:root[data-theme="dark"] #pbb-boot .pb-act button { background: var(--btn-on); color: #fff; }
+/* reconnect pill (boot.ts; the loading screen is always black, boot.css) */
 :root[data-theme="dark"] #pbb-reconn { color: var(--dk-navy-hi); border-color: var(--label); }
 
 /* ASK and AI overlays (functions/ai.css): the orange brand accents turn navy */

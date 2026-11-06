@@ -1,11 +1,16 @@
-// Boot splash + connection guard for the local worker (127.0.0.1:18100).
-//  * waitForWorker(): resolves as soon as /api/health answers. If the first quick probe fails it shows a full-screen
-//    splash, polls every 300 ms and, inside the Tauri shell, shows the supervisor's state (worker_status command:
-//    starting / restarting / failed / port_in_use + log path). After ~60 s (or at once for port_in_use / failed) it
-//    offers "Continuar sem servidor"; it keeps polling and closes itself when the worker comes up.
+// Loading screen + connection guard for the local worker (127.0.0.1:18100).
+//  * waitForWorker(): in the main window the loading screen (boot.css: logo lockup and "Loading…" on the left, world
+//    map on the right, legal note at the bottom) shows at once on every start, polls /api/health every 300 ms and stays
+//    at least MIN_MS, so a fast start does not flash it. When the worker answers it resolves, main.ts builds the app
+//    under it, and it fades out (FADE_MS). Inside the Tauri shell it shows the supervisor's state under "Loading"
+//    (worker_status command: starting / restarting / failed / port_in_use + log path). After ~60 s (or at once for
+//    port_in_use / failed) it offers "Continuar sem servidor"; it keeps polling and closes itself when the worker comes up.
+//    Popped-out panels (?solo=) and the settings window (?settings=) never show it: they resolve on the first quick
+//    probe, and only when that fails do they show the same state lines and button alone, centred (no logo or map).
 //  * Runtime guard: wraps window.fetch for /api calls; after 2 consecutive network failures it shows a small
 //    non-blocking "Reconectando…" banner and polls health every second until it answers.
 // Works the same in a plain browser (Vite dev, no __TAURI_INTERNALS__): only the shell state is missing.
+import "./boot.css";
 import { API_BASE } from "./api";
 import { t } from "./format";
 
@@ -15,9 +20,14 @@ interface ShellStatus {
 }
 
 const POLL_MS = 300;
+const MIN_MS = 1200;  // main window: shortest time the loading screen stays up
+const FADE_MS = 200;  // its fade-out (the transition in boot.css)
 const hasShell = "__TAURI_INTERNALS__" in window;
 // Inside the app the shell is starting the worker: wait. In a plain browser nobody will start it: offer to continue soon.
 const PATIENCE_MS = hasShell ? 60_000 : 3_000;
+// Popped-out panels and the settings window open this same app (main.ts); the main window is the one with neither.
+const query = new URLSearchParams(location.search);
+const mainWindow = !query.get("solo") && !query.get("settings");
 const rawFetch: typeof fetch = window.fetch.bind(window);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,41 +50,49 @@ async function shellStatus(): Promise<ShellStatus | null> {
   }
 }
 
-function css() {
-  if (document.getElementById("pbb-boot-css")) return;
-  const s = document.createElement("style");
-  s.id = "pbb-boot-css";
-  s.textContent = `
-#pbb-boot{position:fixed;inset:0;z-index:2147483000;background:#000;color:#ddd;display:flex;align-items:center;justify-content:center;
-  font:13px/1.45 var(--mono,Consolas,"Courier New",monospace)}
-#pbb-boot .pb-box{width:min(560px,92vw);border:1px solid #333;border-top:3px solid #ff9800;background:#0a0a0a;padding:18px 22px 14px}
-#pbb-boot .pb-logo{color:#ff9800;font-weight:700;font-size:18px;letter-spacing:2px}
-#pbb-boot .pb-logo span{color:#8c8c8c;font-weight:400;font-size:12px;margin-left:8px;letter-spacing:3px}
-#pbb-boot .pb-msg{margin:16px 0 8px;color:#fff;font-size:14px}
-#pbb-boot .pb-dots::after{content:"";display:inline-block;width:3ch;text-align:left;animation:pbdots 1.2s steps(4,end) infinite}
-@keyframes pbdots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
-#pbb-boot .pb-bar{height:3px;background:#1b1b1b;overflow:hidden;position:relative}
-#pbb-boot .pb-bar i{position:absolute;top:0;bottom:0;width:30%;background:#ff9800;animation:pbbar 1.1s ease-in-out infinite}
-#pbb-boot.stopped .pb-bar i{animation:none;width:100%;background:#9a1717}
-#pbb-boot.stopped .pb-dots::after{animation:none}
-@keyframes pbbar{0%{left:-30%}100%{left:100%}}
-#pbb-boot .pb-detail{margin-top:10px;color:#ffa028;min-height:1.45em}
-#pbb-boot .pb-log{margin-top:6px;color:#8c8c8c;font-size:11px;word-break:break-all}
-#pbb-boot .pb-log button,#pbb-boot .pb-act button{font:inherit;cursor:pointer;background:#3a3a3a;color:#fff;border:0;padding:2px 8px;margin-left:6px}
-#pbb-boot .pb-act{margin-top:12px;display:flex;gap:6px;justify-content:flex-end}
-#pbb-boot .pb-act button{background:#ff9800;color:#000;padding:4px 12px;font-weight:700}
-#pbb-boot .pb-foot{margin-top:12px;display:flex;justify-content:space-between;color:#555;font-size:11px}
-#pbb-reconn{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147482000;pointer-events:none;background:#000;color:#ff9800;
-  border:1px solid #ff9800;padding:3px 12px;font:12px var(--mono,Consolas,monospace);box-shadow:0 2px 8px #000a}
-#pbb-reconn .pb-dots::after{content:"";display:inline-block;width:3ch;text-align:left;animation:pbdots 1.2s steps(4,end) infinite}`;
-  document.head.append(s);
-}
-
-function line(text: string, cls: string) {
+function line(text: string, cls: string, ...kids: Node[]) {
   const d = document.createElement("div");
   d.className = cls;
   d.textContent = text;
+  d.append(...kids);
   return d;
+}
+
+interface Screen { root: HTMLElement; detail: HTMLElement; log: HTMLElement; act: HTMLElement; meta: HTMLElement }
+
+/** The loading screen (full: main window) or its state lines alone (compact: popped-out panels, settings window). */
+function mountScreen(compact: boolean): Screen {
+  const dots = Object.assign(document.createElement("span"), { className: "lds-dots" });
+  dots.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 3; i++) dots.append(Object.assign(document.createElement("i"), { textContent: "." }));
+  const detail = line("", "lds-detail"), log = line("", "lds-log"), act = line("", "lds-act"), meta = line("", "lds-meta");
+  const brand = line("", "lds-brand",
+    // the brand lockup reads the same in both languages
+    line("", "lds-lockup", line("PersonalBB", "lds-logo"), line("EMPOWERING RESEARCH", "lds-tag")),
+    line("Loading", "lds-loading", dots), // as on the reference screen, in every language
+    line("", "lds-status", detail, log, act, meta));
+  const main = line("", "lds-main", brand);
+  const page = line("", "lds-page", main);
+  const wait: Promise<unknown>[] = [];
+  if (!compact) {
+    const map = Object.assign(document.createElement("img"), { className: "lds-map", src: "/img/worldmap.webp", alt: "", width: 1672, height: 941, draggable: false });
+    main.append(line("", "lds-world",
+      line(t("Os mercados do mundo inteiro, num só terminal.", "Every market in the world, in one terminal."), "lds-tagline"), map));
+    page.append(line(t(
+      "PersonalBB é um terminal pessoal de pesquisa e não é afiliado às fontes que consulta. Cotações, notícias e indicadores vêm de fontes públicas e de provedores configurados pelo usuário (CVM, BCB, B3, brapi, Finnhub…), podem ter atraso, lacunas ou erros e não constituem recomendação de investimento nem oferta de compra ou venda de valores mobiliários.",
+      "PersonalBB is a personal research terminal and is not affiliated with the sources it queries. Quotes, news and indicators come from public sources and from providers configured by the user (CVM, BCB, B3, brapi, Finnhub…), may be delayed, incomplete or wrong, and are not investment advice nor an offer to buy or sell securities."),
+      "lds-legal"));
+    wait.push(map.decode());
+  }
+  const root = line("", `lds lds-pending${compact ? " lds-compact" : ""}`, page);
+  root.id = "pbb-boot";
+  root.setAttribute("role", "status");
+  root.setAttribute("aria-live", "polite");
+  document.body.append(root);
+  // Black until the bundled Inter (shell/shell.css @font-face) and the map are ready, at most 400 ms.
+  if (document.fonts?.load) wait.push(document.fonts.load('800 56px "Inter PBB"'), document.fonts.load('400 28px "Inter PBB"'));
+  void Promise.race([Promise.allSettled(wait), sleep(400)]).then(() => root.classList.remove("lds-pending"));
+  return { root, detail, log, act, meta };
 }
 
 function stateText(st: ShellStatus | null, elapsed: number): string {
@@ -97,41 +115,27 @@ function stateText(st: ShellStatus | null, elapsed: number): string {
 /** Resolves once the worker answers /api/health (or the user chooses to continue without it). */
 export async function waitForWorker(): Promise<void> {
   startGuard();
+  const t0 = Date.now();
+  // The main window shows the loading screen at once, every start. The other windows only wait: they open while the
+  // main window runs, so the worker almost always answers the first probe.
   // Inside the shell, wait for its verdict too: a worker that answers health may be one it is about to replace
   // (an older version or a dev worker without sign-in), and the sign-in gate must ask the worker that stays.
-  if ((await healthy(1500)) && (!hasShell || (await shellStatus())?.state === "ready")) return;
-  css();
-  const msg = line("", "pb-msg");
-  msg.append(t("Iniciando o servidor local", "Starting the local server"), Object.assign(document.createElement("span"), { className: "pb-dots" }));
-  const bar = document.createElement("div");
-  bar.className = "pb-bar";
-  bar.append(document.createElement("i"));
-  const detail = line("", "pb-detail");
-  const log = line("", "pb-log");
-  const act = line("", "pb-act");
-  const clock = document.createElement("span");
-  const foot = line("", "pb-foot");
-  foot.append(Object.assign(document.createElement("span"), { textContent: "127.0.0.1:18100" }), clock);
-  const logo = line("PersonalBB", "pb-logo");
-  logo.append(Object.assign(document.createElement("span"), { textContent: "TERMINAL" }));
-  const box = line("", "pb-box");
-  box.append(logo, msg, bar, detail, log, act, foot);
-  const root = document.createElement("div");
-  root.id = "pbb-boot";
-  root.setAttribute("role", "status");
-  root.setAttribute("aria-live", "polite");
-  root.append(box);
-  document.body.append(root);
+  const screen = mainWindow ? mountScreen(false) : null;
+  if (!screen && (await healthy(1500)) && (!hasShell || (await shellStatus())?.state === "ready")) return;
+  const { root, detail, log, act, meta } = screen ?? mountScreen(true);
 
-  const t0 = Date.now();
   let done = false;
   let shownLog = "";
   return new Promise<void>((resolve) => {
     const finish = () => {
       if (done) return;
       done = true;
-      root.remove();
       resolve();
+      // main.ts builds the app as soon as this resolves: fade once that has run, so the screen lifts off the app.
+      setTimeout(() => {
+        root.classList.add("lds-out");
+        setTimeout(() => root.remove(), FADE_MS + 50);
+      }, 30);
     };
     const offerContinue = () => {
       if (act.childElementCount) return;
@@ -143,11 +147,15 @@ export async function waitForWorker(): Promise<void> {
     (async () => {
       while (!done) {
         const [ok, st] = await Promise.all([healthy(1200), shellStatus()]);
-        if ((ok && (!hasShell || !st || st.state === "ready")) || done) return finish();
+        if (done) return;
         const elapsed = Date.now() - t0;
+        if (ok && (!hasShell || !st || st.state === "ready")) {
+          if (screen && elapsed < MIN_MS) await sleep(MIN_MS - elapsed);
+          return finish();
+        }
         detail.textContent = stateText(st, elapsed);
         const stuck = st?.state === "port_in_use" || st?.state === "failed";
-        root.classList.toggle("stopped", stuck);
+        root.classList.toggle("lds-stopped", stuck);
         if (stuck || elapsed > PATIENCE_MS) offerContinue();
         if (st?.log_path && (stuck || st.restarts || elapsed > 15000) && shownLog !== st.log_path) {
           shownLog = st.log_path;
@@ -156,7 +164,8 @@ export async function waitForWorker(): Promise<void> {
           copy.onclick = () => navigator.clipboard?.writeText(st.log_path!).catch(() => {});
           log.replaceChildren(t("Log: ", "Log: ") + st.log_path, copy);
         }
-        clock.textContent = `${Math.floor(elapsed / 1000)} s`;
+        // address and clock once the wait is longer than a normal start
+        meta.textContent = elapsed > 2000 ? `127.0.0.1:18100 · ${Math.floor(elapsed / 1000)} s` : "";
         await sleep(POLL_MS);
       }
     })();
@@ -177,10 +186,9 @@ function isApi(input: RequestInfo | URL): boolean {
 }
 
 async function reconnect() {
-  css();
   banner = line(t("Reconectando ao servidor local", "Reconnecting to the local server"), "");
   banner.id = "pbb-reconn";
-  banner.append(Object.assign(document.createElement("span"), { className: "pb-dots" }));
+  banner.append(Object.assign(document.createElement("span"), { className: "lds-ell" }));
   document.body.append(banner);
   while (!(await healthy(1500))) {
     const st = await shellStatus();

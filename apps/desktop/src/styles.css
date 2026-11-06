@@ -185,15 +185,7 @@
 :root[data-theme="navy"] .titlebar { border-bottom-color: var(--border); }
 :root[data-theme="navy"] .titlebar-btn:not(.titlebar-btn-close):hover, :root[data-theme="navy"] .titlebar-btn.open:not(.titlebar-btn-close) { background: var(--navy-hover); }
 :root[data-theme="navy"] .titlebar-btn:not(.titlebar-btn-close):active { background: #31507f; }
-/* boot splash and reconnect pill (boot.ts) */
-:root[data-theme="navy"] #pbb-boot { background: var(--bg-base); }
-:root[data-theme="navy"] #pbb-boot .pb-box { border-color: var(--border); border-top-color: var(--accent); background: var(--bg-panel); }
-:root[data-theme="navy"] #pbb-boot .pb-logo { color: var(--accent); }
-:root[data-theme="navy"] #pbb-boot .pb-bar { background: var(--bg-raised); }
-:root[data-theme="navy"] #pbb-boot:not(.stopped) .pb-bar i { background: var(--accent); }
-:root[data-theme="navy"] #pbb-boot .pb-detail { color: var(--label); }
-:root[data-theme="navy"] #pbb-boot .pb-log button { background: var(--btn); }
-:root[data-theme="navy"] #pbb-boot .pb-act button { background: var(--btn-on); color: #fff; }
+/* reconnect pill (boot.ts; the loading screen is always black, boot.css) */
 :root[data-theme="navy"] #pbb-reconn { background: var(--bg-base); color: var(--accent); border-color: var(--accent); }
 /* ASK and AI overlays (functions/ai.css): the orange brand accents turn blue */
 :root[data-theme="navy"] .ai-ask {
@@ -298,10 +290,6 @@
 :root[data-theme="navy"] table.grid.mx td.proj { color: #a9bad6; }
 :root[data-theme="navy"] .lg-show { color: #9fb0cc; }
 :root[data-theme="navy"] .lg-legal { color: #a9bad6; }
-/* boot splash texts (boot.ts greys) */
-:root[data-theme="navy"] #pbb-boot { color: var(--text-primary); }
-:root[data-theme="navy"] #pbb-boot .pb-logo span, :root[data-theme="navy"] #pbb-boot .pb-log { color: var(--text-muted); }
-:root[data-theme="navy"] #pbb-boot .pb-foot { color: #50638a; }
 /* ==== end of navy theme overrides ============================================================================= */
 
 * { box-sizing: border-box; }

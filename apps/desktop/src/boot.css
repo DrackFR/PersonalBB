@@ -1,0 +1,100 @@
+/* Loading screen (boot.ts), laid out after the reference loading window the user chose: a black window, the logo
+   lockup and "Carregando…" in the left column, a dim amber tagline over the world map (public/img/worldmap.webp) on
+   the right, a small grey legal note across the bottom. Always black, whatever the theme. Prefix lds-; the root keeps
+   the id #pbb-boot (titlebar.css moves it under the Tauri title bar). */
+#pbb-boot.lds {
+  position: fixed; inset: 0; z-index: 2147483000; overflow: hidden auto;
+  background: #000; color: #fff;
+  font: 400 14px/1.35 "Inter PBB", "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: opacity 200ms ease-out; /* FADE_MS in boot.ts */
+}
+#pbb-boot.lds-out { opacity: 0; pointer-events: none; }
+/* until the faces and the map are decoded (≤ 400 ms): black only, so the logo never paints in a fallback font first */
+#pbb-boot.lds-pending .lds-page { visibility: hidden; }
+#pbb-boot *, #pbb-boot *::before, #pbb-boot *::after { box-sizing: border-box; }
+
+/* The composition keeps the reference proportions (≈ 960 × 780) and is centred in larger windows. */
+#pbb-boot .lds-page {
+  display: flex; flex-direction: column; min-height: 100%; max-width: 1240px; margin: 0 auto;
+  padding: 0 clamp(16px, 6.5vw, 64px) clamp(16px, 6.5vh, 52px);
+}
+/* the footer's height lifts the row's centre to ≈ 44 % of the window */
+#pbb-boot .lds-main {
+  flex: 1 0 auto; display: flex; align-items: center; gap: clamp(36px, 6.5vw, 80px); padding: 40px 0 32px;
+}
+
+/* ---- left column: logo lockup, "Carregando" and the worker state under it ---- */
+#pbb-boot .lds-brand { flex: none; position: relative; }
+#pbb-boot .lds-lockup { font-size: clamp(38px, 14vw, 56px); white-space: nowrap; }
+#pbb-boot .lds-logo { font-size: 1em; font-weight: 800; line-height: .92; letter-spacing: -.035em; margin-left: -.04em; }
+#pbb-boot .lds-tag { margin-top: .2em; font-size: .393em; font-weight: 700; line-height: 1; letter-spacing: .045em; }
+#pbb-boot .lds-loading { margin-top: 46px; font-size: 28px; font-weight: 400; line-height: 1.2; white-space: nowrap; }
+/* the three dots always take their room (only their opacity changes), so "Carregando" never moves */
+#pbb-boot .lds-dots i { font-style: normal; opacity: 0; animation: lds-dot1 1.8s step-end infinite; }
+#pbb-boot .lds-dots i:nth-child(2) { animation-name: lds-dot2; }
+#pbb-boot .lds-dots i:nth-child(3) { animation-name: lds-dot3; }
+@keyframes lds-dot1 { 0% { opacity: 0; } 25%, 100% { opacity: 1; } }
+@keyframes lds-dot2 { 0% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes lds-dot3 { 0% { opacity: 0; } 75%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #pbb-boot .lds-dots i { animation: none; opacity: 1; } }
+/* port taken / start failed: the dots stop (the state line says why) */
+#pbb-boot.lds-stopped .lds-dots i { animation: none; opacity: 0; }
+
+/* Worker state, under "Carregando" but out of the flow, so a status line appearing never moves the lockup. */
+#pbb-boot .lds-status { position: absolute; top: 100%; left: 0; width: max(100%, 260px); padding-top: 16px; font-size: 12px; line-height: 1.45; }
+#pbb-boot .lds-detail { color: #a0661e; }
+#pbb-boot.lds-stopped .lds-detail { color: #c0602a; }
+#pbb-boot .lds-log { margin-top: 6px; color: #7a7a7a; font-size: 11px; word-break: break-all; }
+#pbb-boot .lds-meta { margin-top: 6px; color: #505050; font-size: 11px; font-variant-numeric: tabular-nums; }
+#pbb-boot .lds-detail:empty, #pbb-boot .lds-log:empty, #pbb-boot .lds-act:empty, #pbb-boot .lds-meta:empty { display: none; }
+#pbb-boot .lds-act { margin-top: 14px; }
+#pbb-boot .lds-status button {
+  font: inherit; cursor: pointer; color: #c07a26; background: transparent; border: 1px solid #5a3b12; border-radius: 2px;
+}
+#pbb-boot .lds-log button { margin-left: 6px; padding: 0 6px; font-size: 11px; }
+#pbb-boot .lds-act button { padding: 5px 14px; font-size: 12px; font-weight: 600; }
+#pbb-boot .lds-status button:hover { color: #e3922e; border-color: #8a5a1c; background: #140d05; }
+#pbb-boot .lds-status button:focus-visible { outline: 1px solid #c07a26; outline-offset: 2px; }
+
+/* ---- right column: tagline over the map ---- */
+#pbb-boot .lds-world { flex: 1 1 0; min-width: 0; }
+#pbb-boot .lds-tagline { margin: 0 0 14px; color: #a0661e; font-size: 20px; line-height: 1.3; }
+/* width-led, and never taller than the window allows; object-fit keeps the aspect ratio whichever limit wins */
+#pbb-boot .lds-map {
+  display: block; width: 100%; height: auto; max-height: 58vh; object-fit: contain; object-position: left center;
+  user-select: none; -webkit-user-drag: none;
+}
+
+/* ---- footer: the legal note ---- */
+#pbb-boot .lds-legal { flex: none; max-width: 860px; color: #7a7a7a; font-size: 11px; line-height: 1.25; }
+
+/* Narrow windows: the map goes under the lockup and the state lines join the flow. */
+@media (max-width: 760px) {
+  #pbb-boot .lds-main { flex-direction: column; align-items: stretch; justify-content: center; gap: 36px; padding: 32px 0 28px; }
+  #pbb-boot .lds-status { position: static; width: auto; }
+  #pbb-boot .lds-world { flex: none; }
+  #pbb-boot .lds-map { max-height: 34vh; }
+}
+@media (max-width: 480px) {
+  #pbb-boot .lds-loading { margin-top: 32px; font-size: 24px; }
+  #pbb-boot .lds-tagline { font-size: 16px; }
+}
+/* Short windows: no room for the legal note under the state lines. */
+@media (max-height: 560px) and (min-width: 761px) { #pbb-boot .lds-legal { display: none; } }
+
+/* Popped-out panels and the settings window (worker down only): the state lines alone, centred, no lockup or map. */
+#pbb-boot.lds-compact .lds-main { justify-content: center; }
+#pbb-boot.lds-compact .lds-lockup, #pbb-boot.lds-compact .lds-world, #pbb-boot.lds-compact .lds-legal { display: none; }
+#pbb-boot.lds-compact .lds-brand { width: min(420px, 100%); }
+#pbb-boot.lds-compact .lds-loading { margin-top: 0; font-size: 20px; }
+#pbb-boot.lds-compact .lds-status { position: static; width: auto; }
+
+/* ---- reconnect pill (boot.ts reconnect(); the themes restyle it in styles.css / theme-*.css / shell.css) ---- */
+#pbb-reconn {
+  position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 2147482000; pointer-events: none;
+  background: #000; color: #ff9800; border: 1px solid #ff9800; padding: 3px 12px;
+  font: 12px var(--mono, Consolas, monospace); box-shadow: 0 2px 8px #000a;
+}
+#pbb-reconn .lds-ell::after { content: ""; display: inline-block; width: 3ch; text-align: left; animation: lds-ell 1.2s steps(4, end) infinite; }
+@keyframes lds-ell { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }

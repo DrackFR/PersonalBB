@@ -286,6 +286,8 @@ if (settingsCmd) {
     userItems,
     userName: () => (session?.signed_in ? session.display_name || session.username || null : null),
     activeCommand: () => (mgr.active?.s.ctx ? ctxToCommand(mgr.active.s.ctx) : null),
+    winMode: () => mgr.winMode,
+    setWinMode: (on) => void mgr.setWinMode(on).then(() => paintChrome()),
   });
   // The first row of #app, under the thin window title bar (Tauri) or at the top of the page (plain browser).
   document.getElementById("topbar")!.append(topbar.root);
@@ -358,7 +360,8 @@ if (settingsCmd) {
       el("span", {}, el("span", { class: `dot ${health.ok ? "ok" : "bad"}` }),
         health.ok ? `worker · ${health.mode}` : t("worker offline — exibindo cache do navegador", "worker offline")),
       health.universe ? el("span", {}, t("cadastro CVM: ", "CVM registry: ") + health.universe.tickers) : null,
-      el("span", {}, mgr.active ? `${t("painel", "panel")} ${mgr.active.s.id}` : t("sem painéis", "no panels")),
+      el("span", {}, mgr.winMode ? t(`janelas independentes · ${mgr.windowCount} abertas`, `independent windows · ${mgr.windowCount} open`)
+        : mgr.active ? `${t("painel", "panel")} ${mgr.active.s.id}` : t("sem painéis", "no panels")),
       alertCount ? el("span", { class: "alrt-badge", title: t("Novos fatos relevantes / 8-K das suas listas — clique para ver", "New material facts / 8-Ks for your lists — click to view"),
                                 onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
       saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
@@ -416,7 +419,8 @@ if (settingsCmd) {
       mgr.active?.goBack();
     } else if (e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
       e.preventDefault();
-      mgr.activateIndex(Number(e.key) - 1);
+      if (mgr.winMode) mgr.raiseWindow(Number(e.key) - 1); // the bar: bring that panel window to the front
+      else mgr.activateIndex(Number(e.key) - 1);
     } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e") {
       e.preventDefault();
       mgr.active?.exportCsv();
