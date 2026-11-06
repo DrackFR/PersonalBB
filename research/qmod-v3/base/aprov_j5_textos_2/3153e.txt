@@ -1,0 +1,74 @@
+ID: 3153e
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2021-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -44580
+3.06.02 | Despesas Financeiras | -110447
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 404425
+2.01.04.01 | Empréstimos e Financiamentos | 384134
+2.01.04.01.01 | Em Moeda Nacional | 384134
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 20291
+2.01.04.02.01 | Debentures | 20291
+2.01.04.02.02 | Instrumentos financeiros | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1164799
+2.02.01.01 | Empréstimos e Financiamentos | 490983
+2.02.01.01.01 | Em Moeda Nacional | 490983
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 673816
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -114313
+6.01.01 | Caixa Gerado nas Operações | 400541
+6.01.01.01 | Resultado Antes do Imposto de Renda e Contribuição Social | 166038
+6.01.01.02 | Resultado Equivalência Patrimonial | -36189
+6.01.01.03 | Despesas com Plano de Opções e Ações | 2007
+6.01.01.04 | Juros e Encargos Financeiros Não Realizados | 59409
+6.01.01.05 | Resultado de Instrumentos Financeiros | 0
+6.01.01.06 | Depreciação e Amortização | 20886
+6.01.01.07 | Provisão para Demandas Judiciais | 60474
+6.01.01.08 | Provisão para Participação Nos Lucros | 31588
+6.01.01.09 | Provisão para Garantia | 7541
+6.01.01.10 | Baixa De Ágio fundamentado Mais Valia | -39824
+6.01.01.11 | Provisão para Créditos de Liquidação Duvidosa | -19997
+6.01.01.12 | Provisão para Realização de Ativos Não Financeiros - Imóveis Destinados à Venda | -41563
+6.01.01.13 | Provisão Multa Sobre Atraso De Obras | 0
+6.01.01.14 | Baixa de ágio na remensuração do investimento | 0
+6.01.01.15 | Alocação de Ágio conforme PPA | 0
+6.01.01.16 | Provisão Para Perda Por Redução Ao Valor Recuperável | 190171
+6.01.01.17 | Cessão de quotas de investimento | 0
+6.01.02 | Variações nos Ativos e Passivos | -514854
+6.01.02.01 | Clientes | 172457
+6.01.02.02 | Imóveis a Comercializar | -620017
+6.01.02.03 | Demais Contas a Receber | 27449
+6.01.02.04 | Despesas Antecipadas | -696
+6.01.02.05 | Obrigações por Compra de Imoveis e Adto de Clientes | -32449
+6.01.02.06 | Impostos e Contribuições | 187
+6.01.02.07 | Fornecedores | -66194
+6.01.02.08 | Salários e Encargos | -24169
+6.01.02.09 | Operações com Partes Relacionadas | 310
+6.01.02.10 | Outras Obrigações | 105869
+6.01.02.11 | Impostos Pagos | -77601
+6.01.03 | Outros | 0
+6.01.03.01 | Caixa Gerado Nas Atividades Operacionais De Ativos Mantidos Para Venda | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 566054
+6.03.01 | Aumento de Capital | 724
+6.03.02 | Acréscimo de Empréstimos e Financiamentos | 763268
+6.03.03 | Amortização de Empréstimos e Financiamentos | -198707
+6.03.04 | Dividendos E Jcp Pagos | 0
+6.03.05 | Quotas Resgatáveis De Fundo Fidc | 0
+6.03.06 | Operações de Mútuos com Partes Relacionadas | 769
+6.03.07 | Obrigações com Investidores | 0
+6.03.08 | Alienação Ações em Tesouraria | 0
+6.03.09 | Alienação Ações em Tesouraria | 0
+6.03.10 | Cessão de Créditos Recebíveis, Líquida | 0
+6.03.11 | Cessão de Créditos Recebíveis, Líquida | 0
+6.03.12 | Subscrição E Integralização De Ações Ordinárias | 0
+6.03.13 | Subscrição E Integralização De Ações Ordinárias | 0
+6.03.14 | Gastos Com Operação Descontinuada | 0

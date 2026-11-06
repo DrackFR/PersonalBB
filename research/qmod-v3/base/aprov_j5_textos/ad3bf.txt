@@ -1,0 +1,67 @@
+ID: ad3bf
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2017-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -120469
+3.06.02 | Despesas Financeiras | -168093
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 581751
+2.01.04.01 | Empréstimos e Financiamentos | 278680
+2.01.04.01.01 | Em Moeda Nacional | 278680
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 302918
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 153
+2.02.01 | Empréstimos e Financiamentos | 422474
+2.02.01.01 | Empréstimos e Financiamentos | 272000
+2.02.01.01.01 | Em Moeda Nacional | 272000
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 148971
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 1503
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -10347
+6.01.01 | Caixa Gerado nas Operações | 77773
+6.01.01.01 | Lucro Líquido do Exercício | -60438
+6.01.01.02 | Depreciação e Amortização | 153679
+6.01.01.03 | Provisão para Créditos de Liquidação Duvidosa | 2462
+6.01.01.04 | Custo residual do Ativo Imobilizado Baixado | 10543
+6.01.01.05 | Plano de Opção de Compra de Ações | 1694
+6.01.01.06 | (Ganho) Perda com Investimentos, líquido | 5378
+6.01.01.07 | Encargos Financeiros e Variação Cambial sobre financiamentos, empréstimos e obrigações fiscais | 78216
+6.01.01.08 | Imposto de Renda e Contribuição Social Diferidos | -35556
+6.01.01.09 | Receita Diferida | -16076
+6.01.01.10 | Provisão para Litígios e Demandas Judiciais | -57110
+6.01.01.11 | Equivalência Patrimonial | 0
+6.01.01.12 | Instrumentos Financeiros | 6661
+6.01.01.13 | Provisão para Perdas dos Estoques | -11568
+6.01.01.14 | Reversão de provisões para perdas do imobilizado e intangível | -112
+6.01.02 | Variações nos Ativos e Passivos | -20819
+6.01.02.01 | Contas a receber de clientes | -127402
+6.01.02.02 | Estoques | -68578
+6.01.02.03 | Tributos a Compensar | 3162
+6.01.02.04 | Partes Relacionadas | 1025
+6.01.02.05 | Depósitos Judiciais | -27089
+6.01.02.06 | Outros Créditos | -7829
+6.01.02.07 | Fornecedores | 34726
+6.01.02.08 | Tributos a Recolher | 86992
+6.01.02.09 | Salários, Provisões e Encargos Sociais | 6787
+6.01.02.10 | Partes Relacionadas | -6604
+6.01.02.11 | Parcelamento de Tributos | 0
+6.01.02.12 | Aluguéis a pagar | 4192
+6.01.02.13 | Fornecedores Convênio | 9360
+6.01.02.14 | Títulos e Valores Mobiliários | 7339
+6.01.02.15 | Outras Obrigações | -3889
+6.01.02.16 | Provisão para Litígios e Demandas Judiciais | -8011
+6.01.02.17 | Receita Diferida | 75000
+6.01.03 | Outros | -67301
+6.01.03.01 | Imposto de Renda e Contribuição Social Pagos | -67301
+6.03 | Caixa Líquido Atividades de Financiamento | 104483
+6.03.01 | Captação de financiamentos - terceiros | 229865
+6.03.02 | Emissão de Debêntures | 0
+6.03.03 | Aumento de Capital por opção de compra exercida | 0
+6.03.04 | Pagamento de Dividendos e Juros sobre Capital Próprio | 0
+6.03.06 | Amortização de Financiamentos | -62617
+6.03.07 | Juros pagos | -62765

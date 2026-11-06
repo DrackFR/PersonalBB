@@ -1,0 +1,64 @@
+ID: 172a6
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2022-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -24437
+3.06.02 | Despesas Financeiras | -88468
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 120906
+2.01.04.01 | Empréstimos e Financiamentos | 120906
+2.01.04.01.01 | Em Moeda Nacional | 120906
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 360082
+2.02.01.01 | Empréstimos e Financiamentos | 360082
+2.02.01.01.01 | Em Moeda Nacional | 360082
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 347366
+6.01.01 | Caixa Gerado nas Operações | 577919
+6.01.01.01 | Lucro antes do imposto de renda e da contribuição social | 405004
+6.01.01.02 | Depreciação | 23596
+6.01.01.03 | Resultado de equivalência patrimonial de controladas e coligadas | -379
+6.01.01.04 | Amortização de ativo intangível | 0
+6.01.01.05 | Amortização do custo de transação | -957
+6.01.01.06 | Descontos financeiros concedidos | 27013
+6.01.01.07 | Provisão de garantia de obra | 8169
+6.01.01.08 | Provisão de impostos de recolhimentos diferidos | 7597
+6.01.01.09 | Provisão ou (reversão) para perdar de créditos com liquidação duvidosa | 25678
+6.01.01.10 | Provisão ou (reversão) contábil para distratos | 4437
+6.01.01.11 | Ajuste a valor presente | -442
+6.01.01.12 | Provisão para riscos trabalhistas. cíveis e tributários | 26569
+6.01.01.13 | Encargos financeiros de empréstimos e financiamentos | 51634
+6.01.01.14 | Ganho de capital com alienação de ativos | 0
+6.01.02 | Variações nos Ativos e Passivos | -230553
+6.01.02.01 | (Aumento) redução de contas a receber | -239662
+6.01.02.02 | (Aumento) redução de imóveis a comercializar | 215009
+6.01.02.03 | (Aumento) redução de adiantamentos a fornecedores | -686
+6.01.02.04 | (Aumento) redução de outros créditos | -24056
+6.01.02.05 | Aumento (redução) de fornecedores | 27103
+6.01.02.06 | Aumento (redução) de obrigações tributárias | -6786
+6.01.02.07 | Aumento (redução) de obrigações sociais e trabalhistas | 1920
+6.01.02.08 | Aumento( redução) de adiantamento de clientes | 68866
+6.01.02.09 | Aumento ( redução) de credores por imóveis compromissados | -166148
+6.01.02.10 | Aumento ( redução) de provisão riscos trabalhistas, cíveis e tributários | -28780
+6.01.02.11 | Aumento ( redução) de outras contas a pagar | 1445
+6.01.02.12 | Transações com partes relacionas | -752
+6.01.02.13 | Dividendos recebidos de empresas controladas | 2197
+6.01.02.14 | Juros pagos | -42727
+6.01.02.15 | Imposto de renda e contribuição social pagos | -37496
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -120053
+6.03.01 | Pagamento de empréstimos e financiamentos | -79538
+6.03.02 | Ingressos de empréstimos e financiamentos | 161348
+6.03.03 | Transações com sócios não controladores | -39774
+6.03.04 | Aumento de capital | 0
+6.03.05 | Dividendos pagos a acionistas | -150000
+6.03.06 | Recompra de ações para manutenção em tesouraria | -12089

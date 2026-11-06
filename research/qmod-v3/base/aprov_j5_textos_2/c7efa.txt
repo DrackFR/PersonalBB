@@ -1,0 +1,90 @@
+ID: c7efa
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -230661
+3.06.02 | Despesas Financeiras | -638780
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2683787
+2.01.04.01 | Empréstimos e Financiamentos | 1743490
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 940297
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 14404229
+2.02.01.01 | Empréstimos e Financiamentos | 10287923
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 4116306
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 328883
+6.01.01 | Caixa Gerado nas Operações | 693508
+6.01.01.01 | Lucro líquido do período | 452656
+6.01.01.02 | Amortização e depreciação | 163989
+6.01.01.03 | Amortização do direito de concessão | 27000
+6.01.01.04 | Acréscimo moratório de energia vendida | -32143
+6.01.01.05 | Encargos de dividas, juros, variações monetárias e cambiais líquidas | 641327
+6.01.01.06 | Margem de construção - Transmissão | 239772
+6.01.01.07 | Provisão para processos cíveis, fiscais, trabalhistas e regulatórios | 21969
+6.01.01.08 | Provisão para redução ao valor recuperável do contas a receber | 69365
+6.01.01.09 | Perdas com instrumentos financeiros derivativos | -211418
+6.01.01.10 | Rendimentos de aplicações financeiras | -32140
+6.01.01.11 | Baixa de intangível, financeiro e contratual | 2803
+6.01.01.12 | Resultado de equivalência patrimonial, líquido da amortização do direito de uso | -11210
+6.01.01.13 | Valores a (receber) pagar de parcela A e outros itens financeiros | -441184
+6.01.01.14 | Valor justo das opções de compra | 12361
+6.01.01.15 | Atualização do ativo financeiro e contratual | -463965
+6.01.01.16 | Imposto de renda e contribuição social diferidos | 90858
+6.01.01.17 | Imposto de renda e contribuição social correntes | 51339
+6.01.01.18 | Atualização e provisão pesquisa e desenvolvimento e eficiência energética | 34023
+6.01.01.19 | PIS/COFINS diferidos | 31519
+6.01.01.20 | Outros | 46587
+6.01.02 | Variações nos Ativos e Passivos | -149556
+6.01.02.01 | Contas a receber de clientes | 129137
+6.01.02.02 | Almoxarifado | -14423
+6.01.02.03 | Impostos e contribuições a recuperar | 158889
+6.01.02.04 | Impostos e contribuições sobre o lucro a recuperar | -327
+6.01.02.05 | Serviços Pedidos | 10248
+6.01.02.06 | Contas a receber - bandeiras tarifárias | 0
+6.01.02.07 | Aquisição de combustível - conta CCC | 13727
+6.01.02.08 | Depósitos judiciais | -8086
+6.01.02.09 | Recebimento de dividendos | 10031
+6.01.02.10 | Ativo Financeiro de Concessão | 0
+6.01.02.11 | Fornecedores | -543843
+6.01.02.12 | Impostos e contribuições a recolher | -11122
+6.01.02.13 | Imposto e contribuições sobre o lucro a recolher | -67617
+6.01.02.14 | Obrigações e encargos sobre folha de pagamento | -35707
+6.01.02.15 | Processos cíveis, fiscais, trabalhistas e regulatórios pagos | -18971
+6.01.02.16 | Valores a receber de parcela A e outros itens financeiros | 243846
+6.01.02.17 | Encargos do Consumidor | 0
+6.01.02.18 | Pesquisa e desenvolvimento e eficiência energética | -15338
+6.01.02.19 | Plano de Aposentadoria e Pensão | 0
+6.01.02.20 | Imposto de renda e contribuição social pagos | 0
+6.01.03 | Outros | -215069
+6.01.03.01 | Outras contas a receber | 87444
+6.01.03.02 | Participação nos lucros | -852
+6.01.03.03 | Contribuição de iluminação pública | 976
+6.01.03.04 | Juros pagos | -212521
+6.01.03.05 | Outras contas a pagar | -53411
+6.01.03.06 | Sub-rogação CCC | -36705
+6.01.03.07 | Partes relacionadas | 0
+6.01.03.08 | Ativo contratual - Transmissão | 0
+6.01.03.09 | PIS/COFINS a serem restituídos a consumidores | 0
+6.01.03.10 | Juros Recebidos | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -923311
+6.03.01 | Captação de empréstimos e financiamentos | 730175
+6.03.02 | Amortização de empréstimos e financiamentos | -1024095
+6.03.03 | Amortização de debêntures | 0
+6.03.04 | Captação de debêntures | 0
+6.03.05 | Ações em tesouraria | -600271
+6.03.06 | Dividendos pagos | -32
+6.03.07 | Recurso Destinado para Aumento de Capital | 0
+6.03.08 | Valores pagos da recuperação judicial | -24835
+6.03.09 | Aumento de capital em investidas por minoritários | 0
+6.03.10 | Aumento de capital | 0
+6.03.11 | Amortização do passivo de arrendamento | -4253

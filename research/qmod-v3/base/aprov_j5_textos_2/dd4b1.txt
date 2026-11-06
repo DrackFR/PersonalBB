@@ -1,0 +1,78 @@
+ID: dd4b1
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -95855
+3.06.02 | Despesas Financeiras | -135514
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 62785
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 62785
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 353667
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 353667
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 2179430
+6.01.01 | Caixa Gerado nas Operações | 559066
+6.01.01.01 | Lucro antes do imposto de renda e contribuição social | 407927
+6.01.01.02 | Depreciação e amortização | 48088
+6.01.01.03 | Obrigações contratuais com clientes | -1751
+6.01.01.04 | Provisão para devedores duvidosos | 14445
+6.01.01.05 | Provisão para perdas dos estoques | 2765
+6.01.01.06 | Provisão para demandas judiciais | 8453
+6.01.01.07 | Exclusão ICMS-ST na base de cálculo do PIS e COFINS | 0
+6.01.01.08 | Encargos financeiros (partes relacionadas) | 0
+6.01.01.09 | Encargos financeiros (outras contas a pagar) | 77920
+6.01.01.10 | Encargos financeiros (empréstimos e financiamentos) | 9229
+6.01.01.11 | Encargos financeiros (arrendamento mercantil) | 0
+6.01.01.12 | Custos incorridos na transação com debêntures | 3195
+6.01.01.13 | Provisão com planos de outorga de opção de compra de ações | 0
+6.01.01.14 | Resultado pela baixa de ativos | -8315
+6.01.01.15 | Ajuste indenização contratual | 0
+6.01.01.16 | Plano de opção de compra de ação | 1378
+6.01.01.17 | Ajuste de avaliação patrimonial | 0
+6.01.01.18 | Depósitos Judiciais | -2232
+6.01.01.19 | Crédito com impostos não monetizados | -2036
+6.01.02 | Variações nos Ativos e Passivos | 1628059
+6.01.02.01 | Contas a receber | -145758
+6.01.02.02 | Estoques | 52743
+6.01.02.03 | Tributos a recuperar | 126558
+6.01.02.04 | Partes Relacionadas | -154
+6.01.02.05 | Outros ativos | -32237
+6.01.02.06 | Fornecedores | 1685658
+6.01.02.08 | Obrigações trabalhistas | 7041
+6.01.02.09 | Obrigações tributárias | -79179
+6.01.02.10 | Adiantamento de clientes | 8591
+6.01.02.11 | Partes relacionadas | 0
+6.01.02.12 | Outros passivos | 4796
+6.01.03 | Outros | -7695
+6.01.03.01 | Imposto de renda e contribuição social | -7695
+6.03 | Caixa Líquido Atividades de Financiamento | -2224856
+6.03.01 | Ingressos de empréstimos e financiamentos | 40818
+6.03.02 | Pagamentos de empréstimos e financiamentos | -149008
+6.03.03 | Custos incorridos na transação com debêntures | -3646
+6.03.04 | Pagamentos de juros de empréstimos e financiamentos | -56815
+6.03.05 | Pagamento do principal de parcelamento de impostos | 3393
+6.03.06 | Pagamento arrendamento mercantil | -34779
+6.03.07 | Pagamento dos juros de parcelamento de impostos | 0
+6.03.08 | Pagamento de partes relacionadas | 0
+6.03.09 | Pagamento de outras contas a pagar | 0
+6.03.10 | Atividades de financiamento com os acionistas - Aumento de capital | 0
+6.03.11 | Gasto com emissão de ações | 0
+6.03.12 | Dividendo e juros sobre capital próprio pagos | -182180
+6.03.13 | Aumento com planos de outorga de opção de compras de ações | 0
+6.03.14 | Outros | 0
+6.03.15 | Aumento de capital | -176388
+6.03.16 | Fornecedores convênio | -1666251
+6.03.17 | Pagamentos de juros fornecedores conveniados | 0
+6.03.18 | Ingressos em parcelamento de impostos | 0

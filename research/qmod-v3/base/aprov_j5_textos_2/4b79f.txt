@@ -1,0 +1,81 @@
+ID: 4b79f
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2020-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -451260
+3.06.02 | Despesas Financeiras | -847832
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 3314365
+2.01.04.01 | Empréstimos e Financiamentos | 2053615
+2.01.04.01.01 | Em Moeda Nacional | 1752138
+2.01.04.01.02 | Em Moeda Estrangeira | 301477
+2.01.04.02 | Debêntures | 1260750
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 5720527
+2.02.01.01 | Empréstimos e Financiamentos | 1765076
+2.02.01.01.01 | Em Moeda Nacional | 1765076
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 3955451
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 2091810
+6.01.01 | Caixa Gerado nas Operações | 2691594
+6.01.01.01 | Lucro antes do imposto de renda e da contribuição social | 2362011
+6.01.01.02 | Perda Estimada com Créditos de Liquidação Duvidosa - PECLD | 145996
+6.01.01.03 | Valor justo e remuneração do ativo financeiro indenizável | -136352
+6.01.01.04 | Tributos diferidos | 163617
+6.01.01.05 | Depreciações e amortizações | 648563
+6.01.01.06 | Valor residual do ativo imobilizado e intangível baixados | 31816
+6.01.01.07 | Compromissos futuros | -227446
+6.01.01.08 | Direito de concessão - GSF | -388859
+6.01.01.09 | Encargos de dívidas e var. monetárias e cambiais de mútuos, empréstimos, financiamentos e debêntures | 427949
+6.01.01.10 | Uso do bem público e Arrendamentos e aluguéis - atualização monetária e AVP | 94700
+6.01.01.11 | Provisão para plano de benefícios pós-emprego | 63945
+6.01.01.12 | Provisão (reversão) e atualização monetária para contingências cíveis, fiscais e trabalhistas | 109824
+6.01.01.13 | Ativos e Passivos financeiros setoriais | 29376
+6.01.01.14 | Amortização do prêmio de risco - GSF | 86104
+6.01.01.15 | Participações societárias | -79960
+6.01.01.16 | Remuneração dos Ativos da concessão | -521083
+6.01.01.17 | Encargos setoriais - provisão e atualização monetária | 42241
+6.01.01.18 | Fornecedores - atualização monetária - Energia Livre | -90219
+6.01.01.19 | Impostos e contribuições sociais - atualização monetária | -66857
+6.01.01.20 | Outros | -3772
+6.01.02 | Variações nos Ativos e Passivos | -599784
+6.01.02.01 | Contas a receber | -360209
+6.01.02.02 | Impostos e contribuições sociais compensáveis | 210774
+6.01.02.03 | Caixa e equivalentes de caixa - Investimento mantido para venda | 0
+6.01.02.04 | Ativos financeiros setoriais | -155962
+6.01.02.05 | Estoques | -6336
+6.01.02.06 | Cauções e depósitos vinculados | -14347
+6.01.02.07 | Títulos e valores mobiliários | -18795
+6.01.02.08 | Rendas a receber | 1115
+6.01.02.09 | Outros ativos operacionais | 43127
+6.01.02.10 | Fornecedores | -113850
+6.01.02.11 | Passivos financeiros setoriais | 238909
+6.01.02.12 | Outros tributos e contribuições sociais | 53928
+6.01.02.13 | Benefícios pós-emprego | -43548
+6.01.02.14 | Encargos regulamentares e setoriais | -40489
+6.01.02.15 | Provisões | -67053
+6.01.02.16 | Imposto de renda e contribuição social pagos | -396498
+6.01.02.17 | Uso do bem público | -30274
+6.01.02.18 | Ressarcimento por Indisponibilidade | -1942
+6.01.02.19 | Outros passivos operacionais | 64353
+6.01.02.20 | Ativos da concessão | 37313
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -541765
+6.03.01 | Partes relacionadas | 0
+6.03.02 | Adiantamento para futuro aumento de capital | 0
+6.03.03 | Aumento de capital líquido do custo de emissão | 0
+6.03.04 | Dividendos e juros sobre o capital próprio pagos | -424025
+6.03.05 | Captação de empréstimos, financiamentos e debêntures | 1906950
+6.03.06 | Amortização de Empréstimos, financiamentos e Debêntures líquida de derivativos | -1631460
+6.03.07 | Pagamento de encargos de dívidas líquido de derivativos | -371544
+6.03.08 | Cauções e depósitos vinculados | 126474
+6.03.09 | Pagamento do principal e juros de arrendamentos | -34249
+6.03.10 | Aumento (redução) de capital em subsidiárias por não controladores | 0
+6.03.11 | Alienação de ações em tesouraria | -113911
+6.03.12 | Adiantamento para futuro aumento de capital por não controladores | 0

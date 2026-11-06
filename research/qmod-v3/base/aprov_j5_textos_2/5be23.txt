@@ -1,0 +1,68 @@
+ID: 5be23
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2020-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -91435
+3.06.02 | Despesas Financeiras | -225780
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 390600
+2.01.04.01 | Empréstimos e Financiamentos | 390600
+2.01.04.01.01 | Em Moeda Nacional | 390600
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 820652
+2.02.01.01 | Empréstimos e Financiamentos | 820652
+2.02.01.01.01 | Em Moeda Nacional | 820652
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 604648
+6.01.01 | Caixa Gerado nas Operações | 321786
+6.01.01.01 | Lucro (Prejuízo) antes dos impostos sobre a renda | -255673
+6.01.01.02 | Depreciação e Amortização | 246332
+6.01.01.03 | Depreciação do direito de uso | 306443
+6.01.01.04 | (Ganho) ou Perda na venda ou baixa do imobilizado e intangível | 7591
+6.01.01.05 | Redução (Reversão) ao valor recuperável do imobilizado e intangível | -6150
+6.01.01.06 | Provisão para perdas de créditos esperado | 3213
+6.01.01.07 | Ajuste a Valor Presente do Contas a Receber e Fornecedores | -4811
+6.01.01.08 | Despesas com remuneração baseado em ações | 7728
+6.01.01.09 | Provisão para Riscos Tributários, Cíveis e Trabalhistas | 29538
+6.01.01.10 | Atualização de Depósitos Judiciais | -1421
+6.01.01.11 | Provisão para Perda nos Estoques | 45758
+6.01.01.12 | Juros sobre arrendamentos | 139120
+6.01.01.13 | Juros sobre Empréstimos | 35802
+6.01.01.14 | Variação Cambial sobre Empréstimos | 0
+6.01.01.15 | Operações com derivativos | 0
+6.01.01.16 | Ganho em processos tributários | -233720
+6.01.01.17 | Custo de transação de empréstimos | 2036
+6.01.02 | Variações nos Ativos e Passivos | 282862
+6.01.02.01 | Contas a Receber de Clientes | 88917
+6.01.02.02 | Partes Relacionadas | -34521
+6.01.02.03 | Estoques | -142061
+6.01.02.04 | Tributos a recuperar | 148488
+6.01.02.05 | Outros Créditos | -2030
+6.01.02.06 | Depósitos Judiciais | 7273
+6.01.02.07 | Fornecedores | 337372
+6.01.02.08 | Obrigações Trabalhistas | 8469
+6.01.02.09 | Outros Débitos | 4494
+6.01.02.10 | Provisões para riscos Tributários, Cíveis e Trabalhistas | -18785
+6.01.02.11 | Tributos a pagar | -92849
+6.01.02.12 | Imposto de Renda e Contribuição Social pagos | -21905
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 717401
+6.03.01 | Aumento de Capital | 0
+6.03.02 | Custo de transação na emissão de ações | 0
+6.03.03 | Novos Empréstimos | 1200000
+6.03.04 | Pagamento de principal dos empréstimos | -11000
+6.03.05 | Pagamento de juros sobre empréstimos | -10592
+6.03.06 | Liquidação de Swap | 0
+6.03.07 | Pagamento do principal e juros de arrendamentos | -387167
+6.03.08 | Juros sobre o capital próprio e dividendos pagos | -68846
+6.03.09 | Não Controladores | 0
+6.03.10 | Custo de transação de empréstimos | -4994

@@ -1,0 +1,84 @@
+ID: 9cdeb
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -213190
+3.06.02 | Despesas Financeiras | -444777
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 635966
+2.01.04.01 | Empréstimos e Financiamentos | 624733
+2.01.04.01.01 | Em Moeda Nacional | 624733
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 11233
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 2638142
+2.02.01.01 | Empréstimos e Financiamentos | 1047823
+2.02.01.01.01 | Em Moeda Nacional | 1047823
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 1590319
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 649529
+6.01.01 | Caixa Gerado nas Operações | 1023323
+6.01.01.01 | Lucro (Prejuízo) antes do IR e CSLL | 399799
+6.01.01.02 | Depreciações e Amortizações | 556125
+6.01.01.03 | Provisão (Reversão) para créditos de liquidação duvidosa | -31
+6.01.01.04 | Resultado de Equivalência Patrimonial | -3172
+6.01.01.05 | Baixa de Intangível e Imobilizado | 25956
+6.01.01.06 | Provisão para Riscos Cíveis e Trabalhistas | 6202
+6.01.01.07 | Juros Provisionados sobre Empréstimos e Financ. | 238486
+6.01.01.08 | Juros sobre Mútuos | 0
+6.01.01.09 | Resultado de renegociação de dívida | 0
+6.01.01.10 | Juros Prov. sobre o contas a pagar a acionistas | 0
+6.01.01.11 | Provisão para riscos cíveis, tributários e trabalhistas | 0
+6.01.01.12 | Plano de Remuneração Baseado em Ações | 4934
+6.01.01.13 | Resultado por instrumentos financeiros derivativos | -6828
+6.01.01.14 | Variação cambial e outros resultados financeiros | -16631
+6.01.01.15 | Receitas Diferidas | 230
+6.01.01.16 | Juros sobre arrendamentos | 162155
+6.01.01.17 | Rendimento de aplicações financeiras | -162999
+6.01.01.18 | Descontos obtidos em arrendamentos | -4304
+6.01.01.19 | Remensuração de participação anteriormente detida | -176599
+6.01.01.20 | Variação cambial e outros resultados financeiros | 0
+6.01.02 | Variações nos Ativos e Passivos | 23644
+6.01.02.01 | Contas a Receber de Clientes | -38188
+6.01.02.02 | Impostos a Recuperar | 0
+6.01.02.03 | Despesas Antecipadas | 0
+6.01.02.04 | Outras Contas a Receber | -67674
+6.01.02.05 | Depósitos Judiciais | 0
+6.01.02.06 | Fornecedores | 0
+6.01.02.07 | Fornecedores | 62579
+6.01.02.08 | Salários, Provisões e Contribuições Sociais | 0
+6.01.02.09 | Impostos e Contribuições a Recolher | 0
+6.01.02.10 | Passivo por arrendamento variável e outros | 0
+6.01.02.11 | Outros passivos | 66927
+6.01.02.12 | Receitas Diferidas | 0
+6.01.02.13 | Pagamento de Parcelamento de Tributos | 0
+6.01.03 | Outros | -397438
+6.01.03.01 | Juros Pagos sobre Empréstimos e Debêntures | -219537
+6.01.03.02 | Imposto de Renda e Contribuição Social Pagos | -17461
+6.01.03.03 | Juros pagos sobre arrendamento financeiro | -160440
+6.03 | Caixa Líquido Atividades de Financiamento | -486193
+6.03.01 | Pagamento de Empréstimos | -306535
+6.03.02 | Emissão de Debêntures | 0
+6.03.03 | Captação de Empréstimos | 74176
+6.03.04 | Pagamento da Redução de Capital | 0
+6.03.05 | Transações com partes relacionadas | 0
+6.03.06 | Aquisição de controlada, líquido de caixa recebido | 0
+6.03.07 | Contas a Pagar a Acionistas | 0
+6.03.08 | Pagamento Referente a Redução de Capital | 0
+6.03.09 | Dividendos pagos a controladores | -1867
+6.03.10 | Aumento de Capital não Controladores | 0
+6.03.11 | Aumento de capital - controladores | 0
+6.03.12 | Custos com emissão de ações | 0
+6.03.13 | Mútuos com Terceiros | 0
+6.03.14 | Partes Relacionadas | 0
+6.03.16 | Pagamento de arrendamentos | -242129
+6.03.17 | Recompra de ações, líquida de recebimentos pela opção de ações exercidas | 0
+6.03.18 | Redução de capital em controladas | 0
+6.03.19 | Outros valores pagos à participação não controladora | -9838
+6.03.20 | Aumento de capital, líquido dos custos da transação | 0

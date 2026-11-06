@@ -1,0 +1,62 @@
+ID: ac8e6
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2018-09-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1497741
+3.06.02 | Despesas Financeiras | -1664212
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2177261
+2.01.04.01 | Empréstimos e Financiamentos | 2177261
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 16015383
+2.02.01.01 | Empréstimos e Financiamentos | 15976808
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 38575
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 282388
+6.01.01 | Caixa Gerado nas Operações | 5053105
+6.01.01.01 | Lucro líquido do período | 1937217
+6.01.01.02 | Depreciação e amortização | 1387888
+6.01.01.03 | Equivalência patrimonial | -38937
+6.01.01.04 | Variação cambial, líquida | 509673
+6.01.01.05 | (Ganhos) Perdas com instrumentos financeiros, líquido | -44051
+6.01.01.06 | Benefícios pós-emprego | 144352
+6.01.01.07 | Planos de incentivos de longo prazo | 34452
+6.01.01.08 | Imposto de renda e contribuição social | -19811
+6.01.01.09 | Ganho na alienação de imobilizado | -27873
+6.01.01.10 | Ganhos e perdas em ativos mantidos para venda e vendas de participações em controladas | 228948
+6.01.01.11 | Provisão para risco de crédito | 17316
+6.01.01.12 | Provisão (Reversão) de passivos tributários, cíveis e trabalhistas, líquido | 71281
+6.01.01.13 | Reversão de passivos contingentes, líquido | 0
+6.01.01.14 | Receita de juros de aplicações financeiras | -34572
+6.01.01.15 | Despesa de juros sobre dividas financeiras | 880825
+6.01.01.16 | Reversão de atualização de passivos contingentes, líquido | 0
+6.01.01.17 | Juros sobre mútuos com empresas ligadas | -194
+6.01.01.18 | Provisão (Reversão) de ajuste ao valor líquido realizável de estoque, líquido | 6591
+6.01.02 | Variações nos Ativos e Passivos | -3754972
+6.01.02.01 | Aumento de contas a receber | -1115101
+6.01.02.02 | Aumento de estoques | -2386479
+6.01.02.03 | Aumento de contas a pagar | 621748
+6.01.02.04 | Aumento de outros ativos | -123985
+6.01.02.05 | (Redução) Aumento de outros passivos | -711211
+6.01.02.06 | Recebimento de dividendos/juros sobre o capital próprio | 49139
+6.01.02.07 | Aplicações financeiras de títulos para negociação | -1063386
+6.01.02.08 | Resgate de aplicações financeiras de títulos para negociação | 974303
+6.01.03 | Outros | -1015745
+6.01.03.01 | Pagamento de juros de empréstimos e financiamentos | -798922
+6.01.03.02 | Pagamento de imposto de renda e contribuição social | -216823
+6.03 | Caixa Líquido Atividades de Financiamento | -1258108
+6.03.01 | Compras de ações em tesouraria | -149711
+6.03.02 | Dividendos e juros sobre o capital próprio pagos | -378343
+6.03.03 | Empréstimos e financiamentos obtidos | 964216
+6.03.04 | Pagamento de empréstimos e financiamentos | -1706231
+6.03.05 | Financiamentos com empresas ligadas, líquido | 11961

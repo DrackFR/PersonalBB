@@ -150,3 +150,11 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | ASK/QL/document viewer: account data never reachable, XML sandboxed | done |
 | B3 order execution from the panels | researched (`docs/pesquisa-execucao-ordens/`), waiting for a decision |
 
+
+## KRNS AI add-on — claimed 2026-11-06 (session "krns-ai", started by the top session)
+
+| Item | Owner | Status |
+|---|---|---|
+| `KRNS` (KRNS AI): logistics map (IMF PortWatch ports/port calls by vessel type, China→US lane, AIS when keyed), per-country macro cycle (CYCL), policy-maker NLP listener (Fed/ECB/Copom, lexicon + optional AI), topic news, trends; opens in its own panel tab, Terminal Classic orange look | krns-ai | done — `functions/krns.ts|css`, worker `krns.py` (`/api/krns/*`), `tests/test_krns.py`; FnDef.ownTab (panels.ts); CYCL quadrant height capped (cycles.css). Not run: the paid AI reading against the real API |
+| `REIA` (KRNS AI family, own panel/tab): hypothesis → HYPO spec by AI (on click) → event study; ready-made examples run without AI | krns-ai | done — `functions/reia.ts` (+ `addon.css`, `addonkit.ts`); reuses `/api/hypo/parse|run`. AI translation not run against the real API |
+| `ERA` (KRNS AI family, own panel/tab): portfolios by the OECD CLI phase known at the time, per-phase behaviour, max-Sharpe per phase, walk-forward back-test vs static/EW/CDI | krns-ai | done — `functions/era.ts`, worker `era.py` (`/api/era`, optimiser.py solvers + quantdata), `tests/test_era.py` |

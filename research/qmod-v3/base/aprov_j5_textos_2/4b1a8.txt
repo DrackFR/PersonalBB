@@ -1,0 +1,71 @@
+ID: 4b1a8
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2021-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -95988
+3.06.02 | Despesas Financeiras | -945611
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 352591
+2.01.04.01 | Empréstimos e Financiamentos | 322046
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 30545
+2.01.04.03.01 | Arrendamentos a pagar | 30545
+2.02.01 | Empréstimos e Financiamentos | 509585
+2.02.01.01 | Empréstimos e Financiamentos | 341135
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 168450
+2.02.01.03.01 | Arrendamentos financeiros | 168450
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 151232
+6.01.01 | Caixa Gerado nas Operações | -185114
+6.01.01.01 | Lucro Líquido do Exercício | 317646
+6.01.01.02 | Depreciação e amortização | 110004
+6.01.01.03 | Ganho de mais valia obtido por cisão | 0
+6.01.01.04 | Ganho na venda de fazenda | -53097
+6.01.01.05 | Baixa de efeito na conversão de joint venture por cisão | 0
+6.01.01.06 | Valor residual de ativo imobilizado e intangível alienados | 6309
+6.01.01.07 | Baixas de propriedades para investimento | 0
+6.01.01.08 | Equivalência patrimonial | -11
+6.01.01.09 | Resultado não realizado com derivativos, líquido | 8960
+6.01.01.10 | Aplicações financ., var. cambial e monetária e demais encargos financ., líquidos | 100800
+6.01.01.11 | Var. no valor justo do contas a receber pela venda de fazendas, máquinas e leasing financ., | -124674
+6.01.01.12 | Plano de incentivo baseado em ações - ILPA | 2550
+6.01.01.13 | Imposto de renda e contribuição social diferidos | -50536
+6.01.01.14 | Valor justo dos ativos biológicos e dos produtos agrícolas não realizados | -527348
+6.01.01.15 | Provisão (reversão) do valor recuperável de produtos agrícolas, líquida | 22728
+6.01.01.16 | Provisão para crédito de recebíveis | 151
+6.01.01.17 | Provisão para demandas judiciais | 1404
+6.01.02 | Variações nos Ativos e Passivos | 336346
+6.01.02.01 | Clientes | 127375
+6.01.02.02 | Estoques | -154937
+6.01.02.03 | Ativos biológicos | 388082
+6.01.02.04 | Impostos a recuperar | -23835
+6.01.02.05 | Operações com derivativos | -5828
+6.01.02.06 | Outros créditos | 31638
+6.01.02.07 | Fornecedores | 4136
+6.01.02.08 | Partes relacionadas | -3218
+6.01.02.09 | Tributos a pagar | 30765
+6.01.02.10 | Imposto de renda e contribuição social | -28249
+6.01.02.11 | Obrigações trabalhistas | 2940
+6.01.02.12 | Adiantamento de clientes | -4958
+6.01.02.13 | Outras obrigações | -657
+6.01.02.14 | Arrendamentos a pagar | -25464
+6.01.02.15 | Pagamentos de demandas judiciais | -1444
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 954857
+6.03.01 | Pagamento por compra de fazenda | 0
+6.03.02 | Empréstimos, financiamentos e debêntures captados | 488190
+6.03.03 | Juros pagos de empréstimos e financiamentos | -16491
+6.03.04 | Juros pagos de empréstimos, financiamentos e debêntures | -345830
+6.03.05 | Aquisição de ações em tesouraria, líquida de recebimento pelas opções de ações exercidas | 0
+6.03.06 | Dividendos pagos | -42000
+6.03.07 | Aumento de capital | 870988
+6.03.08 | Gastos com emissão de ações | 0

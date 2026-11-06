@@ -1,0 +1,70 @@
+ID: 7b62b
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -230291
+3.06.02 | Despesas Financeiras | -257991
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 871730
+2.01.04.01 | Empréstimos e Financiamentos | 751685
+2.01.04.01.01 | Em Moeda Nacional | 751685
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 108342
+2.01.04.03 | Financiamento por Arrendamento | 11703
+2.01.04.03.01 | Arrendamento | 11703
+2.02.01 | Empréstimos e Financiamentos | 6935118
+2.02.01.01 | Empréstimos e Financiamentos | 1953199
+2.02.01.01.01 | Em Moeda Nacional | 1953199
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 4938992
+2.02.01.03 | Financiamento por Arrendamento | 42927
+2.02.01.03.01 | Arrendamento | 42927
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 83821
+6.01.01 | Caixa Gerado nas Operações | -366319
+6.01.01.01 | Lucro Liquido do Periodo | 553170
+6.01.01.02 | Depreciação e Amortização | 6921
+6.01.01.03 | PIS e COFINS diferidos | 48928
+6.01.01.04 | Imposto de Renda e Contribuição Social Diferidos | 132843
+6.01.01.05 | Demandas Judiciais | 2207
+6.01.01.06 | Custo Residual de Ativo Permanete Baixado | 206
+6.01.01.07 | Beneficio Fiscal - Ágio incorporado | 9
+6.01.01.08 | Realização de Intangível da Concessão na Aquisição de Controlada | 4925
+6.01.01.09 | Realização da Perda em Controlada | 0
+6.01.01.10 | Resultado da Equivalência Patrimonial | -127909
+6.01.01.11 | Juros e var. E Cambial S/ emprestimos, financiamentos e debêntures | 244312
+6.01.01.12 | Benefício a empregados - déficit atuarial | 15726
+6.01.01.13 | Receitas sobre aplicações financeiras | -10358
+6.01.01.14 | Juros e var. E Cambial s/ ativos e passivos | 2759
+6.01.01.15 | Ativos da concessão (receita de infraestr., remuneração ativos da concessão e ganho de eficiência) | -1240058
+6.01.02 | Variações nos Ativos e Passivos | 450140
+6.01.02.01 | Caixa Restrito | -618
+6.01.02.02 | Ativo da concessão | 547997
+6.01.02.03 | Estoques | -19014
+6.01.02.04 | Valores a receber - Secretaria da Fazenda | -45274
+6.01.02.05 | Tributos e Contribuições a Compensar | -24498
+6.01.02.06 | Cauções e Depósitos Vinculados | -37
+6.01.02.07 | Despesas pagas Antecipadamente | -32128
+6.01.02.08 | Outros ativos | 19673
+6.01.02.09 | Fornecedores | -436
+6.01.02.10 | Tributos e Encargos Sociais a Recolher | 33786
+6.01.02.11 | Obrigações Trabalhistas | -9856
+6.01.02.12 | Impostos Parcelados | 0
+6.01.02.13 | Encargos Regulatórios a Recolher | -7593
+6.01.02.14 | Provisões | -5106
+6.01.02.15 | Valores a Pagar - Funcesp | 81
+6.01.02.16 | Reserva Global de Reversão | -620
+6.01.02.17 | Outros Passivos | -6217
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 28217
+6.03.01 | Adições Empréstimos | 226960
+6.03.02 | Pagamento de Empréstimo (Principal ) | -28770
+6.03.03 | Pagamento de Empréstimo (Juros) | -49541
+6.03.04 | Instrumentos financeiros derivativos | -9007
+6.03.05 | Transações com Acionistas não Controladores | -10096
+6.03.06 | Dividendos e Juros Sobre Capital Próprio Pagos | -97715
+6.03.07 | Pagamentos Arrendamentos (Principal e Juros) | -3614

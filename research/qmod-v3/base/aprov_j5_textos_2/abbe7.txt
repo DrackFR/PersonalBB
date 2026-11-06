@@ -1,0 +1,85 @@
+ID: abbe7
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2018-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -57851
+3.06.02 | Despesas Financeiras | -123251
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 90013
+2.01.04.01 | Empréstimos e Financiamentos | 88916
+2.01.04.01.01 | Em Moeda Nacional | 88916
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 20
+2.01.04.02.01 | Debêntures | 20
+2.01.04.02.02 | Derivativos embutidos | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 1077
+2.01.04.03.01 | Financiamento por Arrendamento Financeiro | 1077
+2.02.01 | Empréstimos e Financiamentos | 59733
+2.02.01.01 | Empréstimos e Financiamentos | 6352
+2.02.01.01.01 | Em Moeda Nacional | 6352
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 52663
+2.02.01.02.01 | Debêntures | 42998
+2.02.01.02.02 | Derivativos embutidos | 9665
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 718
+2.02.01.03.01 | Financiamento por Arrendamento Financeiro | 718
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -60632
+6.01.01 | Caixa Gerado nas Operações | -22449
+6.01.01.01 | (Prejuízo) lucro líquido | -223435
+6.01.01.02 | Depreciação e amortização | 66633
+6.01.01.03 | (Reversão) provisão de riscos tributários, cíveis e trabalhistas | -3264
+6.01.01.04 | (Ganho) Perda na alienação de ativo imobilizado | -1374
+6.01.01.05 | Imposto de renda e contribuição social diferidos | 93099
+6.01.01.06 | (Reversão) provisão para liquidação de créditos duvidosos | -1100
+6.01.01.07 | Juros e variação monetária, líquidos | 81340
+6.01.01.08 | Valor residual de ativo intangivel baixado | 0
+6.01.01.10 | Ajuste a valor justo de contas a receber | -6068
+6.01.01.11 | Despesas com instrumentos patrimoniais outorgados | 0
+6.01.01.12 | Operacoes financeiras de alongamento de fornecedores | 0
+6.01.01.13 | Ganho (perda) com juros carta fiança | 0
+6.01.01.14 | Reperfilamento da divida | -28280
+6.01.01.15 | Baixa de Imposto de renda e contribuição social | 0
+6.01.01.16 | Ajuste a valor justo de contas a receber | 0
+6.01.01.17 | Ajuste a valor justo da divida | 0
+6.01.01.18 | Desconto contas a receber "Oi" | 0
+6.01.01.19 | Resultado de operação com derivativos | 0
+6.01.01.20 | Ganho na venda de operação descontinuada | 0
+6.01.02 | Variações nos Ativos e Passivos | -38183
+6.01.02.01 | Contas a receber de clientes | 107305
+6.01.02.02 | Despesas antecipadas e demais ativos | 3508
+6.01.02.03 | Tributos a recuperar | 117
+6.01.02.04 | IR e CS a recuperar | 30779
+6.01.02.05 | Salários, encargos sociais e benefícios | -53701
+6.01.02.06 | Fornecedores | -4139
+6.01.02.07 | Tributos a recolher | -8661
+6.01.02.08 | Demais obrigações | -44946
+6.01.02.09 | Tributos diferidos | 0
+6.01.02.10 | Juros recebidos | 0
+6.01.02.11 | Deposito Judiciais | -31339
+6.01.02.12 | IR e CS a recolher | 0
+6.01.02.13 | Dividendos a pagar | 0
+6.01.02.14 | Tributos diferidos | 0
+6.01.02.15 | Riscos tributários, civeis e trabalhistas | -37106
+6.01.02.16 | Custos com reperfilamento | 0
+6.01.02.17 | Antecipação de fornecedores | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -33587
+6.03.01 | Pagamento de arrendamento mercantil | -1186
+6.03.02 | Emprestimos obtidos | 5025
+6.03.03 | Pagamentos de financiamentos | -34578
+6.03.04 | Dividendos Pagos | 0
+6.03.05 | Recompra de ações | 0
+6.03.07 | Amortização de principal de operação de alongamento de fornecedores | 0
+6.03.08 | Amortização de juros operação de alongamento de fornecedores | 0
+6.03.09 | Captação de debêntures | 0
+6.03.10 | Amortização debêntures principal | 0
+6.03.11 | Mútuo com partes relacionadas | 0
+6.03.12 | Juros pagos | -2848
+6.03.13 | Aumento de Capital | 0
+6.03.14 | Dividendos minimos e adicionais pagos | 0
+6.03.15 | Baixa de acionistas não controladores | 0

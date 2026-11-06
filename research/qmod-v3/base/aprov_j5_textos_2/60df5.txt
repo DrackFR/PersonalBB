@@ -1,0 +1,78 @@
+ID: 60df5
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -213239
+3.06.02 | Despesas Financeiras | -213239
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 26962
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 26962
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 763958
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 763958
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -263674
+6.01.01 | Caixa Gerado nas Operações | 24433
+6.01.01.01 | Lucro líquido do período | -304887
+6.01.01.02 | Depreciação e amortização | 105724
+6.01.01.03 | Perda estimada para ajuste ao seu valor recupéravel | 23043
+6.01.01.04 | Juros e variação monetária | 189599
+6.01.01.05 | Equivalência patrimonial | 267
+6.01.01.06 | Provisão para demandas judiciais e administrativas | 19793
+6.01.01.07 | Outras provisões | -12710
+6.01.01.08 | Baixa de imobilizado, intangível e contratos de aluguéis - IFRS 16 | 3604
+6.01.01.09 | Mudanças do valor justo da opção de compra | 0
+6.01.01.10 | Provisão para demandas judiciais e administrativas | 0
+6.01.01.11 | Outras provisões | 0
+6.01.01.12 | Baixa imobilizado e intangivel | 0
+6.01.01.13 | Baixas por impairment | 0
+6.01.01.14 | Mudanças do valor justo da opção de compra | 0
+6.01.01.15 | Reversão de passivo contingente, líquido de correção | 0
+6.01.02 | Variações nos Ativos e Passivos | -288107
+6.01.02.01 | Contas a receber | -229277
+6.01.02.02 | Adiantamentos a fornecedores | -131070
+6.01.02.03 | Fornecedores | 19026
+6.01.02.04 | Venda antecipada de pacotes turísticos | 164483
+6.01.02.05 | Salários e encargos sociais | -18166
+6.01.02.06 | Impostos e contribuições a pagar | -693
+6.01.02.07 | Provisão para demandas judiciais e administrativas | -14612
+6.01.02.08 | Variação em tributos a recuperar/ recolher | -4494
+6.01.02.09 | Liquidação de instrumentos financeiros | -5264
+6.01.02.10 | Transações com partes relacionadas | 0
+6.01.02.11 | Variação em outros ativos | -56693
+6.01.02.12 | Variação em outros passivos | -11347
+6.01.02.13 | Impostos a recuperar | 0
+6.01.02.14 | Imposto de renda e contribuição social pagos | 0
+6.01.02.15 | Provisão para demandas judiciais e administrativas | 0
+6.01.02.16 | Contas a receber - partes relacionadas | 0
+6.01.02.17 | Captação de instrumentos derivativos | 0
+6.01.02.18 | Liquidação de instrumentos derivativos | 0
+6.01.02.19 | Titulos e valores mobiliarios | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 292783
+6.03.01 | Exercício de opções com alienação de ações em tesouraria | 0
+6.03.02 | Juros pagos | -78341
+6.03.03 | Liquidação de empréstimos / debêntures | -124367
+6.03.04 | Liquidação de instrumentos derivativos | 0
+6.03.05 | Aumento de capital exercício de ações | 521766
+6.03.06 | Aquisições de controladas, líquidas de caixa adquirido | -14829
+6.03.07 | Pagamentos de Alugueis IFRS 16 | -11446
+6.03.08 | Captação de empréstimos / debêntures | 0
+6.03.09 | Aquisição de ações próprias | 0
+6.03.11 | Aumento de capital exercício de ações | 0
+6.03.12 | Baixa de contratos de aluguéis - IFRS 16 | 0
+6.03.13 | Liquidação debêntures | 0
+6.03.15 | Captação de instrumentos derivativos | 0
+6.03.16 | Aquisições de controladas, líquidas de caixa adquirido | 0
+6.03.17 | Pagamentos de Alugueis IFRS 16 | 0

@@ -1,0 +1,86 @@
+ID: ba2d3
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2020-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -4865449
+3.06.02 | Despesas Financeiras | -5602418
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2353279
+2.01.04.01 | Empréstimos e Financiamentos | 1912361
+2.01.04.01.01 | Em Moeda Nacional | 239615
+2.01.04.01.02 | Em Moeda Estrangeira | 1672746
+2.01.04.02 | Debêntures | 440918
+2.01.04.02.01 | Debêntures | 440918
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 7623687
+2.02.01.01 | Empréstimos e Financiamentos | 7477517
+2.02.01.01.01 | Em Moeda Nacional | 17275
+2.02.01.01.02 | Em Moeda Estrangeira | 7460242
+2.02.01.02 | Debêntures | 146170
+2.02.01.02.01 | Debêntures | 146170
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 753936
+6.01.01 | Caixa Gerado nas Operações | 7079372
+6.01.01.01 | Depreciação e amortização | 1870552
+6.01.01.02 | Reversão de perdas estimadas para créditos de liquidação duvidosa | 1095
+6.01.01.03 | Provisão para processos judiciais | 288803
+6.01.01.04 | Provisão para obsolescência de estoque | 702
+6.01.01.05 | Provisão para perda com adiantamento de fornecedores | 31486
+6.01.01.06 | Ajuste a valor presente de ativos e passivos | 63493
+6.01.01.07 | Impostos diferidos | -17579
+6.01.01.08 | Equivalência patrimonial | 439
+6.01.01.09 | Remuneração baseada em ações | 23430
+6.01.01.10 | Perdas atuariais de benefício pós-emprego | 10677
+6.01.01.11 | Variações cambiais e monetárias, líquidas | 3114032
+6.01.01.12 | Sale-leaseback - Retroarrendamentos | -551942
+6.01.01.13 | Juros sobre empréstimos, arrendamentos e outras | 1545847
+6.01.01.14 | Provisão e amortização para devolução de aeronaves e motores | -58702
+6.01.01.15 | Reversão de provisão para reserva de manutenção | 186856
+6.01.01.16 | Resultados de derivativos reconhecidos no resultado | 732398
+6.01.01.17 | Resultados não realizados de derivativos | -374994
+6.01.01.18 | Extinção de obrigação por redução de prazo | -104109
+6.01.01.19 | Provisão para obrigações trabalhistas | 227710
+6.01.01.20 | Outras | 89178
+6.01.02 | Variações nos Ativos e Passivos | -430185
+6.01.02.01 | Contas a receber | 498901
+6.01.02.02 | Aplicações financeiras | -6320
+6.01.02.03 | Impostos a recuperar | -21543
+6.01.02.04 | Estoques | 2873
+6.01.02.05 | Depósitos | -52016
+6.01.02.06 | Arrendamentos variáveis | 18731
+6.01.02.07 | Fornecedores | 392236
+6.01.02.08 | Fornecedores - Risco sacado | -143010
+6.01.02.09 | Transportes a executar | 84651
+6.01.02.10 | Programa de milhagem | 400288
+6.01.02.11 | Adiantamento de clientes | 11473
+6.01.02.12 | Obrigações trabalhistas | -289050
+6.01.02.13 | Taxas e tarifas aeroportuárias | 179619
+6.01.02.14 | Impostos a recolher | 82716
+6.01.02.15 | Obrigações com operações de derivativos | -779462
+6.01.02.16 | Pagamento de premio de derivativo de combustível | 0
+6.01.02.17 | Adiantamento a fornecedores e terceiros | -238627
+6.01.02.18 | Pagamentos de processos judiciais e devolução de aeronaves | -301297
+6.01.02.19 | Pagamento de processos judiciais e devolução de aeronaves | 0
+6.01.02.20 | Outros créditos (obrigações) | -270348
+6.01.03 | Outros | -5895251
+6.01.03.01 | Prejuízo Líquido do Período | -5895251
+6.03 | Caixa Líquido Atividades de Financiamento | -1935497
+6.03.01 | Captações de Empréstimos | 2933529
+6.03.02 | Custos de Captação de Empréstimos e em Recompra de Títulos | 0
+6.03.03 | Pagamentos de Empréstimos | -3748239
+6.03.04 | Pagamento Antecipado de Bônus Sênior | 0
+6.03.05 | Pagamentos de Arrendamentos | -1058692
+6.03.06 | Dividendos e JSCP pagos a acionaistas não controladores da Smiles | -63949
+6.03.07 | Aumento de Capital | 0
+6.03.08 | Aumento de Capital de Acionistas não Controladores | 1180
+6.03.09 | Ações a Emitir | 0
+6.03.10 | Bônus de Subscrição | 0
+6.03.11 | Recompra de Ações em Tesouraria | 0
+6.03.12 | Pagamento de prêmio de operações de derivativos | 0
+6.03.13 | Transações com partes relacionadas | 674
+6.03.14 | Custos de Enissão de Ações | 0

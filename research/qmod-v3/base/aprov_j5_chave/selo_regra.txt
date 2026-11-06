@@ -1,0 +1,3 @@
+cvm_financeiro.py (arquivo inteiro)  sha256 f0552ccd41f5ca5de09345e8c6d04038abe7e738b333c88a7a1a495a8e52c797
+regra_juros (inspect.getsource)  sha256 337592481a3a443c346bcac5382a94eb8cb54d68ae70a47561f12535755bc666
+gerado_em 2026-11-03T05:31:09Z

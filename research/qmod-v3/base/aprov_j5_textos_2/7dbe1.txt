@@ -1,0 +1,79 @@
+ID: 7dbe1
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2024-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1537819
+3.06.02 | Despesas Financeiras | 0
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 3198679
+2.01.04.01 | Empréstimos e Financiamentos | 378962
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 2819717
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 28034199
+2.02.01.01 | Empréstimos e Financiamentos | 7461040
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 20573159
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 3207513
+6.01.01 | Caixa Gerado nas Operações | 2479488
+6.01.01.01 | Lucro líquido do período | 623309
+6.01.01.02 | Impostos diferidos (IR, CS, ISS, Pis e Cofins) | -182345
+6.01.01.03 | Apropriação de despesas antecipadas | 66553
+6.01.01.04 | Depreciação, amortização e impairment | 747889
+6.01.01.05 | Baixa do ativo imobilizado, intangível e arrendamento | 31363
+6.01.01.06 | Amortização do direito da concessão gerado em aquisições | 65593
+6.01.01.07 | Variação cambial s/ empréstimos e financiamentos e fornecedores estrangeiros | 12941
+6.01.01.08 | Juros e variação monetária das obrigações com o Poder Concedente e Progr. de Incentivo à Colaboração | 100183
+6.01.01.09 | Juros e variação monetária s/debêntures, notas promis. emprést. e financ. e cap, custos empréstimos | 1541924
+6.01.01.10 | Adições e remun.do contas a receber dos Poderes Concedentes e Estimativa de perda Lei n.º 13.448/17 | -646220
+6.01.01.11 | Valor justo de empréstimos, financiamentos, debêntures e resultado com operações de derivativos | -13990
+6.01.01.12 | Constituição (reversão) e ajuste a valor presente da provisão de manutenção | 230529
+6.01.01.13 | Receita de reeq (Aeris), alienação de investimentos (Samm) e Plano de Inc de LP, Liquidável em Ações | -14716
+6.01.01.14 | Const. (Rev) e atual. monet da prov. para riscos cíveis, trabalhistas, tributários e previdenciários | 63981
+6.01.01.15 | Provisão (reversão) para perda esperada - contas a receber | 5017
+6.01.01.16 | Juros e variação monetária sobre mútuo com Partes Relac. e Plano de Inc de LP, Liquidável em Ações | 11402
+6.01.01.17 | Juros sobre impostos parcelados e mútuo com terceiros | 9286
+6.01.01.18 | Ajuste a valor presente de obrig. com os Poderes Conced. e rev. do ajuste a valor pres. arrendamento | 40323
+6.01.01.19 | Equivalência Patrimonial | -116806
+6.01.01.20 | Rendimento de aplicação financeira | -96728
+6.01.02 | Variações nos Ativos e Passivos | 728025
+6.01.02.01 | Contas a receber | -151391
+6.01.02.02 | Contas a receber a partes relacionadas | 26659
+6.01.02.03 | Tributos a recuperar | 22058
+6.01.02.04 | Estoques | -61456
+6.01.02.05 | Dividendos e juros sobre capital próprio recebidos | 37145
+6.01.02.06 | Recebimento de ativo financeiro | 1076638
+6.01.02.07 | Despesas antecipadas e outros créditos | -4156
+6.01.02.08 | Adiantamentos a fornecedores | 11791
+6.01.02.09 | Ativo financeiro | 153684
+6.01.02.10 | Fornecedores | -441992
+6.01.02.11 | Fornecedores e contas a pagar a partes relacionadas | 26466
+6.01.02.12 | Impostos e contribuições a recolher e parcelados e provisão IR e CS e impostos diferidos | 649022
+6.01.02.13 | Pagamentos de imposto de renda e contribuição social | -601327
+6.01.02.14 | Realização da provisão de manutenção | -48877
+6.01.02.15 | Obrigações com o Poder Concedente | 7011
+6.01.02.16 | Pagamento de provisão para riscos cíveis, trabalhistas, tributários e previdenciários | -50774
+6.01.02.17 | Obrigações sociais e trabalhistas | -60004
+6.01.02.18 | Outras contas a pagar | 146079
+6.01.02.19 | Mútuo com terceiros | -8551
+6.01.02.20 | Juros sobre capital próprio a pagar de terceiros | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -1627156
+6.03.01 | Entrega de ações do PGLP | 0
+6.03.02 | Liquidação de operações com derivativos | -63255
+6.03.03 | Mútuos com partes relacionadas (pagamentos) | 0
+6.03.04 | Empréstimos, financiamentos e Debêntures (captações) | 2141934
+6.03.05 | Empréstimos, financiamentos e debêntures (pagamentos de principal) | -1793240
+6.03.06 | Empréstimos, financiamentos e debêntures (pagamentos de juros) | -1420871
+6.03.09 | Dividendos pagos a Acionistas da Controladora | -566237
+6.03.10 | Dividendos pagos a Acionistas não Controladores | -70
+6.03.11 | Participação dos Acionistas não Controladores | 87236
+6.03.14 | Arrendamento (pagamentos principal e juros) | -12653

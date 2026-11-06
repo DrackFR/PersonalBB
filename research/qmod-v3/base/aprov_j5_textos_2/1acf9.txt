@@ -1,0 +1,70 @@
+ID: 1acf9
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2022-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 7162
+3.06.02 | Despesas Financeiras | -2762
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 270520
+2.01.04.01 | Empréstimos e Financiamentos | 36574
+2.01.04.01.01 | Em Moeda Nacional | 36574
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 233462
+2.01.04.03 | Financiamento por Arrendamento | 484
+2.02.01 | Empréstimos e Financiamentos | 612
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 612
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -74732
+6.01.01 | Caixa Gerado nas Operações | -50224
+6.01.01.01 | Lucro líquido antes do IRCS | -38422
+6.01.01.02 | Depreciação e amortização | 1237
+6.01.01.04 | Provisões para perdas | -22013
+6.01.01.05 | Provisões para demandas judiciais | 11985
+6.01.01.06 | Provisões para garantia de obras | -634
+6.01.01.07 | Custo na alienação de imobilizado | 0
+6.01.01.08 | Impostos diferidos | -1764
+6.01.01.09 | Encargos financeiros sobre financiamentos | 129
+6.01.01.10 | Parcela capitalizada dos encargos financeiros | 0
+6.01.01.11 | Resultado de equivalência patrimonial | 69
+6.01.01.12 | Baixa de ágio em investimento | 0
+6.01.01.13 | Participação de não controladores | -811
+6.01.01.14 | Perdão de dívidas | 0
+6.01.02 | Variações nos Ativos e Passivos | -24508
+6.01.02.01 | Aplicações financeiras | 0
+6.01.02.02 | Contas a receber | -3144
+6.01.02.03 | Imóveis a comercializar | -25354
+6.01.02.04 | Impostos e contribuições a compensar | -13441
+6.01.02.05 | Créditos diversos | 6792
+6.01.02.06 | Créditos com partes relacionadas | 2886
+6.01.02.07 | Créditos com contas correntes com parceiros | 1347
+6.01.02.08 | Despesas antecipadas | -281
+6.01.02.09 | Ativos não circulantes mantidos para venda | 0
+6.01.02.10 | Obrigações trabalhistas e tributárias | 863
+6.01.02.11 | Fornecedores | 1622
+6.01.02.12 | Contas a pagar | -8257
+6.01.02.13 | Credores por imóveis compromissados | 6211
+6.01.02.14 | Coobrigação na cessão de recebíveis | 0
+6.01.02.15 | Partes relacionadas | 2845
+6.01.02.16 | Adiantamento de clientes | 3403
+6.01.02.17 | Provisões | 0
+6.01.03 | Outros | 0
+6.01.03.01 | Imposto de renda e contribuição social pagos | 0
+6.01.03.02 | Pagamento de juros sobre operações financeiras eoperações com investidores | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 55920
+6.03.01 | Captações de operações financeiras eoperações com investidores líquidas | 43740
+6.03.02 | Pagamento empréstimos e financiamento | 0
+6.03.03 | Captação de Partes relacionadas | 0
+6.03.04 | Perda nas mudanças de percentuais de participação de controladas | 0
+6.03.05 | Aumento de capital de não controladores em controlada | 0
+6.03.06 | Aumento de capital | 12180
+6.03.07 | Pagamento de partes relacionadas | 0
+6.03.08 | Previsão de aumento de capital de acordo com plano de recuperação judicial | 0
+6.03.09 | Ações subscritas a cancelar | 0

@@ -1,0 +1,81 @@
+ID: 629c8
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1079084
+3.06.02 | Despesas Financeiras | -2061188
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 3051643
+2.01.04.01 | Empréstimos e Financiamentos | 224181
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 224181
+2.01.04.02 | Debêntures | 2827462
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 16413688
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 16413688
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 4076534
+6.01.01 | Caixa Gerado nas Operações | 5630410
+6.01.01.01 | Resultado do Exercício | 4899617
+6.01.01.02 | Depreciação e Amortização | 1533416
+6.01.01.03 | Baixa de valor residual líquido de ativos de contrato, ativos financeiros da concessão, imobilizado | 210433
+6.01.01.04 | Obrigações Pós-Emprego | -750390
+6.01.01.05 | Juros e Variações Monetárias | 1160418
+6.01.01.06 | Impostos de Renda e Contribuição Social | 771607
+6.01.01.07 | Reversão de valores a restituir a consumidores | 0
+6.01.01.08 | Resultado de Equivalência Patrimonial | -200932
+6.01.01.09 | Restituição à consumidores de créditos de PIS/Pasep e Cofins | -208757
+6.01.01.10 | Ajustes decorrentes da Revisão Periódica da RAP e Remensuração RBSE | 219168
+6.01.01.11 | Ganho na alienação de ativos | -88410
+6.01.01.12 | Provisões para contingências | 655271
+6.01.01.13 | Conta de Compensação de Variação de Valores de Itens da Parcela A (CVA) e Outros Componentes Finance | -505758
+6.01.01.14 | Amortização de Custo de Transação de Empréstimos | 28107
+6.01.01.15 | Variação do valor justo de Instrumentos Financeiros Derivativos - swap | 0
+6.01.01.16 | Variação cambial de empréstimos | 1544
+6.01.01.17 | Perdas de créditos esperadas | 161421
+6.01.01.18 | Ajuste na expectativa do fluxo de caixa contratual da concessão | -1160596
+6.01.01.19 | Subsídios tarifários | -934961
+6.01.01.20 | Outros | -160788
+6.01.02 | Variações nos Ativos e Passivos | -163410
+6.01.02.01 | Consumidores e Revendedores | -418132
+6.01.02.02 | Adiantamento a Fornecedores | 0
+6.01.02.03 | Tributos a recuperar | -158723
+6.01.02.04 | Concessionários - Transporte de energia | 0
+6.01.02.05 | Direito de Retirada de Gás | 0
+6.01.02.06 | Imposto de Renda e Contribuição Social - Ativo | -232708
+6.01.02.07 | PIS/Pasep e Cofins a ser restituído a consumidores | 0
+6.01.02.08 | Obrigações Pós-Emprego | -392777
+6.01.02.09 | Ativos Financeiros | 737423
+6.01.02.10 | Fornecedores | 87433
+6.01.02.11 | Impostos, Taxas, e Contribuições | -216615
+6.01.02.12 | Salários e Contribuições Sociais | 12196
+6.01.02.13 | Encargos Regulatórios | 73679
+6.01.02.14 | Contas a pagar relacionado a energia gerada por consumidores | 498714
+6.01.02.15 | Imposto de Renda e Contribuição Social - Passivo | 0
+6.01.02.16 | Subsídios tarifários | 420458
+6.01.02.17 | Repasse de Recurso da CDE | 0
+6.01.02.18 | Depósitos Vinculados a Litígio | -23502
+6.01.02.19 | Conta de Compensação de Variação de valores de Itens da Parcela A (CVA) e Outros Componentes Finan | 0
+6.01.02.20 | Outros | -550856
+6.01.03 | Outros | -1390466
+6.01.03.01 | Juros sobre debêntures pagos | -1387495
+6.01.03.02 | Imposto de Renda e Contribuição Social pagos | -735907
+6.01.03.03 | Liquidação de instrumentos financeiros derivativos (swap) | 0
+6.01.03.04 | Juros recebidos | 471137
+6.01.03.05 | Juros sobre arrendamentos | -7253
+6.01.03.06 | Dividendos e JCP recebidos | 269052
+6.03 | Caixa Líquido Atividades de Financiamento | 2589792
+6.03.01 | Empréstimos obtidos e captação de debêntures, líquidas | 9336811
+6.03.02 | Pagamentos de debêntures | -2697201
+6.03.03 | Juros sobre o Capital Próprio e Dividendos | -3968306
+6.03.04 | Reembolso de Ações por Dissidência de Acionistas | 0
+6.03.05 | Aumento de capital | 0
+6.03.06 | Arrendamentos pagos | -81512

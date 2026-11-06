@@ -1,0 +1,45 @@
+ID: 286fc
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2017-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -99167
+3.06.02 | Despesas Financeiras | -164826
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1711854
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 1711854
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 0
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -55862
+6.01.01 | Caixa Gerado nas Operações | -54263
+6.01.01.01 | Lucro Líquido antes do Impostos de Renda e Contribuição Social | 2510624
+6.01.01.02 | Resultado na Venda de Ações do Ativo Financeiro Disponível para Venda | -1407280
+6.01.01.03 | Resultado de Equivalência Patriimonial | -1324741
+6.01.01.04 | Receita de Dividendos | 0
+6.01.01.05 | Juros e Variações Monetárias, Líquidas | 152038
+6.01.01.06 | Provisões/Reversões de Obrigações Legais | 13389
+6.01.01.07 | Outros | 1707
+6.01.02 | Variações nos Ativos e Passivos | -1599
+6.01.02.01 | (Aumento)/Redução em Outros Ativos | -9392
+6.01.02.02 | Aumento/(Redução) em Outras Obrigações | 74078
+6.01.02.03 | Juros sobre o Capital Próprio e Dividendos Recebidos | 218026
+6.01.02.04 | Ações Preferenciais Resgatáveis | 0
+6.01.02.05 | Impostos de Renda e Contribuição Social Pagos | -284311
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -191962
+6.03.01 | Juros sobre Capital Próprio e Dividendos Pagos | -191962
+6.03.03 | Emissão de Debêntures | 0
+6.03.04 | Liquidação de Debêntures | 0
+6.03.05 | Aquisição de Ações em Tesouraria | 0

@@ -1,0 +1,75 @@
+ID: b1a5c
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2026-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -740796
+3.06.02 | Despesas Financeiras | -1416222
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1947540
+2.01.04.01 | Empréstimos e Financiamentos | 1415827
+2.01.04.01.01 | Em Moeda Nacional | 20810
+2.01.04.01.02 | Em Moeda Estrangeira | 1395017
+2.01.04.02 | Debêntures | 84058
+2.01.04.03 | Financiamento por Arrendamento | 447655
+2.02.01 | Empréstimos e Financiamentos | 24954097
+2.02.01.01 | Empréstimos e Financiamentos | 14843721
+2.02.01.01.01 | Em Moeda Nacional | 520009
+2.02.01.01.02 | Em Moeda Estrangeira | 14323712
+2.02.01.02 | Debêntures | 9823286
+2.02.01.03 | Financiamento por Arrendamento | 287090
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 1992247
+6.01.01 | Caixa Gerado nas Operações | 4415860
+6.01.01.01 | Lucro do exercício | 1711976
+6.01.01.02 | Depreciação e amortização | 1946925
+6.01.01.03 | Receita financeira | -570891
+6.01.01.04 | Despesa financeira | 1358144
+6.01.01.05 | Remuneração baseada em ações | 18653
+6.01.01.06 | Resultado de equivalência patrimonial | 0
+6.01.01.07 | Baixa de poço seco | 0
+6.01.01.08 | Outras receitas | 0
+6.01.01.09 | Provisão de Impairment | 0
+6.01.01.10 | Ganho na aquisição de ativos permanentes | 0
+6.01.01.11 | Perda/Baixa de ativos fixos | 0
+6.01.01.12 | Provisão para contingências/perdas | -48947
+6.01.01.13 | Reclassificação de ajuste acumulado de conversão (CTA) | 0
+6.01.01.14 | Provisão de gastos com P&D | 0
+6.01.01.15 | Redução da provisão de abandono | 0
+6.01.01.16 | Ajuste de depreciação do Campo de Frade D&M | 0
+6.01.01.17 | Ganho na alienação de ativos mantidos para a venda | 0
+6.01.01.18 | Ganho por compra vantajosa | 0
+6.01.02 | Variações nos Ativos e Passivos | -2430013
+6.01.02.01 | Contas a receber | -2504667
+6.01.02.02 | Tributos a recuperar | -91142
+6.01.02.03 | Despesas antecipadas | -26341
+6.01.02.04 | Adiantamento a fornecedores | 235811
+6.01.02.05 | Estoques | 831020
+6.01.02.06 | Fornecedores | -457677
+6.01.02.07 | Obrigações trabalhistas | -140910
+6.01.02.08 | Tributos e contribuições sociais | 35430
+6.01.02.09 | Imposto de renda e contribuição social | -229294
+6.01.02.10 | Adiantamento de parceiros em operações de E&P | -92805
+6.01.02.11 | Contingencias | 0
+6.01.02.12 | Depósitos e Cauções | 10562
+6.01.03 | Outros | 6400
+6.01.03.01 | Outros créditos | -402
+6.01.03.02 | Outras obrigações | 6802
+6.03 | Caixa Líquido Atividades de Financiamento | -850757
+6.03.01 | Debêntures conversíveis em ações | 0
+6.03.02 | Captações de empréstimos | 0
+6.03.03 | Pagamento de principal sobre empréstimos | -64544
+6.03.04 | Juros pagos sobre empréstimos | -219618
+6.03.05 | Integralização de capital | 91033
+6.03.06 | Operação com derivativos | 52233
+6.03.07 | Gastos com emissão de ações | 0
+6.03.08 | (Compra) venda de ações da própria Companhia (mantidas em tesouraria) | -303502
+6.03.09 | Participações dos Minoritários | 0
+6.03.10 | Encargos contratuais Leasing IFRS 16 - Principal | -111777
+6.03.11 | Encargos contratuais Leasing IFRS 16 - Juros | -18060
+6.03.12 | Captação de Debêntures | 0
+6.03.13 | Juros pagos sobre debêntures | -276522
+6.03.14 | Dividendos distribuídos | 0

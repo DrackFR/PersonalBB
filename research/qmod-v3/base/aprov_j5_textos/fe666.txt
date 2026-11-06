@@ -1,0 +1,64 @@
+ID: fe666
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2024-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 19587
+3.06.02 | Despesas Financeiras | -5951
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 0
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 0
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 70176
+6.01.01 | Caixa Gerado nas Operações | 117705
+6.01.01.01 | Lucro antes dos tributos sobre o lucro | 79888
+6.01.01.02 | Ajuste do lucro antes dos tributos sobre o lucro pelos efeitos de: | 0
+6.01.01.03 | Depreciação de direitos de uso | 462
+6.01.01.04 | Depreciação e amortização | 31999
+6.01.01.05 | Baixa líquida de imobilizado e intangível | 52
+6.01.01.06 | Juros sobre arrendamentos | 284
+6.01.01.07 | Baixa líquida de arrendamentos | 0
+6.01.01.08 | Juros sobre empréstimo a parte relacionada | 0
+6.01.01.09 | Variações cambiais sobre empréstimo a parte relacionada | 0
+6.01.01.10 | Juros sobre contraprestações | 0
+6.01.01.11 | Demais juros | 118
+6.01.01.12 | Plano de incentivo de longo prazo | 1964
+6.01.01.13 | Resultado de equivalência patrimonial | 0
+6.01.01.14 | Variação no valor justo de instrumentos financeiros derivativos | 3427
+6.01.01.15 | Variação no valor justo de contraprestações | -12355
+6.01.01.16 | Provisão para perdas | 3939
+6.01.01.17 | Baixa por redução a valor recuperável | 7927
+6.01.02 | Variações nos Ativos e Passivos | -34738
+6.01.02.01 | Contas a receber de clientes | -17550
+6.01.02.02 | Estoques | 8797
+6.01.02.03 | Tributos a recuperar | -5466
+6.01.02.04 | Adiantamentos a terceiros | 692
+6.01.02.05 | Outros valores a receber | 7485
+6.01.02.06 | Obrigações com pessoal | -7320
+6.01.02.07 | Tributos a recolher | -2844
+6.01.02.08 | Contas a pagar | -6595
+6.01.02.09 | Outras obrigações | 768
+6.01.02.10 | Valores a receber das operadoras de meios de pagamento | -6932
+6.01.02.11 | Valores a repassar a operadoras de telefonia móvel e empresas do segmento de utilities | -6629
+6.01.02.12 | Adiantamento de Terceiros | 856
+6.01.03 | Outros | -12791
+6.01.03.01 | Juros líquidos pagos | -402
+6.01.03.02 | Imposto de renda e contribuição social pagos | -12389
+6.03 | Caixa Líquido Atividades de Financiamento | -56213
+6.03.01 | Pagamento de arrendamentos | -406
+6.03.02 | Pagamento de dividendos | -40425
+6.03.03 | Pagamento de contraprestações | -2653
+6.03.04 | Ações em tesouraria adquiridas | -12729

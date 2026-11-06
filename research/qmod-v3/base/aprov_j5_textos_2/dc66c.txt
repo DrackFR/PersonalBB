@@ -1,0 +1,61 @@
+ID: dc66c
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2017-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -13775
+3.06.02 | Despesas Financeiras | -185531
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 96632
+2.01.04.01 | Empréstimos e Financiamentos | 75011
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 21621
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 54038
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 54038
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 51536
+6.01.01 | Caixa Gerado nas Operações | 58112
+6.01.01.01 | Prejuízo do exercício | 28434
+6.01.01.02 | Depreciação e amortização | 89457
+6.01.01.03 | Despesa financeira | 147591
+6.01.01.04 | Receita financeira | -155919
+6.01.01.05 | Remuneração baseada em ações | 0
+6.01.01.06 | Resultado de equivalência patrimonial | 0
+6.01.01.07 | Baixa de poço seco | 0
+6.01.01.08 | Outras receitas | 0
+6.01.01.09 | Provisão de Impairment | 0
+6.01.01.10 | Ganho na aquisição de ativos permanentes | 0
+6.01.01.11 | Perda/Baixa de ativos fixos | 0
+6.01.01.12 | Provisão para contingências/perdas | -51451
+6.01.01.13 | Reclassificação de ajuste acumulado de conversão (CTA) | 0
+6.01.02 | Variações nos Ativos e Passivos | -18602
+6.01.02.02 | Contas a receber | -12303
+6.01.02.03 | Tributos a recuperar | 1903
+6.01.02.04 | Despesa antecipada | 589
+6.01.02.05 | Adiantamento a fornecedores | -5731
+6.01.02.06 | Estoques | -7323
+6.01.02.07 | Fornecedores | 12928
+6.01.02.08 | Obrigações trabalhistas | 3320
+6.01.02.09 | Tributos e contribuições sociais | -11798
+6.01.02.10 | Imposto de renda e contribuição social | 0
+6.01.02.11 | Adiantamento de parceiros em operações de E&P | 873
+6.01.02.12 | Contingências | -1060
+6.01.03 | Outros | 12026
+6.01.03.01 | Outros créditos | 317
+6.01.03.02 | Outras obrigações | 11709
+6.03 | Caixa Líquido Atividades de Financiamento | 13860
+6.03.01 | Debêntures conversíveis em ações | -32723
+6.03.02 | Empréstimos | 67286
+6.03.03 | Integralização de capital | 0
+6.03.04 | Operação com derivativos | 2876
+6.03.05 | Gastos com emissão de ações | 0
+6.03.06 | (Compra) venda de ações da própria Companhia (mantidas em tesouraria) | -23579

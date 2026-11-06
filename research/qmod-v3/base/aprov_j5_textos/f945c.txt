@@ -1,0 +1,71 @@
+ID: f945c
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2025-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -21498
+3.06.02 | Despesas Financeiras | -35594
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 423217
+2.01.04.01 | Empréstimos e Financiamentos | 198973
+2.01.04.01.01 | Em Moeda Nacional | 198973
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 224244
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 602484
+2.02.01.01 | Empréstimos e Financiamentos | 87819
+2.02.01.01.01 | Em Moeda Nacional | 87819
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 514665
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -80178
+6.01.01 | Caixa Gerado nas Operações | 149620
+6.01.01.01 | Resultado antes do imposto de renda e contribuição social | 88761
+6.01.01.02 | Despesas com plano de opções e ações | 5914
+6.01.01.03 | Juros e encargos financeiros não realizados | 0
+6.01.01.04 | Depreciação e amortização | 16980
+6.01.01.05 | Baixas do permanente | 0
+6.01.01.06 | Provisão para demandas judiciais | 5224
+6.01.01.07 | Provisão para garantia | 1860
+6.01.01.08 | Provisão para participação nos lucros | 12247
+6.01.01.09 | Provisão (reversão) para créditos de liquidação duvidosa e distratos | 36339
+6.01.01.10 | Provisão para realização de ativos não financeiros - imóveis destinados à venda | 0
+6.01.01.11 | Provisão multa sobre atraso de obras | 0
+6.01.01.12 | Resultado equivalência patrimonial | -4917
+6.01.01.13 | Provisão para distrato a pagar | 0
+6.01.01.14 | Ajuste a valor presente | -1497
+6.01.01.15 | Outras receitas e despesas operacionais | 0
+6.01.01.16 | Outras Provisões | 161
+6.01.01.17 | Impostos Diferidos | 209
+6.01.01.18 | Resultado na compra e venda de participação | 0
+6.01.01.19 | Instrumentos Financeiros Derivativos | -11661
+6.01.02 | Variações nos Ativos e Passivos | -229798
+6.01.02.01 | Clientes | -165105
+6.01.02.02 | Imóveis a comercializar | -69183
+6.01.02.03 | Demais contas a receber | -27020
+6.01.02.04 | Operações com partes relacionadas | -3811
+6.01.02.05 | Fornecedores | 56297
+6.01.02.06 | Obrigações por compra de imoveis e adto de clientes | 40553
+6.01.02.07 | Impostos e contribuições | -11914
+6.01.02.08 | Salários, encargos sociais e participações | 2907
+6.01.02.09 | Demais contas a pagar | -16446
+6.01.02.10 | Imposto de renda e contribuição social pagos | -1636
+6.01.02.11 | Dividendos a pagar | 0
+6.01.02.12 | Cessão de Créditos | -37806
+6.01.02.13 | Aquisição de Controle | 0
+6.01.02.14 | Risco Sacado | 3366
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -232284
+6.03.01 | Acréscimo de emprestimos e financiamentos | 147914
+6.03.02 | Amortização de empréstimos e financiamentos | -371989
+6.03.03 | Operações de mutuos com partes relacionadas | 0
+6.03.04 | Recompra de ações em tesouraria | 0
+6.03.05 | Aumento Reserva de Capital | 0
+6.03.06 | Pagamento de Arrendamento Mercantil - Direito de Uso | -2223
+6.03.07 | Dividendos Pagos | 0
+6.03.08 | Reserva de Capital | 0
+6.03.09 | Recompra de ações | -5986

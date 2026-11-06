@@ -1,0 +1,3 @@
+arquivo: aprovacao_j2_4_rotulos.json
+sha256: cd7411d705f87f64308f5fa41283c89fe268ad159e969998240b112eba6a5641
+utc: 2026-11-03T03:36:33Z

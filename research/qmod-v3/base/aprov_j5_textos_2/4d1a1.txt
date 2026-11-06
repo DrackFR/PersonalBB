@@ -1,0 +1,70 @@
+ID: 4d1a1
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2022-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -9088
+3.06.02 | Despesas Financeiras | -327106
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 220768
+2.01.04.01 | Empréstimos e Financiamentos | 209875
+2.01.04.01.01 | Em Moeda Nacional | 70352
+2.01.04.01.02 | Em Moeda Estrangeira | 139523
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 10893
+2.01.04.03.01 | Passivos de arrendamento | 10893
+2.02.01 | Empréstimos e Financiamentos | 242419
+2.02.01.01 | Empréstimos e Financiamentos | 204218
+2.02.01.01.01 | Em Moeda Nacional | 62831
+2.02.01.01.02 | Em Moeda Estrangeira | 141387
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 38201
+2.02.01.03.01 | Passivos de arrendamento | 38201
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 538013
+6.01.01 | Caixa Gerado nas Operações | 757140
+6.01.01.01 | Lucro antes dos Impostos | 711881
+6.01.01.02 | Depreciações e amortizações | 95880
+6.01.01.04 | Juros e variações cambiais e monetárias, líquidas | -3918
+6.01.01.05 | Ganhos (Perdas) com instrumentos financeiros derivativos | 1629
+6.01.01.06 | Resultado na venda de ativo imobilizado | 672
+6.01.01.07 | Resultado na venda de investimento | 0
+6.01.01.08 | Provisão (reversão) para perdas ao valor recuperável de contas a receber | 2903
+6.01.01.09 | Provisão (reversão) para contingências e riscos fiscais | -8539
+6.01.01.10 | Provisão (reversão) para garantias | 8759
+6.01.01.11 | Provisão (reversão) diversas | 68617
+6.01.01.12 | Ajuste ao valor recuperável no imobilizado e intangível | -1166
+6.01.01.13 | Ajuste ao valor recuperável nos estoques | 14870
+6.01.01.14 | Resultado da Equivalência Patrimonial | 0
+6.01.01.15 | Ganho/perda de variação monetária, líquida | -95015
+6.01.01.16 | Juros incorridos de passivo de arrendamento | 819
+6.01.01.17 | Baixa de intangível por descontinuidade | 0
+6.01.01.18 | Redução ao valor recuperável de ágio | 0
+6.01.01.19 | PIS e COFINS | -40252
+6.01.02 | Variações nos Ativos e Passivos | -63895
+6.01.02.01 | Contas a receber de clientes e demais contas a receber | -94316
+6.01.02.03 | Estoques | -34244
+6.01.02.04 | Tributos a recuperar | 22578
+6.01.02.05 | Outros ativos | 5505
+6.01.02.06 | Fornecedores e contas a pagar a partes relacionadas | 44544
+6.01.02.07 | Obrigações Sociais e Trabalhistas | 8198
+6.01.02.08 | Impostos e contribuições a recolher | 12486
+6.01.02.10 | Adiantamento de Clientes | 0
+6.01.02.13 | Outros Passivos | -28646
+6.01.03 | Outros | -155232
+6.01.03.01 | Imposto de Renda e Contribuição Social sobre o lucro pagos | -155232
+6.03 | Caixa Líquido Atividades de Financiamento | -411466
+6.03.01 | Ingressos de financiamentos | 292720
+6.03.02 | Amortizações de principal de financiamentos | -143028
+6.03.03 | Amortizações de juros de financiamentos | -6632
+6.03.04 | Cambiais descontadas | 0
+6.03.05 | Valor patrimonial referente à venda de participação de controladas | 0
+6.03.06 | Participação dos acionistas não controladores nos dividendos e JCP | 0
+6.03.07 | Obtenção de empréstimos de partes relacionadas | 0
+6.03.08 | Dividendos e juros sobre o capital próprio pagos | -543741
+6.03.09 | Pagamento de empréstimos de partes relacionadas | 0
+6.03.10 | Pagamento de principal e juros - arrendamentos | -10785
+6.03.11 | Integralização de capital controlada MAHLE Hirschvogel Forjas S.A. | 0

@@ -1,0 +1,86 @@
+ID: 30861
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2022-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -206382
+3.06.02 | Despesas Financeiras | -484257
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 940871
+2.01.04.01 | Empréstimos e Financiamentos | 150328
+2.01.04.01.01 | Em Moeda Nacional | 88511
+2.01.04.01.02 | Em Moeda Estrangeira | 61817
+2.01.04.02 | Debêntures | 790543
+2.01.04.02.01 | Não Conversíveis | 790543
+2.01.04.02.02 | Conversíveis | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 3199049
+2.02.01.01 | Empréstimos e Financiamentos | 826609
+2.02.01.01.01 | Em Moeda Nacional | 691766
+2.02.01.01.02 | Em Moeda Estrangeira | 134843
+2.02.01.02 | Debêntures | 2372440
+2.02.01.02.01 | Não Conversíveis | 2372440
+2.02.01.02.02 | Conversíveis | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 1117315
+6.01.01 | Caixa Gerado nas Operações | 2088028
+6.01.01.01 | Lucro Líquido do Exercício | 843362
+6.01.01.02 | Perdas de Crédito esperadas das Contas a Receber de Clientes | 206215
+6.01.01.03 | Recuperação de Contas Baixadas | 0
+6.01.01.04 | Encargos e Variações Monetárias e Cambiais, Líquidas | 33317
+6.01.01.05 | Receitas e Despesas de Juros Líquidos | 230852
+6.01.01.06 | Imposto de Renda e Contribuição Social Diferidos | 75640
+6.01.01.07 | Resultado da Equivalência Patrimonial | 0
+6.01.01.08 | (Ganho) Perda na Baixa de Intangível e Imobilizado | 13250
+6.01.01.09 | Depreciação e Amortização | 730133
+6.01.01.10 | Constituição de (Reversões) Provisões | -38400
+6.01.01.11 | Provisão com Benefícios de Aposentadoria | 54945
+6.01.01.12 | Ativos Financeiros | -56336
+6.01.01.13 | Outros | -4601
+6.01.01.14 | Receita de Subvenção | 0
+6.01.01.15 | Margem Líquida da Receita de Construção | 0
+6.01.01.16 | Provisão para Perdas de Estoque | -349
+6.01.02 | Variações nos Ativos e Passivos | -409594
+6.01.02.01 | Contas a Receber de Clientes | -204710
+6.01.02.02 | Estoques | -29077
+6.01.02.03 | Impostos a Recuperar | 9893
+6.01.02.04 | Bancos e Aplicação de Convênios | 0
+6.01.02.05 | Caução em Garantia de Financiamentos | 0
+6.01.02.06 | Aplicação de Títulos Valores Mobiliários / Aplicação Financeira Vinculada | 0
+6.01.02.07 | Adiantamento de Repasse Tarifário | 7471
+6.01.02.08 | Outros Ativos Financeiros | 0
+6.01.02.09 | Outros | 12490
+6.01.02.10 | Fornecedores | -9373
+6.01.02.11 | Impostos, Taxas, Contribuições e Obrigações Sociais e Trabalhistas | 201911
+6.01.02.12 | Provisões para Férias | 16142
+6.01.02.13 | Participação dos Empregados nos Lucros | -69941
+6.01.02.14 | Convênio de Cooperação Técnica | 15427
+6.01.02.15 | Contingências | 2065
+6.01.02.16 | Obrigações de Benefícios de Aposentadoria | -64527
+6.01.02.17 | Outros | -37796
+6.01.02.18 | Salários a Pagar - Acordo Coletivo | -178835
+6.01.02.19 | Pagamento de Passivo Atuarial | 0
+6.01.02.20 | Programa de Desligamento Voluntário Incentivado - PDVI | -80734
+6.01.03 | Outros | -561119
+6.01.03.01 | Juros Pagos | -341874
+6.01.03.02 | Juros Pagos da Parceria Público Privada | -15655
+6.01.03.03 | Pagamento de IR/CSLL | -203590
+6.03 | Caixa Líquido Atividades de Financiamento | -65988
+6.03.01 | Ingresso de Empréstimos, Financiamentos e Debêntures | 876002
+6.03.02 | Amortização de Empréstimos, Financiamentos e Debêntures | -762550
+6.03.03 | Juros Pagos de Empréstimos, Financiamentos e Debêntures | 0
+6.03.04 | Juros sobre Capital Próprio Pagos | -136141
+6.03.05 | Pagamento de Passivo Atuarial | 0
+6.03.06 | Pagamento do Principal e Juros Cemig | 0
+6.03.07 | Pagamento de Parcelamento de Impostos | 0
+6.03.08 | Pagamento de Principal e Juros Débitos Concessões | 0
+6.03.09 | Pagamento de Provisão Tributária | 0
+6.03.10 | Dividendos Pagos | 0
+6.03.11 | Adiantamento para Futuro Aumento de Capital | 0
+6.03.12 | Custo de Captação | -3443
+6.03.13 | Pagamento do Passivo de Arrendamento Mercantil | -39856
+6.03.14 | Juros Capitalizados | 0

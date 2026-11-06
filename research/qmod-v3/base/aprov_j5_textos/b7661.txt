@@ -1,0 +1,81 @@
+ID: b7661
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -213227
+3.06.02 | Despesas Financeiras | -473102
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 3103606
+2.01.04.01 | Empréstimos e Financiamentos | 873669
+2.01.04.01.01 | Em Moeda Nacional | 873669
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 2229937
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 8727864
+2.02.01.01 | Empréstimos e Financiamentos | 2666173
+2.02.01.01.01 | Em Moeda Nacional | 2666173
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 6061691
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 1183483
+6.01.01 | Caixa Gerado nas Operações | 1026767
+6.01.01.01 | Lucro Líquido do Exercício | 669791
+6.01.01.02 | Encargos, variações monetárias e cambiais não realizadas - líquidas | 314031
+6.01.01.03 | Juros efetivos - bonificação pela outorga de contrato de concessão em regime de cotas | -41919
+6.01.01.04 | Remuneração de contratos de concessão de transmissão | -267530
+6.01.01.05 | Recuperação de PIS/Pasep e Cofins sobre ICMS | -8331
+6.01.01.06 | Imposto de renda e contribuição social | 273849
+6.01.01.07 | Imposto de renda e contribuição social diferidos | 13613
+6.01.01.08 | Resultado da equivalência patrimonial | -112781
+6.01.01.09 | Apropriação de obrigações de benefícios pós emprego | 66524
+6.01.01.10 | Constituição para programas de pesquisa e desenvolvimento e eficiência energética | 41434
+6.01.01.11 | Reconhecimento do valor justo do ativo indenizável da concessão | -42549
+6.01.01.12 | Resultado de ativos e passivos financeiros setoriais | -357229
+6.01.01.13 | Depreciação e amortização | 320378
+6.01.01.14 | Perdas estimadas, provisões e reversões operacionais líquidas | 115948
+6.01.01.15 | Realização de mais/menos valia em combinações de negócios | -180
+6.01.01.16 | Valor justo nas operações de compra e venda de energia no mercado ativo e derivativos | 24741
+6.01.01.17 | Baixas de contas a receber vinculadas à concessão e ativos de contrato | 3652
+6.01.01.18 | Resultado das baixas de imobilizado e intangíveis | 13348
+6.01.01.19 | Resultado das baixas de direito de uso de ativos e passivo de arrendamentos - líquido | -23
+6.01.01.20 | Resultado das baixas de direito de uso de ativos e passivo de arrendamentos - líquido | 0
+6.01.02 | Variações nos Ativos e Passivos | 480176
+6.01.02.01 | Clientes | 85124
+6.01.02.02 | Dividendos e juros sobre o capital próprio recebidos | 4127
+6.01.02.03 | Repasse CRC ao Governo do Estado do Paraná | 0
+6.01.02.04 | Depósitos judiciais | 9931
+6.01.02.05 | Ativos financeiros setoriais | 224089
+6.01.02.06 | Outros créditos | 129138
+6.01.02.07 | Estoques | -14218
+6.01.02.08 | Imposto de renda e contribuição social a recuperar | -23502
+6.01.02.09 | Outros tributos a recuperar | 49080
+6.01.02.10 | Despesas antecipadas | -9324
+6.01.02.11 | Partes relacionadas | 0
+6.01.02.12 | Obrigações sociais e trabalhistas | 42191
+6.01.02.13 | Fornecedores | -478058
+6.01.02.14 | Outras obrigações fiscais | 196852
+6.01.02.15 | Benefícios pós-emprego | -50141
+6.01.02.16 | Encargos setoriais a recolher | 422789
+6.01.02.17 | Pesquisa e desenvolvimento e eficiência energética | -55326
+6.01.02.18 | Contas a pagar vinculadas à concessão | -26846
+6.01.02.19 | Outras contas a pagar | 40232
+6.01.02.20 | Provisões para lítígios quitadas | -65962
+6.01.03 | Outros | -323460
+6.01.03.01 | Imposto de renda e contribuição social pagos | -125556
+6.01.03.02 | Encargos de empréstimos e financiamentos pagos | -77479
+6.01.03.03 | Encargos de debêntures pagos | -115772
+6.01.03.04 | Encargos de passivo de arrendamentos pagos | -4653
+6.01.03.05 | Caixa líquido gerado pelas atividades operacionais provenientes de operações descontinuadas | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -151233
+6.03.01 | Ingressos de empréstimos e financiamentos | 55788
+6.03.02 | Ingressos de debêntures emitidas | 0
+6.03.03 | Amortizações de principal de empréstimos e financiamentos | -189291
+6.03.04 | Amortizações de principal de debêntures | -5492
+6.03.05 | Amortizações de principal de passivo de arrendamentos | -12232
+6.03.06 | Dividendos e juros sobre o capital próprio pagos | -6
+6.03.07 | Caixa líquido (utilizado) gerado pelas atividades de financiamento de operações descontinuadas | 0

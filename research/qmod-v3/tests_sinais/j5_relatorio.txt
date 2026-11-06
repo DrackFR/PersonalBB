@@ -1,0 +1,43 @@
+## J5: eliminações por mês (média do ano) e fallback para a)
+| Ano | a | b | c | d | fallback b | fallback c | fallback d |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2018 | 34.0 | 32.9 | 19.6 | 23.1 | 0.0 | 17.0 | 0.0 |
+| 2019 | 34.7 | 32.4 | 18.9 | 20.1 | 0.0 | 19.3 | 0.0 |
+| 2020 | 49.0 | 46.4 | 25.9 | 27.4 | 0.0 | 19.8 | 0.0 |
+| 2021 | 44.7 | 42.1 | 27.1 | 26.6 | 0.0 | 20.8 | 0.0 |
+| 2022 | 48.2 | 47.8 | 25.7 | 28.2 | 0.0 | 19.2 | 0.0 |
+| 2023 | 63.4 | 62.3 | 37.2 | 34.8 | 0.0 | 18.3 | 0.0 |
+| 2024 | 61.2 | 60.5 | 35.4 | 36.2 | 0.0 | 16.5 | 0.0 |
+| 2025 | 55.8 | 54.2 | 26.2 | 26.9 | 0.0 | 14.2 | 0.0 |
+| 2026 | 52.6 | 50.8 | 23.5 | 25.4 | 0.0 | 10.7 | 0.0 |
+
+## (b): falham em a) e não em b) — top 15 por empresa-mês (total 200 empresas-mês)
+RAIL3 RUMO S.A. (25), AXIA3 AXIA ENERGIA S.A. (21), RLOG3 COSAN LOGÍSTICA S.A. (18), AZZA3 AZZAS 2154 S.A. (18), RAIZ4 RAÍZEN S.A. (18), GOLL4 GOL LINHAS AEREAS INTELIGENT (14), CSAN3 COSAN S.A. (9), JALL3 JALLES MACHADO S.A. (9), MYPK3 IOCHPE MAXION SA (9), BRKM5 BRASKEM S.A. (8), POSI3 POSITIVO TECNOLOGIA S.A. (7), MBRF3 MARFRIG GLOBAL FOODS SA (6), INTB3 INTELBRAS S.A. IND. DE TELEC (6), ALPA4 ALPARGATAS SA (5), FESA4 CIA FERRO LIGAS BAHIA FERBAS (4)
+## (b): falham em b) e não em a) — top 15 (total 39)
+ENGI11 ENERGISA SA (19), CSAN3 COSAN S.A. (6), RAIL3 RUMO S.A. (5), AZUL4 AZUL S.A. (3), ALPA4 ALPARGATAS SA (3), KLBN11 KLABIN S.A. (3)
+
+## (c): falham em a) e não em c) — top 15 por empresa-mês (total 2602 empresas-mês)
+YDUQ3 YDUQS PARTICIPACOES S.A. (74), LWSA3 LWSA S/A (63), RAIL3 RUMO S.A. (62), RDOR3 REDE D'OR SÃO LUIZ S.A. (61), SHUL4 SCHULZ SA (60), AGRO3 BRASILAGRO CIA BRAS DE PROP  (56), KLBN11 KLABIN S.A. (50), ANIM3 ANIMA HOLDING S/A (49), SUZB3 SUZANO S.A. (47), POMO4 MARCOPOLO SA (46), BRAV3 BRAVA ENERGIA S.A. (46), AXIA3 AXIA ENERGIA S.A. (44), SULA11 SUL AMERICA S/A (41), DMMO3 PRIO FORTE S.A. (40), HBSA3 HIDROVIAS DO BRASIL S.A. (40)
+## (c): falham em c) e não em a) — top 15 (total 283)
+PCAR3 COMPANHIA BRASILEIRA DE DIST (39), BHIA3 GRUPO CASAS BAHIA S.A. - EM  (34), HBOR3 HELBOR EMPREENDIMENTOS S/A (34), USIM5 USINAS SID DE MINAS GERAIS S (33), AALR3 ALLIANÇA SAÚDE E PARTICIPAÇÕ (32), TTEN3 TRÊS TENTOS AGROINDUSTRIAL S (29), MEAL3 INTERNATIONAL MEAL COMPANY A (26), PSSA3 PORTO SEGURO SA (9), JSLG3 JSL S.A. (7), UGPA3 ULTRAPAR PARTICIPAÇÕES SA (5), EVEN3 EVEN CONSTRUTORA E INCORPORA (5), ROMI3 ROMI S.A. (4), JHSF3 JHSF PARTICIPAÇÕES SA (4), AGRO3 BRASILAGRO CIA BRAS DE PROP  (4), SQIA3 SINQIA S.A. (3)
+
+## (d): falham em a) e não em d) — top 15 por empresa-mês (total 2446 empresas-mês)
+AGRO3 BRASILAGRO CIA BRAS DE PROP  (66), RDOR3 REDE D'OR SÃO LUIZ S.A. (61), SHUL4 SCHULZ SA (60), YDUQ3 YDUQS PARTICIPACOES S.A. (59), SULA11 SUL AMERICA S/A (57), PRIO3 PRIO S.A. (47), CASH3 MELIUZ S.A. (47), LAME4 LOJAS AMERICANAS SA (46), POMO4 MARCOPOLO SA (43), RAPT4 RANDONCORP S.A. (39), FRAS3 FRASLE MOBILITY S.A. (39), AXIA3 AXIA ENERGIA S.A. (38), LWSA3 LWSA S/A (38), BRBI11 BRBI BR PARTNERS S.A (38), POSI3 POSITIVO TECNOLOGIA S.A. (37)
+## (d): falham em d) e não em a) — top 15 (total 217)
+BHIA3 GRUPO CASAS BAHIA S.A. - EM  (50), PCAR3 COMPANHIA BRASILEIRA DE DIST (43), AALR3 ALLIANÇA SAÚDE E PARTICIPAÇÕ (42), MEAL3 INTERNATIONAL MEAL COMPANY A (42), USIM5 USINAS SID DE MINAS GERAIS S (24), EMBJ3 EMBRAER S.A. (5), KLBN11 KLABIN S.A. (4), JALL3 JALLES MACHADO S.A. (4), AMAR3 MARISA LOJAS SA (3)
+
+## Cobertura: 5313 empresas-trimestre (não financeiras de U_t, jun/2018–out/2026)
+b) calculável em 100.0%
+c) calculável em 88.7%
+d) calculável em 100.0%
+b) flags: {'sem_subcontas': 3847, 'fx_removido': 721, 'misto': 249, 'comparativo': 33} | com câmbio/derivativo retirado: 13.6%; sem subcontas (usa o total): 72.4%
+c) flags: {'parcial': 215, 'juros_pagos_ttm_nao_positivo': 140, 'sem_linha_juros_pagos': 603, 'comparativo': 33}
+d) flags: {'comparativo': 33} | não aplicável (resultado financeiro dos 12 meses >= 0): 1030 (19.4%)
+
+## E e listas: tamanho médio e sobreposição com a) (|X∩A|/|A|, média dos meses)
+| Variante | J5 | elim. total | E | E∩A/A | L todas | ∩A/A | L40 | ∩A/A | L20 | ∩A/A |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| a | 50.0 | 67.8 | 48.5 | 1.000 | 51.9 | 1.000 | 39.6 | 1.000 | 19.9 | 1.000 |
+| b | 48.4 | 66.8 | 49.0 | 0.982 | 52.3 | 0.984 | 39.5 | 0.959 | 19.9 | 0.945 |
+| c | 27.0 | 51.9 | 55.9 | 0.970 | 59.0 | 0.972 | 39.7 | 0.871 | 20.0 | 0.851 |
+| d | 27.9 | 52.4 | 55.4 | 0.970 | 58.9 | 0.974 | 39.9 | 0.881 | 20.0 | 0.825 |

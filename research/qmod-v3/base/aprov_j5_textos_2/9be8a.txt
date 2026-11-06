@@ -1,0 +1,80 @@
+ID: 9be8a
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2025-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1454510
+3.06.02 | Despesas Financeiras | -3238709
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 7950709
+2.01.04.01 | Empréstimos e Financiamentos | 6613873
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 1336836
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 46487673
+2.02.01.01 | Empréstimos e Financiamentos | 18091419
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 28396254
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 836705
+6.01.01 | Caixa Gerado nas Operações | 2243023
+6.01.01.01 | Lucro líquido do período | 706281
+6.01.01.02 | Amortização e depreciação | 619318
+6.01.01.03 | Amortização do direito de concessão | 142668
+6.01.01.04 | Resultado com instrumentos derivativos | 638435
+6.01.01.05 | Encargos de dívidas, juros, variações monetárias e cambiais líquidas | 1036557
+6.01.01.06 | Margem de construção - Transmissão | 0
+6.01.01.07 | Provisão e atualização para riscos judiciais | 112085
+6.01.01.08 | Perdas estimadas em créditos de liquidação duvidosa | 191539
+6.01.01.09 | Benefício pós emprego | -755
+6.01.01.10 | Rendimentos de aplicações financeiras | -363820
+6.01.01.11 | Baixa de ativos de contrato, intangível, financeiro e imobilizado | 20099
+6.01.01.12 | Reversão de provisão para perda de estoque (ativos de contrato) | 32868
+6.01.01.13 | Valores (a receber) a pagar da parcela A e outros itens financeiros | -229272
+6.01.01.14 | Valor justo das opções de compra | 5727
+6.01.01.15 | Atualização dos ativos de contrato e financeiro | -674806
+6.01.01.16 | Imposto de renda e contribuições sociais diferidos | 99765
+6.01.01.17 | Imposto de renda e contribuições sociais correntes | 138839
+6.01.01.18 | Provisão e atualização de encargos setoriais | -85167
+6.01.01.19 | PIS e COFINS diferidos | 9047
+6.01.01.20 | Outros | -156385
+6.01.02 | Variações nos Ativos e Passivos | -680410
+6.01.02.01 | Contas a receber de clientes | 152574
+6.01.02.02 | Almoxarifado | -42869
+6.01.02.03 | Impostos e contribuições a recuperar | -130004
+6.01.02.04 | Impostos e contribuições sobre o lucro a recuperar | -62731
+6.01.02.05 | Serviços pedidos | -6
+6.01.02.06 | Outras contas a receber | -50873
+6.01.02.07 | Subvenção-CCC | 2904
+6.01.02.08 | Depósitos judiciais | -17759
+6.01.02.09 | Participação nos lucros | -139757
+6.01.02.10 | Outras contas a pagar | -128026
+6.01.02.11 | Fornecedores | -344981
+6.01.02.12 | Impostos e contribuições a recolher | 216777
+6.01.02.13 | Impostos e contribuições sobre o lucro a recolher | 10990
+6.01.02.14 | Obrigações e encargos sobre folha de pagamento | -133492
+6.01.02.15 | Riscos judiciais pagos | -100234
+6.01.02.16 | Valores a receber da parcela A e outros itens financeiros | 12204
+6.01.02.17 | PIS/COFINS a serem restituídos a consumidores | 0
+6.01.02.18 | Encargos setoriais | 74873
+6.01.02.19 | Ativos de contrato | 0
+6.01.03 | Outros | -725908
+6.01.03.01 | Aplicações financeiras | 363820
+6.01.03.02 | Imposto de renda e contribuição social pagos | -33019
+6.01.03.04 | Juros pagos/recebidos | -1056709
+6.03 | Caixa Líquido Atividades de Financiamento | -1347807
+6.03.01 | Captação de empréstimos e financiamentos | 985162
+6.03.02 | Amortização de empréstimos e financiamentos | -2815191
+6.03.03 | Amortização de debêntures | -1127511
+6.03.04 | Captação de debêntures | 1500000
+6.03.05 | Recebimento de instrumentos financeiros derivativos | 97032
+6.03.06 | Dividendos pagos | -102482
+6.03.08 | Valores pagos referente a acordos com plano de recuperação judicial | -6580
+6.03.10 | Aumento de capital | 127704
+6.03.11 | Amortização do passivo de arrendamento | -5941

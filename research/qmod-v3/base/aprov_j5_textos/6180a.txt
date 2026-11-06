@@ -1,0 +1,68 @@
+ID: 6180a
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2020-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -73841
+3.06.02 | Despesas Financeiras | -234395
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 139989
+2.01.04.01 | Empréstimos e Financiamentos | 139989
+2.01.04.01.01 | Em Moeda Nacional | 71835
+2.01.04.01.02 | Em Moeda Estrangeira | 68154
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 103874
+2.02.01.01 | Empréstimos e Financiamentos | 103874
+2.02.01.01.01 | Em Moeda Nacional | 103874
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 312780
+6.01.01 | Caixa Gerado nas Operações | 484285
+6.01.01.01 | Lucro Líquido do Período Proveniente das Operações Continuadas | 208544
+6.01.01.02 | Depreciação e Amortização | 79683
+6.01.01.03 | Resultado na Venda/baixa do imobilizado | 43846
+6.01.01.04 | Juros, Variações Monetárias e Cambiais e AVJ | 98822
+6.01.01.05 | Provisões p/ Riscos Trabalhistas, Cíveis e Tributários | 16010
+6.01.01.06 | Imposto de Renda e Contribuição Social Correntes e Diferidos | -8100
+6.01.01.07 | Provisão para Perda Esperada (impairment) do Contas a Receber | 39785
+6.01.01.08 | Perdas nos Estoques - Provisão e Ajuste de Inventário | 20103
+6.01.01.09 | Prov. p/ Perda no Imobilizado/Intangível "Impairment" | -178
+6.01.01.10 | Atualização Monet de Depósitos Judiciais, Créditos Tributários | -107375
+6.01.01.11 | Outras Provisões | -256
+6.01.01.12 | Caixa líquido Gerado / (Consumido) pelo Ativo mantido para Venda | -57930
+6.01.01.13 | Ganho / Perda com Valor Justo de Instrumentos Financeiros Derivativos | -2735
+6.01.01.14 | Opções Outorgadas Reconhecidas | 2903
+6.01.01.15 | Provisão de Juros - IFRS 16 | 22034
+6.01.01.16 | Depreciação Direito de Uso - IFRS 16 | 81924
+6.01.01.17 | Resultado na Baixa de Direito de Uso - IFRS 16 | 772
+6.01.01.18 | Provisão para Plano de Incentivo de Longo Prazo | 46433
+6.01.02 | Variações nos Ativos e Passivos | -171505
+6.01.02.01 | Contas a Receber de Clientes | -44003
+6.01.02.02 | Estoques | -70328
+6.01.02.03 | Despesas Antecipadas | -2644
+6.01.02.04 | Impostos a Recuperar | 12387
+6.01.02.05 | Fornecedores | 33509
+6.01.02.06 | Obrigações Tributárias | -6797
+6.01.02.07 | Obrigações Trabalhistas e Previdenciárias | -40981
+6.01.02.08 | Pagamento IR/CSLL | -22496
+6.01.02.09 | Pagamento (Recebimento) de Derivativos | 3195
+6.01.02.10 | Pagamento de Encargos de Empréstimos e Financiamentos | -208495
+6.01.02.11 | Contingências | -19648
+6.01.02.12 | Risco Sacado | 139870
+6.01.02.13 | Demais contas a pagar de Operação Descontinuada | 44715
+6.01.02.14 | Outros Créditos | 10211
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -91194
+6.03.01 | Captações de Empréstimos e Financiamentos | 2261671
+6.03.02 | Pagamento de Empréstimos e Financiamentos - Principal | -2242030
+6.03.03 | Pagamento de Juros sobre o Capital Próprio e Dividendos | -30207
+6.03.04 | Pagamento de Principal Arrendamento Mercantil IFRS 16 | -62876
+6.03.05 | Pagamento de Juros Arrendamento Mercantil IFRS 16 | -22034
+6.03.06 | Amortização por Reestruturação de Dívida de Controlada | 0
+6.03.07 | Venda de Ações em Tesouraria | 4282

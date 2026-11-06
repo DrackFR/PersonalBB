@@ -1,0 +1,76 @@
+ID: 370d3
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2023-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -632220
+3.06.02 | Despesas Financeiras | -1117787
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2308744
+2.01.04.01 | Empréstimos e Financiamentos | 1491849
+2.01.04.01.01 | Em Moeda Nacional | 1006375
+2.01.04.01.02 | Em Moeda Estrangeira | 485474
+2.01.04.02 | Debêntures | 816895
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 9149383
+2.02.01.01 | Empréstimos e Financiamentos | 3120115
+2.02.01.01.01 | Em Moeda Nacional | 1632847
+2.02.01.01.02 | Em Moeda Estrangeira | 1487268
+2.02.01.02 | Debêntures | 6029268
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 3438323
+6.01.01 | Caixa Gerado nas Operações | 1538145
+6.01.01.01 | Lucro líquido do exercício | 333287
+6.01.01.02 | Depreciação e amortização | 654814
+6.01.01.03 | Variação monetária e cambial | 172728
+6.01.01.04 | Provisão (reversão) para processos judiciais e outros | -16640
+6.01.01.05 | Despesas com previdência privada e programa de incentivo à aposentadoria | 11557
+6.01.01.06 | Custo de empréstimos (encargos de dívidas) - líquido de juros capitalizados | 800046
+6.01.01.07 | Juros sobre passivo de arrendamento | 16939
+6.01.01.08 | Marcação a mercado de derivativos | -3934
+6.01.01.09 | Receita aplicação financeira em investimento curto prazo | -412574
+6.01.01.10 | Resultado de equivalência patrimonial | -8836
+6.01.01.11 | Tributos e contribuições sociais diferidos | -27261
+6.01.01.12 | Ações e opções de ações outorgadas | -157
+6.01.01.13 | Baixa de bens do ativo | 18176
+6.01.01.14 | Reversão Earn-out Complexo Alto Sertão | 0
+6.01.01.15 | Ganho na venda de imobilizado | 0
+6.01.01.16 | GSF - recuperação de custo | 0
+6.01.02 | Variações nos Ativos e Passivos | 207738
+6.01.02.01 | Contas a receber de clientes | -39893
+6.01.02.02 | Tributos e contribuições sociais compensáveis | 47145
+6.01.02.03 | Dividendos recebidos | 0
+6.01.02.04 | Outros ativos | -32258
+6.01.02.05 | Fornecedores | 108805
+6.01.02.06 | Outros tributos a pagar | -43582
+6.01.02.07 | Imposto de renda e contribuição social a pagar | 102314
+6.01.02.08 | Encargos setoriais | 7396
+6.01.02.09 | Contas a pagar a partes relacionadas | 0
+6.01.02.10 | Conta de ressarcimento | 62516
+6.01.02.11 | Outras obrigações | -4705
+6.01.03 | Outros | 1692440
+6.01.03.01 | Pagamento de juros (encargos de dívidas) | -398227
+6.01.03.02 | Pagamento de juros sobre passivo de arrendamento | -15895
+6.01.03.03 | Pagamento de imposto de renda e contribuição social | -163264
+6.01.03.04 | Pagamento de obrigações com entidade de previdência privada | -8041
+6.01.03.05 | Pagamento de processos judiciais e outros | -1069
+6.01.03.06 | (Aplicações) resgates em investimentos de curto prazo | 1822522
+6.01.03.07 | Juros resgatados de investimentos de curto prazo | 456414
+6.03 | Caixa Líquido Atividades de Financiamento | -170302
+6.03.01 | Ingressos de novos empréstimos e debêntures | 1168104
+6.03.02 | Custo de empréstimos e debêntures (custos de transação e prêmios) | -9739
+6.03.04 | Adiantamento para futuro aumento de capital | 0
+6.03.05 | Pagamento de empréstimos e debêntures (principal) | -851742
+6.03.07 | Liquidação de instrumento derivativo | -217328
+6.03.08 | Dividendos e juros sobre capital próprio pagos | -217701
+6.03.09 | Aumento de capital | 0
+6.03.11 | Redução de capital em controladas | 0
+6.03.12 | Compra de ações em tesouraria | -15
+6.03.13 | Reservas de capital | 0
+6.03.14 | Pagamento de passivo de arrendamento (principal) | -8650
+6.03.15 | (Aplicações) Resgates de garantias de financiamento | 69985
+6.03.16 | Redução de capital | -103216

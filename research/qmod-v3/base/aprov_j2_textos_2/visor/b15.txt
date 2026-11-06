@@ -1,0 +1,96 @@
+== S65122 (6459 caracteres)
+Relatório dos auditores independentes sobre a revisão de informações trimestraisAoConselho [..+61 car.]
+A.
+Rio de Janeiro, RJIntroduçãoRevisamos as informações contábeis intermediárias, individuais [..+48 car.]
+A.
+("Companhia"), contidas no Formulário de Informações Trimestrais - ITR referente ao trimes [..+364 car.]
+   [..5 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+Relatório dos auditores independentes sobre a revisão de informações trimestrais --ContinuaçãoConclusão sobre as informações intermediárias individuaisCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias individuais incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 (R1) aplicável à elaboração de Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Conclusão sobre as informações intermediárias consolidadasCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias consolidadas incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 (R1) e o IAS 34 aplicáveis à elaboração de Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Ênfase - Continuidade das operações da Companhia Sem ressalvar nossa conclusão, chamamos a atenção para a Nota Explicativa 1 às informações contábeis intermediárias individuais e consolidadas, que indica que a Companhia incorreu em prejuízo consolidado de R$ 496.713 mil durante o período de seis meses findo em 30 de junho de 2013 e que, naquela data, o passivo circulante consolidado excedeu o ativo circulante consolidado em R$ 632.792 mil.
+Parte substancial da Companhia e suas controladas encontra-se em fase pré-operacional, e a [..+235 car.]
+A recuperação dos valores registrados no ativo depende do sucesso das operações futuras da Companhia e de suas controladas, e a falta dos recursos necessários para implementação dos planos de negócios leva a incertezas significativas quanto à continuidade dos negócios da Companhia e suas controladas.
+Essas condições, juntamente com a necessidade de renegociação dos empréstimos e financiamentos registrados no passivo circulante, conforme descrito na Nota Explicativa 1, indicam a existência de incerteza significativa que levantam dúvida significativa quanto à capacidade de continuidade operacional da Companhia, a realização de seus ativos, e a sua capacidade de liquidação de suas obrigações.
+Essas informações trimestrais foram preparadas no pressuposto de continuidade normal das operações e não incluem quaisquer ajustes que seriam requeridos caso algum dos investimentos não apresente o resultado esperado, que dependem do sucesso de suas operações futuras e dos aportes de recursos acima mencionados.
+Relatório dos auditores independentes sobre a revisão de informações trimestrais --Continu [..+557 car.]
+Essas demonstrações foram submetidas aos mesmos procedimentos de revisão descritos anterio [..+278 car.]
+Rio de Janeiro, 14 de agosto de 2013.
+ERNST & YOUNG TERCOAuditores Independentes S.
+S.
+CRC - 2SP 015.199/O-6 - F - RJLeonardo Amaral DonatoContador CRC-1RJ090794/O-0
+
+== S65527 (18315 caracteres)
+Relatório do auditor independente  sobre as demonstrações financeiras individuais e consol [..+54 car.]
+A.
+OpiniãoExaminamos as demonstrações financeiras individuais da Paranapanema S.
+A.
+("Companhia"), que compreendem o balanço patrimonial em 31 de dezembro de 2020 e as respec [..+222 car.]
+A. e suas controladas ("Consolidado"), que compreendem o balanço patrimonial consolidado e [..+302 car.]
+Em nossa opinião, as demonstrações financeiras acima referidas apresentam adequadamente, em todos os aspectos relevantes, a posição patrimonial e financeira da Paranapanema S.
+A. e da Paranapanema S.
+A. e suas controladas em 31 de dezembro de 2020, o desempenho de suas operações e os seus  [..+330 car.]
+Base para opiniãoNossa auditoria foi conduzida de acordo com as normas brasileiras e internacionais de auditoria.
+   [..3 frases-padrão omitidas..]
+Continuidade operacionalChamamos a atenção para as Notas 1 e 16 às demonstrações financeiras, que descrevem que em 31 de dezembro de 2020, a Companhia apresentou capital circulante líquido negativo no consolidado no montante de R$ 2.112.839 mil, bem como patrimônio líquido negativo (passivo a descoberto) de R$ 198.590 mil.
+Adicionalmente, as referidas Notas explicativas, descrevem que a Companhia vem tratando ju [..+277 car.]
+Ainda, conforme as referidasNotas explicativas, no contexto desse realinhamento da dívida, [..+489 car.]
+A situação patrimonial e financeira da Companhia, aliada à incerteza sobre o êxito na renegociação das condições da dívida, notadamente o alinhamento entre os fluxos de pagamentos de principal e juros com a geração de caixa da Companhia, indicam a existência de incerteza relevante que pode levantar dúvida significativa sobre sua continuidade operacional.
+Nossa opinião não está ressalvada em relação a esse assunto.
+Principais Assuntos de AuditoriaPrincipais Assuntos de Auditoria (PAA) são aqueles que, em [..+102 car.]
+Esses assuntos foram tratados no contexto de nossa auditoria das demonstrações financeiras individuais e consolidadas como um todo e na formação de nossa opinião sobre essas demonstrações financeiras individuais e consolidadas e, portanto, não expressamos uma opinião separada sobre esses assuntos.
+Além do assunto descrito acima na seção "Continuidade operacional", determinamos que os assuntos descritos abaixo são os principais assuntos de auditoria a serem comunicados em nosso relatório.
+Processos judiciais e contingências Porque é um PAA Conforme descrito na nota 19 às demons [..+239 car.]
+Adicionalmente, a Companhia e suas controladas possuem passivos contingentes relevantes di [..+290 car.]
+Provisões e passivos contingentes possuem incerteza inerente em relação ao seu prazo e valor de liquidação.
+Adicionalmente, o reconhecimento e a mensuração das provisões e passivos contingentes requ [..+259 car.]
+Essa avaliação é baseada em posições de assessores jurídicos internos e externos e em julgamentos da própria administração.
+Além disso, e considerando a magnitude dos valores envolvidos, quaisquer mudanças nas esti [..+176 car.]
+Diante do exposto, esse tema foi considerado como principal assunto de auditoria.
+Como o assunto foi conduzido em nossa auditoriaNossos procedimentos de auditoria incluíram [..+109 car.]
+Com o apoio de especialistas na área tributária e cível, conforme apropriado, efetuamos le [..+746 car.]
+Consideramos que os critérios e premissas adotados pela administração para a determinação da provisão para processos judiciais e contingências, bem como as divulgações efetuadas sobre passivos con tingentes, incluindo a classificação desse tema como estimativa contábil crítica em virtude das incertezas envolvidas, são consistentes com as avaliações dos assessores jurídicos internos e externos e demais informações obtidas.
+Impostos a recuperar Porque é um PAAConforme descrito na Nota 8 às demonstrações financeir [..+278 car.]
+Adicionalmente, também conforme descrito na Nota 8 às demonstrações financeiras, a Companh [..+276 car.]
+A Companhia realizou parcialmente  créditos desta natureza no exercício findo em  31 de de [..+322 car.]
+Esse assunto foi considerado como um dos principais assuntos de auditoria em função das es [..+175 car.]
+Como o assunto foi conduzido em nossa auditoriaAspectos relevantes da nossa resposta de au [..+521 car.]
+Consideramos que as premissas e critérios adotados pela Administração são consistentes com [..+510 car.]
+Para a formação de nossa opinião, avaliamos se essas demonstrações estão conciliadas com as demonstrações financeiras e registros contábeis, conforme aplicável, e se a sua forma e conteúdo estão de acordo com os critérios definidos no Pronunciamento Técnico CPC 09 - "Demonstração do Valor Adicionado".
+Em nossa opinião, essas demonstrações do valor adicionado foram adequadamente elaboradas, em todos os aspectos relevantes, segundo os critérios definidos nesse Pronunciamento Técnico e são consistentes em relação às demonstrações financeiras individuais e consolidadas tomadas em conjunto.
+   [..1 frases-padrão omitidas..]
+Nossa opinião sobre as demonstrações financeiras individuais e consolidadas não abrange o Relatório da Administração e não expressamos qualquer forma de conclusão de auditoria sobre esse relatório.
+   [..1 frases-padrão omitidas..]
+Se, com base no trabalho realizado, concluirmos que há distorção relevante no Relatório da Administração, somos requeridos a comunicar esse fato.
+   [..10 frases-padrão omitidas..]
+Se concluirmos que existe incerteza relevante, devemos chamar atenção em nosso relatório de auditoria para as respectivas divulgações nas demonstrações financeiras individuais e consolidadas ou incluir modificação em nossa opinião, se as divulgações forem inadequadas.
+   [..6 frases-padrão omitidas..]
+Descrevemos esses assuntos em nosso relatório de auditoria, a menos que lei ou regulamento tenha proibido divulgação pública do assunto, ou quando, em circunstâncias extremamente raras, determinarmos que o assunto não deve ser comunicado em nosso relatório porque as consequências adversas de tal comunicação podem, dentro de uma perspectiva razoável, superar os benefícios da comunicação para o interesse público.
+São Paulo, 4 de março de 2021PricewaterhouseCoopersAuditores IndependentesCRC 2SP000160/O- [..+59 car.]
+
+== S66174 (5303 caracteres)
+Relatório sobre a revisão de informações trimestrais-ITRAos Acionistas, Conselheiros e Adm [..+596 car.]
+   [..5 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+Conclusão sobre as informações intermediárias Com base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias individuais e consolidadas incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21(R1) e a IAS 34, emitida pelo IASB aplicáveis à elaboração de Informações Trimestrais - ITR e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Outros AssuntosDemonstrações do valor adicionadoAs informações contábeis intermediárias in [..+400 car.]
+Para a formação de nossa conclusão, avaliamos se essas demonstrações estão reconciliadas com as informações contábeis intermediárias e registros contábeis, conforme aplicável, e se a sua forma e conteúdo estão de acordo com os critérios definidos no Pronunciamento Técnico CPC 09 - Demonstração do Valor Adicionado.
+Com base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar  [..+229 car.]
+Valores correspondentes Os valores correspondentes relativos aos balanços patrimoniais, in [..+191 car.]
+Os valores correspondentes, individuais e consolidados, relativos às demonstrações do resu [..+362 car.]
+Os valores correspondentes relativos às Demonstrações do valor adicionado (DVA), individua [..+500 car.]
+Joinville, 25 de julho de 2017KPMG Auditores IndependentesCRC SC-000071/F-8Marcelo Lima ToniniContador CRC PR-045569/O-4 T-SC
+
+== S66295 (3803 caracteres)
+Relatório sobre a revisão das informações trimestraisAos administradores e acionistas da R [..+620 car.]
+   [..5 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+Conclusão sobre as informações intermediáriasCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 e o IAS 34 aplicáveis à elaboração de Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Outros assuntosInformações intermediárias do valor adicionado Revisamos, também, as inform [..+449 car.]
+Essas demonstrações foram submetidas aos mesmos procedimentos de revisão descritos anterio [..+249 car.]
+São Paulo, 15 de agosto de 2011.
+ERNST & YOUNG TERCO Auditores Independentes S.
+S.
+CRC 2SP-015.199/O-6J.
+André Viola FerreiraContador CRC 1SP-195.865/O-0Fábio Rodrigo MuraloContador CRC 1SP-212.827/O-0
+

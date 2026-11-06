@@ -1,0 +1,89 @@
+ID: 3dd20
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2024-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1779329
+3.06.02 | Despesas Financeiras | -2395773
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 7050040
+2.01.04.01 | Empréstimos e Financiamentos | 6312808
+2.01.04.01.01 | Em Moeda Nacional | 3514023
+2.01.04.01.02 | Em Moeda Estrangeira | 2798785
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 737232
+2.02.01 | Empréstimos e Financiamentos | 58740075
+2.02.01.01 | Empréstimos e Financiamentos | 54200718
+2.02.01.01.01 | Em Moeda Nacional | 31843615
+2.02.01.01.02 | Em Moeda Estrangeira | 22357103
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 4539357
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 1946085
+6.01.01 | Caixa Gerado nas Operações | 3442280
+6.01.01.01 | Resultado antes do imposto de renda e contribuição social | 247907
+6.01.01.02 | Depreciação e amortização | 907264
+6.01.01.03 | Equivalência patrimonial em controladas e associadas | -461423
+6.01.01.04 | Equivalência patrimonial em controlada em conjunto | 403908
+6.01.01.05 | Resultado nas alienações de ativo imobilizado e intangível | 8659
+6.01.01.06 | Receita com dividendos de investimento financeiro | 0
+6.01.01.07 | Mudança no valor justo de propriedades para investimento | 0
+6.01.01.08 | Provisão para demandas judiciais, recobráveis e parcelamentos tributários | 81260
+6.01.01.09 | Receita diferida | -650
+6.01.01.10 | Juros, derivativos, variações monetárias e cambiais, líquidos | 2109721
+6.01.01.11 | Outros | 50812
+6.01.01.12 | Provisão de bônus e participação no resultado | 87258
+6.01.01.13 | Obrigações contratuais por cessão de direitos creditórios | 0
+6.01.01.14 | Provisão (reversão) para perdas de crédito esperadas | 13033
+6.01.01.15 | Transações com pagamento baseado em ações | 47557
+6.01.01.16 | Recuperação de créditos fiscais | 0
+6.01.01.17 | (Ganho) nas operações de derivativos, líquidos | 0
+6.01.01.18 | (Ganho) proveniente de compra vantajosa | 0
+6.01.01.19 | Ativos e passivos financeiros setoriais, líquidos | -53026
+6.01.01.20 | Resultado na venda de investimentos | 0
+6.01.02 | Variações nos Ativos e Passivos | -1496195
+6.01.02.01 | Contas a receber de clientes | -521801
+6.01.02.02 | Títulos e valores mobiliários | 0
+6.01.02.03 | Operações descontinuadas | 0
+6.01.02.04 | Estoques | -125602
+6.01.02.05 | Outros tributos a pagar | 46145
+6.01.02.06 | Partes relacionadas, líquidas | 126498
+6.01.02.07 | Fornecedores | -156761
+6.01.02.08 | Ordenados e salários a pagar | -323520
+6.01.02.09 | Provisão para demandas judiciais | -95857
+6.01.02.10 | Imposto de renda e contribuição social | -328439
+6.01.02.11 | Outros ativos e passivos, líquidos | 44617
+6.01.02.12 | Depósitos judiciais | -98858
+6.01.02.13 | Instrumentos financeiros derivativos | -4922
+6.01.02.14 | Passivo atuarial | 0
+6.01.02.15 | Recebimento de direitos creditórios | 0
+6.01.02.16 | Outros passivos financeiros | -51119
+6.01.02.17 | Compra de créditos tributários | 0
+6.01.02.18 | Obrigações contratuais na cessão de direitos creditoriais | 0
+6.01.02.19 | Obrigação de benefício pós-emprego | -6576
+6.01.02.20 | Receita Diferida | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 845573
+6.03.01 | Captações de empréstimos, financiamentos e debêntures | 7577959
+6.03.02 | Amortização de principal de empréstimos, financiamentos e debêntures | -4418898
+6.03.03 | Pagamento de juros de empréstimos, financiamentos e debêntures | -1007511
+6.03.04 | Outros | 0
+6.03.05 | Pagamento de instrumentos financeiros derivativos | -1378647
+6.03.06 | Recebimento de instrumentos financeiros derivativos | 516758
+6.03.07 | Pagamento de remuneração baseada em ações | 0
+6.03.08 | Aquisição de participações de acionista não controladores | 0
+6.03.09 | Dividendos pagos | -93851
+6.03.10 | Recursos provenientes de aporte de capital de acionistas | -20520
+6.03.11 | Partes relacionadas | 0
+6.03.12 | Recompra de ações próprias | -91332
+6.03.13 | Custos de transação relacionados a contribuições de capital por acionistas não controladores | 0
+6.03.14 | Recursos provenientes da venda de ações em tesouraria | 0
+6.03.15 | Custos de transação relacionados a empréstimos e financiamentos | 0
+6.03.16 | Amortização de principal sobre arrendamentos | -120611
+6.03.17 | Pagamento de juros sobre arrendamentos | -87946
+6.03.18 | Custos de operações bancárias com derivativos | -29828
+6.03.19 | Recebimento de ativo de contraprestação | 0
+6.03.20 | Dividendos pagos acionistas preferencialistas | 0

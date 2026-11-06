@@ -1,0 +1,72 @@
+ID: 2d667
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2019-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1375646
+3.06.02 | Despesas Financeiras | -2343704
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2753194
+2.01.04.01 | Empréstimos e Financiamentos | 2113377
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 199662
+2.01.04.03 | Financiamento por Arrendamento | 440155
+2.02.01 | Empréstimos e Financiamentos | 15075213
+2.02.01.01 | Empréstimos e Financiamentos | 7856978
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 5105021
+2.02.01.03 | Financiamento por Arrendamento | 2113214
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 2370961
+6.01.01 | Caixa Gerado nas Operações | 3562574
+6.01.01.01 | Lucro Líquido do Exercício | 581283
+6.01.01.02 | Depreciação e Amortização | 954777
+6.01.01.03 | Valor Residual do Ativo Imobilizado e Intangível Baixado | 17842
+6.01.01.04 | IR e CSLL Correntes | 180225
+6.01.01.05 | IR e CSLL Diferidos | -32059
+6.01.01.06 | Juros sobre demais Créditos e Débitos | 1170
+6.01.01.07 | Juros e Variações sobre Financiamentos | 1310729
+6.01.01.08 | Constituição de Provisão para Contingências | 94873
+6.01.01.09 | Reversão de Provisão para Contingências | -29595
+6.01.01.10 | Pagamento Baseado em Ações | 50183
+6.01.01.11 | Provisão para perda de crédito estimada | 6723
+6.01.01.12 | Provisão para perdas por inventário e obsolescência | -9229
+6.01.01.13 | Participação de Empregados e Diretores | 42194
+6.01.01.14 | Outros | -24267
+6.01.01.15 | Depreciação direito de uso imóveis | 417725
+6.01.02 | Variações nos Ativos e Passivos | -1191613
+6.01.02.01 | Contas a Receber de Clientes | -454399
+6.01.02.02 | Estoques | -44123
+6.01.02.03 | Impostos a Recuperar | -645522
+6.01.02.04 | Despesas Antecipadas | 30313
+6.01.02.05 | Depósitos Judiciais | -22610
+6.01.02.06 | Demais Contas a Receber | -69792
+6.01.02.07 | Fornecedores | 1059985
+6.01.02.08 | Salários e Encargos Trabalhistas | 19922
+6.01.02.09 | Impostos, Taxas e Contribuições | 48694
+6.01.02.10 | IR e CS Correntes | -263218
+6.01.02.11 | Pagamentos de Contingências | -29332
+6.01.02.12 | Liquidação de Juros sobre Empréstimos e Debêntures | -1085728
+6.01.02.13 | Demais Contas a Pagar | 440158
+6.01.02.14 | Juros sobre arrendamento direito de uso imóveis | -175961
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -32594
+6.03.01 | Captação de Empréstimos | 3546941
+6.03.02 | Pagamento de Principal | -4559625
+6.03.03 | Captação de Debêntures | 1000000
+6.03.04 | Pagamento de Principal | -427538
+6.03.05 | Contas a Receber Plano de Ações | 6655
+6.03.06 | Ágio em Transações de Ações de Controlada | 0
+6.03.07 | Aumento de Capital | 20895
+6.03.08 | Aumento de Capital Controlada - Partic. Minoritários | 0
+6.03.09 | Variação Participação Minoritários | 0
+6.03.10 | Dividendos e Participações Pagos | -126215
+6.03.11 | Recompra de Ações de Própria Emissão | 0
+6.03.12 | Arrendamento direito de uso imóveis | -429222
+6.03.13 | Recursos aporte não controladores | 957634
+6.03.14 | Ágio em trasanções de ações de controlada | -22119

@@ -1,0 +1,53 @@
+ID: e5f96
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2024-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 4617
+3.06.02 | Despesas Financeiras | -38809
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 44503
+2.01.04.01 | Empréstimos e Financiamentos | 44503
+2.01.04.01.01 | Em Moeda Nacional | 44503
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 76880
+2.02.01.01 | Empréstimos e Financiamentos | 76880
+2.02.01.01.01 | Em Moeda Nacional | 76880
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -91845
+6.01.01 | Caixa Gerado nas Operações | -67023
+6.01.01.01 | Prejuízo do Exercicio | -77238
+6.01.01.02 | Depreciação e Amortização | 11884
+6.01.01.03 | Juros Provisionados | 11607
+6.01.01.04 | Variação cambial líquida | 484
+6.01.01.06 | Equivalência Patrimonial | 0
+6.01.01.07 | Baixa do Intangível e Imobilizado | 1334
+6.01.01.10 | Imposto de Renda e Contribuição Social Diferidos | 643
+6.01.01.11 | Receitas Financeiras | -17938
+6.01.01.13 | Provisão de contingências | 1321
+6.01.01.14 | Provisões para perdas estimadas | -65
+6.01.01.15 | Plano de opções | 945
+6.01.02 | Variações nos Ativos e Passivos | -24822
+6.01.02.01 | Outros ativos | -4061
+6.01.02.02 | Outros passivos | -1106
+6.01.02.03 | Fornecedores | 3069
+6.01.02.04 | Salários e Encargos | 2776
+6.01.02.05 | Pagamento de Juros sobre arrendamentos | -80
+6.01.02.06 | Pagamento de Juros sobre empréstimo | -12217
+6.01.02.07 | Contas a Receber | -2130
+6.01.02.08 | Estoques | -11073
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 180874
+6.03.01 | Adiantamento para futuro aumento de capital | 0
+6.03.02 | Obtenção de Novos Empréstimos - Terceiros | 11672
+6.03.04 | Liquidação de empréstimos terceiros | -47768
+6.03.06 | Aumento de capital | 217012
+6.03.07 | Pagamento de arrendamentos | -42

@@ -1,0 +1,64 @@
+ID: 631c3
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2019-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -224957
+3.06.02 | Despesas Financeiras | -260036
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 598151
+2.01.04.01 | Empréstimos e Financiamentos | 511143
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 87008
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 443884
+2.02.01.01 | Empréstimos e Financiamentos | 431495
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 12389
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -5890
+6.01.01 | Caixa Gerado nas Operações | 187818
+6.01.01.01 | Lucro (Prejuízo) Líquido do Exercício | 45724
+6.01.01.02 | Depreciação e Amortização | 94537
+6.01.01.03 | Provisão para Desvalorização de Ativos | -1871
+6.01.01.04 | Equivalência Patrimonial | 7159
+6.01.01.05 | Imposto de Renda e Contribuição Social | 82164
+6.01.01.06 | Resultado na Alienação do Ativo Imobilizado e Intangíveis | 11203
+6.01.01.07 | Variações Monetárias | 4975
+6.01.01.08 | Variações Cambiais | 30683
+6.01.01.09 | Juros e Encargos | 159599
+6.01.01.10 | Provisão para Custos não Recuperáveis | 0
+6.01.01.11 | Outras Provisões | 1665
+6.01.01.12 | Recuperação de Impostos | 0
+6.01.01.13 | Ganho no Valor Recuperável do Imobilizado | 0
+6.01.01.14 | Variação do Valor Justo de Propriedades para Investimento | -3803
+6.01.01.15 | Resultado Proveniente da Alienação das Operações Descontinuadas de Controlada | -272971
+6.01.01.16 | Juros sobre Arrendamentos | 28754
+6.01.02 | Variações nos Ativos e Passivos | -68349
+6.01.02.01 | Títulos e Valores Mobiliários | -16403
+6.01.02.02 | Duplicatas a Receber | 4341
+6.01.02.03 | Estoques | -5134
+6.01.02.04 | Adiantamentos a Fornecedores | 1313
+6.01.02.05 | Fornecedores | 32290
+6.01.02.06 | Outros | -59363
+6.01.02.07 | Valores Retidos | -25393
+6.01.03 | Outros | -125359
+6.01.03.01 | Juros Pagos sobre Empréstimos | -99982
+6.01.03.02 | Imposto de Renda e Contribuição Social Pagos | 1355
+6.01.03.03 | Comissões e Encargos pagos sobre Empréstimos | -26732
+6.03 | Caixa Líquido Atividades de Financiamento | -209665
+6.03.01 | Empréstimo com Controlada e Associadas | 0
+6.03.02 | Ingresso de Novos Empréstimos | 370523
+6.03.03 | Liquidação de Empréstimos | -541160
+6.03.04 | Pagamento de Dividendos | 0
+6.03.05 | Integralização de Capital | 0
+6.03.06 | Aquisição de Participação de Não Controladores em Controlada | 0
+6.03.07 | Despesas com Aumento de Capital | 0
+6.03.08 | Emissão de Debênture | 0
+6.03.09 | Liquidação de Arrendamentos, Líquidos | -39028

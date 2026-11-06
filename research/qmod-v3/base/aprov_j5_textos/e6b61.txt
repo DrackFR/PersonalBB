@@ -1,0 +1,72 @@
+ID: e6b61
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2022-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -151490
+3.06.02 | Despesas Financeiras | -220878
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 256359
+2.01.04.01 | Empréstimos e Financiamentos | 144179
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 112180
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1265002
+2.02.01.01 | Empréstimos e Financiamentos | 809706
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 455296
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 567988
+6.01.01 | Caixa Gerado nas Operações | 509029
+6.01.01.01 | Lucro líquido do exercício | 406760
+6.01.01.02 | Resultado de equivalência patrimonial | 0
+6.01.01.03 | Depreciação e amortização | 176021
+6.01.01.04 | Imposto de renda e contribuição social correntes e diferidos | -158210
+6.01.01.05 | Provisão (reversão) para riscos e encargos financeiros/juros | -39706
+6.01.01.06 | Provisões operacionais | 73712
+6.01.01.07 | Baixa ou resultado na alienação de bens do imobilizado | 0
+6.01.01.08 | Despesa com plano de opção de ações | 1926
+6.01.01.09 | Sinistros a recuperar | -13802
+6.01.01.10 | Juros, encargos e variação cambial, líquida | 166172
+6.01.01.11 | Recursos com subvenção AFRMM - aplicados | -58978
+6.01.01.12 | Provisão de participação no resultado | 22282
+6.01.01.13 | Realização das mais e menos valia pela aquisição de novos negócios | -9218
+6.01.01.14 | Receitas de aplicação financeira | -63876
+6.01.01.15 | Crédito de exclusão do ICMS da base de cálculo PIS/COFINS | 0
+6.01.01.16 | Outros | 5946
+6.01.02 | Variações nos Ativos e Passivos | 58959
+6.01.02.01 | Aplicações financeiras | 0
+6.01.02.03 | Dividendos propostos | 0
+6.01.02.04 | Estoques | -13137
+6.01.02.05 | Contas a receber de clientes e valores a receber de partes relacionadas | 135373
+6.01.02.06 | Tributos a recuperar ou compensar | 35940
+6.01.02.07 | Fundo da Marinha Mercante - AFRMM | 33197
+6.01.02.10 | Outros ativos | 3894
+6.01.02.11 | Salários e encargos sociais | 2252
+6.01.02.12 | Impostos e contribuições a recolher | -46567
+6.01.02.13 | Depósitos judiciais | -3810
+6.01.02.14 | Fornecedores e provisões operacionais e valores a pagar a partes relacionadas | -69780
+6.01.02.16 | Pagamentos de provisão para riscos | -5885
+6.01.02.17 | Outros passivos | -12518
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -353960
+6.03.01 | Amortização das operações de risco sacado | -100306
+6.03.02 | Amortização empréstimos e financiamentos | -173537
+6.03.03 | Aumento de capital por subscrição de ações | 4088
+6.03.04 | Captação de mútuos com controladas | 0
+6.03.05 | Emissão de debêntures | 0
+6.03.06 | Mútuos concedidos | 0
+6.03.07 | Obrigações com arrendamento mercantil | -81815
+6.03.08 | Custos na captação de debêntures | -301
+6.03.09 | Custos diretos de emissão de ações | 0
+6.03.10 | Pagamento de mútuos com controladas | 0
+6.03.11 | Juros sobre empréstimos,financiamentos e debêntures | -131017
+6.03.12 | Recebimento de mútuos concedidos | 168
+6.03.13 | Captação de empréstimos | 130000
+6.03.14 | Custos na captação de empréstimos | -1240

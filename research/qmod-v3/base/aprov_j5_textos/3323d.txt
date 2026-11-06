@@ -1,0 +1,61 @@
+ID: 3323d
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-09-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -12706
+3.06.02 | Despesas Financeiras | -6815
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 13309
+2.01.04.01 | Empréstimos e Financiamentos | 13309
+2.01.04.01.01 | Em Moeda Nacional | 13309
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 37097
+2.02.01.01 | Empréstimos e Financiamentos | 37097
+2.02.01.01.01 | Em Moeda Nacional | 37097
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 16093
+6.01.01 | Caixa Gerado nas Operações | 61759
+6.01.01.01 | Lucro/ (Prejuízo) do período antes do imposto de renda e contribuição social | 11797
+6.01.01.02 | Perda esperada com contas a receber | 2073
+6.01.01.03 | Remuneração baseada em ações | 2522
+6.01.01.04 | Ajuste a valor presente | 6405
+6.01.01.06 | Depreciação e amortização | 24565
+6.01.01.07 | Reversão de provisão de garantias financeiras | -128
+6.01.01.08 | Reversão de valor justo de contas a pagar por aquisição de corretoras | 7902
+6.01.01.09 | Constituição (Reversão) de provisão para demandas judiciais | -1714
+6.01.01.10 | Juros e rendimentos financeiros | -3564
+6.01.01.12 | Perdas com dividendos desproporcionais | 970
+6.01.01.15 | Crédito extemporâneo | 0
+6.01.01.16 | Baixa de imobilizado e intangível | -160
+6.01.01.17 | Outras Provisões | 11091
+6.01.01.18 | Garantia financeira | 0
+6.01.02 | Variações nos Ativos e Passivos | -45666
+6.01.02.01 | Contas a receber | -27914
+6.01.02.02 | Impostos a recuperar - líquido de IR e CSLL compensados | -3045
+6.01.02.03 | Fornecedores | -62
+6.01.02.04 | Obrigações trabalhistas | -7732
+6.01.02.05 | Obrigações tributárias | 619
+6.01.02.06 | (Pagamentos) resgate de depósitos judiciais | -1226
+6.01.02.07 | Outros ativos e passivos | -4403
+6.01.02.08 | Pagamento de demandas judiciais | 0
+6.01.02.09 | Restituição de créditos tributários | 0
+6.01.02.10 | Imposto de renda e contribuição pagos | -1903
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 36296
+6.03.01 | Outros recebíveis e outras contas a pagar - Partesrelacionadas (excluindo garantias financeiras) | 0
+6.03.02 | Dividendos a acionistas não controladores | 0
+6.03.03 | Pagamento de arrendamento mercantil | -4338
+6.03.04 | Recompra de Ações | -4921
+6.03.05 | Empréstimos e financiamentos | 50000
+6.03.06 | Recebimento pelo exercício do plano de remuneração de ações | 2768
+6.03.07 | Aumento de capital | 0
+6.03.08 | Pagamento de dividendos | -7213

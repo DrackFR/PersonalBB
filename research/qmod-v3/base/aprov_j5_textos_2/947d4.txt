@@ -1,0 +1,68 @@
+ID: 947d4
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -94569
+3.06.02 | Despesas Financeiras | -676684
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 391509
+2.01.04.01 | Empréstimos e Financiamentos | 362379
+2.01.04.01.01 | Em Moeda Nacional | 362379
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 29130
+2.01.04.03.01 | Arrendamentos financeiros | 0
+2.01.04.03.02 | Arrendamentos a pagar | 29130
+2.02.01 | Empréstimos e Financiamentos | 279886
+2.02.01.01 | Empréstimos e Financiamentos | 106475
+2.02.01.01.01 | Em Moeda Nacional | 106475
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 173411
+2.02.01.03.01 | Arrendamentos financeiros | 0
+2.02.01.03.02 | Arrendamentos a pagar | 173411
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 103580
+6.01.01 | Caixa Gerado nas Operações | -46374
+6.01.01.01 | Lucro líquido do período | 189763
+6.01.01.02 | Depreciação e amortização | 63521
+6.01.01.03 | Ganho na venda de fazenda | -5795
+6.01.01.04 | Valor residual de ativo imobilizado e intangível alienados | 5437
+6.01.01.05 | Baixas de propriedades para investimento | 0
+6.01.01.06 | Equivalência patrimonial | -130
+6.01.01.07 | Ganho não realizado com derivativos, líquidos | 120671
+6.01.01.08 | Rendimentos de aplicações financeiras, variação cambial e monetária e demais encargos financeiros | 81360
+6.01.01.09 | Variação no valor justo do contas a receber pela venda de fazendas, máquinas e leasing financeiro | -142771
+6.01.01.10 | Plano de incentivo baseado em ações - ILPA | 0
+6.01.01.11 | Imposto de renda e contribuição social diferidos | 11891
+6.01.01.12 | Valor justo dos ativos biológicos e dos produtos agrícolas não realizados | -369769
+6.01.01.13 | Provisão (reversão) do valor recuperável de produtos agrícolas, líquida | -1017
+6.01.01.14 | (Reversão) provisão de perdas esperadas com recebíveis | 151
+6.01.01.15 | Provisão para demandas judiciais | 314
+6.01.02 | Variações nos Ativos e Passivos | 149954
+6.01.02.01 | Clientes | 52376
+6.01.02.02 | Estoques | -52891
+6.01.02.03 | Ativos biológicos | 142207
+6.01.02.04 | Impostos a recuperar | -5399
+6.01.02.05 | Operações com derivativos | 721
+6.01.02.06 | Outros créditos | 21375
+6.01.02.07 | Fornecedores | 32218
+6.01.02.08 | Partes relacionadas | -403
+6.01.02.09 | Tributos a pagar | 23308
+6.01.02.10 | Imposto de renda e contribuição social | -17439
+6.01.02.11 | Obrigações trabalhistas | -8447
+6.01.02.12 | Adiantamento de clientes | -17342
+6.01.02.13 | Arrendamentos operacionais | -19466
+6.01.02.14 | Outras obrigações | -864
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 313833
+6.03.01 | Empréstimos e financiamentos captados | 256437
+6.03.02 | Juros pagos de empréstimos e financiamentos | -16323
+6.03.03 | Pagamentos de empréstimos e financiamentos | -307095
+6.03.04 | Dividendos pagos | -42000
+6.03.05 | Aumento de capital | 440000
+6.03.06 | Gastos com emissão de ações | -17186

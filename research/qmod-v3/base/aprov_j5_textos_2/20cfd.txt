@@ -1,0 +1,53 @@
+ID: 20cfd
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2025-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 70401
+3.06.02 | Despesas Financeiras | -44817
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 61584
+2.01.04.01 | Empréstimos e Financiamentos | 44394
+2.01.04.01.01 | Em Moeda Nacional | 44394
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 17190
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1470129
+2.02.01.01 | Empréstimos e Financiamentos | 801326
+2.02.01.01.01 | Em Moeda Nacional | 801326
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 668803
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 89571
+6.01.01 | Caixa Gerado nas Operações | 178168
+6.01.01.01 | Lucro liquido do período | 241479
+6.01.01.02 | Ajuste a valor presente de clientes | -3698
+6.01.01.03 | Variação monetária e juros liquidos | -77497
+6.01.01.04 | Depreciações e amortizações | 7820
+6.01.01.05 | Imposto de renda e contribuição social | 19170
+6.01.01.06 | Equivalência patrimonial | -35523
+6.01.01.07 | Encargos Financeiros no custo | 21192
+6.01.01.08 | Provisão para Distratos e de Créditos Estimados | 5225
+6.01.02 | Variações nos Ativos e Passivos | -88597
+6.01.02.01 | Contas a receber de clientes | -132197
+6.01.02.02 | Imoveis a comercializar | 8810
+6.01.02.03 | Outros Ativos | 22541
+6.01.02.04 | Adiantamento de clientes | 14468
+6.01.02.05 | Fornecedores | -7871
+6.01.02.06 | Imposto de renda e contribuição social pagos | -13248
+6.01.02.07 | Amortização de Debêntures e Juros pagos | -36423
+6.01.02.08 | Outros passivos | 9916
+6.01.02.09 | Despesas antecipadas | 0
+6.01.02.10 | Dividendos recebidos de investidas | 45407
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 306217
+6.03.01 | Captação de financiamentos e debêntures | 571844
+6.03.02 | Amortização de empréstimos, financiamentos CRI e direitos de uso | -223755
+6.03.03 | Efeitos de participação de acionistas não controladores | 1062
+6.03.04 | Dividendos pagos | -52427
+6.03.05 | Partes relacionadas | 9493
+6.03.06 | Pagamento de debêntures | 0

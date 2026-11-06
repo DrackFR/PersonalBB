@@ -1,0 +1,78 @@
+ID: d177a
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 496
+3.06.02 | Despesas Financeiras | -9119
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 26793
+2.01.04.01 | Empréstimos e Financiamentos | 14239
+2.01.04.01.01 | Em Moeda Nacional | 14239
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 10500
+2.01.04.03 | Financiamento por Arrendamento | 2054
+2.02.01 | Empréstimos e Financiamentos | 54763
+2.02.01.01 | Empréstimos e Financiamentos | 28695
+2.02.01.01.01 | Em Moeda Nacional | 28695
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 26068
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 5989
+6.01.01 | Caixa Gerado nas Operações | 44577
+6.01.01.01 | Lucro/Prejuízo Líquido | 29484
+6.01.01.02 | Equivalência Patrimonial | 0
+6.01.01.03 | Depreciação e Amortização | 7042
+6.01.01.04 | Constituição (Reversão) de Provisões Diversas | 1145
+6.01.01.05 | Provisão para creditos de liquidação duvidosa | -281
+6.01.01.06 | Juros, Variações Monetárias e Cambiais | 1475
+6.01.01.07 | Participações dos não controladores | 0
+6.01.01.08 | Provisões para Riscos Trabalhistas, Tributários e Cíveis | 3145
+6.01.01.09 | Provisão para Obsolecência dos Estoques | 2064
+6.01.01.10 | Baixa de Imobilizado e Intangível | 346
+6.01.01.11 | Variações de Ativos mantidos para a venda | 0
+6.01.01.12 | Outros ajustes | 0
+6.01.01.13 | Perda na venda de imóveis | 0
+6.01.01.14 | Atualização de Juros Captação de Debentures | 81
+6.01.01.15 | Amortização de Gastos Captação de Debentures | 76
+6.01.01.16 | Resultado de Equivalência Patrimonial | 0
+6.01.02 | Variações nos Ativos e Passivos | -38588
+6.01.02.01 | Clientes | -4236
+6.01.02.02 | Estoques | -16196
+6.01.02.03 | Impostos a Recuperar | -1159
+6.01.02.04 | Transações com Partes Relacionadas | -116
+6.01.02.05 | Depósitos Judiciais | 890
+6.01.02.06 | Fornecedores | -2626
+6.01.02.07 | Demais Contas a Receber | -2238
+6.01.02.08 | Salários, Encargos e Benefícios Sociais | 2209
+6.01.02.09 | Arrendamento Mercantil com Partes Relacionadas | -1303
+6.01.02.10 | Obrigações Fiscais e Tributárias a Pagar e Recuperar | -2607
+6.01.02.11 | Transações com Partes Relacionadas | -865
+6.01.02.12 | Demais Obrigações | -2239
+6.01.02.13 | Ativos Mantidos para Venda | 0
+6.01.02.15 | Encargos de Dívidas - Pagos | -1242
+6.01.02.16 | Imposto de renda e contribuição social pagos | -6860
+6.01.02.17 | Passivos classificados como mantidos para venda | 0
+6.01.02.18 | Variação de ativos mantidos para venda | 0
+6.01.02.19 | Ativos classificados como mantidos para venda | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -3369
+6.03.01 | Captações de Empréstimos e Financiamentos | 3896
+6.03.02 | Amortizações | -4627
+6.03.03 | Risco Sacado | 29
+6.03.04 | Risco Sacado | 0
+6.03.05 | Venda de Participação Acionaria Sem Perda de Controle | 0
+6.03.06 | Aumento de Capital | 0
+6.03.07 | Pagamento de Debentures | -2667
+6.03.08 | Aumento/Redução das Reservas de Lucro | 0
+6.03.09 | Aumento/Redução das Reservas de Capital | 0
+6.03.10 | Prejuízos Acumulados | 0
+6.03.11 | Dividendos | 0
+6.03.12 | Partes Relacionadas | 0
+6.03.13 | Outros | 0
+6.03.14 | Contrato de Mutuo | 0
+6.03.15 | Variação de ativos mantidos para venda | 0

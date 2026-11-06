@@ -1,0 +1,70 @@
+ID: e210d
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-09-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1919532
+3.06.02 | Despesas Financeiras | -3415178
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 4135291
+2.01.04.01 | Empréstimos e Financiamentos | 2918094
+2.01.04.01.01 | Em Moeda Nacional | 1354048
+2.01.04.01.02 | Em Moeda Estrangeira | 1564046
+2.01.04.02 | Debêntures | 1217197
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 20994340
+2.02.01.01 | Empréstimos e Financiamentos | 11197362
+2.02.01.01.01 | Em Moeda Nacional | 6217551
+2.02.01.01.02 | Em Moeda Estrangeira | 4979811
+2.02.01.02 | Debêntures | 9796978
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 6939871
+6.01.01 | Caixa Gerado nas Operações | 9360932
+6.01.01.01 | Lucro antes dos tributos | 6146086
+6.01.01.02 | Depreciação e Amortização | 1652544
+6.01.01.03 | Provisão para riscos fiscais, civeis e trabalhistas | 152112
+6.01.01.04 | Provisão para créditos de liquidação duvidosa | 190931
+6.01.01.05 | Encargos de dívidas e atualizações monetárias e cambiais | 1816841
+6.01.01.06 | Despesa (receita) com entidade de previdência privada | 138706
+6.01.01.07 | Equivalência patrimonial | -252149
+6.01.01.08 | Perda (ganho) na baixa de não circulante | 112091
+6.01.01.09 | Repactuação do risco hidrológico | 0
+6.01.01.10 | Outros | -596230
+6.01.02 | Variações nos Ativos e Passivos | 486176
+6.01.02.01 | Consumidores, Concessionárias e Permissionárias | -549547
+6.01.02.02 | Dividendo e juros sobre o capital próprio recebidos | 246509
+6.01.02.03 | Tributos a compensar | 2063988
+6.01.02.04 | Operações de arrendamento | 0
+6.01.02.05 | Depósitos judiciais | -24951
+6.01.02.06 | Ativo financeiro setorial | -938724
+6.01.02.07 | Contas a receber - CDE | -797
+6.01.02.08 | Adições de ativo de transmissão | -391158
+6.01.02.09 | Coligadas, controladas e controladoras | 0
+6.01.02.10 | Outros ativos operacionais | 565913
+6.01.02.11 | Fornecedores | -39357
+6.01.02.12 | Outros tributos e contribuições sociais | 225091
+6.01.02.13 | Outras obrigações com entidade de previdência privada | -491243
+6.01.02.14 | Taxas regulamentares | 46256
+6.01.02.15 | Coligadas, controladas e controladoras | 0
+6.01.02.16 | Processos fiscais, cíveis e trabalhistas pagos | -203682
+6.01.02.17 | Passivo financeiro setorial | -140077
+6.01.02.18 | Contas a pagar - CDE | 7235
+6.01.02.19 | Outros passivos operacionais | 110720
+6.01.03 | Outros | -2907237
+6.01.03.01 | Encargos de dívidas e debêntures pagos | -1183846
+6.01.03.02 | Imposto de renda e contribuição social pagos | -1723391
+6.03 | Caixa Líquido Atividades de Financiamento | -2776272
+6.03.01 | Custo na emissão de ações | 0
+6.03.02 | Aumento de participação societária em investimento já existent | 0
+6.03.03 | Aumento de caixa em função de aumento de participação societária | 0
+6.03.04 | Captação de empréstimos e debêntures | 3369802
+6.03.05 | Amortização de principal de empréstimos e debêntures | -3966364
+6.03.06 | Liquidação de operações com derivativos | -375032
+6.03.07 | Adiantamento para futuro aumento de capital | 0
+6.03.08 | Dividendo e juros sobre o capital próprio pagos | -1804678
+6.03.09 | Captações de mútuos entre coligadas, controladas e controladora | 0
+6.03.10 | Amortizações de mútuos entre coligadas, controladas e controladora | 0

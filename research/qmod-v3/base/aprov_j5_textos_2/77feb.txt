@@ -1,0 +1,71 @@
+ID: 77feb
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2020-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -728000
+3.06.02 | Despesas Financeiras | 0
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2309000
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 6842000
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 4742000
+6.01.01 | Caixa Gerado nas Operações | 4167000
+6.01.01.01 | Lucro líquido do período | 2326000
+6.01.01.02 | Imposto de renda diferido (Nota 21) | 69000
+6.01.01.03 | (Ganho) perda na alienação do imobilizado e intangível | 317000
+6.01.01.04 | Depreciação e amortização | 2564000
+6.01.01.05 | Juros e variações monetárias | 1796000
+6.01.01.06 | Ajuste a valor presente | -1000
+6.01.01.07 | Resultado de equivalencia patrimonial (Nota 12) | -99000
+6.01.01.08 | Provisão para demandas judiciais | 443000
+6.01.01.09 | Provisão para baixas e perdas | 45000
+6.01.01.10 | Pagamentos baseado em ações | 32000
+6.01.01.11 | Perda estimada em créditos de liquidação duvidosa (Nota 7.2) | 86000
+6.01.01.13 | Provisão para obsolescência e quebra (Nota 9.2) | 24000
+6.01.01.14 | Outras despesas/receitas operacionais | -1815000
+6.01.01.15 | Receita a apropriar | -349000
+6.01.01.16 | Ganho na baixa de passivo de arrendamento | -698000
+6.01.01.18 | Ganho na venda de subsidiárias | 0
+6.01.01.19 | Reavaliação do investimento - Bellamar (nota nº1.1) | -573000
+6.01.02 | Variações nos Ativos e Passivos | 575000
+6.01.02.01 | Contas a receber | -257000
+6.01.02.02 | Estoques | -1142000
+6.01.02.03 | Tributos a recuperar | 392000
+6.01.02.04 | Outros Ativos | -27000
+6.01.02.05 | Partes Relacionadas | -22000
+6.01.02.06 | Depósitos judiciais | 87000
+6.01.02.07 | Fornecedores | 726000
+6.01.02.08 | Salários e encargos sociais | 234000
+6.01.02.09 | Impostos e contr. sociais a recolher | 549000
+6.01.02.10 | Pagamento de demandas judiciais | -161000
+6.01.02.11 | Receita recebida a apropriar | 252000
+6.01.02.12 | Demais contas a pagar | -1000
+6.01.02.13 | Imposto de renda e contribuição social, pagos | -70000
+6.01.02.14 | Fornecedores - convênio | 0
+6.01.02.15 | Dividendos e juros sobre capital próprio recebidos | 15000
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -281000
+6.03.01 | Aumento de capital | 9000
+6.03.02 | Captações e refinanciamento (Nota 18.2) | 7262000
+6.03.03 | Pagamentos de empréstimos e financiamentos | -5538000
+6.03.04 | Juros Pagos | 0
+6.03.05 | Pagamento de dividendos e juros sobre o capital próprio | -339000
+6.03.06 | Recursos obtidos de acionistas não controladores | 3000
+6.03.07 | Aquisição de sociedades | 0
+6.03.08 | Transação com não controladores | 2000
+6.03.09 | Pagamentos passivo de arrendamento | -1680000
+6.03.10 | Fornecedores - convênio | 0

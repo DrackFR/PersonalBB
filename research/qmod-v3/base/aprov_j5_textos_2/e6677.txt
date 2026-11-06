@@ -1,0 +1,29 @@
+ID: e6677
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2021-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 9372
+3.06.02 | Despesas Financeiras | -7688
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 9781
+2.01.04.01 | Empréstimos e Financiamentos | 2998
+2.01.04.01.01 | Em Moeda Nacional | 2998
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 6783
+2.02.01 | Empréstimos e Financiamentos | 25512
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 25512
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -133569
+6.01.01 | Caixa Gerado nas Operações | -42427
+6.01.02 | Variações nos Ativos e Passivos | -91142
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 399004

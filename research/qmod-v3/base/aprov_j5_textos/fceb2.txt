@@ -1,0 +1,72 @@
+ID: fceb2
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2018-09-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -252806
+3.06.02 | Despesas Financeiras | -340504
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 139464
+2.01.04.01 | Empréstimos e Financiamentos | 139464
+2.01.04.01.01 | Em Moeda Nacional | 139464
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 4004921
+2.02.01.01 | Empréstimos e Financiamentos | 4004921
+2.02.01.01.01 | Em Moeda Nacional | 4004921
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 575043
+6.01.01 | Caixa Gerado nas Operações | 644896
+6.01.01.01 | Lucro Líquido do Período | 183085
+6.01.01.02 | Depreciação e Amortização | 200061
+6.01.01.03 | Amortização de Intangível e Mais Valia Gerado em Aquisições | 3045
+6.01.01.04 | Amortização do Uso do Bem Público (UBP) | 2009
+6.01.01.05 | Variação Monetária / Cambial | 78007
+6.01.01.06 | Perdas Estimadas em Créditos de Liquidação Duvidosa | -2335
+6.01.01.08 | Provisão/Reversão para Processos Judiciais e Outros, Líquida | 5361
+6.01.01.10 | Custo de Empréstimos e Debêntures (Encargos de Dívidas), Líquido de Juros Capitalizados | 269983
+6.01.01.11 | Despesas com Fundo de Pensão | 2529
+6.01.01.12 | Receita de Aplicação Financeira em Investimentos de Curto Prazo | -69444
+6.01.01.13 | Tributos e Contribuições Sociais Diferidos | -6176
+6.01.01.14 | Ações e Opções de Ações Outorgadas | 308
+6.01.01.15 | Baixa de Bens do Ativo | 1340
+6.01.01.16 | Marcação a Mercado da Opção | -22102
+6.01.01.17 | Marcação a Mercado do NDF | -775
+6.01.02 | Variações nos Ativos e Passivos | 170433
+6.01.02.01 | Contas a Receber de Clientes | -91436
+6.01.02.04 | Imposto de Renda e Contribuição Social Compensáveis | -10949
+6.01.02.05 | Outros Tributos Compensáveis | 0
+6.01.02.06 | Despesas Pagas Antecipadamente | 0
+6.01.02.07 | Conta de Ressarcimento - CCEE | -916
+6.01.02.08 | Contas a Receber de Partes Relacionadas | 4278
+6.01.02.10 | Outros Créditos | 13079
+6.01.02.11 | Obrigações Sociais e Trabalhistas | 2346
+6.01.02.12 | Fornecedores | 141968
+6.01.02.13 | Imposto de Renda e Contribuição Social a Pagar | 108811
+6.01.02.16 | Outros Tributos a Pagar | 785
+6.01.02.17 | Conta de Ressarcimento - CCEE | -15697
+6.01.02.19 | Encargos Setoriais | -2348
+6.01.02.20 | Outras obrigações | 20512
+6.01.03 | Outros | -240286
+6.01.03.01 | Pagamento de Juros (Encargos de Dívidas), Líquido de Juros Capitalizados | -195450
+6.01.03.02 | Pagamento de Imposto de Renda e Contribuição Social | -87937
+6.01.03.03 | Pagamento de Obrigações com Entidade de Previdência Privada | -995
+6.01.03.04 | Pagamento de Processos Judiciais e Outros | -957
+6.01.03.05 | Juros Resgatados de Investimentos de Curto Prazo | 45053
+6.01.03.06 | Aquisição de Investimento, Líquido do Caixa e Equivalentes de Caixa das Empresas Adquiridas | 0
+6.01.03.07 | Prêmio Pago - Opções de Compra de Moeda Estrangeira | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 355765
+6.03.01 | Ingressos de Novos Empréstimos e Debêntures | 1450000
+6.03.02 | Dividendos e Juros sobre Capital Próprio Pagos | -127078
+6.03.03 | Imposto de Renda s/ Juros sobre Capital Próprio | 0
+6.03.04 | Pagamento de Empréstimos e Debêntures (Principal) | -943372
+6.03.05 | Custo de Empréstimos e Debentures (Custos de Transação) | -24000
+6.03.06 | Pagamento de Obrigações por Arrendamento Financeiro | 0
+6.03.07 | Venda / Compra de Ações em Tesouraria | 215

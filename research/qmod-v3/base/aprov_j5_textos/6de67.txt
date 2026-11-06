@@ -1,0 +1,79 @@
+ID: 6de67
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -686199
+3.06.02 | Despesas Financeiras | -956638
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 188701
+2.01.04.01 | Empréstimos e Financiamentos | 123399
+2.01.04.01.01 | Em Moeda Nacional | 94031
+2.01.04.01.02 | Em Moeda Estrangeira | 29368
+2.01.04.02 | Debêntures | 65302
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1544416
+2.02.01.01 | Empréstimos e Financiamentos | 169673
+2.02.01.01.01 | Em Moeda Nacional | 18318
+2.02.01.01.02 | Em Moeda Estrangeira | 151355
+2.02.01.02 | Debêntures | 1374743
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 200372
+6.01.01 | Caixa Gerado nas Operações | 1158402
+6.01.01.01 | Lucro Líquido do Exercício | 260930
+6.01.01.02 | Depreciação e Amortização | 526348
+6.01.01.03 | Ajuste a valor presente nos ativos e passivos | 30098
+6.01.01.04 | Juros sobre empréstimos, financiamentos e debêntures | 220190
+6.01.01.05 | Valor justo de instrumentos financeiros | 22482
+6.01.01.06 | Variação Cambial | -19558
+6.01.01.07 | Juros sobre Arrendamento Mercantil | 189155
+6.01.01.08 | Constituição (reversão) da Provisão para Contingências | 2097
+6.01.01.09 | Resultado de equivalência patrimonial | -7348
+6.01.01.10 | Imposto de Renda e Contribuição Social Correntes | 0
+6.01.01.11 | Imposto de Renda e Contribuição Social Diferidos | -86046
+6.01.01.12 | Impairment Ágio | 0
+6.01.01.13 | Constituição (realização) das tarifas antecipadas - empréstimos, financiamentos e debêntures | 8556
+6.01.01.14 | Outros ajustes ao lucro | 0
+6.01.01.15 | Ganho por compra vantajosa | 0
+6.01.01.16 | Provisão para encerramento de lojas | 1650
+6.01.01.17 | Baixa líquida dos bens do ativo imobilizado e intangível | 4407
+6.01.01.18 | Provisão (reversão) para perdas de crédito de outros ativos | 8187
+6.01.01.19 | Provisão para perdas de crédito de liquidação duvidosa | 11215
+6.01.01.20 | Provisão para perdas nos estoques | -13961
+6.01.02 | Variações nos Ativos e Passivos | -543145
+6.01.02.01 | Arrecadação de recursos de terceiros | 0
+6.01.02.02 | Contas a Receber de Clientes | -685123
+6.01.02.03 | Adiantamento a terceiros | 0
+6.01.02.04 | Estoques | -350647
+6.01.02.05 | Impostos a Recuperar | 67632
+6.01.02.06 | Outros Créditos | -37404
+6.01.02.07 | Despesas antecipadas | -1205
+6.01.02.08 | Fornecedores | 281450
+6.01.02.09 | Impostos e contribuições a recolher | 89013
+6.01.02.10 | Programa de recuperação fiscal - REFIS | 0
+6.01.02.11 | Salários e férias a pagar | 65644
+6.01.02.12 | Arrecadação de terceiros | 0
+6.01.02.13 | Outras contas a pagar | 27495
+6.01.03 | Outros | -414885
+6.01.03.01 | Pagamento de imposto de renda e contribuição social | 0
+6.01.03.02 | Pagamento de empréstimos tomados - juros | -227999
+6.01.03.03 | Pagamento de debêntures tomada - juros | 0
+6.01.03.04 | Custo na emissão de Títulos e Valores Mobiliários | 0
+6.01.03.05 | Pagamento de arrendamentos - juros | -186886
+6.03 | Caixa Líquido Atividades de Financiamento | 90928
+6.03.01 | Empréstimos tomados - Principal | 1267185
+6.03.02 | Pagamento de empréstimos tomados - Principal | -931632
+6.03.03 | Pagamento de Arrendamento Mercantil | -304619
+6.03.04 | Dividendos e Juros sobre capital próprio pagos | -176414
+6.03.05 | Emissão de debêntures | 0
+6.03.06 | Pagamento de debênture tomada - principal | 0
+6.03.07 | Liquidação dos swaps - efeito caixa | 0
+6.03.08 | Integralização de capital | 264102
+6.03.09 | Operações de risco sacado | 0
+6.03.10 | Reversão do ágio pago - Reembolso de capital | 0
+6.03.12 | Custos com Emissão de Ações | -11202
+6.03.13 | Recompra de Ações | -16492

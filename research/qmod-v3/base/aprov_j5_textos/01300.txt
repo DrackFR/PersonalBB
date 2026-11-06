@@ -1,0 +1,37 @@
+ID: 01300
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -8605
+3.06.02 | Despesas Financeiras | -16202
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 15112
+2.01.04.01 | Empréstimos e Financiamentos | 15112
+2.01.04.01.01 | Em Moeda Nacional | 15112
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 115650
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 115650
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 2297
+6.01.01 | Caixa Gerado nas Operações | 14573
+6.01.02 | Variações nos Ativos e Passivos | -6510
+6.01.03 | Outros | -5766
+6.03 | Caixa Líquido Atividades de Financiamento | -10875
+6.03.01 | Empréstimos Pagos | -2238
+6.03.02 | Empréstimos Obtidos | 0
+6.03.03 | Arrendamento Contratado | 0
+6.03.04 | Arrendamento Pago | -547
+6.03.05 | Depósitos vinculados em garantia a empréstimos - caixa restrito | -66
+6.03.06 | Aquisição de participação societária | -636
+6.03.07 | Aquisição de ações próprias mantidas em tesouraria | -1389
+6.03.08 | Dividendos pagos aos acionistas da Companhia | -5999

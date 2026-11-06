@@ -2241,6 +2241,17 @@ export class PanelManager {
         }
         if (target.s.detached) return toast(t("Este painel está em outra janela — use “Trazer de volta”", "This panel is in another window — use “Bring back”"));
         pushHistory(ctxToCommand(p.ctx));
+        // Add-ons with a tab of their own (FnDef.ownTab, e.g. KRNS AI): go back to the add-on's tab in this panel if it
+        // has one; otherwise a panel showing something else keeps it and gains a tab (an empty tab is used as it is).
+        if (lookup(p.ctx.fn)?.ownTab && target.s.ctx?.fn !== p.ctx.fn) {
+          const at = target.tabsNow().findIndex((x, i) => i !== target!.tabIndex() && x.ctx?.fn === p.ctx.fn);
+          if (at >= 0 || target.s.ctx) {
+            if (at >= 0) target.switchTab(at);
+            else target.addTab(p.ctx);
+            this.activate(target);
+            return this.onChange();
+          }
+        }
         target.show(p.ctx);
         this.activate(target);
         if (p.explicitSecurity && p.ctx.security && target.s.group) this.broadcast(target, p.ctx.security);

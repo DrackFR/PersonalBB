@@ -1,0 +1,572 @@
+{
+"S01311": {
+"car": 4053,
+"frases_omitidas": 5,
+"car_omitidos": 1521,
+"car_truncados": 1302
+},
+"S03259": {
+"car": 5603,
+"frases_omitidas": 6,
+"car_omitidos": 1639,
+"car_truncados": 1639
+},
+"S04551": {
+"car": 7188,
+"frases_omitidas": 5,
+"car_omitidos": 1877,
+"car_truncados": 1987
+},
+"S05078": {
+"car": 17464,
+"frases_omitidas": 18,
+"car_omitidos": 5541,
+"car_truncados": 4179
+},
+"S07396": {
+"car": 4326,
+"frases_omitidas": 7,
+"car_omitidos": 1816,
+"car_truncados": 1095
+},
+"S10814": {
+"car": 33887,
+"frases_omitidas": 37,
+"car_omitidos": 11794,
+"car_truncados": 10647
+},
+"S12573": {
+"car": 8234,
+"frases_omitidas": 4,
+"car_omitidos": 1138,
+"car_truncados": 2678
+},
+"S13877": {
+"car": 10197,
+"frases_omitidas": 5,
+"car_omitidos": 1570,
+"car_truncados": 3139
+},
+"S15115": {
+"car": 5594,
+"frases_omitidas": 5,
+"car_omitidos": 1613,
+"car_truncados": 1510
+},
+"S15164": {
+"car": 9493,
+"frases_omitidas": 6,
+"car_omitidos": 2384,
+"car_truncados": 2755
+},
+"S15748": {
+"car": 21933,
+"frases_omitidas": 20,
+"car_omitidos": 6203,
+"car_truncados": 7882
+},
+"S16914": {
+"car": 8846,
+"frases_omitidas": 5,
+"car_omitidos": 1674,
+"car_truncados": 3217
+},
+"S17346": {
+"car": 6671,
+"frases_omitidas": 5,
+"car_omitidos": 1481,
+"car_truncados": 2100
+},
+"S18946": {
+"car": 5636,
+"frases_omitidas": 5,
+"car_omitidos": 1599,
+"car_truncados": 1391
+},
+"S19479": {
+"car": 6444,
+"frases_omitidas": 1,
+"car_omitidos": 475,
+"car_truncados": 1498
+},
+"S20503": {
+"car": 10533,
+"frases_omitidas": 5,
+"car_omitidos": 1936,
+"car_truncados": 3782
+},
+"S20694": {
+"car": 6614,
+"frases_omitidas": 5,
+"car_omitidos": 1578,
+"car_truncados": 1299
+},
+"S21391": {
+"car": 23992,
+"frases_omitidas": 21,
+"car_omitidos": 6830,
+"car_truncados": 7141
+},
+"S23984": {
+"car": 10698,
+"frases_omitidas": 10,
+"car_omitidos": 2877,
+"car_truncados": 3251
+},
+"S24674": {
+"car": 4253,
+"frases_omitidas": 5,
+"car_omitidos": 1529,
+"car_truncados": 1185
+},
+"S25792": {
+"car": 7468,
+"frases_omitidas": 4,
+"car_omitidos": 1150,
+"car_truncados": 2541
+},
+"S26173": {
+"car": 6028,
+"frases_omitidas": 4,
+"car_omitidos": 1326,
+"car_truncados": 1712
+},
+"S27265": {
+"car": 7710,
+"frases_omitidas": 4,
+"car_omitidos": 1150,
+"car_truncados": 2787
+},
+"S27793": {
+"car": 6986,
+"frases_omitidas": 7,
+"car_omitidos": 2012,
+"car_truncados": 1480
+},
+"S29345": {
+"car": 16567,
+"frases_omitidas": 21,
+"car_omitidos": 6656,
+"car_truncados": 2699
+},
+"S30044": {
+"car": 5601,
+"frases_omitidas": 5,
+"car_omitidos": 1586,
+"car_truncados": 1262
+},
+"S31176": {
+"car": 21678,
+"frases_omitidas": 21,
+"car_omitidos": 6891,
+"car_truncados": 6605
+},
+"S31986": {
+"car": 7826,
+"frases_omitidas": 4,
+"car_omitidos": 1564,
+"car_truncados": 1797
+},
+"S32561": {
+"car": 7346,
+"frases_omitidas": 5,
+"car_omitidos": 1644,
+"car_truncados": 2260
+},
+"S35057": {
+"car": 5092,
+"frases_omitidas": 5,
+"car_omitidos": 1598,
+"car_truncados": 1370
+},
+"S35419": {
+"car": 5467,
+"frases_omitidas": 5,
+"car_omitidos": 1599,
+"car_truncados": 1139
+},
+"S36103": {
+"car": 5787,
+"frases_omitidas": 1,
+"car_omitidos": 442,
+"car_truncados": 2678
+},
+"S36705": {
+"car": 6101,
+"frases_omitidas": 5,
+"car_omitidos": 1435,
+"car_truncados": 1290
+},
+"S37236": {
+"car": 5299,
+"frases_omitidas": 5,
+"car_omitidos": 1547,
+"car_truncados": 1222
+},
+"S38605": {
+"car": 5188,
+"frases_omitidas": 6,
+"car_omitidos": 1699,
+"car_truncados": 1384
+},
+"S39463": {
+"car": 15512,
+"frases_omitidas": 21,
+"car_omitidos": 6830,
+"car_truncados": 4469
+},
+"S41913": {
+"car": 6359,
+"frases_omitidas": 6,
+"car_omitidos": 1773,
+"car_truncados": 1103
+},
+"S42396": {
+"car": 17047,
+"frases_omitidas": 21,
+"car_omitidos": 6824,
+"car_truncados": 5081
+},
+"S43504": {
+"car": 12515,
+"frases_omitidas": 4,
+"car_omitidos": 1255,
+"car_truncados": 5256
+},
+"S43546": {
+"car": 4720,
+"frases_omitidas": 5,
+"car_omitidos": 1428,
+"car_truncados": 986
+},
+"S43999": {
+"car": 19581,
+"frases_omitidas": 19,
+"car_omitidos": 6675,
+"car_truncados": 5405
+},
+"S44177": {
+"car": 10592,
+"frases_omitidas": 4,
+"car_omitidos": 1251,
+"car_truncados": 2480
+},
+"S44727": {
+"car": 8771,
+"frases_omitidas": 1,
+"car_omitidos": 661,
+"car_truncados": 3333
+},
+"S45297": {
+"car": 3986,
+"frases_omitidas": 5,
+"car_omitidos": 1657,
+"car_truncados": 1127
+},
+"S45559": {
+"car": 4258,
+"frases_omitidas": 4,
+"car_omitidos": 1006,
+"car_truncados": 1802
+},
+"S46022": {
+"car": 6007,
+"frases_omitidas": 5,
+"car_omitidos": 1544,
+"car_truncados": 1970
+},
+"S46121": {
+"car": 17576,
+"frases_omitidas": 19,
+"car_omitidos": 6694,
+"car_truncados": 5039
+},
+"S47981": {
+"car": 4569,
+"frases_omitidas": 5,
+"car_omitidos": 1643,
+"car_truncados": 1276
+},
+"S48023": {
+"car": 5485,
+"frases_omitidas": 5,
+"car_omitidos": 1529,
+"car_truncados": 1526
+},
+"S55004": {
+"car": 4483,
+"frases_omitidas": 5,
+"car_omitidos": 1644,
+"car_truncados": 1159
+},
+"S58043": {
+"car": 3659,
+"frases_omitidas": 7,
+"car_omitidos": 1642,
+"car_truncados": 557
+},
+"S58342": {
+"car": 25050,
+"frases_omitidas": 22,
+"car_omitidos": 7285,
+"car_truncados": 8233
+},
+"S58372": {
+"car": 18939,
+"frases_omitidas": 19,
+"car_omitidos": 5213,
+"car_truncados": 5687
+},
+"S58732": {
+"car": 7811,
+"frases_omitidas": 4,
+"car_omitidos": 1150,
+"car_truncados": 2551
+},
+"S61684": {
+"car": 5010,
+"frases_omitidas": 5,
+"car_omitidos": 1536,
+"car_truncados": 1460
+},
+"S63845": {
+"car": 5109,
+"frases_omitidas": 7,
+"car_omitidos": 1891,
+"car_truncados": 1157
+},
+"S64116": {
+"car": 4079,
+"frases_omitidas": 5,
+"car_omitidos": 1477,
+"car_truncados": 1067
+},
+"S64475": {
+"car": 24818,
+"frases_omitidas": 21,
+"car_omitidos": 6822,
+"car_truncados": 7725
+},
+"S65122": {
+"car": 6459,
+"frases_omitidas": 5,
+"car_omitidos": 1599,
+"car_truncados": 1543
+},
+"S65527": {
+"car": 18315,
+"frases_omitidas": 21,
+"car_omitidos": 6773,
+"car_truncados": 5736
+},
+"S66174": {
+"car": 5303,
+"frases_omitidas": 5,
+"car_omitidos": 1457,
+"car_truncados": 2278
+},
+"S66295": {
+"car": 3803,
+"frases_omitidas": 5,
+"car_omitidos": 1484,
+"car_truncados": 1318
+},
+"S67636": {
+"car": 7484,
+"frases_omitidas": 5,
+"car_omitidos": 1515,
+"car_truncados": 1414
+},
+"S68666": {
+"car": 25372,
+"frases_omitidas": 20,
+"car_omitidos": 6839,
+"car_truncados": 8505
+},
+"S69448": {
+"car": 6351,
+"frases_omitidas": 5,
+"car_omitidos": 1435,
+"car_truncados": 1435
+},
+"S70149": {
+"car": 5662,
+"frases_omitidas": 6,
+"car_omitidos": 1643,
+"car_truncados": 1709
+},
+"S70500": {
+"car": 15748,
+"frases_omitidas": 21,
+"car_omitidos": 6855,
+"car_truncados": 3284
+},
+"S73476": {
+"car": 3945,
+"frases_omitidas": 5,
+"car_omitidos": 1474,
+"car_truncados": 1205
+},
+"S74885": {
+"car": 7476,
+"frases_omitidas": 6,
+"car_omitidos": 1767,
+"car_truncados": 1785
+},
+"S77450": {
+"car": 5046,
+"frases_omitidas": 5,
+"car_omitidos": 1527,
+"car_truncados": 1753
+},
+"S77491": {
+"car": 11275,
+"frases_omitidas": 20,
+"car_omitidos": 6116,
+"car_truncados": 2148
+},
+"S77929": {
+"car": 7542,
+"frases_omitidas": 6,
+"car_omitidos": 1639,
+"car_truncados": 1916
+},
+"S79417": {
+"car": 15493,
+"frases_omitidas": 21,
+"car_omitidos": 6800,
+"car_truncados": 3886
+},
+"S79976": {
+"car": 6348,
+"frases_omitidas": 5,
+"car_omitidos": 1545,
+"car_truncados": 1597
+},
+"S80028": {
+"car": 5031,
+"frases_omitidas": 4,
+"car_omitidos": 1136,
+"car_truncados": 1347
+},
+"S80418": {
+"car": 4212,
+"frases_omitidas": 5,
+"car_omitidos": 1531,
+"car_truncados": 1245
+},
+"S80484": {
+"car": 14090,
+"frases_omitidas": 21,
+"car_omitidos": 6798,
+"car_truncados": 2990
+},
+"S82163": {
+"car": 18267,
+"frases_omitidas": 21,
+"car_omitidos": 6821,
+"car_truncados": 5758
+},
+"S84914": {
+"car": 5067,
+"frases_omitidas": 4,
+"car_omitidos": 1002,
+"car_truncados": 2061
+},
+"S84947": {
+"car": 22732,
+"frases_omitidas": 21,
+"car_omitidos": 6794,
+"car_truncados": 8390
+},
+"S86087": {
+"car": 5861,
+"frases_omitidas": 5,
+"car_omitidos": 1599,
+"car_truncados": 2034
+},
+"S86878": {
+"car": 8653,
+"frases_omitidas": 5,
+"car_omitidos": 1455,
+"car_truncados": 2166
+},
+"S87316": {
+"car": 9151,
+"frases_omitidas": 2,
+"car_omitidos": 1041,
+"car_truncados": 3658
+},
+"S88672": {
+"car": 7246,
+"frases_omitidas": 4,
+"car_omitidos": 1829,
+"car_truncados": 1937
+},
+"S89909": {
+"car": 7800,
+"frases_omitidas": 7,
+"car_omitidos": 1807,
+"car_truncados": 1896
+},
+"S90566": {
+"car": 7033,
+"frases_omitidas": 5,
+"car_omitidos": 1861,
+"car_truncados": 1563
+},
+"S92456": {
+"car": 6513,
+"frases_omitidas": 5,
+"car_omitidos": 1573,
+"car_truncados": 1714
+},
+"S93298": {
+"car": 7487,
+"frases_omitidas": 7,
+"car_omitidos": 1890,
+"car_truncados": 2079
+},
+"S93606": {
+"car": 3875,
+"frases_omitidas": 5,
+"car_omitidos": 1527,
+"car_truncados": 1210
+},
+"S93626": {
+"car": 18072,
+"frases_omitidas": 18,
+"car_omitidos": 5951,
+"car_truncados": 5609
+},
+"S94368": {
+"car": 6784,
+"frases_omitidas": 6,
+"car_omitidos": 1699,
+"car_truncados": 1760
+},
+"S96731": {
+"car": 15995,
+"frases_omitidas": 21,
+"car_omitidos": 6757,
+"car_truncados": 3420
+},
+"S97463": {
+"car": 7132,
+"frases_omitidas": 5,
+"car_omitidos": 1530,
+"car_truncados": 1711
+},
+"S98753": {
+"car": 4981,
+"frases_omitidas": 1,
+"car_omitidos": 129,
+"car_truncados": 1847
+},
+"S99108": {
+"car": 6235,
+"frases_omitidas": 5,
+"car_omitidos": 1428,
+"car_truncados": 1998
+}
+}

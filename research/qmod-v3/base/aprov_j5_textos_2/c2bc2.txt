@@ -1,0 +1,60 @@
+ID: c2bc2
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -4001728
+3.06.02 | Despesas Financeiras | -6218344
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1167325
+2.01.04.01 | Empréstimos e Financiamentos | 1167325
+2.01.04.01.01 | Em Moeda Nacional | 885534
+2.01.04.01.02 | Em Moeda Estrangeira | 281791
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 2219599
+2.02.01.01 | Empréstimos e Financiamentos | 2138729
+2.02.01.01.01 | Em Moeda Nacional | 1467471
+2.02.01.01.02 | Em Moeda Estrangeira | 671258
+2.02.01.02 | Debêntures | 80870
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 24450283
+6.01.01 | Caixa Gerado nas Operações | 29746766
+6.01.01.01 | Lucro líquido do período | 15988433
+6.01.01.02 | Depreciação, Amortização e Impairment | 6832085
+6.01.01.03 | Perda por impairment nas contas a receber, nos estoques e nas demais contas a receber | 257856
+6.01.01.04 | Aumento/(redução) nas provisões e benefícios a funcionários | 521168
+6.01.01.05 | Resultado financeiro líquido | 4001728
+6.01.01.06 | Perda/(ganho) na venda de imobilizado e intangíveis | -85175
+6.01.01.07 | Perda/(ganho) na venda de operações em associadas | 0
+6.01.01.08 | Despesa com pagamentos baseados em ações | 454232
+6.01.01.09 | Imposto de renda e contribuição social | 3433225
+6.01.01.10 | Participação nos resultados de empreendimentos controlados em conjunto | -105785
+6.01.01.11 | Outros itens que não afetam o caixa incluídos no lucro | 0
+6.01.01.12 | Resultados das operações de hedge | -689021
+6.01.01.13 | Perda/(ganho) na venda de operações em subsidiárias | -861980
+6.01.02 | Variações nos Ativos e Passivos | -5296483
+6.01.02.01 | (Aumento)/redução no contas a receber e demais contas a receber | -312886
+6.01.02.02 | (Aumento)/redução nos estoques | -30898
+6.01.02.03 | Aumento/(redução) no contas a pagar e demais contas a pagar | -1272226
+6.01.02.04 | Juros Pagos | -886883
+6.01.02.05 | Juros Recebidos | 1355494
+6.01.02.06 | Dividendos Recebidos | 38831
+6.01.02.07 | Imposto de renda e contribuição social (pagos)/creditados | -4187915
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -26771547
+6.03.01 | Aumento de Capital | -64885
+6.03.02 | Aquisição de participação de não controladores | -23
+6.03.03 | Aumento/(redução) de capital em não controladores | 0
+6.03.04 | Proventos/(recompra) de ações | -1860765
+6.03.05 | Proventos /Recompra de Ações em Tesouraria em Controladas | 0
+6.03.06 | Proventos de Empréstimos | 51069
+6.03.07 | Liquidação de Empréstimos | -177487
+6.03.08 | Caixa líquido de custos financeiros, exceto juros | -3103635
+6.03.09 | Pagamento de Passivos de Arrendamento | -1152316
+6.03.10 | Dividendos e juros sobre o capital próprio pagos | -20463505
+6.03.11 | Outros Custos Financeiros | 0

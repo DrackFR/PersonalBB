@@ -1,0 +1,57 @@
+ID: 09db6
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2018-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -378475
+3.06.02 | Despesas Financeiras | -1201125
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 131829
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 2017084
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 261830
+6.01.01 | Caixa Gerado nas Operações | 178667
+6.01.01.01 | Lucro (prejuizo) antes do IR e CS | -443964
+6.01.01.02 | Valor Residual de Ativo Permanente Baixado | 6
+6.01.01.03 | Depreciação, Amortização e Exaustão | 148197
+6.01.01.06 | Provisão para Perdas e Demandas Judiciais | 49864
+6.01.01.07 | Provisão de Outras Perdas Estimadas | 3115
+6.01.01.08 | Encargos Financeiros | 424842
+6.01.01.09 | Ajuste a Valor Presente - Clientes e Fornecedores | -2091
+6.01.01.12 | Reversão( Prov. Perda Estimada Valor Recuperável) | -1302
+6.01.02 | Variações nos Ativos e Passivos | 85833
+6.01.02.02 | Contas a Receber de Clientes | -285690
+6.01.02.04 | Estoques | -27033
+6.01.02.05 | Impostos e Contribuições a Recuperar | -17142
+6.01.02.06 | Despesas Antecipadas | 2315
+6.01.02.07 | Depósitos para Demandas Judiciais | -4061
+6.01.02.08 | Instrumentos Financeiros Derivativos | -9980
+6.01.02.09 | Bens Destinados a Venda | 1152
+6.01.02.10 | Outros Ativos Circulantes e Não Circulantes | -3697
+6.01.02.11 | Fornecedores | 468340
+6.01.02.12 | Operações com Forfait e Cartas de Crédito | 20022
+6.01.02.14 | Impostos e Contribuições a Recolher | -11694
+6.01.02.15 | Adições e Baixas para Demandas Judiciais | -61910
+6.01.02.16 | Salários e Encargos Sociais | 10294
+6.01.02.18 | Adiantamentos de Clientes | 151398
+6.01.02.19 | Instrumentos Financeiros Derivativos - Passivos | -154270
+6.01.02.20 | Outros Passivos | 7789
+6.01.03 | Outros | -2670
+6.03 | Caixa Líquido Atividades de Financiamento | -200311
+6.03.01 | Ingressos Empréstimos/Financiamentos | 23557
+6.03.02 | Amortização Empréstimos/Financiamentos | -107595
+6.03.04 | Amortização de Encargos Financeiros | -116273
+6.03.05 | Aumento de capital (líquido de custo de captação) | 0

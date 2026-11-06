@@ -1,0 +1,69 @@
+ID: ba81f
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2023-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -1646089
+3.06.02 | Despesas Financeiras | -3059128
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1267237
+2.01.04.01 | Empréstimos e Financiamentos | 1264497
+2.01.04.01.01 | Em Moeda Nacional | 165128
+2.01.04.01.02 | Em Moeda Estrangeira | 1099369
+2.01.04.02 | Debêntures | 2740
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 2503709
+2.02.01.01 | Empréstimos e Financiamentos | 646552
+2.02.01.01.01 | Em Moeda Nacional | 620943
+2.02.01.01.02 | Em Moeda Estrangeira | 25609
+2.02.01.02 | Debêntures | 1857157
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 12573553
+6.01.01 | Caixa Gerado nas Operações | 12654965
+6.01.01.01 | Lucros antes do IR e CSSL | 3105258
+6.01.01.02 | Depreciação e Amortizações | 6897402
+6.01.01.03 | Atualização Monetária sobre depósito e processos administrativos e judiciais | 257058
+6.01.01.04 | Ganho na venda de ativo imobilizado | 0
+6.01.01.05 | Valor residual de ativos imobilizados e intangíveis baixados | 16230
+6.01.01.06 | Planos de incentivo a longo prazo | -24291
+6.01.01.07 | Provisão para processos administrativos e judiciais | 323018
+6.01.01.08 | Juros das obrigações decorrentes de desmobilização de ativos | 33180
+6.01.01.09 | Juros, Variação monetária e cambial sobre emprèstimos e outros ajustes financeiros | 741382
+6.01.01.10 | Provisão para perdas de crédito esperadas | 620667
+6.01.01.11 | Juros sobre passivo de arrendamento | 1163824
+6.01.01.12 | Juros sobre arrendamentos | -28041
+6.01.01.13 | Ganho na transação de venda 51% I-Systems (antiga FiberCo) (nota 1) | 0
+6.01.01.14 | Resultado de equivalência patrimonial | -64083
+6.01.01.15 | Juros sobre títulos e valores mobiliários | -83204
+6.01.01.16 | Ganho aquisição Cozani (via ajuste de preço) | -303435
+6.01.02 | Variações nos Ativos e Passivos | -81412
+6.01.02.01 | Contas a receber de clientes | -826773
+6.01.02.02 | Impostos e Contribuição a Recuperar | 91412
+6.01.02.03 | Estoques | -95666
+6.01.02.04 | Despesas antecipadas | -2467
+6.01.02.05 | Depósitos judiciais | 749336
+6.01.02.06 | Outros ativos | -76756
+6.01.02.07 | Obrigações Trabalhitas | 42807
+6.01.02.08 | Fornecedores | 736417
+6.01.02.09 | Impostos, taxas e contribuições a recolher | 647239
+6.01.02.10 | Pagamento de processos judiciais e administrativos | -343440
+6.01.02.11 | Autorizações a pagar | -246836
+6.01.02.12 | Receita Diferidas | -2235
+6.01.02.13 | Outros Passivos | -526266
+6.01.02.14 | Imposto de renda e contribuição social pagos | -228184
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -7019019
+6.03.01 | Novos Empréstimos | 0
+6.03.02 | Amortização de Empréstimos | -1197950
+6.03.03 | Dividendos e JSCP Pagos | -2174929
+6.03.04 | Instrumentos financeiros derivativos | -393628
+6.03.05 | Compra de ações em tesouraria, liquido de alienações | -2821
+6.03.06 | Juros pagos - Empréstimos | -205507
+6.03.07 | Pagamento de passivo de arrendamento | -1696314
+6.03.08 | Juros pagos sobre passivo de arrendamento | -1347870
+6.03.09 | Novos financiamentos licença 5G | 0
+6.03.10 | Dividendos e JSCP pagos aos acionistas não controladores | 0

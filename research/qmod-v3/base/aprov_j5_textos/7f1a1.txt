@@ -1,0 +1,70 @@
+ID: 7f1a1
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2019-09-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -883170
+3.06.02 | Despesas Financeiras | -1901177
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 938869
+2.01.04.01 | Empréstimos e Financiamentos | 938869
+2.01.04.01.01 | Em Moeda Nacional | 887547
+2.01.04.01.02 | Em Moeda Estrangeira | 51322
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 9960626
+2.02.01.01 | Empréstimos e Financiamentos | 9960626
+2.02.01.01.01 | Em Moeda Nacional | 4056143
+2.02.01.01.02 | Em Moeda Estrangeira | 5904483
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 2542943
+6.01.01 | Caixa Gerado nas Operações | 2990163
+6.01.01.01 | Resultado antes do imposto de renda e contribuição social | 760343
+6.01.01.02 | Depreciação e amortização | 1282291
+6.01.01.03 | Equivalência patrimonial em controladas e associadas | -16305
+6.01.01.04 | Provisão para participações nos resultados e bônus | 98908
+6.01.01.05 | Resultado nas alienações de ativo imobilizado e intangível | -1084
+6.01.01.06 | Provisão de demandas judiciais | 58087
+6.01.01.07 | Provisão (reversão) com créditos de liquidação duvidosa | -11109
+6.01.01.08 | Opção de ações outorgadas | 9762
+6.01.01.09 | Arrendamentos e concessões | 0
+6.01.01.10 | Receitas diferidas | 0
+6.01.01.11 | Take or pay | 0
+6.01.01.12 | Juros, variações monetárias e cambiais, líquidos | 913863
+6.01.01.13 | Outros | -64146
+6.01.01.14 | Créditos fiscais extemporâneos | -40447
+6.01.02 | Variações nos Ativos e Passivos | -447220
+6.01.02.01 | Partes relacionadas, líquidas | 3856
+6.01.02.02 | Contas a receber de clientes | 50761
+6.01.02.03 | Depósitos judiciais | 0
+6.01.02.04 | Outros tributos a recuperar | 0
+6.01.02.05 | Outros tributos a pagar | 0
+6.01.02.06 | Estoques | -22838
+6.01.02.07 | Ordenados e salários a pagar | -61799
+6.01.02.08 | Fornecedores | -18378
+6.01.02.09 | Arrendamentos e concessões a pagar | 0
+6.01.02.10 | Provisão para demandas judiciais | -86562
+6.01.02.11 | Outros passivos financeiros | -11516
+6.01.02.12 | Outros ativos e passivos, líquidos | -213957
+6.01.02.13 | Outros tributos, líquidos | -86787
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -1601526
+6.03.01 | Captações de empréstimos, financiamentos e debêntures | 1297899
+6.03.02 | Amortização de principal de empréstimos, financiamentos e debêntures | -1756975
+6.03.03 | Pagamento de juros de empréstimos, financiamentos e debêntures | -587677
+6.03.04 | Amortização de principal de arrendamento mercantil | -354257
+6.03.05 | Pagamento de juros de arrendamento mercantil | -145569
+6.03.06 | Amortização de principal de certificado de recebíveis imobiliários | 0
+6.03.07 | Pagamento de juros de certificado de recebíveis imobiliários | 0
+6.03.08 | Integralização de capital | 0
+6.03.09 | Instrumentos financeiros derivativos | 2047
+6.03.10 | Partes relacionadas - mútuo | 0
+6.03.11 | Dividendos pagos | -4233
+6.03.12 | Opção sobre ações exercidas | 0
+6.03.13 | Aquisição de participação de acionista não controlador | 0
+6.03.14 | Pagamentos de instrumentos financeiros derivativos | -52761

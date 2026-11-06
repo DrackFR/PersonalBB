@@ -1,0 +1,88 @@
+ID: 49107
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2020-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -80780
+3.06.02 | Despesas Financeiras | -137379
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2812688
+2.01.04.01 | Empréstimos e Financiamentos | 1759175
+2.01.04.01.01 | Em Moeda Nacional | 1759175
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 1013919
+2.01.04.03 | Financiamento por Arrendamento | 39594
+2.01.04.03.01 | Certificados de recebíveis imobiliários | 39594
+2.02.01 | Empréstimos e Financiamentos | 1171003
+2.02.01.01 | Empréstimos e Financiamentos | 749212
+2.02.01.01.01 | Em Moeda Nacional | 749212
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 399368
+2.02.01.03 | Financiamento por Arrendamento | 22423
+2.02.01.03.01 | Certificados de recebíveis imobiliários | 22423
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 175526
+6.01.01 | Caixa Gerado nas Operações | -115531
+6.01.01.01 | Lucro (prejuízo) Líquido do Período | -343759
+6.01.01.02 | Constituição de provisão para perda por redução ao valor recuperável | 106775
+6.01.01.03 | Recuperação de tributos no exercício | 0
+6.01.01.04 | Depreciação e amortização | 157387
+6.01.01.05 | Lucro (prejuízo) da alienação do imobilizado | -66
+6.01.01.06 | Imposto de renda e contribuição social diferidos | -230084
+6.01.01.07 | Provisão para perdas nos estoques | 14099
+6.01.01.08 | Provisão para riscos trabalhistas, fiscais e cíveis | 3408
+6.01.01.09 | Instrumentos patrimoniais outorgados | 11950
+6.01.01.11 | Perda em investimentos - Outros | 5
+6.01.01.12 | Juros e variações monetárias e cambiais | 77239
+6.01.01.14 | Dividendos e juros sobre capital próprio prescritos | 0
+6.01.01.15 | Baixa de Empréstimos Compulsórios | 0
+6.01.01.16 | Ajustes de conversão de balanço de controlada no exterior | 3864
+6.01.01.17 | Juros de títulos e valores mobiliários | -9885
+6.01.01.18 | Outros | -52829
+6.01.01.19 | Depreciação sobre direito de uso | 102880
+6.01.01.20 | Juros sobre passivo de arrendamento | 43485
+6.01.02 | Variações nos Ativos e Passivos | 474161
+6.01.02.01 | Contas a receber de clientes | 1441548
+6.01.02.02 | Créditos a receber de partes relacionadas | 0
+6.01.02.03 | Estoques | -83178
+6.01.02.04 | Tributos a recuperar | 57881
+6.01.02.05 | Outros ativos | 3414
+6.01.02.06 | Depósitos judiciais e outros | -1021
+6.01.02.07 | Fornecedores | -394304
+6.01.02.08 | Fornecedores - "Confirming" | -97717
+6.01.02.09 | Salários, provisões e contribuições sociais | -57597
+6.01.02.11 | IR e CSLL Pagos | 0
+6.01.02.12 | Imposto a Recolher | 0
+6.01.02.13 | IR e CSLL Diferido - Passivo | 0
+6.01.02.14 | Luvas a Apropriar | 0
+6.01.02.15 | Obrigações com Créditos Cedidos | 0
+6.01.02.16 | Outros passivos | 30741
+6.01.02.17 | Obrigações com administradoras de cartões | -305507
+6.01.02.18 | Outros Impostos e contribuições | -170390
+6.01.02.19 | Outras Contas a Receber | 0
+6.01.02.20 | Imposto de renda e contribuição social | 50291
+6.01.03 | Outros | -183104
+6.01.03.01 | Juros pagos | -48248
+6.01.03.02 | Imposto de renda e contribuição social pagos | -134760
+6.01.03.03 | Provisão para riscos trabalhistas, fiscais e cíveis pagos | -96
+6.03 | Caixa Líquido Atividades de Financiamento | 775237
+6.03.01 | Empréstimos e Financiamentos de ICMS | 0
+6.03.02 | Dividendos Pagos | 0
+6.03.03 | Captação de empréstimos e financiamento | 1697347
+6.03.04 | Custos a apropriar - Empréstimos | -6216
+6.03.05 | Amortização de empréstimos e financiamentos | -544646
+6.03.06 | Captação de empréstimos com partes relacionadas | 0
+6.03.07 | Amortização de empréstimos com partes relacionadas | -2
+6.03.08 | Juros sobre capital próprio pagos | -255250
+6.03.09 | Imposto de renda na fonte do juros sobre capital próprio pagos | -32718
+6.03.10 | Empréstimos Mútuo Diretores | 0
+6.03.11 | Captação de Debêntures | 0
+6.03.12 | Captação de certificados de recebíveis imobiliários | 0
+6.03.13 | Amortização de debêntures | 0
+6.03.14 | Amortização do certificado de recebíveis imobiliários | -17272
+6.03.15 | Amortização do passivo de arrendamento | -66006
+6.03.16 | Aquisição de ações de própria emissão | 0
+6.03.17 | Custos a apropriar - Debêntures | 0

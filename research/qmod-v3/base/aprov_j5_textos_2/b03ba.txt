@@ -1,0 +1,84 @@
+ID: b03ba
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2023-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -903738
+3.06.02 | Despesas Financeiras | -1292099
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1610571
+2.01.04.01 | Empréstimos e Financiamentos | 4619
+2.01.04.01.01 | Em Moeda Nacional | 4619
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 1450226
+2.01.04.03 | Financiamento por Arrendamento | 155726
+2.02.01 | Empréstimos e Financiamentos | 6165025
+2.02.01.01 | Empréstimos e Financiamentos | 56959
+2.02.01.01.01 | Em Moeda Nacional | 56959
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 3422746
+2.02.01.03 | Financiamento por Arrendamento | 2685320
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 679847
+6.01.01 | Caixa Gerado nas Operações | 2103182
+6.01.01.01 | Resultado antes do Imposto de Renda e Contribuição Social | -119681
+6.01.01.02 | Depreciação e Amortização | 455741
+6.01.01.03 | Provisão para Créditos de Liquidação Duvidosa | 456731
+6.01.01.04 | Provisão (reversão) para perdas tributárias, trabalhistas e cíveis | -128605
+6.01.01.05 | Provisão (Reversão) para Perdas dos Estoques | 0
+6.01.01.06 | Encargos financeiros | 1063741
+6.01.01.07 | Ajuste a Valor Presente do Contas a Receber | 843
+6.01.01.08 | Opções Outorgadas Reconhecidas | 31517
+6.01.01.09 | Rendimento de Títulos e Valores Mobiliários | -152535
+6.01.01.10 | Resultado na Venda ou Baixa de Ativos Não Circulantes | -5749
+6.01.01.11 | Baixa da Realização da Garantia "Escrow" de Ex-proprietários | 0
+6.01.01.12 | Equivalencia Patrimonial | 16404
+6.01.01.13 | Depreciação IFRS-16 | 223814
+6.01.01.14 | Amortização de intangíveis gerados em combinação de negócios | 237490
+6.01.01.15 | Custos Editoriais | 0
+6.01.01.16 | Amortização Mais Valia De Estoques | 0
+6.01.01.17 | Atualização Monetária de Contas a Receber na Venda de Controladas | -4443
+6.01.01.18 | Ajuste de preço em contas a pagar por aquisição | 59388
+6.01.01.19 | Perda por redução ao valor recuperável dos ativos | -36678
+6.01.01.20 | Resultado de operações derivativos | 5204
+6.01.02 | Variações nos Ativos e Passivos | -416498
+6.01.02.01 | (Aumento) em contas a receber | -536483
+6.01.02.02 | (Aumento) redução nos estoques | -67654
+6.01.02.03 | (Aumento) redução em adiantamentos | -12927
+6.01.02.04 | (Aumento) redução em tributos a recuperar | 50301
+6.01.02.05 | (Aumento) redução em depósitos judiciais | 871
+6.01.02.06 | (Aumento) redução nos demais ativos | 13667
+6.01.02.07 | Aumento (redução) em fornecedores | 25799
+6.01.02.08 | Aumento (redução) em obrigações trabalhistas | 18516
+6.01.02.09 | Aumento (redução) em obrigações fiscais | -22954
+6.01.02.10 | Aumento (redução) em adiantamentos de clientes | -34115
+6.01.02.11 | (Redução) em impostos e contribuições parcelados | 0
+6.01.02.12 | Pagamento de contingencias tributárias, trabalhistas e cíveis | -96165
+6.01.02.13 | Aumento (redução) nas demais contas a pagar | -31192
+6.01.02.14 | (Redução) aumento em fornecedores confirming | 0
+6.01.02.15 | (Aumento) redução em partes relacionadas | 0
+6.01.02.16 | (Redução) aumento em arrendamentos financeiros | 0
+6.01.02.17 | (Redução) aumento em fornecedores Risco sacado | 275838
+6.01.03 | Outros | -1006837
+6.01.03.01 | Imposto de renda e contribuição social pagos | -19911
+6.01.03.02 | Juros de empréstimos e debentures pagos | -674527
+6.01.03.03 | Juros de arrendamento por direito de uso pagos | -293585
+6.01.03.04 | Juros pagos em operações com derivativos | -18814
+6.03 | Caixa Líquido Atividades de Financiamento | -682997
+6.03.01 | Alienações de Ações em Tesouraria | -514
+6.03.02 | Aumento de capital | 0
+6.03.03 | Contratação de Empréstimos e Financiamentos | 60936
+6.03.04 | Pagamento de Empréstimos e Financiamentos | -795210
+6.03.05 | Pagamento de Dividendos aos Acionistas | 0
+6.03.06 | Emissão Debêntures | 1500000
+6.03.07 | Aquisição participação de não controladores | 0
+6.03.08 | Pagamento de arrendamento por direito de uso | -165414
+6.03.09 | Recebimento na Oferta de Ações de Controlada | 0
+6.03.10 | Participação de Não Controladores | 0
+6.03.11 | Custos de Repactuação das Debêntures | -25404
+6.03.12 | Parcelas Pagas em Aquisição de Empresas | -195870
+6.03.13 | Recompra de ações em tesouraria | -55398
+6.03.14 | Recompra de debêntures | -1006123

@@ -1,0 +1,78 @@
+ID: 1eee6
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2024-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -192830
+3.06.02 | Despesas Financeiras | -754069
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1404407
+2.01.04.01 | Empréstimos e Financiamentos | 1332005
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 72402
+2.01.04.03.01 | Passivo de arrendamento | 50231
+2.01.04.03.02 | Arrendamento outorga | 22171
+2.02.01 | Empréstimos e Financiamentos | 3715260
+2.02.01.01 | Empréstimos e Financiamentos | 3471917
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 243343
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 121882
+6.01.01 | Caixa Gerado nas Operações | 690636
+6.01.01.01 | Lucro (prejuízo) do exercício antes do imposto de renda | -621699
+6.01.01.02 | Provisões para bônus e gratificações | 26412
+6.01.01.03 | Juros incorridos nos empréstimos | 285533
+6.01.01.04 | Depreciação e amortização | 360296
+6.01.01.05 | Resultado de equivalência patrimonial | -7439
+6.01.01.06 | Plano de opção de ações | 2947
+6.01.01.07 | Baixa de ativos por perda (Impairment) | 88524
+6.01.01.08 | Atualização monetária e cambial | 1774
+6.01.01.09 | IR e CS corrente e diferido | 59394
+6.01.01.10 | Constituição de provisão para contingências, líquida | -4161
+6.01.01.11 | Juros apropriados - arrendamento concessão | 28967
+6.01.01.12 | Rendimento de aplicação financeira | -5697
+6.01.01.13 | Venda baixas do ativo imobilizado e intangível | 0
+6.01.01.14 | Reversão de Earn-out e Baixa de Arrendamento | -3811
+6.01.01.15 | Instrumentos financeiros derivativos | -26364
+6.01.01.16 | Outros | 38840
+6.01.01.17 | Apropriação e reversão de custos de captação de empréstimos | 12323
+6.01.01.18 | Ajuste valor presente arrendamento e concessão | 0
+6.01.01.19 | Amortização do bem de direito de uso | 58335
+6.01.01.20 | Receita realizada de hedge | 396462
+6.01.02 | Variações nos Ativos e Passivos | -206112
+6.01.02.01 | Contas a receber | -45429
+6.01.02.02 | Estoque | -68612
+6.01.02.03 | Impostos a recuperar | 9576
+6.01.02.04 | Despesas antecipadas e adiantamentos | -34450
+6.01.02.06 | Outros créditos | -42957
+6.01.02.07 | Fornecedores | -13506
+6.01.02.08 | Obrigações sociais e trabalhistas | -37854
+6.01.02.09 | Obrigações tributárias | 32268
+6.01.02.10 | Outras contas a pagar | 11233
+6.01.02.11 | Garantias e Depósitos caução | 0
+6.01.02.12 | Depósitos judiciais | -14991
+6.01.02.13 | Partes relacionadas | -1390
+6.01.03 | Outros | -362642
+6.01.03.01 | Pagamento risco sacado | 0
+6.01.03.02 | Pagamento de juros sobre empréstimos e financiamentos | -278546
+6.01.03.03 | Imposto de renda e contribuição social paga | -84327
+6.01.03.04 | Perda com instrumentos financeiros derivativos | 0
+6.01.03.07 | Adiantamento de clientes | 231
+6.03 | Caixa Líquido Atividades de Financiamento | 355178
+6.03.01 | Adiantamento para futuro aumento de capital | 500000
+6.03.02 | Captação de empréstimos | 0
+6.03.03 | Amortização de principal e juros de empréstimos | -61964
+6.03.05 | Arrendamento pago | -60729
+6.03.06 | Pagamento de dividendos | 0
+6.03.07 | Aplicações financeiras vinculadas | 0
+6.03.08 | Recompra bond | 0
+6.03.09 | Arrendamento de concessão | -22129
+6.03.10 | Custo de captação | 0
+6.03.11 | Outras contas a pagar com partes relacionadas | 0

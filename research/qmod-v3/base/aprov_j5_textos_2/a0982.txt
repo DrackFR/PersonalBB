@@ -1,0 +1,83 @@
+ID: a0982
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 27716
+3.06.02 | Despesas Financeiras | -464240
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 542516
+2.01.04.01 | Empréstimos e Financiamentos | 184137
+2.01.04.01.01 | Em Moeda Nacional | 64544
+2.01.04.01.02 | Em Moeda Estrangeira | 119593
+2.01.04.02 | Debêntures | 358379
+2.01.04.02.01 | Debêntures | 358379
+2.01.04.02.02 | Encargos de dividas | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 2511502
+2.02.01.01 | Empréstimos e Financiamentos | 1304337
+2.02.01.01.01 | Em Moeda Nacional | 788841
+2.02.01.01.02 | Em Moeda Estrangeira | 515496
+2.02.01.02 | Debêntures | 1207165
+2.02.01.02.01 | Debêntures | 1207165
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -39846
+6.01.01 | Caixa Gerado nas Operações | 491445
+6.01.01.01 | Lucro líquido do exercício | 276239
+6.01.01.03 | Provisão para créditos de liquidação duvidosa - outros créditos | 26398
+6.01.01.04 | Amortização e Depreciação | 174932
+6.01.01.05 | Variações monetárias e juros líquidos | 109619
+6.01.01.06 | Valor Residual de Intangível e Imobilizado | 0
+6.01.01.07 | Tributos e contribuições social diferidos | -34871
+6.01.01.08 | Provisões para processos judiciais e outros | 1183
+6.01.01.09 | Instrumento financeiro derivativo - hedge/swap - juros e variação cambial | 20477
+6.01.01.10 | Benefícios pós-emprego | 4325
+6.01.01.11 | Perda de recebíveis de clientes | 25542
+6.01.01.12 | Provisão para desativação de bens | 0
+6.01.01.13 | Marcação a mercado ativo indenizável | -119747
+6.01.01.14 | Outros | 0
+6.01.01.15 | P&D e eficiência energética | 0
+6.01.01.16 | Valores a receber de Parcela A e outros itens financeiros | 0
+6.01.01.17 | Ativos e passivos financeiros setoriais | 7348
+6.01.02 | Variações nos Ativos e Passivos | -304255
+6.01.02.01 | Consumidores, concessionários e permissionários | -271038
+6.01.02.02 | Aporte CCRTB | 0
+6.01.02.03 | Subvenção CDE - Desconto tarifário | 11037
+6.01.02.04 | Outros tributos compensáveis | 114546
+6.01.02.05 | Estoques | 0
+6.01.02.06 | Outros passivos | 24433
+6.01.02.07 | Pis/Cofins a serem restituidos a consumidores | 6865
+6.01.02.08 | Depósitos vinculados a litígios | -2184
+6.01.02.09 | Outros Ativos | -110585
+6.01.02.10 | Fornecedores | 107380
+6.01.02.11 | Salários, provisões e encargos sociais | -10972
+6.01.02.12 | Outras obrigações Fiscais | 24940
+6.01.02.13 | Taxas regulamentares | -1383
+6.01.02.14 | Valores a receber de Parcela A e outros itens financeiros | 0
+6.01.02.15 | Obrigações com benefício pós-emprego | 0
+6.01.02.16 | Ativos Financeiros Setoriais | -176042
+6.01.02.17 | Provisão para processos judiciais e outros | 0
+6.01.02.18 | Imposto de renda e contribuição social compensáveis | -22908
+6.01.02.19 | Imposto de renda e contribuição social a pagar | 127534
+6.01.02.20 | Passivos financeiros setoriais | -125878
+6.01.03 | Outros | -227036
+6.01.03.01 | Pagamento de imposto de renda e contribuição social | -169441
+6.01.03.02 | Pagamento de juros de empréstimos | -48131
+6.01.03.03 | Pagamento de processos judiciais e outros riscos | -3002
+6.01.03.04 | Pagamentos de juros de instrumento derivativo | -1683
+6.01.03.05 | Pagamento de juros de arrendamento | -100
+6.01.03.06 | Pagamento com benefícios pós-emprego | -4679
+6.03 | Caixa Líquido Atividades de Financiamento | 586197
+6.03.01 | Pagamento de empréstimos e financiamentos (principal) | -647889
+6.03.02 | Pagamento de juros de empréstimos (principal) | 0
+6.03.03 | Pagamento de juros de debêntures (principal) | 0
+6.03.04 | Captação de Debêntures | 0
+6.03.05 | Pagamento parcelamento especial | -770
+6.03.06 | Captação de empréstimos e Financiamentos | 1170000
+6.03.07 | Recebimentos de instrumento derivativo (principal) | 105750
+6.03.08 | Pagamento de dividendos | -40000
+6.03.09 | Pagamento de arrendamento financeiro (principal) | -894

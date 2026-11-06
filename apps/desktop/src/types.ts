@@ -66,5 +66,7 @@ export interface FnDef {
   help: [pt: string, en: string];
   /** Muscle-memory aliases, active only with ":alias on". */
   aliases?: string[];
+  /** Opens in a tab of its own: a panel showing another function keeps it and gains a tab (add-ons such as KRNS AI). */
+  ownTab?: boolean;
   render(v: View): Promise<void> | void;
 }

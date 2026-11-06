@@ -1,0 +1,70 @@
+ID: cacf7
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2021-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -18290
+3.06.02 | Despesas Financeiras | -43908
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 189137
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 54532
+2.01.04.03 | Financiamento por Arrendamento | 134605
+2.02.01 | Empréstimos e Financiamentos | 501790
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 79286
+2.02.01.03 | Financiamento por Arrendamento | 422504
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 131178
+6.01.01 | Caixa Gerado nas Operações | 244304
+6.01.01.01 | Lucro Líquido do Exercício | 79426
+6.01.01.02 | Depreciações e Amortizações | 157774
+6.01.01.03 | Provisão para Passivos Contingentes | 3682
+6.01.01.05 | Custo do Permanente Baixado ou Vendido | 3472
+6.01.01.06 | Imposto de Renda e Contribuição Social Diferidos | -5018
+6.01.01.07 | (Reversão) Provisão para Perdas de Estoque | 241
+6.01.01.08 | (Reversão) Provisão para Devedores Duvidosos | 379
+6.01.01.09 | Despesas de juros | 36748
+6.01.01.10 | IFRS 16 | 0
+6.01.01.11 | Créditos tributários de ação judicial | -38662
+6.01.01.12 | Plano de opções de compra ou subscrição de ações | 2670
+6.01.01.13 | Provisão para descontos financeiros | 0
+6.01.01.14 | Reversão/provisão para encargos cartão de crédito | 0
+6.01.01.15 | Provisão Dissídio/outras provisões | 0
+6.01.01.16 | Prestação de serviços incidentes sobre ação judicial | 2499
+6.01.01.17 | Descontos arrendamento a pagar | -7384
+6.01.01.18 | Outros | -354
+6.01.01.19 | Subvenção para investimento | 0
+6.01.01.20 | Imposto de Renda e Contribuição Social Corrente | 8831
+6.01.02 | Variações nos Ativos e Passivos | -113126
+6.01.02.01 | Aumento dos Créditos a Receber de Clientes | -38887
+6.01.02.02 | Aumento dos Estoques | -164456
+6.01.02.03 | Redução dos Depósitos Judiciais | 2549
+6.01.02.04 | (Aumento) Redução de Impostos de Renda e Contribuição Social a Pagar | 0
+6.01.02.05 | Redução/Aumento demais Impostos a Recuperar | 1293
+6.01.02.06 | Aumento de Fornecedores | 90452
+6.01.02.07 | Redução de Imposto de Renda e Contribuição Social a Pagar | 8457
+6.01.02.08 | Provisão IRPJ e CSLL | 0
+6.01.02.10 | Aumento dos Demais Grupos do Ativo | -5435
+6.01.02.11 | Aumento/Redução dos Demais Grupos do Passivo | -2398
+6.01.02.12 | (Redução) de Subvenção para Investimentos | 0
+6.01.02.13 | IRPJ e CSLL pagos | -4701
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -221755
+6.03.01 | Pagamento de Dividendos e Juros Sobre o Capital Próprio | -20442
+6.03.03 | Aquisições de Ações Próprias | -20406
+6.03.04 | Captações de Empréstimos / Financiamentos (Principal) | 0
+6.03.05 | Arrendamentos Mercantis Efetuados | 0
+6.03.06 | Pagamento de Arrendamentos Mercantis | -122464
+6.03.07 | Amortização de Principal e Juros de Financiamentos | -59126
+6.03.08 | Amortização de Juros de Financiamentos | 0
+6.03.09 | Mútuos com Partes Relacionadas | 0
+6.03.10 | Aumento de Capital | 0
+6.03.11 | Venda de ações em tesouraria pelo exercício de opção de compra | 683

@@ -1,0 +1,61 @@
+ID: 1afe4
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2020-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -188968
+3.06.02 | Despesas Financeiras | -277471
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1650780
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 14000
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 541070
+6.01.01 | Caixa Gerado nas Operações | 413283
+6.01.01.01 | Lucro Liquido (PrejuÃ­zo) do Exercicio | -33734
+6.01.01.02 | Despesa de Imposto de Renda e ContribuiÃ§Ã£o Social | -25965
+6.01.01.03 | DepreciaÃ§Ã£o e AmortizaÃ§Ã£o | 347096
+6.01.01.04 | Juros sobre EmprÃ©stimos e Financiamentos Provisionados | 112241
+6.01.01.06 | EquivalÃªncia Patrimonial | -29898
+6.01.01.07 | Movimento da ProvisÃ£o para Perdas em Ativos | -22902
+6.01.01.08 | ProvisÃ£o para Riscos TributÃ¡rios, CÃ­veis e Trabalhistas | 81740
+6.01.01.09 | Ganho (perda) na AlienaÃ§Ã£o, LÃ­quido de Baixa no Ativo Imobilizado | 1897
+6.01.01.10 | ApropriaÃ§Ã£o da Receita Diferida | -27840
+6.01.01.12 | Rendimento de Fundo de Investimento Exclusivo | -36633
+6.01.01.13 | Despesa com Plano de OpÃ§Ãµes de AÃ§Ãµes | 47281
+6.01.02 | Variações nos Ativos e Passivos | 123778
+6.01.02.01 | Contas a Receber | -1572199
+6.01.02.02 | TÃ­tulos e Valores MobiliÃ¡rios | 2606202
+6.01.02.03 | Estoques | -302114
+6.01.02.04 | Partes Relacionadas | -478876
+6.01.02.05 | Impostos a Recuperar | 67692
+6.01.02.06 | Outros Ativos | -49981
+6.01.02.07 | Fornecedores | -601325
+6.01.02.08 | Parceiros e outros repasses | 639256
+6.01.02.10 | SalÃ¡rios, FÃ©rias e Encargos Sociais | -26965
+6.01.02.11 | Impostos a Recolher | -178673
+6.01.02.12 | Partes Relacionadas | -72347
+6.01.02.14 | Outras Contas a Pagar | 93108
+6.01.03 | Outros | 4009
+6.01.03.01 | Imposto de Renda e ContribuiÃ§Ã£o Social Pagos | -23353
+6.01.03.02 | Recebimento de Dividendos de Controladas | 27362
+6.03 | Caixa Líquido Atividades de Financiamento | 450169
+6.03.01 | CaptaÃ§Ã£o de EmprÃ©stimos e Financiamentos | 800000
+6.03.02 | Pagamento de EmprÃ©stimos e Financiamentos | -18732
+6.03.03 | Pagamento de Juros sobre EmprÃ©stimos e Financiamentos | -485
+6.03.04 | Pagamento de Dividendos | 0
+6.03.06 | AÃ§Ãµes em Tesouraria, Adquiridas | -87585
+6.03.07 | Pagamento de arrendamento mercantil | -146674
+6.03.08 | Pagamento de juros sobre arrendamento mercantil | -96355

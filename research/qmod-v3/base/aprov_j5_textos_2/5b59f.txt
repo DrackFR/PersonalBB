@@ -1,0 +1,64 @@
+ID: 5b59f
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -30555
+3.06.02 | Despesas Financeiras | -74240
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 261387
+2.01.04.01 | Empréstimos e Financiamentos | 10160
+2.01.04.01.01 | Em Moeda Nacional | 10160
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 251227
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1278471
+2.02.01.01 | Empréstimos e Financiamentos | 21965
+2.02.01.01.01 | Em Moeda Nacional | 21965
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 1256506
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 19604
+6.01.01 | Caixa Gerado nas Operações | 72309
+6.01.01.01 | Lucro do Período | 244182
+6.01.01.02 | Depreciação | 614
+6.01.01.03 | Resultado de Equivalência Patrimonial | -4682
+6.01.01.04 | Resultado Financeiro | 38143
+6.01.01.05 | Impostos Diferidos | 2128
+6.01.01.06 | Opções de Ações | 1185
+6.01.01.07 | Amortização de Despesas Antecipadas | 2371
+6.01.01.08 | Provisão para Risco de Crédito | -6
+6.01.01.09 | Resultado com Instrumentos Financeiros Derivativos | 0
+6.01.01.10 | Variação do Valor Justo de Propriedades para Investimento | -211626
+6.01.01.11 | Resultado da Venda de Ativos | 0
+6.01.02 | Variações nos Ativos e Passivos | -52705
+6.01.02.01 | (Aumento) Redução de Contas a Receber | 6307
+6.01.02.02 | (Aumento) Redução de Impostos a Recuperar | -14919
+6.01.02.03 | (Aumento) Redução de Despesas Antecipadas | -1757
+6.01.02.04 | (Aumento) Redução de Outros Ativos | -2925
+6.01.02.05 | Aumento (Redução) de Obrigações Sociais e Trabalhistas | 2581
+6.01.02.06 | Aumento (Redução) de Obrigações Fiscais | 11026
+6.01.02.07 | Aumento (Redução) de Outros Passivos | -11695
+6.01.02.08 | Aumento (Redução) de Fornecedores | -31967
+6.01.02.09 | Imposto de Renda e Contribuição Social Pagos | -9356
+6.01.02.10 | Dividendos Recebidos de Investidas | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 123615
+6.03.01 | Captações de Empréstimos, Financiamentos e Debêntures | 293014
+6.03.02 | Amortização de Empréstimos, Financiamentos e Debêntures | -61771
+6.03.03 | Pagamentos de Juros | -45256
+6.03.04 | Aporte de Acionistas | 0
+6.03.05 | Gastos com Emissão de Ações | 0
+6.03.06 | Pagamento de Obrigações com Empresas Relacionadas | 0
+6.03.07 | Aumento de Obrigações com Empresas Relacionadas | 0
+6.03.08 | (Distribuição a) Aporte de Acionistas não Controladores | 40892
+6.03.09 | Pagamento de Dividendos | -87627
+6.03.10 | Aquisição e Resgate de Instrumentos Financeiros Derivativos | 0
+6.03.11 | (Pagamento) Recebimento de Derivativo | -7811
+6.03.12 | Pagamentos de Arrendamento | -207
+6.03.13 | Recebimentos pelo exercício de opção de ações | 37
+6.03.14 | Alienação (aquisição) de ações em tesouraria | -7656

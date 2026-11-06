@@ -1,0 +1,29 @@
+ID: 13ba2
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2019-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -70798
+3.06.02 | Despesas Financeiras | -80686
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 6077
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 6077
+2.02.01 | Empréstimos e Financiamentos | 268069
+2.02.01.01 | Empréstimos e Financiamentos | 259973
+2.02.01.01.01 | Em Moeda Nacional | 259973
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 8096
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -108296
+6.01.01 | Caixa Gerado nas Operações | -72609
+6.01.02 | Variações nos Ativos e Passivos | -22547
+6.01.03 | Outros | -13140
+6.03 | Caixa Líquido Atividades de Financiamento | 163610

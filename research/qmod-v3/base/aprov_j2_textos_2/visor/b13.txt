@@ -1,0 +1,185 @@
+== S58043 (3659 caracteres)
+Relatório dos auditores independentes sobre as demonstrações financeirasAos Administradores e AcionistasRaia Drogasil S.
+A.
+Examinamos as demonstrações financeiras da Raia Drogasil S.
+A.
+("Companhia"), que compreendem o balanço patrimonial em 31 de dezembro de 2013 e a respect [..+231 car.]
+   [..5 frases-padrão omitidas..]
+Nessa avaliação de riscos, o auditor considera os controles internos relevantes para a elaboração e adequada apresentação das demonstrações financeiras da Companhia para planejar os procedimentos de auditoria que são apropriados nas circunstâncias, mas não para fins de expressar uma opinião sobre a eficácia desses controles internos da Companhia.
+   [..2 frases-padrão omitidas..]
+Opinião sobre as demonstrações financeirasEm nossa opinião, as demonstrações financeiras acima referidas apresentam adequadamente, em todos os aspectos relevantes, a posição patrimonial e financeira da Raia Drogasil S.
+A. em 31 de dezembro de 2013, o desempenho de suas operações e os seus fluxos de caixa par [..+89 car.]
+Outros assuntosDemonstrações do valor adicionado Examinamos, também, as demonstrações do v [..+237 car.]
+Essas demonstrações foram submetidas aos mesmos procedimentos de auditoria descritos anteriormente e, em nossa opinião, estão adequadamente apresentadas, em todos os seus aspectos relevantes, em relação às demonstrações financeiras tomadas em conjunto.
+São Paulo, 17 de março de 2014.
+ERNST & YOUNGAuditores Independentes S.
+S.
+CRC-2SP015199/O-6Alexandre RubioContador CRC-1SP223361/O-2Patricia Nakano FerreiraContadora CRC-1SP234620/O-4
+
+== S58342 (25050 caracteres)
+Relatório do auditor independente sobre as demonstrações contábeis individuais e consolida [..+59 car.]
+A.
+São Luis - MAOpinião Examinamos as demonstrações contábeis individuais e consolidadas da Equatorial Energia S.
+A.
+(Companhia), identificadas como controladora e consolidado, respectivamente, que compreend [..+315 car.]
+Em nossa opinião, as demonstrações contábeis acima referidas apresentam adequadamente, em todos os aspectos relevantes, a posição patrimonial e financeira, individual e consolidada, da Companhia em 31 de dezembro de 2020, o desempenho individual e consolidado de suas operações e os seus respectivos fluxos de caixa individuais e consolidados para o exercício findo nessa data, de acordo com as práticas contábeis adotadas no Brasil e com as normas internacionais de relatório financeiro (IFRS) emitidas pelo International Accounting Standards Board (IASB).
+Base para opinião Nossa auditoria foi conduzida de acordo com as normas brasileiras e internacionais de auditoria.
+   [..3 frases-padrão omitidas..]
+Principais assuntos de auditoriaPrincipais assuntos de auditoria são aqueles que, em nosso [..+96 car.]
+Esses assuntos foram tratados no contexto de nossa auditoria das demonstrações contábeis individuais e consolidadas como um todo e na formação de nossa opinião sobre essas demonstrações contábeis individuais e consolidadas e, portanto, não expressamos uma opinião separada sobre esses assuntos.
+Para cada assunto abaixo, a descrição de como nossa auditoria tratou o assunto, incluindo  [..+141 car.]
+Nós cumprimos as responsabilidades descritas na seção intitulada "Responsabilidades do aud [..+147 car.]
+Dessa forma, nossa auditoria incluiu a condução de procedimentos planejados para responder a nossa avaliação de riscos de distorções significativas nas demonstrações contábeis.
+Os resultados de nossos procedimentos, incluindo aqueles executados para tratar os assuntos abaixo, fornecem a base para nossa opinião de auditoria sobre as demonstrações contábeis da Companhia.
+Infraestrutura da concessãoOs investimentos na infraestrutura da concessão de distribuição [..+98 car.]
+A., Equatorial Pará Distribuidora de Energia S.
+A., Equatorial Piauí Distribuidora de Energia S.
+A. e Equatorial Alagoas Distribuidora de Energia S.
+A.) são registrados como ativo de contrato durante a fase de construção, conforme preconiz [..+533 car.]
+Em 31 de dezembro de 2020, os montantes consolidados de ativo de contrato, ativo financeir [..+175 car.]
+O custo da infraestrutura é um componente relevante da fórmula para definição da tarifa a  [..+242 car.]
+Por essa razão, e em função dos montantes envolvidos, consideramos esse assunto significativo para a nossa auditoria.
+Como nossa auditoria conduziu esse assuntoNossos procedimentos de auditoria incluíram, entre outros:
+(i) a avaliação do desenho e implementação dos controles internos chave relacionados ao pr [..+557 car.]
+Avaliamos também a adequação das divulgações efetuadas sobre a infraestrutura da concessão [..+188 car.]
+Baseados no resultado dos procedimentos de auditoria efetuados, que estão consistentes com [..+269 car.]
+Controles gerais de tecnologia de informaçãoAs controladas da Companhia (Equatorial Maranhão Distribuidora de Energia S.
+A. e Equatorial Pará Distribuidora de Energia S.
+A.), impactadas pelos seus elevados números de transações, utilizam-se de uma complexa est [..+131 car.]
+Dessa forma, a eficácia no desenho e na operação destes controles é de suma importância pa [..+144 car.]
+   [..1 frases-padrão omitidas..]
+Devido à importância da e strutura de controle interno para as controladas da Companhia, c [..+60 car.]
+Como nossa auditoria conduziu esse assuntoNossos procedimentos incluíram, entre outros, o  [..+295 car.]
+As deficiências no desenho e na operação dos controles gerais de TI relacionados ao acesso [..+202 car.]
+Quando da identificação de inconsistências em relação aos controles gerais de tecnologia t [..+54 car.]
+(i) testes para controles compensatórios e (ii) avaliação substantiva da integridade dos r [..+99 car.]
+Com base nos resultados dos procedimentos acima, consideramos aceitáveis a estrutura de TI [..+391 car.]
+Reconhecimento da receita de energia distribuída, mas não faturadaAs receitas das controla [..+65 car.]
+A., Equatorial Pará Distribuidora de Energia S.
+A., Equatorial Piauí Distribuidora de Energia S.
+A. e Equatorial Alagoas Distribuidora de Energia S.
+A.) são oriundas, principalmente, do fornecimento de energia elétrica, sendo reconhecidas  [..+251 car.]
+O saldo de contas a receber derivado do fornecimento não faturado totaliza R$ 440.274 mil  [..+122 car.]
+O cálculo da receita não faturada foi considerado um assunto significativo para a nossa au [..+364 car.]
+Como nossa auditoria conduziu esse assuntoNossos procedimentos de auditoria incluíram, entre outros:
+(i) a avaliação do desenho e da eficácia operacional dos controles internos implementados  [..+497 car.]
+Baseados no resultado dos procedimentos de auditoria efetuados sobre as receitas não fatur [..+345 car.]
+Mensuração de ativos contratuais de transmissãoConforme divulgado na nota explicativa 4.8. [..+57 car.]
+A. e Integração Transmissora de Energia S.
+A. - INTESA) avaliam que mesmo após a conclusão da fase de construção da infraestrutura de transmissão segue existindo um ativo de contrato pela contrapartida da receita de construção, uma vez que é necessário a satisfação da obrigação de operar e manter, para que as controladas da Companhia passem a ter um direito incondicional de receber caixa.
+Em 31 de dezembro de 2020, o saldo consolidado do ativo de contrato é de R$ 11.073.213 mil.
+O reconhecimento do ativo de contrato e da receita de contrato com cliente de acordo com o [..+195 car.]
+Adicionalmente, a mensuração do progresso das controladas da Companhia em relação ao cumpr [..+389 car.]
+Ainda, por se tratar de um contrato de longo prazo, a identificação da taxa de desconto, q [..+140 car.]
+Devido à relevância dos valores e do julgamento significativo envolvido, consideramos a me [..+137 car.]
+Como nossa auditoria conduziu esse assuntoNossos procedimentos de auditoria incluíram, dentre outros:
+(i) o entendimento do processo das controladas da Companhia relacionado aos cálculos do at [..+712 car.]
+(a) análise do cumprimento do cronograma físico das obras em andamento, bem como a verificação da existência ou não de itens anormais ao cronograma físico atualizado da obra, com possíveis alterações de projeto, ou mudanças de fornecedores que possam gerar custos não capturados pelos controles internos das controladas da Companhia (b) avaliação das variações entre o orçamento inicial e orçamento atualizado das obras em andamento, e as justificativas apresentadas pela gestão da obra para os desvios e (c) caso aplicável, verificação de indícios de suficiência dos custos a incorrer, para conclusão das etapas construtivas dos empreendimentos (v) leitura dos contratos de concessão e seus aditivos para identificação das obrigações de performance previstas contratualmente, além de aspectos relacionados aos componentes variáveis aplicáveis ao preço do contrato (vi) a revisão dos fluxos de caixa projetados, das premissas relevantes utilizadas nas projeções de custos e na definição da taxa implícita de desconto utilizada no modelo com o auxílio de profissionais especializados em avaliação de empresas (vii) análise de eventual risco de penalizações por atrasos na construção ou indisponibilidade (viii) análise da eventual existência de contrato oneroso (ix) análises das comunicações com órgãos reguladores relacionadas à atividade de transmissão de energia elétrica e de mercado de valores mobiliários e (x) avaliação das divulgações efetuadas pelas controladas da Companhia nas demonstrações contábeis individuais e consolidadas.
+Baseados no resultado dos procedimentos de auditoria efetuados sobre a mensuração do ativo [..+399 car.]
+Outros assuntos Auditoria dos valores correspondentes As demonstrações contábeis individua [..+42 car.]
+A. para o exercício findo em 31 de dezembro de 2019 foram examinadas por outro auditor independente que emitiu relatório em 22 de maio de 2020 com opinião sem modificação sobre essas demonstrações contábeis individuais e consolidadas.
+Demonstrações do valor adicionado As demonstrações individual e consolidada do valor adici [..+322 car.]
+Para a formação de nossa opinião, avaliamos se essas demonstrações estão conciliadas com as demonstrações contábeis e registros contábeis, conforme aplicável, e se a sua forma e conteúdo estão de acordo com os critérios definidos no Pronunciamento Técnico NBC TG 09 - Demonstração do Valor Adicionado.
+Em nossa opinião, essas demonstrações do valor adicionado foram adequadamente elaboradas, em todos os aspectos relevantes, segundo os critérios definidos nesse Pronunciamento Técnico e são consistentes em relação às demonstrações contábeis individuais e consolidadas tomadas em conjunto.
+   [..1 frases-padrão omitidas..]
+Nossa opinião sobre as demonstrações contábeis individuais e consolidadas não abrange o Relatório da administração e não expressamos qualquer forma de conclusão de auditoria sobre esse relatório.
+   [..1 frases-padrão omitidas..]
+Se, com base no trabalho realizado, concluirmos que há distorção relevante no Relatório da administração, somos requeridos a comunicar esse fato.
+   [..10 frases-padrão omitidas..]
+Se concluirmos que existe incerteza relevante, devemos chamar atenção em nosso relatório de auditoria para as respectivas divulgações nas demonstrações contábeis indi viduais e consolidadas ou incluir modificação em nossa opinião, se as divulgações forem inadequadas.
+   [..6 frases-padrão omitidas..]
+Descrevemos esses assuntos em nosso relatório de auditoria, a menos que lei ou regulamento tenha proibido divulgação pública do assunto, ou quando, em circunstâncias extremamente raras, determinarmos que o assunto não deve ser comunicado em nosso relatório porque as consequências adversas de tal comunicação podem, dentro de uma perspectiva razoável, superar os benefícios da comunicação para o interesse público.
+Fortaleza, 24 de março de 2021ERNST & YOUNGAuditores Independentes S.
+S.
+CRC 2SP015199/O-6Carlos Santos Mota FilhoContador CRC PE020728/O-7-T-CE
+
+== S58372 (18939 caracteres)
+RELATÓRIO DO AUDITOR INDEPENDENTE SOBRE AS DEMONSTRAÇÕES FINANCEIRAS INDIVIDUAIS E CONSOLI [..+87 car.]
+A.
+São Paulo - SPOpiniãoExaminamos as demonstrações financeiras individuais e consolidadas da Oncoclínicas Serviços Médicos S.
+A.
+("Companhia"), identificadas como controladora e consolidado, respectivamente, que compree [..+306 car.]
+Em nossa opinião, as demonstrações financeiras acima referidas apresentam adequadamente, em todos os aspectos relevantes, a posição patrimonial e financeira, individual e consolidada, da Oncoclínicas Serviços Médicos S.
+A. em 31 de dezembro de 2025, o desempenho individual e consolidado de suas operações e os [..+283 car.]
+Base para opiniãoNossa auditoria foi conduzida de acordo com as normas brasileiras e internacionais de auditoria.
+   [..4 frases-padrão omitidas..]
+Incerteza relevante relacionada com a continuidade operacionalIncerteza relevante relacionada com a continuidade operacionalChamamos a atenção para a nota explicativa nº 1 às demonstrações financeiras individuais e consolidadas, que descreve que a Companhia apresentou prejuízo líquido consolidado de R$3.671 milhões em 2025 e, em 31 de dezembro de 2025, capital circulante líquido consolidado negativo de R$2.306 milhões, decorrente principalmente do não atingimento de determinados índices financeiros estabelecidos em contratos de empréstimos, financiamentos e debêntures, o que resultou na reclassificação de parcela relevante da dívida para o passivo circulante, e pode ensejar o vencimento antecipado e a exigibilidade dessas obrigações pelos credores, e coloca pressão relevante de liquidez na Companhia.
+A referida nota explicativa também descreve que a continuidade operacional da Companhia depende substancialmente da implementação bem-sucedida de planos da Diretoria que incluem, entre outros, negociações com credores para obtenção de dispensas (waivers) contratuais, acordos de adiamento de cobrança de dívidas (stand still) e a captação de novos recursos ou a reestruturação de suas obrigações financeiras, cujas conclusões não estão integralmente sob controle da Companhia.
+Esses eventos ou condições indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.
+Nossa opinião não está modificada em relação a esse assunto.
+Principais assuntos de auditoriaPrincipais assuntos de auditoria são aqueles que, em nosso [..+96 car.]
+Esses assuntos foram tratados no contexto de nossa auditoria das demonstrações financeiras individuais e consolidadas como um todo e na formação de nossa opinião sobre essas demonstrações financeiras individuais e consolidadas, e, portanto, não expressamos uma opinião separada sobre esses assuntos.
+Redução ao valor recuperável de ativos não circulantes ("impairment")Por que foi considera [..+263 car.]
+Esse assunto foi tratado como PAA em virtude da representatividade desses ativos, bem como [..+116 car.]
+Esses julgamentos são fundamentados em premissas que podem ser afetadas por eventos futuro [..+120 car.]
+Devido à relevância dos saldos, ao nível de incerteza e ao grau de julgamento inerentes à determinação dos valores recuperáveis correspondentes, consideramos esse tema um assunto significativo para a auditoria.
+Como nossa auditoria conduziu esse assuntoNossos procedimentos de auditoria incluíram, entre outros:
+(i) o entendimento dos controles internos e a avaliação dos critérios de definição e ident [..+911 car.]
+No decorrer de nossa auditoria, foram identificadas determinadas deficiências de controle  [..+67 car.]
+A Diretoria, como parte de sua avaliação, decidiu não registrar esse ajuste por ter sido considerado imaterial.
+Avaliamos a natureza, época e extensão de nossos procedimentos substantivos inicialmente p [..+54 car.]
+Com base no resultado dos procedimentos de auditoria acima sumariados e nas evidências obt [..+348 car.]
+Redução ao valor recuperável de ativos financeirosPor que foi considerado um PAAConforme m [..+438 car.]
+Esse assunto foi tratado como PAA em virtude da representatividade desses ativos, dos mont [..+585 car.]
+Como nossa auditoria conduziu esse assuntoNossos procedimentos de auditoria incluíram, entre outros:
+(i) o entendimento dos controles internos e a avaliação da adequação das políticas contábe [..+1267 car.]
+No decorrer de nossa auditoria, foram identificadas determinadas deficiências de controle interno.
+Avaliamos a natureza, época e extensão de nossos procedimentos substantivos inicialmente p [..+54 car.]
+Com base nas evidências obtidas por meio de nossos procedimentos de auditoria anteriorment [..+338 car.]
+Outros assuntosDemonstrações do valor adicionadoAs demonstrações individual e consolidada  [..+354 car.]
+Para a formação de nossa opinião, avaliamos se essas demonstrações estão conciliadas com as demonstrações financeiras e os registros contábeis, conforme aplicável, e se a sua forma e o seu conteúdo estão de acordo com os critérios definidos na NBC TG 09 - Demonstração do Valor Adicionado.
+Em nossa opinião, essas demonstrações do valor adicionado foram adequadamente elaboradas, em todos os aspectos relevantes, segundo os critérios definidos nessa norma e são consistentes em relação às demonstrações financeiras individuais e consolidadas tomadas em conjunto.
+Outras informações que acompanham as demonstrações financeiras individuais e consolidadas e o relatório do auditorA Diretoria da Companhia é responsável por essas outras informações que compreendem o Relatório da Administração e o Relatório de Resultados Nossa opinião sobre as demonstrações financeiras individuais e consolidadas não abrange o Relatório da Administração e o Relatório de Resultados, e não expressamos qualquer forma de conclusão de auditoria sobre esses relatórios.
+   [..1 frases-padrão omitidas..]
+Se, com base no trabalho realizado, concluirmos que há distorção relevante no Relatório da Administração ou no Relatório de Resultados, somos requeridos a comunicar esse fato.
+   [..1 frases-padrão omitidas..]
+Responsabilidades da Diretoria e da governança pelas demonstrações financeiras individuais e consolidadasA Diretoria é responsável pela elaboração e adequada apresentação das demonstrações financeiras individuais e consolidadas de acordo com as práticas contábeis adotadas no Brasil e com as IFRS Accounting Standards, emitidas pelo IASB, e pelos controles internos que ela determinou como necessários para permitir a elaboração de demonstrações financeiras livres de distorção relevante, independentemente se causada por fraude ou erro.
+   [..7 frases-padrão omitidas..]
+O risco de não detecção de distorção relevante resultante de fraude é maior do que o proveniente de erro, já que a fraude pode envolver o ato de burlar os controles internos, conluio, falsificação, omissão ou representações falsas intencionais. Obtemos entendimento dos controles internos relevantes para a auditoria para planejarmos procedimentos de auditoria apropriados às circunstâncias, mas não com o objetivo de expressarmos opinião sobre a eficácia dos controles internos da Companhia e de suas controladas. Avaliamos a adequação das políticas contábeis utilizadas e a razoabilidade das estimativas contábeis e respectivas divulgações feitas pela Diretoria. Concluímos sobre a adequação do us o, pela Diretoria, da base contábil de continuidade operacional e, com base nas evidências de auditoria obtidas, se existe incerteza relevante em relação a eventos ou condições que possam levantar dúvida significativa em relação à capacidade de continuidade operacional da Companhia.
+Se concluirmos que existe incerteza relevante, devemos chamar a atenção em nosso relatório de auditoria para as respectivas divulgações nas demonstrações financeiras individuais e consolidadas ou incluir modificação em nossa opinião, se as divulgações forem inadequadas.
+   [..6 frases-padrão omitidas..]
+Descrevemos esses assuntos em nosso relatório de auditoria, a menos que lei ou regulamento tenha proibido divulgação pública do assunto, ou quando, em circunstâncias extremamente raras, determinarmos que o assunto não deve ser comunicado em nosso relatório porque as consequências adversas de tal comunicação podem, dentro de uma perspectiva razoável, superar os benefícios da comunicação para o interesse público.
+São Paulo, 9 de abril de 2026DELOITTE TOUCHE TOHMATSUAuditores Independentes Ltda.
+CRC nº 2 SP 011609/O-8Daniel de Carvalho PrimoContadorCRC nº MG 076441/O-9
+
+== S58732 (7811 caracteres)
+Relatório dos auditores independentes sobre a revisão das informações trimestrais (ITR)Aos [..+46 car.]
+B.
+Duarte S.
+A.
+São Paulo - SPIntroduçãoRevisamos as informações financeiras intermediárias, individuais e consolidadas da Indústrias J.
+B.
+Duarte S.
+A.
+("Companhia"), contidas no Formulário de Informações Trimestrais (ITR) referentes ao  perí [..+350 car.]
+   [..2 frases-padrão omitidas..]
+Alcance da revisão Em função dos assuntos descritos nos parágrafos 1 a 5 incluídos na seção "Base para conclusão adversa" as referidas informações trimestrais não estão sendo apresentadas de acordo com as normas brasileiras de contabilidade.
+Nossa revisão considerou as Normas brasileiras e internacionais de revisão de informações  [..+226 car.]
+Desta forma, este relatório é emitido com conclusão adversa.
+   [..2 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+Base para conclusão adversa1.
+Registro de ativos contingentes - Créditos tributários Conforme nota explicativa n°7, a Co [..+130 car.]
+Consequentemente o patrimônio líquido está registrado a maior em R$ 33.548 mil, líquido de impostos.2.
+Contas a receber de partes relacionadas Conforme mencionado na nota explicativa n°8, em 31 [..+78 car.]
+Não foram registradas provisão para perdas com os referidos créditos no montante de R$ 60.446 mil.
+Consequentemente o patrimônio líquido do trimestre findo em 31 de março de 2021, está apresentado a maior em R$ 60.446 mil.3.
+Mensuração e registro de imóveis em CartórioConforme mencionado na nota explicativa n.º9 a [..+236 car.]
+Consequentemente, não obtivemos evidência apropriada e suficiente da efetiva propriedade dos imóveis e da necessidade de impairment dos valores registrados como propriedades para investimento.4.
+Dívida ativa da Procuradoria Geral da Fazenda Nacional (PGFN)Conforme nota explicativa n°1 [..+187 car.]
+Consequentemente, o resultado do trimestre está apresentado a menor em R$ 294 mil e o patr [..+66 car.]
+Controles internos e necessidade de melhorias A Companhia necessita de melhorias relevante [..+332 car.]
+Tais melhorias incluem a necessidade de controles adequados que garantam a integridade e c [..+401 car.]
+Incerteza relevante relacionada com a continuidade operacional Chamamos a atenção para a nota explicativa n° 1, que indica que a Companhia está com as atividades limitadas a atividades imobiliárias eventuais e aos investimentos em sua controlada NEWREALTY, que por sua vez ainda se encontra em fase pré-operacional.
+As demonstrações financeiras intermediárias, individuais e consolidadas foram preparadas no pressuposto da continuidade normal dos negócios da Companhia.
+As demonstrações financeiras individuais e consolidadas indicam prejuízos acumulados conso [..+61 car.]
+Ainda o passivo circulante consolidado excedeu o ativo circulante consolidado no montante de R$ 23.506 mil.
+Considerando  que a Companhia e sua controlada  vem operando substancialmente com  transações que envolvem imóveis urbanos e rurais, entendemos que além da necessidade da obtenção de recursos adicionais de seus acionistas, a limitação das atividades poderá impactar de forma relevante no fluxo financeiro da Companhia para os próximos anos e desta forma se torna imprescindível estudo para equilibrar e adequar a referida geração de caixa à atual realidade da Companhia, e a ausência de ações e plano para este assunto levanta dúvida significativa quanto à capacidade de continuidade operacional da Companhia.
+Nossa conclusão não contém ressalva em relação a esse assunto.
+ÊnfaseConforme nota explicativa n. 24 "b", em 07 de abril de 2021, através de despacho judicial, com extinção de execução de determinado processo trabalhista, resultando na redução da provisão para contingências trabalhistas no montante de R$ 541 mil, registrada no mês de abril de 2021.
+Nossa conclusão não está alterada por esse assunto.
+Outros assuntos - Demonstrações intermediárias do valor adicionado Revisamos a demonstraçã [..+438 car.]
+Devido à relevância dos assuntos descritos incl uídos na seção "Base para conclusão adversa", a demonstração do valor adicionado não foi elaborada, em todos os seus aspectos relevantes de acordo com as Normas Brasileiras de Contabilidade.
+São Paulo, 14 de julho de 2021.
+Francisco Eduardo Abreu FerreiraSócio - Responsável TécnicoCRC-SP 1SP-173.274/O-0Registro CVM: 1.212-2
+

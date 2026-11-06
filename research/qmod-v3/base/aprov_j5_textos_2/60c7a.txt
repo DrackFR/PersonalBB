@@ -1,0 +1,69 @@
+ID: 60c7a
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -4599406
+3.06.02 | Despesas Financeiras | -6501744
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 18044458
+2.01.04.01 | Empréstimos e Financiamentos | 15043888
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 3000570
+2.02.01 | Empréstimos e Financiamentos | 32895451
+2.02.01.01 | Empréstimos e Financiamentos | 24591147
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 8304304
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 2401488
+6.01.01 | Caixa Gerado nas Operações | 12523713
+6.01.01.01 | Lucro antes do imposto sobre a renda e contribuição social | 2172448
+6.01.01.02 | Depreciação e amortização | 6440319
+6.01.01.03 | Amortização de ativos de contratos com clientes | 501846
+6.01.01.04 | Resultado da equivalência patrimonial | 186083
+6.01.01.05 | Resultado apurado nas baixas do ativo imobilizado | -59412
+6.01.01.06 | Juros, variações monetárias e cambiais, líquidos | 2447002
+6.01.01.07 | Mudança no valor justo de instrumentos financeiros passivos | 483363
+6.01.01.08 | Resultado com instrumentos financeiros derivativos | 1134680
+6.01.01.09 | Mudança no valor justo dos estoques - Hedge de valor justo | 49334
+6.01.01.10 | Ganho por compra vantajosa | -162593
+6.01.01.11 | Resultado decorrente de mudança no valor justo dos ativos biológicos, líquido de realização | 18395
+6.01.01.12 | Créditos de PIS e COFINS sobre combustíveis, líquidos | -1465726
+6.01.01.13 | Reconhecimento de créditos fiscais extemporâneos e outros resultados, líquido | 647312
+6.01.01.14 | Subvenções governamentais | -179645
+6.01.01.15 | Outros | 310307
+6.01.02 | Variações nos Ativos e Passivos | -10122225
+6.01.02.01 | Contas a receber de clientes | -4756306
+6.01.02.02 | Estoques | -5101291
+6.01.02.03 | Adiantamentos a fornecedores | 260484
+6.01.02.04 | Caixa restrito | 1265791
+6.01.02.05 | Pagamentos de ativos de contratos com clientes | -407787
+6.01.02.06 | Instrumentos financeiros derivativos | -2482002
+6.01.02.07 | Partes relacionadas | -704229
+6.01.02.08 | Fornecedores | -1061060
+6.01.02.09 | Adiantamentos de clientes | 3479759
+6.01.02.10 | Tributos a recuperar e a pagar | 387825
+6.01.02.11 | Ordenados e salários a pagar | -302124
+6.01.02.12 | Outros, líquidos | -512685
+6.01.02.13 | Pagamento de imposto sobre a renda e contribuição social sobre o lucro líquido | -188600
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 4175951
+6.03.01 | Captações de empréstimos e financiamentos de terceiros, líquidas de gastos | 19049299
+6.03.02 | Pagamentos de principal de empréstimos e financiamentos de terceiros | -8843398
+6.03.03 | Juros pagos sobre empréstimos e financiamentos de terceiros | -2129323
+6.03.04 | Pagamentos de passivo de arrendamento de terceiros | -2467192
+6.03.05 | Pagamentos de passivo de arrendamento de partes relacionadas | -225376
+6.03.06 | Gestão de recursos financeiros de partes relacionadas, líquidos e outros | -48885
+6.03.07 | Aplicações financeiras vinculadas a financiamentos (caixa restrito) | 0
+6.03.08 | Pagamentos de dividendos e JCP | -1159174
+6.03.09 | Ações em tesouraria | 0
+6.03.10 | Aumento de capital | 0
+6.03.11 | Gastos com emissão de ações | 0
+6.03.12 | Ações em tesouraria | 0

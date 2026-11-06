@@ -1,0 +1,77 @@
+ID: b3565
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2020-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -156
+3.06.02 | Despesas Financeiras | -9884
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 20313
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 12506
+2.01.04.03 | Financiamento por Arrendamento | 7807
+2.02.01 | Empréstimos e Financiamentos | 58132
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 27139
+2.02.01.03 | Financiamento por Arrendamento | 30993
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 29725
+6.01.01 | Caixa Gerado nas Operações | 33624
+6.01.01.01 | Lucro Líquido do Exercício | 4956
+6.01.01.02 | Depreciação e Amortização | 23082
+6.01.01.03 | Despesas com Emissão de Ações, de Exercício Anterior | 0
+6.01.01.04 | Ajustes de Exercício Anterior | 0
+6.01.01.05 | Equivalencia Patrimonial em perda por investimento | 0
+6.01.01.06 | Depreciacao e amortizacao por aquisicao de empresa | 0
+6.01.01.07 | Provisao para credito de liquidacao duvidosa | 527
+6.01.01.08 | Provisao para contingencia | -4714
+6.01.01.09 | Provisao para bonus e participacao nos resultados | 3076
+6.01.01.10 | Imposto de renda e contribuicao social corrente e diferidos | -2603
+6.01.01.11 | Impairment de agio | 0
+6.01.01.12 | Lucro ou prejuizo na alienacao de imobilizado e intangivel | 37
+6.01.01.13 | Valor da marca na aquisicao de investimento | 0
+6.01.01.14 | Valor da carteira de clientes na aquisicao de investimentos | 0
+6.01.01.15 | Valor do software na aquisicao de investimento | 0
+6.01.01.16 | Agio na aquisicao de investimento | 0
+6.01.01.17 | IR e CS diferidos por aquisicaoes de empresas | 0
+6.01.01.18 | Plano de remuneração em ações | 289
+6.01.01.19 | Juros e AVP Incorridos | 8974
+6.01.02 | Variações nos Ativos e Passivos | -3899
+6.01.02.01 | Contas a Receber | 4799
+6.01.02.02 | Despesas Antecipadas | 70
+6.01.02.03 | Impostos a Recuperar | -1512
+6.01.02.04 | Imposto de Renda e Contribuição Social Pagos | -4447
+6.01.02.05 | Outros Créditos a Receber | 1420
+6.01.02.06 | Fornecedores e Prestadores de Serviços | 476
+6.01.02.07 | Salários, Encargos Sociais e Provisões Trabalhistas | 2140
+6.01.02.08 | Obrigações Tributárias | 1201
+6.01.02.09 | Contingencias pagas | -581
+6.01.02.10 | Outras Contas a Pagar | 0
+6.01.02.11 | Adiantamento de clientes | 3475
+6.01.02.12 | Partes relacionadas | -142
+6.01.02.13 | Lucro ou prejuizo na alienacao de imobilizado e intangivel | 0
+6.01.02.14 | Dividendos a Distribuir por controladas | 0
+6.01.02.15 | Provisoes Diversas | 0
+6.01.02.16 | Juros Pagos | -10798
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -24533
+6.03.01 | Aumento de Capital | 0
+6.03.02 | Distribuição de Dividendos | 0
+6.03.03 | Pagamento Antecipado de Stock Options | 0
+6.03.04 | Captação de Empréstimos e Financiamentos | 0
+6.03.05 | Amortização de Empréstimos e Financiamentos | -17473
+6.03.06 | Provisão de Remuneração em ações | 0
+6.03.07 | Partes Relacionadas | 0
+6.03.08 | Distribuição de juros sobre capital próprio | 0
+6.03.09 | Aquisição de ações para manutenção em tesouraria | -8355
+6.03.10 | Custo com emissão de ações | -126
+6.03.11 | Amortizacao de obrigacao por aquisicao de investimento | 0
+6.03.12 | Pagamentos de Arrendamentos | -7267
+6.03.13 | Alienação de ações em tesouraria | 8688

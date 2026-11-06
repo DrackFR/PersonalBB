@@ -1,0 +1,58 @@
+ID: 833eb
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2018-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 8462
+3.06.02 | Despesas Financeiras | -7235
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 27459
+2.01.04.01 | Empréstimos e Financiamentos | 27459
+2.01.04.01.01 | Em Moeda Nacional | 27459
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 0
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 98176
+6.01.01 | Caixa Gerado nas Operações | 58093
+6.01.01.01 | Lucro líquido do execício | 34313
+6.01.01.02 | IR e CS diferidos líquidos | 5052
+6.01.01.03 | Variação monetária cambial e juros | 669
+6.01.01.04 | Depreciação e amortização | 14837
+6.01.01.05 | Provisão para perda de créditos de liquidação duvidosa | 592
+6.01.01.06 | Resultado na venda de ativos permanentes | 150
+6.01.01.07 | Plano de opção para compra de ações | 1657
+6.01.01.08 | Provisão para ajuste a valor de realização de estoque | 439
+6.01.01.09 | Provisão para contingência | 321
+6.01.01.10 | Beneficios a empregados | 63
+6.01.01.11 | Plano de pensão beneficios a empregados | 0
+6.01.02 | Variações nos Ativos e Passivos | 40083
+6.01.02.01 | Contas a receber | 57519
+6.01.02.02 | Estoques | -17868
+6.01.02.03 | Impostos a recuperar | 1371
+6.01.02.04 | Outros ativos | 7904
+6.01.02.05 | Fornecedores | 22454
+6.01.02.06 | Contas a pagar e provisões | -20642
+6.01.02.07 | IRPJ e CSLL | -10
+6.01.02.08 | IRPJ e CSLL Pagos | 0
+6.01.02.09 | Obrigações tributárias | -10143
+6.01.02.10 | Juros pagos por empréstimos | -502
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -72
+6.03.01 | Aumento de capital | 0
+6.03.02 | Aplicações financeiras | -72
+6.03.03 | Juros sobre capital próprio e dividendos | 0
+6.03.04 | Empréstimos tomados | 0
+6.03.05 | Pagamentos de empréstimos | 0
+6.03.06 | Partes relacionadas | 0
+6.03.07 | Aquisição de ações para tesouraria | 0
+6.03.08 | Alienação de ações em tesouraria, pelo exercício de opção de compra | 0

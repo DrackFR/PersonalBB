@@ -1,0 +1,72 @@
+ID: 31dda
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 55184
+3.06.02 | Despesas Financeiras | -13144
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 39071
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 32265
+2.01.04.03 | Financiamento por Arrendamento | 6806
+2.01.04.03.01 | Arrendamentos | 3299
+2.01.04.03.02 | Direito de Uso de Imóvel | 3507
+2.02.01 | Empréstimos e Financiamentos | 10641
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 10641
+2.02.01.03.01 | Arrendamentos | 294
+2.02.01.03.02 | Direito de Uso de Imóvel | 10347
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 245842
+6.01.01 | Caixa Gerado nas Operações | 294606
+6.01.01.01 | Lucro líquido | 124253
+6.01.01.02 | Depreciação e amortização | 87606
+6.01.01.03 | Amortização mais valia | 11054
+6.01.01.04 | Despesas financeiras sobre empréstimos, financiamentos e debêntures | 4007
+6.01.01.05 | Custos de transação sobre empréstimos e debêntures | 666
+6.01.01.06 | Despesas financeiras por aquisição de investimentos | 739
+6.01.01.07 | Redução ao valor recuperável do contas a receber | 392
+6.01.01.08 | Provisões para perdas cíveis, trabalhistas e fiscais | 4541
+6.01.01.09 | Juros e multas de provisões para contigências | 2194
+6.01.01.10 | Baixa do ativo imobilizado | 0
+6.01.01.11 | Baixa de arrendamento | 0
+6.01.01.12 | Mudança no valor justo da contraprestação contingente | 5216
+6.01.01.13 | Atualização pro rata remuneração em aquisição complementar | 14546
+6.01.01.16 | Depósito judicial no resultado | 209
+6.01.01.17 | Atualização de depósitos judiciais | -651
+6.01.01.19 | Plano de ações restritas | 77
+6.01.01.20 | Impostos sobre lucro IR e CSLL - Correntes e Diferidos | 39757
+6.01.02 | Variações nos Ativos e Passivos | -3699
+6.01.02.01 | Contas a receber | -22617
+6.01.02.02 | Depósitos judiciais | -2021
+6.01.02.03 | Partes relacionadas | 0
+6.01.02.04 | Despesas antecipadas | -6710
+6.01.02.05 | Impostos a recuperar | -4990
+6.01.02.06 | Outros ativos | 367
+6.01.02.07 | Fornecedores | 14978
+6.01.02.08 | Obrigações trabalhistas, férias e encargos sociais | -9207
+6.01.02.09 | Obrigações tributárias | -9084
+6.01.02.11 | Partes relacionadas | 642
+6.01.02.12 | Adiantamento de clientes | 4373
+6.01.02.13 | Outras contas a pagar | -2692
+6.01.02.14 | Provisões para perdas cíveis e trabalhistas | 33262
+6.01.02.15 | Imposto de renda e contribuição social diferido | 0
+6.01.03 | Outros | -45065
+6.01.03.01 | Imposto de renda e contribuição social pagos | -45065
+6.03 | Caixa Líquido Atividades de Financiamento | -81463
+6.03.01 | Captação de empréstimos e financiamentos, arrendamentos e debêntures | 176
+6.03.02 | Pagamento de empréstimos e financiamentos, arrendamentos e debêntures | -38599
+6.03.03 | Juros e custos pagos sobre empréstimos, financiamentos e debêntures | -3472
+6.03.04 | Gastos com emissão de ações | 0
+6.03.05 | Aumento de capital social | 0
+6.03.06 | Dividendos pagos | -38169
+6.03.09 | Ações em tesouraria | -1399

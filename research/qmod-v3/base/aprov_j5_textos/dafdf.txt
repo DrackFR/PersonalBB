@@ -1,0 +1,59 @@
+ID: dafdf
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2019-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 1876
+3.06.02 | Despesas Financeiras | -42045
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 105269
+2.01.04.01 | Empréstimos e Financiamentos | 105269
+2.01.04.01.01 | Em Moeda Nacional | 102927
+2.01.04.01.02 | Em Moeda Estrangeira | 2342
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 435643
+2.02.01.01 | Empréstimos e Financiamentos | 435643
+2.02.01.01.01 | Em Moeda Nacional | 346251
+2.02.01.01.02 | Em Moeda Estrangeira | 89392
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 387164
+6.01.01 | Caixa Gerado nas Operações | 743745
+6.01.01.01 | Lucro/Prejuízo do Período | 607274
+6.01.01.02 | Depreciação e Amortização | 60452
+6.01.01.03 | Resultado das Vendas de Ativos Permanentes | 17548
+6.01.01.04 | Equivalência Patrimonial | -4039
+6.01.01.05 | (Ganhos) Perdas Cambiais | 2655
+6.01.01.06 | Despesas/receitas de Juros e Relacionadas, líquidas | -4531
+6.01.01.07 | Despesas de Remuneração com Base em Ações | 9006
+6.01.01.08 | Redução ao Valor Recuperável de Ativos "Impairment" | 2728
+6.01.01.10 | Provisões (PEC, Estoques, Contingências e Provisões para Devolução) | 52652
+6.01.02 | Variações nos Ativos e Passivos | -356581
+6.01.02.01 | Contas a Receber de Clientes | 330549
+6.01.02.02 | Estoques | -90306
+6.01.02.03 | Tributos a Recuperar | -514393
+6.01.02.04 | Depósitos Judiciais e Outros | -3016
+6.01.02.05 | Demais Contas a Receber | -12264
+6.01.02.06 | Fornecedores | -5341
+6.01.02.07 | Cessão de Créditos por Fornecedores | -28624
+6.01.02.08 | Tributos a Recolher | -178
+6.01.02.09 | Salários e Encargos Sociais | 16452
+6.01.02.10 | Contas a Pagar | -24597
+6.01.02.11 | Juros da Operação | -8633
+6.01.02.12 | Demais Contas a Pagar | -13036
+6.01.02.13 | Instrumentos Financeiros Derivativos | 3118
+6.01.02.14 | Imposto de Renda e Contribuição Social Pagos | -6312
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -692284
+6.03.01 | Recebimento por Alienações de Ações em Tesouraria | 8930
+6.03.03 | Recebimento por Empréstimos Tomados | 0
+6.03.04 | Pagamento de Empréstimos - Principal | -54973
+6.03.05 | Derivativos Referente a Empréstimos | 0
+6.03.06 | Pagamento de Empréstimos - Juros | -13552
+6.03.07 | Compra de Ações em Tesouraria | -50938
+6.03.08 | Dividendos Pagos | -581751

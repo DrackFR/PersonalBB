@@ -1,0 +1,929 @@
+{
+ "T01145": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da controlada.",
+  "f": null,
+  "nota": "ênfase CELPA (controlada) em recuperação judicial; opinião limpa"
+ },
+ "T02811": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T04900": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T06063": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas ações, nem todas sob controle da Companhia, indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase MURGC; PL negativo"
+ },
+ "T07995": {
+  "a": null,
+  "b": null,
+  "c": "Em nossa opinião, exceto pelos possíveis efeitos do assunto descrito no parágrafo Base para opinião com ressalva",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva PIS/COFINS sobre indenização; ênfases sem continuidade"
+ },
+ "T09441": {
+  "a": null,
+  "b": null,
+  "c": "Conclusão com ressalva ... exceto quanto aos possíveis efeitos do assunto descrito no parágrafo Base para conclusão com ressalva",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva acordos de leniência"
+ },
+ "T10013": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T11320": {
+  "a": null,
+  "b": null,
+  "c": "Em nossa opinião, exceto pelos efeitos dos assuntos descritos na seção a seguir intitulada \"Base para opinião com ressalva\"",
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "ressalva investigações + MURGC"
+ },
+ "T12558": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Esses eventos ou condições, indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T15536": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo"
+ },
+ "T16533": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "ainda indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T16879": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à continuidade operacional da TLSA.",
+  "f": null,
+  "nota": "ênfase controlada em conjunto Transnordestina; conclusão limpa"
+ },
+ "T18144": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T18998": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T21252": {
+  "a": null,
+  "b": null,
+  "c": "Opinião com RessalvaEm nossa opinião, exceto pela falta de apresentação de demonstrações complementares e comparativas",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "dois relatórios (BR GAAP e especiais IFRS), ambos com ressalva; ênfases sem continuidade"
+ },
+ "T21868": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo; ênfases reapresentação e IFRS"
+ },
+ "T22286": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "Risco de continuidade da investida não controlada Renova Energia S.A. ... incerteza relevante que pode levantar dúvida significativa quanto à sua capacidade de continuidade operacional.",
+  "f": null,
+  "nota": "ênfase sobre investida Renova; opinião limpa"
+ },
+ "T22411": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "Risco de continuidade da investida não controlada Renova Energia S.A. ... dúvida significativa quanto à sua capacidade de continuidade operacional.",
+  "f": null,
+  "nota": "ênfase sobre investida indireta Renova; PAA cita risco de continuidade de investidas"
+ },
+ "T23147": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T23769": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Renova e de suas controladas.",
+  "f": null,
+  "nota": "controlada em conjunto indireta Renova; conclusão limpa"
+ },
+ "T24062": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T25937": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T26449": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo"
+ },
+ "T27622": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essa situação, entre outras descritas na nota explicativa n° 1.3, indicam a existência de incerteza relevante que pode levantar dúvida significativa sobre sua continuidade operacional.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC; sujeito = a Companhia e suas controladas"
+ },
+ "T28431": {
+  "a": null,
+  "b": null,
+  "c": "Conclusão com ressalva sobre as informações intermediárias individuais e consolidadasCom base em nossa revisão, com exceção do assunto descrito no parágrafo anterior",
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "ressalva provisão M Cartões + MURGC"
+ },
+ "T29610": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T31144": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T33271": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T33329": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essa situação, entre outras descritas na Nota 1, suscita incerteza significativa sobre sua continuidade operacional",
+  "e": null,
+  "f": null,
+  "nota": "ênfase 'Continuidade das operações da Companhia'"
+ },
+ "T33951": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "Risco de continuidade operacional da controlada em conjunto Renova Energia S.A. ... incerteza relevante que pode levantar dúvida significativa quanto à sua capacidade de continuidade operacional.",
+  "f": null,
+  "nota": "Renova; conclusão limpa"
+ },
+ "T34533": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que levanta dúvida significativa quanto à capacidade de realização dos ativos da Companhia e de liquidação de suas obrigações",
+  "e": null,
+  "f": null,
+  "nota": "redação antiga de continuidade (pressuposto de continuidade normal das operações); própria Companhia"
+ },
+ "T34930": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional dessa controlada em conjunto.",
+  "f": null,
+  "nota": "Renova; conclusão limpa"
+ },
+ "T38943": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "esses eventos ou condições ainda indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de retomada e continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T39540": {
+  "a": null,
+  "b": null,
+  "c": "Com base em nossa revisão, exceto pelo efeito do assunto descrito no parágrafo \"Base para conclusão com ressalva\"",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva classificação de dívida com covenant"
+ },
+ "T42020": {
+  "a": null,
+  "b": null,
+  "c": "Opinião com ressalvaExaminamos as demonstrações contábeis consolidadas do Banco BTG Pactual ... exceto pelos efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva\"",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "dois relatórios: individual (BR GAAP) limpo; consolidado (reemitido) com ressalva sobre transferência de participação"
+ },
+ "T42189": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T42316": {
+  "a": null,
+  "b": null,
+  "c": "Em nossa opinião, exceto pelos possíveis efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva\"",
+  "d": "Esses eventos ou condições indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "ressalva investigações + MURGC"
+ },
+ "T44070": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Incerteza relevante relacionada com a continuidade operacional ... reflete dúvida significativa de como os ativos serão realizados e os passivos serão pagos",
+  "e": null,
+  "f": null,
+  "nota": "MURGC da Companhia e controladas; 'Outros assuntos' cita abstenção do ano anterior (não é modificação)"
+ },
+ "T44492": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Incerteza relevante relacionada com a continuidade operacional... Assim, a sua continuidade operacional está diretamente relacionada ao êxito na adoção das medidas da administração",
+  "e": null,
+  "f": null,
+  "nota": "MURGC sem a frase-padrão 'dúvida significativa'; parágrafo de terreno 'não nos foi possível concluir' sem modificação"
+ },
+ "T44575": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo; ênfase diz que deixou de existir a incerteza relevante de continuidade do relatório anterior"
+ },
+ "T44976": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo"
+ },
+ "T48413": {
+  "a": null,
+  "b": "Abstenção de conclusão... não nos foi possível expressarmos uma conclusão ... Consequentemente, não expressamos conclusão sobre as informações trimestrais individuais e consolidadas",
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "abstenção (MP 579); ênfases sobre coligada CEMAT e distribuidoras ('está avaliando a continuidade das operações dessas empresas') sem incerteza relevante declarada: não rotulado (e)"
+ },
+ "T48806": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T50672": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T51859": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à sua capacidade de continuidade operacional.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC; sujeito = a Companhia"
+ },
+ "T52897": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à continuidade operacional da TLSA.",
+  "f": null,
+  "nota": "ênfase controlada em conjunto Transnordestina; opinião limpa"
+ },
+ "T53535": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que pode levantar dúvida quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida quanto: (i) à capacidade de continuidade operacional da ABV",
+  "f": null,
+  "nota": "ênfase da própria Companhia + ênfase de controlada em conjunto Viracopos (e Concepa, encerramento de concessão)"
+ },
+ "T55977": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T56657": {
+  "a": null,
+  "b": null,
+  "c": "Conclusão com ressalva ... exceto pelos efeitos do assunto descrito na seção intitulada Base para conclusão com ressalva",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva reversão de provisão ICMS/PIS-COFINS"
+ },
+ "T56966": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Esses eventos e situações, indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T58318": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essa situação, entre outras descritas na nota explicativa n° 1.3, indicam a existência de incerteza relevante que pode levantar dúvida significativa sobre sua continuidade operacional.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC; sujeito = a Companhia e suas controladas"
+ },
+ "T58361": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo; ênfase IFRS x BR GAAP"
+ },
+ "T61842": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo"
+ },
+ "T63181": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T63755": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto a capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T65157": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à continuidade operacional da TLSA.",
+  "f": null,
+  "nota": "controlada em conjunto Transnordestina; conclusão limpa"
+ },
+ "T66686": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "esses eventos ou condições ainda indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de retomada e continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T66865": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo"
+ },
+ "T67752": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T68182": {
+  "a": null,
+  "b": null,
+  "c": "Conclusão com ressalvaCom base em nossa revisão, com exceção do assunto descrito no parágrafo anterior",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva covenant/classificação de debêntures"
+ },
+ "T69627": {
+  "a": null,
+  "b": null,
+  "c": "Em nossa opinião, exceto pelos efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva\"",
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "ressalva M Cartões + MURGC"
+ },
+ "T70049": {
+  "a": null,
+  "b": null,
+  "c": "Conclusão com ressalva sobre as informações intermediárias Com base em nossa revisão, exceto pelos possíveis efeitos do assunto descrito ... limitação de escopo",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva por limitação de escopo e desvio de prática; 'não expressamos opinião ou qualquer forma de asseguração' sobre DF 2017 não é modificação"
+ },
+ "T70443": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Renova Energia S.A. e da Madeira Energia S.A..",
+  "f": null,
+  "nota": "controlada em conjunto Renova e coligada Madeira; opinião limpa"
+ },
+ "T70748": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo; ênfase OCPC 04"
+ },
+ "T71395": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "fatores esses que geram dúvidas significativas quanto à sua capacidade de continuar em operação.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase 'Incerteza relevante relacionada com a continuidade operacional' da Companhia; menção a ressalvas do auditor anterior não é modificação"
+ },
+ "T72838": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "esses eventos ou condições, indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase MURGC"
+ },
+ "T73303": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T73901": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T74944": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas concessionárias.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR; ênfases Viracopos (baixa) e Concepa sem incerteza de continuidade declarada"
+ },
+ "T75271": {
+  "a": null,
+  "b": null,
+  "c": "Conclusão com ressalva ... exceto pelos efeitos, se houver, não conhecidos do assunto mencionado na seção intitulada \"Base para conclusão com ressalva",
+  "d": "Esses eventos ou condições indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "ressalva investigações + MURGC"
+ },
+ "T75308": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo: auditor rebaixou a MURGC para ênfase de retomada ('alteramos este assunto de incerteza relevante relacionada com a continuidade operacional para ênfase'); 'podem indicar a existência de incerteza quanto à capacidade de retomada' não é incerteza de continuidade"
+ },
+ "T75637": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T75703": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Incerteza relevante relacionada com a continuidade operacional ... reflete dúvida significativa de como os ativos serão realizados e os passivos serão pagos",
+  "e": null,
+  "f": null,
+  "nota": "MURGC da Companhia e controladas"
+ },
+ "T76894": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Renova Energia S.A. e da Madeira Energia S.A..",
+  "f": null,
+  "nota": "Renova/Madeira; conclusão limpa"
+ },
+ "T77872": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo; ênfase OCPC 04"
+ },
+ "T78131": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Esses eventos ou condições, indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T78810": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T79353": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas condições, juntamente com outros assuntos, indicam a existência de incerteza significativa que pode levantar dúvida quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T80054": {
+  "a": null,
+  "b": null,
+  "c": "Opinião com ressalva sobre as demonstrações financeiras individuaisEm nossa opinião, exceto pelos possíveis efeitos do assunto mencionado no parágrafo Bases para opiniões com ressalva",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva saldos da investida Itamaraty"
+ },
+ "T80070": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida quanto: (i) à capacidade de continuidade operacional da ABV",
+  "f": null,
+  "nota": "controlada em conjunto Viracopos; Concepa encerramento; conclusão limpa"
+ },
+ "T80727": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ },
+ "T80991": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à sua capacidade de continuidade operacional.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC; sujeito = a Companhia"
+ },
+ "T81397": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essa situação, entre outras descritas na nota explicativa n° 1.3, indicam a existência de incerteza relevante que pode levantar dúvida significativa sobre sua continuidade operacional.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T81676": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida relevante quanto à continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase continuidade (2015)"
+ },
+ "T81845": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo"
+ },
+ "T83172": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essa situação, entre outras descritas na Nota 1.3, indicam a existência de incerteza relevante que pode levantar dúvida significativa sobre sua continuidade operacional.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC; 'não expressamos opinião ou qualquer forma de asseguração' sobre DF 2017 não é modificação"
+ },
+ "T83339": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC em ITR"
+ },
+ "T83595": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia e de suas controladas.",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T87700": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que levantam dúvida significativa quanto à capacidade de continuidade operacional da Companhia",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T89419": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "fatos estes que ainda indicam a existência de incerteza relevante que pode comprometer a continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase continuidade em ITR"
+ },
+ "T91148": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR); ênfase partes relacionadas"
+ },
+ "T91387": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da controlada.",
+  "f": null,
+  "nota": "CELPA (controlada) em recuperação judicial; conclusão limpa"
+ },
+ "T91990": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza significativa que levantam dúvida significativa quanto à capacidade de continuidade operacional da Companhia",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T94965": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase MURGC em ITR"
+ },
+ "T95169": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Tal situação, juntamente com as outras descritas na Nota 1, indica a existência de incerteza relevante que pode levantar dúvida significativa sobre a continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase MURGC em ITR"
+ },
+ "T95356": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa sobre a continuidade operacional da TLSA.",
+  "f": null,
+  "nota": "controlada em conjunto Transnordestina; PAA 'Continuidade operacional' sem incerteza declarada; opinião limpa"
+ },
+ "T95482": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à continuidade operacional da TLSA.",
+  "f": null,
+  "nota": "TLSA; PAA de liquidez conclui avaliação apropriada"
+ },
+ "T96015": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "O risco de não concretização do plano descrito indica a existência de incerteza significativa que pode levantar dúvida relevante quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase em ITR 2016"
+ },
+ "T96542": {
+  "a": null,
+  "b": null,
+  "c": "Opinião com ressalva sobre as demonstrações financeiras individuaisEm nossa opinião, exceto pelos possíveis efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva\"",
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "ressalva acordos/investigações"
+ },
+ "T97928": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas condições, juntamente com outros assuntos, indicam a existência de incerteza significativa que pode levantar dúvida quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase (pré-2016)"
+ },
+ "T98190": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "Essas ações, nem todas sob controle da Companhia, indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia.",
+  "e": null,
+  "f": null,
+  "nota": "ênfase MURGC em ITR"
+ },
+ "T99254": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": "A situação operacional e financeira da Companhia, juntamente com outros assuntos descritos na mesma Nota Explicativa, indicam a existência de incerteza relevante que pode levantar dúvida significativa",
+  "e": null,
+  "f": null,
+  "nota": "MURGC"
+ },
+ "T99611": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "e": null,
+  "f": null,
+  "nota": "limpo (ITR)"
+ }
+}

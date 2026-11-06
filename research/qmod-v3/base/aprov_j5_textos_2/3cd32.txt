@@ -1,0 +1,80 @@
+ID: 3cd32
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -118729
+3.06.02 | Despesas Financeiras | -223020
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 332901
+2.01.04.01 | Empréstimos e Financiamentos | 303437
+2.01.04.01.01 | Em Moeda Nacional | 303437
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 29464
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 3376105
+2.02.01.01 | Empréstimos e Financiamentos | 1135887
+2.02.01.01.01 | Em Moeda Nacional | 1135887
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 2240218
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -219075
+6.01.01 | Caixa Gerado nas Operações | 529496
+6.01.01.01 | Lucro (Prejuízo) Líquido do Período | -75880
+6.01.01.02 | Depreciações e Amortizações | 179696
+6.01.01.03 | Juros Sobre empréstimos e financiamentos/ Arrendamentos | 61278
+6.01.01.04 | Atualização monetária contingência /depósitos judiciais / SUS | 32877
+6.01.01.05 | Provisões para ações judiciais | 49095
+6.01.01.06 | Ajuste a mercado sobre aplicações financeiras | 19645
+6.01.01.07 | Receitas com aplicações financeiras | -48308
+6.01.01.08 | (Receita) / Despesas com variação cambial | -2498
+6.01.01.09 | Imposto de renda e contribuição social - corrente e diferido | 33824
+6.01.01.10 | Variação provisões técnicas | 72900
+6.01.01.11 | Perdas ( Reversão) com Crédito de Liquidação Duvidosa | -921
+6.01.01.12 | Perda efetiva com crédito | 55344
+6.01.01.13 | Ajuste a valor presente | 0
+6.01.01.14 | Amortização despesas de comercialização diferidas | 167636
+6.01.01.15 | Juros sobre debêntures e custo de captação | 55694
+6.01.01.16 | Apropriação programa stock options | 16664
+6.01.01.17 | Baixa Imobilizado,Intangível,direito de uso / (arrendamentos) | 703
+6.01.01.18 | Instrumentos derivativos - NDF- Non- Deliverable Forward | 7161
+6.01.01.19 | Outros | -2064
+6.01.01.20 | Pagamento de Imposto de renda e contribuição social | -93350
+6.01.02 | Variações nos Ativos e Passivos | -748571
+6.01.02.01 | Contas a receber de clientes | -74394
+6.01.02.02 | Estoques | -68943
+6.01.02.03 | Créditos tributários e previdênciários | -4515
+6.01.02.04 | Despesas de comercialização diferidas | -171083
+6.01.02.05 | Impostos diferidos ativos | 0
+6.01.02.06 | Depósitos judiciais | -30330
+6.01.02.07 | Outros ativos | -213880
+6.01.02.08 | Fornecedores | -237321
+6.01.02.09 | Salários a pagar | 25844
+6.01.02.10 | Tributos e encargos sociais a recolher | 32369
+6.01.02.11 | Provisões técnicas de operações de assistência à saúde | 38866
+6.01.02.12 | Impostos diferidos passivos | 0
+6.01.02.13 | Provisões para ações judiciais | -28562
+6.01.02.14 | Parcela diferida do preço de aquisição | -6719
+6.01.02.15 | Outros passivos | -9903
+6.01.02.16 | Provisão para imposto de renda e contribução social | 0
+6.01.03 | Outros | 0
+6.01.03.01 | Provisão para imposto de renda e contribução social | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 145484
+6.03.01 | Pagamento de juros sobre Debêntures | -45675
+6.03.02 | Amortização debêntures valor principal | 0
+6.03.03 | Captação de debêntures | 0
+6.03.04 | Arrendamento Mercantil Pagos -principal | 0
+6.03.05 | Arrendamento mercantil pagos - juros | 0
+6.03.06 | Empréstimos e financiamentos pagos - principal | -142580
+6.03.07 | Empréstimos e financiamentos pagos - juros | -23158
+6.03.08 | Recompra de ações - programa de compra de ações | 0
+6.03.09 | Captação de empréstimos e financiamentos | 308659
+6.03.10 | Pagamento de juros sobre debentures - principal | -60000
+6.03.11 | Aumento de capital em controlada | 162156
+6.03.12 | Integralização de capital | 0
+6.03.13 | Recompra de ações - programa de compra de açoes | 0
+6.03.14 | Contraprestação paga | -53918

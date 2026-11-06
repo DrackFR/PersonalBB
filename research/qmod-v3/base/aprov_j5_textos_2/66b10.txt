@@ -1,0 +1,49 @@
+ID: 66b10
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2018-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -21629
+3.06.02 | Despesas Financeiras | -82314
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 919629
+2.01.04.01 | Empréstimos e Financiamentos | 440811
+2.01.04.01.01 | Em Moeda Nacional | 281647
+2.01.04.01.02 | Em Moeda Estrangeira | 159164
+2.01.04.02 | Debêntures | 478818
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 2864293
+2.02.01.01 | Empréstimos e Financiamentos | 846573
+2.02.01.01.01 | Em Moeda Nacional | 555220
+2.02.01.01.02 | Em Moeda Estrangeira | 291353
+2.02.01.02 | Debêntures | 2017720
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 359020
+6.01.01 | Caixa Gerado nas Operações | 430123
+6.01.01.01 | Amortizações | 87076
+6.01.01.02 | Perda apurada nas baixas do ativo intangível | 1252
+6.01.01.03 | Provisão de participação nos resultados | 6564
+6.01.01.04 | Juros, variações monetárias e cambiais, líquidos | 67554
+6.01.01.05 | Provisões para demandas judiciais | 1000
+6.01.01.06 | Perda estimada em créditos de liquidação duvidosa | 4340
+6.01.01.07 | Opções outorgadas reconhecidas | 313
+6.01.01.08 | Outros | -3780
+6.01.01.09 | Resultado antes do imposto de renda e contribuição social | 265804
+6.01.02 | Variações nos Ativos e Passivos | -71103
+6.01.02.01 | Contas à receber de clientes | 2629
+6.01.02.02 | Estoques | 5380
+6.01.02.03 | Fornecedores | 15458
+6.01.02.04 | Outros tributos, líquidos | -56796
+6.01.02.05 | Ordenados e salários à pagar | -34229
+6.01.02.06 | Outros | -3545
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -619254
+6.03.01 | Captações de empréstimos, financiamentos e debêntures | 0
+6.03.02 | Amortizações de principal sobre empréstimos, financiamentos e debêntures | -499397
+6.03.03 | Pagamentos de juros sobre empréstimos, financiamentos e debêntures | -25401
+6.03.04 | Instrumentos financeiros derivativos | 74708
+6.03.05 | Dividendos e juros sobre capital próprio pagos | -169164

@@ -1,0 +1,38 @@
+ID: a30d4
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2022-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -308632
+3.06.02 | Despesas Financeiras | -700878
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 877133
+2.01.04.01 | Empréstimos e Financiamentos | 325763
+2.01.04.01.01 | Em Moeda Nacional | 321106
+2.01.04.01.02 | Em Moeda Estrangeira | 4657
+2.01.04.02 | Debêntures | 551370
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 10017897
+2.02.01.01 | Empréstimos e Financiamentos | 10017897
+2.02.01.01.01 | Em Moeda Nacional | 2458594
+2.02.01.01.02 | Em Moeda Estrangeira | 1527426
+2.02.01.02 | Debêntures | 6031877
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -1024850
+6.01.01 | Caixa Gerado nas Operações | 1095849
+6.01.02 | Variação de ativos e passivos operacionais | 293785
+6.01.03 | Outros | -2414484
+6.03 | Caixa Líquido Atividades de Financiamento | 4216820
+6.03.01 | Ingressos de novos empréstimos e debêntures | 4247905
+6.03.02 | Custo de empréstimos e debêntures (custos de transação e prêmios) | -75484
+6.03.04 | Pagamento de empréstimos e debêntures (principal) | -944915
+6.03.05 | Dividendos e juros sobre capital próprio pagos | -220330
+6.03.06 | Liquidação de instrumento derivativo | -151027
+6.03.07 | Aumento de capital | 1220861
+6.03.08 | Reservas de capital | 164099
+6.03.09 | Pagamento de passivo de arrendamento (principal) | -4064
+6.03.11 | (Aplicações) Resgates de cauções e depósitos vinculados de garantias de financiamento | -20225

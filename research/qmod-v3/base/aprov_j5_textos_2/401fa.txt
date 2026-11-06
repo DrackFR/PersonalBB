@@ -1,0 +1,71 @@
+ID: 401fa
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2018-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -20345
+3.06.02 | Despesas Financeiras | -48113
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 0
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 0
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 349893
+6.01.01 | Caixa Gerado nas Operações | 187956
+6.01.01.01 | Prejuízo do exercício das operações em continuidade | -670977
+6.01.01.02 | Prejuízo do exercício das operações descontinuadas | 0
+6.01.01.03 | Depreciação do imobilizado e amortização do intangível | 25754
+6.01.01.04 | Opções de ações (pro rata, cancelamento/anulação e garantias) | -519
+6.01.01.05 | Provisão para perda em investimentos | 223273
+6.01.01.06 | Perdas por redução ao valor recupeável de ativos | 403539
+6.01.01.07 | Ajuste a valor justo ativos financeiros | -10155
+6.01.01.08 | Variação cambial não realizada sobre empréstimos e financiamentos | -8453
+6.01.01.09 | Juros/encargos sobre financiamento ativos e passivos provisionados | -6498
+6.01.01.10 | Tributos diferidos | 247995
+6.01.01.11 | Juros e variação cambial sobre provisão para abandono | 60395
+6.01.01.12 | Amortização dos custos de captação | 0
+6.01.01.13 | Resultado de equivalência patrimonial | -986
+6.01.01.14 | Perdas por redução ao valor recuperável de ativos Op. descontinuadas | 0
+6.01.01.15 | Provisão para perda de estoques | 2
+6.01.01.16 | Perda na conversão da dívida em instrumento de patrimômio | 0
+6.01.01.17 | Outros | -44446
+6.01.01.18 | Provisões diversas | -30968
+6.01.01.19 | Atualização ativo não circulante disponível para venda | 0
+6.01.01.20 | Perda na alienação de participação societária | 0
+6.01.02 | Variações nos Ativos e Passivos | 161937
+6.01.02.01 | Outros créditos e partes relacionadas | 70249
+6.01.02.02 | Imposto de renda, contribuição social e outros impostos a recuperar | -2033
+6.01.02.03 | Contas a receber | 16523
+6.01.02.04 | Estoques | -7554
+6.01.02.05 | Fornecedores | -8252
+6.01.02.06 | Salários e encargos trabalhistas | -2989
+6.01.02.07 | Imposto de renda, contribuição social, participações governamentais e outros tributos à recolher | 5431
+6.01.02.08 | Outras contas a pagar | 23790
+6.01.02.09 | Depósitos vinculados | 129936
+6.01.02.10 | Créditos com partes relacionadas | 0
+6.01.02.11 | Provisões diversas | -63164
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 16220
+6.03.01 | Aumento de capital | 0
+6.03.02 | Caixa consolidação OGPar | 5
+6.03.03 | Amortização de principal de financiamentos | 0
+6.03.04 | Pagamento de Juros | 0
+6.03.05 | Caixa recebido na emissão de novas ações relacionadas a garantia do abandono de campo TBAZ | 0
+6.03.06 | Venda de ações da Dommo pela OGpar | 16215
+6.03.07 | Pagamento de custos de captação | 0
+6.03.08 | Assunção da dívida | 0
+6.03.09 | Consolidação investidas | 0
+6.03.10 | Desconsolidação dos financiamentos PGN | 0
+6.03.11 | Aumento da reserva de capital na conversão da dívida | 0

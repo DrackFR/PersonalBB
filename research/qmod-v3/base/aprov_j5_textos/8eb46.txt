@@ -1,0 +1,54 @@
+ID: 8eb46
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2021-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 154872
+3.06.02 | Despesas Financeiras | -344933
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 887578
+2.01.04.01 | Empréstimos e Financiamentos | 887578
+2.01.04.01.01 | Em Moeda Nacional | 277873
+2.01.04.01.02 | Em Moeda Estrangeira | 609705
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1434302
+2.02.01.01 | Empréstimos e Financiamentos | 1434302
+2.02.01.01.01 | Em Moeda Nacional | 838315
+2.02.01.01.02 | Em Moeda Estrangeira | 595987
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 188253
+6.01.01 | Caixa Gerado nas Operações | 576508
+6.01.01.01 | Resultado do exercício | 358372
+6.01.01.02 | Depreciações e amortizações | 105470
+6.01.01.03 | Custo na venda de investimento, imobilizado e intangível | -53562
+6.01.01.04 | Equivalência patrimonial | -15667
+6.01.01.05 | Provisão para créditos de liquidação duvidosa | 39112
+6.01.01.06 | Imposto de renda e contribuição social diferidos | 24525
+6.01.01.07 | Juros e variação apropriados | 126509
+6.01.01.08 | Participação dos não controladores | -8251
+6.01.01.09 | Apropriação de títulos mantidos até o vencimento | 0
+6.01.01.10 | Baixa de imobilizado por sinistro | 0
+6.01.02 | Variações nos Ativos e Passivos | -388255
+6.01.02.01 | (Aumento) redução em contas a receber de clientes | 285892
+6.01.02.02 | (Aumento) redução em títulos e valores mobiliários | -5142
+6.01.02.03 | (Aumento) redução nos estoques | -237516
+6.01.02.04 | (Aumento) redução em outras contas a receber | -546570
+6.01.02.05 | Aumento (redução) em fornecedores | 100759
+6.01.02.06 | Aumento (redução) em passivos atuariais | 0
+6.01.02.07 | Aumento (redução) em outras contas a pagar e provisões | 94412
+6.01.02.08 | Impostos sobre o lucro pagos | -80090
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 126398
+6.03.01 | Empréstimos de partes relacionadas | 0
+6.03.02 | Empréstimos tomados de terceiros | 895909
+6.03.03 | Pagamento de empréstimos - principal | -678463
+6.03.04 | Pagamento de empréstimos - juros | -76127
+6.03.05 | Pagamento dos juros s/capital próprio e dividendos | -16539
+6.03.06 | Ações em tesouraria | 1618
+6.03.07 | Emissão de ações | 0

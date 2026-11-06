@@ -1,0 +1,29 @@
+ID: 42284
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2019-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -73162
+3.06.02 | Despesas Financeiras | -91066
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 685357
+2.01.04.01 | Empréstimos e Financiamentos | 201254
+2.01.04.01.01 | Em Moeda Nacional | 171596
+2.01.04.01.02 | Em Moeda Estrangeira | 29658
+2.01.04.02 | Debêntures | 265017
+2.01.04.03 | Financiamento por Arrendamento | 219086
+2.02.01 | Empréstimos e Financiamentos | 1005802
+2.02.01.01 | Empréstimos e Financiamentos | 323312
+2.02.01.01.01 | Em Moeda Nacional | 323312
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 241078
+2.02.01.03 | Financiamento por Arrendamento | 441412
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 40973
+6.01.01 | Caixa Gerado nas Operações | 180579
+6.01.02 | Variações nos Ativos e Passivos | -94627
+6.01.03 | Outros | -44979
+6.03 | Caixa Líquido Atividades de Financiamento | -197634

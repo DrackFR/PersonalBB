@@ -1,0 +1,63 @@
+ID: def8e
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2026-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -8979
+3.06.02 | Despesas Financeiras | -20028
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 18780
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 18780
+2.01.04.03.01 | Passivo de arrendamento | 18780
+2.02.01 | Empréstimos e Financiamentos | 52423
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 52423
+2.02.01.03.01 | Passivo de arrendamento | 52423
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 105206
+6.01.01 | Caixa Gerado nas Operações | 89680
+6.01.01.01 | Lucro (prejuízo) antes do imposto de renda e contribuição social | 40752
+6.01.01.02 | Depreciação e amortização | 36279
+6.01.01.03 | Resultado da equivalência patrimonial | 0
+6.01.01.04 | Juros, derivativos e variação cambiais e monetárias | 1130
+6.01.01.05 | Marcação a mercado - Derivativos | 0
+6.01.01.06 | Plano de opção de Compra de Ações | 4950
+6.01.01.07 | Provisões e outros ajustes | 3328
+6.01.01.08 | Remensuração valor justo da contraprestação contingente | 3241
+6.01.02 | Variações nos Ativos e Passivos | 15526
+6.01.02.01 | Contas a receber de clientes | -15268
+6.01.02.02 | Impostos a recuperar | 7588
+6.01.02.03 | Outros ativos | 10551
+6.01.02.04 | Depósitos judiciais | -272
+6.01.02.05 | Transações com relacionadas líquidas | 0
+6.01.02.06 | Fornecedores | 2140
+6.01.02.07 | Pessoal, encargos e beneficios sociais | 22644
+6.01.02.08 | Outros tributos a recolher | -5340
+6.01.02.09 | Serviços a prestar | -1714
+6.01.02.10 | Outros passivos | -2091
+6.01.02.11 | Juros pagos | 0
+6.01.02.12 | Derivativos pagos e recebidos | 0
+6.01.02.13 | Imposto de renda e contribuição social pagos | -533
+6.01.02.14 | Recebimentos a repassar | -2179
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -154977
+6.03.01 | Integralização de capital | 0
+6.03.02 | Captação de empréstimos e financiamentos | 0
+6.03.03 | Aplicação financeira restrita | 0
+6.03.04 | Empréstimos e financiamentos pagos | 0
+6.03.05 | Dividendos e juros sobre capital próprio pagos | -139999
+6.03.06 | Juros e variação cambial pagos | 0
+6.03.07 | Derivativos pagos e recebidos | 0
+6.03.08 | Fianças bancárias pagas | 0
+6.03.09 | Arrendamentos mercantis | -6317
+6.03.10 | Recompra de ações próprias | -8661

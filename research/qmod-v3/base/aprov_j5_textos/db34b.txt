@@ -1,0 +1,78 @@
+ID: db34b
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 61693
+3.06.02 | Despesas Financeiras | -95358
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 59608
+2.01.04.01 | Empréstimos e Financiamentos | 59608
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 59608
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 549007
+2.02.01.01 | Empréstimos e Financiamentos | 549007
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 549007
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 720357
+6.01.01 | Caixa Gerado nas Operações | 870190
+6.01.01.01 | Lucro (prejuízo) antes dos impostos sobre o lucro | 466658
+6.01.01.02 | Juros e variações cambiais líquidas | -77040
+6.01.01.03 | Variações cambiais sobre caixa e equivalentes de caixa | 0
+6.01.01.04 | Juros e variações cambiais sobre arrendamento mercantil | 1832
+6.01.01.05 | Depreciação e depleção do imobilizado e amortização do intangível | 233741
+6.01.01.06 | Amortização do intangível | 0
+6.01.01.07 | Depreciação de direito de uso | 15368
+6.01.01.08 | Amortização do custo de aquisição de empréstimo | 0
+6.01.01.09 | Constituição (reversão) de perda estimada na recuperação de imobilizado | 0
+6.01.01.10 | Provisão (reversão) para perda em estoques | 0
+6.01.01.11 | Equivalência patrimonial | 0
+6.01.01.12 | Provisão e reversões líquidas para riscos fiscais, cíveis, trabalhistas e regulatórios | -353
+6.01.01.13 | Pagamento baseado em ações e opções | 3381
+6.01.01.14 | Atualização da provisão para abandono de poços | 6644
+6.01.01.15 | Reversão para provisão de abandono de poços | 0
+6.01.01.16 | Baixa de imobilizado e arrendamentos mercantis | 88205
+6.01.01.17 | Vesting dos pagamentos baseados em ações | 0
+6.01.01.18 | Valor justo do hedge liquidado | 131754
+6.01.01.19 | Perdas estimadas com créditos de liquidação duvidosa | 0
+6.01.02 | Variações nos Ativos e Passivos | 69367
+6.01.02.01 | Contas a receber de clientes | 87900
+6.01.02.02 | Estoques | 5667
+6.01.02.03 | Impostos a recuperar | -14836
+6.01.02.04 | Depósitos judiciais | 0
+6.01.02.05 | Outros ativos | -3173
+6.01.02.06 | Fornecedores | 11888
+6.01.02.07 | Salários e encargos sociais | 1661
+6.01.02.08 | Impostos a recolher | -22633
+6.01.02.09 | Abandono de poços | 0
+6.01.02.10 | Outras contas a pagar | 2893
+6.01.03 | Outros | -219200
+6.01.03.01 | Juros pagos | -24209
+6.01.03.02 | Juros de arrendamento mercantil pago | 0
+6.01.03.03 | Imposto de renda e contribuição social pagos | -63237
+6.01.03.04 | Pagamento de contingências fiscais, cíveis, trabalhistas e regulatórios | 0
+6.01.03.05 | Pagamento (recebimento) de contratos de hedge | -131754
+6.03 | Caixa Líquido Atividades de Financiamento | -324905
+6.03.01 | Captação de financiamento | 0
+6.03.02 | Pagamentos de financiamentos | -331
+6.03.03 | Custo de captação de financiamentos | 0
+6.03.04 | Amortização de arrendamento mercantil - principal | -13829
+6.03.05 | Aumento de capital social | 0
+6.03.06 | Recompra de ações | 0
+6.03.07 | Adiantamento para futuro aumento de capital | 0
+6.03.08 | Dividendos pagos | -132790
+6.03.09 | Recebimento de empréstimos de partes relacionadas | 0
+6.03.10 | Custo para emissão de ações | 0
+6.03.11 | Exercício de opção de ações | 1544
+6.03.12 | Venda de ações em tesouraria | 0
+6.03.13 | Pagamentos valores a pagar por aquisições | -175703
+6.03.14 | Integralização de capital social subscrito | 259
+6.03.15 | Caixa líquido da compra e venda de ações em tesouraria | -4055

@@ -1,0 +1,75 @@
+ID: 39d04
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 4971000
+3.06.02 | Despesas Financeiras | -3315000
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 67253000
+2.01.04.01 | Empréstimos e Financiamentos | 12027000
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 55226000
+2.02.01 | Empréstimos e Financiamentos | 316772000
+2.02.01.01 | Empréstimos e Financiamentos | 133462000
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 183310000
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 200333000
+6.01.01 | Caixa Gerado nas Operações | 253975000
+6.01.01.01 | Lucro líquido do exercício | 110605000
+6.01.01.02 | Resultado atuarial de planos de pensão e saúde | 9744000
+6.01.01.03 | Resultado de participações em investidas por equivalência patrimonial | 242000
+6.01.01.04 | Depreciação, depleção e amortização | 84388000
+6.01.01.05 | Perda, líquida, no valor de recuperação de ativos - Impairment | 8347000
+6.01.01.06 | Baixa de poços | 2385000
+6.01.01.07 | Perdas com processos judiciais, administrativos e arbitrais | 5670000
+6.01.01.08 | Variações cambiais,monetárias e encargos financeiros não realizados | -8960000
+6.01.01.09 | Imposto de renda e contrib. soc. dif. líquidos | 0
+6.01.01.10 | Perdas, líquidas, de crédito esperadas | 440000
+6.01.01.11 | Ajuste a valor realizável líquido | 17000
+6.01.01.12 | Realização do ajuste acumulado de conversão e outros resultados abrangentes | 0
+6.01.01.13 | Revisão e atualização financeira de desmantelamento de áreas | 4437000
+6.01.01.14 | Realização do Hedge de Fluxo de Caixa por venda de participação societária | 0
+6.01.01.15 | Tributos sobre o lucro | 39994000
+6.01.01.16 | Resultado com acordo de coparticipação em áreas licitadas | -1302000
+6.01.01.17 | Resultado com alienações e baixa de ativos | -126000
+6.01.01.18 | Equalização de gastos - AIP | 1501000
+6.01.01.19 | Encerramento antecipado e alterações em pagamentos de contratos de arrendamento | -3407000
+6.01.01.20 | Assunção de participação em concessões | 0
+6.01.02 | Variações nos Ativos e Passivos | -25534000
+6.01.02.01 | Contas a receber | -2608000
+6.01.02.02 | Estoques | -4918000
+6.01.02.03 | Depósitos judiciais | -2991000
+6.01.02.04 | Depósitos vinculados a Class Action | 0
+6.01.02.05 | Outros ativos | 1505000
+6.01.02.06 | Fornecedores | 5574000
+6.01.02.07 | Impostos, contribuições e participações governamentais | -6865000
+6.01.02.08 | Planos de pensão e de saúde | -5925000
+6.01.02.09 | Provisão para processos judiciais e administrativos | -4465000
+6.01.02.10 | Outros benefícios a empregados | 5640000
+6.01.02.11 | Ganhos/perdas na remensuração - Participações societárias | 0
+6.01.02.12 | Provisão para desmantelamento de áreas | -5935000
+6.01.02.13 | Acordo com autoridades norte americanas | 0
+6.01.02.14 | Outros passivos | -4546000
+6.01.02.15 | Operações descontinuadas-Recursos líquidos gerados pelas atividades operacionais | 0
+6.01.03 | Outros | -28108000
+6.01.03.01 | Tributos sobre o lucro pagos | -28108000
+6.03 | Caixa Líquido Atividades de Financiamento | -97122000
+6.03.01 | Participação de acionistas não controladores | 65000
+6.03.02 | Captações | 29628000
+6.03.03 | Amortizações de principal - financiamentos | -18629000
+6.03.04 | Amortizações de juros - financiamentos | -10311000
+6.03.05 | Dividendos pagos a acionistas da Petrobras | -45205000
+6.03.06 | Dividendos pagos a acionistas não controladores | -233000
+6.03.07 | Recebimentos pela venda de participação acionária sem perda de controle | 0
+6.03.08 | Amortizações de arrendamentos | -52437000
+6.03.09 | Operações descontinuadas-Recursos líquidos utilizados pelas atividades de financiamentos | 0
+6.03.10 | Recompra de ações | 0

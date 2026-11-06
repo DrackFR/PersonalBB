@@ -1,0 +1,73 @@
+ID: 867d3
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2023-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -2513499
+3.06.02 | Despesas Financeiras | -2513499
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 163844
+2.01.04.01 | Empréstimos e Financiamentos | 163844
+2.01.04.01.01 | Em Moeda Nacional | 163844
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 5947858
+2.02.01.01 | Empréstimos e Financiamentos | 5947858
+2.02.01.01.01 | Em Moeda Nacional | 5947858
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -2347673
+6.01.01 | Caixa Gerado nas Operações | 8020497
+6.01.01.01 | Depreciações e amortizações | 1587995
+6.01.01.02 | Perda decorrente de operações com derivativos | 1791905
+6.01.01.03 | Provisão (reversão) para riscos tributários, cíveis e trabalhistas | 71166
+6.01.01.04 | Atualização monetária de depósitos judiciais | -28460
+6.01.01.05 | Imposto de renda e contribuição social | -86400
+6.01.01.06 | Resultado na venda e baixa de ativo imobilizado e intangível | 196267
+6.01.01.07 | Resultado de equivalência patrimonial | 0
+6.01.01.08 | Juros, variação cambial sobre empréstimos, financiamentos e debêntures, líquido dos custos de captaç | 517531
+6.01.01.09 | Atualização e variação cambial sobre outros ativos e passivos | 2777
+6.01.01.10 | Provisão de planos de outorga de opções de compra de ações | 118858
+6.01.01.11 | Provisão para perdas de crédito esperadas, líquida de reversões | 605874
+6.01.01.12 | Provisão para perdas na realização dos estoques, líquida de reversões | 422498
+6.01.01.13 | Provisão para créditos de carbono | -12459
+6.01.01.14 | Lucro líquido do exercício | 2974510
+6.01.01.15 | Atualização monetária da provisão para riscos tributários, cíveis e trabalhistas | 73011
+6.01.01.16 | Efeito de economia hiperinflacionária | 117553
+6.01.01.17 | Reversão de valor justo reconhecido em combinações de negócios | -206228
+6.01.01.18 | Reversão de provisão para impairment | 663892
+6.01.01.19 | Juros e variação cambial sobre arrendamentos | 187410
+6.01.01.20 | Ganho com juros e variação cambial sobre títulos de valores mobiliários | -977203
+6.01.02 | Variações nos Ativos e Passivos | -1277201
+6.01.02.01 | (aumento)/redução - Contas a receber | -1137677
+6.01.02.02 | (aumento)/redução - Estoques | -140418
+6.01.02.03 | (aumento)/redução - Impostos a recuperar | 490981
+6.01.02.04 | (aumento)/redução - Outros ativos | -406665
+6.01.02.05 | aumento/(redução) - Fornecedores | -110615
+6.01.02.06 | aumento/(redução) - Salários, participações nos resultados e encargos sociais, líquidos | 41524
+6.01.02.07 | aumento/(redução) - Obrig.Tributárias | -8843
+6.01.02.08 | aumento/(redução) - Outros passivos | -5488
+6.01.03 | Outros | -9090969
+6.01.03.01 | Pagamentos de imposto de renda e contribuição social | -381489
+6.01.03.02 | Depósitos judiciais realizados líquidos de levantamentos | 21734
+6.01.03.03 | Pagamento de recursos por liquidação de operações com derivativos | -1487092
+6.01.03.04 | Pagamento de juros sobre empréstimos e financiamentos | -1067731
+6.01.03.05 | Pagamentos relacionados a processos tributários, cíveis e trabalhistas | -59875
+6.01.03.06 | Pagamento de juros sobre arrendamentos | -124516
+6.01.03.07 | Atividades operacionais - operações descontinuadas | -5992000
+6.03 | Caixa Líquido Atividades de Financiamento | -7761759
+6.03.01 | Amortização de empréstimos, financiamentos e debêntures - principal | -8057650
+6.03.02 | Captações de empréstimos, financiamentos e debêntures | 1494101
+6.03.03 | Compra de ações em tesouraria, líquido de recebimento do preço de exercício de opções | 0
+6.03.04 | Pagamento de dividendos e juros sobre capital próprio referentes ao exercício anterior | 0
+6.03.05 | (Pagamento) recebimento de recursos por liquidação de operações com derivativos financeiros | -310870
+6.03.06 | Amortização de passivo de arrendamentos - principal | -303313
+6.03.07 | Aumento de capital | 91
+6.03.08 | Obrigação da adquirida incorrida pela adquirente | 0
+6.03.09 | Atividades de financiamento - operações descontinuadas | -584118

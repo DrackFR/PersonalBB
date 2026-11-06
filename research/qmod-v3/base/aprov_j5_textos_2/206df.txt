@@ -1,0 +1,66 @@
+ID: 206df
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -130859
+3.06.02 | Despesas Financeiras | -257554
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 233566
+2.01.04.01 | Empréstimos e Financiamentos | 172614
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 60952
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 1676145
+2.02.01.01 | Empréstimos e Financiamentos | 787967
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 888178
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 504071
+6.01.01 | Caixa Gerado nas Operações | 598722
+6.01.01.01 | Lucros Antes do IRPJ e CSLL das Operações Continuadas e Descontinuadas | 305034
+6.01.01.02 | Variação do Valor Justo dos Ativos Biológicos | -116800
+6.01.01.03 | Depreciação, Amortização e Exaustão | 204753
+6.01.01.04 | Impairment de Imobilizado | 0
+6.01.01.05 | Impairment de Propriedade para Investimento | 0
+6.01.01.06 | Impairment de Ativos Mantidos para Venda | 0
+6.01.01.07 | Resultado na Venda de Ativos | 69
+6.01.01.08 | Equivalência Patrimonial | 0
+6.01.01.09 | Provisão para Riscos Cíveis, Trabalhistas e Tributários | 5859
+6.01.01.10 | Provisão para Impairment de Contas a Receber de Clientes | -406
+6.01.01.11 | Redução ao Valor Realizável Líquido | 0
+6.01.01.12 | Participação dos Administradores Não Paga | 0
+6.01.01.13 | Variações Monetárias e Encargos sobre Empréstimos, Financiamentos, Debêntures e Swap | 225674
+6.01.01.14 | Juros sobre Passivos de Arrendamento | 5177
+6.01.01.15 | Juros sobre Aplicações Financeiras | -350
+6.01.01.16 | Crédito de PIS e COFINS sobre Aquisições de Aparas | -2988
+6.01.01.17 | Crédito de IPI sobre Fretes (CIF) das Operações de Vendas, Seguro e demais Despesas Acessórias | -27300
+6.01.01.18 | Receita de Venda de Ativo Biológico | 0
+6.01.02 | Variações nos Ativos e Passivos | -94651
+6.01.02.01 | Contas a Receber | -3958
+6.01.02.02 | Estoques | 10526
+6.01.02.03 | Impostos a Recuperar | 151680
+6.01.02.04 | Outros Ativos | 682
+6.01.02.06 | Fornecedores | 2113
+6.01.02.07 | Obrigações Sociais e Previdenciárias | -9230
+6.01.02.08 | Adiantamento de Clientes | -2287
+6.01.02.09 | Obrigações Tributárias | -966
+6.01.02.10 | Outras Contas a Pagar | -16768
+6.01.02.11 | Pagamento de Juros sobre Empréstimos, Financiamentos, Debêntures e Swap | -194810
+6.01.02.12 | Pagamento de Juros sobre Passivos de Arrendamento | -5177
+6.01.02.13 | Impostos Pagos (IR e CSLL) | -26456
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -15545
+6.03.01 | Pagamento de Dividendos | -169796
+6.03.02 | Passivos de Arrendamento Pagos | -9683
+6.03.03 | Emissão de Debêntures (Líquido dos Custos de Captação) | 0
+6.03.04 | Empréstimos, Financiamentos e Debêntures Captados | 286107
+6.03.05 | Empréstimos, Financiamentos e Debêntures Pagos | -100121
+6.03.06 | Recompra de ações | -22052
+6.03.07 | Custos com Emissão de Ações | 0

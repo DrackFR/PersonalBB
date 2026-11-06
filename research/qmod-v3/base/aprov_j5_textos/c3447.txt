@@ -1,0 +1,79 @@
+ID: c3447
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2023-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -435153
+3.06.02 | Despesas Financeiras | -1026346
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1560843
+2.01.04.01 | Empréstimos e Financiamentos | 1523215
+2.01.04.01.01 | Em Moeda Nacional | 495612
+2.01.04.01.02 | Em Moeda Estrangeira | 1027603
+2.01.04.02 | Debêntures | 37628
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 29780401
+2.02.01.01 | Empréstimos e Financiamentos | 28780401
+2.02.01.01.01 | Em Moeda Nacional | 4036517
+2.02.01.01.02 | Em Moeda Estrangeira | 24743884
+2.02.01.02 | Debêntures | 1000000
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 7592726
+6.01.01 | Caixa Gerado nas Operações | 7708789
+6.01.01.01 | Lucro antes dos tributos sobre o lucro | 3814057
+6.01.01.02 | Depreciação e Amortização | 1768782
+6.01.01.03 | Variação do Valor Justo dos Ativos Biológicos | -1229441
+6.01.01.04 | Exaustão dos Ativos Biológicos | 1557800
+6.01.01.05 | Imposto de Renda e Contribuição Social Diferidos | 0
+6.01.01.06 | Juros e Variação Cambial s/ Emp. e Financiamentos | 1258198
+6.01.01.07 | Ajuste valor presente - risco sacado florestal | 76475
+6.01.01.08 | Variação do valor justo de Títulos e valores mobiliários | -140076
+6.01.01.09 | Resultado na Alienação de Ativos e Controladas | -5438
+6.01.01.10 | Resultado de Equivalência Patrimonial | -14688
+6.01.01.11 | Imposto de Renda e Contribuição Social Pagos | 0
+6.01.01.12 | Juros, Variação Monet. e Particip. Result. Debêntures | 0
+6.01.01.13 | Realização da reserva de hedge | -9772
+6.01.01.14 | Outros | 22691
+6.01.01.15 | Juros de arrendamento | 143080
+6.01.01.16 | Variação cambial do contas a receber | 374800
+6.01.01.17 | Ganho de compra vantajosa | 0
+6.01.01.18 | Perdas estimadas com créd. liq. duvidosa ( | -9253
+6.01.01.19 | Perdas estimadas com estoque | 101574
+6.01.01.20 | Lucro (prejuízo) Líquido do Período (operações descontinuadas) | 0
+6.01.02 | Variações nos Ativos e Passivos | -116063
+6.01.02.01 | Contas a Receber de Clientes | -50394
+6.01.02.02 | Estoques | -325094
+6.01.02.03 | Tributos a Recuperar | -132686
+6.01.02.04 | Títulos e Valores Mobiliários (Títulos Disp. p/ Venda) | 802442
+6.01.02.05 | Despesas Antecipadas | 0
+6.01.02.06 | Outros Ativos | 254819
+6.01.02.07 | Fornecedores | -464011
+6.01.02.08 | Obrigações Fiscais | -107665
+6.01.02.09 | Obrigações Sociais e Trabalhistas | -28963
+6.01.02.10 | Outros Passivos | 103192
+6.01.02.11 | Imposto de renda e contribuição social pagos | -167703
+6.01.02.12 | Pagamento de Juros de Emp. e Financiamentos | 0
+6.01.02.13 | Variação de capital de giro em aquisição/incorporação | 0
+6.01.02.14 | Perdas estimadas com créd. liq. duvidosa ( | 0
+6.01.02.15 | Perdas estimadas com estoque | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 1573562
+6.03.01 | Captação de Emp. e Financiamentos | 7526918
+6.03.02 | Amortização de Emp. e Financimentos | -2185019
+6.03.03 | Entrada de Investidores SCPs | 0
+6.03.04 | Saída de Investidores SCPs | 0
+6.03.05 | Dividendos Pagos | -1358000
+6.03.06 | Aquisição de Ações para Tesouraria | 0
+6.03.07 | Alienação de Ações Mantidas em Tesouraria | 29367
+6.03.08 | Captação de Debêntures (Líq. Custos de Captação) | 0
+6.03.09 | Pagamento de juros das debêntures e variação monetária | -1890575
+6.03.10 | Pagamento de dividentos SCPs | -120395
+6.03.11 | Aquisição Investimento e Integ. Cap. Controladas | 0
+6.03.12 | Pagamento de passivos de arrendamentos | -533734
+6.03.13 | Aumento de capital em controladas | 105000
+6.03.14 | Dissolução de SCP | 0
+6.03.15 | Saída de investidores SCPs | 0

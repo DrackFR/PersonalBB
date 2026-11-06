@@ -1,0 +1,59 @@
+ID: 3130e
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -30730
+3.06.02 | Despesas Financeiras | -37429
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 740876
+2.01.04.01 | Empréstimos e Financiamentos | 222536
+2.01.04.01.01 | Em Moeda Nacional | 222536
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 411864
+2.01.04.03 | Financiamento por Arrendamento | 106476
+2.02.01 | Empréstimos e Financiamentos | 1928615
+2.02.01.01 | Empréstimos e Financiamentos | 375758
+2.02.01.01.01 | Em Moeda Nacional | 375758
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 899549
+2.02.01.03 | Financiamento por Arrendamento | 653308
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 199232
+6.01.01 | Caixa Gerado nas Operações | 316917
+6.01.01.01 | Lucro líquido do exercício | 118612
+6.01.01.02 | Imposto de renda e contribuição social | 49156
+6.01.01.03 | Receitas e despesas financeiras | 35096
+6.01.01.04 | Depreciações e amortizações | 86836
+6.01.01.05 | Resultado de equivalência patrimonial | 198
+6.01.01.06 | Plano de opção de compra de ações | 3811
+6.01.01.07 | Constituição (reversão) de provisão para riscos tributários, trabalhistas e cíveis | 381
+6.01.01.08 | Perdas estimadas para glosa e inadimplência | 10036
+6.01.01.09 | Participação nos lucros | 10211
+6.01.01.10 | Outros | 2580
+6.01.02 | Variações nos Ativos e Passivos | -95392
+6.01.02.01 | (Aumento) redução em contas a receber | -27900
+6.01.02.02 | (Aumento) redução em estoques | 1790
+6.01.02.03 | (Aumento) redução em impostos a recuperar | -4570
+6.01.02.04 | (Aumento) redução em depósitos judiciais | 1437
+6.01.02.05 | (Aumento) redução em outros ativos | -10521
+6.01.02.06 | Aumento (redução) em fornecedores | -37501
+6.01.02.07 | Aumento (redução) em salários e encargos a recolher | -19214
+6.01.02.08 | Aumento (redução) em obrigações tributárias | 1682
+6.01.02.09 | Aumento (redução) em parcelamentos | -530
+6.01.02.10 | Aumento (redução) em outros passivos | -65
+6.01.03 | Outros | -22293
+6.01.03.01 | Imposto de renda e contribuição social pagos | -22293
+6.03 | Caixa Líquido Atividades de Financiamento | -131704
+6.03.01 | Captação de financiamentos | 0
+6.03.02 | Liquidação (principal) de financiamentos e debêntures | -6756
+6.03.03 | Juros Pagos de financiamentos e debêntures | -2672
+6.03.04 | Comissões financeiras e outros | -1791
+6.03.05 | Instrumentos financeiros derivativos | -122
+6.03.06 | Aumento de Capital | 0
+6.03.07 | Dividendos e/ou juros sobre capital prórpio | -75102
+6.03.08 | Arrendamento mercantil | -43963
+6.03.09 | Operação risco sacado | -1298

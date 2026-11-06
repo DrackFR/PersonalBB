@@ -1,0 +1,46 @@
+ID: e4cda
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 182196
+3.06.02 | Despesas Financeiras | -10898
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1523
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 1523
+2.02.01 | Empréstimos e Financiamentos | 8606
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 8606
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 4273412
+6.01.01 | Caixa Gerado nas Operações | 1018096
+6.01.01.01 | Lucro líquido do período | 4291560
+6.01.01.02 | Resultado de investimentos em participações societárias | -3279914
+6.01.01.03 | Outros ajustes (Depreciação/Tributos Retidos) | 6085
+6.01.01.04 | Ganhos por remensuração a valor justo de investimentos em participações | 0
+6.01.01.05 | Tributos diferidos - diferenças temporárias | 365
+6.01.02 | Variações nos Ativos e Passivos | -43577
+6.01.02.01 | Valores a Receber | -8120
+6.01.02.02 | Ativos por impostos correntes | 0
+6.01.02.03 | Outros ativos | -2045
+6.01.02.04 | Valores a pagar | -22606
+6.01.02.05 | Passivos por impostos correntes | -16787
+6.01.02.06 | Passivos por impostos diferidos | 365
+6.01.02.07 | Dividendos a pagar - Atualização monetária | 5616
+6.01.03 | Outros | 3298893
+6.01.03.01 | Recebimento de dividendos | 3277800
+6.01.03.02 | Recebimento de juros sobre capital próprio | 21093
+6.01.03.03 | Recebimento de redução de capital | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -3786955
+6.03.01 | Pagamento de dividendos | -3785467
+6.03.02 | Amortizações de arrendamentos | -1488

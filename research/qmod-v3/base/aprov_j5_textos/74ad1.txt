@@ -1,0 +1,68 @@
+ID: 74ad1
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -171467
+3.06.02 | Despesas Financeiras | -460803
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1310664
+2.01.04.01 | Empréstimos e Financiamentos | 1310664
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 9487879
+2.02.01.01 | Empréstimos e Financiamentos | 9487879
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 226350
+6.01.01 | Caixa Gerado nas Operações | 1032250
+6.01.01.01 | Lucro líquido do período | -181978
+6.01.01.02 | Depreciação e amortização | 280569
+6.01.01.03 | Provisões técnicas de operações de assitência à saúde | 548996
+6.01.01.04 | Provisão para perdas sobre créditos | 65590
+6.01.01.05 | Baixa de ativo imobilizado | 2541
+6.01.01.06 | Baixa do intagivel | 197
+6.01.01.07 | Provisão para riscos fiscais, cíveis e trabalhistas | 63188
+6.01.01.08 | Rendimento de aplicação financeira | -215316
+6.01.01.09 | Imposto de renda e contribuição social | 40165
+6.01.01.10 | Impostos diferidos | -62350
+6.01.01.11 | Depreciação de direito de uso | 36495
+6.01.01.12 | Juros e atualizações monetárias de arrendamento | 43223
+6.01.01.13 | Ganho com instrumentos financeiros derivativos | 6491
+6.01.01.14 | Juros e encargos financeiros de empréstimos e financiamentos | 269262
+6.01.01.15 | Variação Cambial | 5543
+6.01.01.16 | Transações de pagamento baseado em ações | 129634
+6.01.02 | Variações nos Ativos e Passivos | -772648
+6.01.02.01 | Contas a receber de clientes | -138161
+6.01.02.02 | Estoques | 26889
+6.01.02.03 | Impostos a recuperar | -87160
+6.01.02.04 | Aplicações financeiras | 0
+6.01.02.05 | Depósitos Judiciais | -35413
+6.01.02.06 | Outros ativos | 103312
+6.01.02.07 | Despesas de comercialização diferida | -5006
+6.01.02.08 | Provisões técnicas de operaçãos de assistência à saúde | -386232
+6.01.02.09 | Débitos de operações de assistência à saúde | 3078
+6.01.02.10 | Obrigações sociais | 87430
+6.01.02.11 | Fornecedores | -74686
+6.01.02.12 | Tributos e contribuições a recolher | -11916
+6.01.02.13 | Outras contas a pagar | -229717
+6.01.02.14 | Provisão para riscos fiscais, cíveis e trabalhistas | -25066
+6.01.03 | Outros | -33252
+6.01.03.01 | Imposto de renda e contribuição social pagos | -33252
+6.03 | Caixa Líquido Atividades de Financiamento | -1449264
+6.03.01 | Recebimento de outros débitos com partes relacionadas | 0
+6.03.02 | Pagamento de dividendos e juros sobre capital próprio | -1017144
+6.03.03 | Participação de sócios não controladores em investidas adquiridas | 0
+6.03.04 | Pagamento de arrendamento | -62892
+6.03.05 | Pagamento de empréstimos e financiamentos | -311995
+6.03.06 | Recebimento de instrumentos financeiros derivativos | -27366
+6.03.07 | Recompra de ações próprias | -29280
+6.03.08 | Aquisição de controladas - Pagamentos | -587

@@ -13,6 +13,9 @@
 @container (max-width: 680px) { .cy-top { grid-template-columns: minmax(0, 1fr); } }
 .cy-quad { min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
 .cy-svg { width: 100%; height: auto; display: block; }
+/* The quadrant scales with the panel: in a wide (maximised) panel its text grew ~2.5×. Its height is capped, so the
+   drawing (viewBox 640×400, centred) and its labels stay at a readable size. */
+.cy-quad .cy-svg { max-height: min(58vh, 480px); }
 .cy-axis { stroke: var(--text-muted); stroke-width: 1; opacity: .7; }
 .cy-grid { stroke: var(--border); stroke-width: 1; }
 .cy-tick { font: 9px var(--stack-num); fill: var(--text-muted); }

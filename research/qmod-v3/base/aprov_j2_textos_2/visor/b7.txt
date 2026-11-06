@@ -1,0 +1,139 @@
+== S31176 (21678 caracteres)
+Even Construtora e Incorporadora S.
+A.
+Demonstrações financeiras individuais e consolidadas em 31 de dezembro de 2020 e relatório [..+187 car.]
+A.
+OpiniãoExaminamos as demonstrações financeiras individuais da Even Construtora e Incorporadora S.
+A.
+("Companhia"), que compreendem o balanço patrimonial em 31 de dezembro de 2020 e as respec [..+253 car.]
+Examinamos também as demonstrações financeiras consolidadas da Even Construtora e Incorporadora S.
+A. e suas controladas ("Consolidado"), que compreendem o balanço patrimonial consolidado e [..+302 car.]
+Opinião sobre as demonstrações financeiras individuaisEm nossa opinião, as demonstrações financeiras individuais acima referidas apresentam adequadamente, em todos os aspectos relevantes, a posição patrimonial e financeira da Even Construtora e Incorporadora S.
+A. em 31 de dezembro de 2020, o desempenho de suas operações e os seus fluxos de caixa par [..+87 car.]
+Opinião sobre as demonstrações financeiras consolidadasEm nossa opinião, as demonstrações financeiras consolidadas acima referidas apresentam adequadamente, em todos os aspectos relevantes, a posição patrimonial e financeira da Even Construtora e Incorporadora S.
+A. e suas controladas em 31 de dezembro de 2020, o desempenho consolidado de suas operaçõe [..+304 car.]
+Base para opiniãoNossa auditoria foi conduzida de acordo com as normas brasileiras e internacionais de auditoria.
+   [..3 frases-padrão omitidas..]
+ÊnfaseConforme descrito na nota explicativa n.º 2, as demonstrações financeiras consolidadas da Companhia e suas controladas foram elaboradas de acordo com as práticas contábeis adotadas no Brasil e com as normas internacionais de relatórios financeiros (IFRS) aplicáveis às entidades de incorporação imobiliária no Brasil, registradas na CVM.
+Dessa forma, a determinação da política contábil adotada pela Companhia, para o reconhecim [..+274 car.]
+Nossa opinião não está ressalvada em relação a esse assunto.
+Principais Assuntos de AuditoriaPrincipais Assuntos de Auditoria (PAA) são aqueles que, em [..+100 car.]
+Esses assuntos foram tratados no contexto de nossa auditoria dasdemonstrações financeiras individuais e consolidadas como um todo e naformação de nossa opinião sobre essas demonstrações financeirasindividuais e consolidadas e, portanto, não expressamos opiniõesseparadas sobre esses assuntos.
+Nossa auditoria para o exercício findo em 31 de dezembro de 2020 foi planejada e executada [..+139 car.]
+Considerando esse contexto, nossa estratégia de auditoria e a definição dos Principais Ass [..+65 car.]
+Porque é um PAAComo o assunto foi conduzido em nossa auditoria Reconhecimento de receita (notas 2.16 e 7) A Companhia e suas controladas utilizam o método de Porcentagem de Conclusão ("POC") para contabilizar a receita com contratos de venda de unidades nos empreendimentos de incorporação imobiliária, observando os procedimentos estabelecidos pelo Ofício Circular/CVM/SNC/SEP/ nª 02/2018, emitido pela CVM.
+O método de reconhecimento de receita por meio do POC requer que a administração da Compan [..+252 car.]
+Essa proporção é aplicada sobre o valor de venda das unidades já comercializadas e, subseq [..+147 car.]
+Essa área foi considerada foco em nossa auditoria, pois o processo de reconhecimento da re [..+148 car.]
+Assim, quaisquer mudanças nessas estimativas podem impactar de forma relevante a posição patrimonial e o resultado do exercício.
+Destacamos, a seguir, os principais procedimentos de auditoria executados para dar resposta de auditoria a esse assunto.
+Efetuamos entendimento dos principais controles internos estabelecidos pela administração  [..+202 car.]
+Testamos os custos incorridos, em base amostral, inspecionando contratos, documentos fisca [..+88 car.]
+Com base em uma amostra de empreendimentos, inspecionamos os orçamentos de obra e suas res [..+134 car.]
+Efetuamos comparação de selecionados orçamentos entre exercícios e obtivemos esclarecimentos para variações não usuais.
+Para selecionados empreendimentos concluídos, confrontamos o custo total efetivo com os orçamentos previamente efetuados.
+Para transações de receita com vendas de unidades imobiliárias, efetuamos testes inspecion [..+138 car.]
+Nossos procedimentos de auditoria demonstraram que as estimativas utilizadas pe la adminis [..+75 car.]
+Para as informações dos empreendimentos concluídos, nossos testes indicaram que o custo or [..+128 car.]
+Provisão para distratos (notas 3.1 e 14) Em razão de aspectos econômicos ou de alterações  [..+214 car.]
+A Companhia constitui provisão para distratos com base em estimativas da administração em  [..+104 car.]
+Essa avaliação realizada pela administração envolve julgamentos importantes e subjetivos,  [..+146 car.]
+Dessa forma, consideramos essa como uma das áreas de foco de auditoria.
+Nossos procedimentos de auditoria incluíram, entre outros, o entendimento dos controles in [..+137 car.]
+Realizamos o entendimento e testes das premissas utilizadas na estimativa adotada pela adm [..+56 car.]
+Adicionalmente, analisamos se a provisão constituída em exercício anterior foi suficiente  [..+75 car.]
+Além disso, avaliamos a adequação das divulgações realizadas nas demonstrações financeiras da Companhia.
+Nossos procedimentos de auditoria demonstraram que julgamentos e premissas utilizados pela [..+52 car.]
+Realização do saldo de imóveis a comercializar (notas 3.3 e 8)Os imóveis a comercializar,  [..+198 car.]
+A dinâmica do cenário econômico que impacta o acesso ao crédito e os preços dos imóveis, l [..+297 car.]
+Esse assunto foi considerado como uma área de foco de nossa auditoria pois a utilização de [..+132 car.]
+Destacamos a seguir os principais procedimentos de auditoria executados para dar resposta a esse assunto.
+Efetuamos entendimento dos controles internos relevantes associados à análise de margem do [..+165 car.]
+Também, testamos se os preços utilizados nas premissas são próximos àqueles praticados no  [..+102 car.]
+Para uma amostra de terrenos a incorporar, inspecionamos e discutimos com a administração  [..+147 car.]
+Nossos procedimentos de auditoria demonstraram que as premissas e os critérios utilizados  [..+234 car.]
+Provisão para riscos cíveis e trabalhistas (notas 3.2 e 14(c))A Companhia está exposta a q [..+122 car.]
+Essas discussões envolvem, entre outros, temas como revisão de cláusulas contratuais, atra [..+98 car.]
+A avaliação de riscos e o registro da provisão envolvem julgamentos significativos efetuad [..+190 car.]
+Devido à complexidade das matérias, às evoluções da jurisprudência ou tendência nos tribun [..+208 car.]
+Nossos procedimentos de auditoria incluíram, entre outros, o entendimento dos principais c [..+166 car.]
+Efetuamos testes de recálculo dos valores provisionados com base nos suportes apresentados [..+99 car.]
+Adicionalmente, efetuamos confronto de informações com confirmações obtidas diretamente do [..+113 car.]
+Nossos procedimentos de auditoria demonstraram que os critérios e os julgamentos da admini [..+138 car.]
+Outros assuntosDemonstrações do Valor AdicionadoAs demonstrações individuais e consolidada [..+339 car.]
+Para a formação de nossa opinião, avaliamos se essas demonstrações estão conciliadas com as demonstrações financeiras e registros contábeis, conforme aplicável, e se a sua forma e o conteúdo estão de acordo com os critérios definidos no Pronunciamento Técnico CPC 09 - "Demonstração do Valor Adicionado".
+Em nossa opinião, essas demonstrações do valor adicionado foram adequadamente elaboradas, em todos os aspectos relevantes, segundo os critérios definidos nesse Pronunciamento Técnico e são consistentes em relação às demonstrações financeiras individuais e consolidadas tomadas em conjunto.
+   [..1 frases-padrão omitidas..]
+Nossa opinião sobre as demonstrações financeiras individuais e consolidadas não abrange o Relatório da Administração e não expressamos qualquer forma de conclusão de auditoria sobre esse relatório.
+   [..1 frases-padrão omitidas..]
+Se, com base no trabalho realizado, concluirmos que há distorção relevante no Relatório da Administração, somos requeridos a comunicar esse fato.
+   [..10 frases-padrão omitidas..]
+Se concluirmos que existe incerteza relevante, devemos chamar atenção em nosso relatório de auditoria para as respectivas divulgações nas demonstrações financeiras individuais e consolidadas ou incluir modificação em nossa opinião, se as divulgações forem inadequadas.
+   [..6 frases-padrão omitidas..]
+Descrevemos esses assuntos em nosso relatório de auditoria, a menos que lei ou regulamento tenha proibido divulgação pública do assunto, ou quando, em circunstâncias extremamente raras, determinarmos que o assunto não deve ser comunicado em nosso relatório porque as consequências adversas de tal comunicação podem, dentro de uma perspectiva razoável, superar os benefícios da comunicação para o interesse público.
+São Paulo, 18 de março de 2021PricewaterhouseCoopersAuditores IndependentesCRC 2SP000160/O [..+50 car.]
+
+== S31986 (7826 caracteres)
+RELATÓRIO SOBRE A REVISÃO DE INFORMAÇÕES TRIMESTRAIS - ITR Aos Acionistas, Conselheiros e Administradores daPDG Realty S.
+A.
+Empreendimentos e ParticipaçõesSão Paulo - SPINTRODUÇÃORevisamos as informações financeira [..+62 car.]
+A.
+Empreendimentos e Participações ("Companhia") contidas no Formulário de Informações Trimes [..+343 car.]
+   [..3 frases-padrão omitidas..]
+A revisão de informações financeiras intermediárias consiste na realização de indagações,  [..+158 car.]
+   [..1 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+CONCLUSÃO SOBRE AS INFORMAÇÕES FINANCEIRAS INTERMEDIÁRIAS CONSOLIDADASCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações financeiras intermediárias consolidadas incluídas nas informações trimestrais anteriormente referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o pronunciamento técnico CPC 21 (R1) e a norma internacional IAS 34, aplicáveis à elaboração de Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela CVM Comissão de Valores Mobiliários.
+INCERTEZA RELEVANTE RELACIONADA COM A CONTINUIDADE OPERACIONALEm 13 de outubro de 2021, o Juiz da 1ª Vara de Falências e Recuperações Judiciais da Comarca da Capital de São Paulo proferiu sentença de encerramento do processo de recuperação judicial da Companhia e suas controladas.
+A situação patrimonial e financeira da Companhia e de suas controladas, que no período de nove meses findo em 30 de setembro de 2022 incorreu em lucro de R$ 279.908 mil (prejuízo de R$ 475.885 mil no período de nove meses findo 30 de setembro de 2021) na Controladora e lucro de R$ 276.470 mil (prejuízo de R$ 468.004 mil no período de nove meses findo 30 de setembro de 2021) no Consolidado, além de apresentar capital circulante líquido negativo de R$ 1.991.053 mil (R$ 1.765.464 mil em 31 de dezembro de 2021) na Controladora e R$ 2.391.586 mil (R$ 1.975.418 mil em 31 de dezembro de 2021) no Consolidado e patrimônio líquido negativo de R$ 4.867.482 mil (R$ 5.150.439 mil em 31 de dezembro de 2021) na Controladora e R$ 4.932.481 mil (R$ 5.211.848 mil em 31 de dezembro de 2021) no Consolidado, em conjunto com os assuntos e eventos apresentados nas notas explicativas nº 1 (b), 11, 12, 13 e 15(a), reflete dúvida significativa de como os ativos serão realizados e os passivos serão pagos, se por meio das operações da Companhia ou por meio de venda de parte ou de todos os ativos.
+Para garantir a continuidade operacional da Companhia, a Administração vem empregando esforços para cumprir as ações propostas e renegociações de dívidas, conforme demonstrado na nota explicativa nº 1 às informações financeiras intermediárias individuais e consolidadas.
+As informações financeiras intermediárias individuais e consolidadas foram preparadas no pressuposto da continuidade normal dos negócios da Companhia e não incluem quaisquer ajustes relativos à realização e classificação dos valores de ativos ou quanto a liquidação e a classificação de passivos que seriam requeridos na impossibilidade de a Companhia continuar operando.
+Se as informações financeiras intermediárias tivessem sido elaboradas considerando a descontinuidade das operações, elas poderiam apresentar valores diferentes dos apresentados.
+Nossa conclusão não está ressalvada em decorrência desse assunto.
+ÊNFASEOfício circular/CVM/SNC/SEP/nº 02/2018Conforme descrito na nota explicativa nº 2.1, as informações financeiras intermediárias individuais foram elaboradas de acordo com as práticas contábeis adotadas no Brasil, aplicáveis às entidades de incorporação imobiliária no Brasil, registradas na CVM, e as informações financeiras intermediárias consolidadas foram elaboradas de acordo com as práticas contábeis adotadas no Brasil e com as normas internacionais de relatório financeiro ("IFRS"), aplicáveis às entidades de incorporação imobiliária no Brasil, registradas na CVM.
+Dessa forma, a determinação da política contábil adotada pela entidade para o reconhecimen [..+267 car.]
+Nossa conclusão não está ressalvada em relação a esse assunto.
+OUTROS ASSUNTOSDemonstrações do valor adicionadoAs informações trimestrais acima referidas [..+359 car.]
+Essas demonstrações foram submetidas a procedimentos de revisão executados em conjunto com [..+348 car.]
+Com base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar  [..+260 car.]
+São Paulo, 08 de novembro de 2022.
+PP&C Auditores Independentes    CRC2SP16.839/O-0Giacomo Walter Luiz de PaulaCRC1SP243.045/O-0 - Contador
+
+== S32561 (7346 caracteres)
+Relatório sobre a revisão de informações trimestraisAos Administradores e AcionistasEneva S.
+A.
+IntroduçãoRevisamos as informações contábeis intermediárias, individuais e consolidadas, da Eneva S.
+A., contidas no Formulário de Informações Trimestrais - ITR referente ao trimestre findo e [..+411 car.]
+   [..5 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+Conclusão sobre as informações intermediárias individuaisCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias individuais incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 aplicável à elaboração das Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Conclusão sobre as informações intermediárias consolidadasCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias consolidadas incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 e o IAS 34, aplicáveis à elaboração das Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Ênfases Continuidade das operações da CompanhiaChamamos a atenção para a Nota 1 às demonstrações financeiras, que descreve que a Companhia registrou, em 30 de setembro de 2013, prejuízo acumulado de R$ 662.182 mil e apresentou excesso de passivos sobre ativos circulantes nas informações trimestrais individuais e consolidadas nos montantes de R$ 1.121.448 mil e R$ 2.382.768 mil, respectivamente.
+Essa situação, entre outras descritas na Nota 1, suscita incerteza significativa sobre sua continuidade operacional, a qual dependerá do sucesso das operações em curso e futuras, bem como do suporte financeiro dos acionistas e/ou renegociações de alongamento dos empréstimos com terceiros.
+As demonstrações financeiras não incluem quaisquer ajustes em virtude dessas incertezas.
+Nossa opinião não está ressalvada em função desse assunto.
+Auditoria e revisão das cifras do ano anteriorAs Informações Trimestrais - ITR mencionadas [..+624 car.]
+A revisão das Informações Trimestrais - ITR do trimestre findo em 30 de setembro de 2012 e o exame das demonstrações financeiras do exercício findo em 31 de dezembro de 2012, como preparadas originalmente, foram conduzidos sob a responsabilidade de outros auditores independentes, que emitiram relatórios de revisão e de auditoria com datas de 9 de novembro de 2012 e 23 de maio de 2013, respectivamente, sem ressalvas.
+Como parte de nossa revisão das informações financeiras do trimestre findo em 30 de setemb [..+326 car.]
+Com base em nossa revisão, nada chegou ao nosso conhecimento de que tais ajustes não sejam [..+82 car.]
+Não fomos contratados para auditar, revisar ou aplicar quaisquer outros procedimentos sobre as Informações Trimestrais - ITR da Companhia referentes as cifras de 2012 e, portanto, não expressamos opinião ou qualquer forma de asseguração sobre as informações financeiras daquele exercício tomadas  em conjunto.
+Outros assuntosDemonstrações do valor adicionadoRevisamos, também, as demonstrações do val [..+461 car.]
+Essas demonstrações foram submetidas aos mesmos procedimentos de revisão descritos anterio [..+285 car.]
+Rio de Janeiro, 13 de Novembro de 2013PricewaterhouseCoopersAuditores IndependentesCRC 2SP [..+71 car.]
+
+== S35057 (5092 caracteres)
+RELATÓRIO SOBRE A REVISÃO DE INFORMAÇÕES TRIMESTRAISAo Conselho de Administração e Acionistas da CPFL Energia S.
+A.
+São Paulo - SPIntroduçãoRevisamos as informações contábeis intermediárias, individuais e consolidadas, da CPFL Energia S.
+A.
+("CPFL Energia" ou "Companhia"), identificadas como controladora e consolidado, respectiva [..+445 car.]
+   [..5 frases-padrão omitidas..]
+Portanto, não expressamos uma opinião de auditoria.
+Conclusão sobre as informações intermediárias individuaisCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias individuais incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 (R1), aplicável à elaboração de Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+Conclusão sobre as informações intermediárias consolidadasCom base em nossa revisão, não temos conhecimento de nenhum fato que nos leve a acreditar que as informações contábeis intermediárias consolidadas incluídas nas informações trimestrais acima referidas não foram elaboradas, em todos os aspectos relevantes, de acordo com o CPC 21 (R1) e o IAS 34, aplicáveis à elaboração de Informações Trimestrais - ITR, e apresentadas de forma condizente com as normas expedidas pela Comissão de Valores Mobiliários.
+ÊnfaseRepasses de Recursos da Conta de Desenvolvimento Energético - CDEConforme mencionado na nota 26.1, a Companhia e suas controladas contabilizaram nos períodos de três e seis meses findos em 30 de junho de 2014, como redução do custo com energia elétrica, repasses de recursos diretos da Conta de Desenvolvimento Energético - CDE e através da Câmara de Comercialização de Energia Elétrica - CCEE.
+Nossa conclusão não contém modificação relacionada a esse assunto.
+Outros assuntosDemonstrações do valor adicionadoRevisamos, também, as Demonstrações do Val [..+463 car.]
+Essas demonstrações foram submetidas aos mesmos procedimentos de revisão descritos anterio [..+277 car.]
+Campinas, 11 de agosto de 2014DELOITTE TOUCHE TOHMATSUMarcelo Magalhães FernandesAuditores [..+185 car.]
+

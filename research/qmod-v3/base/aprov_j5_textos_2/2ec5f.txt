@@ -1,0 +1,69 @@
+ID: 2ec5f
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2018-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -48091
+3.06.02 | Despesas Financeiras | -68534
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 101721
+2.01.04.01 | Empréstimos e Financiamentos | 99760
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 1961
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 493916
+2.02.01.01 | Empréstimos e Financiamentos | 200258
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 293658
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 5392
+6.01.01 | Caixa Gerado nas Operações | 128275
+6.01.01.01 | Lucro/Prejuízo do Exercício Antes dos Tributos | 196313
+6.01.01.02 | Depreciação e Amortização | 43602
+6.01.01.03 | Equivalência Patrimonial | 0
+6.01.01.04 | Variação Cambial Não Realizada | -9986
+6.01.01.05 | Provisão de Estoque a Valor de Mercado | 2770
+6.01.01.06 | Provisão para Devedores Duvidosos | -446
+6.01.01.07 | Provisão para Contingências | 61671
+6.01.01.08 | Provisões de Obrigações Trabalhistas | -3225
+6.01.01.09 | Participação nos Lucros | -4798
+6.01.01.10 | Outras Provisões | 1199
+6.01.01.11 | Atualizações Empréstimo Compulsório Eletrobrás | 0
+6.01.01.12 | Atualizações Ativos Tributários | -209529
+6.01.01.13 | Atualizações Créditos com Outras Pessoas Ligadas | -3290
+6.01.01.14 | Atualizações Encargos Financeiros com Tributos Parcelados | 5913
+6.01.01.16 | Juros Provisionados de Empréstimos | 46502
+6.01.01.17 | Deságio sobre créditos recebidos de partes relacionadas | 0
+6.01.01.18 | Ativo Atuarial | -2445
+6.01.01.19 | Ações em Tesouraria | 0
+6.01.01.20 | Outros | 4024
+6.01.02 | Variações nos Ativos e Passivos | -82507
+6.01.02.01 | (Aumento)/Redução do Contas a Receber | -20605
+6.01.02.02 | Aumento/(Redução) de Adiantamento de Clientes | 3842
+6.01.02.03 | (Aumento)/Redução de Aplicações Financeiras Vinculadas | -313
+6.01.02.04 | (Aumento)/Redução do Estoque | -37238
+6.01.02.05 | (Aumento)/Redução de Depósitos Judiciais | -23479
+6.01.02.06 | (Aumento)/Redução de Créditos com Pessoas Ligadas | 0
+6.01.02.07 | (Aumento)/Redução de Tributos a recuperar | 3418
+6.01.02.08 | Aumento/(Redução) de Provisões para Contingências | -4085
+6.01.02.09 | (Aumento)/Redução de Outros Ativos | -6169
+6.01.02.10 | Aumento/(Redução) do Contas a Pagar | 43906
+6.01.02.11 | (Aumento)/Redução de Adiantamento a Fornecedores | -2249
+6.01.02.12 | Aumento/(Redução) de Parcelamentos | -18320
+6.01.02.13 | Aumento/(Redução) de Obrigações Fiscais e Trabalhistas | -18458
+6.01.02.14 | Aumento/(Redução) de Outras Contas a Pagar | 4759
+6.01.02.15 | Aumento/(Redução) de contas a pagar de investimento | -7516
+6.01.03 | Outros | -40376
+6.01.03.01 | Juros Pagos | -44659
+6.01.03.02 | Imposto de Renda e Contribuição Social Pagos | 4283
+6.03 | Caixa Líquido Atividades de Financiamento | 48514
+6.03.01 | Captação de Empréstimos e Financiamentos e debêntures | 412268
+6.03.02 | Pagamento de Empréstimos e Financiamentos | -334053
+6.03.03 | Dividendos Pagos | -29701
+6.03.04 | Captação (Pagamento) de Empresas Ligadas | 0

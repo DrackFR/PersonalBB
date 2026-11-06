@@ -1,0 +1,76 @@
+ID: 0a1be
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -6496192
+3.06.02 | Despesas Financeiras | -8012999
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 10428559
+2.01.04.01 | Empréstimos e Financiamentos | 0
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 42495988
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -973179
+6.01.01 | Caixa Gerado nas Operações | 4830076
+6.01.01.01 | Lucro líquido/(prejuízo) do período atribuível aos acionistas controladores | -2002374
+6.01.01.02 | Resultado dos acionistas não controladores | 495648
+6.01.01.03 | Encargos sobre empréstimos e financiamentos captados | 3910819
+6.01.01.04 | Encargos sobre empréstimos e financiamentos concedidos | -405257
+6.01.01.05 | Depreciação, exaustão e amortização | 4150475
+6.01.01.06 | Resultado de equivalência patrimonial | -518744
+6.01.01.07 | Tributos diferidos | -1094263
+6.01.01.08 | Provisões fiscais, previdenciárias, trabalhistas, cíveis e ambientais | -503472
+6.01.01.09 | Variações monetárias e cambiais líquidas | 312612
+6.01.01.10 | Atualização ações VJR | 57562
+6.01.01.11 | Encargos sobre passivo de arrendamento | 115529
+6.01.01.12 | Provisão (Reversão) para consumo e serviços | 71545
+6.01.01.13 | Baixas de imobilizado, intangível e arrendamento | 102480
+6.01.01.14 | Dividendos Usiminas | 0
+6.01.01.15 | Reversão de impairment de investimento | 0
+6.01.01.16 | Recebíveis por indenização | 0
+6.01.01.17 | Provisões passivos ambientais e desativação | 54249
+6.01.01.18 | Ganho líquido com alienação de participação societária | 0
+6.01.01.19 | Dividendos de investidas | -7663
+6.01.01.20 | Outras provisões | 90930
+6.01.02 | Variações nos Ativos e Passivos | -5803255
+6.01.02.01 | Contas a receber - terceiros | 945759
+6.01.02.02 | Contas a receber - partes relacionadas | -5775
+6.01.02.03 | Estoques | -388797
+6.01.02.04 | Dividendos e créditos com partes relacionadas | 158110
+6.01.02.05 | Tributos a recuperar | -1165274
+6.01.02.06 | Depósitos judiciais | 30199
+6.01.02.07 | Fornecedores | -196314
+6.01.02.08 | Fornecedores - Risco Sacado e Forfaiting | 4965
+6.01.02.09 | Salários e encargos sociais | -41573
+6.01.02.10 | Obrigações Fiscais | -72179
+6.01.02.11 | Contas a pagar - partes relacionadas | 6822
+6.01.02.12 | Passivos de contratos de minérios e energia | -510336
+6.01.02.13 | Recebimento de Títulos RFFSA | -506381
+6.01.02.14 | Juros pagos | -4267926
+6.01.02.15 | Recebimentos/(Pagamentos) de operações de hedge fluxo de caixa e derivativos | -286135
+6.01.02.16 | Recebimento de empréstimo compulsório | 0
+6.01.02.17 | Outros Passivos | -14801
+6.01.02.18 | Recebimento do crédito de titulos RFFSA | 506381
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -1776251
+6.03.01 | Captações empréstimos e financiamentos | 11121708
+6.03.03 | Custo captação empréstimos | -113488
+6.03.04 | Caixa recebido pela emissão de novas ações | 0
+6.03.05 | Amortização empréstimos - principal | -11717772
+6.03.06 | Amortização arrendamento | -371467
+6.03.07 | Dividendos e juros sobre capital próprio pagos | -695232
+6.03.08 | Recompra de ações em tesouraria | 0
+6.03.09 | Pré pagamento de minério de ferro | 66717
+6.03.10 | Amortização de pré pagamento de minério de ferro | -66717

@@ -1,0 +1,52 @@
+ID: feaf9
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2020-09-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 1625
+3.06.02 | Despesas Financeiras | -10624
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 107296
+2.01.04.01 | Empréstimos e Financiamentos | 95788
+2.01.04.01.01 | Em Moeda Nacional | 95788
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 11508
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 262116
+2.02.01.01 | Empréstimos e Financiamentos | 244973
+2.02.01.01.01 | Em Moeda Nacional | 244973
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 17143
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -177941
+6.01.01 | Caixa Gerado nas Operações | 149188
+6.01.01.01 | Resultado Antes dos Impostos | 135498
+6.01.01.02 | Provisão para Devedores Duvidosos/Distratos | 5895
+6.01.01.03 | Provisão para Demandas Judiciais e Administrativas | 3743
+6.01.01.04 | Ajuste a Valor Presente | 1665
+6.01.01.05 | Depreciação e Amortização | 11374
+6.01.01.06 | Juros sobre Empréstimos e Debêntures | 8782
+6.01.01.07 | Tributos Diferidos | 180
+6.01.01.08 | Equivalência Patrimonial | -17949
+6.01.01.09 | Valor Residual de Ativo Imobilizado Alienado | 0
+6.01.02 | Variações nos Ativos e Passivos | -327129
+6.01.02.01 | Contas a Receber | -76172
+6.01.02.02 | Imóveis a Comercializar | 62399
+6.01.02.03 | Partes Relacionadas | -5235
+6.01.02.04 | Outros Ativos | 3329
+6.01.02.05 | Fornecedores | 12759
+6.01.02.06 | Credores por Imóveis Compromissados | -315128
+6.01.02.07 | Imposto de Renda e Contr. Social Pagos | -11957
+6.01.02.08 | Outros Passivos | 2876
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -405
+6.03.01 | Aumento de Capital | 0
+6.03.02 | Empréstimos, Financiamentos e Debêntures, Líquido | 55323
+6.03.03 | Participação de não Controladores | -8736
+6.03.04 | (-) Gastos com Emissão de Ações | 0
+6.03.05 | Dividendos Pagos | -40000
+6.03.06 | Aquisição de Ações de Emissão Própria | -6992

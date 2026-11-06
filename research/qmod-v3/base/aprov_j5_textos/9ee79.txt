@@ -1,0 +1,68 @@
+ID: 9ee79
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2025-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 12121178
+3.06.02 | Despesas Financeiras | -3246524
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2881840
+2.01.04.01 | Empréstimos e Financiamentos | 2729252
+2.01.04.01.01 | Em Moeda Nacional | 634844
+2.01.04.01.02 | Em Moeda Estrangeira | 2094408
+2.01.04.02 | Debêntures | 152588
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 88745316
+2.02.01.01 | Empréstimos e Financiamentos | 78870824
+2.02.01.01.01 | Em Moeda Nacional | 11121261
+2.02.01.01.02 | Em Moeda Estrangeira | 67749563
+2.02.01.02 | Debêntures | 9874492
+2.02.01.03 | Financiamento por Arrendamento | 0
+2.02.01.03.01 | Contas a pagar por arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 8758265
+6.01.01 | Caixa Gerado nas Operações | 10797635
+6.01.01.01 | Resultado do Período | 11360131
+6.01.01.02 | Depreciação, Exaustão e Amortização | 5336686
+6.01.01.03 | Apropriação de encargos financeiros de arrendamento | 230308
+6.01.01.04 | Resultado na alienação, baixa e provisão de ativos imobilizados e biológicos, líquido | 124099
+6.01.01.05 | Resultado de equivalência patrimonial | 189082
+6.01.01.06 | Variações cambiais e monetárias, líquidas | -8193085
+6.01.01.07 | Despesas com juros sobre empréstimos, financiamentos e debêntures, líquidas | 2859388
+6.01.01.09 | Custos de empréstimos capitalizados | -126119
+6.01.01.10 | Rendimentos sobre aplicações financeiras | -516596
+6.01.01.11 | Amortização do custo de transação, ágio e deságio | 48174
+6.01.01.12 | Ganhos (perdas) com derivativos, líquidos | -6352505
+6.01.01.13 | Atualização do valor justo dos ativos biológicos | 73248
+6.01.01.14 | Imposto de renda e contribuição social diferidos | 5584692
+6.01.01.15 | Juros sobre passivo atuarial e custo do serviço corrente | 39644
+6.01.01.16 | Provisão (reversão) de passivos judiciais, líquido | -36641
+6.01.01.17 | Provisão para perda estimada com créditos de liquidação duvidosa e estoques, líquida | 59335
+6.01.01.18 | Provisão (reversão) para perda de créditos do ICMS, líquida | 83940
+6.01.01.19 | Constituição parcelamento do programa de redução de litigiosidade fiscal | 0
+6.01.01.20 | Outras | 33854
+6.01.02 | Variações nos Ativos e Passivos | 321694
+6.01.02.01 | Contas a receber de clientes | 896134
+6.01.02.02 | Estoques | -402359
+6.01.02.03 | Tributos a recuperar | -216650
+6.01.02.04 | Outros ativos | -94065
+6.01.02.05 | Fornecedores | 405235
+6.01.02.06 | Tributos a recolher | 313913
+6.01.02.07 | Salários e encargos sociais | -370336
+6.01.02.08 | Outros passivos | -210178
+6.01.03 | Outros | -2361064
+6.01.03.01 | Pagamento de juros sobre empréstimos, financiamentos e debêntures | -2887340
+6.01.03.02 | Custos de empréstimos capitalizados pagos | 126119
+6.01.03.03 | Juros recebidos sobre aplicações financeiras | 582826
+6.01.03.04 | Pagamento de imposto de renda e contribuição social | -182669
+6.03 | Caixa Líquido Atividades de Financiamento | -3511484
+6.03.01 | Empréstimos, financiamentos e debêntures captados | 12661193
+6.03.02 | Recebimento (pagamento) de operações com derivativos | 279281
+6.03.03 | Pagamento de empréstimos, financiamentos e debêntures | -13338107
+6.03.04 | Pagamento de contratos de arrendamentos | -713779
+6.03.05 | Pagamento de juros sobre o capital próprio e dividendos | -2208154
+6.03.06 | Pagamento de aquisição de ativos e controladas | 0
+6.03.07 | Recompra de ações | -191918

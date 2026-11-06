@@ -1,0 +1,69 @@
+ID: 36ea3
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2026-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -918786
+3.06.02 | Despesas Financeiras | -2104688
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 4767005
+2.01.04.01 | Empréstimos e Financiamentos | 3270382
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 1178983
+2.01.04.03 | Financiamento por Arrendamento | 317640
+2.02.01 | Empréstimos e Financiamentos | 14796361
+2.02.01.01 | Empréstimos e Financiamentos | 6560150
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 6853489
+2.02.01.03 | Financiamento por Arrendamento | 1382722
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 5891435
+6.01.01 | Caixa Gerado nas Operações | 6324241
+6.01.01.01 | Lucro líquido do período | 2591396
+6.01.01.02 | Resultado de equivalência patrimonial | 40255
+6.01.01.03 | Amortiz. de ativos de contratos com clientes - direitos de exclusividade e direito de uso | 470846
+6.01.01.04 | Depreciações e amortizações | 693644
+6.01.01.05 | Provisões (reversão) para riscos tributários, cíveis e trabalhistas | 16400
+6.01.01.06 | Juros, variações monetárias e cambiais | 986648
+6.01.01.07 | Imposto de renda e contribuição social correntes e diferidos | 1291463
+6.01.01.08 | Resultado na venda ou baixa de bens e demais ativos | 133715
+6.01.01.12 | Instrumento patrimonial outorgado | 43476
+6.01.01.13 | Provisão de descarbonização - CBIOs | 111281
+6.01.01.18 | Demais provisões e ajustes | 59139
+6.01.01.19 | Resultado do valor justo de contratos de energia | -114022
+6.01.01.20 | Reavaliação de investimento em coligadas | 0
+6.01.02 | Variações nos Ativos e Passivos | 168706
+6.01.02.01 | Contas a receber e financiamentos a clientes | -446376
+6.01.02.02 | Estoques | -1220450
+6.01.02.03 | Tributos a recuperar | 333855
+6.01.02.04 | Dividendos recebidos de controladas, coligadas e controladas em conjunto | 1919
+6.01.02.05 | Outros ativos | -83947
+6.01.02.06 | Fornecedores e fornecedores convênio | 2319019
+6.01.02.07 | Salários e encargos sociais | -75013
+6.01.02.08 | Obrigações tributárias | -25057
+6.01.02.09 | Outros passivos | 30342
+6.01.02.10 | Imposto de renda e contribuição social a pagar | -665586
+6.01.03 | Outros | -601512
+6.01.03.01 | Aquisição de CBIOs e créditos de carbono | -136378
+6.01.03.02 | Pagamentos de ativos de contratos com clientes - direitos de exclusividade | -210502
+6.01.03.03 | Imposto de renda e contribuição social pagos | -224988
+6.01.03.04 | Caixa líquido gerado pelas atividades operacionais descontinuadas | 0
+6.01.03.05 | Pagamento de contingências | -29644
+6.03 | Caixa Líquido Atividades de Financiamento | -3270624
+6.03.01 | Financiamentos e debêntures - Captação | 1307983
+6.03.02 | Financiamentos e debêntures - Amortização | -2638702
+6.03.03 | Financiamentos e debêntures - Juros e derivativos (pagos) ou recebidos | -1623273
+6.03.04 | Pagamentos de arrendamentos - Principal e juros pagos | -265610
+6.03.05 | Pagamentos de arrendamentos - Juros pagos | 0
+6.03.06 | Dividendos pagos | -10020
+6.03.07 | Sociedades relacionadas | 0
+6.03.08 | Aumento de capital realizado por acionistas não controladores e resgate de cotas | 13000
+6.03.09 | Caixa líquido consumido pelas atividades de financiamentos das operações descontinuadas | 0
+6.03.10 | Captações de passivo financeiro de clientes | 0
+6.03.11 | Pagamentos de passivo financeiro de clientes | -39386
+6.03.12 | Recompra de ações para tesouraria | -14616

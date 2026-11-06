@@ -1,0 +1,276 @@
+{
+  "D03898": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": true,
+    "f": false,
+    "efeito": "alerta",
+    "citacoes": {
+      "e": [
+        "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Renova Energia S.A. e da Madeira Energia S.A.."
+      ]
+    },
+    "nota": "ITR 1T22 CEMIG. Ênfase de incerteza relevante de continuidade só sobre Renova (mantida para venda) e Madeira (investida); demais ênfases (LPA, investigações) não são modificação."
+  },
+  "D05275": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "DFP 2025 Direcional. Opinião limpa; ênfase OCPC 04/CVM sobre receita; PAAs sem incerteza."
+  },
+  "D09687": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": true,
+    "f": false,
+    "efeito": "alerta",
+    "citacoes": {
+      "e": [
+        "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Renova Energia S.A. e da Madeira Energia S.A.."
+      ]
+    },
+    "nota": "DFP 2021 CEMIG. Ênfase: controlada em conjunto Renova e coligada Madeira; não sobre a Companhia."
+  },
+  "D11142": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "ITR 3T24 CEMIG. Conclusão limpa, sem ênfases."
+  },
+  "D14852": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza significativa que levanta dúvida significativa quanto à capacidade de realização de seus ativos e de liquidação de suas obrigações"
+      ]
+    },
+    "nota": "ITR 3T13 MMX. Ênfase com redação antiga: dúvida sobre realização dos ativos/liquidação das obrigações da própria Companhia, informações preparadas no pressuposto de continuidade normal."
+  },
+  "D15382": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": true,
+    "f": false,
+    "efeito": "alerta",
+    "citacoes": {
+      "e": [
+        "Essas condições indicam a existência de incerteza significativa que pode levantar dúvida quanto: (i) à capacidade de continuidade operacional da ABV"
+      ]
+    },
+    "nota": "ITR 3T16 TPI. Incerteza de continuidade da controlada em conjunto ABV (Viracopos), com reflexo na realização do investimento da Companhia na ABV; Concepa: encerramento certo da concessão (não é incerteza). Nenhuma incerteza sobre a TPI em si."
+  },
+  "D16954": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de retomada e continuidade operacional da Companhia"
+      ]
+    },
+    "nota": "ITR 2T19 Recrusul. Seção de incerteza relevante sobre continuidade da Companhia."
+  },
+  "D25657": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "Ênfasesincerteza relevante sobre a continuidade das atividades operacionais",
+        "fatores esses que geram dúvidas significativas quanto à sua capacidade de continuar em operação"
+      ]
+    },
+    "nota": "DFP 2024 Recrusul. Parágrafo sob 'Ênfases' intitulado incerteza relevante sobre continuidade da Companhia; conta como (d)."
+  },
+  "D28564": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "DFP 2021 Recrusul. Auditor declara que rebaixou a incerteza relevante de continuidade para ênfase na retomada operacional ('alteramos este assunto de incerteza relevante ... para ênfase'); pela regra, não conta. Menção ao relatório anterior com incerteza também não conta."
+  },
+  "D29717": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "DFP 2014 Magnesita. Opinião limpa, sem ênfases."
+  },
+  "D34387": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "ITR 2T25 CBD (GPA). Conclusão limpa, sem ênfases."
+  },
+  "D37135": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "ITR 1T11 Light. Conclusão limpa, sem ênfases."
+  },
+  "D40830": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza significativa que levanta dúvida significativa quanto à capacidade de realização dos ativos da Companhia e de liquidação de suas obrigações"
+      ]
+    },
+    "nota": "DFP 2013 MMX. Mesma redação antiga de incerteza significativa sobre a própria Companhia."
+  },
+  "D47787": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia"
+      ]
+    },
+    "nota": "ITR 1T24 Sequoia. Seção MURGC sobre a Companhia."
+  },
+  "D52192": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "Incerteza relevante sobre a continuidade das atividades operacionais",
+        "fatores esses que geram dúvidas significativas quanto à sua capacidade de continuar em operação"
+      ]
+    },
+    "nota": "DFP 2025 Recrusul. Seção MURGC sobre a Companhia."
+  },
+  "D63265": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da Companhia"
+      ]
+    },
+    "nota": "ITR 3T22 GOL. Ênfase - Incerteza relevante relacionada com a continuidade operacional, sobre a Companhia."
+  },
+  "D63567": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza relevante que pode  levantar dúvida significativa quanto a capacidade de continuidade operacional da  Companhia e de suas controladas"
+      ]
+    },
+    "nota": "ITR 2T22 Dommo. Seção MURGC sobre a Companhia e controladas."
+  },
+  "D68520": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "fatos estes que ainda indicam a existência de incerteza relevante que pode comprometer a continuidade operacional da Companhia"
+      ]
+    },
+    "nota": "ITR 3T22 Viver. Ênfase 'Continuidade operacional' afirmando incerteza relevante sobre a Companhia; demais ênfases (terreno, debêntures FGTS, OCPC) não são modificação."
+  },
+  "D69249": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": false,
+    "e": false,
+    "f": false,
+    "efeito": "limpo",
+    "citacoes": {},
+    "nota": "ITR 2T20 Padtec. Ênfase diz que a incerteza relevante do relatório de 2019 deixou de existir; pela regra, não conta."
+  },
+  "D77048": {
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "e": false,
+    "f": false,
+    "efeito": "J2a",
+    "citacoes": {
+      "d": [
+        "indicam a existência de incerteza significativa que levanta dúvida significativa quanto à capacidade de realização dos ativos da Companhia e de liquidação de suas obrigações"
+      ]
+    },
+    "nota": "ITR 1T14 MMX. Redação antiga de incerteza significativa sobre a própria Companhia."
+  }
+}

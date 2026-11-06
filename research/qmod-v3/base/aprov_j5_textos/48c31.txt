@@ -1,0 +1,62 @@
+ID: 48c31
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2022-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 213774
+3.06.02 | Despesas Financeiras | -758143
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 3200753
+2.01.04.01 | Empréstimos e Financiamentos | 579796
+2.01.04.01.01 | Em Moeda Nacional | 7058
+2.01.04.01.02 | Em Moeda Estrangeira | 572738
+2.01.04.02 | Debêntures | 2620957
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 9496721
+2.02.01.01 | Empréstimos e Financiamentos | 3919800
+2.02.01.01.01 | Em Moeda Nacional | 12497
+2.02.01.01.02 | Em Moeda Estrangeira | 3907303
+2.02.01.02 | Debêntures | 5576921
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 5582034
+6.01.01 | Caixa Gerado nas Operações | 3821005
+6.01.01.01 | Lucro Líquido do Período | 2193320
+6.01.01.02 | Depreciação e Amortização | 541955
+6.01.01.03 | Imposto de Renda e Contribuição Social Diferidos | 409899
+6.01.01.04 | Resultado de Equivalência Patrimonial | -2940
+6.01.01.05 | Despesas Relativas ao Plano de Ações | 40129
+6.01.01.06 | Despesas de Juros | 688674
+6.01.01.07 | Provisão para Riscos Tributários, Cíveis e Trabalhistas | 26575
+6.01.01.08 | Instrumentos Financeiros Derivativos | -16157
+6.01.01.09 | Variação Cambial dos Empréstimos | -51375
+6.01.01.10 | Atualização Monetária dos Depósitos Judiciais | 857
+6.01.01.11 | Outros | -9932
+6.01.02 | Variações nos Ativos e Passivos | 2243990
+6.01.02.01 | Aplicações Financeiras | 4248061
+6.01.02.02 | Efeito de Variação Cambial do Hedge de Fluxo de Caixa | -136
+6.01.02.03 | Tributos a Compensar e Recuperar | 825309
+6.01.02.04 | Contas a Receber | 10138
+6.01.02.05 | Outros Créditos | -19714
+6.01.02.06 | Despesas Antecipadas | 5612
+6.01.02.07 | Depósitos Judiciais | 13027
+6.01.02.08 | Garantias Recebidas em Operações | -1903758
+6.01.02.09 | Proventos e Direitos sobre Títulos em Custódia | 13784
+6.01.02.10 | Fornecedores | -57817
+6.01.02.11 | Impostos e Contribuições a Recolher | -575755
+6.01.02.12 | Obrigações Salariais e Encargos Sociais | -52480
+6.01.02.13 | Outras Obrigações | -278730
+6.01.02.14 | Receitas a Apropriar | 30898
+6.01.02.15 | Provisão para Riscos Tributários, Cíveis e Trabalhistas | -14449
+6.01.03 | Outros | -482961
+6.01.03.01 | Pagamento de Imposto de Renda e Contribuição Social | -482961
+6.03 | Caixa Líquido Atividades de Financiamento | -5468148
+6.03.01 | Recompra de Ações | -2246167
+6.03.02 | Emissão de Debêntures | 0
+6.03.03 | Custo de Captação de Debêntures/Empréstimos | -801
+6.03.04 | Amortização de Principal e Juros sobre Empréstimos e Debêntures | -1899062
+6.03.05 | Liquidação de Instrumentos Financeiros Derivativos | -11865
+6.03.06 | Pagamento de Proventos | -1310253

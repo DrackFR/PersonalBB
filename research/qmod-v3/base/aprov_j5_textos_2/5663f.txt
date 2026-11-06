@@ -1,0 +1,69 @@
+ID: 5663f
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2017-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 138682
+3.06.02 | Despesas Financeiras | -144348
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 841824
+2.01.04.01 | Empréstimos e Financiamentos | 804443
+2.01.04.01.01 | Em Moeda Nacional | 804443
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 37381
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 2630521
+2.02.01.01 | Empréstimos e Financiamentos | 1187851
+2.02.01.01.01 | Em Moeda Nacional | 1187851
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 1442670
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 332400
+6.01.01 | Caixa Gerado nas Operações | 1053428
+6.01.01.01 | Lucro Líquido do Exercício | 700024
+6.01.01.02 | Depreciação e Amortização | 49186
+6.01.01.03 | Opções Outorgadas Reconhecidas | 6365
+6.01.01.04 | Baixa na Venda de Imobilizado | 9353
+6.01.01.05 | Resultados Financeiros | -54520
+6.01.01.06 | Resultado de Equivalência Patrimonial | 33049
+6.01.01.07 | Ganho com Variação de Participação em Controlada em Conjunto | -44504
+6.01.01.08 | Provisão para Manutenção de Imóveis | 55496
+6.01.01.09 | Provisões para Riscos Cíveis,Trabalhistas e Tributários | 61727
+6.01.01.10 | Provisões para Risco de Crédito | 94485
+6.01.01.11 | Amortização de Despesas Antecipadas | 157406
+6.01.01.12 | (Ganho) Perda com Entrada de Novo Acionista em Controlada | 0
+6.01.01.13 | Resultado com Instrumento Financeiro Derivativo | -4859
+6.01.01.14 | IRPJ e CSSL Diferidos | -6726
+6.01.01.15 | PIS e COFINS Diferidos | -3054
+6.01.02 | Variações nos Ativos e Passivos | -721028
+6.01.02.01 | (Aumento) Redução de Clientes por Incorporação de Imóveis | 10789
+6.01.02.02 | (Aumento) Redução de Imóveis a Comercializar | -120535
+6.01.02.03 | (Aumento) Redução de Despesas Antecipadas | -180466
+6.01.02.04 | (Aumento) Redução de Outros Ativos | -8367
+6.01.02.05 | Aumento (Redução) de Fornecedores | -10126
+6.01.02.06 | Aumento (Redução) de Obrigações Sociais e Trabalhistas | 6823
+6.01.02.07 | Aumento (Redução) de Impostos, Taxas e Contribuições | 92083
+6.01.02.08 | Aumento (Redução) de Adiantamentos de Clientes | -21105
+6.01.02.09 | Aumento (Redução) de Outros Passivos | 26930
+6.01.02.10 | Juros Pagos | -272109
+6.01.02.11 | IRPJ e CSSL Pagos | -81467
+6.01.02.12 | Realização de Manutenção de Imóveis | -83272
+6.01.02.13 | Valores pagos por Riscos Cíveis, Trabalhistas e Tributários | -80206
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | 861322
+6.03.01 | Recebimentos Líquidos pela Emissão de Ações | 0
+6.03.02 | Recebimentos pelo Exercício de Opção de Ações | 4615
+6.03.03 | Ganho (perda) em Alienação parcial de Participações em Controladas | 0
+6.03.04 | Valores recebidos de Empréstimos, Financiamentos e Debêntures | 3159708
+6.03.05 | Amortização de Empréstimos, Financiamentos e Debêntures | -2091188
+6.03.06 | Recebimento de Debêntures | 0
+6.03.07 | Dividendos Pagos | -282390
+6.03.08 | Transação de Capital | -529
+6.03.09 | Financiamento (a) de Partes Relacionadas | 115066
+6.03.10 | Aportes Líquidos de Acionistas não Controladores | -45175
+6.03.11 | Ações em Tesouraria | -530
+6.03.12 | Recebimentos (Pagamentos) de Instrumentos Financeiros Derivativos | 1745

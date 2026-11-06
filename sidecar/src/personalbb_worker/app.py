@@ -568,6 +568,8 @@ ROUTE_MODULES = (
     "cvmfunds",  # FHLD, FFLOW, FIIM: CVM fund open data
     "iperatings", "nefin",  # RATG/TRNS (IPE), NEFIN factors
     "altdata", "nowcast", "termprem",  # ALT, NOWC, TERMP
+    "krns",  # KRNS AI add-on: PortWatch logistics, policy listener, topic news, trends
+    "era",  # ERA: portfolios by the economic-cycle phase (KRNS family)
 )
 
 

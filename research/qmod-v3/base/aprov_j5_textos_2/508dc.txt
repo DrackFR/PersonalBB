@@ -1,0 +1,34 @@
+ID: 508dc
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2021-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -2562
+3.06.02 | Despesas Financeiras | -4352
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 6865
+2.01.04.01 | Empréstimos e Financiamentos | 6865
+2.01.04.01.01 | Em Moeda Nacional | 6865
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 130852
+2.02.01.01 | Empréstimos e Financiamentos | 0
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 130852
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 31876
+6.01.01 | Caixa Gerado nas Operações | 3125
+6.01.02 | Variações nos Ativos e Passivos | 31248
+6.01.03 | Outros | -2497
+6.03 | Caixa Líquido Atividades de Financiamento | -1443
+6.03.01 | Empréstimos Pagos | -559
+6.03.02 | Empréstimos Obtidos | 0
+6.03.03 | Arrendamento Contratado | 0
+6.03.04 | Arrendamento Pago | -787
+6.03.05 | Depósitos vinculados em garantia a empréstimos - caixa restrito | -97

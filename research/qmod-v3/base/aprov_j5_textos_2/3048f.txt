@@ -1,0 +1,52 @@
+ID: 3048f
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2018-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -9489
+3.06.02 | Despesas Financeiras | -887163
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 2049093
+2.01.04.01 | Empréstimos e Financiamentos | 2049093
+2.01.04.01.01 | Em Moeda Nacional | 175475
+2.01.04.01.02 | Em Moeda Estrangeira | 1873618
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 1723021
+2.02.01.01 | Empréstimos e Financiamentos | 1723021
+2.02.01.01.01 | Em Moeda Nacional | 315291
+2.02.01.01.02 | Em Moeda Estrangeira | 1407730
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 1299655
+6.01.01 | Caixa Gerado nas Operações | 2058264
+6.01.01.01 | Lucro Antes dos Impostos | 1497542
+6.01.01.02 | Depreciações e Amortizações | 317023
+6.01.01.03 | Equivalência Patrimonial | -3429
+6.01.01.04 | Participação nos Resultados dos Colaboradores | 225299
+6.01.01.05 | Provisão para Risco de Crédito | 6824
+6.01.01.06 | Provisão de Passivos Tributários, Cíveis e Trabalhistas | 40676
+6.01.01.07 | Provisão para Perdas nos Estoques | 15344
+6.01.01.08 | Provisão com Garantia de Produtos | 37441
+6.01.01.09 | Perda na alienação de imobilizado e intangível | 9881
+6.01.01.10 | Juros Provisionados de Empréstimos e Financiamentos | 84537
+6.01.01.11 | Despesas com Plano de Opções de Compra de Ações | 6067
+6.01.01.12 | Rendimento s/ aplicações financeiras | -178941
+6.01.02 | Variações nos Ativos e Passivos | -758609
+6.01.02.01 | Aumento/Redução nas Contas a Receber | -188969
+6.01.02.02 | Aumento/Redução nas Contas a Pagar | 264025
+6.01.02.03 | Aumento/Redução nos Estoques | -441614
+6.01.02.04 | Imposto de Renda e CS pagos | -192889
+6.01.02.05 | Particip. dos Colaboradores Pagos | -199162
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -1446435
+6.03.01 | Captação de empréstimos e financiamentos obtidos | 1005626
+6.03.02 | Pagamento de empréstimos e financiamentos | -1758424
+6.03.03 | Juros pagos sobre empréstimos e financimamentos | -91811
+6.03.04 | Pgto de Dividendos/Juros s/ Capital Próprio | -603957
+6.03.05 | Ações em Tesouraria | 2131
+6.03.06 | Hedge Accounting - Fluxo de Caixa | 0

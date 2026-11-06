@@ -1,0 +1,66 @@
+ID: 31e3c
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | 675
+3.06.02 | Despesas Financeiras | -175384
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 658850
+2.01.04.01 | Empréstimos e Financiamentos | 658850
+2.01.04.01.01 | Em Moeda Nacional | 461891
+2.01.04.01.02 | Em Moeda Estrangeira | 196959
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 690043
+2.02.01.01 | Empréstimos e Financiamentos | 690043
+2.02.01.01.01 | Em Moeda Nacional | 690043
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 9487
+6.01.01 | Caixa Gerado nas Operações | 133867
+6.01.01.01 | Caixa Gerado nas Operações | 0
+6.01.01.02 | Lucro do exercício antes dos impostos | 152177
+6.01.01.03 | Depreciação e amortização | 21657
+6.01.01.04 | Depreciação de direito de uso | 2832
+6.01.01.05 | Juros, atualizações monetárias e variação cambial sobre empréstimos | 30768
+6.01.01.06 | Ajuste a valor justo de instrumento derivativo swap | -26204
+6.01.01.07 | Provisão para devedores duvidosos | 5368
+6.01.01.08 | Provisão para litígios | 3893
+6.01.01.09 | Despesa com plano de opções | 4230
+6.01.01.10 | Custo residual do ativo imobilizado baixado | 418
+6.01.01.11 | Ajuste a valor justo de commodities | -24409
+6.01.01.12 | Rendimento de aplicações financeiras | -37806
+6.01.01.13 | Ajuste a valor presente de ativo de arrendamento | 943
+6.01.02 | Variações nos Ativos e Passivos | -122552
+6.01.02.01 | Contas a receber de clientes | 493464
+6.01.02.02 | Instrumentos financeiros | 2708
+6.01.02.03 | Estoques | -139524
+6.01.02.04 | Impostos a recuperar | -9477
+6.01.02.05 | Adiantamentos | 648
+6.01.02.06 | Despesas antecipadas | -7625
+6.01.02.07 | Partes Relacionadas | -592
+6.01.02.08 | Depósitos judiciais | 21
+6.01.02.09 | Outros ativos | -5327
+6.01.02.10 | Fornecedores | -494013
+6.01.02.11 | Impostos a recolher | -4775
+6.01.02.12 | Salários, provisões e encargos sociais | -1550
+6.01.02.13 | Parcelamentos tributários | -595
+6.01.02.14 | Adiantamentos de clientes | 46902
+6.01.02.15 | Instrumentos financeiros | 6412
+6.01.02.16 | Outros passivos | -9229
+6.01.03 | Outros | -1828
+6.01.03.01 | Imposto de renda e contribuição socil pagos | -1828
+6.03 | Caixa Líquido Atividades de Financiamento | 160839
+6.03.01 | Empréstimos e financiamentos captados | 723585
+6.03.02 | Pagamentos de empréstimos e financiamentos | -507641
+6.03.03 | Pagamento de dividendos | -57238
+6.03.04 | Pagamento de arrendamento | -2782
+6.03.05 | Custo com emissão de ações | 0
+6.03.06 | Integralização de capital | 5864
+6.03.07 | Ações em tesouraria | -949

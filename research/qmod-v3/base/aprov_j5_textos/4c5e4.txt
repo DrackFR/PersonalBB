@@ -1,0 +1,66 @@
+ID: 4c5e4
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2026-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -62111
+3.06.02 | Despesas Financeiras | -88204
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 286187
+2.01.04.01 | Empréstimos e Financiamentos | 22242
+2.01.04.01.01 | Em Moeda Nacional | 22242
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 124040
+2.01.04.03 | Financiamento por Arrendamento | 139905
+2.02.01 | Empréstimos e Financiamentos | 1117563
+2.02.01.01 | Empréstimos e Financiamentos | 158072
+2.02.01.01.01 | Em Moeda Nacional | 158072
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 310000
+2.02.01.03 | Financiamento por Arrendamento | 649491
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 169199
+6.01.01 | Caixa Gerado nas Operações | 258515
+6.01.01.01 | Lucro Líquido do Período | 63602
+6.01.01.02 | Depreciação e amortização | 124453
+6.01.01.03 | Reversão/provisão para passivos contingentes | 890
+6.01.01.04 | Custo do permanente baixado/vendido | 1697
+6.01.01.05 | Provisão para devedores duvidosos | 1747
+6.01.01.06 | Provisão/redução para perdas em estoque | 22
+6.01.01.07 | Provisão para Fidelidade | 0
+6.01.01.08 | Créditos tributários de ação judicial | 0
+6.01.01.09 | Plano de opções de compra ou subscrição de ações | 3012
+6.01.01.10 | Imposto de Renda e Contribuição Social diferidos | 6432
+6.01.01.11 | Imposto de Renda e Contribuição Social correntes | 2501
+6.01.01.12 | Apropriação de juros de empréstimos e financiamentos | 32351
+6.01.01.13 | Apropriação de juros de arrendamento mercantil | 39940
+6.01.01.14 | Apropriação de custos de empréstimos | 1010
+6.01.01.15 | Receita de juros de aplicações financeiras | -19499
+6.01.01.16 | Variação cambial de aplicações financeiras | 281
+6.01.01.17 | Recebimento por venda de imobilizado | 3000
+6.01.01.18 | Ressarcimento líquido de imobilizado baixado | -2924
+6.01.02 | Variações nos Ativos e Passivos | -89316
+6.01.02.01 | Créditos a receber de clientes | 16498
+6.01.02.02 | Estoques | -37948
+6.01.02.03 | Fornecedores | -82979
+6.01.02.04 | Fornecedores risco sacado | 1957
+6.01.02.06 | Impostos, contribuições e obrigações sociais | 49139
+6.01.02.07 | Depósitos judiciais | 898
+6.01.02.08 | IRPJ e CSLL pagos | -2101
+6.01.02.09 | Demais impostos a recuperar | -7970
+6.01.02.10 | Demais grupos do ativo | 1064
+6.01.02.11 | Demais grupos do passivo | -27874
+6.01.02.12 | Subvenção para investimentos | 0
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -262182
+6.03.01 | Pagamento dividendos e juros capital próprio | -28799
+6.03.02 | Aquisição de ações próprias | -2137
+6.03.03 | Captações de empréstimos e financiamentos | 0
+6.03.04 | Pagamento de arrendamento mercantil (principal) | -66797
+6.03.05 | Pagamento de juros de arrendamento mercantil | -39940
+6.03.06 | Amortização de principal de financiamento | -92740
+6.03.08 | Amortização de juros de financiamento | -38241
+6.03.10 | Ações outorgadas plano de matching shares | 6472

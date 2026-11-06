@@ -1,0 +1,494 @@
+{
+ "R00387": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; PAA impairment"
+ },
+ "R00721": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R00775": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Opinião com ressalva ... Em nossa opinião, exceto pelos efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva\""
+  ],
+  "d": null,
+  "nota": "ressalva: reversão de provisão de PIS/COFINS deveria ser de exercício anterior"
+ },
+ "R03638": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Opinião com ressalva ... Nossa opinião ... inclui modificação em decorrência do possível efeito desse assunto sobre a comparabilidade dos valores correspondentes"
+  ],
+  "d": null,
+  "nota": "ressalva só de comparabilidade (covenant 2024 não reclassificado)"
+ },
+ "R05693": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; 'não expressamos opinião sobre o referido balanço patrimonial' de 2011 (auditor só auditou o ajuste) não é abstenção"
+ },
+ "R06373": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Opinião com ressalva ... exceto pelos efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva\" (créditos de PIS/COFINS sobre ICMS não reconhecidos)"
+  ],
+  "d": null,
+  "nota": "ressalva"
+ },
+ "R07158": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo com ênfase (prática contábil de incorporadoras/CVM); 'não expressamos opinião nem nenhuma forma de asseguração' só sobre 2017 reapresentado; PAA de covenants sem incerteza"
+ },
+ "R08919": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... indicam a existência de incertezas significativas que geram dúvidas sobre a capacidade da Companhia continuar em operação"
+  ],
+  "nota": "MURGC + ênfase de contingências"
+ },
+ "R11256": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Em nossa opinião, exceto pelos efeitos do assunto descrito no parágrafo \"Base para opinião com ressalva\" (covenants: dívida não reclassificada para o circulante)"
+  ],
+  "d": null,
+  "nota": "ressalva"
+ },
+ "R13193": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ênfase OCPC 04 (incorporadoras); PAA de covenants sem incerteza"
+ },
+ "R13922": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... patrimônio líquido negativo (passivo a descoberto) indica incerteza relevante que pode levantar dúvida significativa"
+  ],
+  "nota": "MURGC em ITR + ênfase de parcelamentos"
+ },
+ "R17230": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ênfase OCPC 04"
+ },
+ "R17818": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Conclusão com ressalva sobre as informações contábeis intermediárias individuais Com base em nossa revisão, exceto pelos efeitos do assunto descrito no parágrafo Base para conclusão com ressalva"
+  ],
+  "d": null,
+  "nota": "ressalva em ITR (desreconhecimento de recebíveis/CRI)"
+ },
+ "R18429": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Continuidade operacional ... fatos estes que ainda indicam a existência de incerteza relevante que pode comprometer o plano de negócios e, por consequência, a continuidade operacional"
+  ],
+  "nota": "seção 'Continuidade operacional' (não usa o título-padrão MURGC) + ênfases"
+ },
+ "R18738": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Ênfase - Incerteza relevante relacionada com a continuidade operacional ... indicam a existência de incerteza relevante que pode levantar dúvida significativa"
+  ],
+  "nota": "MURGC em ITR"
+ },
+ "R21129": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Conclusão com ressalva sobre as informações contábeis intermediárias individuais Com base em nossa revisão, exceto pelos possíveis efeitos, se houver, dos assuntos mencionados"
+  ],
+  "d": null,
+  "nota": "ressalva em ITR (saldos de abertura de investidas não apurados)"
+ },
+ "R21912": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Opinião com ressalva ... exceto pelos possíveis efeitos do assunto descrito na seção a seguir intitulada \"Base para opinião com ressalva"
+  ],
+  "d": null,
+  "nota": "ressalva por limitação (investigações MPF em controladas)"
+ },
+ "R21953": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "ÊnfaseContinuidade operacional ... Essas condições indicam a existência de incerteza significativa que pode levantar dúvida relevante quanto à continuidade operacional"
+  ],
+  "nota": "ênfase de continuidade pré-2016 em ITR"
+ },
+ "R22242": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Conclusão com ressalva ... exceto pelos efeitos, se houver, não conhecidos do assunto mencionado na seção intitulada \"Base para conclusão com ressalva"
+  ],
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... indicam a existência de incerteza relevante que pode levantar dúvida significativa"
+  ],
+  "nota": "ressalva (investigações) + MURGC: efeito J2a"
+ },
+ "R22659": {
+  "a": null,
+  "b": [
+   true,
+   "Abstenção de conclusão sobre as informações contábeis intermediárias ... Consequentemente, não expressamos conclusão sobre essas informações contábeis intermediárias."
+  ],
+  "c": null,
+  "d": null,
+  "nota": "abstenção de conclusão cuja base é incerteza de continuidade ('incerteza significativa ... capacidade de continuidade'); não é seção MURGC nem ênfase, por isso d=não; efeito J2a de qualquer forma"
+ },
+ "R25181": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Ênfase ... indica a existência de incerteza significativa que levanta dúvida significativa quanto à capacidade de continuidade operacional da entidade"
+  ],
+  "nota": "ênfase de continuidade pré-2016"
+ },
+ "R25637": {
+  "a": [
+   true,
+   "Desta forma, este relatório é emitido com conclusão adversa. ... Base para conclusão adversa"
+  ],
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... levanta dúvida significativa quanto à capacidade de continuidade operacional da Companhia"
+  ],
+  "nota": "conclusão adversa em ITR + MURGC"
+ },
+ "R26644": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R30563": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ênfases (individuais vs IFRS; reapresentação); 'não expressamos opinião ou qualquer forma de assegur ação' só sobre balanço de abertura (palavra partida)"
+ },
+ "R31848": {
+  "a": null,
+  "b": [
+   true,
+   "Relatório sobre a revisão de informações trimestrais - ITR, emitido com abstenção de conclusão ... Consequentemente, este relatório é emitido com abstenção de conclusão."
+  ],
+  "c": null,
+  "d": null,
+  "nota": "abstenção de conclusão (recuperação judicial; base menciona incerteza significativa de continuidade, mas não como seção MURGC/ênfase)"
+ },
+ "R37905": {
+  "a": null,
+  "ambiguo": true,
+  "b": null,
+  "c": null,
+  "d": null,
+  "d_alt": true,
+  "nota": "AMBÍGUO: ênfase 'incerteza significativa que pode levantar dúvida significativa quanto à capacidade de continuidade operacional da controlada' (CELPA em RJ) - é sobre a controlada, não sobre a entidade; rotulado não"
+ },
+ "R38596": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R39727": {
+  "a": [
+   true,
+   "Desta forma, este relatório é emitido com conclusão adversa. ... Base para conclusão adversa"
+  ],
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... levanta dúvida significativa quanto à capacidade de continuidade operacional da Companhia"
+  ],
+  "nota": "conclusão adversa em ITR + MURGC"
+ },
+ "R39922": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R40286": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ênfase individuais vs IFRS"
+ },
+ "R43212": {
+  "a": null,
+  "ambiguo": true,
+  "b": null,
+  "c": [
+   true,
+   "Opinião com ressalvaEm nossa opinião, exceto pelos possíveis efeitos dos assuntos descritos no parágrafo Base para opinião com ressalva"
+  ],
+  "d": null,
+  "nota": "ressalva (Lava Jato); ênfase 'Continuidade operacional de empresas controladas e coligadas' sem afirmar incerteza relevante da entidade -> d=não"
+ },
+ "R54273": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à sua capacidade de continuidade"
+  ],
+  "nota": "MURGC em ITR"
+ },
+ "R56203": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ITR reapresentado"
+ },
+ "R56724": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Conclusão com ressalva sobre as informações contábeis intermediárias individuais e consolidadasCom base em nossa revisão, exceto pelos efeitos dos assuntos descritos"
+  ],
+  "d": null,
+  "nota": "ressalva em ITR (PIS/COFINS; confirmações externas)"
+ },
+ "R59981": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R60350": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Conclusão com ressalva sobre as informações intermediárias contábeis individuais e consolidadasCom base em nossa revisão, exceto quanto aos possíveis efeitos"
+  ],
+  "d": null,
+  "nota": "ressalva em ITR (acordo de leniência)"
+ },
+ "R63535": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R63693": {
+  "a": null,
+  "b": null,
+  "c": [
+   true,
+   "Conclusão com ressalva sobre as informações contábeis intermediárias individuais e consolidadas Com base em nossa revisão, exceto pelos efeitos não conhecidos"
+  ],
+  "d": null,
+  "nota": "ressalva em ITR reemitido (J&F); 'substitui o anteriormente emitido ... com abstenção de conclusão' é referência a relatório anterior, não abstenção"
+ },
+ "R67682": {
+  "a": [
+   true,
+   "Opinião adversa sobre as demonstrações contábeis individuais Em nossa opinião, devido à importância dos assuntos descritos nos parágrafo Base para opinião adversa"
+  ],
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "adversa; base cita deficiência de capital de giro e 'expectativa quanto à continuidade normal' sem afirmar incerteza relevante (não é MURGC/ênfase)"
+ },
+ "R68104": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo (relatório reemitido); ênfase cita relatório original 'com opinião adversa' = referência a relatório anterior"
+ },
+ "R68240": {
+  "a": [
+   true,
+   "Conclusão adversa sobre as sobre as informações intermediárias relativas às demonstrações do resultado ... não foram elaborados, de acordo com o CPC 21 (R1)"
+  ],
+  "b": null,
+  "c": [
+   true,
+   "Base para conclusão com ressalva sobre a posição patrimonial e financeira ... exceto quanto aos possíveis efeitos do assunto descrito"
+  ],
+  "d": null,
+  "nota": "ITR reapresentado: adversa (DRE/DFC) + ressalva (balanço); cita abstenção anterior (referência)"
+ },
+ "R75807": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R80635": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; dois relatórios concatenados (consolidado IFRS + individual)"
+ },
+ "R81633": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R82365": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... indicam a existência de incerteza relevante que pode levantar dúvida significativa quanto à capacidade de continuidade"
+  ],
+  "nota": "MURGC em ITR; outros assuntos cita relatórios anteriores com MURGC"
+ },
+ "R84473": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ênfase individuais vs IFRS"
+ },
+ "R91499": {
+  "a": [
+   true,
+   "Opinião adversa sobre as demonstrações financeiras individuais e consolidadas ... não apresentam adequadamente, em todos os aspectos relevantes"
+  ],
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Incerteza relevante relacionada com a continuidade operacional ... levanta dúvida significativa quanto à capacidade de continuidade operacional da Companhia"
+  ],
+  "nota": "adversa + MURGC"
+ },
+ "R91617": {
+  "a": null,
+  "b": [
+   true,
+   "Abstenção de conclusão sobre as informações contábeis intermediárias ... Consequentemente, este relatório é emitido com abstenção de conclusão."
+  ],
+  "c": null,
+  "d": null,
+  "nota": "abstenção de conclusão em ITR (delação/limitação de alcance)"
+ },
+ "R97608": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R98275": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": [
+   true,
+   "Ênfase - Incerteza relevante relacionada a continuidade operacional ... indicam a existência de incerteza relevante que pode levantar dúvida significativa"
+  ],
+  "nota": "MURGC em ITR"
+ },
+ "R99121": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R99131": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo"
+ },
+ "R99235": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo (reemitido); ênfase cita ressalvas dos relatórios substituídos = referência a relatório anterior"
+ },
+ "R99494": {
+  "a": null,
+  "b": null,
+  "c": null,
+  "d": null,
+  "nota": "limpo; ênfase sobre incertezas de realização do investimento na Unitel (não é continuidade)"
+ },
+ "R99721": {
+  "a": null,
+  "ambiguo": true,
+  "b": null,
+  "c": null,
+  "d": null,
+  "d_alt": true,
+  "nota": "AMBÍGUO: limpo (reemitido); ênfase 'incerteza significativa ... continuidade operacional da Renova Energia' = investida, não a entidade -> d=não; cita relatório anterior 'com ressalva' (referência)"
+ }
+}

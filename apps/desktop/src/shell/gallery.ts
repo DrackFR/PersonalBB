@@ -74,7 +74,7 @@ const MAP: Record<string, [Cat, Pic]> = {
   CRED: ["macro", "bars"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
   // Notícias e IA (and alternative data)
   NEWS: ["news", "news"], CN: ["news", "news"], ASK: ["news", "chat"], ALRT: ["news", "news"], SALT: ["news", "gauge"],
-  NSE: ["news", "doc"], TRNS: ["news", "doc"], AIR: ["news", "map"], SHIP: ["news", "map"],
+  NSE: ["news", "doc"], TRNS: ["news", "doc"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"], REIA: ["quant", "bands"], ERA: ["risk", "donut"],
   // Ferramentas / Sistema
   HELP: ["tools", "doc"], LAST: ["tools", "list"], IMPORT: ["tools", "code"], FONTS: ["tools", "doc"],
   STATUS: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"], FLDS: ["tools", "table"],

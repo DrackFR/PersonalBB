@@ -1,0 +1,64 @@
+ID: b9091
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2019-03-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -135780
+3.06.02 | Despesas Financeiras | 0
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 185293
+2.01.04.01 | Empréstimos e Financiamentos | 158579
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 26714
+2.01.04.03 | Financiamento por Arrendamento Financeiro | 0
+2.02.01 | Empréstimos e Financiamentos | 5306543
+2.02.01.01 | Empréstimos e Financiamentos | 4499376
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 807167
+2.02.01.03 | Financiamento por Arrendamento Financeiro | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 530910
+6.01.01 | Caixa Gerado nas Operações | 490381
+6.01.01.01 | Lucro (Prejuízo) Líquido do Exercício | 76278
+6.01.01.02 | Encargos e Var.Monet./Cambiais | 48263
+6.01.01.03 | Despesas de Juros | 95000
+6.01.01.04 | Depreciação e Amortização | 241020
+6.01.01.05 | Resultado na Venda de Imobilizado | -1159
+6.01.01.06 | Resultado Equivalencia Patrimonial | -37493
+6.01.01.07 | Plano de Outorga de Ações | 0
+6.01.01.08 | Imp.de Renda e Contrib.Social Diferidos | -11785
+6.01.01.09 | Constituição (Reversão) de Provisões | 58806
+6.01.01.10 | Perdas (Ganhos) Atuariais | 21451
+6.01.01.11 | Perda Por Valor Recuperável de Ativos (Impairment) | 0
+6.01.02 | Variações nos Ativos e Passivos | 227278
+6.01.02.01 | Contas a Receber de Clientes | 175413
+6.01.02.02 | Nos Estoques | 11309
+6.01.02.03 | Impostos Recuperar | 2968
+6.01.02.04 | Depósitos Judiciais | -9867
+6.01.02.05 | Contas a Receber de Empresas Ligadas | 225
+6.01.02.06 | Outros (Acréscimos) Decréscimos de Ativos | -70588
+6.01.02.07 | Fornecedores | 15817
+6.01.02.08 | Adiantamentos de Clientes | 8695
+6.01.02.09 | Valores a Pagar a Sociedades Ligadas | -12416
+6.01.02.10 | Tributos a Recolher | 60598
+6.01.02.11 | Títulos a Pagar - Forfaiting | 28341
+6.01.02.12 | Juros Pagos | 0
+6.01.02.13 | Imposto de Renda e Contribuição Social Pago | 0
+6.01.02.14 | Outros Acréscimos (Decréscimos) Passivos | 16783
+6.01.03 | Outros | -186749
+6.01.03.01 | Pagamento Passivo Atuarial | -54201
+6.01.03.02 | Juros Pagos de Empréstimos e Financiamentos e Debêntures | -121257
+6.01.03.03 | Imposto de Renda e Contribuição Social Pagos | -11291
+6.03 | Caixa Líquido Atividades de Financiamento | -369534
+6.03.01 | Ingressos de Empréstimos e Financiamentos e Debêntures | 0
+6.03.02 | Pagamento de Empréstimos e Financiamentos e Debêntures | -369534
+6.03.03 | Pgto de Tributos Parcelados | 0
+6.03.04 | Liquidação de Operações de Swap | 0
+6.03.05 | Dividendos e Juros s/Cap.Próprio Pagos | 0
+6.03.06 | Cessões de Crédito Contratatas | 0
+6.03.07 | Cessões de Crédito Liquidadas | 0

@@ -1,0 +1,67 @@
+ID: d1787
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2024-05-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -98626
+3.06.02 | Despesas Financeiras | -190209
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 1615048
+2.01.04.01 | Empréstimos e Financiamentos | 1565977
+2.01.04.01.01 | Em Moeda Nacional | 1093148
+2.01.04.01.02 | Em Moeda Estrangeira | 472829
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 49071
+2.02.01 | Empréstimos e Financiamentos | 3861083
+2.02.01.01 | Empréstimos e Financiamentos | 3639612
+2.02.01.01.01 | Em Moeda Nacional | 3224948
+2.02.01.01.02 | Em Moeda Estrangeira | 414664
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 221471
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | -343974
+6.01.01 | Caixa Gerado nas Operações | 392024
+6.01.01.01 | Resultado Antes dos Impostos | 91025
+6.01.01.02 | Resultado de Equivalência Patrimonial | -372
+6.01.01.03 | Encargos Financeiros Provisionados | 197585
+6.01.01.04 | Juros provisionados - passivo de arrendamento | 4098
+6.01.01.05 | Provisão (Reversão) para Devedores Duvidosos | 4353
+6.01.01.06 | Provisão (Reversão) para Descontos | 18461
+6.01.01.07 | Provisão (Reversão) para Demandas Judiciais | 14283
+6.01.01.08 | Provisão (Reversão) Outras Contas | -732
+6.01.01.09 | Depreciações | 45539
+6.01.01.10 | Amortizações - intangível | 6669
+6.01.01.11 | Amortizações - ativo de direito de uso | 12654
+6.01.01.12 | Baixa Bens do Imobilizado | 338
+6.01.01.13 | Baixa Intangível | 0
+6.01.01.14 | Baixa - ativo de direito de uso | 15
+6.01.01.15 | Provisão para perda de imobilizado | 0
+6.01.01.16 | Provisão de Ações Outorgadas | -1892
+6.01.01.17 | Realização da variação cambial na alienação de investimentos | 0
+6.01.01.18 | Compra vantajosa | 0
+6.01.02 | Variações nos Ativos e Passivos | -735998
+6.01.02.01 | Redução (Aumento) nos Ativos - Contas a Receber de Clientes | -555401
+6.01.02.02 | Redução (Aumento) nos Ativos - Estoques | -1094045
+6.01.02.03 | Redução (Aumento) nos Ativos - Tributos a Recuperar | -745
+6.01.02.04 | Redução (Aumento) nos Ativos - Outros Ativos Circulantes e Não Circulantes | -21180
+6.01.02.05 | (Redução) Aumento nos Passivos - Fornecedores | 981674
+6.01.02.06 | (Redução) Aumento nos Passivos - Salários e Encargos a Pagar | 1938
+6.01.02.07 | (Redução) Aumento nos Passivos - Obrigações Tributárias | 5829
+6.01.02.08 | (Redução) Aumento nos Passivos - Outros Passivos Circulantes e Não Circulantes | 82011
+6.01.02.09 | Juros pagos sobre empréstimos | -177535
+6.01.02.10 | Imposto de renda e contribuição social pagos | -2677
+6.01.02.11 | Redução (Aumento) nos Ativos - Partes Relacionadas | 1997
+6.01.02.12 | (Redução) Aumento nos Passivos - Partes Relacionadas | -2249
+6.01.02.13 | Adiantamento de Clientes | 44385
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -343045
+6.03.01 | Captação de Empréstimos | 553300
+6.03.02 | Liquidação de Empréstimos | -855562
+6.03.03 | Pagamentos de Passivo de Arrendamento | -15783
+6.03.04 | Custo na Emissão de Ações | 0
+6.03.05 | Ações em Tesouraria Adquiridas | 0
+6.03.06 | Adiantamento de Juros Sobre Capital Próprio | 0
+6.03.07 | Pagamento de Juros Sobre Capital Próprio | -25000

@@ -1,0 +1,86 @@
+ID: ea798
+DOCUMENTO: DFP
+DATA DE REFERÊNCIA: 2025-12-31
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -5681908
+3.06.02 | Despesas Financeiras | -10458778
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 4413485
+2.01.04.01 | Empréstimos e Financiamentos | 3499540
+2.01.04.01.01 | Em Moeda Nacional | 0
+2.01.04.01.02 | Em Moeda Estrangeira | 0
+2.01.04.02 | Debêntures | 913945
+2.01.04.03 | Financiamento por Arrendamento | 0
+2.02.01 | Empréstimos e Financiamentos | 50058278
+2.02.01.01 | Empréstimos e Financiamentos | 17478963
+2.02.01.01.01 | Em Moeda Nacional | 0
+2.02.01.01.02 | Em Moeda Estrangeira | 0
+2.02.01.02 | Debêntures | 32579315
+2.02.01.03 | Financiamento por Arrendamento | 0
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 3973867
+6.01.01 | Caixa Gerado nas Operações | 8934261
+6.01.01.01 | Lucro das operações em continuidade | 2033239
+6.01.01.02 | Lucro das operações descontinuadas | 470692
+6.01.01.03 | Amortização do direito de concessão | 383856
+6.01.01.04 | Ajuste a valor presente | 46074
+6.01.01.05 | Encargos de dívidas, juros, variações monetárias e cambiais líquidas | 4793395
+6.01.01.06 | Perda por redução ao valor recuperável (impaiment) | 3547854
+6.01.01.07 | Provisão e atualização para perdas estimadas em créditos de liquidação duvidosa | 739884
+6.01.01.08 | Baixa de recebíveis incobráveis | 65976
+6.01.01.09 | Opção de compra de ações | 86248
+6.01.01.10 | Rendimentos de aplicações financeiras | -1243408
+6.01.01.11 | Baixa de ativos de contrato, intangível, financeiro e imobilizado | 305268
+6.01.01.12 | Resultado de equivalência patrimonial | -1259634
+6.01.01.13 | Valores (a receber) a pagar da parcela A e outros itens financeiros | -3285328
+6.01.01.14 | Provisão da participação nos lucros | 138413
+6.01.01.15 | Atualização dos ativos de contrato e financeiro | -689264
+6.01.01.16 | Imposto de renda e contribuições sociais diferidos | -352222
+6.01.01.17 | Imposto de renda e contribuições sociais correntes | 773987
+6.01.01.18 | Provisão e atualização de encargos setoriais | -373391
+6.01.01.19 | Amortização e Depreciação | 2754796
+6.01.01.20 | Outros | -2174
+6.01.02 | Variações nos Ativos e Passivos | -816780
+6.01.02.01 | Contas a Receber de Clientes | -1786494
+6.01.02.02 | Almoxarifado | -149739
+6.01.02.03 | Imposto e Contribuições a Recuperar | -83695
+6.01.02.04 | Imposto e Contribuições Sobre o Lucro a Recuperar | 113823
+6.01.02.05 | Serviços Pedidos | -48893
+6.01.02.06 | Sub-rogação da CCC | 0
+6.01.02.07 | Subvenção- CCC | -58584
+6.01.02.08 | Depósitos Judiciais | 85598
+6.01.02.09 | Ativos de contrato | 0
+6.01.02.10 | Outras contas a receber | 723229
+6.01.02.11 | Fornecedores | 243433
+6.01.02.12 | Impostos e Contribuições a Recolher | 928902
+6.01.02.13 | Imposto e contribuições sobre o lucro a Recolher | -42008
+6.01.02.14 | Obrigações e Encargos sobre Folha de Pagamento | -630576
+6.01.02.15 | Riscos judiciais | -829281
+6.01.02.16 | Valores a receber da parcela A e outros itens financeiros | 61371
+6.01.02.17 | Contribuição de iluminação pública | 64033
+6.01.02.18 | Encargos setoriais | 347754
+6.01.02.19 | Plano de Aposentadoria e Pensão | 5289
+6.01.02.20 | Outros | 239058
+6.01.03 | Outros | -4143614
+6.01.03.01 | Dividendos recebidos | 341272
+6.01.03.03 | Imposto de Renda e Contribuição Social Pagos | -562458
+6.01.03.04 | Juros Pagos/Recebidos | -5052396
+6.01.03.10 | Aplicações financeiras | 1129968
+6.03 | Caixa Líquido Atividades de Financiamento | -1755334
+6.03.01 | Captação de Empréstimos e Financiamentos | 6683043
+6.03.02 | Amortização de Empréstimos e Financiamentos | -8479354
+6.03.03 | Amortização de debêntures | -7379500
+6.03.04 | Captação de debêntures | 12631547
+6.03.05 | Venda de ações em tesouraria | 23543
+6.03.06 | Dividendos Pagos | -5372846
+6.03.07 | Recebimento de instrumentos financeiros derivativos | 0
+6.03.08 | Valores pagos referente a acordos com plano de recuperação judicial | -26321
+6.03.09 | Recompra de ações próprias | -16051
+6.03.10 | Aumento de capital | 202399
+6.03.11 | Amortização do passivo de arrendamento | -21794
+6.03.12 | Adiantamento para futuro aumento de capital | 0
+6.03.13 | Resultado com alienação de ações em tesouraria | 0

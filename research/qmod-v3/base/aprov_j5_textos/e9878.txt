@@ -1,0 +1,58 @@
+ID: e9878
+DOCUMENTO: ITR
+DATA DE REFERÊNCIA: 2023-06-30
+Valores em R$ mil, com o sinal do arquivo (saída de caixa = negativo). No ITR, o DFC é o acumulado do ano.
+
+[CONTEXTO: RESULTADO FINANCEIRO (DRE) -- não rotular]
+3.06 | Resultado Financeiro | -65951
+3.06.02 | Despesas Financeiras | -92495
+
+[CONTEXTO: EMPRÉSTIMOS E FINANCIAMENTOS (BALANÇO, saldo na data) -- não rotular]
+2.01.04 | Empréstimos e Financiamentos | 378232
+2.01.04.01 | Empréstimos e Financiamentos | 248793
+2.01.04.01.01 | Em Moeda Nacional | 84785
+2.01.04.01.02 | Em Moeda Estrangeira | 164008
+2.01.04.02 | Debêntures | 0
+2.01.04.03 | Financiamento por Arrendamento | 129439
+2.02.01 | Empréstimos e Financiamentos | 2227739
+2.02.01.01 | Empréstimos e Financiamentos | 1314031
+2.02.01.01.01 | Em Moeda Nacional | 394032
+2.02.01.01.02 | Em Moeda Estrangeira | 919999
+2.02.01.02 | Debêntures | 0
+2.02.01.03 | Financiamento por Arrendamento | 913708
+
+[DFC: LINHAS 6.01 E 6.03 -- ROTULAR TODAS]
+6.01 | Caixa Líquido Atividades Operacionais | 264675
+6.01.01 | Caixa Gerado nas Operações | 467645
+6.01.01.01 | Lucro antes do imposto de renda e da contribuição social | 249971
+6.01.01.02 | Equivalência patrimonial | -30386
+6.01.01.03 | Depreciação e amortização | 145609
+6.01.01.04 | Depreciação do direito de uso | 38685
+6.01.01.05 | Custo na venda de ativo imobilizado | 663
+6.01.01.06 | Provisão para perdas estimadas de crédito | 4483
+6.01.01.07 | Provisão para riscos tributários, trabalhistas, cíveis e ambientais | -7685
+6.01.01.08 | Resultado financeiro | 65951
+6.01.01.09 | Benefício a empregados | -441
+6.01.01.10 | Opção de ações | 795
+6.01.02 | Variações nos Ativos e Passivos | -202970
+6.01.02.01 | Contas a receber - clientes | -34848
+6.01.02.02 | Estoques | 5313
+6.01.02.03 | Impostos a recuperar | 5881
+6.01.02.04 | Depósitos judiciais | 36
+6.01.02.05 | Outros ativos operacionais | -52449
+6.01.02.06 | Fornecedores | 23885
+6.01.02.07 | Salários, provisões e encargos sociais | -5166
+6.01.02.08 | Impostos a pagar | -3405
+6.01.02.09 | Juros pagos sobre arrendamentos | -44537
+6.01.02.10 | Juros pagos sobre financiamentos | -36053
+6.01.02.11 | Imposto de renda e contribuição social pagos | -69599
+6.01.02.12 | Outros passivos operacionais | 7972
+6.01.03 | Outros | 0
+6.03 | Caixa Líquido Atividades de Financiamento | -203704
+6.03.01 | Captação de recursos - terceiros | 147714
+6.03.02 | Amortização de financiamentos - terceiros | -180567
+6.03.03 | Pagamentos de arrendamento | -24964
+6.03.04 | Dividendos pagos | -142889
+6.03.05 | Aumento de capital | 106
+6.03.06 | Ações em tesouraria - aquisição | -12041
+6.03.07 | Ações em tesouraria - exercida | 8937
