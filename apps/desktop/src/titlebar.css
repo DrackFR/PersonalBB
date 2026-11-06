@@ -22,9 +22,10 @@ body.titlebar-on { --titlebar-h: 20px; }
 .titlebar-btn:active { background: #5c5c5c; }
 .titlebar-btn-close:hover { background: #c42b1c; color: #fff; }
 .titlebar-btn-close:active { background: #b0281a; color: #fff; }
-/* the ≡ menu: only on the sign-in screen (elsewhere the top bar's user menu holds its items) */
-.titlebar-btn-menu { display: none; }
-body.login-open .titlebar-btn-menu { display: flex; }
+/* "≡ Options": the active panel's options (90/91/92) and the app's actions; the panels' own button steps aside */
+.titlebar-btn-menu { width: auto; gap: 6px; padding: 0 10px; margin-right: 6px; }
+.titlebar-opt { font-size: 12px; line-height: 12px; color: inherit; pointer-events: none; }
+body.titlebar-on .ptitle .pib.opts { display: none !important; }
 
 /* Everything else shares the window below the bar. */
 body.titlebar-on #app { height: calc(100vh - var(--titlebar-h)); }

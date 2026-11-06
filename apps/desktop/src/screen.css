@@ -219,3 +219,14 @@ html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-grey { color: #8a
 
 /* A popped-out panel window has no top bar: the panel's own command line and header do its job */
 body.solo #topbar { display: none !important; }
+
+/* Black tab strip (:tabs black, Options → Settings), as on the terminal's newer windows: a black strip, the open tab
+   a grey box with its title in capitals, the others dim on black */
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs { background: #000; padding-top: 2px; }
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab {
+  color: #8f8f8f; border-right: 1px solid #1e1e1e; text-transform: uppercase; letter-spacing: .03em; font-size: 12px; }
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab:hover { background: #1c1c1c; color: #d0d0d0; }
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab.on { background: #3e3e3e; color: #d6d6d6; border-right-color: #3e3e3e; }
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]) .ptab.on .ptab-fn { color: #d6d6d6; }
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add { color: #d0d0d0; }
+html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add:is(:hover, :active):not(:disabled) { background: #1c1c1c; color: #fff; }

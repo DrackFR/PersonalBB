@@ -50,6 +50,7 @@ let currentView: string = load("pbb.view", "Main");
 let health: { ok: boolean; mode?: string; universe?: { tickers: string } } = { ok: false };
 
 document.documentElement.dataset.theme = settings.theme;
+document.documentElement.dataset.tabs = settings.tabStrip ?? "grey";
 applyFonts();
 
 // A popped-out panel opens this same app with ?solo=<token>: one panel, no workspace controls.
@@ -336,8 +337,9 @@ if (settingsCmd) {
 
   // Title bar menu (≡; shown only on the sign-in screen): the app-level actions.
   setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
+    ...(mgr.active ? mgr.active.optionItems().map((it, i) => (i === 0 ? { ...it, head: `${t("PAINEL", "PANEL")} ${mgr.active!.s.id} · ${it.head ?? ""}` } : it)) : []),
     ...(solo ? [] : [
-      { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid") },
+      { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid"), sep: !!mgr.active, head: t("APLICATIVO", "APP") },
       { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => void mgr.addPanel("window") },
       { label: t("Salvar workspace como…", "Save workspace as…"), run: saveWorkspaceAs },
     ]),

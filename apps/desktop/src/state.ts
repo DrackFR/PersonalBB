@@ -21,6 +21,8 @@ export interface Settings {
   /** Two themes (2026-11-06): "classic" = The Terminal (the default, the design every screen follows) and "dark" =
    *  Alternative Terminal (the same design in its black, grey and blue palette). */
   theme: "classic" | "dark";
+  /** Panel tab strip: grey (default) or black (:tabs grey|black, Options → Settings). */
+  tabStrip?: "grey" | "black";
   /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
   shell?: number;
   /** Per-role fonts; a missing role (or source "default") inherits: body from the theme, the others from body. */

@@ -729,11 +729,10 @@ class Panel {
   settingsItems(): MenuItem[] {
     return [
       { label: t("Fontes e tema…", "Fonts and theme…"), run: () => this.mgr.run("FONTS", this) },
-      { label: t("Tema moderno", "Modern theme"), run: () => this.mgr.run(":theme modern") },
-      { label: t("Tema moderno claro", "Modern light theme"), run: () => this.mgr.run(":theme modern-light") },
-      { label: t("Tema terminal", "Terminal theme"), run: () => this.mgr.run(":theme terminal") },
-      { label: t("Tema marinho", "Navy theme"), run: () => this.mgr.run(":theme navy") },
-      { label: t("Tema escuro", "Dark theme"), run: () => this.mgr.run(":theme dark") },
+      { label: "The Terminal", checked: settings.theme === "classic", run: () => this.mgr.run(":theme classic") },
+      { label: "Alternative Terminal", checked: settings.theme === "dark", run: () => this.mgr.run(":theme dark") },
+      { label: t("Faixa de abas cinza", "Grey tab strip"), checked: settings.tabStrip !== "black", sep: true, run: () => this.mgr.run(":tabs grey") },
+      { label: t("Faixa de abas preta", "Black tab strip"), checked: settings.tabStrip === "black", run: () => this.mgr.run(":tabs black") },
       { label: settings.lang === "en" ? "Português" : "English", run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: settings.aliases ? t("Desligar aliases", "Aliases off") : t("Ligar aliases (DES, GP, FA…)", "Aliases on (DES, GP, FA…)"), run: () => this.mgr.run(`:alias ${settings.aliases ? "off" : "on"}`) },
       { label: palette() === "cb" ? t("Paleta para daltonismo (azul/laranja): ligada (desligar)", "Colour-blind palette (blue/orange): on (turn off)")
@@ -984,6 +983,9 @@ class Panel {
       el("code", {}, "PETR4 DESC"), ")"));
   }
 }
+
+/** :tabs words: the tab strip's background. */
+const TAB_STRIP: Record<string, "grey" | "black"> = { grey: "grey", gray: "grey", cinza: "grey", black: "black", preto: "black", preta: "black" };
 
 /** :theme words: The Terminal ("classic") and Alternative Terminal ("dark"); removed themes map to The Terminal. */
 const THEME_WORDS: Record<string, "classic" | "dark"> = {
@@ -2285,6 +2287,13 @@ export class PanelManager {
     const v = value.toLowerCase();
     if (key === "snap" && (v === "on" || v === "off")) return this.setSnap(v === "on");
     if ((key === "windows" || key === "janelas") && (v === "on" || v === "off")) return void this.setWinMode(v === "on");
+    if (key === "tabs" && TAB_STRIP[v]) {
+      // The panel tab strip: grey (default) or black, as on the terminal's newer windows.
+      settings.tabStrip = TAB_STRIP[v];
+      document.documentElement.dataset.tabs = settings.tabStrip;
+      saveSettings();
+      return toast(`:tabs ${settings.tabStrip}`);
+    }
     if (key === "ribbon" && (v === "on" || v === "off")) {
       setRibbon(v === "on");
       return toast(`:ribbon ${v}`);

@@ -27,7 +27,7 @@ const svg = (body: string, crisp = true) =>
 
 // Small glyphs as in the reference: "_" sits low, the square and the cross are 7–8 px.
 const GLYPHS = {
-  menu: svg('<path d="M0 1.5h9M0 4.5h9M0 7.5h9"/>'),
+  menu: `${svg('<path d="M0 1.5h9M0 4.5h9M0 7.5h9"/>')}<span class="titlebar-opt">Options</span>`,
   min: svg('<path d="M1 7.5h7"/>'),
   max: svg('<rect x="1.5" y="1.5" width="6" height="6"/>'),
   restore: svg('<path d="M3.5 1.5h4v4"/><rect x="1.5" y="3.5" width="4" height="4"/>'),
@@ -87,7 +87,8 @@ export function installTitlebar(): void {
   const title = document.createElement("span");
   title.className = "titlebar-title";
   title.textContent = APP_NAME.toUpperCase();
-  const menu = button("menu", t("Menu", "Menu"));
+  // "≡ Options" beside the window buttons, as on the terminal's windows: the active panel's options and the app's.
+  const menu = button("menu", t("Opções", "Options"));
   const min = button("min", t("Minimizar", "Minimize"));
   const max = button("max", t("Maximizar", "Maximize"));
   const close = button("close", t("Fechar", "Close"));
