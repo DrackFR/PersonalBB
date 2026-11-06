@@ -197,6 +197,8 @@ class Panel {
   tabsEl: HTMLElement;
   /** Gear the function put on the active tab (View.tabGear). */
   gear: { fn: (anchor: HTMLElement) => void; title: string } | null = null;
+  /** The function's own right-click entries (View.tabMenu). */
+  fnMenu: (() => MenuItem[]) | null = null;
 
   constructor(public s: PanelState, private mgr: PanelManager) {
     this.gchip = el("button", { type: "button", class: "gchip",
@@ -248,6 +250,15 @@ class Panel {
       this.titleEl, this.menuEl, this.tabsEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
     const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, input, select");
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
+    this.titleEl.addEventListener("contextmenu", (e) => {
+      if ((e.target as HTMLElement).closest("[data-sec]")) return; // the header's security: secactions.ts
+      e.preventDefault();
+      this.mgr.activate(this);
+      const at = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "0", height: "0" } });
+      document.body.append(at);
+      openMenu(at, this.tabItems(this.tabIndex()), { plain: true });
+      setTimeout(() => at.remove(), 0); // the menu has its position already
+    });
     this.titleEl.addEventListener("pointerdown", (e) => {
       if (e.button === 0 && !control(e)) this.mgr.beginDrag(this, e);
     });
@@ -484,9 +495,33 @@ class Panel {
     this.mgr.persist();
   }
 
+  /** Right-click entries of the function on screen: its own (View.tabMenu) or else its toolbar's buttons, then the
+   *  security's main functions; headed by the function's name. */
+  fnItems(): MenuItem[] {
+    const ctx = this.s.ctx;
+    const def = ctx && registry.get(ctx.fn);
+    if (!ctx || !def) return [];
+    let own: MenuItem[] = [];
+    try { own = this.fnMenu?.() ?? []; } catch { own = []; }
+    if (!own.length) {
+      // No menu of its own: the toolbar's (and menu row's) buttons, as they are now (pressed = checked).
+      const btns = [...this.menuEl.querySelectorAll<HTMLButtonElement>("button"), ...this.toolEl.querySelectorAll<HTMLButtonElement>("button")]
+        .filter((b) => b.offsetParent && (b.textContent ?? "").trim() && !b.closest(".nws-tok"));
+      own = btns.slice(0, 24).map((b) => ({ label: (b.textContent ?? "").replace(/\s+/g, " ").trim(), disabled: b.disabled,
+        ...(b.classList.contains("on") || b.getAttribute("aria-pressed") === "true" ? { checked: true } : {}), run: () => b.click() }));
+    }
+    const sec = def.needsSecurity ? ctx.security : undefined;
+    const rel: MenuItem[] = sec ? ([["DESC", "Descrição", "Description"], ["CHART", "Gráfico", "Chart"], ["CN", "Notícias", "News"],
+      ["FIN", "Demonstrações", "Financials"]] as [string, string, string][]).filter(([fn]) => fn !== ctx.fn && registry.has(fn))
+      .map(([fn, pt, en], k) => ({ label: `${fn} — ${t(pt, en)}`, ...(k ? {} : { head: shortLabel(sec), sep: true }), run: () => this.mgr.run(`${sec} ${fn}`, this) })) : [];
+    const head = `${ctx.fn} · ${t(...def.title)}`;
+    return [...own.map((it, k) => (k ? it : { ...it, head: it.head ?? head })), ...rel];
+  }
+
   tabItems(i: number): MenuItem[] {
     const n = this.tabsNow().length;
-    return [
+    const fn = i === this.tabIndex(n) ? this.fnItems() : [];
+    const panel: MenuItem[] = [
       { label: t("Nova aba", "New tab"), run: () => this.addTab() },
       { label: t("Renomear aba…", "Rename tab…"), run: () => this.renameTab(i) },
       { label: t("Duplicar aba", "Duplicate tab"), run: () => this.duplicateTab(i) },
@@ -497,6 +532,8 @@ class Panel {
       { label: t("Fechar aba", "Close tab"), disabled: n < 2, run: () => this.closeTab(i), sep: true },
       { label: t("Fechar as outras abas", "Close the other tabs"), disabled: n < 2, run: () => this.closeOtherTabs(i) },
     ];
+    // The function's entries first; the tab's own follow under their heading.
+    return [...fn, ...panel.map((it, k) => (k ? it : { ...it, head: t("ABA", "TAB"), sep: fn.length > 0 }))];
   }
 
   /** Tab strip: one tab per command kept in this panel, the active one lit, then "+". Double-click renames,
@@ -775,6 +812,7 @@ class Panel {
     this.exporter = null;
     this.lastStatus = null;
     this.gear = null;
+    this.fnMenu = null;
     this.menuEl.replaceChildren();
   }
 
@@ -818,6 +856,7 @@ class Panel {
         this.paintTabs();
       },
       newTab: (c, name) => this.addTab(c, name),
+      tabMenu: (items) => { if (!signal.aborted) this.fnMenu = items; },
       renameTab: (name) => this.renameTab(this.tabIndex(), name),
     };
     if (!def) return emptyState(view, `Função desconhecida: ${ctx.fn}`, `Unknown function: ${ctx.fn}`, ["HELP"]);

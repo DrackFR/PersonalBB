@@ -668,6 +668,11 @@ register({
     };
     const styleBtn = menuBtn(t("Estilo do gráfico", "Chart style"), t("Montanha, linha, candles ou barras OHLC", "Mountain, line, candles or OHLC bars"), styleItems);
     const showBtn = menuBtn(t("Exibir", "View"), t("Grade, fechamento anterior, último preço, médias móveis, volume", "Grid, previous close, last price, moving averages, volume"), showItems);
+    // Right-click on the tab or the header: both menus in one.
+    v.tabMenu?.(() => [
+      ...styleItems().map((it, i) => (i ? it : { ...it, head: t("ESTILO DO GRÁFICO", "CHART STYLE") })),
+      ...showItems().map((it, i) => (i ? it : { ...it, head: t("EXIBIR", "VIEW"), sep: true })),
+    ]);
 
     // ---- toolbar: Estilo do gráfico ▾ Exibir ▾  Source [kind ▾] [list ▾] Go <Prev [n] /N Next>  ·  periods  Daily ▾
     const KINDS: [Kind, string][] = [["list", t("Lista W", "W list")], ["index", t("Índice B3", "B3 index")], ["tickers", "Tickers"]];

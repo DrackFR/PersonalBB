@@ -1,3 +1,5 @@
+import type { MenuItem } from "./menus";
+
 export interface Ctx {
   fn: string;
   security?: string;
@@ -47,6 +49,9 @@ export interface View {
   newTab?(ctx: Ctx, name?: string): void;
   /** Rename this panel's active tab ("" = back to the function's name). */
   renameTab?(name?: string): void;
+  /** The function's own entries for the right-click menu of its tab and of the panel header (W: new list, new group…);
+   *  without it the menu offers the toolbar's buttons. */
+  tabMenu?(items: () => MenuItem[]): void;
 }
 
 export interface FnDef {

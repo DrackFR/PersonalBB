@@ -420,7 +420,7 @@ interface ToolGroup { head: string; acts: ToolAct[] }
  *  panel), groups fold into one "⋯" menu, the last group first, until the rest fits on one row; the menu offers the
  *  folded groups' actions. A ResizeObserver on the panel decides again on every resize (the panel's size does not
  *  depend on the toolbar, so folding never re-triggers it). */
-function foldingToolbar(v: View, slots: (HTMLElement | ToolGroup)[]) {
+function foldingToolbar(v: View, slots: (HTMLElement | ToolGroup)[]): () => MenuItem[] {
   const groups = slots.filter((x): x is ToolGroup => !(x instanceof HTMLElement));
   const nodes = new Map(groups.map((g) => [g, [el("span", { class: "wtb-gap" }), ...g.acts.map((a) =>
     el("button", { type: "button", class: `chip${a.on ? " on" : ""}`, title: a.title, "aria-pressed": a.on === undefined ? undefined : String(a.on),
@@ -440,6 +440,9 @@ function foldingToolbar(v: View, slots: (HTMLElement | ToolGroup)[]) {
       e.stopPropagation();
     },
   }, "⋯");
+  /** Every group's actions as menu entries (folded or not): the tab's right-click menu. */
+  const asMenu = (): MenuItem[] => groups.flatMap((g, gi) =>
+    g.acts.map((a, i) => ({ label: a.menu, checked: a.on, head: i ? undefined : g.head, sep: gi > 0 && !i, run: a.run })));
   const bar = v.tool;
   bar.classList.add("wtb");
   bar.replaceChildren(...slots.flatMap((x) => (x instanceof HTMLElement ? [x] : nodes.get(x)!)), more);
@@ -462,10 +465,12 @@ function foldingToolbar(v: View, slots: (HTMLElement | ToolGroup)[]) {
     for (let i = groups.length - 1; i >= 0 && wraps(); i--) fold(groups[i], true);
   };
   const panel = bar.closest(".panel");
-  if (!panel) return;
-  const ro = new ResizeObserver(fit);
-  ro.observe(panel);
-  v.onDispose(() => ro.disconnect());
+  if (panel) {
+    const ro = new ResizeObserver(fit);
+    ro.observe(panel);
+    v.onDispose(() => ro.disconnect());
+  }
+  return asMenu;
 }
 
 const pxClass = (x: number | null | undefined) => (x == null || x === 0 ? "" : x > 0 ? "wmon-up" : "wmon-down");
@@ -629,7 +634,7 @@ register({
       go(MAIN);
     });
     const groupBy = (p: Partial<GroupPref>) => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), ...p }); go(cur); });
-    foldingToolbar(v, [picker, colsBtn,
+    const toolbarMenu = foldingToolbar(v, [picker, colsBtn,
       { head: t("LISTA", "LIST"), acts: [
         { label: t("Nova", "New"), menu: t("Nova lista…", "New list…"), run: () => editName("new"),
           title: t("Criar uma lista (campo laranja: Enter cria, Esc cancela)", "Create a list (orange field: Enter creates, Esc cancels)") },
@@ -660,6 +665,15 @@ register({
         run: () => { if (confirm(t("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?"))) go(MAIN, DEFAULT_WATCH); } }] }] : []),
     ]);
     v.subtitle(`${name} (${list.length})`);
+    // Right-click on the tab or the header: the list's actions, plus "Novo grupo" at any time (it switches the list to
+    // its own groups), columns and the add field.
+    v.tabMenu?.(() => [
+      { label: t("Novo grupo…", "New group…"), head: t("MEUS GRUPOS", "MY GROUPS"),
+        run: () => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), on: true, by: "custom" }); newGroup(cur); go(cur); }) },
+      { label: t("Adicionar ticker…", "Add ticker…"), run: () => setTimeout(() => add.focus()) },
+      { label: t("Colunas…", "Columns…"), run: () => setTimeout(() => colsBtn.click()) },
+      ...toolbarMenu().map((it, i) => (i ? it : { ...it, sep: true })),
+    ]);
 
     // Flash-on-update: each price is compared with this panel's previous refresh.
     const prev = new Map<string, number>();
@@ -1253,6 +1267,13 @@ register({
       { label: t("Limpar busca e filtros", "Clear search and filters"), sep: true, run: () => v.retail(withRegions(regions).filter((x) => REGION_IDS.includes(x))) },
     ], { plain: true }), t("Configurar este feed", "Set up this feed"));
     if (again === "opts") requestAnimationFrame(() => { if (!v.signal.aborted) openMenu(optsBtn, optionItems(), { plain: true }); });
+    // Right-click on the tab or the header: the menu row's actions and every option.
+    v.tabMenu?.(() => [
+      { label: t("Criar feed…", "Create feed…"), run: () => setTimeout(createFeed) },
+      { label: t("Abrir busca", "Open search"), run: () => setTimeout(() => input.focus()) },
+      ...(hasBR ? [{ label: t("✦ Resumo IA", "✦ AI summary"), run: () => newsBrief(v, undefined, false, q || undefined) }] : []),
+      ...optionItems().map((it, i) => (i ? it : { ...it, sep: true })),
+    ]);
 
     // ---- orange search bar: active filters and search terms as tokens (× removes), then the search field
     const token = (label: string, drop: () => void) => el("span", { class: "nws-tok" }, label,

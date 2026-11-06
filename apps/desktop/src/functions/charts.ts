@@ -12,7 +12,8 @@ import { load, save, settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
 import { MOUNTAIN, chartTools, closePopover, popover, toolBtn } from "./charttools";
 import { SIDEBAR_W, attachDrawings } from "./drawings";
-import { STUDY_TAILS, addStudies, axisTags, modernTheme, studiesPopover, type AxisTags, type Bar, type Studies } from "./studies";
+import { STUDY_DEFS, STUDY_TAILS, addStudies, axisTags, isOverlayTail, modernTheme, overlayTail, studiesPopover, studyLabel, type AxisTags, type Bar, type Studies } from "./studies";
+import type { MenuItem } from "../menus";
 import { chartIndexAt, replayBar, type Replay } from "./chartreplay";
 import { defaultMtfFrames, renderMtf } from "./chartmtf";
 import { attachPaper, type PaperLayer } from "./paper";
@@ -276,17 +277,39 @@ function chartBar(v: View, o: { period: string; iv?: string; bar: string; kind?:
   if (o.ohlc === false) type.title = t("Tipo de gráfico (série sem abertura/máxima/mínima, ou rebaseada: só linha e montanha)",
                                        "Chart type (no open/high/low, or rebased: line and mountain only)");
   const on = tails.filter((x) => STUDY_TAILS.includes(x));
+  const studyTails = tails.filter((x) => STUDY_TAILS.includes(x) || isOverlayTail(x));
   const ind = toolBtn({ icon: "studies", label: on.length ? `${t("Indicadores", "Indicators")} (${on.length})` : t("Indicadores", "Indicators"), on: on.length > 0,
                         title: t("Indicadores: médias, Bollinger, VWAP, Ichimoku, perfil de volume, IFR, MACD…", "Indicators: moving averages, Bollinger, VWAP, Ichimoku, volume profile, RSI, MACD…") });
   if (on.length) ind.dataset.n = String(on.length);   // the count stays visible when a narrow toolbar drops the label (charts2.css)
   // The popover keeps its own checkbox state; whatever list it hands back, only study tails are taken from it.
-  const studiesBody = studiesPopover(on, (next) => {
+  const applyStudies = (next: string[]) => {
     closePopover();
-    const keep = v.ctx.tails.filter((x) => !STUDY_TAILS.includes(x));
-    v.retail([...keep, ...STUDY_TAILS.filter((k) => next.includes(k))]);
-  });
+    const keep = v.ctx.tails.filter((x) => !STUDY_TAILS.includes(x) && !isOverlayTail(x));
+    const ks = STUDY_TAILS.filter((k) => next.includes(k));
+    v.retail([...keep, ...ks, ...ks.filter((k) => next.includes(overlayTail(k)) && STUDY_DEFS[k].group === "osc").map(overlayTail)]);
+  };
+  const studiesBody = studiesPopover(studyTails, applyStudies);
   ind.addEventListener("click", () => popover(ind, studiesBody));
   v.tool.replaceChildren(...periods, sep(), ...barChips(v, o.bar), slot, type, sep(), ind, replay, mtf, paper);
+  // Right-click on the tab or the header: periods, chart type, every study (oscillators: also "over the price") and the
+  // modes, without opening the toolbar's popovers.
+  v.tabMenu?.(() => [
+    ...CHART_PERIODS.map((p, i) => ({ label: p, checked: p === o.period, ...(i ? {} : { head: t("PERÍODO", "PERIOD") }), run: () => setPeriod(p) })),
+    ...KINDS.map(([k, pt, en, needs], i) => ({ label: t(pt, en), checked: (o.kind ?? "LINE") === k, disabled: needs && o.ohlc === false,
+      ...(i ? {} : { head: t("TIPO", "TYPE"), sep: true }),
+      run: () => v.retail([...tails.filter((x) => !STYLES.includes(x)), ...(k === "LINE" ? [] : [k])]) })),
+    ...Object.values(STUDY_DEFS).flatMap((d, i): MenuItem[] => {
+      const isOn = studyTails.includes(d.tail), isOv = studyTails.includes(overlayTail(d.tail));
+      return [
+        { label: `${studyLabel(d)} — ${t(d.pt, d.en)}`, checked: isOn, ...(i ? {} : { head: t("INDICADORES", "STUDIES"), sep: true }),
+          run: () => applyStudies(isOn ? studyTails.filter((x) => x !== d.tail && x !== overlayTail(d.tail)) : [...studyTails, d.tail]) },
+        ...(d.group === "osc" && isOn ? [{ label: t(`   ${studyLabel(d)} sobre o preço`, `   ${studyLabel(d)} over the price`), checked: isOv,
+          run: () => applyStudies(isOv ? studyTails.filter((x) => x !== overlayTail(d.tail)) : [...studyTails, overlayTail(d.tail)]) }] : []),
+      ];
+    }),
+    ...[replay, mtf, paper].map((b, i) => ({ label: (b.textContent ?? "").trim(), disabled: (b as HTMLButtonElement).disabled,
+      ...(i ? {} : { head: t("MODOS", "MODES"), sep: true }), run: () => b.click() })),
+  ]);
   return { slot, replay, paper };
 }
 
@@ -403,8 +426,8 @@ register({
   aliases: ["GP", "G", "GIP"],
   usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY] [período] [LINE|MTN|CANDLE|BARS|HA] [ADJ|RAW] [MA|EMA|BB|VWAP|ICHI|VAP|RSI|MACD|STOCH|ADX|ATR|OBV] [MTF] [VS <TICKER>|CDI|IBOV|USDBRL|BRENT [PX|B100]]",
   help: [
-    "Gráfico de preço + volume numa linha de ferramentas: períodos (1D e 5D são intradiários), intervalo da barra, calendário (datas de/até), tipo (linha, montanha, candles, barras OHLC, Heikin-Ashi), Indicadores (médias, EMA, Bollinger, VWAP, Ichimoku, perfil de volume, IFR, MACD, estocástico, ADX, ATR, OBV), Replay (toca as barras em sequência a partir de um ponto clicado), MTF (o mesmo ativo em 3 tempos gráficos) e Paper (ordens simuladas sobre o preço atrasado, sem corretora). À esquerda, a barra de desenho (linhas, Fibonacci, texto, alerta de preço que vira regra no SALT). O último preço e cada indicador aparecem como etiqueta no eixo. À direita: Conteúdo (ADJ e comparação), Track (cruz e leitura), News (fatos relevantes no preço; clique abre o documento) e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada: 'Base 100' (B100) rebaseia ambos a 100; 'Preço' (PX) mostra o preço real dos dois no mesmo eixo. A última escolha vira o padrão. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico. Também gráfico de índices, commodities e câmbio (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; ex.: BRENT CMDTY CHART). VS CDI/SELIC/IPCA fica sempre em base 100, com a ação em retorno total (proventos reinvestidos; RAW = só preço) e o excesso em p.p. na legenda.",
-    "Price + volume chart with one toolbar line: periods (1D and 5D are intraday), bar interval, calendar (from/to dates), type (line, mountain, candles, OHLC bars, Heikin-Ashi), Indicators (moving averages, EMA, Bollinger, VWAP, Ichimoku, volume profile, RSI, MACD, stochastic, ADX, ATR, OBV), Replay (plays the bars in sequence from a clicked point), MTF (the same security on 3 timeframes) and Paper (simulated orders on the delayed price, no broker). On the left, the drawing bar (lines, Fibonacci, text, a price alert that becomes a SALT rule). The last price and every study show as a tag on the axis. On the right: Chart Content (ADJ and comparison), Track (crosshair and readout), News (material facts on the price; click opens the document) and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line: 'Base 100' (B100) rebases both to 100; 'Price' (PX) shows both real prices on the same axis. Your last choice becomes the default. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart. Also charts indexes, commodities and FX (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; e.g. BRENT CMDTY CHART). VS CDI/SELIC/IPCA is always base 100, with the stock as total return (dividends reinvested; RAW = price only) and the excess in pp in the legend.",
+    "Gráfico de preço + volume numa linha de ferramentas: períodos (1D e 5D são intradiários), intervalo da barra, calendário (datas de/até), tipo (linha, montanha, candles, barras OHLC, Heikin-Ashi), Indicadores (médias, EMA, Bollinger, VWAP, Ichimoku, perfil de volume, IFR, MACD, estocástico, ADX, ATR, OBV; os osciladores ficam num painel abaixo ou, com 'sobre o preço', sobrepostos ao gráfico numa escala própria — cauda OV:MACD etc.), Replay (toca as barras em sequência a partir de um ponto clicado), MTF (o mesmo ativo em 3 tempos gráficos) e Paper (ordens simuladas sobre o preço atrasado, sem corretora). À esquerda, a barra de desenho (linhas, Fibonacci, texto, alerta de preço que vira regra no SALT). O último preço e cada indicador aparecem como etiqueta no eixo. À direita: Conteúdo (ADJ e comparação), Track (cruz e leitura), News (fatos relevantes no preço; clique abre o documento) e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada: 'Base 100' (B100) rebaseia ambos a 100; 'Preço' (PX) mostra o preço real dos dois no mesmo eixo. A última escolha vira o padrão. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). A base é impressa no gráfico. Também gráfico de índices, commodities e câmbio (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; ex.: BRENT CMDTY CHART). VS CDI/SELIC/IPCA fica sempre em base 100, com a ação em retorno total (proventos reinvestidos; RAW = só preço) e o excesso em p.p. na legenda.",
+    "Price + volume chart with one toolbar line: periods (1D and 5D are intraday), bar interval, calendar (from/to dates), type (line, mountain, candles, OHLC bars, Heikin-Ashi), Indicators (moving averages, EMA, Bollinger, VWAP, Ichimoku, volume profile, RSI, MACD, stochastic, ADX, ATR, OBV; oscillators sit in a pane below or, with 'over price', over the chart on a scale of their own — tail OV:MACD etc.), Replay (plays the bars in sequence from a clicked point), MTF (the same security on 3 timeframes) and Paper (simulated orders on the delayed price, no broker). On the left, the drawing bar (lines, Fibonacci, text, a price alert that becomes a SALT rule). The last price and every study show as a tag on the axis. On the right: Chart Content (ADJ and comparison), Track (crosshair and readout), News (material facts on the price; click opens the document) and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line: 'Base 100' (B100) rebases both to 100; 'Price' (PX) shows both real prices on the same axis. Your last choice becomes the default. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart. Also charts indexes, commodities and FX (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; e.g. BRENT CMDTY CHART). VS CDI/SELIC/IPCA is always base 100, with the stock as total return (dividends reinvested; RAW = price only) and the excess in pp in the legend.",
   ],
   async render(v) {
     const tails = v.ctx.tails;

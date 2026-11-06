@@ -1,5 +1,6 @@
 // Chart studies (CHART tails MA, EMA, BB, VWAP, ICHI, VAP, GARCH, RSI, MACD, STOCH, ADX, ATR, OBV): series on the price
-// pane or one pane each, every line with its last value tagged on the price axis; VAP and the Ichimoku cloud are painted
+// pane or one pane each (an oscillator with the tail OV:<study> is drawn over the price instead, on a scale of its own:
+// the first one on the left axis), every line with its last value tagged on the price axis; VAP and the Ichimoku cloud are painted
 // on a canvas over the price pane. The math lives in indicators.ts; this file only places it on a lightweight-charts
 // chart. GARCH bands need the worker's fit (/api/garch, garch.py): charts.ts fetches it and hands it over with setGarch.
 // Also the axis tag layer of the modern themes (axisTags, at the end): last-value tags stacked with a 1 px gap and the
@@ -56,6 +57,9 @@ export const STUDY_DEFS: Record<string, StudyDef> = {
          pt: "Saldo de volume (on-balance volume)", en: "On-balance volume" },
 };
 export const STUDY_TAILS = Object.keys(STUDY_DEFS);
+/** "OV:MACD": that oscillator over the price instead of in a pane below it. */
+export const overlayTail = (k: string) => `OV:${k}`;
+export const isOverlayTail = (x: string) => x.startsWith("OV:") && STUDY_DEFS[x.slice(3)]?.group === "osc";
 /** A study's short name in the UI language. */
 export const studyLabel = (d: StudyDef) => t(d.label, d.labelEn ?? d.label);
 
@@ -115,6 +119,17 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   };
   const ownPanes: number[] = [];
   const newPane = () => { const i = chart.panes().length; ownPanes.push(i); return i; };
+  // Oscillators over the price: pane 0, each on a scale of its own spanning the pane (the first on the visible left
+  // axis, the others on hidden overlay scales: their values show in the tags).
+  let overlays = 0;
+  const place = (k: string): { pane: number; extra: object } => {
+    if (!tails.includes(overlayTail(k))) return { pane: newPane(), extra: {} };
+    const id = overlays++ ? `ov-${k}` : "left";
+    queueMicrotask(() => {
+      try { chart.priceScale(id, 0).applyOptions({ visible: id === "left", borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } }); } catch { /* chart gone */ }
+    });
+    return { pane: 0, extra: { priceScaleId: id } };
+  };
   const levels = (s: ISeriesApi<SeriesType>, ...ps: number[]) =>
     ps.forEach((price) => s.createPriceLine({ price, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
   const P = (k: string) => STUDY_DEFS[k].params;
@@ -148,27 +163,30 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
 
   // ---- own panes (one each)
   let rsiS: ISeriesApi<SeriesType> | null = null;
-  if (on("RSI")) { rsiS = line(C.violet, newPane(), `RSI ${P("RSI").n}`); levels(rsiS, 70, 30); }
-  let macdS: { hist: ISeriesApi<"Histogram">; macd: ISeriesApi<SeriesType>; sig: ISeriesApi<SeriesType> } | null = null;
+  if (on("RSI")) { const at = place("RSI"); rsiS = line(C.violet, at.pane, `RSI ${P("RSI").n}`, at.extra); levels(rsiS, 70, 30); }
+  let macdS: { hist: ISeriesApi<"Histogram">; macd: ISeriesApi<SeriesType>; sig: ISeriesApi<SeriesType>; ov: boolean } | null = null;
   if (on("MACD")) {
-    const pane = newPane();
-    const hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
+    const at = place("MACD");
+    const hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...at.extra }, at.pane);
     made.push(hist);
-    macdS = { hist, macd: line(C.blue(), pane, "MACD"), sig: line(C.accent(), pane, t("Sinal", "Signal")) };
+    macdS = { hist, macd: line(C.blue(), at.pane, "MACD", at.extra), sig: line(C.accent(), at.pane, t("Sinal", "Signal"), at.extra), ov: at.pane === 0 };
   }
   let stoch: { k: ISeriesApi<SeriesType>; d: ISeriesApi<SeriesType> } | null = null;
   if (on("STOCH")) {
-    const pane = newPane();
-    stoch = { k: line(C.blue(), pane, "%K"), d: line(C.accent(), pane, "%D") };
+    const at = place("STOCH");
+    stoch = { k: line(C.blue(), at.pane, "%K", at.extra), d: line(C.accent(), at.pane, "%D", at.extra) };
     levels(stoch.k, 80, 20);
   }
   let adxS: { adx: ISeriesApi<SeriesType>; plus: ISeriesApi<SeriesType>; minus: ISeriesApi<SeriesType> } | null = null;
   if (on("ADX")) {
-    const pane = newPane();
-    adxS = { adx: line(C.white(), pane, `ADX ${P("ADX").n}`, { lineWidth: 2 }), plus: line(C.up(), pane, "+DI"), minus: line(C.down(), pane, "−DI") };
+    const at = place("ADX");
+    adxS = { adx: line(C.white(), at.pane, `ADX ${P("ADX").n}`, { lineWidth: 2, ...at.extra }), plus: line(C.up(), at.pane, "+DI", at.extra),
+             minus: line(C.down(), at.pane, "−DI", at.extra) };
   }
-  const atrS = on("ATR") ? line(C.orange, newPane(), `ATR ${P("ATR").n}`) : null;
-  const obvS = on("OBV") ? line(C.cyan(), newPane(), "OBV", { priceFormat: { type: "volume" } }) : null;
+  const atrAt = on("ATR") ? place("ATR") : null;
+  const atrS = atrAt ? line(C.orange, atrAt.pane, `ATR ${P("ATR").n}`, atrAt.extra) : null;
+  const obvAt = on("OBV") ? place("OBV") : null;
+  const obvS = obvAt ? line(C.cyan(), obvAt.pane, "OBV", { priceFormat: { type: "volume" }, ...obvAt.extra }) : null;
   // The price pane keeps most of the height (3:1 against each study pane).
   if (ownPanes.length) {
     const panes = chart.panes();
@@ -299,7 +317,8 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
         const m = macd(close, P("MACD").fast, P("MACD").slow, P("MACD").signal);
         macdS.macd.setData(data(m.macd)); macdS.sig.setData(data(m.signal));
         const up = withAlpha(C.up(), 0.7), dn = withAlpha(C.down(), 0.7);
-        macdS.hist.setData(m.hist.flatMap((x, i) => (x == null || i < W ? [] : [{ time: all[i].time, value: x, color: x >= 0 ? up : dn }])));
+        const [hu, hd] = macdS.ov ? [withAlpha(up, 0.45), withAlpha(dn, 0.45)] : [up, dn]; // over the price: see-through
+        macdS.hist.setData(m.hist.flatMap((x, i) => (x == null || i < W ? [] : [{ time: all[i].time, value: x, color: x >= 0 ? hu : hd }])));
       }
       if (stoch) {
         const s = stochastic(high, low, close, P("STOCH").k, P("STOCH").d, P("STOCH").smooth);
@@ -413,15 +432,23 @@ function makeOverlay(chart: IChartApi, host: HTMLElement) {
 /** "Indicadores" popover body: one checkbox per study, grouped Sobreposição / Osciladores, each with its one-line
  *  description. Every change calls apply(tails) at once with the study tokens added/removed (other tails kept). */
 export function studiesPopover(tails: string[], apply: (tails: string[]) => void): HTMLElement {
-  const toggle = (k: string, onNow: boolean) => apply(onNow ? [...tails.filter((x) => x !== k), k] : tails.filter((x) => x !== k));
+  // Turning a study off also drops its "over the price" choice.
+  const toggle = (k: string, onNow: boolean) => apply(onNow ? [...tails.filter((x) => x !== k), k] : tails.filter((x) => x !== k && x !== overlayTail(k)));
   const row = (d: StudyDef) => {
     const box = el("input", { type: "checkbox", checked: tails.includes(d.tail) }) as HTMLInputElement;
     box.addEventListener("change", () => toggle(d.tail, box.checked));
-    return el("label", { class: "st-item", title: t(d.pt, d.en),
-                         style: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", padding: "2px 0" } },
-      box,
-      el("span", { style: { minWidth: "62px", color: "var(--text-primary)" } }, studyLabel(d)),
-      el("span", { class: "muted", style: { fontSize: "11px", whiteSpace: "nowrap" } }, t(d.pt, d.en)));
+    // Oscillators: drawn in a pane below (default) or over the price, on a scale of their own.
+    const ov = d.group === "osc" ? el("input", { type: "checkbox", checked: tails.includes(overlayTail(d.tail)), disabled: !tails.includes(d.tail),
+      title: t("Sobrepor ao gráfico de preço (escala própria) em vez de um painel abaixo", "Draw over the price chart (own scale) instead of a pane below") }) as HTMLInputElement : null;
+    ov?.addEventListener("change", () => apply(ov.checked ? [...tails, overlayTail(d.tail)] : tails.filter((x) => x !== overlayTail(d.tail))));
+    return el("div", { class: "st-item", style: { display: "flex", alignItems: "center", gap: "6px", padding: "2px 0" } },
+      el("label", { title: t(d.pt, d.en), style: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", flex: "1", minWidth: "0" } },
+        box,
+        el("span", { style: { minWidth: "62px", color: "var(--text-primary)" } }, studyLabel(d)),
+        el("span", { class: "muted", style: { fontSize: "11px", whiteSpace: "nowrap" } }, t(d.pt, d.en))),
+      ov ? el("label", { class: "muted", title: ov.title, style: { display: "flex", alignItems: "center", gap: "3px", cursor: ov.disabled ? "default" : "pointer",
+                                                                 fontSize: "11px", whiteSpace: "nowrap", opacity: ov.disabled ? ".5" : "1" } },
+        ov, t("sobre o preço", "over price")) : null);
   };
   const group = (g: StudyDef["group"], pt: string, en: string) =>
     el("div", { class: "st-group", style: { display: "flex", flexDirection: "column" } },
@@ -432,7 +459,7 @@ export function studiesPopover(tails: string[], apply: (tails: string[]) => void
     group("overlay", "Sobreposição", "Overlays"),
     group("osc", "Osciladores", "Oscillators"),
     n ? el("div", { class: "ct-row" },
-      el("button", { class: "chip", onclick: () => apply(tails.filter((x) => !STUDY_TAILS.includes(x))) }, t(`Remover todos (${n})`, `Remove all (${n})`))) : null);
+      el("button", { class: "chip", onclick: () => apply(tails.filter((x) => !STUDY_TAILS.includes(x) && !isOverlayTail(x))) }, t(`Remover todos (${n})`, `Remove all (${n})`))) : null);
 }
 
 // ---------------------------------------------------------------- axis tags (modern themes, Etapa 1b)
