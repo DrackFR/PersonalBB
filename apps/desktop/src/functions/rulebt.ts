@@ -10,6 +10,7 @@ import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { downloadCsv, el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
+import { pageTabs } from "../screen";
 import { cssVar, makeChart } from "./charts";
 import "./rulebt.css";
 
@@ -371,26 +372,33 @@ function draw(v: View, d: any) {
   const exCols: Col<any>[] = ["date", "strategy", "bh", "cdi", "drawdown", "exposure"].map((k) => ({ key: k, label: k }));
   const tradeExport = () => downloadCsv(tableExport(`rbt_trades_${d.ticker}`, trades, tcols), [`${d.ticker} RBT · ${ruleText}`]);
 
-  fill(v.body, el("div", { class: "rb-root" },
+  // Terminal layout: rules, period and the summary figures on top; the sections in numbered tabs instead of a long
+  // scroll — 1) charts, 2) metrics and Monte Carlo, 3) walk-forward, 4) trades and notes.
+  const strip = el("div", { class: "rb-root rb-strip" },
     el("div", { class: "rb-head" },
       el("div", { class: "rb-rules" }, ...d.rules.map((r: any) => el("span", { class: "rb-rule" }, t(r.pt, r.en)))),
       el("div", { class: "rb-span" }, `${date(d.start)} → ${date(d.end)} · ${num(d.sessions, 0)} ${t("pregões", "sessions")}`,
         sp ? ` · ${t("fora da amostra desde", "out of sample since")} ${date(sp.date)}` : "")),
-    kpis,
-    eq.area, ddc.area, exc.area,
-    el("div", { class: "sect" }, sp ? t(`Métricas — período inteiro, dentro (${num(sp.is_sessions, 0)} pregões) e fora da amostra (${num(sp.oos_sessions, 0)})`,
-                                        `Metrics — full period, in sample (${num(sp.is_sessions, 0)} sessions) and out of sample (${num(sp.oos_sessions, 0)})`)
-                                     : t("Métricas", "Metrics")),
-    el("div", { class: "rb-x" }, table(mrows, mcols)),
-    mcBlock,
-    ...wfBlock,
-    el("div", { class: "sect rb-sect" }, t(`Operações (${d.trades.length}, mais recentes primeiro)`, `Trades (${d.trades.length}, most recent first)`),
-      el("button", { class: "chip rb-exp", onclick: tradeExport, title: t("Exportar operações (CSV)", "Export trades (CSV)") }, "CSV")),
-    d.trades.length ? el("div", { class: "rb-x" }, table(trades, tcols, { sortable: true })) : el("div", { class: "note" }, t("Nenhuma operação no período.", "No trades in the period.")),
-    el("div", { class: "note" },
-      t(d.timing.pt, d.timing.en), " ",
-      d.params.cash === "CDI" ? t("Caixa rende CDI; alavancagem paga CDI. ", "Cash earns the CDI; leverage pays the CDI. ") : t("Caixa sem remuneração. ", "Cash earns nothing. "),
-      refitNote, " ", ...d.biases.map((b: string) => `${b} `), ...d.notes.map((n: string) => `${n}. `))));
+    kpis);
+  const pg = (...kids: (HTMLElement | null | undefined)[]) => el("div", { class: "rb-root" }, ...kids.filter(Boolean) as HTMLElement[]);
+  const tabs = pageTabs(v, [
+    { label: t("Gráficos", "Charts"), build: () => pg(eq.area, ddc.area, exc.area) },
+    { label: t("Métricas e Monte Carlo", "Metrics and Monte Carlo"), build: () => pg(
+        el("div", { class: "sect" }, sp ? t(`Métricas — período inteiro, dentro (${num(sp.is_sessions, 0)} pregões) e fora da amostra (${num(sp.oos_sessions, 0)})`,
+                                            `Metrics — full period, in sample (${num(sp.is_sessions, 0)} sessions) and out of sample (${num(sp.oos_sessions, 0)})`)
+                                         : t("Métricas", "Metrics")),
+        el("div", { class: "rb-x" }, table(mrows, mcols)), mcBlock) },
+    { label: "Walk-forward", disabled: !wfBlock.length, build: () => pg(...wfBlock) },
+    { label: t(`Operações (${d.trades.length})`, `Trades (${d.trades.length})`), build: () => pg(
+        el("div", { class: "sect rb-sect" }, t("Operações (mais recentes primeiro)", "Trades (most recent first)"),
+          el("button", { class: "chip rb-exp", onclick: tradeExport, title: t("Exportar operações (CSV)", "Export trades (CSV)") }, "CSV")),
+        d.trades.length ? el("div", { class: "rb-x" }, table(trades, tcols, { sortable: true })) : el("div", { class: "note" }, t("Nenhuma operação no período.", "No trades in the period.")),
+        el("div", { class: "note" },
+          t(d.timing.pt, d.timing.en), " ",
+          d.params.cash === "CDI" ? t("Caixa rende CDI; alavancagem paga CDI. ", "Cash earns the CDI; leverage pays the CDI. ") : t("Caixa sem remuneração. ", "Cash earns nothing. "),
+          refitNote, " ", ...d.biases.map((b: string) => `${b} `), ...d.notes.map((n: string) => `${n}. `))) },
+  ], { strip, start: 0 });
+  fill(v.body, tabs.el);
   eq.draw();
   ddc.draw();
   exc.draw();

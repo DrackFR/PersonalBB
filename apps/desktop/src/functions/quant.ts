@@ -8,6 +8,7 @@ import { MARKETS, register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
+import { boxHead, pageTabs } from "../screen";
 import { cssVar, lightInk, makeChart } from "./charts";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
@@ -556,26 +557,30 @@ register({
         ...d.notes,
         Object.keys(d.errors).length ? t(`Sem histórico: ${Object.keys(d.errors).join(", ")}.`, `No history: ${Object.keys(d.errors).join(", ")}.`) : "",
       ].filter(Boolean).join(" ");
-      fill(v.body,
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
-          chip(t("Universo", "Universe"), d.mode === "PIT" ? `PIT · ${d.universe.length} ${t("ações no último mês", "stocks last month")}` : `${d.universe.length} ${t("ações", "stocks")}`,
-               "", d.mode === "PIT" ? t("Empresas listadas em cada data (CVM), com preço", "Companies listed on each date (CVM), with prices") : t("Lista de hoje", "Today's list")),
-          chip(t("Período", "Period"), `${d.since} → ${d.until}`), chip(t("Meses", "Months"), String(d.months)),
-          ...d.stats.filter((s: any) => s.id !== "MKT").map((s: any) => chip(s.id, signed(s.ann, 1), signClass(s.ann), t("Média anualizada", "Annualised mean")))),
-        chart.area,
-        el("div", { class: "sect" }, t("Fatores (long–short mensal, terços)", "Factors (monthly long–short, terciles)")),
-        table(d.stats, stCols),
-        el("div", { class: "sect" }, t("Exposição da carteira atual (regressão mensal)", "Current portfolio exposure (monthly regression)")),
-        ex.coef ? table(ex.coef, exCols) : null,
-        el("div", { class: "note" }, exNote),
-        el("div", { class: "sect" }, t("Correlações entre fatores", "Factor correlations")),
-        table(corrRows, corrCols),
-        ...coverageBlock(v, [...(d.coverage ?? [])].reverse(), d.cotahist),
-        el("div", { class: "sect" }, t("Retornos mensais", "Monthly returns")),
-        table(months, mCols),
-        el("div", { class: "sect" }, d.mode === "PIT" ? t("Universo (último mês, ponto-no-tempo)", "Universe (last month, point in time)") : t("Universo (lista de hoje)", "Universe (today's list)")),
-        table(d.universe, uCols, { sortable: true }),
-        el("div", { class: "note" }, notes));
+      // Terminal layout: the summary chips stay on top, the screen's sections go in numbered tabs (it was 6–7 panel
+      // heights of scroll): 1) factors (chart + statistics), 2) portfolio exposure and correlations, 3) monthly
+      // returns, 4) universe, coverage and notes.
+      const strip = el("div", { class: "chips", style: { padding: "2px 4px" } },
+        chip(t("Universo", "Universe"), d.mode === "PIT" ? `PIT · ${d.universe.length} ${t("ações no último mês", "stocks last month")}` : `${d.universe.length} ${t("ações", "stocks")}`,
+             "", d.mode === "PIT" ? t("Empresas listadas em cada data (CVM), com preço", "Companies listed on each date (CVM), with prices") : t("Lista de hoje", "Today's list")),
+        chip(t("Período", "Period"), `${d.since} → ${d.until}`), chip(t("Meses", "Months"), String(d.months)),
+        ...d.stats.filter((s: any) => s.id !== "MKT").map((s: any) => chip(s.id, signed(s.ann, 1), signClass(s.ann), t("Média anualizada", "Annualised mean"))));
+      const pg = (...kids: (HTMLElement | null)[]) => el("div", { class: "scr-page" }, ...kids);
+      const tabs = pageTabs(v, [
+        { label: t("Fatores", "Factors"), build: () => pg(chart.area,
+            boxHead(null, t("Fatores (long–short mensal, terços)", "Factors (monthly long–short, terciles)")), table(d.stats, stCols)) },
+        { label: t("Exposição e correlações", "Exposure and correlations"), build: () => pg(
+            boxHead(null, t("Exposição da carteira atual (regressão mensal)", "Current portfolio exposure (monthly regression)")),
+            ex.coef ? table(ex.coef, exCols) : null, el("div", { class: "note" }, exNote),
+            boxHead(null, t("Correlações entre fatores", "Factor correlations")), table(corrRows, corrCols)) },
+        { label: t("Retornos mensais", "Monthly returns"), build: () => pg(boxHead(null, t("Retornos mensais", "Monthly returns")), table(months, mCols)) },
+        { label: t("Universo e cobertura", "Universe and coverage"), build: () => pg(
+            boxHead(null, d.mode === "PIT" ? t("Universo (último mês, ponto-no-tempo)", "Universe (last month, point in time)") : t("Universo (lista de hoje)", "Universe (today's list)")),
+            table(d.universe, uCols, { sortable: true }),
+            ...coverageBlock(v, [...(d.coverage ?? [])].reverse(), d.cotahist),
+            el("div", { class: "note" }, notes)) },
+      ], { strip, start: 0 });
+      fill(v.body, tabs.el);
       chart.draw();
       v.setExport(() => tableExport(`fatores_${window}_${size}${d.mode === "PIT" ? "_pit" : ""}`, months, mCols));
       v.status({ source: d.mode === "PIT" ? t("CVM (cadastro, FCA, ITR/DFP, FRE) · brapi + COTAHIST · retorno total · CDI: BCB SGS 12", "CVM (cadastro, FCA, ITR/DFP, FRE) · brapi + COTAHIST · total return · CDI: BCB SGS 12")

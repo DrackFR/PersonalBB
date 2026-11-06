@@ -59,3 +59,4 @@
 .rb-wfk { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
 .rb-sect { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rb-exp { font-size: 10.5px; padding: 0 6px; }
+.rb-strip { flex: none; padding-bottom: 0; }

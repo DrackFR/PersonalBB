@@ -11,6 +11,7 @@ import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
+import { pageTabs } from "../screen";
 import { lightInk, makeChart } from "./charts";
 import "./cycles.css";
 
@@ -406,23 +407,27 @@ function drawInfl(v: View, d: any) {
 
   const beiBox = el("div", { class: "cy-bei" }, el("div", { class: "cy-sub" }, t("carregando breakeven (Tesouro Direto · DI1)…", "loading breakeven (Tesouro Direto · DI1)…")));
 
-  fill(v.body, el("div", { class: "cy-root" },
-    kpis,
-    chartBox,
-    el("div", { class: "cy-grid2" },
-      el("div", {}, el("div", { class: "sect" }, t(`IPCA por grupo — ${mlabel(d.last)}`, `IPCA by group — ${mlabel(d.last)}`)), groups),
-      el("div", {}, el("div", { class: "sect" }, t("Núcleos e aberturas", "Cores and breakdowns")), cores)),
-    el("div", { class: "sect" }, t(`Variação mensal (%) — ${d.window.length} meses`, `Monthly change (%) — ${d.window.length} months`)),
-    hm,
-    el("div", { class: "cy-grid2" },
-      el("div", {}, el("div", { class: "sect" }, t("Índice de difusão (% dos itens em alta)", "Diffusion index (% of items rising)")), dsvg),
-      el("div", {}, el("div", { class: "sect" }, t("EUA — CPI (FRED, dessazonalizado)", "US — CPI (FRED, seasonally adjusted)")), table(us, ucols))),
-    el("div", { class: "sect" }, t("Inflação implícita — IPCA+ × DI1 e × prefixados do Tesouro", "Implied inflation — IPCA+ vs DI1 and vs Tesouro prefixados")),
-    beiBox,
-    el("div", { class: "note" }, t(
-      "Acumulados = Π(1 + mensal) − 1 sobre 12 meses consecutivos (o IPCA 12m em destaque é o oficial, SGS 13522). Contribuição = peso × variação do mês / 100. Meta: contínua de 3,0% com intervalo de ± 1,5 p.p. desde jan/2025 (CMN). Mapa: azul = deflação, cinza ≈ estável, vermelho = alta mais forte.",
-      "Cumulative = Π(1 + monthly) − 1 over 12 consecutive months (the headline IPCA 12m is the official SGS 13522). Contribution = weight × the month's change / 100. Target: continuous 3.0% with a ± 1.5 pp band since Jan 2025 (CMN). Heatmap: blue = deflation, grey ≈ flat, red = stronger rise.")),
-    ...noteList(d.notes)));
+  // Terminal layout: the headline figures on top, the sections in numbered tabs instead of a long scroll —
+  // 1) chart, groups and cores, 2) monthly heatmap and diffusion, 3) US CPI and implied inflation.
+  const pg = (...kids: (HTMLElement | SVGSVGElement | null)[]) => el("div", { class: "cy-root" }, ...(kids as HTMLElement[]));
+  const tabs = pageTabs(v, [
+    { label: "IPCA", build: () => pg(chartBox,
+        el("div", { class: "cy-grid2" },
+          el("div", {}, el("div", { class: "sect" }, t(`IPCA por grupo — ${mlabel(d.last)}`, `IPCA by group — ${mlabel(d.last)}`)), groups),
+          el("div", {}, el("div", { class: "sect" }, t("Núcleos e aberturas", "Cores and breakdowns")), cores))) },
+    { label: t("Mensal e difusão", "Monthly and diffusion"), build: () => pg(
+        el("div", { class: "sect" }, t(`Variação mensal (%) — ${d.window.length} meses`, `Monthly change (%) — ${d.window.length} months`)), hm,
+        el("div", { class: "sect" }, t("Índice de difusão (% dos itens em alta)", "Diffusion index (% of items rising)")), dsvg) },
+    { label: t("EUA e implícita", "US and implied"), build: () => pg(
+        el("div", { class: "sect" }, t("EUA — CPI (FRED, dessazonalizado)", "US — CPI (FRED, seasonally adjusted)")), table(us, ucols),
+        el("div", { class: "sect" }, t("Inflação implícita — IPCA+ × DI1 e × prefixados do Tesouro", "Implied inflation — IPCA+ vs DI1 and vs Tesouro prefixados")),
+        beiBox,
+        el("div", { class: "note" }, t(
+          "Acumulados = Π(1 + mensal) − 1 sobre 12 meses consecutivos (o IPCA 12m em destaque é o oficial, SGS 13522). Contribuição = peso × variação do mês / 100. Meta: contínua de 3,0% com intervalo de ± 1,5 p.p. desde jan/2025 (CMN). Mapa: azul = deflação, cinza ≈ estável, vermelho = alta mais forte.",
+          "Cumulative = Π(1 + monthly) − 1 over 12 consecutive months (the headline IPCA 12m is the official SGS 13522). Contribution = weight × the month's change / 100. Target: continuous 3.0% with a ± 1.5 pp band since Jan 2025 (CMN). Heatmap: blue = deflation, grey ≈ flat, red = stronger rise.")),
+        ...noteList(d.notes)) },
+  ], { strip: el("div", { class: "cy-root", style: { flex: "none", paddingBottom: "2px" } }, kpis), start: 0 });
+  fill(v.body, tabs.el);
 
   // chart series
   const c: IChartApi = makeChart(v, box);

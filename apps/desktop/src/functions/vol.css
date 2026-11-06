@@ -71,3 +71,13 @@
 .vols-tl-date { font-family: var(--stack-num); font-size: 11px; color: var(--text-secondary); }
 .vols-tl-canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
 
+
+/* Terminal layout (pageTabs): the chart fills page 1 beside the box column; forecast/density pages are boxes. */
+.scr-main > .vol-main { flex: 1; height: auto; min-height: 0; }
+.vol-pg { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.vol-pg .vol-svg { width: 100%; max-width: 900px; height: auto; }
+.vol-pg-2 { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.4fr); align-items: start; }
+.scr-side .vol-tbl, .vol-pg .vol-tbl { font-size: 13px; }
+.scr-side .vol-tbl td, .vol-pg .vol-tbl td { padding: 0 4px; height: 19px; border: 0; }
+.scr-side .vol-tbl th, .vol-pg .vol-tbl th { font-size: 12px; padding: 0 4px; height: 18px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-side .vol-tbl td:first-child, html:root:is([data-theme="classic"], [data-theme="dark"]) .vol-pg .vol-params td:first-child { color: var(--bb-amber); }

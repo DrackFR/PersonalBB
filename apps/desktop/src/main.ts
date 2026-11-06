@@ -7,6 +7,7 @@ import "./compact.css";
 import "./theme-classic-buttons.css";
 import "./numbers.css";
 import "./screen.css";
+import "./standard.css";
 import "./theme-alt.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.

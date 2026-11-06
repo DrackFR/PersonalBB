@@ -121,3 +121,40 @@ export function fitCenter(v: View, content: HTMLElement, natural = 1000): HTMLEl
 export const hintLine = (text: string) => el("div", { class: "scr-hint" }, text);
 
 export const backHint = () => hintLine(t("<Voltar> para retornar", "<Back> to Return"));
+
+/** One line of label/value pairs across the top of a screen ("Vol 54,00%  Percentil p93  σ∞ 41,6% …"): amber labels,
+ *  white values, as the terminal's summary lines (instead of KPI cards). `cls` colours the value (scr-up / scr-down). */
+export function kvStrip(pairs: ([string, Kid, string?] | null | false)[], title?: string) {
+  return el("div", { class: "scr-strip", title }, ...pairs.filter(Boolean).map((p) => {
+    const [k, val, cls] = p as [string, Kid, string?];
+    return el("span", { class: "scr-si" }, el("span", { class: "scr-k" }, k),
+      el("span", { class: `scr-v ${cls ?? ""}` }, val === null || val === undefined || val === false || val === "" ? "—" : val as string | HTMLElement));
+  }));
+}
+
+export interface PageSpec { label: string; build: () => HTMLElement; disabled?: boolean }
+
+/** Numbered tabs over pages of one screen: each page is built the first time it opens and kept (charts keep their
+ *  state), the tab strip stays put and the page fills the rest of the panel — long screens become tabs instead of a
+ *  scroll. "<n> <GO>" opens tab n when `keys` is set. Returns the element and a function to open a page. */
+export function pageTabs(v: View, pages: PageSpec[], o: { start?: number; keys?: boolean; strip?: HTMLElement | null; key?: string } = {}) {
+  const store = o.key ? `pbb.tab.${o.key}` : null;
+  let saved = 0;
+  try { saved = store ? Number(localStorage.getItem(store) ?? 0) : 0; } catch { /* storage off */ }
+  let cur = Math.min(pages.length - 1, Math.max(0, o.start ?? (Number.isFinite(saved) ? saved : 0)));
+  const host = el("div", { class: "scr-pages-host" });
+  const built: (HTMLElement | null)[] = pages.map(() => null);
+  const strip = el("div", { class: "fa-tabs scr-ptabs" });
+  const show = (i: number) => {
+    if (i < 0 || i >= pages.length || pages[i].disabled) return;
+    cur = i;
+    try { if (store) localStorage.setItem(store, String(i)); } catch { /* storage off */ }
+    if (!built[i]) { built[i] = el("div", { class: "scr-pg" }, pages[i].build()); host.append(built[i]!); }
+    built.forEach((b, j) => { if (b) b.hidden = j !== i; });
+    strip.replaceChildren(...tabsRow(pages.map((p, j) => ({ label: p.label, n: j + 1, on: j === i, disabled: p.disabled, run: () => show(j) }))).children);
+  };
+  if (o.keys !== false) numberKeys(v, (n) => (n >= 1 && n <= pages.length && !pages[n - 1].disabled ? (show(n - 1), true) : false));
+  const root = el("div", { class: "scr-pages" }, o.strip ?? null, strip, host);
+  show(cur);
+  return { el: root, show, current: () => cur };
+}

@@ -14,6 +14,7 @@ import { date, num, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge } from "../ui";
 import { cssVar, makeChart } from "./charts";
+import { box as boxGrid, boxHead, kvRow, kvStrip, pageTabs } from "../screen";
 
 /** Canvas ink "r,g,b": white on the dark panels, the dark text colour on modern-light's white panel. */
 const lightCv = () => document.documentElement.dataset.theme === "modern-light";
@@ -114,18 +115,18 @@ register({
 
 function renderGarch(v: View, g: any) {
   const p = g.params;
-  const head = el("div", { class: "vol-head" },
-    el("div", { class: "vol-big-wrap" },
-      el("div", { class: "vol-lbl" }, `GARCH(1,1) · ${g.ticker}`),
-      el("div", { class: "vol-big" }, num(g.now, 2), el("span", { class: "vol-unit" }, "%")),
-      el("div", { class: "vol-sub" }, `vol ${num(g.now, 2)}% | ${t("Média", "Mean")} ${num(g.mean, 1)}%`)),
-    el("div", { class: "vol-kpis" },
-      kpi(t("Percentil", "Percentile"), `p${num(g.percentile, 0)}`, t("na própria história", "in its own history"),
-          t("Parcela dos dias da janela com vol ≤ a de hoje", "Share of days in the window with vol ≤ today's")),
-      kpi("ΔD-1", pp(g.prev == null ? null : g.now - g.prev), t("vs. pregão anterior", "vs. previous session")),
-      kpi("σ∞", `${num(p.sigma_inf, 1)}%`, t("incondicional", "unconditional")),
-      kpi("α+β", num(p.persistence, 3), t("persistência", "persistence")),
-      kpi(t("Meia-vida", "Half-life"), days(p.half_life), t("de um choque", "of a shock"))));
+  const d1 = g.prev == null ? null : g.now - g.prev;
+  // Terminal layout: one summary line, then numbered tabs — 1) the chart with the histogram and a column of boxes
+  // (forecast, parameters), 2) the forecast curve, 3) the yearly densities. Nothing scrolls at a normal panel size.
+  const strip = kvStrip([
+    [`GARCH(1,1) ${g.ticker}`, `${num(g.now, 2)}%`],
+    [t("Média", "Mean"), `${num(g.mean, 1)}%`],
+    [t("Percentil", "Percentile"), `p${num(g.percentile, 0)}`],
+    ["ΔD-1", pp(d1), d1 == null ? "" : d1 > 0 ? "scr-up" : d1 < 0 ? "scr-down" : ""],
+    ["σ∞", `${num(p.sigma_inf, 1)}%`],
+    ["α+β", num(p.persistence, 3)],
+    [t("Meia-vida", "Half-life"), days(p.half_life)],
+  ], t("Percentil: parcela dos dias da janela com vol ≤ a de hoje", "Percentile: share of days in the window with vol ≤ today's"));
 
   // Chart: conditional vol (violet) × realised 21 d (grey), σ∞ dashed; the histogram canvas shares its vertical scale.
   const legend = el("div", { class: "chart-legend" },
@@ -139,12 +140,31 @@ function renderGarch(v: View, g: any) {
   const hist = canvasBox(v, "vol-hist", (ctx, w, h) => drawHist(ctx, w, Math.min(h, paneH || h), g, series));
   const main = el("div", { class: "vol-main" }, chartWrap, el("div", { class: "vol-hist-wrap" }, el("div", { class: "vol-cap" }, t("Distribuição", "Distribution")), hist.cv));
 
-  const cards = el("div", { class: "vol-cards" },
-    el("section", { class: "vol-card" }, el("h4", {}, t("Previsão 1–30 pregões", "Forecast 1–30 sessions")), forecastSvg(g), forecastTable(g)),
-    el("section", { class: "vol-card" }, el("h4", {}, t("Parâmetros", "Parameters")), paramsTable(g)),
-    el("section", { class: "vol-card vol-card-wide" }, el("h4", {}, t("Densidade da vol por ano", "Vol density by year")), ridgeline(g)));
+  const fc = g.forecast as { k: number; vol: number; avg: number }[];
+  const fcBox = boxGrid(boxHead(1, t("Previsão (σ a.a.)", "Forecast (σ p.a.)")), forecastTable(g));
+  const parBox = boxGrid(boxHead(2, t("Parâmetros", "Parameters"), { label: t("todos", "all"), run: () => tabs.show(2) }),
+    kvRow("ω", p.omega.toExponential(3)), kvRow("α", num(p.alpha, 4), t("choque", "shock")), kvRow("β", num(p.beta, 4), t("memória", "memory")),
+    kvRow("α+β", num(p.persistence, 4)), kvRow("σ∞", `${num(p.sigma_inf, 2)}%`), kvRow(t("Meia-vida", "Half-life"), days(p.half_life)),
+    kvRow("n", num(p.n, 0), `${date(g.first)} →`));
+  const page1 = () => el("div", { class: "scr-split" }, el("div", { class: "scr-main" }, main), el("div", { class: "scr-side" }, fcBox, parBox));
+  const page2 = () => el("div", { class: "scr-page vol-pg" },
+    boxGrid(boxHead(null, t("Previsão 1–30 pregões", "Forecast 1–30 sessions")), el("div", {}, forecastSvg(g, 720, 260)),
+      el("table", { class: "scr-tbl" },
+        el("thead", {}, el("tr", {}, el("th", {}, t("Pregões", "Sessions")), ...fc.filter((x) => [1, 2, 3, 5, 10, 15, 21, 30].includes(x.k)).map((x) => el("th", {}, `${x.k}`)))),
+        el("tbody", {},
+          el("tr", {}, el("td", {}, t("σ no dia", "σ on day")), ...fc.filter((x) => [1, 2, 3, 5, 10, 15, 21, 30].includes(x.k)).map((x) => el("td", {}, `${num(x.vol, 2)}%`))),
+          el("tr", {}, el("td", {}, t("σ médio até k", "avg σ to k")), ...fc.filter((x) => [1, 2, 3, 5, 10, 15, 21, 30].includes(x.k)).map((x) => el("td", {}, `${num(x.avg, 2)}%`))))),
+      el("div", { class: "scr-note" }, t("σ médio até k: vol para precificar um prazo de k pregões. ", "avg σ to k: the vol to price a k-session term. "), helpParams())));
+  const page3 = () => el("div", { class: "scr-page vol-pg vol-pg-2" },
+    boxGrid(boxHead(null, t("Parâmetros", "Parameters")), paramsTable(g)),
+    boxGrid(boxHead(null, t("Densidade da vol por ano", "Vol density by year")), el("div", {}, ridgeline(g))));
+  const tabs = pageTabs(v, [
+    { label: t("Volatilidade", "Volatility"), build: page1 },
+    { label: t("Previsão", "Forecast"), build: page2 },
+    { label: t("Parâmetros e densidade", "Parameters and density"), build: page3 },
+  ], { strip, start: 0 });
 
-  fill(v.body, el("div", { class: "vol-root" }, head, main, cards));
+  fill(v.body, tabs.el);
 
   const chart = makeChart(v, box);
   chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => `${num(x, 1)}%` } });
@@ -204,9 +224,9 @@ function drawHist(ctx: CanvasRenderingContext2D, w: number, h: number, g: any, s
   ctx.restore();
 }
 
-function forecastSvg(g: any): SVGSVGElement {
+function forecastSvg(g: any, W = 320, H = 120): SVGSVGElement {
   const f = g.forecast as { k: number; vol: number; avg: number }[];
-  const W = 320, H = 120, L = 34, R = 8, T = 8, B = 18;
+  const L = 34, R = 8, T = 8, B = 18;
   const { s, add } = svg(W, H, "vol-svg");
   const fv = [...f.map((x) => x.vol), ...f.map((x) => x.avg)];
   const si = g.params.sigma_inf as number | null;   // near-integrated fits: a far-off σ∞ must not flatten the curves

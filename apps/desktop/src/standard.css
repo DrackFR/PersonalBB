@@ -1,0 +1,41 @@
+/* Terminal standard for the older "modern" screens (both themes). The function stylesheets were written for the
+   rounded-card look: KPI tiles, cards with small uppercase headings, big coloured numbers. On The Terminal and
+   Alternative Terminal they become the screen kit's look (screen.css): flat boxes on black with the grey numbered
+   header strip, amber labels in normal case, white values, no rounded borders. Lists the classes explicitly so the
+   ASK and KRNS screens (their own look by design) are not touched. */
+:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) {
+  /* KPI tiles → label over value, flat */
+  & :is(.vol-kpi, .vc-kpi, .ivs-kpi, .alt-kpi, .cy-kpi, .fd-kpi, .hy-kpi, .lq-kpi, .mg-kpi, .nf-kpi, .px-kpi, .rp-kpi,
+        .rb-kpi, .fctr-kpi, .rt-card) {
+    border: 0; border-left: 1px solid #333; border-radius: 0; background: transparent; padding: 0 12px 0 6px; min-width: 0; box-shadow: none;
+  }
+  & :is(.vol-kpis, .vc-kpis, .ivs-kpis, .alt-kpis, .cy-kpis, .fd-kpis, .hy-kpis, .mg-kpis, .nf-kpis, .px-kpis, .rp-kpis,
+        .rb-kpis, .fctr-kpis, .rt-cards) { gap: 2px 0; }
+  & :is(.vol-kl, .vc-kl, .ivs-kl, .alt-kl, .cy-kl, .fd-kl, .hy-kl, .lq-kl, .mg-kl, .nf-kl, .px-kl, .rp-kl, .rb-kl,
+        .rt-card-h, .vol-lbl, .vc-lbl, .ivs-lbl, .fctr-lbl, .mg-cap) {
+    text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px; color: var(--bb-amber);
+  }
+  & :is(.vol-kv, .vc-kv, .ivs-kv, .alt-kv, .cy-kv, .fd-kv, .hy-kv, .lq-kv, .mg-kv, .nf-kv, .px-kv, .rp-kv, .rb-kv) {
+    font-family: inherit; font-size: 15px; font-weight: 400;
+  }
+  & :is(.vol-ks, .vc-ks, .ivs-ks, .alt-ks, .cy-ks, .fd-ks, .hy-ks, .lq-ks, .mg-ks, .nf-ks, .px-ks, .rp-ks, .rb-ks, .rt-card-s) {
+    font-size: 11px; color: #8a8a8a;
+  }
+  /* Big numbers: white (or the sign colour set inline), regular weight, smaller */
+  & :is(.vol-big, .ivs-big, .mg-big, .cba-big) { font-family: inherit; font-weight: 400; font-size: 26px; }
+  & .vol-big:not([style*="color"]) { color: var(--text-primary); }
+
+  /* Cards → boxes with the grey header strip */
+  & :is(.vol-card, .vc-card, .ivs-card, .alt-card, .cy-card, .fd-card, .hy-card, .mg-card, .nf-card, .px-card, .rp-card,
+        .rb-card, .fctr-card, .rg-card, .sg-card, .rm-card, .sec-card) {
+    border: 0; border-radius: 0; background: transparent; padding: 0 0 4px; box-shadow: none;
+  }
+  & :is(.vol-card, .vc-card, .ivs-card, .alt-card, .cy-card, .fd-card, .hy-card, .mg-card, .nf-card, .px-card, .rp-card,
+        .rb-card, .fctr-card, .rg-card, .sg-card, .rm-card, .sec-card) > :is(h3, h4, summary, .alt-h, .fd-h, .hy-h, .nf-h, .rg-h, .sg-h, .rm-h, .sec-h, .ivs-card-h):first-child {
+    display: block; height: 19px; line-height: 19px; margin: 0 0 3px; padding: 0 4px; background: #1e1e1e; color: #e8e8e8;
+    font-size: 13.5px; font-weight: 400; letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; border: 0; border-radius: 0;
+  }
+  & .ivs-card-h :is(h3, h4) { font-size: inherit; font-weight: 400; letter-spacing: 0; text-transform: none; color: inherit; margin: 0; }
+  & :is(.mg-sec, .rp-sub) { text-transform: none; letter-spacing: 0; color: var(--bb-amber); font-weight: 400; }
+  & .vol-root, & .vols-root { font-family: inherit; }
+}
