@@ -19,6 +19,7 @@ import { load, pushHistory, save, settings, saveSettings, type Settings } from "
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
+import { openRelated } from "./relatedmenu";
 import { pickFunction } from "./fnpicker";
 import { saveSnapshot } from "./functions/tools";
 import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, openPanelWindow, post, raiseThisWindow, setMainWindowBar, windowRect, winModeOn,
@@ -194,6 +195,8 @@ class Panel {
   private goingFwd = false;
   /** The subtitle the shown function set (View.subtitle); cleared when the panel shows something else. */
   fnSub = "";
+  /** The open "Related Functions Menu" overlay (relatedmenu.ts). */
+  related: { pick: (n: number) => boolean; close: () => void } | null = null;
   quoteSeq = 0;
   /** Function menu row (View.menu) and the tab strip under it. */
   menuEl: HTMLElement;
@@ -225,7 +228,7 @@ class Panel {
       el("span", { class: "fn pick", role: "button",
                    onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); } }),
       el("span", { class: "sub" }),
-      el("span", { class: "prel", role: "button", onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, this.relatedItems()); } }),
+      el("span", { class: "prel", role: "button", onclick: (e: Event) => { e.stopPropagation(); this.openRelatedMenu(e.currentTarget as HTMLElement); } }),
       this.pill,
       el("span", { class: "pn" }, String(s.id)),
       el("span", { class: "tools" },
@@ -749,6 +752,20 @@ class Panel {
     ];
   }
 
+  /** "Related Functions Menu »": the terminal's security menu over the panel (a plain menu without a security). */
+  openRelatedMenu(anchor: HTMLElement) {
+    const sec = this.s.ctx?.security;
+    if (this.related && this.root.querySelector(".rfm")) { this.related.close(); this.related = null; return; }
+    if (!sec) return openMenu(anchor, this.relatedItems());
+    this.mgr.activate(this);
+    this.related = openRelated(this.root, this.quoteEl.classList.contains("on") ? this.quoteEl : this.cmdEl, {
+      security: sec, current: this.s.ctx?.fn,
+      run: (cmd) => this.mgr.run(cmd, this),
+      runInTab: (cmd) => { const p = parse(cmd, this.s.ctx ?? undefined); if (p.kind === "fn") this.addTab(p.ctx); },
+      gallery: () => window.dispatchEvent(new CustomEvent("pbb:gallery")),
+    });
+  }
+
   relatedItems(): MenuItem[] {
     const sec = this.s.ctx?.security;
     if (!sec) return [{ label: t("Digite um ticker na linha de comando", "Type a ticker in the command line"), run: () => document.getElementById("cmd")?.focus() }];
@@ -886,6 +903,8 @@ class Panel {
 
   dispose() {
     this.fnSub = "";
+    this.related?.close();
+    this.related = null;
     this.abort?.abort();
     this.disposers.forEach((d) => { try { d(); } catch { /* ignore */ } });
     this.disposers = [];
@@ -2212,6 +2231,7 @@ export class PanelManager {
    *  menu, a numbered row in the active panel, or a numbered news line (400+). */
   pickNumber(n: number, target: Panel | null) {
     if (menuOpen() && pickMenu(n)) return;
+    if (target?.related?.pick(n)) return;  // the Related Functions Menu takes "<n> <GO>" while open
     closeMenu();
     if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
     if (n >= 90 && n <= 92) {

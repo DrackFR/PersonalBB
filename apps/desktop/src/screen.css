@@ -181,3 +181,41 @@ html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-grey { color: #8a
 /* "98) Relatório": in flex buttons the space after the number is dropped by the layout, so the number keeps a margin */
 :is(.fa-act, .pact button) > .nmark { margin-right: .3em; }
 
+
+/* ---- Related Functions Menu (relatedmenu.ts): the terminal's security menu over the panel ------------------------ */
+/* A box over the left of the panel, as tall as its content (the screen stays visible beside and under it) */
+.rfm { position: absolute; left: 0; width: max-content; max-width: calc(100% - 2px); max-height: calc(100% - var(--rfm-top, 0px) - 2px);
+  z-index: 30; overflow: auto; padding: 4px 18px 16px 14px;
+  background: #0c0c0c; border: 1px solid #3a3a3a; box-shadow: 0 8px 28px rgba(0, 0, 0, .7); outline: 0; font: 16px/1.2 var(--sans); color: #e8e8e8; }
+.rfm-top { display: flex; justify-content: flex-end; height: 22px; }
+.rfm-cancel { color: #e8e8e8; cursor: pointer; font-size: 16px; }
+.rfm-cancel:hover { color: #fff; text-decoration: underline; }
+.rfm-crumbs { display: flex; align-items: center; gap: 10px; margin: 18px 0 22px 6px; font-style: italic; }
+.rfm-home { font-style: normal; color: #cfcfcf; font-size: 18px; }
+.rfm-link { color: #4f9dff; cursor: pointer; }
+.rfm-link:hover { text-decoration: underline; }
+.rfm-sep { color: #4f9dff; font-style: normal; }
+.rfm-here { color: #e8e8e8; }
+.rfm-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 470px)); gap: 0 38px; padding-right: 24px; }
+.rfm-col { display: flex; flex-direction: column; min-width: 0; }
+.rfm-head, .rfm-row { display: grid; grid-template-columns: 30px 34px 84px minmax(0, 1fr); align-items: center; height: 31px; cursor: pointer; white-space: nowrap; }
+.rfm-head { margin-top: 0; }
+.rfm-row + .rfm-head { margin-top: 31px; }
+.rfm-head .rfm-n { grid-column: 2; }
+.rfm-ht { grid-column: 3 / 5; color: #e8e8e8; }
+.rfm-gt { display: none; }
+.rfm-ht::after { content: " ›"; margin-left: 6px; }
+.rfm-head:hover .rfm-ht { text-decoration: underline; }
+.rfm-n { color: #bdbdbd; text-align: right; padding-right: 8px; font-size: 14px; }
+.rfm-fn { color: #f2f2f2; }
+.rfm-d { color: var(--bb-amber); overflow: hidden; text-overflow: ellipsis; }
+.rfm-ar { display: flex; align-items: center; justify-content: center; }
+.rfm-ar svg { fill: #c8c8c8; display: block; }
+.rfm-ar span:hover svg { fill: #fff; }
+/* the highlight starts after the arrow column, as in the reference */
+.rfm-row:hover, .rfm-row.sel, .rfm-head.sel { background: linear-gradient(to right, transparent 30px, #1a2b45 30px); }
+.rfm-row.on { background: linear-gradient(to right, transparent 30px, #1d4f9c 30px); }
+.rfm-row.on .rfm-d { color: var(--bb-amber); }
+
+/* A popped-out panel window has no top bar: the panel's own command line and header do its job */
+body.solo #topbar { display: none !important; }

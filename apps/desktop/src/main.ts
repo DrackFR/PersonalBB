@@ -259,6 +259,7 @@ if (settingsCmd) {
   }
 
   // ------------------------------------------------------------- top bar, search, gallery
+  window.addEventListener("pbb:gallery", () => showGallery());  // the Related Functions Menu's links
   const showGallery = () => openGallery({
     run: (cmd, opts) => (opts?.newPanel ? mgr.runInNewPanel(cmd) : mgr.run(cmd)),
     activeSecurity: () => mgr.active?.s.ctx?.security,
