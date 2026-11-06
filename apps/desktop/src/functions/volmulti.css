@@ -66,6 +66,3 @@
 .rm-open { display: inline-flex; gap: 4px; }
 .rm-open .chip { font-size: 10px; padding: 0 6px; }
 
-/* modern-light: band names on RMAP were white at 42 %; the IV colour is darkened for white */
-:root[data-theme="modern-light"] .rm-band { fill: rgba(15, 23, 42, .4); }
-:root[data-theme="modern-light"] .vc-kpi.iv .vc-kv { color: #0284c7; }

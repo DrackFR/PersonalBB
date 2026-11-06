@@ -71,7 +71,11 @@ register({
     const input = el("input", { class: "top-narrow", placeholder: t("<Filtrar>", "<Narrow>"), spellcheck: "false" }) as HTMLInputElement;
     input.addEventListener("input", () => { narrow = input.value.trim().toLowerCase(); draw(); });
     input.addEventListener("keydown", (e) => e.stopPropagation());
-    const pause = el("button", { class: "top-pause", onclick: () => { paused = !paused; pause.replaceChildren(paused ? "▶ " : "❚❚ ", paused ? t("Continuar", "Resume") : t("Pausar", "Pause")); } }, "❚❚ ", t("Pausar", "Pause"));
+    const pause = el("button", { class: "top-pause", onclick: () => {
+      paused = !paused;
+      pause.replaceChildren(paused ? "▶ " : "❚❚ ", paused ? t("Continuar", "Resume") : t("Pausar", "Pause"));
+      if (!paused) draw();
+    } }, "❚❚ ", t("Pausar", "Pause"));
     v.tool.replaceChildren(head(
       redBar({ acts: [actBtn(null, t("Todas as notícias", "All Stories"), () => v.run("NEWS")), menuAct(null, t("Páginas", "Pages"), pages),
                       menuAct(null, t("Buscas salvas", "Custom Searches"), searches, false), menuAct(null, t("Traduzir", "Translate"), translate)] }),
@@ -141,7 +145,7 @@ register({
         draw();
         v.status({ source: t(`${(d.sources ?? []).filter((s: any) => s.enabled).length} fontes`, `${(d.sources ?? []).filter((s: any) => s.enabled).length} sources`),
                    base: `${d.total_groups ?? groups.length} ${t("notícias", "stories")}`, badge: "fresh", badgeText: t("ao vivo", "live") });
-        if (prefs.ai) rankItems(groups.map((g) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal, () => draw());
+        if (prefs.ai) rankItems(groups.map((g) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal, () => { if (!paused) draw(); });
       } catch (e) {
         if (first) v.body.replaceChildren(el("div", { class: "err" }, String((e as Error).message ?? e)));
       }

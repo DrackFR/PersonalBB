@@ -4,19 +4,37 @@
 // citing its sources. Typing a question that ends in "?" on a command line opens SEAR too. Worker: sear.py.
 import { API_BASE } from "../api";
 import { register, registry } from "../command";
-import { t } from "../format";
+import { dateTime, t } from "../format";
 import type { MenuItem } from "../menus";
 import { menuAct, numberKeys } from "../screen";
-import { settings } from "../state";
+import { load, save, settings } from "../state";
 import { el, toast } from "../ui";
 import "./sear.css";
 
 interface Row { cells: string[]; cmd: string; score: number }
 interface Item { title: string; tag: string; text: string; cmd: string; meta: { k: string; v: string }[] }
 interface Section { kind: "table" | "functions" | "reference" | "faq" | "story"; title: string; fn: string; columns: { label: string; align: string }[]; rows: Row[]; items: Item[]; cites: number[] }
-interface Page { q: string; answer: string; sections: Section[]; sources: { n: number; source?: string; asof?: string; what: string }[]; model?: string; cost?: number; note?: string; cached?: boolean }
+interface Page { q: string; answer: string; sections: Section[]; sources: { n: number; source?: string; asof?: string; what: string }[]; model?: string; cost?: number; note?: string; cached?: boolean; keptAt?: number }
 
-const pages = new Map<string, Page>();
+/** Pages built this session, for an hour (as the worker keeps them). */
+const pages = new Map<string, { at: number; page: Page }>();
+const TTL = 3600_000;
+/** Questions whose next render must ask the AI again (More → Search again): the worker's cache is skipped too. */
+const refreshNext = new Set<string>();
+/** A panel keeps its last page and the question it last asked, so restoring it (app start, reload, a workspace)
+ *  shows that page instead of paying for a new AI call. Local only: these keys are not synced. */
+const KEPT_KEY = "pbb.sear.pages";   // the last pages, by question and language (any panel, tab, workspace or window)
+const ASKED_KEY = "pbb.sear.asked";   // questions already sent to the AI
+const KEEP = 15;
+/** Questions the user just asked from this screen (Enter, an example, the Search button): fetched even if asked before. */
+const fetchNext = new Set<string>();
+type Kept = { k: string; q: string; at: number; page: Page };
+const keptOf = (k: string) => load<Kept[]>(KEPT_KEY, []).find((x) => x.k === k) ?? null;
+function keep(k: string, q: string, page: Page) {
+  save(KEPT_KEY, [{ k, q, at: Date.now(), page }, ...load<Kept[]>(KEPT_KEY, []).filter((x) => x.k !== k)].slice(0, KEEP));
+}
+const wasAsked = (k: string) => load<string[]>(ASKED_KEY, []).includes(k);
+const markAsked = (k: string) => save(ASKED_KEY, [k, ...load<string[]>(ASKED_KEY, []).filter((x) => x !== k)].slice(0, 100));
 const FB_KEY = "pbb.sear.feedback";
 type TabKey = "top" | "functions" | "reference" | "faq";
 
@@ -47,17 +65,22 @@ register({
   title: ["Pesquisa com IA", "AI search"],
   usage: "SEAR <pergunta>  ·  ou digite uma pergunta terminada em ?",
   help: [
-    "Faça uma pergunta e a IA monta uma página de busca para ela, no leiaute do terminal: resposta curta, tabelas com os ativos ou números que respondem (cada linha numerada abre o comando), as funções do terminal para aprofundar, notas de referência, perguntas frequentes e manchetes relacionadas — tudo a partir dos dados do próprio terminal, com as fontes citadas. Digite em qualquer linha de comando uma pergunta terminada em '?' ou 'SEAR <pergunta>'. A página fica guardada por 1 hora (voltar não custa nada). Requer ANTHROPIC_API_KEY.",
-    "Ask a question and the AI builds a search page for it in the terminal's layout: a short answer, tables of the securities or figures that answer it (each numbered row opens its command), the terminal functions to go further, reference notes, FAQs and related headlines — all from the terminal's own data, with sources cited. Type a question ending in '?' on any command line, or 'SEAR <question>'. A page is kept for 1 hour (going back costs nothing). Needs ANTHROPIC_API_KEY.",
+    "Faça uma pergunta e a IA monta uma página de busca para ela, no leiaute do terminal: resposta curta, tabelas com os ativos ou números que respondem (cada linha numerada abre o comando), as funções do terminal para aprofundar, notas de referência, perguntas frequentes e manchetes relacionadas — tudo a partir dos dados do próprio terminal, com as fontes citadas. Digite em qualquer linha de comando uma pergunta terminada em '?' ou 'SEAR <pergunta>'. As últimas 15 páginas ficam guardadas neste computador: reabrir uma delas não faz nova consulta (Mais → Refazer a busca consulta de novo). Requer ANTHROPIC_API_KEY.",
+    "Ask a question and the AI builds a search page for it in the terminal's layout: a short answer, tables of the securities or figures that answer it (each numbered row opens its command), the terminal functions to go further, reference notes, FAQs and related headlines — all from the terminal's own data, with sources cited. Type a question ending in '?' on any command line, or 'SEAR <question>'. The last 15 pages are kept on this computer: reopening one makes no new call (More → Search again asks anew). Needs ANTHROPIC_API_KEY.",
   ],
   async render(v) {
     const q = v.ctx.tails.join(" ").trim();
     let tab: TabKey = "top";
-    let page: Page | null = q ? pages.get(q.toLowerCase()) ?? null : null;
+    const key = q.toLowerCase();
+    const hit = q ? pages.get(key) : undefined;
+    let page: Page | null = hit && Date.now() - hit.at < TTL ? { ...hit.page, cached: true } : null;
+    const lk = `${settings.lang}:${key}`;  // kept pages are per question and language
+    const kept = q && !page ? keptOf(lk) : null;
+    if (kept && !refreshNext.has(key)) page = { ...kept.page, cached: true, keptAt: kept.at };
     const input = el("input", { class: "sr-q", value: q, spellcheck: "false", placeholder: t("Faça uma pergunta sobre mercados, ativos ou o terminal…", "Ask about markets, securities or the terminal…") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); v.retail([input.value.trim()]); }
+      if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); fetchNext.add(input.value.trim().toLowerCase()); v.retail([input.value.trim()]); }
     });
     const tabsEl = el("div", { class: "sr-tabs" });
     const fb = (up: boolean) => {
@@ -66,8 +89,12 @@ register({
       toast(up ? t("Obrigado — resposta útil", "Thanks — helpful") : t("Obrigado — vamos melhorar", "Thanks — noted"));
     };
     const more = (): MenuItem[] => [
-      { label: t("Refazer a busca (nova consulta à IA)", "Search again (new AI call)"), disabled: !q, run: () => { pages.delete(q.toLowerCase()); v.retail([q]); } },
-      { label: t("Abrir no ASK (conversa)", "Open in ASK (chat)"), disabled: !q, run: () => v.run(`ASK ${q}`) },
+      { label: t("Refazer a busca (nova consulta à IA)", "Search again (new AI call)"), disabled: !q, run: () => { pages.delete(key); refreshNext.add(key); v.retail([q]); } },
+      // The question goes to ASK the way the top bar hands one over (read once by ASK's next render), not re-parsed.
+      { label: t("Abrir no ASK (conversa)", "Open in ASK (chat)"), disabled: !q, run: () => {
+        try { sessionStorage.setItem("pbb.ask.pending", q); } catch { /* storage blocked: ASK opens without it */ }
+        v.run("ASK");
+      } },
       { label: t("Copiar a página (texto)", "Copy the page (text)"), disabled: !page, run: () => navigator.clipboard?.writeText(v.body.innerText).then(() => toast(t("Copiado", "Copied"))) },
     ];
     const paintTabs = () => {
@@ -89,7 +116,7 @@ register({
     paintTabs();
     v.body.addEventListener("keydown", (e) => {
       if (e.key === "PageDown" || e.key === "PageUp") { e.preventDefault(); v.body.scrollBy({ top: (e.key === "PageDown" ? 1 : -1) * v.body.clientHeight * 0.9 }); }
-    });
+    }, { signal: v.signal });  // the body outlives this render
     // Numbered rows: "<n> <GO>" opens the row's command.
     let numbered: string[] = [];
     numberKeys(v, (n) => (numbered[n - 1] ? (v.run(numbered[n - 1]), true) : false));
@@ -130,7 +157,8 @@ register({
         el("div", { class: "sr-src" },
           p.sources.length ? `${t("Fontes", "Sources")}: ` : "",
           ...p.sources.flatMap((s) => [el("span", { class: "sr-cite", title: s.what }, `T${s.n}`), ` ${s.source ?? "—"} · ${s.asof ?? "—"}   `]),
-          el("div", {}, `${p.note ?? ""} ${p.model ?? ""}${p.cached ? t(" · guardada", " · cached") : p.cost ? ` · US$ ${p.cost.toFixed(4)}` : ""}`))));
+          el("div", {}, `${p.note ?? ""} ${p.model ?? ""}${p.keptAt ? t(` · página de ${dateTime(new Date(p.keptAt).toISOString())}`, ` · page from ${dateTime(new Date(p.keptAt).toISOString())}`)
+            : p.cached ? t(" · guardada", " · cached") : p.cost ? ` · US$ ${p.cost.toFixed(4)}` : ""}`))));
       v.setExport(() => ({ name: `SEAR_${q.slice(0, 30)}`, header: [t("Seção", "Section"), t("Item", "Item"), t("Texto", "Text")],
         rows: p.sections.flatMap((s) => (s.kind === "table" ? s.rows.map((r) => [s.title, r.cells.join(" · "), r.cmd]) : s.items.map((i) => [s.title, i.title, i.text]))) }));
     };
@@ -141,17 +169,29 @@ register({
         el("div", { class: "sr-ex" }, ...[t("quais ações do Ibovespa pagam mais dividendos?", "which Ibovespa stocks pay the most dividends?"),
                                           t("como está a curva de juros hoje?", "how does the yield curve look today?"),
                                           t("qual a margem líquida da Petrobras nos últimos anos?", "what is Petrobras' net margin over the last years?")]
-          .map((x) => el("button", { class: "chip", onclick: () => v.retail([x]) }, x))))));
+          .map((x) => el("button", { class: "chip", onclick: () => { fetchNext.add(x.toLowerCase()); v.retail([x]); } }, x))))));
       input.focus();
       return;
     }
     if (page) { paintTabs(); paintBody(); return; }
+    // Asked before in this panel but no page kept (the call failed or was stopped): ask again only on request.
+    const refresh = refreshNext.delete(key);
+    const asked = fetchNext.delete(key);
+    // A question restored from a saved panel (app start, workspace, tab) that was asked before but has no kept page
+    // (the call failed or was stopped) waits for the user instead of paying again on its own.
+    if (!refresh && !asked && wasAsked(lk)) {
+      v.body.replaceChildren(el("div", { class: "sr-page" }, el("div", { class: "sr-empty" },
+        t("Esta pergunta não tem página guardada neste painel.", "This question has no page kept in this panel."),
+        el("div", { class: "sr-ex" }, el("button", { class: "chip", onclick: () => { fetchNext.add(key); v.retail([q]); } }, t("Pesquisar (nova consulta à IA)", "Search (new AI call)"))))));
+      return;
+    }
+    markAsked(lk);
     const log = el("div", { class: "sr-log" });
     v.body.replaceChildren(el("div", { class: "sr-page" }, el("div", { class: "sr-wait" }, t("Montando a página para a sua pergunta…", "Building the page for your question…")), log));
     try {
       const res = await fetch(`${API_BASE}/api/ai/sear`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: v.signal,
-        body: JSON.stringify({ q, lang: settings.lang === "en" ? "en" : "pt", functions: catalogue() }),
+        body: JSON.stringify({ q, lang: settings.lang === "en" ? "en" : "pt", functions: catalogue(), ...(refresh ? { refresh: true } : {}) }),
       });
       if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as any).error ?? `HTTP ${res.status}`);
       const reader = res.body.getReader();
@@ -167,7 +207,11 @@ register({
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
           if (ev.type === "status") log.append(el("div", {}, ev.n ? el("span", { class: "sr-cite" }, `T${ev.n}`) : null, ` ${ev.text}`));
-          else if (ev.type === "page") { page = ev as Page; pages.set(q.toLowerCase(), page); }
+          else if (ev.type === "page") {
+            page = ev as Page;
+            pages.set(key, { at: Date.now(), page });
+            keep(lk, q, page);
+          }
           else if (ev.type === "error") throw new Error(ev.error);
         }
       }

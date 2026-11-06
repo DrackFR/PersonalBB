@@ -36,14 +36,5 @@ body.rbn-on .toast, body.rbn-on .ntf-stack { bottom: 44px; }
 /* Breaking-news notices (notify.ts, channel "news"): the score-5 red. */
 .ntf.ntf-news { border-left-color: #ff4646; }
 
-html:root[data-theme="classic"] .rbn { border-top-color: #000; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .rbn { border-top-color: #000; }
 
-:root[data-theme="modern-light"] .rbn { background: #fff; color: #a8500a; border-top-color: #d3d8e0; }
-:root[data-theme="modern-light"] .rbn-px { color: #1c2330; }
-:root[data-theme="modern-light"] .rbn-up .rbn-px { color: var(--up); }
-:root[data-theme="modern-light"] .rbn-down .rbn-px { color: var(--down); }
-:root[data-theme="modern-light"] .rbn-tag { background: #a8500a; color: #fff; }
-:root[data-theme="modern-light"] .rbn-nws { color: #a8500a; }
-:root[data-theme="modern-light"] .rbn .nws-trl { color: #7d6100; }
-:root[data-theme="modern-light"] .rbn-src, :root[data-theme="modern-light"] .rbn-empty { color: #6b7385; }
-:root[data-theme="modern-light"] .rbn-hot, :root[data-theme="modern-light"] .rbn-hot .nws-trl { color: #c62828; }

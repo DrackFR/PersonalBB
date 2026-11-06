@@ -84,6 +84,16 @@ def prices(r: Route, years: int | None = None) -> dict:
         bars = _bars(r.id)
         extra = tiingo.extras(r.id)
         bars = [{**b, "adj_close": (extra.get(b["date"]) or {}).get("adj_close") or b["close"]} for b in bars]
+        # split_adj: product of the splits after the bar (close / split_adj = close in today's shares)
+        splits = sorted((d, e["split_factor"]) for d, e in extra.items() if e.get("split_factor") and abs(e["split_factor"] - 1) > 1e-9)
+        if splits:
+            for b in bars:
+                f = 1.0
+                for d, k in splits:
+                    if d > b["date"]:
+                        f *= k
+                if f != 1.0:
+                    b["split_adj"] = f
         if config.FINNHUB_API_KEY:
             try:
                 q = finnhub.quote(r.symbol)
@@ -184,7 +194,7 @@ def fin(r: Route, q: dict) -> dict:
         except Exception:
             pass
     splits = sorted((d, e["split_factor"]) for d, e in tiingo.extras(r.id).items() if e.get("split_factor") and abs(e["split_factor"] - 1) > 1e-9)
-    periods = max(1, min(20, int(q.get("n") or (6 if doc == "ITR" else 5))))
+    periods = max(1, min(24, int(q.get("n") or (6 if doc == "ITR" else 5))))  # Key Stats asks n + 4 quarters
     res = edgar.statement(sec["cik"], stmt, quarterly=doc == "ITR", periods=periods, last_fy=year, splits=splits)
     return {"security": sec, "doc": "10-Q" if doc == "ITR" else "10-K", "stmt": stmt, "year": year, **res}
 

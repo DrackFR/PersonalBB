@@ -46,7 +46,8 @@ table.sr-tbl { border-collapse: collapse; min-width: 70%; font-size: 14px; }
 .sr-log { color: #8a8a8a; font: 12px/1.6 var(--fixed); }
 .sr-empty { color: #bdbdbd; }
 .sr-ex { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-html:root[data-theme="classic"] .sr-q { background: #ff9d2a; color: #000; }
-html:root[data-theme="classic"] .sr-red { background: linear-gradient(#a11426, #8c0f20); }
-html:root[data-theme="classic"] :is(.sr-x, .sr-mk, .sr-tbl td) { color: #e0993f; }
-html:root[data-theme="classic"] .sr-bars i.on { background: #e0993f; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sr-q { background: var(--bb-field); color: var(--bb-field-text); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sr-red { background: linear-gradient(var(--bb-red-top), var(--bb-red)); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) :is(.sr-x, .sr-mk, .sr-tbl td) { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sr-bars i.on { background: var(--bb-amber); }
+

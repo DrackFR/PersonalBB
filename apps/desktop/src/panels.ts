@@ -9,7 +9,7 @@
 // [? help] [↗ pop out] [□ maximise] [× close]. The red numbered action bar (.pact) stays in the DOM but is hidden;
 // "90 GO" etc. open those menus anchored to the gear.
 import { api } from "./api";
-import { ctxToCommand, lookup, macroId, parse, registry } from "./command";
+import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
 import { big, date, dateTime, num, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
@@ -30,13 +30,8 @@ import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rec
 import { GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
          toBox, toPx, zoneAt, type Box, type Dir, type Px } from "./desktop";
 
-/** Display label in the terminal convention: "PETR4 BZ Equity", "AAPL US Equity", "BTC-USD Crypto". */
-const MACRO_KEY: Record<string, string> = { IDX: "Index", CMD: "Comdty", FX: "Curncy" };
-export const secLabel = (sec: string) => {
-  const m = /^(.+)\.(IDX|CMD|FX)$/.exec(macroId(sec) ?? "");  // CDI -> "CDI Index", BRENT.CMD -> "BRENT Comdty"
-  if (m) return `${m[1]} ${MACRO_KEY[m[2]]}`;
-  return sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`;
-};
+/** Display label in the terminal convention (command.ts, shared with the screen kit): "PETR4 BZ Equity". */
+export { secLabel };
 const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto|Index|Comdty|Curncy)$/, "");
 
 interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null }
@@ -197,6 +192,8 @@ class Panel {
   /** Commands left by "<" (back), for ">" (forward); a new command clears them. */
   fwd: Ctx[] = [];
   private goingFwd = false;
+  /** The subtitle the shown function set (View.subtitle); cleared when the panel shows something else. */
+  fnSub = "";
   quoteSeq = 0;
   /** Function menu row (View.menu) and the tab strip under it. */
   menuEl: HTMLElement;
@@ -286,7 +283,7 @@ class Panel {
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
       this.titleEl, this.cmdEl, this.menuEl, this.tabsEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
-    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, input, select");
+    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .prel, .opts, .gchip, .spill, input, select");
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("contextmenu", (e) => {
       if ((e.target as HTMLElement).closest("[data-sec]")) return; // the header's security: secactions.ts
@@ -393,7 +390,12 @@ class Panel {
     const def = this.s.ctx && registry.get(this.s.ctx.fn);
     const sec = this.s.ctx?.security;
     (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? this.s.ctx.fn : t("Função", "Function");
-    (this.titleEl.querySelector(".sub") as HTMLElement).textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
+    const sub = this.titleEl.querySelector(".sub") as HTMLElement;
+    if (this.fnSub) { sub.textContent = this.fnSub; sub.dataset.fn = "1"; }
+    else {
+      sub.textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
+      delete sub.dataset.fn;
+    }
     // "PETR4 BZ" + " Equity" (the yellow-key word shows in Terminal Classic, as in the terminal's header).
     const kind = sec ? secLabel(sec).slice(shortLabel(sec).length) : "";
     this.secSel.replaceChildren(sec ? shortLabel(sec) : t("sem ativo", "no security"), ...(kind ? [el("span", { class: "ss-kind" }, kind)] : []));
@@ -468,6 +470,7 @@ class Panel {
   private openTab(tabs: PanelTab[], i: number) {
     this.setTabs(tabs, i);
     this.s.back = [...tabs[i].back];
+    this.fwd = [];  // ">" belongs to the tab whose history it came from
     const ctx = tabs[i].ctx;
     if (ctx) this.show(ctx, false);
     else {
@@ -502,6 +505,7 @@ class Panel {
     if (!tabs.length) {
       this.setTabs([{ ctx: null, back: [] }], 0);
       this.s.back = [];
+      this.fwd = [];
       this.showEmpty();
     } else if (i === cur) this.openTab(tabs, Math.min(i, tabs.length - 1));
     else {
@@ -881,6 +885,7 @@ class Panel {
   }
 
   dispose() {
+    this.fnSub = "";
     this.abort?.abort();
     this.disposers.forEach((d) => { try { d(); } catch { /* ignore */ } });
     this.disposers = [];
@@ -916,7 +921,7 @@ class Panel {
       tool: inner,
       signal: this.abort.signal,
       status: (s) => this.setStatus(s),
-      subtitle: (s) => { (this.titleEl.querySelector(".sub") as HTMLElement).textContent = s; },
+      subtitle: (s) => { this.fnSub = s; const n = this.titleEl.querySelector(".sub") as HTMLElement; n.textContent = s; n.dataset.fn = s ? "1" : ""; },
       run: (cmd) => this.mgr.run(cmd, this),
       retail: (tails) => this.show({ ...ctx, tails }, false),
       link: (security) => {
@@ -960,6 +965,13 @@ class Panel {
       el("code", {}, "PETR4 DESC"), ")"));
   }
 }
+
+/** :theme words: The Terminal ("classic") and Alternative Terminal ("dark"); removed themes map to The Terminal. */
+const THEME_WORDS: Record<string, "classic" | "dark"> = {
+  classic: "classic", classico: "classic", terminal: "classic", "the-terminal": "classic",
+  dark: "dark", escuro: "dark", alternative: "dark", alt: "dark", "alternative-terminal": "dark",
+  modern: "classic", moderno: "classic", "modern-light": "classic", "moderno-claro": "classic", light: "classic", navy: "classic", slate: "classic",
+};
 
 export class PanelManager {
   panels: Panel[] = [];
@@ -1055,6 +1067,7 @@ export class PanelManager {
     // so popping out never costs a slot. Closing the window ends that panel; "Attach" brings it back as a new one.
     if (this.maxed === p) this.toggleMax(p);
     p.s.back = [];
+    p.fwd = [];
     delete p.s.tabs;  // the tabs went with the window
     delete p.s.tab;
     p.showEmpty();
@@ -2263,14 +2276,13 @@ export class PanelManager {
       save(PALETTE_KEY, PALETTE_WORDS[v]);
       applyPalette(PALETTE_WORDS[v]);
     }
-    else if (key === "theme" && (v === "modern" || v === "moderno" || v === "modern-light" || v === "moderno-claro" || v === "light" ||
-                                 v === "terminal" || v === "classic" || v === "classico" || v === "navy" || v === "dark" || v === "slate")) {
-      // "slate" was replaced by "navy": still accepted, quietly, as an alias; "light" / "moderno-claro" = "modern-light"
-      const th = v === "modern" || v === "moderno" ? "modern" : v === "modern-light" || v === "moderno-claro" || v === "light" ? "modern-light"
-        : v === "terminal" ? "terminal" : v === "classic" || v === "classico" ? "classic" : v === "dark" ? "dark" : "navy";
+    else if (key === "theme" && THEME_WORDS[v]) {
+      // Two themes: The Terminal ("classic", also "terminal") and Alternative Terminal ("dark", "alternative").
+      // The removed ones (modern, navy…) still answer, quietly, with The Terminal.
+      const th = THEME_WORDS[v];
       settings.theme = th;
       document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme modern|modern-light|terminal|classic|navy|dark · :palette default|cb");
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme classic|dark (The Terminal | Alternative Terminal) · :palette default|cb");
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());

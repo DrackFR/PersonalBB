@@ -22,6 +22,6 @@ svg.des-chart text { fill: #9a9a9a; font: 7px var(--sans); }
 .des-bf { width: 100%; background: var(--label); }
 .des-bf.neg { background: var(--down); }
 .des-bx { color: var(--text-muted); font-size: 11.5px; }
-html:root[data-theme="classic"] .des-desc { color: #e0993f; }
-html:root[data-theme="classic"] .des-bf { background: #e0993f; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .des-desc { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .des-bf { background: var(--bb-amber); }
 .des-rat.loading { opacity: .5; }

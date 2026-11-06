@@ -107,8 +107,21 @@ function lines(rows: any[], sectioned: number, plus: boolean): Line[] {
 
 /** The column one year before `col` by end date (330–400 days: 52/53-week fiscal years drift). */
 function yearBefore(cols: string[], col: string) {
+  // Same span too: an ITR as filed holds 3-month and year-to-date columns that end on the same day.
+  const span = (k: string) => { const [, ini, fim] = k.split("|"); return ini ? Date.parse(fim) - Date.parse(ini) : 0; };
   const end = Date.parse(col.split("|")[2]);
-  return cols.find((c) => { const d = (end - Date.parse(c.split("|")[2])) / 864e5; return d >= 330 && d <= 400; });
+  return cols.find((c) => {
+    const d = (end - Date.parse(c.split("|")[2])) / 864e5;
+    return d >= 330 && d <= 400 && Math.abs(span(c) - span(col)) < 20 * 864e5;
+  });
+}
+
+/** The second header row's date: "31/12/2025", or "01/01/2026–30/06/2026" when the column says where it starts (the
+ *  as-filed ITR has a 3-month and a year-to-date column ending on the same day). */
+function colDate(key: string, cols: string[] = []) {
+  const [, ini, fim] = key.split("|");
+  const twin = cols.some((o) => o !== key && o.split("|")[2] === fim);
+  return ini && twin ? `${date(ini)}–${date(fim)}` : date(fim);
 }
 
 function periodLabel(key: string) {
@@ -118,11 +131,13 @@ function periodLabel(key: string) {
   return ordem;
 }
 
-/** "12 meses encerrados em" / "3 meses…" / "Posição em" for the label column of the second header row. */
-function endingLabel(cols: string[]) {
+/** "12 meses encerrados em" / "3 meses…" / "Posição em" for the label column of the second header row. CVM's
+ *  multi-period columns carry no start date ("FY 2025||2025-12-31"): flows are then 12 months (DFP) or 3 (ITR), and
+ *  only the balance sheet is a position. */
+function endingLabel(cols: string[], tab: Tab, doc: "DFP" | "ITR") {
   const months = new Set(cols.map((c) => {
     const [, ini, fim] = c.split("|");
-    return ini ? Math.round((Date.parse(fim) - Date.parse(ini)) / (30.44 * 864e5)) : 0;
+    return ini ? Math.round((Date.parse(fim) - Date.parse(ini)) / (30.44 * 864e5)) : tab === "BS" ? 0 : doc === "ITR" ? 3 : 12;
   }));
   if (months.size !== 1) return t("Período encerrado em", "Period Ending");
   const m = [...months][0];
@@ -282,7 +297,9 @@ register({
       };
       const grid = lines(rows, st.tab === "BS" ? 2 : st.tab === "DFC" ? 1 : 0, st.tab === "DRE" || st.tab === "BS" || st.tab === "DFC");
       const hasEps = grid.some(perShare);
-      const yoyOf = st.delta && cols.length >= 2 ? (yearBefore(cols, newest) ?? cols[cols.length - 2]) : undefined;
+      // Δ%: against the same period a year earlier when there is one ("Δ% a/a"), else against the previous column.
+      const yoyMatch = st.delta && cols.length >= 2 ? yearBefore(cols, newest) : undefined;
+      const yoyOf = yoyMatch ?? (st.delta && cols.length >= 2 ? cols[cols.length - 2] : undefined);
       const label = (r: Line) => (r.unit || r.kind === "sep" ? t(r.label, (rows.find((x) => x.code === r.code)?.label_en) ?? r.label) : r.label);
 
       // ---- grid
@@ -292,10 +309,10 @@ register({
         ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "", title: d.col_meta?.[c]
           ? `PIT ${date(d.col_meta[c].available_at)} · v${d.col_meta[c].versao}${d.col_meta[c].derived ? t(" · derivado: ano − 9 meses", " · derived: full year − 9 months") : ""}` : undefined },
           periodLabel(c))),
-        yoyOf ? el("th", { class: "fa-dl" }, t("Δ% a/a", "Δ% YoY")) : null);
+        yoyOf ? el("th", { class: "fa-dl" }, yoyMatch ? t("Δ% a/a", "Δ% YoY") : "Δ%") : null);
       const head2 = el("tr", {},
-        el("th", { class: "fa-lc", colspan: "2" }, endingLabel(cols)),
-        ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "" }, date(c.split("|")[2]))),
+        el("th", { class: "fa-lc", colspan: "2" }, endingLabel(cols, st.tab, st.doc)),
+        ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "" }, colDate(c, cols))),
         yoyOf ? el("th", { class: "fa-dl" }) : null);
       const trs = grid.map((r) => {
         const kind = r.kind === "sec" ? "fa-s" : r.kind === "sep" ? "fa-sep" : r.kind === "tot" ? "fa-t" : r.sub || (r.unit === "pct" && st.tab === "KEY") ? "fa-g" : r.level >= 2 ? "fa-p" : "fa-a";
@@ -353,7 +370,10 @@ register({
         onclick: () => openMenu(zoomPick, [50, 75, 90, 100, 110, 125, 150, 175, 200].map((z) => ({ label: `${z}%`, checked: z === zoom, run: () => setZoom(z) })), { plain: true, cls: "fa-menu" }) },
         zoomPct, el("span", { class: "fa-arrow" }, "▾"));
       // Paging: one year per step, a page (the columns shown) per double step; >> back to the latest.
-      const shownYear = Number(st.year ?? d.year ?? newest.split("|")[2].slice(0, 4));
+      // US filers page by fiscal year ("FY27" can end in January 2027): read it from the column label.
+      const fy = /FY ?(\d{2,4})/.exec(newest.split("|")[0])?.[1];
+      const fyYear = fy ? Number(fy.length === 2 ? `20${fy}` : fy) : undefined;
+      const shownYear = Number(st.year ?? d.year ?? (us ? fyYear : undefined) ?? newest.split("|")[2].slice(0, 4));
       const page = st.doc === "ITR" ? Math.max(1, Math.ceil(cols.length / 4)) : Math.max(1, cols.length);
       const maxYear = new Date().getFullYear() + (us ? 1 : 0);
       const goYear = (y: number | null) => set((x) => /^\d{4}$/.test(x), ...(y && y < maxYear ? [String(y)] : []));
@@ -374,7 +394,7 @@ register({
 
       exportData = () => ({
         name: `${sec}_${st.doc}_${st.tab}${st.filed ? "_filed" : ""}_${d.dt_refer ?? ""}`,
-        header: [`${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}`, ...cols.map((c) => `${periodLabel(c)} ${c.split("|")[2]}`)],
+        header: [`${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}`, ...cols.map((c) => `${periodLabel(c)} ${colDate(c, cols)}`)],
         rows: grid.filter((r) => r.kind !== "sep" && r.kind !== "sec").map((r) => [label(r), ...cols.map((c) => value(r, c))]),
       });
       v.setExport(exportData);

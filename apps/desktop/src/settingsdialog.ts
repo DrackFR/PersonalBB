@@ -206,7 +206,9 @@ function build(ctx: Ctx, mode: "modal" | "page", host: { run: (cmd: string) => v
 function applyLocalSetting(line: string) {
   const [key = "", value = ""] = line.slice(1).trim().split(/\s+/);
   if (key.toLowerCase() === "theme" && value) {
-    settings.theme = value as Settings["theme"];
-    document.documentElement.dataset.theme = value;
+    // Two themes: Alternative Terminal ("dark") or The Terminal ("classic", also for any removed theme's name).
+    const th: Settings["theme"] = /^(dark|escuro|alt|alternative)/i.test(value) ? "dark" : "classic";
+    settings.theme = th;
+    document.documentElement.dataset.theme = th;
   } else if (key.toLowerCase() === "lang" && (value === "pt" || value === "en")) settings.lang = value;
 }

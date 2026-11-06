@@ -8,7 +8,7 @@ import { register } from "../command";
 import { applyBodyToAll, fontAvailable, loadFontFile, resetAllFonts, resetFont, roleFont, useSystemFont, type FontRole } from "../fonts";
 
 /** Theme label for FONTS (the command values stay "terminal" / "navy"). */
-const themeName = (th: string) => (th === "modern" ? t("Moderno", "Modern") : th === "modern-light" ? t("Moderno claro", "Modern light") : th === "navy" ? t("Marinho", "Navy") : th === "dark" ? t("Escuro", "Dark") : th === "classic" ? "Terminal Classic" : t("Terminal", "Terminal"));
+const themeName = (th: string) => (th === "dark" ? "Alternative Terminal" : "The Terminal");
 
 const visible = () => [...registry.values()].filter((d) => !d.name.includes("."));
 
@@ -185,7 +185,7 @@ register({
       el("div", { class: "form" },
         el("button", { class: "btn", onclick: async () => { await resetAllFonts(); refresh(); } }, t("Restaurar padrão", "Reset all"))),
       el("div", { class: "form" },
-        ...(["modern", "modern-light", "terminal", "classic", "navy", "dark"] as const).map((th) => el("button", { class: `chip ${settings.theme === th ? "on" : ""}`, onclick: () => v.run(`:theme ${th}`) }, themeName(th)))),
+        ...(["classic", "dark"] as const).map((th) => el("button", { class: `chip ${settings.theme === th ? "on" : ""}`, onclick: () => v.run(`:theme ${th}`) }, themeName(th)))),
       el("div", { class: "note" }, t("Arquivos de fonte comerciais costumam ter licença restrita: carregue apenas fontes que você tem direito de usar.",
                                      "Commercial font files are usually restrictively licensed: load only fonts you are entitled to use.")));
     v.status({ source: t("preferências locais", "local preferences"), badge: "manual", badgeText: "local" });

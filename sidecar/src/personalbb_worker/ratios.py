@@ -131,6 +131,7 @@ KEY_US = {"eps": ("DRE", ["EPS diluted"]), "cfo": ("DFC_MI", ["Operating cash fl
 _CAPEX = re.compile(r"(aquisi|adi[çc]|compra|invest|aplica|pagamento).{0,40}(imobilizad|intang|ativo fixo|propriedade)", re.I)
 _DA = re.compile(r"deprecia|amortiza|exaust", re.I)
 _NOT = re.compile(r"venda|aliena|recebi|baixa|resgate|arrendamento", re.I)
+_NOT_DA = re.compile(r"venda|aliena|recebi|resgate", re.I)
 
 
 def _own(stmt: dict, col: str):
@@ -138,14 +139,14 @@ def _own(stmt: dict, col: str):
     return next((c for c in stmt.get("columns", []) if c.split("|")[-1] == end), None)
 
 
-def _match_sum(stmt: dict, col: str, prefix: str, rx: re.Pattern):
-    """Sum of the lines under `prefix` whose label matches rx (outermost matches only, so parents and their
-    children are not counted twice)."""
+def _match_sum(stmt: dict, col: str, prefix: str, rx: re.Pattern, not_rx: re.Pattern | None = _NOT):
+    """Sum of the lines under `prefix` whose label matches rx and not not_rx (outermost matches only, so parents and
+    their children are not counted twice)."""
     own = _own(stmt, col)
     if own is None:
         return None
     hits = [r for r in stmt.get("rows", []) if r["code"].startswith(prefix) and rx.search(r["label"])
-            and not _NOT.search(r["label"]) and r["values"].get(own) is not None]
+            and not (not_rx and not_rx.search(r["label"])) and r["values"].get(own) is not None]
     top = [r for r in hits if not any(r["code"].startswith(h["code"] + ".") for h in hits)]
     return sum(r["values"][own] for r in top) if top else None
 
@@ -173,7 +174,7 @@ def key_stats(stmts: dict[str, dict], quarterly: bool, us: bool, market_cap: flo
     for c in all_cols:
         cash_parts = [x for x in (get("caixa", c), get("aplic", c)) if x is not None]
         debt_parts = [x for x in (get("div_cp", c), get("div_lp", c)) if x is not None]
-        da = None if us else _match_sum(dfc, c, "6.01.01", _DA)
+        da = None if us else _match_sum(dfc, c, "6.01.01", _DA, _NOT_DA)
         capex = (-got("capex", c) if got("capex", c) is not None else None) if us else _match_sum(dfc, c, "6.02", _CAPEX)
         ebit = get("ebit", c)
         raw[c] = {"rev": get("receita", c), "gp": get("lucro_bruto", c), "ebit": ebit, "ni": get("lucro", c),
@@ -199,9 +200,12 @@ def key_stats(stmts: dict[str, dict], quarterly: bool, us: bool, market_cap: flo
         mc = market_cap / scale
         out["k01"][newest] = mc
         cash, debt = raw[newest]["cash"], raw[newest]["debt"]
-        out["k04"][newest] = mc - (cash or 0) + debt if debt is not None else None
+        out["k04"][newest] = mc - cash + debt if cash is not None and debt is not None else None
     has = lambda code: any(v is not None for v in out[code].values())
-    drop = {"k11", "k12"} if has("k09") else {"k09", "k10"}  # EBITDA when it can be built, else EBIT
+    # EBITDA replaces EBIT only when it can be built for every column that has EBIT (CVM quarterly cash flows are
+    # year-to-date, so 2T/3T have no D&A): otherwise EBIT stays, and EBITDA shows where it exists.
+    full = all(out["k09"].get(c) is not None for c in cols if out["k11"].get(c) is not None)
+    drop = ({"k11", "k12"} if full else set()) if has("k09") else {"k09", "k10"}
     rows, gap = [], False
     for spec_row in KEY_ROWS:
         if spec_row is None:

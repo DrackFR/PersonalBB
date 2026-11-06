@@ -3,7 +3,7 @@
 // classification, a description built from the registry, and three columns of numbered boxes (price chart, multiples,
 // dividends, corporate info, analysts, trading). Only facts from the sources are shown: a missing one reads "—".
 import { api, qs } from "../api";
-import { register } from "../command";
+import { register, secLabel } from "../command";
 import { big, curSym, date, num, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
@@ -13,20 +13,29 @@ import "./des.css";
 
 const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"]];
 
-interface Bar { date: string; close: number | null; adj_close?: number | null; volume?: number | null }
+interface Bar { date: string; close: number | null; adj_close?: number | null; volume?: number | null; split_adj?: number }
 
-/** Price figures from daily bars: 1-day change, 52-week high/low with dates, year to date, 12-month total return. */
+/** Closes in today's shares: the worker sends each bar's factor of later splits (split_adj, from the split events);
+ *  sources that already give split-adjusted closes send none. */
+function splitAdjusted(b: Bar[]): Bar[] {
+  return b.map((x) => (x.split_adj && x.close != null ? { ...x, close: x.close / x.split_adj } : x));
+}
+
+/** Price figures from daily bars: 1-day change, 52-week high/low with dates, year to date, 12-month total return.
+ *  The 52-week and 12-month figures need a year of bars; with less they are left out (the quote's own 52-week range
+ *  is shown instead). */
 function priceStats(bars: Bar[]) {
-  const b = bars.filter((x) => x.close != null);
+  const b = splitAdjusted(bars.filter((x) => x.close != null).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)));
   if (!b.length) return null;
   const last = b[b.length - 1], prev = b[b.length - 2];
   const cut = new Date(Date.parse(last.date) - 365 * 864e5).toISOString().slice(0, 10);
+  const full = b[0].date <= cut;
   const yr = b.filter((x) => x.date >= cut);
-  const hi = yr.reduce((a, x) => (x.close! > a.close! ? x : a), yr[0]);
-  const lo = yr.reduce((a, x) => (x.close! < a.close! ? x : a), yr[0]);
+  const hi = full ? yr.reduce((a, x) => (x.close! > a.close! ? x : a), yr[0]) : null;
+  const lo = full ? yr.reduce((a, x) => (x.close! < a.close! ? x : a), yr[0]) : null;
   const ytdBase = [...b].reverse().find((x) => x.date < `${last.date.slice(0, 4)}-01-01`);
   const adj = (x: Bar) => x.adj_close ?? x.close!;
-  const yearAgo = b.find((x) => x.date >= cut);
+  const yearAgo = full ? b.find((x) => x.date >= cut) : undefined;
   return {
     last: last.close!, date: last.date, chg: prev ? last.close! - prev.close! : null, pct: prev ? (last.close! / prev.close! - 1) * 100 : null,
     hi, lo, ytd: ytdBase ? last.close! - ytdBase.close! : null, ytdPct: ytdBase ? (last.close! / ytdBase.close! - 1) * 100 : null,
@@ -131,17 +140,26 @@ register({
       { label: t("Documentos arquivados (DOCS)", "Filed documents (DOCS)"), run: run("DOCS") },
       { label: t("Eventos corporativos (EVTS)", "Corporate events (EVTS)"), run: run("EVTS") },
     ];
-    const kind = /\.CRYPTO$/.test(sec) ? t("Cripto", "Crypto") : t("Ação", "Equity");
+    // The kind from the terminal label ("CDI Index", "BRENT Comdty", "USDBRL Curncy", "BTC-USD Crypto"): macro ids
+    // such as CDI carry no suffix of their own.
+    const lbl = secLabel(sec);
+    const kind = lbl.endsWith(" Crypto") ? t("Cripto", "Crypto") : lbl.endsWith(" Index") ? t("Índice", "Index")
+      : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
     v.tool.replaceChildren(head(
       redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir, false)],
                right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] }),
       tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) })))));
-    const keys: Record<number, () => void> = { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT"), 12: run("DIV"), 15: run("EST"), 98: run("TEAR") };
-    numberKeys(v, (n) => (keys[n] ? (keys[n](), true) : n === 99 ? ((v.tool.querySelector('[data-n="99"]') as HTMLElement)?.click(), true) : false));
+    const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
+    const keys: Record<number, () => void> = page === 2
+      ? { 1: run("FIN RAT RENT"), 2: run("FIN RAT CRED"), 3: run("FIN RAT VALU"), 98: run("TEAR") }
+      : { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("EST"), 98: run("TEAR") };
+    // 99 opens a menu: after numberKeys has closed the menus of the number just typed.
+    numberKeys(v, (n) => (keys[n] ? (keys[n](), true)
+      : n === 99 ? (setTimeout(() => (v.tool.querySelector('[data-n="99"]') as HTMLElement | null)?.click()), true) : false));
     v.body.addEventListener("keydown", (e) => {
       if (e.key === "PageDown" && page < PAGES.length - 1) { e.preventDefault(); goPage(page + 1); }
       if (e.key === "PageUp" && page > 0) { e.preventDefault(); goPage(page - 1); }
-    });
+    }, { signal: v.signal });  // the body outlives this render
     loading(v, "CVM / SEC");
     try {
       const [d, px, dv] = await Promise.all([
@@ -159,13 +177,14 @@ register({
       const name = (c.name ?? s.name ?? s.ticker ?? sec).toUpperCase();
       const page0 = () => {
         // Dividends: trailing-12-month cash per share over the last price.
-        const cut = ps ? new Date(Date.parse(ps.date) - 365 * 864e5).toISOString().slice(0, 10) : "";
+        const cut = new Date(Date.parse(ps?.date ?? new Date().toISOString().slice(0, 10)) - 365 * 864e5).toISOString().slice(0, 10);
         const divs = (dv?.items ?? []).filter((x: any) => x.rate != null && (x.ex_date ?? "") >= cut && !/BONIF|DESDOB|GRUP|SPLIT/i.test(x.label ?? ""));
         const ttm = divs.reduce((a: number, x: any) => a + x.rate, 0);
-        const lastDiv = (dv?.items ?? []).find((x: any) => x.rate != null);
+        const lastDiv = (dv?.items ?? []).filter((x: any) => x.rate != null && !/BONIF|DESDOB|GRUP|SPLIT/i.test(x.label ?? ""))
+          .reduce((a: any, x: any) => (!a || (x.ex_date ?? "") > (a.ex_date ?? "") ? x : a), null);
         const total = d.consensus ? ["strongBuy", "buy", "hold", "sell", "strongSell"].reduce((a, k) => a + (d.consensus[k] ?? 0), 0) : 0;
         const id = s.market === "US" ? ["CIK", s.cik] : s.isin ? ["ISIN", s.isin] : ["CNPJ", s.cnpj ?? c.cnpj];
-        const where = [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country ?? (s.market === "US" ? null : "Brasil")].filter(Boolean).join(", ");
+        const where = [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country ?? (!s.market && (s.cd_cvm || c.cd_cvm) ? "Brasil" : null)].filter(Boolean).join(", ");
         return el("div", { class: "des-page" },
           el("div", { class: "des-l" }, el("span", { class: "scr-cyan" }, name),
             id[1] ? el("span", { class: "des-r" }, el("span", { class: "scr-amber" }, id[0]), ` ${id[1]}`) : null),
@@ -178,8 +197,8 @@ register({
               box(boxHead(8, t("Gráfico de preços", "Price Chart"), { label: "CHART", run: run("CHART") }),
                 ps ? el("div", { class: "des-cw", role: "button", onclick: run("CHART"), title: t("Abrir o gráfico", "Open the chart") }, areaChart(ps.series)) : null,
                 kvRow(t("Px/Var 1D", "Px/Chg 1D"), ps ? `${num(ps.last, ps.last < 1 ? 4 : 2)}/${ps.pct != null ? `${ps.pct >= 0 ? "+" : ""}${num(ps.pct, 2)}%` : "—"}` : q.price != null ? num(q.price, 2) : null, `(${cur})`),
-                kvRow(t("Máx 52 sem", "52 Wk H"), ps ? num(ps.hi.close, 2) : q.high52 != null ? num(q.high52, 2) : null, ps ? el("span", { class: "scr-up" }, `(${date(ps.hi.date)})`) : null),
-                kvRow(t("Mín 52 sem", "52 Wk L"), ps ? num(ps.lo.close, 2) : q.low52 != null ? num(q.low52, 2) : null, ps ? el("span", { class: "scr-down" }, `(${date(ps.lo.date)})`) : null),
+                kvRow(t("Máx 52 sem", "52 Wk H"), ps?.hi ? num(ps.hi.close, 2) : !s.market && q.high52 != null ? num(q.high52, 2) : null, ps?.hi ? el("span", { class: "scr-up" }, `(${date(ps.hi.date)})`) : null),
+                kvRow(t("Mín 52 sem", "52 Wk L"), ps?.lo ? num(ps.lo.close, 2) : !s.market && q.low52 != null ? num(q.low52, 2) : null, ps?.lo ? el("span", { class: "scr-down" }, `(${date(ps.lo.date)})`) : null),
                 kvRow(t("Var. no ano/%", "YTD Change/%"), ps?.ytd != null ? `${num(ps.ytd, 2)}/${num(ps.ytdPct, 2)}%` : null),
                 kvRow(t("Valor de mercado", "Mkt Cap"), mcap ? `${sym} ${big(mcap)}` : null, `(${cur})`),
                 kvRow(t("Volume", "Volume"), (ps?.volume ?? q.volume) != null ? big(ps?.volume ?? q.volume) : null))),
@@ -201,7 +220,7 @@ register({
                 site ? el("div", { class: "scr-fl", role: "button", onclick: () => window.open(site!.startsWith("http") ? site! : `https://${site}`, "_blank") },
                   el("span", { class: "nmark" }, "14)"), el("span", { class: "scr-cyan" }, ` ${site.replace(/^https?:\/\//, "").replace(/\/$/, "")}`)) : null,
                 where ? el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, where)) : null,
-                kvRow(t("Situação", "Status"), c.situation),
+                s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
                 s.market === "US" ? kvRow("IPO", c.ipo ? date(c.ipo) : null) : kvRow(t("Controle", "Control"), c.control)),
               box(boxHead(15, t("Consenso de analistas", "Analyst Consensus"), { label: "EST", run: run("EST") }),
                 total ? kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), `${d.consensus.strongBuy + d.consensus.buy} / ${d.consensus.hold} / ${d.consensus.sell + d.consensus.strongSell}`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, t("Sem consenso na fonte", "No consensus from the source"))),
@@ -217,11 +236,12 @@ register({
         el("div", { class: "des-grid" },
           el("div", { class: "des-col" }, box(boxHead(null, t("Identificação", "Identifiers")),
             kvRow("Ticker", s.ticker), kvRow(t("Bolsa (MIC)", "Exchange (MIC)"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Classe", "Class"), s.class),
-            kvRow("ISIN", s.isin), kvRow("CNPJ", s.cnpj ?? c.cnpj), kvRow(t("Código CVM", "CVM code"), s.cd_cvm), kvRow("CIK", s.cik))),
+            kvRow("ISIN", s.isin), s.market === "US" ? kvRow("EIN", c.cnpj) : kvRow("CNPJ", s.cnpj ?? c.cnpj), kvRow(t("Código CVM", "CVM code"), s.cd_cvm), kvRow("CIK", s.cik))),
           el("div", { class: "des-col" }, box(boxHead(null, t("Cadastro", "Registry")),
             kvRow(t("Razão social", "Legal name"), c.name), kvRow(t("Nome de pregão", "Trading name"), c.trade_name), kvRow(t("Categoria", "Category"), c.category),
-            kvRow(t("Situação", "Status"), c.situation), kvRow(t("Registro", "Registered"), c.registered ? date(c.registered) : null),
-            kvRow(t("Controle", "Control"), c.control), kvRow(t("Setor", "Sector"), c.sector), kvRow(t("Indústria", "Industry"), c.industry))),
+            s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
+            kvRow(t("Registro", "Registered"), c.registered ? date(c.registered) : null),
+            s.market === "US" ? null : kvRow(t("Controle", "Control"), c.control), kvRow(t("Setor", "Sector"), c.sector), kvRow(t("Indústria", "Industry"), c.industry))),
           el("div", { class: "des-col" }, box(boxHead(null, t("Fontes", "Sources")),
             kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null)))),
         el("p", { class: "des-desc" }, describe(d)));
@@ -260,7 +280,7 @@ async function statsPage(v: View, sec: string, page: number, cur: string): Promi
   const newest = cols[cols.length - 1];
   const row = (code: string) => d.rows.find((r: any) => r.code === code);
   const fmt = (r: any, x: number | null | undefined) => (x == null ? null : r.unit === "pct" ? `${num(x * 100, 1)}%` : r.unit === "x" ? num(x, 2)
-    : r.unit === "eps" ? num(x, 2) : num(x * (d.escala === "MIL" ? 1e-3 : 1), 1));
+    : r.unit === "eps" ? num(x, 2) : num(x * (d.escala === "MIL" ? 1e-3 : d.escala === "UNIDADE" ? 1e-6 : 1), 1));
   if (page === 2) {
     const group = (n: number, title: string, re: RegExp, fn: string) => box(boxHead(n, title, { label: "FIN", run: () => v.run(`${sec} FIN RAT ${fn}`) }),
       ...d.rows.filter((r: any) => re.test(r.code)).map((r: any) => kvRow(t(r.label, r.label_en ?? r.label), fmt(r, r.values[newest]))));

@@ -27,7 +27,6 @@
 .pp-ticket.compact .pp-btn[data-short] { font-size: 0; }
 .pp-ticket.compact .pp-btn[data-short]::after { content: attr(data-short); font-size: 11px; }
 
-
 /* "Comprado 100 @ 52,40 | +R$ 31,00 | ✕" sitting on the average-price line, at the left edge of the plot */
 .pp-pos { position: absolute; z-index: 5; display: flex; align-items: stretch; height: 18px; border-radius: 4px; overflow: hidden;
   font: 600 11px/18px var(--stack-num, monospace); color: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: auto; }
@@ -40,10 +39,3 @@
 .pp-x { width: 18px; padding: 0; border: 0; background: #b91c1c; color: #fff; font-size: 10px; cursor: pointer; }
 .pp-x:hover { background: var(--down); }
 
-/* modern themes: the long side takes the theme blue; light keeps the tags readable on white */
-:root[data-theme^="modern"] .pp-side { background: var(--m-acc); }
-:root[data-theme^="modern"] .pp-pnl:not(.up):not(.down) { background: var(--m-active); }
-:root[data-theme^="modern"] .pp-row { box-shadow: var(--m-shadow); }
-:root[data-theme="modern-light"] .pp-pnl:not(.up):not(.down) { background: #64748b; }
-:root[data-theme="modern-light"] .pp-pos { box-shadow: 0 1px 4px rgba(15, 23, 42, .25); }
-:root[data-theme="modern-light"] .pp-ticket.replay .pp-mode { color: #7c3aed; }

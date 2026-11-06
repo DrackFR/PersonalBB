@@ -110,9 +110,9 @@ class SearchTermsTest(unittest.TestCase):
     def test_translation_only_when_the_headline_is_in_another_language(self):
         items = [{"id": "p", "title": "Ibovespa fecha em alta com exterior"}, {"id": "q", "title": "Nvidia beats estimates"},
                  {"id": "r", "title": "Vale anuncia recompra"}]
-        # The model "translates" all three; only the one it reports in another language keeps its translation, and the
-        # one the local check finds in Portuguese is marked so the model is told to leave it.
-        fake = reply([{"n": 1, "lang": "en", "score": 3, "tr": "Ibovespa sobe", "why": ""},
+        # The model "translates" all three; only those it reports in another language keep their translation. The one
+        # the local check finds in Portuguese is marked as a hint.
+        fake = reply([{"n": 1, "lang": "pt", "score": 3, "tr": "Ibovespa sobe", "why": ""},
                       {"n": 2, "lang": "en", "score": 3, "tr": "Nvidia supera estimativas", "why": ""},
                       {"n": 3, "lang": "pt", "score": 3, "tr": "Vale announces buyback", "why": ""}])
         with mock.patch.object(aidocs.ai, "_key", return_value="k"), mock.patch.object(aidocs.ai, "call", return_value=fake) as c:
@@ -129,6 +129,22 @@ class SearchTermsTest(unittest.TestCase):
         self.assertEqual(aidocs.detect_lang("Fed holds rates steady as inflation cools"), "en")
         self.assertEqual(aidocs.detect_lang("El Banco de España recorta previsiones para el año"), "es")
         self.assertIsNone(aidocs.detect_lang("Nvidia beats estimates"))
+        # Names and acronyms are not evidence of a language (reviewer cases that used to come back 'pt').
+        for en in ("Brazil's São Paulo state to sell Sabesp stake", "Banco do Brasil profit beats estimates",
+                   "Grupo Pão de Açúcar posts quarterly loss", "Do markets fear a recession?", "EM currencies slide as dollar firms"):
+            self.assertNotEqual(aidocs.detect_lang(en), "pt", en)
+        for es in ("La inflación en Argentina se desacelera por tercer mes", "Colombia eleva la tasa de interés por la inflación"):
+            self.assertEqual(aidocs.detect_lang(es), "es", es)
+        for pt in ("Vale sobe 3% após resultado", "Ibovespa fecha em alta com exterior", "Copom mantém Selic em 15%"):
+            self.assertEqual(aidocs.detect_lang(pt), "pt", pt)
+
+    def test_model_language_decides_over_the_hint(self):
+        # A wrong local hint ([pt] on an English headline) must not cost the headline its translation.
+        items = [{"id": "e", "title": "Banco do Brasil e o mercado: lucro bate estimativas"}]
+        fake = reply([{"n": 1, "lang": "en", "score": 3, "tr": "Banco do Brasil supera estimativas", "why": ""}])
+        with mock.patch.object(aidocs.ai, "_key", return_value="k"), mock.patch.object(aidocs.ai, "call", return_value=fake):
+            out = aidocs.news_rank({"items": items, "lang": "pt"})
+        self.assertEqual(out["items"]["e"]["tr"], "Banco do Brasil supera estimativas")
 
 
 if __name__ == "__main__":

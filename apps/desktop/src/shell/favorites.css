@@ -10,7 +10,7 @@
 }
 
 /* ---- top bar: classic hides the icons of .tb-tx and narrow windows hide their text; keep the star then ---- */
-@media (max-width: 1180px) { html:root[data-theme="classic"] .tb-tx.fav-btn .ico { display: inline-flex; } }
+@media (max-width: 1180px) { html:root:is([data-theme="classic"], [data-theme="dark"]) .tb-tx.fav-btn .ico { display: inline-flex; } }
 
 /* ---- menu: label on the left, hotkey (or the command to add) in grey on the right ---- */
 .menu.fav-menu [role="menuitem"] { display: flex; align-items: baseline; }
@@ -45,9 +45,6 @@
 .fav-mgr .acct-msg:empty { display: none; }
 
 /* classic (Bloomberg look): amber hotkeys like the terminal's labels, square controls */
-html:root[data-theme="classic"] .fav-k { color: var(--label); }
-html:root[data-theme="classic"] .fav-ib:hover:not(:disabled) { background: var(--btn); border-color: var(--btn); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .fav-k { color: var(--label); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .fav-ib:hover:not(:disabled) { background: var(--btn); border-color: var(--btn); }
 
-/* modern-light: the accent wash is faint on white; give the hovered row buttons a visible edge */
-:root[data-theme="modern-light"] .fav-ib:hover:not(:disabled) { border-color: var(--m-line); background: var(--bg-hover); }
-:root[data-theme="modern-light"] .fav-k { color: var(--text-secondary); }

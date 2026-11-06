@@ -67,6 +67,31 @@ export type Parsed =
   | { kind: "fn"; ctx: Ctx; explicitSecurity: boolean }
   | { kind: "error"; message: string };
 
+/** The input names a function or shell word first, or a security followed by a function ("PETR4 ASK …"). A plain
+ *  word ("qual", "what") is not taken for a ticker: the first word must be clearly a security — digits (PETR4,
+ *  XPML11), a market id or word (AAPL US, BTC-USD), a macro id (CDI, IBOV) or typed in capitals. */
+function startsWithCommand(raw: string): boolean {
+  const words = raw.trim().split(/\s+/);
+  const tk = words.map((w) => w.toUpperCase());
+  if (SHELL.has(tk[0]) || lookup(tk[0])) return true;
+  if (!looksLikeTicker(tk[0])) return false;
+  const [, used] = withMarket(tk[0], tk[1]);
+  const strong = /\d/.test(tk[0]) || used > 0 || /[.-]/.test(tk[0]) || macroId(tk[0]) !== undefined
+    || (words[0].length >= 2 && words[0] === tk[0]);
+  if (!strong) return false;
+  let i = 1 + used;
+  if (tk[i] && QUALIFIERS.has(tk[i])) i++;
+  return !!(tk[i] && lookup(tk[i]));
+}
+
+/** Display label in the terminal convention: "PETR4 BZ Equity", "AAPL US Equity", "BTC-USD Crypto", "CDI Index". */
+const MACRO_KEY: Record<string, string> = { IDX: "Index", CMD: "Comdty", FX: "Curncy" };
+export const secLabel = (sec: string) => {
+  const m = /^(.+)\.(IDX|CMD|FX)$/.exec(macroId(sec) ?? "");  // CDI -> "CDI Index", BRENT.CMD -> "BRENT Comdty"
+  if (m) return `${m[1]} ${MACRO_KEY[m[2]]}`;
+  return sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`;
+};
+
 export function parse(input: string, current?: Ctx): Parsed {
   const raw = input.trim();
   if (!raw) return { kind: "error", message: "" };
@@ -74,8 +99,9 @@ export function parse(input: string, current?: Ctx): Parsed {
     const [key, ...rest] = raw.slice(1).trim().split(/\s+/);
     return { kind: "setting", key: key.toLowerCase(), value: rest.join(" ") };
   }
-  // A question — "SEAR <pergunta>" or several words ending in "?" — opens the AI search page with the words as typed.
-  const question = /^SEAR\s+(.+)$/is.exec(raw)?.[1] ?? (/\S\s+\S/.test(raw) && raw.endsWith("?") ? raw : undefined);
+  // A question — "SEAR <pergunta>", or several words ending in "?" that do not start with a command (ASK …?, HELP …?,
+  // PETR4 NSE …? keep their function) — opens the AI search page with the words as typed.
+  const question = /^SEAR\s+(.+)$/is.exec(raw)?.[1] ?? (/\S\s+\S/.test(raw) && raw.endsWith("?") && !startsWithCommand(raw) ? raw : undefined);
   if (question && lookup("SEAR")) return { kind: "fn", ctx: { fn: "SEAR", tails: [question.trim()] }, explicitSecurity: false };
   const tokens = raw.toUpperCase().split(/\s+/);
   if (SHELL.has(tokens[0])) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };

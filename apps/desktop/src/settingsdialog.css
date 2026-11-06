@@ -27,5 +27,3 @@
 /* settings window (Tauri, ?settings=): the screen fills the window under its thin title bar */
 body.settings-window .sd-win.sd-page { position: fixed; left: 0; right: 0; bottom: 0; top: var(--titlebar-h, 0px); width: auto; height: auto;
   transform: none; border: 0; box-shadow: none; }
-:root[data-theme="modern-light"] .sd-win { border-color: #c5cad3; }
-:root[data-theme="modern-light"] .sd-tabs { border-bottom-color: #c5cad3; }

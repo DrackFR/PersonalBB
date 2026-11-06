@@ -53,7 +53,7 @@ function wireId(id: string): string {
  *  a time across panels. */
 export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound?: () => void): Promise<boolean> {
   if (!newsPrefs().ai) return false;
-  if (inflight) await inflight.catch(() => false);
+  while (inflight) await inflight.catch(() => false);  // NEWS and TOP both call: never two runs at once
   const todo = items.filter((x) => x.id && x.title && !verdicts.has(vkey(x.id)));
   if (!todo.length || signal?.aborted) return false;
   const run = (async () => {

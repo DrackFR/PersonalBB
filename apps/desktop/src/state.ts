@@ -18,8 +18,9 @@ export interface Settings {
   /** Window snapping (like Windows' Snap): windows dragged to a side or corner snap there and the snapped ones
    *  re-arrange together. Off = free windows only. */
   snap: boolean;
-  /** "modern-light" is the light variant of "modern" (Etapa 1b; the top-bar moon toggles the two). */
-  theme: "modern" | "modern-light" | "terminal" | "classic" | "navy" | "dark";
+  /** Two themes (2026-11-06): "classic" = The Terminal (the default, the design every screen follows) and "dark" =
+   *  Alternative Terminal (the same design in its black, grey and blue palette). */
+  theme: "classic" | "dark";
   /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
   shell?: number;
   /** Per-role fonts; a missing role (or source "default") inherits: body from the theme, the others from body. */
@@ -35,7 +36,7 @@ export const settings: Settings = {
   aliases: false,
   layout: "2x2",
   snap: false,
-  theme: "modern",
+  theme: "classic",
   ...load("pbb.settings", {}),
 } as Settings;
 
@@ -49,12 +50,12 @@ if (!settings.fonts || typeof settings.fonts !== "object") {
   delete settings.fontName;
 }
 
-// Themes: "slate" was replaced by "navy" (2026-10-30); a saved "slate" moves to "navy" and any other unknown value
-// falls back to the default, so the page never loads with a data-theme that has no styles.
-{
-  const th = String(settings.theme);
-  if (th === "slate") settings.theme = "navy";
-  else if (!["modern", "modern-light", "terminal", "classic", "navy", "dark"].includes(th)) settings.theme = "modern";
+// Themes: only The Terminal ("classic") and Alternative Terminal ("dark") remain (2026-11-06). Any other saved theme
+// (modern, modern-light, terminal, navy, slate…) becomes The Terminal, so the page never loads a data-theme that has
+// no styles.
+if (settings.theme !== "classic" && settings.theme !== "dark") {
+  settings.theme = "classic";
+  save("pbb.settings", settings);
 }
 // Modern shell (Etapa 1, 2026-10-31): once per profile the theme switches to "modern"; the user can pick another
 // theme again from the top bar (moon icon) or :theme, and that choice then stays.
@@ -62,14 +63,14 @@ if (!settings.fonts || typeof settings.fonts !== "object") {
 // first automatic store on a workspace switch must not overwrite the saved entry (see storeCurrent in main.ts).
 if (settings.shell !== 2) {
   save("pbb.wsLegacy", true);
-  settings.theme = "modern";
+  settings.theme = "classic";
   settings.shell = 2;
   save("pbb.settings", settings);
 }
 // Development only: ?theme=<name> opens in that theme without saving it (headless screenshots of each theme).
 if (import.meta.env?.DEV) {  // ?. : undefined outside Vite (node unit tests)
   const q = new URLSearchParams(location.search).get("theme");
-  if (q && ["modern", "modern-light", "terminal", "classic", "navy", "dark"].includes(q)) settings.theme = q as Settings["theme"];
+  if (q === "classic" || q === "dark") settings.theme = q;
 }
 
 export const history: string[] = load("pbb.history", []);

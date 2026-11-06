@@ -50,7 +50,3 @@
   .ct-right .ct-content .ct-badge { display: none; }
 }
 
-/* modern-light: the white rings around the colour swatches would vanish on light surfaces */
-:root[data-theme="modern-light"] .draw-side .ds-color i { box-shadow: 0 0 0 1px rgba(15, 23, 42, .28); }
-:root[data-theme="modern-light"] .ds-pop { box-shadow: var(--m-shadow); }
-:root[data-theme="modern-light"] .ds-pop .ds-sw { border-color: rgba(15, 23, 42, .2); }

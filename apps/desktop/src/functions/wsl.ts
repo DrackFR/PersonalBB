@@ -45,7 +45,7 @@ const SCREENS: [string, string, string, string, string, string[]][] = [
   ["CRYPTO", "Cripto", "Crypto", "Mercado de criptoativos", "Crypto market", ["oth", "gl", "mon"]],
   ["FACT", "Fatores", "Factors", "Retornos de fatores de risco", "Risk factor returns", ["quant", "eq"]],
   ["ALRT", "Alertas", "Alerts", "Regras de alerta de preço e notícia", "Price and news alert rules", ["surv", "mon"]],
-  ["FUND", "Fundos", "Funds", "Fundos CVM: cotas, PL e captação", "CVM funds: quotas, AUM and flows", ["fund", "br"]],
+  ["FUNDS", "Fundos listados", "Listed funds", "FI-Infra, FIAGRO, FIDC e FIP: lista e screening (requer BRAPI_TOKEN)", "FI-Infra, FIAGRO, FIDC and FIP: list and screen (needs BRAPI_TOKEN)", ["fund", "br"]],
 ];
 
 /** The card's picture: a schematic of its screens (red bars, the function name, grey lines), never data. */

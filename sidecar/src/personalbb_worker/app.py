@@ -160,9 +160,26 @@ def h_security(q, ticker):
     return out
 
 
+def _latest_page(q, ticker, dre) -> bool:
+    """The page ends on the latest period there is (no year typed, or a year that reaches it): only then do today's
+    market value and the EV built from it belong on its newest column."""
+    if not q.get("year"):
+        return True
+    try:
+        latest = h_fin({k: v for k, v in q.items() if k not in ("year", "view")} | {"stmt": "DRE", "n": "1", "depth": "1"}, ticker)
+    except Exception:
+        return False
+    newest = lambda d: (d.get("columns") or [""])[0].split("|")[-1]
+    return bool(newest(dre)) and newest(dre) >= newest(latest)
+
+
 def _fin_ratios(q, ticker):
     """FIN statement "RAT": ratios computed from the same DRE/BPA/BPP columns FIN shows."""
-    stmts = {s: h_fin({**q, "stmt": s, "depth": "4"}, ticker) for s in ("DRE", "BPA", "BPP")}
+    quarterly = (q.get("doc") or "DFP").upper() == "ITR"
+    n = int(q["n"]) if str(q.get("n") or "").isdigit() and int(q["n"]) > 0 else None
+    # TTM multiples need the last 4 quarters even when fewer columns are shown: fetch 4, trim after computing.
+    wide = {**q, "n": "4"} if quarterly and n and n < 4 else q
+    stmts = {s: h_fin({**wide, "stmt": s, "depth": "4"}, ticker) for s in ("DRE", "BPA", "BPP")}
     dre = stmts["DRE"]
     us = markets.route(ticker) is not None
     try:
@@ -171,9 +188,18 @@ def _fin_ratios(q, ticker):
     except Exception:
         mcap = None
     scale = 1e6 if us else (1000.0 if dre.get("escala") == "MIL" else 1.0)
-    res = ratios.compute(stmts, quarterly=(q.get("doc") or "DFP").upper() == "ITR", us=us, market_cap=mcap, scale=scale)
+    # Today's market value belongs to the latest page only, not to a past one paged to with a year.
+    res = ratios.compute(stmts, quarterly=quarterly, us=us, market_cap=mcap if _latest_page(q, ticker, dre) else None, scale=scale)
+    if wide is not q:
+        cols = res["columns"][:n]
+        res["columns"] = cols
+        res["rows"] = [r for r in ({**r, "values": {c: v for c, v in r["values"].items() if c in cols}} for r in res["rows"])
+                       if any(v is not None for v in r["values"].values())]
     keep = {k: dre.get(k) for k in ("security", "doc", "year", "dt_refer", "versao", "escala", "scale_label", "moeda",
                                      "available_at", "col_meta", "multi", "restated", "meta", "fixture")}
+    if wide is not q and keep.get("col_meta"):  # flags of the quarters shown, not of the extra ones fetched
+        keep["col_meta"] = {c: m for c, m in keep["col_meta"].items() if c in res["columns"]}
+        keep["restated"] = any((m.get("versao") or 1) > 1 for m in keep["col_meta"].values())
     return {**keep, "stmt": "RAT", **res, "market_cap": mcap}
 
 
@@ -198,7 +224,8 @@ def _fin_keystats(q, ticker):
     except Exception:
         mcap = None
     scale = 1e6 if us else (1000.0 if dre.get("escala") == "MIL" else 1.0)
-    res = ratios.key_stats(stmts, quarterly=quarterly, us=us, market_cap=mcap, scale=scale, n=n)
+    # Today's market value (and the EV built from it) belongs to the latest page only, not to a past one.
+    res = ratios.key_stats(stmts, quarterly=quarterly, us=us, market_cap=mcap if _latest_page(q, ticker, dre) else None, scale=scale, n=n)
     keep = {k: dre.get(k) for k in ("security", "doc", "year", "dt_refer", "versao", "escala", "scale_label", "moeda",
                                      "available_at", "col_meta", "multi", "restated", "meta", "fixture")}
     return {**keep, "stmt": "KEY", **res, "market_cap": mcap}

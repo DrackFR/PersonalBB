@@ -1,6 +1,5 @@
 import "./styles.css";
 import "./theme-dark.css";
-import "./theme-shape.css";
 import "./theme-classic.css";
 import "./scrollbars.css";
 import "./paneltabs.css";
@@ -8,6 +7,7 @@ import "./compact.css";
 import "./theme-classic-buttons.css";
 import "./numbers.css";
 import "./screen.css";
+import "./theme-alt.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
@@ -168,6 +168,7 @@ if (settingsCmd) {
   }
 
   function openWorkspace(name: string, keepCurrent = true) {
+    if (solo) return; // a popped-out window holds one panel: switching here would only rewrite the shared pbb.view
     // The open workspace clicked again: nothing to switch, and re-applying it would drop its unsaved live state.
     if (keepCurrent && name === currentView) {
       closeGallery();
@@ -184,7 +185,12 @@ if (settingsCmd) {
   }
 
   // WSL (template library) opens a ready workspace from inside a panel.
-  window.addEventListener("pbb:workspace", (e) => { const name = (e as CustomEvent<string>).detail; if (name) openWorkspace(name); });
+  window.addEventListener("pbb:workspace", (e) => {
+    const name = (e as CustomEvent<string>).detail;
+    if (!name) return;
+    if (solo) return toast(t("Abra workspaces na janela principal", "Open workspaces from the main window"));
+    openWorkspace(name);
+  });
 
   function nextWorkspaceName(): string {
     const taken = new Set(workspaces().map((w) => w.name));
@@ -400,12 +406,15 @@ if (settingsCmd) {
   };
   function yellowKey(key: string) {
     const [word, overview] = SECTOR_KEYS[key];
-    const text = cmd.value.trim().toUpperCase();
+    // The line being typed in: a panel's own command line (Terminal Classic), else the top bar's.
+    const a = document.activeElement;
+    const line = a instanceof HTMLInputElement && a.classList.contains("pcmd-in") ? a : cmd;
+    const text = line.value.trim().toUpperCase();
     if (!text) return mgr.run(overview);
     const base = text.replace(/\s+(EQUITY|GOVT|CORP|INDEX|CURNCY|CMDTY|COMDTY|EQ|IDX|FX|CMD)$/, "");
-    cmd.value = word === "GOVT" ? `${base.startsWith("BOND ") ? base : `BOND ${base}`} ` : `${base} ${word} `;
-    cmd.focus();
-    cmd.dispatchEvent(new Event("input", { bubbles: true }));
+    line.value = word === "GOVT" ? `${base.startsWith("BOND ") ? base : `BOND ${base}`} ` : `${base} ${word} `;
+    line.focus();
+    line.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   document.addEventListener("keydown", (e) => {

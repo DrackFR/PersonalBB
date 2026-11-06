@@ -65,231 +65,6 @@
   color-scheme: dark;
 }
 
-/* Alternative "navy" theme (:theme navy; pt "Marinho"). Same layout, sizes and fonts as "terminal"; colours after a
-   photo of a navy terminal (2026-10-30): navy title/header strips, light sky-blue labels and tickers, navy editable
-   fields with a blue edge, a navy action bar, steel-blue buttons; the canvas and panel backgrounds stay pure black as
-   in "terminal" (user's choice, 2026-10-30). Green/red keep their meaning.
-   Neutral black/grey surfaces hard-coded elsewhere are re-coloured in "navy theme overrides" at the end of this file. */
-:root[data-theme="navy"] {
-  --bg-base: #000000;
-  --bg-panel: #000000;
-  --bg-raised: #101a30;
-  --bg-hover: #1b3461;
-  --chrome: #13213d;
-  --chrome-text: #b9c9e3;
-  --hdr: #182a4b;
-  --hdr-text: #c8d6ee;
-  --title-bg: var(--chrome);
-  --title-text: var(--chrome-text);
-  --border: #23365a;
-  --text-primary: #e8effb;
-  --text-secondary: #7fc3ee;
-  --text-muted: #7d8fb0;
-  --label: #7fc3ee;
-  --field-bg: #0e1c38;
-  --field-text: #eef4ff;
-  --action-bar: #1a3564;
-  --action-text: #eef4ff;
-  --editable: #4f93e6;
-  --accent: #62b4ff;
-  --select: #1f4a8a;
-  --btn: #1a2b4a;
-  --btn-on: #3a6fb0;
-  --up: #3ecf4c;
-  --down: #ff4747;
-  --heat-up: #1e7d24;
-  --heat-down: #a01c1c;
-  --stale: #f2a33a;
-  --fixture: #c08cff;
-  --focus: #62b4ff;
-  --chart-grid: #5b7298;
-  --chart-volume: #1b3a6a;
-  --chart-line: #e8effb;
-  /* hover/surface helpers used only by the overrides below */
-  --navy-hover: #26406e;
-  --navy-line: #1a2a47;
-  --navy-pop: #0d172c;
-}
-
-/* ==== navy theme overrides ====================================================================================
-   Surfaces that the "terminal" look hard-codes as black/grey (here and in titlebar.css, boot.ts and functions/*.css)
-   become navy only under :root[data-theme="navy"]; the terminal theme is untouched. Every selector is prefixed, so it
-   outranks the original rule; where the original lets a later state rule win (.on, .primary, .sel, close buttons),
-   the override excludes that state with :not() to keep the same behaviour. Green/red tile and heat shading is kept. */
-:root[data-theme="navy"] #topbar, :root[data-theme="navy"] .tb-search { border-color: var(--border); }
-:root[data-theme="navy"] .chip:not(.on):hover { background: var(--navy-hover); }
-:root[data-theme="navy"] #grid { background: var(--bg-base); }
-:root[data-theme="navy"] .panel { border-color: var(--navy-line); }
-:root[data-theme="navy"] .panel.active { border-color: #3f629b; }
-:root[data-theme="navy"] .ptitle .secsel::after { color: #7486a7; }
-:root[data-theme="navy"] .ptitle .pib:not(.pclose):hover, :root[data-theme="navy"] .ptitle .gchip:hover { background: var(--navy-hover); }
-:root[data-theme="navy"] .pquote, :root[data-theme="navy"] .ptool { border-bottom-color: var(--navy-line); }
-:root[data-theme="navy"] .ptool .secfield { box-shadow: inset 0 0 0 1px var(--editable); }
-:root[data-theme="navy"] .pstatus { background: #070d1b; }
-:root[data-theme="navy"] .badge.manual { border-color: #3d5680; }
-:root[data-theme="navy"] .menu { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .menu hr { border-top-color: var(--border); }
-:root[data-theme="navy"] .empty { border-color: #34496e; }
-:root[data-theme="navy"] .skeleton div:not(.slow) { background-image: linear-gradient(90deg, #0e1830, #1a2a4a, #0e1830); }
-:root[data-theme="navy"] .note, :root[data-theme="navy"] .seas-note { border-left-color: var(--editable); }
-:root[data-theme="navy"] table.grid th, :root[data-theme="navy"] table.grid td { border-right-color: var(--bg-panel); }
-:root[data-theme="navy"] table.grid.mx th.grp { border-bottom-color: var(--bg-panel); }
-:root[data-theme="navy"] .tile { background: #0c1528; border-color: var(--navy-line); }
-:root[data-theme="navy"] .tile:hover { border-color: #4a6796; }
-:root[data-theme="navy"] .form input:not([type="checkbox"]):not([type="radio"]), :root[data-theme="navy"] .form select,
-:root[data-theme="navy"] .ptool input:not([type="checkbox"]):not([type="radio"]),
-:root[data-theme="navy"] .ptool select:not(.dark-select):not(.cgrid-freq) { box-shadow: inset 0 0 0 1px var(--editable); }
-:root[data-theme="navy"] .form input::placeholder, :root[data-theme="navy"] .ptool input::placeholder { color: #6f86ad; }
-:root[data-theme="navy"] .btn:not(.primary):hover { background: var(--navy-hover); }
-:root[data-theme="navy"] .btn.primary:hover { background: #4a81c4; }
-:root[data-theme="navy"] .drop { border-color: var(--editable); }
-:root[data-theme="navy"] .drop.over { background: #0f1e3a; }
-:root[data-theme="navy"] .toast { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .ptool select.dark-select:not(.on):hover { background: var(--navy-hover); }
-:root[data-theme="navy"] select.dark-select option, :root[data-theme="navy"] select.cgrid-freq option { background: var(--navy-pop); }
-:root[data-theme="navy"] .draw-text { background: var(--bg-base); border-color: var(--editable); }
-:root[data-theme="navy"] table.grid.mx td.diag { background: #0c1528; }
-:root[data-theme="navy"] table.grid.mx tr.gh td { background: #13233f; }
-:root[data-theme="navy"] table.grid.mx.cal tr.past td.lbl { color: #5d86b0; }
-:root[data-theme="navy"] .chart-sub .date-in, :root[data-theme="navy"] .date-in {
-  background: var(--field-bg); color: var(--field-text); box-shadow: inset 0 0 0 1px var(--editable); color-scheme: dark; }
-:root[data-theme="navy"] .chart-sub .date-in.bad, :root[data-theme="navy"] .date-in.bad { background: #3a1820; }
-:root[data-theme="navy"] .chart-sub button.mini:not(.on):hover { background: var(--navy-hover); }
-:root[data-theme="navy"] .chart-sub button.mini.on { background: #22406f; }
-:root[data-theme="navy"] .chart-stats, :root[data-theme="navy"] .chart-cursor:not(:empty) { background: rgba(9, 16, 33, .85); border-color: var(--border); }
-:root[data-theme="navy"] .fnpick { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .fnpick input { background: var(--bg-base); border-color: #3a5684; }
-:root[data-theme="navy"] .fnpick li b { color: var(--label); }
-:root[data-theme="navy"] #grid .split:hover, :root[data-theme="navy"] body.resizing #grid .split { background: rgba(98, 180, 255, .35); }
-:root[data-theme="navy"] #grid .drop-hint { background: rgba(98, 180, 255, .18); border-color: var(--accent); color: var(--accent); }
-:root[data-theme="navy"] .colpick { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .colpick fieldset { border-top-color: var(--border); }
-:root[data-theme="navy"] .colpick legend { color: var(--label); }
-:root[data-theme="navy"] table.grid th .col-grip:hover, :root[data-theme="navy"] body.resizing-col table.grid th .col-grip:active { background: rgba(98, 180, 255, .45); }
-:root[data-theme="navy"] .ct-icon:not(.on):hover, :root[data-theme="navy"] .ct-icon.open:not(.on),
-:root[data-theme="navy"] .ct-content:hover, :root[data-theme="navy"] .ct-content.open { background: var(--navy-hover); }
-:root[data-theme="navy"] .ct-pop { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .ct-vs { box-shadow: inset 0 0 0 1px var(--editable); }
-/* sign-in screen */
-:root[data-theme="navy"] .lg-wrap { background: var(--bg-base); color: var(--text-primary); }
-:root[data-theme="navy"] .lg-title { background: var(--chrome); color: var(--chrome-text); border-bottom-color: var(--border); }
-:root[data-theme="navy"] .lg-keys { background: var(--bg-raised); }
-:root[data-theme="navy"] .lg-in { background: var(--field-bg); color: var(--field-text); border-color: var(--editable); }
-:root[data-theme="navy"] .lg-btn { background: var(--btn-on); }
-:root[data-theme="navy"] .lg-btn:hover { background: #4a81c4; }
-:root[data-theme="navy"] .lg-lang { color: var(--label); }
-:root[data-theme="navy"] .lg-lang.on { color: #fff; }
-:root[data-theme="navy"] .lg-newkey { color: var(--label); background: var(--bg-raised); border-color: var(--label); }
-:root[data-theme="navy"] .lg-ids { color: var(--text-muted); }
-/* window title bar (titlebar.css) */
-:root[data-theme="navy"] .titlebar { border-bottom-color: var(--border); }
-:root[data-theme="navy"] .titlebar-btn:not(.titlebar-btn-close):hover, :root[data-theme="navy"] .titlebar-btn.open:not(.titlebar-btn-close) { background: var(--navy-hover); }
-:root[data-theme="navy"] .titlebar-btn:not(.titlebar-btn-close):active { background: #31507f; }
-/* reconnect pill (boot.ts; the loading screen is always black, boot.css) */
-:root[data-theme="navy"] #pbb-reconn { background: var(--bg-base); color: var(--accent); border-color: var(--accent); }
-/* ASK and AI overlays (functions/ai.css): the orange brand accents turn blue */
-:root[data-theme="navy"] .ai-ask {
-  --ai-orange: #4f9df0; --ai-word: #8cc8f0; --ai-text: #d3dcec; --ai-nav: #c0cde2; --ai-box: #12203b; --ai-muted: #7a8aa8;
-  background: var(--bg-panel); }
-:root[data-theme="navy"] .ai-sc-b, :root[data-theme="navy"] .ai-att-c { background: #1d2f50; }
-:root[data-theme="navy"] .ai-sc-n { background: #2c4372; }
-:root[data-theme="navy"] .ai-sc:hover .ai-sc-b, :root[data-theme="navy"] .ai-sc:hover .ai-sc-n { background: #34507f; }
-:root[data-theme="navy"] .ai-send, :root[data-theme="navy"] .ai-down { background: #3a7bd5; color: #fff; }
-:root[data-theme="navy"] .ai-send:hover { background: #4f8fe6; }
-:root[data-theme="navy"] .ai-ubub { background: #14284a; color: #b3d8f5; }
-:root[data-theme="navy"] .ai-ubub-att { color: #6f9cc8; }
-:root[data-theme="navy"] .ai-a .ai-h, :root[data-theme="navy"] .ai-sheet-in .ai-h { color: var(--label); }
-:root[data-theme="navy"] .ai-a table.ai-tbl th, :root[data-theme="navy"] .ai-a table.ai-tbl td { border-color: var(--border); }
-:root[data-theme="navy"] .ai-a table.ai-tbl th { color: var(--label); background: var(--bg-raised); }
-:root[data-theme="navy"] .ai-srcs-l { border-left-color: var(--border); }
-:root[data-theme="navy"] .ai-srcs-r.ai-flash { background: #14284a; }
-:root[data-theme="navy"] .ai-obtn, :root[data-theme="navy"] .ai-sugb { border-color: #3a5684; }
-:root[data-theme="navy"] .ai-obtn:hover, :root[data-theme="navy"] .ai-sugb:hover { border-color: #6b8cc0; }
-:root[data-theme="navy"] .ai-foot { border-top-color: var(--navy-line); }
-:root[data-theme="navy"] .ai-pop { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .ai-pop-row input { box-shadow: inset 0 0 0 1px var(--editable); }
-:root[data-theme="navy"] .ai-sheet { background: var(--bg-panel); }
-:root[data-theme="navy"] .ai-sheet-h, :root[data-theme="navy"] .ai-hist, :root[data-theme="navy"] .ai-news-i { border-bottom-color: var(--navy-line); }
-:root[data-theme="navy"] .ai-hist:hover { background: #0f1b33; }
-/* GMM (functions/gmm.css): neutral surfaces only, the green/red shading is unchanged */
-:root[data-theme="navy"] .gmm-root { background: var(--bg-panel); }
-:root[data-theme="navy"] .gmm-rule { background: var(--navy-line); }
-:root[data-theme="navy"] .gmm-head { background: var(--hdr); color: var(--hdr-text); }
-:root[data-theme="navy"] .gmm-head:hover { background: var(--navy-hover); }
-:root[data-theme="navy"] .gmm-tile.gmm-empty { background: #0c1528; }
-:root[data-theme="navy"] .gmm-tile.gmm-sel .gmm-box { background: var(--bg-base); }
-/* MMAP (functions/marketmap.css) */
-:root[data-theme="navy"] .mmap { background: var(--bg-panel); }
-:root[data-theme="navy"] .mmap-tip { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .mmap-radio::before { background: #3b5279; }
-:root[data-theme="navy"] .mmap-radio[aria-checked="true"]::before { background: var(--bg-base); border-color: var(--accent); }
-:root[data-theme="navy"] .mmap-radio:hover { color: #b5dcf7; }
-:root[data-theme="navy"] .mmap-scale { border-color: var(--border); }
-:root[data-theme="navy"] .mmap-noq { background: #1a2a48; border-color: #34496e; }
-/* CLOCK (functions/clock.css) */
-:root[data-theme="navy"] .clock-root { --clock-strip: #182a4b; --clock-city: #8cc8f0; --clock-region: #9fb0cc; }
-:root[data-theme="navy"] .clock-v { background: linear-gradient(180deg, #22375e 0%, #15264a 45%, #060c1a 100%); }
-:root[data-theme="navy"] .clock-v .clock-wx { background: linear-gradient(180deg, #34507f, #2a4470); }
-/* W monitor (functions/monitor.css) */
-:root[data-theme="navy"] table.grid.wmon td { border-bottom-color: #15223a; }
-:root[data-theme="navy"] .wmon-vol rect.wmon-off { fill: #263a5e; }
-:root[data-theme="navy"] table.grid.wmon-groups tr.wmon-root td { background: #2a4675; }
-:root[data-theme="navy"] table.grid.wmon-groups tr.wmon-grp td { background: #1a2c4e; color: #a9bad6; }
-/* CGRID / SEAS (functions/chartgrid.css) */
-:root[data-theme="navy"] .cgrid-drop { background: #2a4070; }
-:root[data-theme="navy"] .cgrid-drop:hover, :root[data-theme="navy"] .cgrid-drop.open { background: #355088; }
-:root[data-theme="navy"] .cgrid-btn:hover:not(:disabled) { background: var(--navy-hover); }
-:root[data-theme="navy"] .cgrid-btn:disabled { color: #5d6f8f; }
-:root[data-theme="navy"] .cgrid-per:not(.on) { background: var(--btn); color: #c3d0e6; }
-:root[data-theme="navy"] .cgrid-per:not(.on):hover { background: var(--navy-hover); }
-:root[data-theme="navy"] .cgrid-cell.sel { outline-color: #4a6796; }
-:root[data-theme="navy"] .cgrid-na { border-color: var(--border); }
-:root[data-theme="navy"] .cgrid-ma-tog:hover { color: #b5dcf7; }
-:root[data-theme="navy"] .cgrid-ma-tog:not(.on) .cgrid-sq { background: #3b5279; }
-:root[data-theme="navy"] .seas-legend { background: rgba(9, 16, 33, .88); border-color: var(--navy-line); }
-:root[data-theme="navy"] .seas-years { border-top-color: var(--navy-line); }
-:root[data-theme="navy"] .seas-cc:hover, :root[data-theme="navy"] .seas-cc.open { background: var(--navy-hover); }
-:root[data-theme="navy"] .seas-pop { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .seas-pop hr { border-top-color: var(--border); }
-/* hand-drawn SVG charts (CURVE/FOCUS in macro.ts, WIRP in macro2.ts, BETA/CORR scatter in stats.ts) paint a black
-   backdrop, #1f1f1f/#161616 grid, #333 axes and #8c8c8c labels as SVG attributes; CSS outranks presentation attributes */
-:root[data-theme="navy"] svg > rect[x="0"][y="0"][fill="#000"] { fill: var(--bg-panel); }
-:root[data-theme="navy"] svg > line[stroke="#1f1f1f"], :root[data-theme="navy"] svg > line[stroke="#161616"] { stroke: var(--navy-line); }
-:root[data-theme="navy"] svg > line[stroke="#333"] { stroke: #2e4570; }
-:root[data-theme="navy"] svg > text[fill="#8c8c8c"] { fill: var(--text-muted); }
-/* MMAP "no quote" wedges match the navy legend swatch (.mmap-noq above) */
-:root[data-theme="navy"] .mmap-wedge[fill="#262626"] { fill: #1a2a48; }
-/* GMM group header counts / period (gmm.css greys) */
-:root[data-theme="navy"] .gmm-hcount { color: #8ea3c4; }
-:root[data-theme="navy"] .gmm-sper { color: #a9bad6; }
-/* inline-styled neutral bits (TS): GD 52-week track (launchpad.ts),
-   SOURCES row rules (sources.ts) — inline styles need !important */
-:root[data-theme="navy"] .tile div[style*="background: rgb(51, 51, 51)"] { background: #22385e !important; }
-:root[data-theme="navy"] .pbody div[style*="border-bottom: 1px solid rgb(26, 26, 26)"] { border-bottom-color: var(--navy-line) !important; }
-/* bare inputs outside .form/.ptool (e.g. SOURCES API keys) would otherwise render as grey native boxes */
-:root[data-theme="navy"] .pbody input:not([class]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.form *):not(.ptool *) {
-  background: var(--field-bg); color: var(--field-text); border: 1px solid var(--editable); border-radius: 0; color-scheme: dark; }
-:root[data-theme="navy"] .pbody input:not([class]):not(.form *):not(.ptool *)::placeholder { color: #6f86ad; }
-/* DCF historical columns (valuation.ts) */
-:root[data-theme="navy"] table.grid td.dcf-hist { background: var(--bg-raised); }
-/* AIR / SHIP map chrome (tracking.ts); the map tiles themselves are the provider's */
-:root[data-theme="navy"] .trk-map.leaflet-container { background: var(--bg-base); }
-:root[data-theme="navy"] .trk-map .leaflet-bar a { background: var(--btn); color: var(--text-primary); border-bottom-color: var(--border); }
-:root[data-theme="navy"] .trk-map .leaflet-bar a:hover { background: var(--navy-hover); }
-:root[data-theme="navy"] .trk-map .leaflet-tooltip { background: var(--navy-pop); border-color: #3a5684; }
-:root[data-theme="navy"] .trk-map .leaflet-control-attribution { background: rgba(5, 9, 19, .75); color: var(--text-muted); }
-:root[data-theme="navy"] .trk-banner, :root[data-theme="navy"] .trk-legend { background: rgba(5, 9, 19, .78); border-color: var(--border); }
-/* ASK thread greys (ai.css): source chips, sources list, attachment close, disclaimer */
-:root[data-theme="navy"] .ai-sc-src:not(.ai-sc-nd), :root[data-theme="navy"] .ai-sc-dt,
-:root[data-theme="navy"] details.ai-srcs > summary:not(:hover) { color: #8ea3c4; }
-:root[data-theme="navy"] .ai-sc-src.ai-sc-nd, :root[data-theme="navy"] details.ai-srcs > summary::before,
-:root[data-theme="navy"] .ai-srcs-r .ai-srcs-k { color: #6f82a5; }
-:root[data-theme="navy"] .ai-att-c button:not(:hover) { color: #9fb0cc; }
-:root[data-theme="navy"] .ai-disc { color: #7a8aa8; }
-/* projected columns (ECON/CAL matrices), sign-in greys */
-:root[data-theme="navy"] table.grid.mx td.proj { color: #a9bad6; }
-:root[data-theme="navy"] .lg-show { color: #9fb0cc; }
-:root[data-theme="navy"] .lg-legal { color: #a9bad6; }
 /* ==== end of navy theme overrides ============================================================================= */
 
 * { box-sizing: border-box; }
@@ -489,7 +264,6 @@ td.missing { color: var(--text-muted) !important; }
 .help h3 { margin: 6px 0 2px; font-size: 12.5px; background: var(--hdr); color: var(--text-primary); padding: 1px 8px; }
 .help p { margin: 3px 8px; color: var(--text-primary); }
 .help code { color: var(--label); }
-
 
 /* status bar */
 #statusbar { display: flex; gap: 12px; align-items: center; padding: 0 6px; font-size: 11px; color: var(--chrome-text); background: var(--chrome); }
@@ -707,7 +481,6 @@ body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-sel
 table.grid th.col-moving { opacity: .55; }
 body.moving-col, body.moving-col * { cursor: grabbing !important; user-select: none; }
 
-
 /* Sign-in screen (installed copies): black, white wordmark, orange fields, colour-coded key strip */
 body.login-open > *:not(.lg-wrap) { visibility: hidden; }
 .lg-wrap { position: fixed; inset: 0; z-index: 1000; background: #000; color: #fff; display: flex; flex-direction: column;
@@ -782,7 +555,6 @@ html:root table.grid.wmon tr:not(.wmon-grp) > td:not(.n, .rn, .wmon-date) { font
    the palette switch redraws every panel). html:root + two attributes outrank each theme's token block whatever the
    import order. Dark themes: text colours ≥ 7:1 on their panels, white on the heat fills ≥ 5.5:1; light: ≥ 4.5:1. */
 html:root[data-palette="cb"]:not([data-theme="modern-light"]) { --up: #5aaeff; --down: #ff9330; --heat-up: #1d5bb5; --heat-down: #a84f00; }
-html:root[data-palette="cb"][data-theme="modern-light"] { --up: #1d4ed8; --down: #c2410c; --heat-up: #1d4ed8; --heat-down: #c2410c; }
 /* Visible focus on every control reached by the keyboard: a 2 px ring in the theme's focus colour. Text fields keep
    their own focus edge (border or inner shadow, per theme) and are left out; inside the 1-row strips (panel header and
    footer, top bar, status bar) the ring is drawn inside the control so the strip does not clip it. */

@@ -16,13 +16,6 @@
             font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
 .ptab-add:hover { background: #4c4c4c; color: #fff; }
 
-:root[data-theme="modern-light"] .pmenu { background: #eef1f5; border-bottom-color: #d3d8e0; }
-:root[data-theme="modern-light"] .ptabs { background: #e3e7ed; border-bottom-color: #c9cfd8; }
-:root[data-theme="modern-light"] .ptab, :root[data-theme="modern-light"] .ptab-add { background: #d2d8e1; color: #3a4250; }
-:root[data-theme="modern-light"] .ptab:hover, :root[data-theme="modern-light"] .ptab-add:hover { background: #c3cad5; color: #111; }
-:root[data-theme="modern-light"] .ptab.on { background: #ffffff; color: #111; }
-:root[data-theme="modern-light"] .ptab-g { color: #4a5262; }
-
 /* Dragging: a bar before the tab a dragged tab would land in front of; the panel or desktop it would drop on */
 .ptab.pt-drop, .ptab-add.pt-drop { box-shadow: inset 2px 0 0 #fb8b1e; }
 .ptab[draggable="true"] { cursor: grab; }

@@ -30,4 +30,5 @@ table.md-grid { border-collapse: collapse; min-width: 100%; }
 .md-note { margin: 10px 8px 0; color: #8a8a8a; font-size: 11.5px; }
 .md-empty { margin: 14px; color: #d0d0d0; line-height: 1.5; }
 .md-empty .chip { margin-top: 8px; }
-html:root[data-theme="classic"] .md-grid td.md-lb { color: #e0993f; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .md-grid td.md-lb { color: var(--bb-amber); }
+

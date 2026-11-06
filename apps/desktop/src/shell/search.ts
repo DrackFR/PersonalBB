@@ -262,6 +262,11 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     if (p.kind === "setting") return p.key ? { section: "cmd", value: raw, key: "↵", main: t(`Executar ${raw}`, `Run ${raw}`), sub: t("ajuste", "setting") } : null;
     if (p.kind === "shell") return { section: "cmd", value: q, key: "↵", main: t(`Executar ${q}`, `Run ${q}`), sub: t("comando da área de trabalho", "workspace command") };
     if (p.kind !== "fn") return null;
+    // A question for SEAR keeps the words as typed (the parser keeps them; the row's value must too).
+    if (p.ctx.fn === "SEAR" && p.ctx.tails[0]) {
+      const q = p.ctx.tails[0];
+      return { section: "cmd", value: raw, key: "↵", main: t(`Pesquisar: ${q}`, `Search: ${q}`), sub: t("Pesquisa com IA (SEAR)", "AI search (SEAR)") };
+    }
     // A lone or partial security ("PET") parses as "PET DESC": only show complete forms.
     if (!lookup(tokens[0]) && (tokens.length < 2 || !looksLikeTicker(tokens[0]))) return null;
     const def = registry.get(p.ctx.fn);

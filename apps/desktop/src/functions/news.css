@@ -35,20 +35,9 @@
 /* Important headlines (AI score 4–5) in the terminal's bold headline face, Bloomberg Prop Unicode B Bold, when a
    Bloomberg install has registered it in Windows (never shipped with PersonalBB); else the theme's font in bold. */
 @font-face { font-family: "PBB Headline Bold"; font-weight: 700; src: local("BloombergPropUnicodeB-Bold"), local("Bloomberg Prop Unicode B Bold"); }
-html:root:not(#_) :is(.nws-list tr.nws-imp td.nws-h, .nwr-hl.nws-imp, .top-hl.nws-imp) { font-family: "PBB Headline Bold", var(--sans); font-weight: 700; }
+html:root:not(#_) :is(.nws-list tr.nws-imp td.nws-h, .nwr-h.nws-imp, .top-hl.nws-imp) { font-family: "PBB Headline Bold", var(--sans); font-weight: 700; }
 .nws-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; vertical-align: middle; }
 .nws-bars i { display: block; width: 3px; background: #454545; }
 .nws-bars i.on { background: #f39c12; }
 .nws-bars.s5 i.on { background: #ff4646; }
 
-:root[data-theme="modern-light"] .pmenu .nws-mi { color: #1c2330; border-right-color: #c3cad5; }
-:root[data-theme="modern-light"] .pmenu .nws-mi:hover { background: #dfe4eb; color: #000; }
-:root[data-theme="modern-light"] .nws-caret { color: #4a5262; }
-:root[data-theme="modern-light"] .nws-sub { background: #fff; border-bottom-color: #d3d8e0; }
-:root[data-theme="modern-light"] .nws-tab { color: #111; }
-:root[data-theme="modern-light"] .nws-ai { color: #8a6a00; }
-:root[data-theme="modern-light"] .nws-ai:hover { background: #eef1f5; }
-:root[data-theme="modern-light"] .nws-list td.nws-h { color: #a8500a; }
-:root[data-theme="modern-light"] .nws-trl { color: #7d6100; }
-:root[data-theme="modern-light"] .nws-list tr.nws-hot td.nws-h, :root[data-theme="modern-light"] .nws-list tr.nws-hot td.nws-h .nws-trl { color: #c62828; }
-:root[data-theme="modern-light"] .nws-bars i { background: #cfd5dd; }

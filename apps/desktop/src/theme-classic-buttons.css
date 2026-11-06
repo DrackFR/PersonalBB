@@ -6,36 +6,36 @@
    The :not(#_) puts these above the themes' and the functions' own button colours. Sizes stay with compact.css. */
 
 /* ---- Login: every button */
-html:root[data-theme="classic"]:not(#_) :is(.chip, .btn, select.dark-select, .ct-icon, .ct-content, .cgrid-btn, .pmenu .nws-mi, .nws-ai,
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip, .btn, select.dark-select, .ct-icon, .ct-content, .cgrid-btn, .pmenu .nws-mi, .nws-ai,
   .ptab-add, .tb-tx, .acct-btn, .lg-btn, .onb-btn:not(.link), .sd-done, .nwr-b, .ai-obtn, .ai-act-b, .ai-sugb) {
   background: #212121; color: #fff; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 #313131;
 }
-html:root[data-theme="classic"]:not(#_) :is(.chip, .btn, select.dark-select, .ct-icon, .ct-content, .cgrid-btn, .pmenu .nws-mi, .nws-ai,
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip, .btn, select.dark-select, .ct-icon, .ct-content, .cgrid-btn, .pmenu .nws-mi, .nws-ai,
   .ptab-add, .tb-tx, .acct-btn, .lg-btn, .onb-btn:not(.link), .sd-done, .nwr-b, .ai-obtn, .ai-act-b, .ai-sugb):hover:not(:disabled) {
   background: #292929; color: #fff; box-shadow: inset 0 1px 0 #404040;
 }
-html:root[data-theme="classic"]:not(#_) :is(.chip, .btn, select.dark-select, .ct-icon, .ct-content, .cgrid-btn, .pmenu .nws-mi, .nws-ai,
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip, .btn, select.dark-select, .ct-icon, .ct-content, .cgrid-btn, .pmenu .nws-mi, .nws-ai,
   .ptab-add, .tb-tx, .acct-btn, .lg-btn, .onb-btn:not(.link), .sd-done, .nwr-b, .ai-obtn, .ai-act-b, .ai-sugb):active:not(:disabled) {
   background: #181818; box-shadow: inset 0 1px 0 #101010, inset 0 -1px 0 #212121;
 }
 
 /* ---- Done: what was blue — the active choice of a group (period, toggle, open study list) and primary actions */
-html:root[data-theme="classic"]:not(#_) :is(.chip.on, .btn.primary, .acct-btn.primary, .onb-btn.primary, .lg-btn:not(.lg-btn-2),
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip.on, .btn.primary, .acct-btn.primary, .onb-btn.primary, .lg-btn:not(.lg-btn-2),
   select.dark-select.on, .ct-icon.on, .ct-btn.on, .nwr-b.on, .cgrid-btn.on) {
   background: #414141; color: #f0f0f0; box-shadow: inset 0 1px 0 #4c4c4c;
 }
-html:root[data-theme="classic"]:not(#_) :is(.chip.on, .btn.primary, .acct-btn.primary, .onb-btn.primary, .lg-btn:not(.lg-btn-2),
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip.on, .btn.primary, .acct-btn.primary, .onb-btn.primary, .lg-btn:not(.lg-btn-2),
   select.dark-select.on, .ct-icon.on, .ct-btn.on, .nwr-b.on, .cgrid-btn.on):hover:not(:disabled) {
   background: #505050; color: #f0f0f0; box-shadow: inset 0 1px 0 #5e5e5e;
 }
-html:root[data-theme="classic"]:not(#_) :is(.chip.on, .btn.primary, .acct-btn.primary, .onb-btn.primary, .lg-btn:not(.lg-btn-2),
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip.on, .btn.primary, .acct-btn.primary, .onb-btn.primary, .lg-btn:not(.lg-btn-2),
   select.dark-select.on, .ct-icon.on, .ct-btn.on, .nwr-b.on, .cgrid-btn.on):active:not(:disabled) {
   background: #282828; box-shadow: inset 0 1px 0 #232323;
 }
 
 /* Kept from the old look: the AI button's yellow label, and disabled buttons dimmed */
-html:root[data-theme="classic"]:not(#_) .nws-ai, html:root[data-theme="classic"]:not(#_) .nws-ai:hover:not(:disabled) { color: #f5c400; }
-html:root[data-theme="classic"]:not(#_) :is(.chip, .btn, .ct-icon, .ct-content, .cgrid-btn, .acct-btn, .lg-btn, .nwr-b):disabled { opacity: .45; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .nws-ai, html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .nws-ai:hover:not(:disabled) { color: #f5c400; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) :is(.chip, .btn, .ct-icon, .ct-content, .cgrid-btn, .acct-btn, .lg-btn, .nwr-b):disabled { opacity: .45; }
 
 /* The loading screen is the same in every theme: its buttons are Login buttons too (boot.css loads after this file) */
 html #pbb-boot .lds-status button { background: #212121; color: #fff; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 #313131; }
@@ -43,6 +43,6 @@ html #pbb-boot .lds-status button:hover { background: #292929; color: #fff; box-
 html #pbb-boot .lds-status button:active { background: #181818; box-shadow: inset 0 1px 0 #101010, inset 0 -1px 0 #212121; }
 
 /* Top bar text buttons (FAV, HIST, Menu de Funções): the classic bar sets them with !important */
-html:root[data-theme="classic"]:not(#_) .tb-tx { background: #212121 !important; color: #fff !important; border-radius: 0; box-shadow: inset 0 1px 0 #313131; }
-html:root[data-theme="classic"]:not(#_) .tb-tx:hover, html:root[data-theme="classic"]:not(#_) .tb-tx.open { background: #292929 !important; box-shadow: inset 0 1px 0 #404040; }
-html:root[data-theme="classic"]:not(#_) .tb-tx:active { background: #181818 !important; box-shadow: inset 0 1px 0 #101010, inset 0 -1px 0 #212121; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .tb-tx { background: #212121 !important; color: #fff !important; border-radius: 0; box-shadow: inset 0 1px 0 #313131; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .tb-tx:hover, html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .tb-tx.open { background: #292929 !important; box-shadow: inset 0 1px 0 #404040; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .tb-tx:active { background: #181818 !important; box-shadow: inset 0 1px 0 #101010, inset 0 -1px 0 #212121; }

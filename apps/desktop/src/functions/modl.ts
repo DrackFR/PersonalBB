@@ -51,7 +51,12 @@ register({
       const metrics: { key: string; label: [string, string]; per_share: boolean }[] = d.metrics ?? [];
       const labelOf = (k: string) => { const m = metrics.find((x) => x.key === k); return m ? t(...m.label) : k; };
       const periods = [...new Set(cur.map((e) => e.period))];
-      const period = periodTail && periods.includes(periodTail) ? periodTail : periods[0];
+      // The worker lists periods oldest first: open on the first one not reported yet, else the latest.
+      const lastReported: string | undefined = d.surprise?.at(-1)?.period;
+      const after = lastReported ? periods.findIndex((p) => p === lastReported) : -1;
+      const thisYear = String(new Date().getFullYear());
+      const period = periodTail && periods.includes(periodTail) ? periodTail
+        : (after >= 0 ? periods[after + 1] : undefined) ?? periods.find((p) => p.slice(0, 4) >= thisYear) ?? periods[periods.length - 1];
       const metricTail = tails.find((x) => metrics.some((m) => m.key.toUpperCase() === x));
       const metric = metricTail?.toLowerCase() ?? metrics.find((m) => cur.some((e) => e.metric === m.key))?.key ?? metrics[0]?.key;
       const set = (drop: (x: string) => boolean, ...add: string[]) => v.retail([...tails.filter((x) => !drop(x)), ...add]);
@@ -75,7 +80,7 @@ register({
         el("div", { class: "md-links" },
           el("span", { class: "scr-amber" }, t("Comparação de pares: ", "Peer Comparison: ")), desc?.company?.sector ?? desc?.company?.industry ?? "—",
           el("span", { class: "md-fn", role: "button", onclick: () => v.run(`${sec} COMP`) }, " | COMP »"),
-          el("span", { class: "scr-amber md-gap" }, t("Resultados: ", "Earnings: ")), d.surprise?.[0]?.period ?? "—",
+          el("span", { class: "scr-amber md-gap" }, t("Resultados: ", "Earnings: ")), d.surprise?.at(-1)?.period ?? "—",
           el("span", { class: "md-fn", role: "button", onclick: () => v.run(`${sec} EVTS`) }, " | EVTS »")),
         tabsRow([["S1", t("Período único", "Single Period")], ["S2", t("Vários períodos", "Multiple Periods")], ["S3", t("Medida única", "Single Measure")]]
           .map(([k, label]) => ({ label, on: k === mode, run: () => set((x) => /^S[1-3]$/.test(x), k) }))),

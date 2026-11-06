@@ -45,28 +45,6 @@
 a.nwr-o:hover { color: #fff; text-decoration: underline; }
 .nwr-foot { margin: 14px 0 0; padding-top: 8px; border-top: 1px solid #262626; color: #7a7a7a; font-size: 11px; }
 
-:root[data-theme="modern-light"] .nwr { background: #fff; color: #1c2330; }
-:root[data-theme="modern-light"] .nwr-bar { border-bottom-color: #d3d8e0; }
-:root[data-theme="modern-light"] .nwr-b { background: #e3e7ed; color: #1c2330; }
-:root[data-theme="modern-light"] .nwr-b:hover:not(:disabled) { background: #cfd5dd; }
-:root[data-theme="modern-light"] .nwr-b:disabled { color: #9aa2ae; }
-:root[data-theme="modern-light"] .nwr-b.on, :root[data-theme="modern-light"] .nwr-b.on:hover { background: #fb8b1e; color: #000; }
-:root[data-theme="modern-light"] .nwr-pos, :root[data-theme="modern-light"] .nwr-by { color: #5a6272; }
-:root[data-theme="modern-light"] .nwr-time, :root[data-theme="modern-light"] .nwr-pub { color: #111; }
-:root[data-theme="modern-light"] .nwr-dot { color: #a3aab5; }
-:root[data-theme="modern-light"] .nwr-cat { color: #3a4252; }
-:root[data-theme="modern-light"] .nwr-h { color: #a8500a; }
-:root[data-theme="modern-light"] .nwr-h.hot { color: #c62828; }
-:root[data-theme="modern-light"] .nwr-h .nws-trl { color: #7d6100; }
-:root[data-theme="modern-light"] .nwr-lead { color: #2b3240; }
-:root[data-theme="modern-light"] .nwr-lead.none, :root[data-theme="modern-light"] .nwr-foot { color: #7a8292; }
-:root[data-theme="modern-light"] .nwr-ai { border-color: #d3d8e0; background: #f5f7fa; }
-:root[data-theme="modern-light"] .nwr-why { color: #1c2330; }
-:root[data-theme="modern-light"] .nwr-ailbl, :root[data-theme="modern-light"] .nwr-k { color: #6b7383; }
-:root[data-theme="modern-light"] .nwr-o { color: #3a4252; }
-:root[data-theme="modern-light"] .nwr-o b, :root[data-theme="modern-light"] a.nwr-o:hover { color: #000; }
-:root[data-theme="modern-light"] .nwr-foot { border-top-color: #e1e5eb; }
-
 /* ---- NSN layout: red bar, date band, white headline, keyword box, Sidebar strip, sidebar + lead ----------------- */
 .nwr-bar { padding: 0; border-bottom: 0; display: block; }
 .nwr-bar .fa-act:disabled { color: rgba(255, 255, 255, .35); cursor: default; background: none; }
@@ -79,8 +57,8 @@ a.nwr-o:hover { color: #fff; text-decoration: underline; }
 .nwr-h { margin: 4px 6px 6px; color: #f0f0f0; font-size: 16.5px; font-weight: 400; }
 .nwr-h.hot { color: #ff4646; }
 .nwr-kwbar { padding: 0 6px 6px; border-bottom: 1px solid #262626; }
-.nwr-kw { width: 340px; max-width: 60%; height: 17px; padding: 0 5px; border: 0; outline: 0; background: #ff9d2a; color: #000; font: 13px/17px var(--sans); }
-.nwr-kw::placeholder { color: #6b4210; }
+.nwr-kw { width: 340px; max-width: 60%; height: 17px; padding: 0 5px; border: 0; outline: 0; background: var(--bb-field); color: var(--bb-field-text); font: 13px/17px var(--sans); }
+.nwr-kw::placeholder { color: var(--bb-field-ph); }
 .nwr-strip { display: flex; align-items: center; gap: 3px; height: 26px; padding: 0 6px 0 14px; border-bottom: 1px solid #262626; }
 .nwr-sb { height: 18px; padding: 0 9px; border: 0; background: #2c2c2c; color: #e6e6e6; font: 12.5px/18px var(--sans); cursor: pointer; }
 .nwr-sb:first-child { background: none; padding-left: 0; margin-right: 10px; }
@@ -95,15 +73,12 @@ a.nwr-o:hover { color: #fff; text-decoration: underline; }
 .nwr-cnt { color: #bdbdbd; }
 .nwr-si { padding: 3px 4px; font-size: 12.5px; line-height: 1.4; overflow: hidden; }
 .nwr-si.nwr-ai { margin: 0; border: 0; background: none; }
-.nwr-cur { color: #e0993f; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.nwr-cur { color: var(--bb-amber); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .nwr-cur:hover { text-decoration: underline; }
 .nwr-cols .nwr-story { padding: 14px 18px; max-width: 860px; }
-.nwr-lead { color: #e0993f; font-size: 14px; line-height: 1.5; }
+.nwr-lead { color: var(--bb-amber); font-size: 14px; line-height: 1.5; }
 .nwr-cols.big .nwr-lead { font-size: 17px; }
 .nwr-orig { color: #9a9a9a; font-size: 12.5px; }
 .nwr-orig .nwr-k { display: inline; }
 .nwr-mark { background: #ffd60a; color: #000; }
-:root[data-theme="modern-light"] .nwr-date, :root[data-theme="modern-light"] .nwr-sh { background: #e9edf2; color: #2b3240; }
-:root[data-theme="modern-light"] .nwr-h { color: #111; }
-:root[data-theme="modern-light"] .nwr-lead, :root[data-theme="modern-light"] .nwr-cur { color: #a8500a; }
 .panel.nwr-open > :is(.ptool, .pmenu) { display: none !important; }

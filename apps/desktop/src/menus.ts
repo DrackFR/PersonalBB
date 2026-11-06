@@ -40,6 +40,11 @@ export function menuOpen() {
   return current !== null;
 }
 
+/** The element the open menu hangs from (null when none is open). */
+export function menuAnchor(): HTMLElement | null {
+  return current?.anchor ?? null;
+}
+
 /** Select item n (1-based) of the open menu. Returns false if no such item. */
 export function pickMenu(n: number): boolean {
   const it = current?.items[n - 1];

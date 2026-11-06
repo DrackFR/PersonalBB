@@ -6,7 +6,7 @@
 import { t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
-import { openMenu, type MenuItem } from "../menus";
+import { closeMenu, menuAnchor, openMenu, type MenuItem } from "../menus";
 import { el, fill, toast } from "../ui";
 import { canView, openDoc } from "./docview";
 import { aiState, headlineText, relBars, verdictOf, type NewsPrefs } from "./newsai";
@@ -76,9 +76,15 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   };
   const go = (d: number) => {
     if (i + d < 0 || i + d >= rows.length) return;
+    closeOwnMenu();
     i += d;
     render(true);
   };
+  /** Close a menu only when it is the reader's own (Send / Actions), never one open elsewhere. */
+  function closeOwnMenu() {
+    const a = menuAnchor();
+    if (a && root.contains(a)) closeMenu();
+  }
   /** Text with the keyword highlighted. */
   const mark = (text: string): (string | HTMLElement)[] => {
     if (!word || !text) return [text];
@@ -95,11 +101,16 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   const kw = el("input", { class: "nwr-kw", placeholder: t("Buscar por palavra-chave", "Search by Keyword"), spellcheck: "false" }) as HTMLInputElement;
   kw.addEventListener("input", () => { word = kw.value.trim().toLowerCase(); render(false); });
   kw.addEventListener("keydown", (e) => { if (e.key !== "Escape") e.stopPropagation(); });
+  let kwFocus = false;  // the box had the focus (it is moved on every redraw, which may drop the focus with it)
+  kw.addEventListener("focus", () => { kwFocus = true; });
+  kw.addEventListener("blur", () => { if (kw.isConnected && root.isConnected) kwFocus = false; });
 
   function render(top: boolean) {
     const g = rows[i];
     const vd = verdictOf(g.key);
     const focused = root.contains(document.activeElement);
+    const kwHad = kwFocus || document.activeElement === kw;
+    const k0 = kw.selectionStart, k1 = kw.selectionEnd;
     const when = g.published_at ?? g.collected_at ?? g.latest;
     const send = (): MenuItem[] => [
       { label: t("Copiar link", "Copy link"), disabled: !g.url, run: () => navigator.clipboard?.writeText(g.url).then(() => toast(t("Link copiado", "Link copied"))) },
@@ -146,7 +157,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
         el("span", { class: "nwr-gap" }),
         el("button", { type: "button", class: `nwr-fs${big ? " on" : ""}`, title: t("Texto maior", "Larger text"), onclick: () => { big = true; render(false); } }, "A˄"),
         el("button", { type: "button", class: `nwr-fs${big ? "" : " on"}`, title: t("Texto normal", "Normal text"), onclick: () => { big = false; render(false); } }, "A")),
-      el("h2", { class: vd?.score === 5 ? "nwr-h hot" : "nwr-h" }, ...(vd?.tr && !original ? headlineText(g.title, vd, { ...prefs, original }) : mark(g.title))),
+      el("h2", { class: `nwr-h${vd?.score === 5 ? " hot" : ""}${(vd?.score ?? 0) >= 4 ? " nws-imp" : ""}` }, ...(vd?.tr && !original ? headlineText(g.title, vd, { ...prefs, original }) : mark(g.title))),
       el("div", { class: "nwr-kwbar" }, kw),
       el("div", { class: "nwr-strip" },
         el("button", { type: "button", class: "nwr-sb", onclick: () => { side = !side; render(false); } }, t("Barra lateral", "Sidebar"), side ? " «" : " »"),
@@ -162,12 +173,16 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
           el("p", { class: "nwr-foot" }, t("Só título, lead e link (termos do RSS) — a matéria completa abre no site do veículo.",
                                            "Title, lead and link only (RSS terms) — the full story opens on the outlet's site.")))));
     doc.scrollTop = keep;
-    if (focused && !root.contains(document.activeElement)) doc.focus({ preventScroll: true }); // a focused ticker was redrawn
+    if (kwHad) {
+      kw.focus({ preventScroll: true });
+      if (k0 != null) kw.setSelectionRange(k0, k1 ?? k0);
+    } else if (focused && !root.contains(document.activeElement)) doc.focus({ preventScroll: true }); // a focused ticker was redrawn
   }
 
   /** Close the reader; `follow` leaves the list's selection on the story being read. */
   function close(follow = true) {
     if (closed) return;
+    closeOwnMenu();
     closed = true;
     obs.disconnect();
     v.signal.removeEventListener("abort", onAbort);

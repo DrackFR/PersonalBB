@@ -1,6 +1,7 @@
 // The terminal's screen kit for functions (styles: screen.css, classes fa-* and scr-*): the red action bar with the
 // security in an amber box and numbered drop-down menus, the line of labelled amber fields under it, numbered tabs and
 // blue sub-tabs, "<n> <GO>" keys for them, and the section boxes with a numbered header ("8) Price Chart | GP »").
+import { secLabel } from "./command";
 import { t } from "./format";
 import { closeMenu, openMenu, type MenuItem } from "./menus";
 import type { View } from "./types";
@@ -8,8 +9,8 @@ import { el } from "./ui";
 
 type Kid = string | HTMLElement | null | undefined | false;
 
-/** "PETR4 BZ Equity", "AAPL US Equity" — the amber box at the left of the red bar. */
-export const equityLabel = (sec: string) => (sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`);
+/** "PETR4 BZ Equity", "AAPL US Equity", "CDI Index" — the amber box at the left of the red bar. */
+export const equityLabel = secLabel;
 
 const nmark = (n: number | null | undefined) => (n == null ? null : el("span", { class: "nmark" }, `${n})`));
 

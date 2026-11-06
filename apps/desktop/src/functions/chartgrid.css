@@ -91,14 +91,6 @@ select.cgrid-freq option { background: #1b1b1b; color: #fff; }
 .cgrid-svg .cgrid-wk.dn { stroke: var(--down); }
 .cgrid-svg .cgrid-bd.up { fill: var(--up); }
 .cgrid-svg .cgrid-bd.dn { fill: var(--down); }
-/* modern-light (shell.css darkens the line, axis and tag): a light wash under the line, an orange and a volume that read on white */
-:root[data-theme="modern-light"] .cgrid-svg .cgrid-mt0 { stop-color: var(--chart-mtn-top, rgba(37, 99, 235, .18)); }
-:root[data-theme="modern-light"] .cgrid-svg .cgrid-mt1 { stop-color: var(--chart-mtn-bottom, rgba(37, 99, 235, .02)); }
-:root[data-theme="modern-light"] .cgrid-svg .cgrid-prev { stroke: #d9480f; }
-:root[data-theme="modern-light"] .cgrid-svg .cgrid-vol { fill: var(--chart-volume, #cbd8ec); opacity: 1; }
-:root[data-theme="modern-light"] .cgrid-edit { color: var(--text-secondary); }
-:root[data-theme="modern-light"] .cgrid-edit.on { color: #c2410c; }
-:root[data-theme^="modern"] .cgrid-mbtn.open { background: var(--bg-hover); }
 
 /* ---- SEAS (seasonality) */
 .seas { position: absolute; inset: 0; display: flex; flex-direction: column; }

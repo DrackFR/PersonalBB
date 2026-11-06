@@ -67,6 +67,23 @@ class KeyStats(unittest.TestCase):
         self.assertEqual(rows["k18"]["values"][cols[0]], -10.0)
         self.assertEqual(rows["k19"]["values"][cols[0]], 30.0)
 
+    def test_ebit_kept_when_ebitda_is_partial(self):
+        # CVM quarterly cash flows are year-to-date: 2T/3T have no D&A, so EBITDA cannot replace EBIT on the page.
+        s = br()
+        s["DFC_MI"] = stmt(FLOW[:1], [("6.01", "Caixa Líquido Atividades Operacionais", [40.0]),
+                                       ("6.01.01.02", "Depreciação de direito de uso (arrendamento)", [6.0])])
+        rows = {r["code"]: r for r in ratios.key_stats(s, quarterly=False, us=False, market_cap=None, scale=1000.0, n=2)["rows"]}
+        self.assertIn("k11", rows)  # EBIT for every column
+        self.assertEqual(rows["k09"]["values"][FLOW[0]], 36.0)  # leasing depreciation counts as D&A
+        self.assertIsNone(rows["k09"]["values"][FLOW[1]])
+
+    def test_ev_needs_cash(self):
+        s = br()
+        s["BPA"] = stmt(FLOW, [])
+        rows = {r["code"]: r for r in ratios.key_stats(s, quarterly=False, us=False, market_cap=200_000.0, scale=1000.0, n=2)["rows"]}
+        self.assertNotIn("k04", rows)  # no cash line: no EV rather than one that counts cash as zero
+        self.assertEqual(rows["k01"]["values"], {FLOW[0]: 200.0})
+
 
 if __name__ == "__main__":
     unittest.main()

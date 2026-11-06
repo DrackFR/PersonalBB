@@ -1,0 +1,19 @@
+/* Alternative Terminal ("dark"): the design of The Terminal (theme-classic.css, theme-classic-buttons.css,
+   screen.css and the screens' own files share every rule with it) in the black, grey and blue palette of
+   theme-dark.css. The red action bars and their drop-downs become deep blue with white text, the amber fields dark
+   grey with white text and a blue edge, the amber figures and labels light blue. Loaded last, at the specificity of
+   the shared rules, so these values win. */
+html:root[data-theme="dark"] {
+  --bb-red-top: #0a5fbf; --bb-red: #064690; --bb-red-rule: #04346b; --bb-red-text: #ffffff;
+  --bb-menu: #064184; --bb-menu-hover: #0964cc; --bb-menu-head: #a6cefb;
+  --bb-amber: #6eaff9;
+  --bb-field: #262626; --bb-field-text: #ffffff; --bb-field-ph: #8a8a8a;
+  --bb-cyan: #a6cefb;
+  --bb-pale: #cfe3fb;
+  --focus: #6eaff9;
+}
+/* Fields: dark grey with a blue edge (an amber edge would be the other theme) */
+html:root[data-theme="dark"]:not(#_) :is(.tb-search, .fa-fld, .fa-sec, .pact .pact-sec, .sr-q, .top-nbox, .nwr-kw, .wsl-q) {
+  box-shadow: inset 0 0 0 1px #3b6fae;
+}
+html:root[data-theme="dark"]:not(#_) .tb-search:focus-within { box-shadow: inset 0 0 0 1px var(--label); outline: 0; }

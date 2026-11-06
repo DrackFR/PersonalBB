@@ -11,7 +11,7 @@
 .wsl-c.on .wsl-cn { color: #fff; }
 .wsl-main { padding: 6px 10px 12px; min-width: 0; }
 .wsl-q { display: block; width: 100%; height: 22px; margin-bottom: 14px; padding: 0 6px; border: 0; outline: 0; background: var(--field-bg); color: var(--field-text); font: 15px/22px var(--sans); }
-.wsl-q::placeholder { color: #5a3a10; }
+.wsl-q::placeholder { color: var(--bb-field-ph); }
 .wsl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
 .wsl-card { padding: 6px 6px 8px; background: #2b2b2b; cursor: pointer; min-width: 0; }
 .wsl-card:hover { outline: 1px solid #6a6a6a; }
@@ -22,10 +22,10 @@
 .wsl-th.l1p2 { grid-template-columns: 1.3fr 1fr; grid-template-rows: 1fr 1fr; }
 .wsl-th.l1p2 .wsl-p:first-child { grid-row: span 2; }
 .wsl-p { display: flex; flex-direction: column; gap: 3px; padding: 0 0 3px; background: #000; overflow: hidden; min-height: 0; }
-.wsl-pb { height: 5px; background: #8c0f20; }
-.wsl-pn { padding: 0 4px; color: #ff9d2a; font: 700 10px/1 var(--sans); }
+.wsl-pb { height: 5px; background: var(--bb-red); }
+.wsl-pn { padding: 0 4px; color: var(--bb-field); font: 700 10px/1 var(--sans); }
 .wsl-pl { height: 3px; margin-left: 4px; background: #2f5a96; opacity: .75; }
-.wsl-pl:nth-child(2n) { background: #e0993f; opacity: .55; }
+.wsl-pl:nth-child(2n) { background: var(--bb-amber); opacity: .55; }
 .wsl-t { margin-top: 6px; color: #f0f0f0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wsl-b { margin-top: 2px; color: #bdbdbd; font-size: 14px; min-height: 36px; }
 .wsl-tags { margin-top: 8px; color: #8a8a8a; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -33,4 +33,5 @@
 .wsl-a { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; background: #161616; border: 1px solid #555; color: #e6e6e6; font-size: 13px; }
 .wsl-a i { width: 9px; height: 9px; border-radius: 50%; background: #f5c400; }
 .wsl-d { color: #8a8a8a; font-size: 13px; }
-html:root[data-theme="classic"] .wsl-q { background: #e0993f; color: #000; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .wsl-q { background: var(--bb-field); color: var(--bb-field-text); }
+

@@ -71,9 +71,3 @@
 .vols-tl-date { font-family: var(--stack-num); font-size: 11px; color: var(--text-secondary); }
 .vols-tl-canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
 
-/* modern-light: the bright GARCH greens, grid strokes and table rules hard-coded above (dark theme values) */
-:root[data-theme="modern-light"] .vol-big, :root[data-theme="modern-light"] .vols-bigrow .vol-big { color: #15803d; }
-:root[data-theme="modern-light"] .vol-grid { stroke: #dfe6f0; }
-:root[data-theme="modern-light"] .vol-tbl td { border-bottom-color: #e3e9f2; }
-:root[data-theme="modern-light"] .vols-cell.cur { outline-color: rgba(15, 23, 42, .55); }
-:root[data-theme="modern-light"] .vols-cell { color: #0f172a; text-shadow: 0 0 3px rgba(255, 255, 255, .85); }

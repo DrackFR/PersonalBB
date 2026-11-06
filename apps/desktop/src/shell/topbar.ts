@@ -84,14 +84,11 @@ export interface Topbar {
 }
 
 export const THEMES: [typeof settings.theme, string, string][] = [
-  ["modern", "Moderno", "Modern"], ["modern-light", "Moderno claro", "Modern light"],
-  ["terminal", "Terminal", "Terminal"], ["classic", "Terminal Classic", "Terminal Classic"],
-  ["navy", "Marinho", "Navy"], ["dark", "Escuro", "Dark"],
+  ["classic", "The Terminal", "The Terminal"], ["dark", "Alternative Terminal", "Alternative Terminal"],
 ];
 
-/** Moon button (after references/nofiting-2026-10-31/15): in the modern themes a click toggles dark ↔ light; in
- *  terminal / navy / dark it opens the theme list, as before. A right-click always opens the list. */
-const isModernTheme = () => settings.theme === "modern" || settings.theme === "modern-light";
+/** Moon button: a click switches between the two themes; a right-click opens the list. */
+const otherTheme = () => (settings.theme === "classic" ? "dark" : "classic");
 
 export function createTopbar(host: TopbarHost): Topbar {
   const input = el("input", { id: "cmd", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
@@ -120,13 +117,10 @@ export function createTopbar(host: TopbarHost): Topbar {
   const themeMenu = (b: HTMLElement) => openMenu(b,
     THEMES.map(([th, pt, en], i) => ({ label: t(pt, en), checked: settings.theme === th, head: i === 0 ? t("TEMA", "THEME") : undefined,
                                       run: () => host.run(`:theme ${th}`) })), { plain: true, alignRight: true });
-  const themeTitle = () => isModernTheme()
-    ? `${settings.theme === "modern" ? t("Tema claro", "Light theme") : t("Tema escuro", "Dark theme")} · ${t("botão direito: todos os temas", "right-click: all themes")}`
-    : t("Tema", "Theme");
+  const themeTitle = () => `${t("Mudar para", "Switch to")} ${otherTheme() === "classic" ? "The Terminal" : "Alternative Terminal"} · ${t("botão direito: temas", "right-click: themes")}`;
   const themeBtn = el("button", { type: "button", class: "tb-ib",
-                                  onclick: (e: Event) => {
-                                    if (!isModernTheme()) return themeMenu(e.currentTarget as HTMLElement);
-                                    host.run(`:theme ${settings.theme === "modern" ? "modern-light" : "modern"}`);
+                                  onclick: () => {
+                                    host.run(`:theme ${otherTheme()}`);
                                     themeBtn.title = themeTitle();
                                   },
                                   oncontextmenu: (e: MouseEvent) => { e.preventDefault(); themeMenu(e.currentTarget as HTMLElement); } },

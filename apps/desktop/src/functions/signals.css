@@ -78,5 +78,3 @@ td.sg-hot { color: var(--accent); font-weight: 700; }
 .sg-comp-s span:last-child { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-eval { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px; padding: 6px; }
 
-/* modern-light: the heatmap cells fade to white near zero, so the cell values get dark ink with a light halo */
-:root[data-theme="modern-light"] .sg-cval { fill: #0f172a; paint-order: stroke; stroke: rgba(255, 255, 255, .75); stroke-width: 2px; stroke-linejoin: round; }

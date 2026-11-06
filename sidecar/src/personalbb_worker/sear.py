@@ -155,8 +155,13 @@ def sear(body: dict) -> "ai.Stream":
             if msg.get("stop_reason") == "refusal":
                 yield {"type": "error", "error": "o modelo recusou este pedido; reformule a pergunta"}
                 return
+            stop = msg.get("stop_reason")
+            if stop == "max_tokens":
+                yield {"type": "error", "error": "a página ficou grande demais (limite de tokens); reformule a pergunta"
+                       if lang == "pt" else "the page grew too large (token limit); rephrase the question"}
+                return
             uses = [b for b in msg["content"] if b.get("type") == "tool_use"]
-            render = next((b for b in uses if b.get("name") == "render_page"), None)
+            render = next((b for b in uses if b.get("name") == "render_page"), None) if stop == "tool_use" else None
             if render:
                 page = {**_clean_page(render.get("input") or {}, names), "sources": sources, "model": mode["label"],
                         "cost": round(total, 5), "q": q, "note": ai.NOTE_AI}

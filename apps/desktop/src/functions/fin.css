@@ -2,7 +2,7 @@
    theme gets the layout in its own colours; Terminal Classic gets the FA's own colours (bottom of this file). */
 /* Grid: two header rows, an icon column, the label column, period columns; the bottom bar stays at the foot */
 .fa-wrap {
-  --fa-amber: var(--label); --fa-pale: #e3d79a; --fa-grey: var(--text-muted); --fa-white: var(--hdr-text);
+  --fa-amber: var(--label); --fa-pale: var(--bb-pale); --fa-grey: var(--text-muted); --fa-white: var(--hdr-text);
   --fa-hdr: var(--hdr); --fa-hdr-text: var(--hdr-text); --fa-lab: var(--bg-raised); --fa-cur: var(--bg-raised); --fa-rule: var(--border);
   --fa-icon: var(--accent); --fa-field: var(--field-bg); --fa-field-text: var(--field-text);
   display: flex; flex-direction: column; min-height: 100%; font: 13px/1 var(--stack-num);
@@ -31,7 +31,7 @@ table.fa-grid { border-collapse: separate; border-spacing: 0; min-width: 100%; w
 .fa-code { color: var(--fa-grey); }
 .fa-chart { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; }
 .fa-chart svg { fill: var(--fa-icon); }
-.fa-chart:hover svg { fill: #fff; }
+.fa-chart:hover svg { fill: var(--text-primary); }
 .fa-tg { display: inline-flex; align-items: center; justify-content: center; width: 10px; height: 10px; margin-right: 4px; vertical-align: 1px;
   background: #555; color: #ddd; font: 10px/1 var(--sans); cursor: pointer; }
 .fa-foot { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 4px; background: #000; }
@@ -57,14 +57,14 @@ table.fa-grid { border-collapse: separate; border-spacing: 0; min-width: 100%; w
 .fa-pl { margin-top: 2px; color: #aaa; }
 
 /* ---- Terminal Classic: the FA's own colours */
-html:root[data-theme="classic"] .fa-wrap {
-  --fa-amber: #e0993f; --fa-pale: #e3d79a; --fa-grey: #787878; --fa-white: #d6d6d6;
+html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-wrap {
+  --fa-amber: var(--bb-amber); --fa-pale: var(--bb-pale); --fa-grey: #787878; --fa-white: #d6d6d6;
   --fa-hdr: #2d2d2d; --fa-hdr-text: #d6d6d6; --fa-lab: #1e1e1e; --fa-cur: #232323; --fa-rule: #4f4f4f; --fa-icon: #4a9be0;
 }
-html:root[data-theme="classic"] .fa-grid td { background-color: #000; }
-html:root[data-theme="classic"] .fa-grid td.fa-ic, html:root[data-theme="classic"] .fa-grid td.fa-lb { background-color: #1e1e1e; }
-html:root[data-theme="classic"] .fa-grid td.fa-cur { background-color: #232323; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-grid td { background-color: #000; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-grid td.fa-ic, html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-grid td.fa-lb { background-color: #1e1e1e; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-grid td.fa-cur { background-color: #232323; }
 /* The pager buttons are the Done button of Terminal Classic (the FA's grey buttons) */
-html:root[data-theme="classic"]:not(#_) .fa-pg { border: 0; background: #414141; color: #f0f0f0; box-shadow: inset 0 1px 0 #4c4c4c; }
-html:root[data-theme="classic"]:not(#_) .fa-pg:hover:not(:disabled) { background: #505050; box-shadow: inset 0 1px 0 #5e5e5e; }
-html:root[data-theme="classic"]:not(#_) .fa-pg:active:not(:disabled) { background: #282828; box-shadow: inset 0 1px 0 #232323; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .fa-pg { border: 0; background: #414141; color: #f0f0f0; box-shadow: inset 0 1px 0 #4c4c4c; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .fa-pg:hover:not(:disabled) { background: #505050; box-shadow: inset 0 1px 0 #5e5e5e; }
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .fa-pg:active:not(:disabled) { background: #282828; box-shadow: inset 0 1px 0 #232323; }

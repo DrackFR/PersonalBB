@@ -12,7 +12,6 @@
   --sb-arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 6'%3E%3Cpath d='M0 3 4 0v6z' fill='%23cfcfcf'/%3E%3C/svg%3E");
   --sb-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 6'%3E%3Cpath d='M0 0l4 3-4 3z' fill='%23cfcfcf'/%3E%3C/svg%3E");
 }
-:root[data-theme="modern-light"] { --sb-track: #e4e7ec; --sb-thumb: #a3a8b0; --sb-thumb-hover: #868b94; }
 
 ::-webkit-scrollbar { width: var(--sb-size); height: var(--sb-size); background: var(--sb-track); }
 ::-webkit-scrollbar-track { background: var(--sb-track); }

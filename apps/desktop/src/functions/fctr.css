@@ -4,10 +4,6 @@
   --fctr-1: #f0a830; --fctr-2: #c9a46a; --fctr-3: #4caf50; --fctr-4: #ff6b6b;
   --fctr-5: #00c8c8; --fctr-6: #4da6ff; --fctr-7: #d86bff; --fctr-8: #e8c547;
 }
-:root[data-theme="modern-light"] {
-  --fctr-1: #b45309; --fctr-2: #8a6d3b; --fctr-3: #15803d; --fctr-4: #dc2626;
-  --fctr-5: #0e7490; --fctr-6: #2563eb; --fctr-7: #9333ea; --fctr-8: #a16207;
-}
 
 .fctr-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 8px;
   font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); container-type: inline-size; }
