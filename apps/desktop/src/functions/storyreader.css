@@ -1,0 +1,68 @@
+/* NEWS story reader, in the look of Bloomberg's in-terminal story view: on black, a strip of grey square buttons
+   (◂ Voltar | ▲ Anterior | ▼ Próxima | Abrir no site | Original / Tradução), the byline, the amber headline (red when
+   the AI scores it 5, yellow "Tradução:" label), the lead in light grey, the AI verdict box, tickers and the other
+   outlets. Families are inherited, so the FONTS choices apply. The class prefix is nwr-: nws- is the NEWS list, nf-
+   NEFIN. */
+.nwr { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #000; color: #e6e6e6; font-size: 12.5px; }
+
+.nwr-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 6px; border-bottom: 1px solid #2f2f2f; }
+.nwr-b { height: 20px; padding: 0 10px; border: 0; border-radius: 0; background: #2c2c2c; color: #fff; font: inherit; font-size: 12px;
+        white-space: nowrap; cursor: pointer; }
+.nwr-b:hover:not(:disabled) { background: #4a4a4a; }
+.nwr-b:disabled { color: #6b6b6b; cursor: default; }
+.nwr-b.on, .nwr-b.on:hover { background: #fb8b1e; color: #000; font-weight: 700; }
+.nwr-pos { margin: 0 8px 0 6px; color: #9a9a9a; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nwr-gap { flex: 1; }
+
+/* The story scrolls on its own (the list under it stays put) and holds the focus for Esc / ↑ / ↓ / Enter. */
+.nwr-doc { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; outline: none; }
+.nwr-story { max-width: 900px; }
+.nwr-by { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: #9a9a9a; font-size: 12px; }
+.nwr-time, .nwr-pub { color: #fff; }
+.nwr-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.nwr-dot { color: #555; }
+.nwr-cat { color: #cfcfcf; }
+.nwr-alert { padding: 0 4px; background: #c62828; color: #fff; font-weight: 600; }
+
+.nwr-h { margin: 6px 0 8px; color: #fca434; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.nwr-h.hot { color: #ff4646; }
+.nwr-h .nws-trl { color: #ffd60a; }
+.nwr-lead { margin: 0 0 12px; color: #d2d2d2; font-size: 12.5px; line-height: 1.55; }
+.nwr-lead.none { color: #7a7a7a; font-style: italic; }
+
+.nwr-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; padding: 6px 8px; border: 1px solid #333;
+         background: #0d0d0d; font-size: 12px; line-height: 1.45; }
+.nwr-why { flex: 1; min-width: 200px; color: #e6e6e6; }
+.nwr-ailbl { color: #8c8c8c; font-size: 11px; white-space: nowrap; }
+
+.nwr-sec { margin: 0 0 10px; }
+.nwr-k { display: block; margin-bottom: 3px; color: #8c8c8c; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.nwr .tkchip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; font-size: 12px; }
+.nwr-also { margin: 0; padding: 0; list-style: none; }
+.nwr-also li { margin: 0 0 3px; line-height: 1.45; }
+.nwr-o { color: #c8c8c8; text-decoration: none; }
+.nwr-o b { color: #fff; font-weight: 600; }
+a.nwr-o:hover { color: #fff; text-decoration: underline; }
+.nwr-foot { margin: 14px 0 0; padding-top: 8px; border-top: 1px solid #262626; color: #7a7a7a; font-size: 11px; }
+
+:root[data-theme="modern-light"] .nwr { background: #fff; color: #1c2330; }
+:root[data-theme="modern-light"] .nwr-bar { border-bottom-color: #d3d8e0; }
+:root[data-theme="modern-light"] .nwr-b { background: #e3e7ed; color: #1c2330; }
+:root[data-theme="modern-light"] .nwr-b:hover:not(:disabled) { background: #cfd5dd; }
+:root[data-theme="modern-light"] .nwr-b:disabled { color: #9aa2ae; }
+:root[data-theme="modern-light"] .nwr-b.on, :root[data-theme="modern-light"] .nwr-b.on:hover { background: #fb8b1e; color: #000; }
+:root[data-theme="modern-light"] .nwr-pos, :root[data-theme="modern-light"] .nwr-by { color: #5a6272; }
+:root[data-theme="modern-light"] .nwr-time, :root[data-theme="modern-light"] .nwr-pub { color: #111; }
+:root[data-theme="modern-light"] .nwr-dot { color: #a3aab5; }
+:root[data-theme="modern-light"] .nwr-cat { color: #3a4252; }
+:root[data-theme="modern-light"] .nwr-h { color: #a8500a; }
+:root[data-theme="modern-light"] .nwr-h.hot { color: #c62828; }
+:root[data-theme="modern-light"] .nwr-h .nws-trl { color: #7d6100; }
+:root[data-theme="modern-light"] .nwr-lead { color: #2b3240; }
+:root[data-theme="modern-light"] .nwr-lead.none, :root[data-theme="modern-light"] .nwr-foot { color: #7a8292; }
+:root[data-theme="modern-light"] .nwr-ai { border-color: #d3d8e0; background: #f5f7fa; }
+:root[data-theme="modern-light"] .nwr-why { color: #1c2330; }
+:root[data-theme="modern-light"] .nwr-ailbl, :root[data-theme="modern-light"] .nwr-k { color: #6b7383; }
+:root[data-theme="modern-light"] .nwr-o { color: #3a4252; }
+:root[data-theme="modern-light"] .nwr-o b, :root[data-theme="modern-light"] a.nwr-o:hover { color: #000; }
+:root[data-theme="modern-light"] .nwr-foot { border-top-color: #e1e5eb; }

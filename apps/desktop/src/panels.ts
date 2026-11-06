@@ -21,7 +21,9 @@ import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
 import { pickFunction } from "./fnpicker";
 import { saveSnapshot } from "./functions/tools";
-import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, type WinMsg } from "./windows";
+import { WINDOW_ID, channel, closeThisWindow, openPanelWindow, post, windowRect, type WinMsg, type WinRect } from "./windows";
+import { isTauri } from "./api";
+import { ribbonOn, setRibbon } from "./shell/ribbon";
 import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
          type Rect, type Side, type Target, type Tile } from "./tiling";
 import { GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
@@ -90,7 +92,13 @@ interface PanelState {
   tabs?: PanelTab[];
   /** Index of the active tab. */
   tab?: number;
+  /** Content zoom (Ctrl+wheel over the panel; 1 = 100%). */
+  zoom?: number;
 }
+
+/** Drag data type of a security (W rows, ticker chips, [data-sec] elements): dropping it on a panel loads it there. */
+export const TICKER_DRAG = "text/pbb-ticker";
+const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2];
 
 interface PanelTab {
   ctx: Ctx | null;
@@ -105,7 +113,12 @@ export interface ViewDef {
   layout: typeof settings.layout;
   panels: PanelState[];
   tree?: Tile | null;
+  /** The workspace's own windows on the other monitors (popped-out panels) and where they were, as Bloomberg views
+   *  span every screen. Absent in saves from before: opening such a workspace leaves open windows alone. */
+  windows?: SavedWindow[];
 }
+
+export interface SavedWindow { panel: PanelState; rect: WinRect }
 
 const P = (id: number, group: Group, fn: string, security?: string, tails: string[] = []): PanelState =>
   ({ id, group, pinned: false, ctx: { fn, security, tails }, back: [] });
@@ -242,7 +255,81 @@ class Panel {
         navigator.clipboard?.writeText(toTsv(this.exporter())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
       }
     });
+    // Ctrl+wheel zooms this panel's content (not the whole window, as the WebView would).
+    this.root.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      this.stepZoom(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+    // Drops: a tab dragged from another panel moves here; a security (W row, ticker chip…) loads into this panel.
+    this.root.addEventListener("dragover", (e) => {
+      const tab = this.mgr.dragTab;
+      if (tab ? tab.panel !== this : e.dataTransfer?.types.includes(TICKER_DRAG)) {
+        e.preventDefault();
+        this.root.classList.add("pdrop");
+      }
+    });
+    this.root.addEventListener("dragleave", (e) => { if (!this.root.contains(e.relatedTarget as Node)) this.root.classList.remove("pdrop"); });
+    this.root.addEventListener("drop", (e) => {
+      this.root.classList.remove("pdrop");
+      if (e.defaultPrevented) return; // taken inside (a W group row, the tab strip)
+      if (this.mgr.dragTab) {
+        e.preventDefault();
+        return this.mgr.dropTab(this);
+      }
+      const sec = e.dataTransfer?.getData(TICKER_DRAG);
+      if (sec) {
+        e.preventDefault();
+        this.mgr.dropSecurity(this, sec);
+      }
+    });
+    // The tab strip: a dragged tab drops between tabs (a bar marks the spot).
+    this.tabsEl.addEventListener("dragover", (e) => {
+      if (!this.mgr.dragTab) return;
+      e.preventDefault();
+      this.markTabDrop(this.tabDropIndex(e.clientX));
+    });
+    this.tabsEl.addEventListener("dragleave", (e) => { if (!this.tabsEl.contains(e.relatedTarget as Node)) this.markTabDrop(null); });
+    this.tabsEl.addEventListener("drop", (e) => {
+      if (!this.mgr.dragTab) return;
+      e.preventDefault();
+      const at = this.tabDropIndex(e.clientX);
+      this.markTabDrop(null);
+      this.mgr.dropTab(this, at);
+    });
     this.paintChrome();
+    this.applyZoom();
+  }
+
+  // ---- zoom ----
+  stepZoom(dir: 1 | -1 | 0) {
+    const cur = this.s.zoom ?? 1;
+    const i = ZOOMS.findIndex((z) => z >= cur - 1e-6);
+    const next = dir === 0 ? 1 : ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? 3 : i) + dir))];
+    if (next === cur) return;
+    this.s.zoom = next === 1 ? undefined : next;
+    this.applyZoom();
+    this.mgr.persist();
+    toast(t(`Zoom do painel ${this.s.id}: ${Math.round(next * 100)}% (Ctrl+0 volta a 100%)`, `Panel ${this.s.id} zoom: ${Math.round(next * 100)}% (Ctrl+0 resets)`), 1600);
+  }
+
+  /** CSS zoom on the panel's content (header and tab strip stay at their size, as in the terminal). */
+  applyZoom() {
+    const z = this.s.zoom && this.s.zoom !== 1 ? String(this.s.zoom) : "";
+    for (const n of [this.bodyEl, this.toolEl, this.quoteEl]) n.style.zoom = z;
+    this.root.classList.toggle("zoomed", !!z);
+  }
+
+  /** Where a tab dropped at clientX goes in the strip (before the first tab whose middle is to its right). */
+  private tabDropIndex(x: number): number {
+    const tabs = [...this.tabsEl.querySelectorAll<HTMLElement>(".ptab")];
+    const i = tabs.findIndex((b) => { const r = b.getBoundingClientRect(); return x < r.left + r.width / 2; });
+    return i < 0 ? tabs.length : i;
+  }
+
+  private markTabDrop(at: number | null) {
+    const tabs = [...this.tabsEl.querySelectorAll<HTMLElement>(".ptab, .ptab-add")];
+    tabs.forEach((b, i) => b.classList.toggle("pt-drop", i === at));
   }
 
   paintChrome() {
@@ -258,6 +345,9 @@ class Panel {
     (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? this.s.ctx.fn : t("Função", "Function");
     (this.titleEl.querySelector(".sub") as HTMLElement).textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
     this.secSel.textContent = sec ? shortLabel(sec) : t("sem ativo", "no security");
+    // The security in the header is a [data-sec] element: right-click for its functions, drag it onto another panel.
+    if (sec) this.secSel.dataset.sec = sec;
+    else delete this.secSel.dataset.sec;
     this.secSel.title = `${sec ? `${secLabel(sec)} · ` : ""}${t("funções relacionadas", "related functions")}`;
     // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
     this.secSel.style.display = def && !def.needsSecurity ? "none" : "";
@@ -325,12 +415,44 @@ class Panel {
   }
 
   closeTab(i: number) {
+    if (this.tabsNow().length > 1) this.removeTab(i);
+  }
+
+  /** Take tab i out (closing, or moving it to another panel) and return it; with no tab left the panel shows empty
+   *  (callers moving the last tab close the panel instead). */
+  removeTab(i: number): PanelTab {
     const tabs = this.tabsNow();
-    if (tabs.length < 2) return;
     const cur = this.tabIndex(tabs.length);
-    tabs.splice(i, 1);
-    if (i === cur) return this.openTab(tabs, Math.min(i, tabs.length - 1));
-    this.setTabs(tabs, cur > i ? cur - 1 : cur);
+    const [tab] = tabs.splice(i, 1);
+    if (!tabs.length) {
+      this.setTabs([{ ctx: null, back: [] }], 0);
+      this.s.back = [];
+      this.showEmpty();
+    } else if (i === cur) this.openTab(tabs, Math.min(i, tabs.length - 1));
+    else {
+      this.setTabs(tabs, cur > i ? cur - 1 : cur);
+      this.paintTabs();
+    }
+    this.mgr.persist();
+    return tab;
+  }
+
+  /** Put a tab (moved from another panel) at position `at` and show it. */
+  insertTab(tab: PanelTab, at = Infinity) {
+    const tabs = this.tabsNow();
+    const pos = Math.min(at, tabs.length);
+    tabs.splice(pos, 0, { ...tab, back: [...tab.back] });
+    this.openTab(tabs, pos);
+    this.mgr.activate(this);
+  }
+
+  /** Reorder within the strip; the active tab stays active (no re-render). */
+  moveTabTo(i: number, at: number) {
+    const tabs = this.tabsNow();
+    const active = tabs[this.tabIndex(tabs.length)];
+    const [tab] = tabs.splice(i, 1);
+    tabs.splice(at > i ? at - 1 : at, 0, tab);
+    this.setTabs(tabs, tabs.indexOf(active));
     this.paintTabs();
     this.mgr.persist();
   }
@@ -367,6 +489,10 @@ class Panel {
       { label: t("Nova aba", "New tab"), run: () => this.addTab() },
       { label: t("Renomear aba…", "Rename tab…"), run: () => this.renameTab(i) },
       { label: t("Duplicar aba", "Duplicate tab"), run: () => this.duplicateTab(i) },
+      ...(this.mgr.solo ? [] : [
+        { label: t("Mover para um painel novo", "Move to a new panel"), disabled: n < 2, run: () => this.mgr.tearOffTab(this, i, "free"), sep: true },
+        { label: t("Mover para uma janela própria", "Move to a window of its own"), run: () => this.mgr.tearOffTab(this, i, "window") },
+      ]),
       { label: t("Fechar aba", "Close tab"), disabled: n < 2, run: () => this.closeTab(i), sep: true },
       { label: t("Fechar as outras abas", "Close the other tabs"), disabled: n < 2, run: () => this.closeOtherTabs(i) },
     ];
@@ -386,6 +512,16 @@ class Panel {
         el("span", { class: "ptab-l" }, label),
         i === cur && this.gear ? el("span", { class: "ptab-g", role: "button", title: this.gear.title,
           onclick: (e: Event) => { e.stopPropagation(); this.gear?.fn(e.currentTarget as HTMLElement); } }, svgIcon("gear", 12)) : null);
+      // Drag: reorder in this strip, drop on another panel (moves there), on the desktop (a new window there) or
+      // outside the app window (a window of its own).
+      tab.draggable = !this.mgr.solo;
+      tab.addEventListener("dragstart", (e) => {
+        e.dataTransfer?.setData("text/plain", label);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+        this.mgr.dragTab = { panel: this, index: i, dropped: false };
+        document.body.classList.add("ptab-dragging");
+      });
+      tab.addEventListener("dragend", (e) => this.mgr.endTabDrag(e));
       tab.addEventListener("dblclick", (e) => { e.stopPropagation(); this.renameTab(i); });
       tab.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); this.closeTab(i); } });
       tab.addEventListener("contextmenu", (e) => { e.preventDefault(); openMenu(tab, this.tabItems(i), { plain: true }); });
@@ -493,6 +629,8 @@ class Panel {
       { label: palette() === "cb" ? t("Paleta para daltonismo (azul/laranja): ligada (desligar)", "Colour-blind palette (blue/orange): on (turn off)")
                                   : t("Paleta para daltonismo (azul/laranja): desligada (ligar)", "Colour-blind palette (blue/orange): off (turn on)"),
         run: () => this.mgr.run(`:palette ${palette() === "cb" ? "default" : "cb"}`) },
+      { label: ribbonOn() ? t("Faixa de cotações e manchetes: ligada (desligar)", "Ticker ribbon: on (turn off)") : t("Faixa de cotações e manchetes: desligada (ligar)", "Ticker ribbon: off (turn on)"),
+        run: () => this.mgr.run(`:ribbon ${ribbonOn() ? "off" : "on"}`) },
       { label: settings.snap ? t("Encaixe de janelas: ligado (desligar)", "Window snapping: on (turn off)") : t("Encaixe de janelas: desligado (ligar)", "Window snapping: off (turn on)"),
         run: () => this.mgr.setSnap(!settings.snap), sep: true },
       { label: t("Organizar 2×2", "Arrange 2×2"), run: () => this.mgr.setLayout("2x2") },
@@ -749,10 +887,35 @@ export class PanelManager {
     for (const p of this.panels) (p.s.detached ? p.showDetached() : p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
     if (solo && !this.panels[0].s.ctx) setTimeout(() => this.panels[0].pickFn(this.panels[0].titleEl.querySelector(".fn") as HTMLElement), 50);
     channel?.addEventListener("message", (e: MessageEvent<WinMsg>) => this.onMessage(e.data));
+    // Windows report where they are (every 3 s and when asked); the main window keeps the list, so a workspace saves
+    // and restores them, and the app reopens them at the next start (Tauri: the browser blocks unrequested pop-ups).
+    if (solo) {
+      const alive = () => post({ type: "alive", token: solo, rect: windowRect() });
+      alive();
+      setInterval(alive, 3000);
+    } else {
+      post({ type: "ping" });
+      setTimeout(() => this.settleWindows(), 900);
+    }
     subscribeMarkets(() => this.panels.forEach((p) => p.paintPill()));
     if (solo) window.addEventListener("pagehide", () => post({ type: "closed", token: solo }));
     else {
       window.addEventListener("resize", () => setTimeout(() => this.paintSplitters(), 0));
+      // A tab dropped on the bare desktop becomes a free window there.
+      gridEl.addEventListener("dragover", (e) => {
+        if (!this.dragTab || e.target !== gridEl) return;
+        e.preventDefault();
+        gridEl.classList.add("desk-drop");
+      });
+      gridEl.addEventListener("dragleave", (e) => { if (e.target === gridEl) gridEl.classList.remove("desk-drop"); });
+      gridEl.addEventListener("drop", (e) => {
+        const d = this.dragTab;
+        if (!d || e.target !== gridEl) return;
+        e.preventDefault();
+        gridEl.classList.remove("desk-drop");
+        d.dropped = true;
+        this.tearOffTab(d.panel, d.index, "free", { x: e.clientX, y: e.clientY });
+      });
     }
   }
 
@@ -801,7 +964,14 @@ export class PanelManager {
       this.followLink(m.group, m.security, null);
     } else if (m.type === "close" && this.solo === m.token) {
       closeThisWindow();
+    } else if (m.type === "ping" && this.solo) {
+      post({ type: "alive", token: this.solo, rect: windowRect() });
+    } else if (m.type === "alive" && !this.solo) {
+      this.liveWindows.set(m.token, { rect: m.rect, at: Date.now() });
+      this.saveWindowLayout();
     } else if (m.type === "closed" && !this.solo) {
+      this.liveWindows.delete(m.token);
+      this.saveWindowLayout();
       const p = this.panels.find((x) => x.s.detached === m.token);
       if (p) this.reattach(p, false);
       // A panel created directly in a window just goes away with it.
@@ -812,6 +982,58 @@ export class PanelManager {
       const s = m.state as PanelState;
       this.addPanel("grid", { ...s, id: this.nextId(), back: [], detached: undefined, float: undefined, z: undefined });
     }
+  }
+
+  // ---------------------------------------------------------------- windows on the other monitors
+  /** Open panel windows (token → last reported place), main window only. */
+  private liveWindows = new Map<string, { rect: WinRect; at: number }>();
+  private layoutTimer = 0;
+
+  /** The open windows with their panels (from their own storage keys) and places. */
+  windowsNow(): SavedWindow[] {
+    const now = Date.now();
+    return [...this.liveWindows].filter(([, w]) => now - w.at < 15_000).flatMap(([token, w]) => {
+      const s = load<PanelState[] | null>(`pbb.solo.${token}`, null)?.[0];
+      return s ? [{ panel: { ...s, back: [], detached: undefined, tabs: s.tabs?.map((x) => ({ ...x, back: [] })) }, rect: w.rect }] : [];
+    });
+  }
+
+  /** The windows as they are now, kept for the next start (not synced: places belong to this computer's screens). */
+  private saveWindowLayout() {
+    clearTimeout(this.layoutTimer);
+    this.layoutTimer = window.setTimeout(() => save("pbb.winlayout", this.windowsNow()), 1000);
+  }
+
+  /** After the start-up ping: no window answered (a fresh start), so reopen the last session's windows where they
+   *  were (Tauri only); storage of windows that no longer exist is dropped. */
+  private settleWindows() {
+    const live = new Set(this.liveWindows.keys());
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith("pbb.solo.") && !live.has(k.slice(9))) localStorage.removeItem(k);
+    } catch { /* storage unavailable */ }
+    if (live.size || !isTauri) return;
+    void this.openWindows(load<SavedWindow[]>("pbb.winlayout", []));
+  }
+
+  private async openWindows(list: SavedWindow[]) {
+    for (const [i, w] of list.entries()) {
+      const token = `${Date.now().toString(36)}r${i}`;
+      save(`pbb.solo.${token}`, [{ ...w.panel, id: 1, detached: undefined }]);
+      const title = w.panel.ctx ? `${ctxToCommand(w.panel.ctx)} — PersonalBB` : "PersonalBB";
+      if (!(await openPanelWindow(token, title, w.rect.w, w.rect.h, { x: w.rect.x, y: w.rect.y }))) {
+        try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
+      }
+    }
+  }
+
+  /** A workspace that has its own windows: the open ones close and the workspace's reopen where they were. */
+  private replaceWindows(list: SavedWindow[]) {
+    for (const token of this.liveWindows.keys()) {
+      post({ type: "close", token });
+      try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
+    }
+    this.liveWindows.clear();
+    void this.openWindows(list).then(() => this.saveWindowLayout());
   }
 
   // ---------------------------------------------------------------- desktop geometry
@@ -949,8 +1171,9 @@ export class PanelManager {
   }
 
   /** Add a panel to the desktop at once. Snapping on with panels snapped: it joins the layout (an empty zone first,
-   *  else half of the active snapped panel) — the windows re-arrange; otherwise a free window in the emptiest spot. */
-  createPanel(s: PanelState): Panel {
+   *  else half of the active snapped panel) — the windows re-arrange; otherwise a free window in the emptiest spot.
+   *  `free`: always a free window (at s.float when given: a tab torn off onto the desktop). */
+  createPanel(s: PanelState, free = false): Panel {
     s.id = this.nextId();
     s.z = undefined;
     const p = new Panel(s, this);
@@ -958,7 +1181,7 @@ export class PanelManager {
     this.gridEl.append(p.root);
     this.maxed = null;
     if (settings.layout === "1") settings.layout = "auto";
-    if (settings.snap && this.tree) {
+    if (!free && settings.snap && this.tree) {
       const near = [this.active, ...[...this.panels].reverse()].find((q): q is Panel => !!q && q !== p && this.isSnapped(q));
       const { W, H } = this.size();
       const tile = near ? rects(this.tree).get(near.s.id) : undefined;
@@ -978,6 +1201,79 @@ export class PanelManager {
   runInNewPanel(cmd: string) {
     if (this.solo) return this.run(cmd);
     this.run(cmd, this.createPanel(this.blank()));
+  }
+
+  /** The panel an element sits in (null outside panels: top bar, ribbon). */
+  panelOf(node: Element | null): Panel | null {
+    const id = Number(node?.closest<HTMLElement>(".panel")?.dataset.id);
+    return (id && this.byId(id)) || null;
+  }
+
+  // ---------------------------------------------------------------- dragging tabs and securities
+  /** The tab being dragged (same window only). */
+  dragTab: { panel: Panel; index: number; dropped: boolean } | null = null;
+
+  /** A dragged tab dropped on a panel: reordered in its own strip, else moved to that panel (`at` = strip position;
+   *  dropped on the body it goes last). Moving a panel's only tab closes that panel, as in the terminal. */
+  dropTab(to: Panel, at?: number) {
+    const d = this.dragTab;
+    if (!d) return;
+    d.dropped = true;
+    if (d.panel === to) {
+      if (at !== undefined) to.moveTabTo(d.index, at);
+      return;
+    }
+    const last = d.panel.tabsNow().length < 2;
+    const tab = d.panel.tabsNow()[d.index];
+    to.insertTab(tab, at);
+    if (last) this.closePanel(d.panel);
+    else d.panel.removeTab(d.index);
+  }
+
+  /** A tab drag ended. Dropped on nothing inside the window: nothing happens; dropped outside the app window: the tab
+   *  becomes a window of its own (Bloomberg's tear-off). */
+  endTabDrag(e: DragEvent) {
+    const d = this.dragTab;
+    this.dragTab = null;
+    document.body.classList.remove("ptab-dragging");
+    this.gridEl.classList.remove("desk-drop");
+    for (const p of this.panels) p.root.classList.remove("pdrop");
+    if (!d || d.dropped || this.solo) return;
+    const outside = e.screenX < window.screenX || e.screenY < window.screenY || e.screenX > window.screenX + window.outerWidth
+      || e.screenY > window.screenY + window.outerHeight || (e.clientX <= 0 && e.clientY <= 0);
+    if (outside && this.panels.includes(d.panel)) this.tearOffTab(d.panel, d.index, "window", { x: e.screenX, y: e.screenY });
+  }
+
+  /** Tab i becomes a panel of its own: a free window on the desktop (centred on `at`, client px) or a separate
+   *  window. A panel's only tab: the panel itself pops out (window) or stays (desktop: drag its header instead). */
+  tearOffTab(from: Panel, i: number, where: "free" | "window", at?: { x: number; y: number }) {
+    if (this.solo) return;
+    if (from.tabsNow().length < 2) {
+      if (where === "window") void this.detach(from);
+      return;
+    }
+    const tab = from.removeTab(i);
+    const s: PanelState = { ...this.blank(), ctx: tab.ctx, back: [...tab.back], ...(tab.name ? { tabs: [{ ...tab }], tab: 0 } : {}) };
+    if (where === "window") {
+      void this.addPanel("window", s);
+      return;
+    }
+    if (at) {
+      const g = this.gridEl.getBoundingClientRect();
+      const { W, H } = this.size();
+      const w = Math.min(0.9, Math.max(0.3, 520 / W)), h = Math.min(0.9, Math.max(0.35, 340 / H));
+      const cx = (at.x - g.left) / W, cy = (at.y - g.top) / H;
+      s.float = { x: Math.min(Math.max(cx - w / 2, 0), 1 - w), y: Math.min(Math.max(cy - 12 / H, 0), 1 - h), w, h };
+    }
+    this.createPanel(s, true);
+  }
+
+  /** A security dropped on a panel: security functions show it (CHART stays CHART), others open its DESC there;
+   *  W keeps its own drops (rows into groups). */
+  dropSecurity(p: Panel, sec: string) {
+    if (p.s.ctx?.fn === "W") return toast(t("Para pôr no W, digite o ticker no campo <ADICIONAR TICKER>", "To add to W, type the ticker in <ADD TICKER>"));
+    this.activate(p);
+    this.run(sec, p);
   }
 
   /** Close a panel (a snapped one's neighbours take its zone); panels renumber 1…n and the front-most window becomes
@@ -1473,12 +1769,14 @@ export class PanelManager {
     this.applyLayout();
     for (const p of this.panels) p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty();
     this.persist();
+    if (view.windows) this.replaceWindows(view.windows);
   }
 
   snapshot(): ViewDef {
     return { layout: settings.layout, tree: this.tree ? structuredClone(this.tree) : null,
              panels: this.panels.map((p) => ({ ...p.s, back: [], detached: undefined, float: p.s.float ? { ...p.s.float } : undefined,
-                                               tabs: p.s.tabs ? p.tabsNow().map((x) => ({ ...x, back: [] })) : undefined })) };
+                                               tabs: p.s.tabs ? p.tabsNow().map((x) => ({ ...x, back: [] })) : undefined })),
+             windows: this.solo ? undefined : this.windowsNow() };
   }
 
   /** A workspace still arranged as its layout preset: snapped into it, or free windows just where it puts them
@@ -1709,6 +2007,10 @@ export class PanelManager {
   setting(key: string, value: string) {
     const v = value.toLowerCase();
     if (key === "snap" && (v === "on" || v === "off")) return this.setSnap(v === "on");
+    if (key === "ribbon" && (v === "on" || v === "off")) {
+      setRibbon(v === "on");
+      return toast(`:ribbon ${v}`);
+    }
     if (key === "lang" && (v === "pt" || v === "en")) settings.lang = v;
     else if (key === "tz") settings.tz = value === "market" || !value ? "America/Sao_Paulo" : value;
     else if (key === "alias") settings.aliases = v === "on";
@@ -1723,7 +2025,7 @@ export class PanelManager {
         : v === "terminal" ? "terminal" : v === "classic" || v === "classico" ? "classic" : v === "dark" ? "dark" : "navy";
       settings.theme = th;
       document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :theme modern|modern-light|terminal|classic|navy|dark · :palette default|cb");
+    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :ribbon on|off · :theme modern|modern-light|terminal|classic|navy|dark · :palette default|cb");
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());

@@ -14,6 +14,7 @@ import { history, settings } from "../state";
 import { openMenu, type MenuItem } from "../menus";
 import { el } from "../ui";
 import { markets, marketTitle, subscribeMarkets } from "./markets";
+import { favoritesButton } from "./favorites";
 
 /** 16 px line icons (stroke = currentColor) shared by the top bar and the panel headers. */
 const ICONS: Record<string, string> = {
@@ -68,6 +69,8 @@ export interface TopbarHost {
   userItems(): MenuItem[];
   /** Signed-in user's display name, or null (no account on this copy). */
   userName(): string | null;
+  /** The active panel's command line (null: no panel or an empty one), for ★ FAV › Adicionar. */
+  activeCommand(): string | null;
 }
 
 export interface Topbar {
@@ -126,7 +129,8 @@ export function createTopbar(host: TopbarHost): Topbar {
                                   oncontextmenu: (e: MouseEvent) => { e.preventDefault(); themeMenu(e.currentTarget as HTMLElement); } },
     svgIcon("moon"));
   const avatar = el("button", { type: "button", class: "tb-avatar", onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, host.userItems(), { plain: true, alignRight: true }) });
-  const right = el("div", { class: "tb-right" }, pills, histBtn, fnBtn, langBtn, themeBtn, avatar);
+  const favBtn = favoritesButton(() => host.activeCommand(), (c) => host.run(c));
+  const right = el("div", { class: "tb-right" }, pills, favBtn, histBtn, fnBtn, langBtn, themeBtn, avatar);
 
   const root = el("div", { class: "tb-root", "data-tauri-drag-region": "deep" }, left, search, right);
 

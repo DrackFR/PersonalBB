@@ -1,20 +1,30 @@
-// Notices for new ALRT filings and triggered SALT rules. The ALRT/SALT badge polls (functions/alerts.ts, tools.ts) hand
-// their latest unread items to announce(); new ones reach the user as a system notification (Web Notifications API,
-// when the WebView offers it, permission was granted and the app is in the background) or else as a card in an in-app
-// stack. Off until switched on from the toggle in the ALRT/SALT toolbars; the choice is kept in localStorage.
+// Notices for new ALRT filings, triggered SALT rules and breaking Brazil-feed headlines. The ALRT/SALT badge polls
+// (functions/alerts.ts, tools.ts) hand their latest unread items to announce(), the ticker ribbon's poll
+// (shell/ribbon.ts) its headlines to announceNews(); new ones reach the user as a system notification (Web
+// Notifications API, when the WebView offers it, permission was granted and the app is in the background) or else as
+// a card in an in-app stack. Off until switched on from the toggle in the ALRT/SALT toolbars; the choice is kept in
+// localStorage.
 import { t } from "./format";
 import { load, save } from "./state";
 import { el, toast } from "./ui";
 
 export type Channel = "alrt" | "salt";
 export interface Notice { id: number; title: string; body: string }
+/** A Brazil-feed story handed to announceNews(). `hot`: worth a notice (AI score 5 or a regulator alert); null while
+ *  the AI has not rated it yet, so the next poll looks at it again. `at`: first publication (ISO). */
+export interface NewsNotice { key: string; title: string; body: string; at?: string | null; hot: boolean | null }
+/** Where a notice comes from: an ALRT/SALT channel (numeric ids) or the news feed (string keys). */
+type Source = Channel | "news";
 
 /** Fired on window when a notice is clicked; detail = the command line that shows the items (main.ts runs it). */
 export const NOTIFY_OPEN = "pbb:notify-open";
 
 const PREF_KEY = "pbb.notify";       // { on, asked }: notices wanted; the system permission was requested once
 const SEEN_KEY = "pbb.notify.seen";  // highest item id already handed to announce(), per channel
-const OPEN_CMD: Record<Channel, string> = { alrt: "ALRT NL", salt: "SALT" };
+const NEWS_SEEN_KEY = "pbb.notify.news"; // hashed keys of the headlines already looked at, present ones first
+const NEWS_SEEN_MAX = 400;           // kept keys (the feed sends ~40 per poll, so a story still listed is never forgotten)
+const NEWS_FRESH_MS = 6 * 3600_000;  // a story first published longer ago than this is recorded, not announced
+const OPEN_CMD: Record<Source, string> = { alrt: "ALRT NL", salt: "SALT", news: "NEWS" };
 const MAX_EACH = 3;                  // notices per poll and channel: beyond that, the newest two and a "+N" summary
 const MAX_CARDS = 6;                 // in-app cards on screen at once (the oldest leave first)
 const CARD_MS = 12_000;
@@ -35,36 +45,81 @@ export function announce(channel: Channel, items: Notice[]) {
   if (top !== mark) save(SEEN_KEY, { ...seen, [channel]: top });
   if (mark === undefined || !notifyOn()) return;
   const fresh = items.filter((n) => n.id > mark).sort((a, b) => b.id - a.id);
+  deliver(channel, fresh.map((n) => ({ ...n, tag: String(n.id) })),
+          channel === "alrt" ? t("Abra o ALRT para ver todos", "Open ALRT to see them all") : t("Abra o SALT para ver todos", "Open SALT to see them all"));
+}
+
+/** Hand the news feed's current stories over (newest first). As with announce(), the first call on a profile only
+ *  records them, and they are recorded while notices are off; later, a story not looked at before becomes a notice
+ *  when it is hot, and is recorded once its verdict is in (hot !== null), so an unrated one is looked at again on
+ *  the next poll. Stories first published more than NEWS_FRESH_MS ago are recorded without a notice. */
+export function announceNews(items: NewsNotice[]) {
+  const stored = load<string[] | null>(NEWS_SEEN_KEY, null);
+  const ids = items.map((n) => newsId(n.key));
+  // An empty record counts as none: on a new profile the feed is still empty until the worker's first collection.
+  if (!stored?.length) {
+    if (ids.length) save(NEWS_SEEN_KEY, ids.slice(0, NEWS_SEEN_MAX));
+    return;
+  }
+  const seen = new Set(stored);
+  const on = notifyOn();
+  const isFresh = items.map((n, i) => !seen.has(ids[i]) && (n.hot !== null || !on));
+  const fresh = items.filter((_, i) => isFresh[i]);
+  // Present stories go first, so one still listed is never pushed out of the cap by older ones.
+  const next = [...new Set([...ids.filter((id, i) => seen.has(id) || isFresh[i]), ...stored])].slice(0, NEWS_SEEN_MAX);
+  if (next.length !== stored.length || next.some((id, i) => id !== stored[i])) save(NEWS_SEEN_KEY, next);
+  if (!on) return;
+  const since = Date.now() - NEWS_FRESH_MS;
+  const hot = fresh.filter((n) => n.hot && !(Date.parse(n.at ?? "") < since));
+  deliver("news", hot.map((n) => ({ ...n, tag: newsId(n.key) })), t("Abra o NEWS para ver todas", "Open NEWS to see them all"));
+}
+
+/** Short stable id of a news key (the keys are URLs, some 400+ characters): 53-bit cyrb53 in base 36. */
+function newsId(key: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+interface Shown { tag: string; title: string; body: string }
+
+/** Show a poll's new items, newest first: up to MAX_EACH, or the newest two and a "+N" card that opens the list. */
+function deliver(src: Source, fresh: Shown[], moreBody: string) {
   if (!fresh.length) return;
   // System notifications reach a minimised or background window; while the user looks at the app a card is enough.
   const show = systemGranted() && (document.hidden || !document.hasFocus()) ? systemNotice : cardNotice;
   const each = fresh.length > MAX_EACH ? MAX_EACH - 1 : MAX_EACH;
-  fresh.slice(0, each).forEach((n) => show(channel, n));
+  fresh.slice(0, each).forEach((n) => show(src, n));
   const rest = fresh.length - each;
-  if (rest > 0) show(channel, { id: 0, title: t(`+${rest} novos`, `+${rest} more`),
-                                body: channel === "alrt" ? t("Abra o ALRT para ver todos", "Open ALRT to see them all") : t("Abra o SALT para ver todos", "Open SALT to see them all") });
+  if (rest > 0) show(src, { tag: "0", title: src === "news" ? t(`+${rest} novas`, `+${rest} more`) : t(`+${rest} novos`, `+${rest} more`), body: moreBody });
 }
 
-function openChannel(channel: Channel) {
+function openChannel(src: Source) {
   window.focus();
-  dispatchEvent(new CustomEvent(NOTIFY_OPEN, { detail: OPEN_CMD[channel] }));
+  dispatchEvent(new CustomEvent(NOTIFY_OPEN, { detail: OPEN_CMD[src] }));
 }
 
-function systemNotice(channel: Channel, n: Notice) {
+function systemNotice(src: Source, n: Shown) {
   try {
-    const note = new Notification(n.title, { body: n.body, tag: `pbb-${channel}-${n.id}` });
+    const note = new Notification(n.title, { body: n.body, tag: `pbb-${src}-${n.tag}` });
     note.onclick = () => {
       note.close();
-      openChannel(channel);
+      openChannel(src);
     };
   } catch {
-    cardNotice(channel, n); // some WebViews expose the API but refuse to construct (e.g. outside a service worker)
+    cardNotice(src, n); // some WebViews expose the API but refuse to construct (e.g. outside a service worker)
   }
 }
 
 let stack: HTMLElement | null = null;
 
-function cardNotice(channel: Channel, n: Notice) {
+function cardNotice(channel: Source, n: Shown) {
   if (!stack?.isConnected) {
     stack = el("div", { class: "ntf-stack", role: "region", "aria-live": "polite", "aria-label": t("Avisos", "Notices") });
     document.body.append(stack);

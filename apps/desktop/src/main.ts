@@ -28,6 +28,11 @@ import { startMarkets } from "./shell/markets";
 import { installSearch } from "./shell/search";
 import { openGallery, closeGallery } from "./shell/gallery";
 import { listenSettings, mountSettingsPage } from "./settingsdialog";
+import { installSecurityActions } from "./secactions";
+import { ctxToCommand } from "./command";
+import { handleFavoriteKey } from "./shell/favorites";
+import { mountRibbon } from "./shell/ribbon";
+import { NOTIFY_OPEN } from "./notify";
 
 installTitlebar(); // no-op when titlebar.ts already installed it on import
 
@@ -69,6 +74,7 @@ if (settingsCmd) {
   let ready = false;
   const grid = document.getElementById("grid")!;
   const mgr = new PanelManager(grid, () => ready && paintChrome(), solo);
+  installSecurityActions(mgr);
   ready = true;
   // Commands the settings window sends back (a setting such as :theme, or a function that opens in a panel).
   if (!solo) listenSettings((cmd) => mgr.run(cmd));
@@ -120,7 +126,7 @@ if (settingsCmd) {
     const tpl = VIEWS[name];
     if (!tpl) return false;
     const norm = (ps: ViewDef["panels"]) => JSON.stringify(ps.map((p) => ({ g: p.group, pin: p.pinned, ctx: p.ctx })));
-    return v.layout === tpl.layout && norm(v.panels) === norm(tpl.panels) && mgr.inPreset(v);
+    return v.layout === tpl.layout && norm(v.panels) === norm(tpl.panels) && mgr.inPreset(v) && !v.windows?.length;
   }
 
   // First store after the upgrade to workspaces: the live panels may have drifted far from the saved view (views were
@@ -279,6 +285,7 @@ if (settingsCmd) {
     openGallery: showGallery,
     userItems,
     userName: () => (session?.signed_in ? session.display_name || session.username || null : null),
+    activeCommand: () => (mgr.active?.s.ctx ? ctxToCommand(mgr.active.s.ctx) : null),
   });
   // The first row of #app, under the thin window title bar (Tauri) or at the top of the page (plain browser).
   document.getElementById("topbar")!.append(topbar.root);
@@ -335,6 +342,12 @@ if (settingsCmd) {
   // Triggered price/news alerts (SALT) not yet seen.
   let saltCount = 0;
   if (!solo) startSaltBadge((n) => { saltCount = n; paintStatus(); });
+  // Scrolling quotes and top headlines over the footer, and breaking-news notices (score 5); a clicked notice
+  // (ALRT, SALT or news) runs its command here.
+  if (!solo) {
+    mountRibbon(statusbar, (c) => mgr.run(c));
+    addEventListener(NOTIFY_OPEN, (e) => mgr.run((e as CustomEvent<string>).detail));
+  }
 
   /** Slim footer: worker state, ALRT/SALT badges, active panel, shortcuts, time (B3/NYSE moved to the top bar). */
   function paintStatus() {
@@ -350,7 +363,9 @@ if (settingsCmd) {
                                 onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
       saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
                                onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
-      el("span", { class: "sp" }, "Ctrl+K · Ctrl+T · F1 · Alt+← · Ctrl+1–9"),
+      el("span", { class: "sp", title: t("Ctrl+roda do mouse ou Ctrl+= / Ctrl+- / Ctrl+0: zoom do painel ativo · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty",
+                                         "Ctrl+wheel or Ctrl+= / Ctrl+- / Ctrl+0: active panel zoom · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty") },
+        "Ctrl+K · Ctrl+T · F1 · F8–F12 · Alt+← · Ctrl+1–9 · Ctrl+Shift+1–9"),
       el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
     );
   }
@@ -367,8 +382,25 @@ if (settingsCmd) {
   setInterval(pollHealth, 30000);
 
   // ------------------------------------------------------------- global keys
+  /** Bloomberg's yellow market-sector keys. After a ticker they add its sector (PETR4 <EQUITY>, IBOV <INDEX>,
+   *  USDBRL <CURNCY>, BRENT <CMDTY>; F9 Govt turns the line into BOND) and Enter runs it, a function may follow;
+   *  on an empty command line they open that market's overview. */
+  const SECTOR_KEYS: Record<string, [word: string, overview: string]> = {
+    F8: ["EQUITY", "MOST"], F9: ["GOVT", "CURVE BR"], F10: ["INDEX", "WEI"], F11: ["CURNCY", "CROSS"], F12: ["CMDTY", "GLCO"],
+  };
+  function yellowKey(key: string) {
+    const [word, overview] = SECTOR_KEYS[key];
+    const text = cmd.value.trim().toUpperCase();
+    if (!text) return mgr.run(overview);
+    const base = text.replace(/\s+(EQUITY|GOVT|CORP|INDEX|CURNCY|CMDTY|COMDTY|EQ|IDX|FX|CMD)$/, "");
+    cmd.value = word === "GOVT" ? `${base.startsWith("BOND ") ? base : `BOND ${base}`} ` : `${base} ${word} `;
+    cmd.focus();
+    cmd.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   document.addEventListener("keydown", (e) => {
     if (document.querySelector(".gal-overlay")) return; // the gallery owns the keyboard while open
+    if (handleFavoriteKey(e, (c) => mgr.run(c))) return; // Ctrl+Shift+1…9: favourite commands
     const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement
       || (e.target as HTMLElement | null)?.isContentEditable;
     if ((e.ctrlKey && e.key.toLowerCase() === "k") || e.key === "F2" || (!inField && e.key === "/")) {
@@ -388,6 +420,13 @@ if (settingsCmd) {
     } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e") {
       e.preventDefault();
       mgr.active?.exportCsv();
+    } else if (e.ctrlKey && !e.altKey && !e.shiftKey && ["0", "=", "+", "-"].includes(e.key)) {
+      // Ctrl+0 / Ctrl+= / Ctrl+-: the active panel's zoom (Ctrl+wheel over a panel does the same).
+      e.preventDefault();
+      mgr.active?.stepZoom(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
+    } else if (SECTOR_KEYS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      yellowKey(e.key);
     } else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "t" && !solo) {
       // Ctrl+T: new panel (splits the active one); Ctrl+Shift+T: new panel in its own window.
       e.preventDefault();

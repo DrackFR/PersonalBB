@@ -36,7 +36,10 @@ register({
                     "A bare ticker keeps the panel's function (or DESC). The typed ticker is broadcast to other unpinned panels in the same group (A–F).")),
       el("h3", {}, t("Teclado", "Keyboard")),
       el("p", {}, "Ctrl+K / F2 / " + t("digitar letras", "type letters") + " → " + t("linha de comando", "command line") + " · Tab " + t("completa", "completes") + " · Esc " + t("limpa / volta ao painel", "clears / back to panel") +
-        " · Alt+← " + t("voltar", "back") + " · Ctrl+1–4 " + t("painel", "panel") + " · F1 " + t("ajuda", "help") + " · Ctrl+Shift+E " + t("exportar CSV", "export CSV") + " · Ctrl+C " + t("copia tabela (TSV)", "copies table (TSV)")),
+        " · Alt+← " + t("voltar", "back") + " · Ctrl+1–9 " + t("painel", "panel") + " · F1 " + t("ajuda", "help") + " · Ctrl+Shift+E " + t("exportar CSV", "export CSV") + " · Ctrl+C " + t("copia tabela (TSV)", "copies table (TSV)") +
+        " · Ctrl+" + t("roda", "wheel") + " / Ctrl+= / Ctrl+- / Ctrl+0 " + t("zoom do painel", "panel zoom")),
+      el("p", {}, t("Teclas amarelas: depois do ticker, F8 Equity, F10 Index, F11 Curncy e F12 Comdty acrescentam o setor (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) e F9 Govt leva ao BOND; Enter executa. Com a linha vazia abrem o panorama do mercado: MOST, CURVE BR, WEI, CROSS e GLCO.",
+                    "Yellow keys: after a ticker, F8 Equity, F10 Index, F11 Curncy and F12 Comdty add the sector (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) and F9 Govt goes to BOND; Enter runs it. On an empty line they open the market overview: MOST, CURVE BR, WEI, CROSS and GLCO.")),
       el("p", {}, t("Shell: ", "Shell: "), el("code", {}, "LAYOUT 2x2|1+2|3x1|1|AUTO|CASCADE · FLOAT · GROUP A–F · PIN · BACK · CLEAR")),
       el("h3", {}, t("Janelas", "Windows")),
       el("p", {}, t("Cada painel é uma janela livre: arraste pelo cabeçalho, redimensione por qualquer borda ou canto, sobreponha; o clique traz para a frente. Com o encaixe ligado (",
@@ -44,6 +47,8 @@ register({
         el("code", {}, ":snap on"),
         t(" ou menu do workspace), arraste até uma borda (metade) ou canto (quarto) para encaixar — as janelas encaixadas se reorganizam juntas, a borda entre elas redimensiona as duas, e arrastar uma para fora a solta. Shift ao arrastar: encaixa ao lado de um painel encaixado (bordas) ou troca os dois (meio). Esc cancela.",
           " or the workspace menu), drag to a side (half) or corner (quarter) to snap — snapped windows re-arrange together, the border between two resizes both, and dragging one away frees it. Shift while dragging: snap beside a snapped panel (edges) or swap the two (middle). Esc cancels.")),
+      el("p", {}, t("Abas: o + abre uma aba no painel; arraste uma aba para reordenar, para outro painel (ela muda de painel), para a área de trabalho vazia (vira um painel) ou para fora da janela do app (vira uma janela própria); duplo clique renomeia, botão do meio fecha, botão direito tem o resto. Ativos: botão direito em qualquer ticker (W, notícias, cabeçalho do painel…) abre as funções dele; arraste-o para outro painel para carregá-lo ali. Workspaces guardam também as janelas destacadas e o lugar delas em cada monitor; no app instalado, as janelas voltam onde estavam ao reabrir.",
+                    "Tabs: + opens a tab in the panel; drag a tab to reorder, onto another panel (it moves there), onto the empty desktop (it becomes a panel) or out of the app window (a window of its own); double-click renames, middle-click closes, right-click has the rest. Securities: right-click any ticker (W, news, the panel header…) for its functions; drag it onto another panel to load it there. Workspaces also keep the popped-out windows and their place on each monitor; in the installed app the windows come back where they were when it reopens.")),
       el("h3", {}, t("Funções", "Functions")),
       table(visible().map((d) => ({ name: d.name, title: t(...d.title), usage: d.usage })), [
         { key: "name", label: t("Função", "Function"), fmt: (x) => el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); v.run(`HELP ${x}`); } }, x) },

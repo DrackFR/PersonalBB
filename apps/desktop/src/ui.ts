@@ -95,6 +95,8 @@ export function table<T extends Record<string, any>>(
   rows: T[],
   cols: Col<T>[],
   opts: { sortable?: boolean; rowClass?: (r: T) => string; onRow?: (r: T) => void; numbered?: boolean; start?: number;
+          /** The row's security: the row gets data-sec (right-click for its functions, drag onto a panel; secactions.ts). */
+          sec?: (r: T) => string | null | undefined;
           /** Fit the panel width: fixed layout, long text cut with "…" (full text in the cell tooltip). */ fit?: boolean;
           /** Summary rows under the data (median, mean…): same columns, never sorted; `cols` may re-format them. */
           footer?: { rows: T[]; cols?: Col<T>[]; rowClass?: (r: T) => string }[] } = {},
@@ -187,7 +189,7 @@ export function table<T extends Record<string, any>>(
   function paint() {
     tbody.replaceChildren(...data.map((r, idx) =>
       el("tr", { class: opts.rowClass?.(r) ?? "", onclick: opts.onRow ? (e: Event) => select(e.currentTarget as HTMLElement, r) : undefined,
-                 style: opts.onRow ? { cursor: "pointer" } : undefined },
+                 style: opts.onRow ? { cursor: "pointer" } : undefined, "data-sec": opts.sec?.(r) || undefined },
         opts.numbered ? el("td", { class: "rn" }, `${idx + (opts.start ?? 1)})`) : null,
         cols.map((c) => cell(c, r)))));
   }

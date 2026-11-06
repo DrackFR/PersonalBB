@@ -119,6 +119,14 @@ class FeedFilterTest(unittest.TestCase):
         for name in ("Valor", "VALOR", "valor"):
             self.assertEqual([g["title"] for g in newsfeed.feed(publisher=name)["groups"]], ["IPCA desacelera"], name)
 
+    def test_several_topics_and_outlets(self):
+        # NEWS Opções picks several topics / outlets at once: a story matching any of them is kept.
+        self.test_choices_do_not_shrink_with_filters()
+        titles = lambda **kw: sorted(g["title"] for g in newsfeed.feed(**kw)["groups"])  # noqa: E731
+        self.assertEqual(titles(topic="juros,inflacao"), ["Copom mantém Selic", "IPCA desacelera"])
+        self.assertEqual(titles(publisher="VALOR,INFOMONEY"), ["Copom mantém Selic", "IPCA desacelera"])
+        self.assertEqual(titles(topic="juros,inflacao", publisher="VALOR"), ["IPCA desacelera"])
+
 
 if __name__ == "__main__":
     unittest.main()

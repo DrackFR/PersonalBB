@@ -22,3 +22,10 @@
 :root[data-theme="modern-light"] .ptab:hover, :root[data-theme="modern-light"] .ptab-add:hover { background: #c3cad5; color: #111; }
 :root[data-theme="modern-light"] .ptab.on { background: #ffffff; color: #111; }
 :root[data-theme="modern-light"] .ptab-g { color: #4a5262; }
+
+/* Dragging: a bar before the tab a dragged tab would land in front of; the panel or desktop it would drop on */
+.ptab.pt-drop, .ptab-add.pt-drop { box-shadow: inset 2px 0 0 #fb8b1e; }
+.ptab[draggable="true"] { cursor: grab; }
+body.ptab-dragging .ptab { cursor: grabbing; }
+.panel.pdrop { outline: 2px dashed #fb8b1e; outline-offset: -2px; }
+#grid.desk-drop { outline: 2px dashed #5c5c5c; outline-offset: -4px; }

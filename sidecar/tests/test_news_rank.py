@@ -45,6 +45,15 @@ class NewsRankTest(unittest.TestCase):
         c.assert_not_called()
         self.assertEqual(again["items"]["a"]["score"], 5)
 
+    def test_repeated_headline_is_no_translation(self):
+        # A Portuguese headline sent with its lead: the model may echo "headline — lead" as tr; that is no translation.
+        items = [{"id": "p", "title": "Copom mantém a Selic", "summary": "Juros ficam em 15%"}]
+        fake = reply([{"n": 1, "score": 5, "tr": "Copom mantém a Selic — Juros ficam em 15%", "why": "juros"}])
+        with mock.patch.object(ai, "call", return_value=fake) as c:
+            out = aidocs.news_rank({"items": items})
+        self.assertIn("(lead: Juros ficam em 15%)", c.call_args[0][1]["messages"][0]["content"])
+        self.assertEqual(out["items"]["p"]["tr"], "")
+
     def test_without_key_reports_disabled(self):
         with mock.patch.object(ai.secrets, "get", return_value=None), mock.patch.object(ai, "call") as c:
             out = aidocs.news_rank({"items": [{"id": "x", "title": "Headline"}]})

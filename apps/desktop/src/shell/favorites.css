@@ -1,0 +1,53 @@
+/* Favourite commands (shell/favorites.ts): the ★ FAV top-bar button (a .tb-tx like HIST, styled by shell.css and the
+   themes), the hotkey hints in its menu, the "Gerenciar favoritos" dialog (inside account.ts openModal, whose fields
+   and buttons it reuses) and nothing for the FAV panel (a plain table). Theme tokens only: the modern palettes define
+   --m-*, terminal / navy / dark define --t-* (theme-shape.css), classic keeps the unscoped palette of styles.css. */
+:root {
+  --fav-line: var(--m-line, var(--t-line, var(--border)));
+  --fav-acc: var(--m-acc, var(--t-fill, var(--btn-on)));
+  --fav-soft: var(--m-acc-soft, var(--t-acc-soft, rgba(110, 168, 255, .16)));
+  --fav-radius: var(--m-radius, var(--t-radius, 4px));
+}
+
+/* ---- top bar: classic hides the icons of .tb-tx and narrow windows hide their text; keep the star then ---- */
+@media (max-width: 1180px) { html:root[data-theme="classic"] .tb-tx.fav-btn .ico { display: inline-flex; } }
+
+/* ---- menu: label on the left, hotkey (or the command to add) in grey on the right ---- */
+.menu.fav-menu [role="menuitem"] { display: flex; align-items: baseline; }
+.menu.fav-menu [role="menuitem"] .tx { flex: 1 1 auto; min-width: 0; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+.fav-key { flex: none; max-width: 200px; margin-left: 28px; overflow: hidden; text-overflow: ellipsis; font-size: 11px;
+  color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* ---- dialog ---- */
+.acct-modal:has(.fav-mgr) { width: min(660px, calc(100vw - 32px)); }
+.fav-mgr { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.fav-mgr .acct-p { margin: 0; }
+.fav-list { display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 420px); overflow-y: auto; }
+.fav-row, .fav-hd { display: grid; grid-template-columns: 86px minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
+.fav-hd { padding-right: 2px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.fav-k { font: inherit; font-size: 11px; white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.fav-k.none { color: var(--text-muted); }
+.fav-row .acct-in, .fav-add .acct-in { height: 26px; font-size: 12px; }
+.fav-row .acct-in.fav-bad { border-color: var(--down); }
+.fav-acts { display: inline-flex; gap: 2px; }
+.fav-ib { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; font: inherit; cursor: pointer;
+  color: var(--text-secondary); background: transparent; border: 1px solid transparent; border-radius: var(--fav-radius); }
+.fav-ib .ico { display: inline-flex; }
+.fav-ib:hover:not(:disabled) { color: var(--text-primary); border-color: var(--fav-line); background: var(--fav-soft); }
+.fav-ib.fav-del:hover:not(:disabled) { color: var(--down); }
+.fav-ib:disabled { opacity: .3; cursor: default; }
+.fav-ib:focus-visible { outline: 2px solid var(--fav-acc); outline-offset: -2px; }
+.fav-empty { margin: 2px 0; color: var(--text-muted); line-height: 1.45; }
+.fav-add { display: flex; gap: 6px; align-items: center; padding-top: 8px; border-top: 1px solid var(--fav-line); }
+.fav-add .acct-in { flex: 1 1 auto; }
+.fav-add .acct-btn { height: 26px; }
+.fav-mgr .acct-msg { min-height: 0; margin-top: 0; }
+.fav-mgr .acct-msg:empty { display: none; }
+
+/* classic (Bloomberg look): amber hotkeys like the terminal's labels, square controls */
+html:root[data-theme="classic"] .fav-k { color: var(--label); }
+html:root[data-theme="classic"] .fav-ib:hover:not(:disabled) { background: var(--btn); border-color: var(--btn); }
+
+/* modern-light: the accent wash is faint on white; give the hovered row buttons a visible edge */
+:root[data-theme="modern-light"] .fav-ib:hover:not(:disabled) { border-color: var(--m-line); background: var(--bg-hover); }
+:root[data-theme="modern-light"] .fav-k { color: var(--text-secondary); }

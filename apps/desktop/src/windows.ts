@@ -5,27 +5,50 @@ import { isTauri } from "./api";
 export const WINDOW_ID = Math.random().toString(36).slice(2);
 export const channel: BroadcastChannel | null = "BroadcastChannel" in window ? new BroadcastChannel("pbb-panels") : null;
 
+/** A window's place on the screens (CSS px, the virtual desktop's coordinates: other monitors may be negative). */
+export interface WinRect { x: number; y: number; w: number; h: number }
+
 export type WinMsg =
   | { type: "link"; from: string; group: string; security: string }
   | { type: "close"; token: string }      // main → detached: return the panel
   | { type: "closed"; token: string }     // detached → main: window closed by the user
-  | { type: "adopt"; token: string; state: any }; // window → main: move this panel into the main grid
+  | { type: "adopt"; token: string; state: any } // window → main: move this panel into the main grid
+  | { type: "ping" }                               // main → windows: say where you are
+  | { type: "alive"; token: string; rect: WinRect }; // window → main: still open, here (every few seconds)
 
 export const post = (m: WinMsg) => channel?.postMessage(m);
 
-export async function openPanelWindow(token: string, title: string, width = 960, height = 620): Promise<boolean> {
+export const windowRect = (): WinRect => ({ x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight });
+
+/** Whether a point is on one of the screens now (a saved place on a monitor since unplugged is not). */
+async function onScreen(at: { x: number; y: number }): Promise<boolean> {
+  try {
+    const { availableMonitors } = await import("@tauri-apps/api/window");
+    return (await availableMonitors()).some((m) => {
+      const k = m.scaleFactor || 1, x0 = m.position.x / k, y0 = m.position.y / k;
+      return at.x >= x0 - 16 && at.y >= y0 - 16 && at.x < x0 + m.size.width / k - 40 && at.y < y0 + m.size.height / k - 40;
+    });
+  } catch {
+    return true;
+  }
+}
+
+/** Open a panel window; `at` puts it at that screen position (workspaces remember where their windows were). */
+export async function openPanelWindow(token: string, title: string, width = 960, height = 620, at?: { x: number; y: number }): Promise<boolean> {
   const url = `index.html?solo=${encodeURIComponent(token)}`;
   if (isTauri) {
     const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+    const place = at && (await onScreen(at)) ? { x: Math.round(at.x), y: Math.round(at.y) } : {};
     // Undecorated like the main window: titlebar.ts draws the same bar (shadow keeps native edge resizing).
-    const w = new WebviewWindow(`panel-${token}`, { url, title, width, height, minWidth: 420, minHeight: 300, backgroundColor: "#000000",
+    const w = new WebviewWindow(`panel-${token}`, { url, title, width, height, ...place, minWidth: 420, minHeight: 300, backgroundColor: "#000000",
                                                      decorations: false, shadow: true });
     return await new Promise((ok) => {
       w.once("tauri://created", () => ok(true));
       w.once("tauri://error", () => ok(false));
     });
   }
-  return !!window.open(url, `pbb-${token}`, `popup=yes,width=${width},height=${height}`);
+  const place = at ? `,left=${Math.round(at.x)},top=${Math.round(at.y)}` : "";
+  return !!window.open(url, `pbb-${token}`, `popup=yes,width=${Math.round(width)},height=${Math.round(height)}${place}`);
 }
 
 export async function closeThisWindow() {

@@ -537,7 +537,8 @@ def matches(r: dict, terms: list[list[str]]) -> bool:
 def feed(kind: str | None = None, publisher: str | None = None, topic: str | None = None, ticker: str | None = None,
          hours: int = 72, limit: int = 150, q: str | None = None) -> dict:
     """Grouped feed: the first publication of a story leads; other outlets that ran it follow
-    (one per outlet); groups are ordered by their latest item. `q` filters by search terms (search_terms)."""
+    (one per outlet); groups are ordered by their latest item. `topic` and `publisher` take one value or several
+    separated by commas (any of them); `q` filters by search terms (search_terms)."""
     _db()
     state = _state()
     enabled = [s for s in SOURCES if state.get(s[0], {}).get("enabled", 1)]
@@ -548,6 +549,9 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
     out = []
     enabled_ids = {s[0] for s in enabled}
     terms = search_terms(q)
+    topics = {x.strip().lower() for x in (topic or "").split(",") if x.strip()}
+    # Outlet names arrive from command tails in upper case ("G1", "MONEY TIMES"): compare case-insensitively.
+    outlets = {x.strip().casefold() for x in (publisher or "").split(",") if x.strip()}
     topic_stories: dict[str, set] = {t: set() for t in TOPIC_LABEL}
     for r in items:
         src = SOURCE_BY_ID.get(r["source"])
@@ -558,10 +562,9 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
         # (as in Soar): picking a filter must never make the other choices disappear.
         for tp in r["topics"]:
             topic_stories.setdefault(tp, set()).add(r["cluster_key"] or r["key"])
-        # Outlet names arrive from command tails in upper case ("G1", "MONEY TIMES"): compare case-insensitively.
-        if r["source"] not in allowed or (publisher and src[1].casefold() != publisher.casefold()):
+        if r["source"] not in allowed or (outlets and src[1].casefold() not in outlets):
             continue
-        if (topic and topic not in r["topics"]) or (ticker and ticker.upper() not in r["tickers"]):
+        if (topics and topics.isdisjoint(r["topics"])) or (ticker and ticker.upper() not in r["tickers"]):
             continue
         if terms and not matches(r, terms):
             continue

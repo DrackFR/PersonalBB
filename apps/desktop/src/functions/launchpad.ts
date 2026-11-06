@@ -10,7 +10,8 @@ import { closeMenu, enterMenu, menuOpen, moveMenu, openMenu, type MenuItem } fro
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
 import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
-import { aiState, arrange, headlineText, newsPrefs, rankItems, relBars, relClass, saveNewsPrefs, verdictOf, type NewsPrefs, type RankItem } from "./newsai";
+import { openStory } from "./storyreader";
+import { aiState, arrange, headlineText, newsPrefs, rankItems, relBars, relClass, saveNewsPrefs, verdictOf, type NewsPrefs } from "./newsai";
 import "./monitor.css";
 import "./news.css";
 
@@ -811,7 +812,8 @@ register({
             f && xs.length ? f(xs.reduce((a, x) => a + x, 0) / xs.length) : "");
         })));
         for (const r of s.rows) {
-          const tr = el("tr", { class: r.ticker === selected ? "sel" : "", style: { cursor: "pointer" } },
+          // data-sec: right-click opens the security's functions, dragging drops it on another panel (secactions.ts).
+          const tr = el("tr", { class: r.ticker === selected ? "sel" : "", style: { cursor: "pointer" }, "data-sec": r.ticker },
             el("td", { class: "rn" }, `${picks.length + 1})`), cols.map((c) => cellFor(c, r)));
           tr.addEventListener("click", () => select(tr, r));
           if (custom) {
@@ -893,7 +895,7 @@ register({
           last = { rows, bench, cols: orderedCols(cols) };
           paintGrouped();
         } else {
-          const tbl = table(rows, cols, { sortable: true, numbered: true, onRow: (r) => { selected = r.ticker; v.link(r.ticker); } });
+          const tbl = table(rows, cols, { sortable: true, numbered: true, sec: (r) => r.ticker, onRow: (r) => { selected = r.ticker; v.link(r.ticker); } });
           tbl.classList.add("wmon");
           // Header glyph above the volume bars (table() labels are plain text).
           const at = orderedCols(cols).findIndex((c) => c.key === "ticker");
@@ -1040,36 +1042,23 @@ function newsTime(iso: string | null | undefined): string {
 }
 
 const tickerChips = (v: View, tickers: string[]) =>
-  tickers.length ? el("span", {}, ...tickers.slice(0, 3).map((tk) => el("a", { href: "#", class: "tkchip", title: t(`Carregar ${tk} no grupo`, `Load ${tk} into the group`),
+  tickers.length ? el("span", {}, ...tickers.slice(0, 3).map((tk) => el("a", { href: "#", class: "tkchip", "data-sec": tk, title: t(`Carregar ${tk} no grupo · botão direito: funções · arraste para outro painel`, `Load ${tk} into the group · right-click: functions · drag onto another panel`),
     onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(tk); } }, tk)), tickers.length > 3 ? el("span", { class: "muted" }, ` +${tickers.length - 3}`) : null) : null;
 
-/** Legacy flat list (CVM IPE filings, Finnhub US/crypto). With `prefs` (US/crypto) the headlines carry the AI
- *  relevance bars and translation; `idOf` is the id their verdicts are stored under. */
-function newsTable(items: any[], withCompany: boolean, v?: View, prefs?: NewsPrefs, idOf?: (r: any) => string) {
-  const vd = (r: any) => (prefs && idOf ? verdictOf(idOf(r)) : undefined);
-  const cols: Col<any>[] = [
-    ...(prefs ? [{ key: "rel", label: t("Rel.", "Rel."), width: "40px", fmt: (_: unknown, r: any) => relBars(vd(r)), raw: (r: any) => vd(r)?.score ?? "" } as Col<any>] : []),
-    { key: "subject", label: t("Manchete", "Headline"), cls: () => (prefs ? "nws-h" : ""),
-      // A translated headline starts with its "Tradução:" label, as in the reference; the outlet then follows, muted.
-      fmt: (x, r) => (prefs && vd(r)?.tr && !prefs.original
-        ? el("span", {}, ...headlineText(x || "", vd(r), prefs), el("span", { class: "muted" }, ` — ${r.category}`))
-        : el("span", {}, `${r.alert ? "*" : ""}${r.category}: `, x || "")),
-      title: (r) => [`${r.category}: ${r.subject || ""}`, vd(r)?.tr ? `${t("Tradução", "Translation")}: ${vd(r)!.tr}` : "", vd(r)?.why ?? ""].filter(Boolean).join("\n") },
-    ...(withCompany ? [{ key: "ticker", label: "Ticker", width: "110px", fmt: (x: string, r: any) => x ?? (r.company ?? "").slice(0, 14) } as Col<any>] : []),
-    { key: "src", label: t("Fonte", "Src"), width: "90px", raw: (r) => r.src ?? "CVM", fmt: (x) => x ?? "CVM" },
-    { key: "delivered", label: t("Data", "Date"), width: "92px", num: true, fmt: date },
-  ];
-  const tbl = table(items, cols, {
-    numbered: true,
-    fit: true,
-    rowClass: (r) => [r.alert ? "alert" : "", relClass(vd(r))].filter(Boolean).join(" "),
-    // Regulator filings open in the in-terminal viewer; anything else in the browser.
-    onRow: (r) => (v && canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")),
-  });
-  return prefs ? el("div", { class: "nws-list" }, tbl) : tbl;
+/** A Finnhub (US, crypto) or CVM IPE item as a feed row, in the Brazil feed's story shape, so every region shares
+ *  one table. `raw` keeps the item (filings open in the document viewer from it). */
+function flatRow(r: any, region: string): any {
+  const doc = region === "DOCS";
+  return { key: `${doc ? "doc" : "fh"}:${r.link || r.subject}`, title: r.subject || r.type || "", summary: null, region,
+           kind: doc ? "oficial" : "imprensa", category: doc ? r.category : null, publisher: doc ? "CVM" : r.category || "Finnhub",
+           tickers: doc && r.ticker ? [r.ticker] : [], topics: [], others: [], latest: r.time ?? r.delivered, url: r.link,
+           alert: !!r.alert, raw: r };
 }
 
-/** Grouped Brazilian feed: one row per story (first publication), other outlets as "+N"; AI relevance bars first. */
+/** "16:05" today, "27/10" otherwise; a bare date (CVM filings) shows as the day. */
+const rowTime = (x: string | null | undefined) => (x && /^\d{4}-\d{2}-\d{2}$/.test(x) ? `${x.slice(8, 10)}/${x.slice(5, 7)}` : newsTime(x));
+
+/** The feed: one row per story (first publication), other outlets as "+N"; AI relevance bars first. */
 function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
   const cols: Col<any>[] = [
     { key: "rel", label: t("Rel.", "Rel."), width: "40px", fmt: (_, g) => relBars(verdictOf(g.key)), raw: (g) => verdictOf(g.key)?.score ?? "" },
@@ -1085,12 +1074,13 @@ function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
     { key: "topics", label: t("Tema", "Topic"), width: "96px", fmt: (x: string[]) => el("span", { class: "muted" }, x.slice(0, 2).map((k) => TOPICS[k] ?? k).join(", ")), raw: (g) => g.topics.join(" ") },
     { key: "publisher", label: t("Fonte", "Src"), width: "96px", cls: (_, g) => (g.kind === "oficial" ? "oficial" : "") },
     // Stories are ordered by their latest update (a new outlet picking it up bumps it), so show that time.
-    { key: "latest", label: t("Hora", "Time"), width: "64px", num: true, fmt: (x) => newsTime(x), raw: (g) => g.latest,
-      title: (g) => `${t("primeira publicação", "first published")} ${newsTime(g.published_at ?? g.collected_at)} · ${g.publisher}` },
+    { key: "latest", label: t("Hora", "Time"), width: "64px", num: true, fmt: (x) => rowTime(x), raw: (g) => g.latest,
+      title: (g) => `${t("primeira publicação", "first published")} ${rowTime(g.published_at ?? g.collected_at ?? g.latest)} · ${g.publisher}` },
   ];
   return el("div", { class: "nws-list" }, table(groups, cols, { numbered: true, fit: true,
     rowClass: (g) => [g.alert ? "alert" : "", relClass(verdictOf(g.key))].filter(Boolean).join(" "),
-    onRow: (g) => window.open(g.url, "_blank", "noopener") }));
+    // Regulator filings open in the in-terminal viewer; a story in the reader over the list (storyreader.ts).
+    onRow: (g) => (g.raw && canView(g.url) ? openDoc(v, g.raw, () => v.retail(v.ctx.tails)) : openStory(v, groups, groups.indexOf(g), prefs)) }));
 }
 
 const TOPICS: Record<string, string> = {
@@ -1141,38 +1131,63 @@ register({
   },
 });
 
-// NEWS tails: region (US, CRYPTO, DOCS), OFICIAL/IMPRENSA, T:<topic>, P:<outlet>, FONTES, and one Q:<term> per search
-// term ("_" stands for a space, "|" for "or"). A feed ("Criar feed") is a named panel tab holding such tails.
+// NEWS tails: regions (BR, US, CRYPTO, DOCS; none = BR), OFICIAL or IMPRENSA, T:<topic> and P:<outlet> (several of
+// each = any of them), FONTES, and one Q:<term> per search term ("_" stands for a space, "|" for "or"). Regions,
+// kinds, topics and outlets are multiple choices in Opções. A feed ("Criar feed") is a named panel tab holding such tails.
 const NEWS_REGIONS: [id: string, pt: string, en: string][] = [["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["CRYPTO", "Cripto", "Crypto"], ["DOCS", "Docs CVM", "CVM filings"]];
+const REGION_IDS = NEWS_REGIONS.map(([r]) => r);
+const KINDS: [id: string, pt: string, en: string][] = [["oficial", "Oficiais", "Official"], ["imprensa", "Imprensa", "Press"]];
 const qTail = (word: string) => (word.trim() ? `Q:${word.trim().replace(/\s*\|\s*/g, "|").replace(/\s+/g, "_")}` : "");
 const qLabel = (term: string) => term.replace(/_/g, " ").replace(/\|/g, " | ");
 /** The Bloomberg "AI" mark: two black sparkles on a yellow square. */
 const SPARK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="2" fill="#f5c400"/>'
   + '<path d="M6.4 3.2 7.5 6.5 10.8 7.6 7.5 8.7 6.4 12 5.3 8.7 2 7.6 5.3 6.5Z" fill="#111"/><path d="M11.6 2.2 12.1 3.7 13.6 4.2 12.1 4.7 11.6 6.2 11.1 4.7 9.6 4.2 11.1 3.7Z" fill="#111"/></svg>';
+/** Opções menus are multiple choice: picking an item re-renders the panel, and this reopens the menu on the new
+ *  render of the same panel, so the user keeps ticking. */
+let newsMenuAgain: { panel: number; menu: "opts" | "topic" | "pub" } | null = null;
 
 register({
   name: "NEWS",
   title: ["Notícias do mercado", "Market news"],
   aliases: ["TOP", "N"],
   tails: ["BR", "US", "CRYPTO", "DOCS", "OFICIAL", "IMPRENSA", "FONTES"],
-  usage: "NEWS [US|CRYPTO|DOCS|FONTES] [OFICIAL|IMPRENSA] [Q:termo]",
+  usage: "NEWS [BR] [US] [CRYPTO] [DOCS] [FONTES] [OFICIAL|IMPRENSA] [Q:termo]",
   help: [
-    "Brasil: releases oficiais (IBGE, BCB — incluindo comunicados e atas do Copom em vermelho —, CVM) e manchetes de 11 veículos por RSS, coletados a cada 5–15 min. Conteúdo patrocinado, esporte, loteria, entretenimento, ciência/saúde, estilo de vida, carreira e variedades ficam fora (filtro de tema do Soar). Matérias sobre o mesmo fato são agrupadas: a primeira publicação aparece e '+N' mostra os outros veículos. Temas e tickers por dicionário; clique no ticker para carregá-lo no grupo. Só título, link e lead — a matéria abre no site do veículo. EUA/Cripto: Finnhub. Docs CVM: documentos IPE. Barra laranja: busca nas manchetes (Enter adiciona um termo; use | para OU) e os filtros ativos (× remove). Criar feed: abre a busca atual numa aba nova com nome (a engrenagem da aba renomeia ou limpa o feed). Opções: região, tipo, tema, fonte, IA e fontes do feed. IA (Claude Haiku 5.5, effort baixo, requer ANTHROPIC_API_KEY): cada manchete recebe relevância de 1 a 5 (barras; 5 em vermelho) e, se estiver em outro idioma, tradução ('Tradução:'); ordenar por relevância e ocultar as pouco relevantes ficam em Opções. Resumo IA: resumo por tema das manchetes das últimas 24 h deste feed.",
-    "Brazil: official releases (IBGE, BCB — Copom statements and minutes in red —, CVM) and headlines from 11 outlets via RSS, polled every 5–15 min. Sponsored, sports, lottery, entertainment, science/health, lifestyle, careers and miscellany are filtered out (Soar topic filter). Stories about the same event are grouped: the first publication shows and '+N' lists the other outlets. Topics and tickers by dictionary; click a ticker to load it into the group. Title, link and lead only — the story opens on the outlet's site. US/Crypto: Finnhub. CVM Docs: IPE filings. Orange bar: search the headlines (Enter adds a term; | means or) and the active filters (× removes). Create feed: opens the current search in a new named tab (the tab's gear renames or clears the feed). Options: region, kind, topic, outlet, AI and the feed's sources. AI (Claude Haiku 5.5, low effort, needs ANTHROPIC_API_KEY): each headline gets a 1–5 relevance (bars; 5 in red) and, when in another language, a translation ('Translation:'); sorting by relevance and hiding minor stories are in Options. AI summary: a by-theme summary of this feed's last 24 h of headlines.",
+    "Brasil: releases oficiais (IBGE, BCB — incluindo comunicados e atas do Copom em vermelho —, CVM) e manchetes de 11 veículos por RSS, coletados a cada 5–15 min. Conteúdo patrocinado, esporte, loteria, entretenimento, ciência/saúde, estilo de vida, carreira e variedades ficam fora (filtro de tema do Soar). Matérias sobre o mesmo fato são agrupadas: a primeira publicação aparece e '+N' mostra os outros veículos. Temas e tickers por dicionário; clique no ticker para carregá-lo no grupo. Só título, link e lead — a matéria abre no site do veículo. EUA/Cripto: Finnhub. Docs CVM: documentos IPE. Opções: escolha várias regiões (aparecem juntas, por hora), tipos, temas e fontes — o menu fica aberto enquanto você marca; tipo, tema e fonte filtram o feed Brasil. Barra laranja: busca nas manchetes (Enter adiciona um termo; use | para OU) e os filtros ativos (× remove). Criar feed: abre a busca atual numa aba nova com nome (a engrenagem da aba renomeia ou limpa o feed). IA (Claude Haiku 5.5, effort baixo, requer ANTHROPIC_API_KEY): cada manchete recebe relevância de 1 a 5 (barras; 5 em vermelho) e, se estiver em outro idioma, tradução ('Tradução:'); ordenar por relevância e ocultar as pouco relevantes ficam em Opções. Resumo IA: resumo por tema das manchetes das últimas 24 h deste feed.",
+    "Brazil: official releases (IBGE, BCB — Copom statements and minutes in red —, CVM) and headlines from 11 outlets via RSS, polled every 5–15 min. Sponsored, sports, lottery, entertainment, science/health, lifestyle, careers and miscellany are filtered out (Soar topic filter). Stories about the same event are grouped: the first publication shows and '+N' lists the other outlets. Topics and tickers by dictionary; click a ticker to load it into the group. Title, link and lead only — the story opens on the outlet's site. US/Crypto: Finnhub. CVM Docs: IPE filings. Options: pick several regions (shown together, by time), kinds, topics and outlets — the menu stays open while you tick; kind, topic and outlet filter the Brazil feed. Orange bar: search the headlines (Enter adds a term; | means or) and the active filters (× removes). Create feed: opens the current search in a new named tab (the tab's gear renames or clears the feed). AI (Claude Haiku 5.5, low effort, needs ANTHROPIC_API_KEY): each headline gets a 1–5 relevance (bars; 5 in red) and, when in another language, a translation ('Translation:'); sorting by relevance and hiding minor stories are in Options. AI summary: a by-theme summary of this feed's last 24 h of headlines.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
-    const region = ["US", "CRYPTO", "DOCS"].find((r) => tails.includes(r)) ?? "BR";
-    const kind = tails.includes("OFICIAL") ? "oficial" : tails.includes("IMPRENSA") ? "imprensa" : "";
-    const topic = tails.find((x) => x.startsWith("T:"))?.slice(2).toLowerCase() ?? "";
-    const pub = tails.find((x) => x.startsWith("P:"))?.slice(2).replace(/_/g, " ") ?? "";
+    const regions = REGION_IDS.filter((r) => tails.includes(r));
+    if (!regions.length) regions.push("BR");
+    const hasBR = regions.includes("BR");
+    const kinds = KINDS.map(([k]) => k).filter((k) => tails.includes(k.toUpperCase()));
+    const topics = tails.filter((x) => x.startsWith("T:")).map((x) => x.slice(2).toLowerCase());
+    const pubs = tails.filter((x) => x.startsWith("P:")).map((x) => x.slice(2).replace(/_/g, " "));
     const qTails = tails.filter((x) => x.startsWith("Q:") && x.length > 2);
     const q = qTails.map((x) => x.slice(2)).join(";");
-    const showSources = tails.includes("FONTES");
+    const showSources = hasBR && tails.includes("FONTES");
     const prefs = newsPrefs();
-    const ranked = region === "BR" || region === "US" || region === "CRYPTO";
+    const again = newsMenuAgain?.panel === v.panelId ? newsMenuAgain.menu : null;
+    newsMenuAgain = null;
     const set = (drop: (x: string) => boolean, add?: string) =>
       v.retail([...tails.filter((x) => !drop(x) && x !== add), ...(add ? [add] : [])]);
+    /** Re-render with `next` and reopen `menu` (multiple choice). */
+    const tick = (menu: "opts" | "topic" | "pub", next: string[]) => { newsMenuAgain = { panel: v.panelId, menu }; v.retail(next); };
+    const withRegions = (rs: string[]) => [...(rs.length === 1 && rs[0] === "BR" ? [] : REGION_IDS.filter((r) => rs.includes(r))),
+                                           ...tails.filter((x) => !REGION_IDS.includes(x))];
+    const toggleRegion = (r: string) => {
+      const next = regions.includes(r) ? regions.filter((x) => x !== r) : [...regions, r];
+      tick("opts", next.length ? withRegions(next) : tails); // at least one region stays
+    };
+    // No kind tail = both kinds; unticking one leaves the other; unticking the last brings both back.
+    const kindOn = (k: string) => !kinds.length || kinds.includes(k);
+    const toggleKind = (k: string) => {
+      const on = KINDS.map(([x]) => x).filter((x) => (x === k ? !kindOn(x) : kindOn(x)));
+      tick("opts", [...tails.filter((x) => x !== "OFICIAL" && x !== "IMPRENSA" && !x.startsWith("P:")), ...(on.length === 1 ? [on[0].toUpperCase()] : [])]);
+    };
+    const toggleTail = (menu: "topic" | "pub", tail: string) => tick(menu, tails.includes(tail) ? tails.filter((x) => x !== tail) : [...tails, tail]);
+    const pubTail = (p: string) => `P:${p.toUpperCase().replace(/ /g, "_")}`;
     let feed: any = null; // latest Brazil feed response (its topics and outlets fill the Opções menus)
 
     // ---- menu row: Criar feed | Opções ▾ | Abrir busca
@@ -1188,40 +1203,44 @@ register({
       if (v.newTab) v.newTab(ctx, name);
       else v.retail(ctx.tails);
     };
-    const pref = (p: Partial<NewsPrefs>) => { saveNewsPrefs(p); v.retail(tails); };
+    const pref = (p: Partial<NewsPrefs>) => { saveNewsPrefs(p); tick("opts", tails); };
     const optsBtn = el("button", { type: "button", class: "nws-mi", onclick: () => openMenu(optsBtn, optionItems(), { plain: true }) },
       t("Opções", "Options"), el("span", { class: "nws-caret" }, "▾"));
+    // A menu item runs on mousedown, and that same mousedown then reaches the document handler that closes menus:
+    // the next menu opens after it.
+    const nextMenu = (items: () => MenuItem[]) => setTimeout(() => { if (!v.signal.aborted) openMenu(optsBtn, items(), { plain: true }); });
+    const summary = (ids: string[], name: (x: string) => string, all: string) =>
+      ids.length ? ids.slice(0, 2).map(name).join(", ") + (ids.length > 2 ? ` +${ids.length - 2}` : "") : all;
+    const pubName = (p: string) => feed?.publishers?.find((x: string) => x.toUpperCase() === p.toUpperCase()) ?? p;
     const optionItems = (): MenuItem[] => [
-      ...NEWS_REGIONS.map(([r, pt, en], i) => ({ label: t(pt, en), checked: r === region, ...(i ? {} : { head: t("Região", "Region") }),
-                                                  run: () => v.retail([...(r === "BR" ? [] : [r]), ...qTails]) })),
-      ...(region === "BR" ? [
-        ...[["", t("Todas", "All")], ["OFICIAL", t("Oficiais", "Official")], ["IMPRENSA", t("Imprensa", "Press")]].map(([k, l], i) => ({
-          label: l, checked: k.toLowerCase() === kind, ...(i ? {} : { head: t("Tipo", "Kind"), sep: true }),
-          run: () => set((x) => x === "OFICIAL" || x === "IMPRENSA" || x.startsWith("P:"), k || undefined) })),
-        { label: `${t("Tema", "Topic")}: ${topic ? TOPICS[topic] ?? topic : t("todos", "all")} …`, sep: true, run: () => openMenu(optsBtn, topicItems(), { plain: true }) },
-        { label: `${t("Fonte", "Outlet")}: ${pub || t("todas", "all")} …`, run: () => openMenu(optsBtn, pubItems(), { plain: true }) },
+      ...NEWS_REGIONS.map(([r, pt, en], i) => ({ label: t(pt, en), checked: regions.includes(r), ...(i ? {} : { head: t("Regiões", "Regions") }),
+                                                  run: () => toggleRegion(r) })),
+      ...(hasBR ? [
+        ...KINDS.map(([k, pt, en], i) => ({ label: t(pt, en), checked: kindOn(k), ...(i ? {} : { head: t("Tipo (Brasil)", "Kind (Brazil)"), sep: true }),
+                                            run: () => toggleKind(k) })),
+        { label: `${t("Temas", "Topics")}: ${summary(topics, (x) => TOPICS[x] ?? x, t("todos", "all"))} …`, sep: true, run: () => nextMenu(topicItems) },
+        { label: `${t("Fontes", "Outlets")}: ${summary(pubs, pubName, t("todas", "all"))} …`, run: () => nextMenu(pubItems) },
       ] : []),
-      ...(ranked ? [
-        { label: t("Traduzir e classificar com IA (Claude Haiku 5.5)", "Translate and rate with AI (Claude Haiku 5.5)"), checked: prefs.ai,
-          head: t("Inteligência artificial", "Artificial intelligence"), sep: true, run: () => pref({ ai: !prefs.ai }) },
-        { label: t("Ordenar por relevância", "Sort by relevance"), checked: prefs.ai && prefs.sort === "rel", disabled: !prefs.ai,
-          run: () => pref({ sort: prefs.sort === "rel" ? "time" : "rel" }) },
-        { label: t("Só as relevantes (4–5)", "Relevant only (4–5)"), checked: prefs.ai && prefs.min >= 4, disabled: !prefs.ai, run: () => pref({ min: prefs.min >= 4 ? 0 : 4 }) },
-        { label: t("Mostrar as manchetes originais", "Show the original headlines"), checked: prefs.original, disabled: !prefs.ai, run: () => pref({ original: !prefs.original }) },
-      ] : []),
-      ...(region === "BR" ? [
+      { label: t("Traduzir e classificar com IA (Claude Haiku 5.5)", "Translate and rate with AI (Claude Haiku 5.5)"), checked: prefs.ai,
+        head: t("Inteligência artificial", "Artificial intelligence"), sep: true, run: () => pref({ ai: !prefs.ai }) },
+      { label: t("Ordenar por relevância", "Sort by relevance"), checked: prefs.ai && prefs.sort === "rel", disabled: !prefs.ai,
+        run: () => pref({ sort: prefs.sort === "rel" ? "time" : "rel" }) },
+      { label: t("Só as relevantes (4–5)", "Relevant only (4–5)"), checked: prefs.ai && prefs.min >= 4, disabled: !prefs.ai, run: () => pref({ min: prefs.min >= 4 ? 0 : 4 }) },
+      { label: t("Mostrar as manchetes originais", "Show the original headlines"), checked: prefs.original, disabled: !prefs.ai, run: () => pref({ original: !prefs.original }) },
+      ...(hasBR ? [
         { label: t("Fontes do feed…", "Feed sources…"), checked: showSources, head: "Feed", sep: true, run: () => set((x) => x === "FONTES", showSources ? undefined : "FONTES") },
       ] : []),
     ];
     const topicItems = (): MenuItem[] => [
-      { label: t("Todos os temas", "All topics"), checked: !topic, run: () => set((x) => x.startsWith("T:")) },
-      ...(feed?.topics ?? []).map((tp: any) => ({ label: `${tp.label} (${tp.stories})`, checked: tp.id === topic, run: () => set((x) => x.startsWith("T:"), `T:${tp.id.toUpperCase()}`) })),
+      { label: t("Todos os temas", "All topics"), checked: !topics.length, head: t("Temas (Brasil)", "Topics (Brazil)"), run: () => tick("topic", tails.filter((x) => !x.startsWith("T:"))) },
+      ...(feed?.topics ?? []).map((tp: any) => ({ label: `${tp.label} (${tp.stories})`, checked: topics.includes(tp.id), run: () => toggleTail("topic", `T:${tp.id.toUpperCase()}`) })),
+      { label: t("◂ Opções", "◂ Options"), sep: true, run: () => nextMenu(optionItems) },
     ];
     // The tail is stored upper-case (P:G1, P:MONEY_TIMES): match outlet names case-insensitively.
     const pubItems = (): MenuItem[] => [
-      { label: t("Todas as fontes", "All sources"), checked: !pub, run: () => set((x) => x.startsWith("P:")) },
-      ...(feed?.publishers ?? []).map((p: string) => ({ label: p, checked: p.toUpperCase() === pub.toUpperCase(),
-                                                        run: () => set((x) => x.startsWith("P:"), `P:${p.toUpperCase().replace(/ /g, "_")}`) })),
+      { label: t("Todas as fontes", "All sources"), checked: !pubs.length, head: t("Fontes (Brasil)", "Outlets (Brazil)"), run: () => tick("pub", tails.filter((x) => !x.startsWith("P:"))) },
+      ...(feed?.publishers ?? []).map((p: string) => ({ label: p, checked: pubs.some((x) => x.toUpperCase() === p.toUpperCase()), run: () => toggleTail("pub", pubTail(p)) })),
+      { label: t("◂ Opções", "◂ Options"), sep: true, run: () => nextMenu(optionItems) },
     ];
     (v.menu ?? v.tool).replaceChildren(
       el("button", { type: "button", class: "nws-mi", title: t("Abrir a busca atual numa aba nova, com nome", "Open the current search in a new named tab"), onclick: createFeed }, t("Criar feed", "Create feed")),
@@ -1231,19 +1250,23 @@ register({
       { label: t("Renomear feed…", "Rename feed…"), run: () => v.renameTab?.() },
       { label: t("Editar a busca", "Edit the search"), run: () => input.focus() },
       { label: t("Salvar como novo feed…", "Save as a new feed…"), run: createFeed },
-      { label: t("Limpar busca e filtros", "Clear search and filters"), sep: true, run: () => v.retail(region === "BR" ? [] : [region]) },
+      { label: t("Limpar busca e filtros", "Clear search and filters"), sep: true, run: () => v.retail(withRegions(regions).filter((x) => REGION_IDS.includes(x))) },
     ], { plain: true }), t("Configurar este feed", "Set up this feed"));
+    if (again === "opts") requestAnimationFrame(() => { if (!v.signal.aborted) openMenu(optsBtn, optionItems(), { plain: true }); });
 
     // ---- orange search bar: active filters and search terms as tokens (× removes), then the search field
-    const token = (label: string, drop: (x: string) => boolean) => el("span", { class: "nws-tok" }, label,
-      el("button", { type: "button", class: "nws-x", title: t("Remover", "Remove"), "aria-label": t(`Remover ${label}`, `Remove ${label}`), onclick: () => set(drop) }, "×"));
-    const regionName = NEWS_REGIONS.find(([r]) => r === region)!;
+    const token = (label: string, drop: () => void) => el("span", { class: "nws-tok" }, label,
+      el("button", { type: "button", class: "nws-x", title: t("Remover", "Remove"), "aria-label": t(`Remover ${label}`, `Remove ${label}`), onclick: drop }, "×"));
     const tokens = [
-      region !== "BR" ? token(t(regionName[1], regionName[2]), (x) => x === region) : null,
-      kind ? token(kind === "oficial" ? t("Oficiais", "Official") : t("Imprensa", "Press"), (x) => x === "OFICIAL" || x === "IMPRENSA" || x.startsWith("P:")) : null,
-      topic ? token(TOPICS[topic] ?? topic, (x) => x.startsWith("T:")) : null,
-      pub ? token(feed?.publishers?.find((p: string) => p.toUpperCase() === pub.toUpperCase()) ?? pub, (x) => x.startsWith("P:")) : null,
-      ...qTails.map((qt) => token(qLabel(qt.slice(2)), (x) => x === qt)),
+      ...(regions.length === 1 && hasBR ? [] : regions.map((r) => {
+        const [, pt, en] = NEWS_REGIONS.find(([x]) => x === r)!;
+        return token(t(pt, en), () => v.retail(withRegions(regions.length > 1 ? regions.filter((x) => x !== r) : ["BR"])));
+      })),
+      ...(hasBR ? KINDS.filter(([k]) => kinds.length === 1 && kinds[0] === k).map(([, pt, en]) =>
+        token(t(pt, en), () => set((x) => x === "OFICIAL" || x === "IMPRENSA" || x.startsWith("P:")))) : []),
+      ...(hasBR ? topics.map((tp) => token(TOPICS[tp] ?? tp, () => set((x) => x === `T:${tp.toUpperCase()}`))) : []),
+      ...(hasBR ? pubs.map((p) => token(p, () => set((x) => x === pubTail(p)))) : []),
+      ...qTails.map((qt) => token(qLabel(qt.slice(2)), () => set((x) => x === qt))),
     ];
     input.addEventListener("keydown", (e) => {
       e.stopPropagation(); // typing here never reaches the panel's or the terminal's keys
@@ -1256,7 +1279,6 @@ register({
     });
     const aiSt = el("span", { class: "nws-aist" });
     const paintAi = () => {
-      if (!ranked) return aiSt.replaceChildren();
       aiSt.classList.toggle("off", !prefs.ai || !!aiState.disabled || !!aiState.error);
       aiSt.textContent = !prefs.ai ? t("IA desligada (Opções)", "AI off (Options)")
         : aiState.disabled ? t("IA: defina ANTHROPIC_API_KEY em SOURCES", "AI: set ANTHROPIC_API_KEY in SOURCES")
@@ -1268,57 +1290,53 @@ register({
       el("div", { class: "nws-search" }, ...tokens, input),
       el("div", { class: "nws-sub" },
         el("span", { class: "nws-tab on" }, t("Notícias", "News")),
-        region === "BR" ? el("button", { type: "button", class: "nws-ai", onclick: () => newsBrief(v, undefined, false, q || undefined),
-          title: t("Resumo por IA das manchetes das últimas 24 h deste feed, por tema, com links", "AI summary of this feed's last 24 h of headlines, by theme, with links") },
+        hasBR ? el("button", { type: "button", class: "nws-ai", onclick: () => newsBrief(v, undefined, false, q || undefined),
+          title: t("Resumo por IA das manchetes das últimas 24 h do feed Brasil, por tema, com links", "AI summary of the Brazil feed's last 24 h of headlines, by theme, with links") },
           (() => { const s = el("span", { class: "nws-spark" }); s.innerHTML = SPARK; return s; })(), t("Resumo IA", "AI summary")) : null,
         aiSt));
     paintAi();
-    // Rate what is on screen, then repaint with the verdicts (keeping the scroll position).
-    const rank = (items: RankItem[], redraw: () => void) => {
-      if (!ranked || !prefs.ai) return;
-      rankItems(items, v.signal, () => { paintAi(); redraw(); }).then(() => { if (!v.signal.aborted) paintAi(); });
-    };
     const keepScroll = (draw: () => void) => { const s = v.body.scrollTop; draw(); v.body.scrollTop = s; };
-    loading(v, region === "BR" ? t("feed Brasil", "Brazil feed") : region === "DOCS" ? "CVM IPE" : "Finnhub");
+    const regionLabel = (r: string) => { const [, pt, en] = NEWS_REGIONS.find(([x]) => x === r)!; return t(pt, en); };
+    loading(v, regions.map(regionLabel).join(" + "));
 
-    if (region !== "BR") {
-      try {
-        const d = await api(`/api/news?${qs({ limit: 200, region, q })}`, { signal: v.signal });
-        const idOf = (r: any) => `fh:${r.link || r.subject}`;
-        const draw = () => fill(v.body, d.items.length ? newsTable(ranked ? arrange(d.items, idOf, prefs) : d.items, true, v, ranked ? prefs : undefined, idOf)
-          : el("div", { class: "empty" }, t("Nenhuma notícia com essa busca.", "No news for this search.")));
-        draw();
-        v.status({ source: region === "DOCS" ? "CVM IPE" : "Finnhub", ingested: d.meta?.fetched_at, badge: "fresh", badgeText: `${d.items.length}` });
-        rank(d.items.map((r: any) => ({ id: idOf(r), title: r.subject, source: r.category })), () => keepScroll(draw));
-      } catch (e) {
-        showError(v, e);
-      }
-      return;
-    }
-
+    // Every region is fetched each minute (the worker caches Finnhub and the CVM file); rows from several regions
+    // merge into one list by time.
+    const fetchRegion = (r: string) => (r === "BR"
+      ? api(`/api/news?${qs({ kind: kinds.length === 1 ? kinds[0] : "", topic: topics.join(","), publisher: pubs.join(","), q })}`, { signal: v.signal })
+      : api(`/api/news?${qs({ limit: 200, region: r, q })}`, { signal: v.signal }));
     const paint = async (first: boolean) => {
-      try {
-        const d = await api(`/api/news?${qs({ kind, topic, publisher: pub, q })}`, { signal: v.signal });
-        feed = d;
-        const draw = () => {
-          if (showSources) return fill(v.body, sourcesTable(v, d.sources));
-          const rows = arrange(d.groups, (g: any) => g.key, prefs);
-          fill(v.body, rows.length ? storyTable(v, rows, prefs)
-            : el("div", { class: "empty" }, d.groups.length ? t("Nenhuma notícia relevante (4–5) agora — veja Opções.", "No relevant (4–5) news right now — see Options.")
-              : t("Nenhuma notícia com esses filtros (a primeira coleta leva ~1 min).", "No news with these filters (the first poll takes ~1 min).")));
-          v.setExport(() => ({ name: "noticias", header: ["hora", "fonte", "manchete", "traducao", "relevancia", "tickers", "temas", "url", "tambem_em"],
-            rows: rows.map((g: any) => [g.published_at ?? g.collected_at, g.publisher, g.title, verdictOf(g.key)?.tr ?? "", verdictOf(g.key)?.score ?? "",
-                                        g.tickers.join(" "), g.topics.join(" "), g.url, g.others.map((o: any) => o.publisher).join(" ")]) }));
-        };
-        first ? draw() : keepScroll(draw);
-        const hiddenTotal = Object.values(d.hidden as Record<string, number>).reduce((a, n) => a + n, 0);
-        v.status({ source: t(`${d.sources.filter((s: any) => s.enabled).length} fontes`, `${d.sources.filter((s: any) => s.enabled).length} sources`),
-                   base: `${d.total_groups} ${t("notícias", "stories")} · ${d.items} ${t("matérias", "items")} · ${hiddenTotal} ${t("fora do tema", "off-topic")}`
-                     + (hiddenTotal ? ` (${Object.entries(d.hidden).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""),
-                   badge: "fresh", badgeText: t("ao vivo", "live") });
-        if (!showSources) rank(d.groups.map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), () => keepScroll(draw));
-      } catch (e) {
-        if (first) showError(v, e);
+      const got = await Promise.all(regions.map((r) => fetchRegion(r).then((d) => ({ r, d }), (e) => ({ r, e }))));
+      if (v.signal.aborted) return;
+      const ok = got.filter((x): x is { r: string; d: any } => "d" in x);
+      const failed = got.filter((x): x is { r: string; e: any } => "e" in x);
+      if (!ok.length) return first ? showError(v, failed[0].e) : undefined;
+      const br = ok.find((x) => x.r === "BR")?.d;
+      if (br) feed = br;
+      const all = ok.flatMap(({ r, d }) => (r === "BR" ? d.groups.map((g: any) => ({ ...g, region: r })) : d.items.map((x: any) => flatRow(x, r))));
+      if (ok.length > 1) all.sort((a: any, b: any) => (Date.parse(b.latest) || 0) - (Date.parse(a.latest) || 0));
+      const draw = () => {
+        if (showSources && br) return fill(v.body, sourcesTable(v, br.sources));
+        const rows = arrange(all, (g: any) => g.key, prefs);
+        fill(v.body, rows.length ? storyTable(v, rows, prefs)
+          : el("div", { class: "empty" }, all.length ? t("Nenhuma notícia relevante (4–5) agora — veja Opções.", "No relevant (4–5) news right now — see Options.")
+            : t("Nenhuma notícia com esses filtros (a primeira coleta leva ~1 min).", "No news with these filters (the first poll takes ~1 min).")));
+        v.setExport(() => ({ name: "noticias", header: ["hora", "regiao", "fonte", "manchete", "traducao", "relevancia", "tickers", "temas", "url", "tambem_em"],
+          rows: rows.map((g: any) => [g.published_at ?? g.collected_at ?? g.latest, g.region, g.publisher, g.title, verdictOf(g.key)?.tr ?? "", verdictOf(g.key)?.score ?? "",
+                                      g.tickers.join(" "), g.topics.join(" "), g.url, g.others.map((o: any) => o.publisher).join(" ")]) }));
+      };
+      first ? draw() : keepScroll(draw);
+      const counts = ok.map(({ r, d }) => `${regionLabel(r)} ${r === "BR" ? d.total_groups : d.items.length}`);
+      const hiddenTotal = br ? Object.values(br.hidden as Record<string, number>).reduce((a, n) => a + n, 0) : 0;
+      v.status({ source: [...new Set([br ? t(`${br.sources.filter((s: any) => s.enabled).length} fontes`, `${br.sources.filter((s: any) => s.enabled).length} sources`) : "",
+                          ...ok.filter((x) => x.r !== "BR").map((x) => (x.r === "DOCS" ? "CVM IPE" : "Finnhub"))])].filter(Boolean).join(" + "),
+                 base: [regions.length > 1 ? counts.join(" · ") : br ? `${br.total_groups} ${t("notícias", "stories")} · ${br.items} ${t("matérias", "items")}` : `${all.length} ${t("notícias", "stories")}`,
+                        br ? `${hiddenTotal} ${t("fora do tema", "off-topic")}` + (hiddenTotal ? ` (${Object.entries(br.hidden).map(([k, n]) => `${k} ${n}`).join(", ")})` : "") : "",
+                        ...failed.map((x) => `${regionLabel(x.r)}: ${t("erro", "error")} — ${String(x.e?.message ?? x.e)}`)].filter(Boolean).join(" · "),
+                 badge: failed.length ? "stale" : "fresh", badgeText: t("ao vivo", "live") });
+      if (first && (again === "topic" || again === "pub")) openMenu(optsBtn, again === "topic" ? topicItems() : pubItems(), { plain: true });
+      if (!showSources && prefs.ai) {
+        rankItems(all.map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal,
+                  () => { paintAi(); keepScroll(draw); }).then(() => { if (!v.signal.aborted) paintAi(); });
       }
     };
     await paint(true);

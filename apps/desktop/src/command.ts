@@ -5,7 +5,7 @@ import { settings } from "./state";
 import type { Ctx, FnDef } from "./types";
 
 export const registry = new Map<string, FnDef>();
-export const QUALIFIERS = new Set(["EQ", "FX", "FUT", "IDX", "FUND", "BOND", "MACRO"]);
+export const QUALIFIERS = new Set(["EQ", "EQUITY", "FX", "FUT", "IDX", "FUND", "BOND", "MACRO"]);  // EQUITY: the F8 yellow key
 /** Commands that act on the shell rather than rendering in a panel. */
 export const SHELL = new Set(["LAYOUT", "GROUP", "PIN", "CLEAR", "BACK", "NEW", "CLOSE"]);
 

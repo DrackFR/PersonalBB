@@ -1,18 +1,23 @@
 // CGRID — chart grid: one page of mini price charts (5 x 3 by default) for a W list, the members of a B3 index or
-// typed tickers, as the launchpad "Chart Grid" component: Source / list / Go / <Prev n /N Next> toolbar, period
-// buttons and a bar-size dropdown, then per cell the ticker, an "MAvgs" (50/200) toggle, T=last chg %chg, a filled
-// area chart with a right-hand axis and a last-price tag, and a two-row time axis.
+// typed tickers, as the launchpad "Chart Grid" / "Grade do gráfico" component: "Estilo do gráfico ▾" and "Exibir ▾"
+// menus with the Source / list / Go / <Prev n /N Next> toolbar, period buttons and a bar-size dropdown, then per cell
+// a pencil (change that cell's security), the security name, an "MAvgs" (50/200) toggle and an expand arrow (CHART),
+// T=last chg %chg, a mountain / line / candle / OHLC-bar chart with a right-hand axis, the previous close as an orange
+// dotted line, a last-price tag, optional volume and a two-row time axis.
 import { api, qs } from "../api";
 import { register, withMarket } from "../command";
 import { date, num, signClass, t } from "../format";
-import { openMenu } from "../menus";
+import { type MenuItem, openMenu } from "../menus";
+import { secLabel } from "../panels";
 import { load, save, settings } from "../state";
-import { el, emptyState, fill, showError, sourceBadge } from "../ui";
+import { el, emptyState, fill, showError, sourceBadge, toast } from "../ui";
 import { cutoff } from "./charts";
 import { mainListName, resolveListId, watchListTickers } from "./launchpad";
 import "./chartgrid.css";
 
 const PERIODS = ["1D", "3D", "1M", "6M", "YTD", "1Y", "5Y"];
+/** Period button label: YTD reads "AcA" (acumulado do ano) in Portuguese, as on the reference; the tail stays YTD. */
+const perLabel = (p: string) => (p === "YTD" ? t("AcA", "YTD") : p);
 const INTRADAY = new Set(["1D", "3D"]);
 const DAILY_FREQS: [tail: string, pt: string, en: string][] = [["DAILY", "Diário", "Daily"], ["WEEKLY", "Semanal", "Weekly"], ["MONTHLY", "Mensal", "Monthly"]];
 const INTRA_FREQS: [tail: string, api: string, label: string][] = [
@@ -34,8 +39,34 @@ const MA_COLORS = ["#ffd23d", "#e05cff"]; // 50 / 200 bars
 const DAILY_YEARS: Record<string, number | null> = { DAILY: 6, WEEKLY: 10, MONTHLY: null };
 const INTRA_MIN: Record<string, number> = { "1MIN": 1, "5MIN": 5, "15MIN": 15, "30MIN": 30, "1H": 60 };
 
-interface Prefs { period: string; freq: string; ma: boolean }
-const prefs = (): Prefs => ({ period: "6M", freq: "DAILY", ma: false, ...load<Partial<Prefs>>("pbb.cgrid", {}) });
+/** Estilo do gráfico (the same tails as CHART); the OHLC ones fall back to the mountain for a close-only series. */
+type Style = "MTN" | "LINE" | "CANDLE" | "BARS";
+const STYLES: [style: Style, pt: string, en: string, ohlc: boolean][] = [
+  ["MTN", "Montanha", "Mountain", false], ["LINE", "Linha", "Line", false], ["CANDLE", "Candles", "Candles", true], ["BARS", "Barras OHLC", "OHLC bars", true],
+];
+const STYLE_TAILS = STYLES.map((s) => s[0]);
+const needsOhlc = (s: Style) => s === "CANDLE" || s === "BARS";
+
+/** pbb.cgrid (synced with the account). period / freq / ma were its first fields; the rest are optional, so an older
+ *  saved value reads with the defaults. style is also a tail; the Exibir toggles and the local edits are only here. */
+interface Prefs {
+  period: string; freq: string; ma: boolean; style: Style;
+  /** Exibir ▾: dotted grid, previous-close line, last-price tag, volume bars */
+  grid: boolean; prev: boolean; tag: boolean; vol: boolean;
+  /** Pencil edits of a W list or index grid: "list:<name>" / "index:<code>" -> { listed ticker: ticker shown instead } */
+  edits: Record<string, Record<string, string>>;
+}
+const prefs = (): Prefs => {
+  const p = { period: "6M", freq: "DAILY", ma: false, style: "MTN" as Style, grid: true, prev: true, tag: true, vol: false, edits: {},
+              ...load<Partial<Prefs>>("pbb.cgrid", {}) };
+  if (!STYLE_TAILS.includes(p.style)) p.style = "MTN";
+  if (!p.edits || typeof p.edits !== "object") p.edits = {};
+  return p;
+};
+/** Merge into pbb.cgrid (never drop the fields another control wrote). */
+const savePrefs = (p: Partial<Prefs>) => save("pbb.cgrid", { ...load<Partial<Prefs>>("pbb.cgrid", {}), ...p });
+/** Re-render of an Exibir choice that changes the tails (MAvgs): reopen the menu on the new render of that panel. */
+let menuAgain: { panel: number; menu: "show" } | null = null;
 
 type Kind = "list" | "index" | "tickers";
 interface Source { kind: Kind; key: string; tickers: string[] }
@@ -64,16 +95,17 @@ const indexCode = (s: string) => {
   return B3_INDEXES.includes(c) ? c : undefined;
 };
 
-/** Source + view options from the command tails: [@LIST | INDEX | TICKER…] [period] [bar size] [MA|NOMA]. */
-function parseTails(tails: string[]): { src: Source; period: string; freq: string; ma: boolean } {
+/** Source + view options from the command tails: [@LIST | INDEX | TICKER…] [period] [bar size] [MA|NOMA] [style]. */
+function parseTails(tails: string[]): { src: Source; period: string; freq: string; ma: boolean; style: Style } {
   const p = prefs();
-  let period = p.period, freq = p.freq, ma = p.ma, explicitFreq = false;
+  let period = p.period, freq = p.freq, ma = p.ma, style = p.style, explicitFreq = false;
   const rest: string[] = [];
   for (const x of tails) {
     if (PERIODS.includes(x)) period = x;
     else if (FREQ_TAILS.has(x)) { freq = x; explicitFreq = true; }
     else if (x === "MA") ma = true;
     else if (x === "NOMA") ma = false;
+    else if ((STYLE_TAILS as string[]).includes(x)) style = x as Style;
     else rest.push(x);
   }
   const intra = INTRADAY.has(period);
@@ -95,16 +127,49 @@ function parseTails(tails: string[]): { src: Source; period: string; freq: strin
   } else {
     src = { kind: "list", key: mainListName(), tickers: watchListTickers(mainListName()) };
   }
-  return { src, period, freq, ma };
+  return { src, period, freq, ma, style };
 }
 const srcTails = (s: Source) => (s.kind === "list" ? (s.key === mainListName() ? [] : [`@${s.key}`]) : s.kind === "index" ? [s.key] : s.tickers);
 
-// ------------------------------------------------------------------ data (cached per panel, at most 4 requests at a time)
-interface Series {
-  id: string; name: string | null; intraday: boolean;
-  /** ms since epoch; daily = UTC midnight of the bar date, intraday = shifted so UTC getters read the display time zone */
-  t: number[]; c: number[]; src: string[]; ingested: string | null; err?: string;
+// ------------------------------------------------------------------ local edits (pencil on a W list or index grid)
+/** The pbb.cgrid edits key of a list / index source and its overrides. A list's edits are stored under its name at
+ *  the time; they follow a W rename because the stored name still resolves to the list. Typed tickers have none
+ *  (the pencil rewrites the tails). */
+function editsOf(s: Source): { key: string; map: Record<string, string> } {
+  const all = prefs().edits;
+  if (s.kind !== "list") return { key: `${s.kind}:${s.key}`, map: s.kind === "index" ? all[`index:${s.key}`] ?? {} : {} };
+  const id = resolveListId(s.key) ?? s.key;
+  const key = Object.keys(all).find((k) => k.startsWith("list:") && (resolveListId(k.slice(5)) ?? k.slice(5)) === id) ?? `list:${id}`;
+  return { key, map: all[key] ?? {} };
 }
+/** Show `shown` instead of the listed `orig` (shown === orig, or null, drops the edit); empty maps are removed. */
+function setEdit(key: string, orig: string, shown: string | null) {
+  const all = { ...prefs().edits };
+  const map = { ...(all[key] ?? {}) };
+  if (shown && shown !== orig) map[orig] = shown;
+  else delete map[orig];
+  if (Object.keys(map).length) all[key] = map;
+  else delete all[key];
+  savePrefs({ edits: all });
+}
+
+// ------------------------------------------------------------------ data (cached per panel, at most 4 requests at a time)
+/** Bar columns: close always; open / high / low / volume null where the source has none. */
+interface Cols {
+  /** ms since epoch; daily = UTC midnight of the bar date, intraday = shifted so UTC getters read the display time zone */
+  t: number[]; c: number[];
+  o: (number | null)[]; h: (number | null)[]; l: (number | null)[]; v: (number | null)[];
+}
+interface Series extends Cols {
+  id: string; name: string | null; intraday: boolean;
+  /** real open/high/low somewhere in the series (CDI, IPCA, PTAX or a FRED commodity carry the close in all four) */
+  ohlc: boolean;
+  src: string[]; ingested: string | null; err?: string;
+}
+const numOrNull = (x: unknown) => (x == null || x === "" || !Number.isFinite(+x!) ? null : +x!);
+const hasOhlc = (h: (number | null)[], l: (number | null)[]) => h.some((x, i) => x != null && l[i] != null && x !== l[i]);
+const noSeries = (id: string, intraday: boolean, err: string): Series =>
+  ({ id, name: null, intraday, t: [], c: [], o: [], h: [], l: [], v: [], ohlc: false, src: [], ingested: null, err });
 interface Entry { at: number; ttl: number; p: Promise<Series> }
 const caches = new Map<number, Map<string, Entry>>();
 const renders = new Map<number, number>();
@@ -140,9 +205,11 @@ async function fetchSeries(id: string, mode: string, signal: AbortSignal): Promi
     // api() turns a body cut short by an abort into {error}: never cache that as "no prices".
     if (signal.aborted) throw abortError();
     const bars = (d.bars ?? []).filter((b: any) => b.close != null && b.date);
+    const h = bars.map((b: any) => numOrNull(b.high)), l = bars.map((b: any) => numOrNull(b.low));
     return {
       id, name: d.security?.name ?? null, intraday: false,
       t: bars.map((b: any) => Date.parse(`${String(b.date).slice(0, 10)}T00:00:00Z`)), c: bars.map((b: any) => +b.close),
+      o: bars.map((b: any) => numOrNull(b.open)), h, l, v: bars.map((b: any) => numOrNull(b.volume)), ohlc: hasOhlc(h, l),
       src: d.sources ?? [], ingested: d.ingested_at ?? null,
       err: bars.length ? undefined : (d.errors?.[0] ?? t("sem preços", "no prices")),
     };
@@ -161,9 +228,11 @@ async function fetchSeries(id: string, mode: string, signal: AbortSignal): Promi
   if (signal.aborted) throw abortError();
   const bars = (d.bars ?? []).filter((b: any) => b.close != null && b.time != null);
   const off = bars.length ? tzOffsetMs(settings.tz, bars[bars.length - 1].time * 1000) : 0;
+  const h = bars.map((b: any) => numOrNull(b.high)), l = bars.map((b: any) => numOrNull(b.low));
   return {
     id, name: null, intraday: true,
     t: bars.map((b: any) => b.time * 1000 + off), c: bars.map((b: any) => +b.close),
+    o: bars.map((b: any) => numOrNull(b.open)), h, l, v: bars.map((b: any) => numOrNull(b.volume)), ohlc: hasOhlc(h, l),
     src: d.source ? [d.source + (d.note ? ` (${d.note})` : "")] : [], ingested: d.fetched_at ? new Date(d.fetched_at * 1000).toISOString() : null,
     err: bars.length ? undefined : t("sem barras intraday", "no intraday bars"),
   };
@@ -219,25 +288,39 @@ function sma(c: number[], n: number): (number | null)[] {
   return out;
 }
 
-/** Weekly (Monday-start) or monthly bars: the last close of each group, dated at its last bar. */
-function resampleTC(ts: number[], cs: number[], freq: string): [number[], number[]] {
+/** Weekly (Monday-start) or monthly bars, dated at the group's last bar: first open, highest high, lowest low,
+ *  last close, summed volume (null when no bar of the group has one). */
+function resampleCols(s: Cols, freq: string): Cols {
   const key = (x: number) => {
     const d = new Date(x);
     if (freq === "MONTHLY") return d.getUTCFullYear() * 12 + d.getUTCMonth();
     return Math.floor((x / 864e5 + 3) / 7); // epoch day 0 was a Thursday: +3 puts week boundaries on Mondays
   };
-  const t: number[] = [], c: number[] = [];
+  const out: Cols = { t: [], c: [], o: [], h: [], l: [], v: [] };
+  const ext = (a: number | null, b: number | null, f: (x: number, y: number) => number) => (a == null ? b : b == null ? a : f(a, b));
   let last: number | null = null;
-  ts.forEach((x, i) => {
-    const k = key(x);
-    if (k === last) { t[t.length - 1] = x; c[c.length - 1] = cs[i]; }
-    else { t.push(x); c.push(cs[i]); last = k; }
+  s.t.forEach((x, i) => {
+    const k = key(x), j = out.t.length - 1;
+    if (k === last) {
+      out.t[j] = x; out.c[j] = s.c[i];
+      out.o[j] = out.o[j] ?? s.o[i];
+      out.h[j] = ext(out.h[j], s.h[i], Math.max);
+      out.l[j] = ext(out.l[j], s.l[i], Math.min);
+      out.v[j] = ext(out.v[j], s.v[i], (a, b) => a + b);
+    } else {
+      out.t.push(x); out.c.push(s.c[i]); out.o.push(s.o[i]); out.h.push(s.h[i]); out.l.push(s.l[i]); out.v.push(s.v[i]);
+      last = k;
+    }
   });
-  return [t, c];
+  return out;
 }
 
-interface Win {
-  t: number[]; c: number[]; ma: [(number | null)[], (number | null)[]]; last: number; chg: number | null; pct: number | null; ret: number | null;
+interface Win extends Cols {
+  ma: [(number | null)[], (number | null)[]]; last: number; chg: number | null; pct: number | null; ret: number | null;
+  /** previous session's close (the orange dotted line), the same one the day change uses */
+  prev: number | null;
+  /** real open/high/low in the window (candles / OHLC bars can be drawn); any volume in the window */
+  ohlc: boolean; hasVol: boolean;
   /** bars loaded at this bar size (window + warm-up), for the MA notes */
   bars: number;
 }
@@ -247,8 +330,8 @@ interface Daily { last: number | null; chg: number | null; date: string | null; 
 
 function windowOf(s: Series, period: string, freq: string, ref?: Daily): Win | null {
   if (!s.c.length) return null;
-  let t = s.t, c = s.c;
-  if (!s.intraday && (freq === "WEEKLY" || freq === "MONTHLY")) [t, c] = resampleTC(t, c, freq);
+  const b: Cols = !s.intraday && (freq === "WEEKLY" || freq === "MONTHLY") ? resampleCols(s, freq) : s;
+  const { t, c } = b;
   const m50 = sma(c, 50), m200 = sma(c, 200);
   let i0: number;
   // Day change: last close against the previous session's close (daily bars, or the last intraday bar of the prior day).
@@ -273,9 +356,11 @@ function windowOf(s: Series, period: string, freq: string, ref?: Daily): Win | n
   if (i0 < 0) return null;
   const last = s.c[s.c.length - 1];
   const base = i0 > 0 ? c[i0 - 1] : c[i0];
+  const h = b.h.slice(i0), l = b.l.slice(i0), v = b.v.slice(i0);
   return {
-    t: t.slice(i0), c: c.slice(i0), ma: [m50.slice(i0), m200.slice(i0)], last,
+    t: t.slice(i0), c: c.slice(i0), o: b.o.slice(i0), h, l, v, ma: [m50.slice(i0), m200.slice(i0)], last, prev,
     chg: prev != null ? last - prev : null, pct: prev ? last / prev - 1 : null, ret: base ? c[c.length - 1] / base - 1 : null,
+    ohlc: hasOhlc(h, l), hasVol: v.some((x) => x != null && x > 0),
     bars: c.length,
   };
 }
@@ -332,7 +417,8 @@ function timeAxis(ts: number[], intraday: boolean): { top: TopTick[]; bottom: Se
   type K = { key: (x: number) => number; ord: (x: number) => number; label: (x: number) => string };
   const hour: K = { key: (x) => Math.floor(x / 36e5), ord: (x) => d(x).getUTCHours(), label: (x) => `${pad2(d(x).getUTCHours())}:00` };
   const day: K = { key: dayKey, ord: (x) => d(x).getUTCDate(), label: (x) => String(d(x).getUTCDate()) };
-  const dayLong: K = { key: dayKey, ord: (x) => d(x).getUTCDate(), label: (x) => (settings.lang === "en" ? `${monName(x, mf)} ${d(x).getUTCDate()}` : `${d(x).getUTCDate()} ${monName(x, mf)}`) };
+  // the session's date under a 1-day chart, as on the reference: "05 / Nov 2026"
+  const dayLong: K = { key: dayKey, ord: (x) => d(x).getUTCDate(), label: (x) => `${pad2(d(x).getUTCDate())} / ${monName(x, mf)} ${d(x).getUTCFullYear()}` };
   const week: K = { key: (x) => Math.floor((x / 864e5 + 3) / 7), ord: (x) => Math.floor((x / 864e5 + 3) / 7), label: (x) => String(d(x).getUTCDate()) };
   const month: K = { key: (x) => d(x).getUTCFullYear() * 12 + d(x).getUTCMonth(), ord: (x) => d(x).getUTCMonth(), label: (x) => monName(x, mf) };
   const year: K = { key: (x) => d(x).getUTCFullYear(), ord: (x) => d(x).getUTCFullYear(), label: (x) => String(d(x).getUTCFullYear()) };
@@ -353,13 +439,24 @@ function timeAxis(ts: number[], intraday: boolean): { top: TopTick[]; bottom: Se
 
 let gradSeq = 0;
 
-/** The mini chart: filled area + close line, optional 50/200 moving averages, dotted grid, right axis with a last-price tag. */
-function chartSvg(w: Win, W: number, H: number, intraday: boolean, ma: boolean): string {
+/** What a mini chart draws: the style (already the mountain when the window has no OHLC) and the Exibir toggles. */
+interface Look { style: Style; ma: boolean; grid: boolean; prev: boolean; tag: boolean; vol: boolean }
+
+/** The mini chart: mountain (white line over a navy fill), line, candles or OHLC bars; optional 50/200 moving
+ *  averages, volume bars along the bottom, the dotted grid, the previous close as an orange dotted line and the right
+ *  axis with tick arrows and a last-price tag. */
+function chartSvg(w: Win, W: number, H: number, intraday: boolean, o: Look): string {
   const AX_H = 24;               // two label rows under the plot
   const top = 6, bottom = H - AX_H;
-  const plotH = bottom - top;
-  const vals = [...w.c];
-  if (ma) for (const m of w.ma) for (const x of m) if (x != null) vals.push(x);
+  const ohlc = needsOhlc(o.style);
+  // Volume: a band of ~18% along the bottom, under the price area (the price scale never runs into it).
+  const volH = o.vol && w.hasVol ? Math.max(8, Math.round((bottom - top) * 0.18)) : 0;
+  const pBottom = bottom - (volH ? volH + 3 : 0);
+  const plotH = pBottom - top;
+  const vals: number[] = [];
+  w.c.forEach((c, i) => { if (ohlc) vals.push(w.h[i] ?? c, w.l[i] ?? c); else vals.push(c); });
+  if (o.ma) for (const m of w.ma) for (const x of m) if (x != null) vals.push(x);
+  if (o.prev && w.prev != null) vals.push(w.prev); // a 1D chart that gapped away still shows yesterday's close
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo || Math.abs(hi) * 0.02 || 1) * 0.06;
   lo -= pad; hi += pad;
@@ -373,13 +470,16 @@ function chartSvg(w: Win, W: number, H: number, intraday: boolean, ma: boolean):
   const plotW = right - 1;
   const n = w.c.length;
   const usable = plotW * 0.94;  // leave a little air before the axis, as the reference does
-  const X = (i: number) => (n === 1 ? usable / 2 : (i / (n - 1)) * usable);
+  const bw = usable / n;        // one bar's slot (candles, OHLC bars, volume)
+  // Candles and OHLC bars sit in the middle of their slot, so the first one is not cut by the left edge.
+  const X = (i: number) => (ohlc ? (i + 0.5) * bw : n === 1 ? usable / 2 : (i / (n - 1)) * usable);
   const Y = (v: number) => top + (1 - (v - lo) / (hi - lo)) * plotH;
   const f1 = (x: number) => x.toFixed(1);
   const id = `cgrid-g${++gradSeq}`;
   const parts: string[] = [];
-  parts.push(`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16325c"/><stop offset="1" stop-color="#0a1a36"/></linearGradient></defs>`);
-  // grid: dotted horizontals at the price ticks, verticals at the time ticks
+  // fill colours in CSS (.cgrid-mt0/1) so the light theme can wash them out; the attributes are the fallback
+  parts.push(`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop class="cgrid-mt0" offset="0" stop-color="#1f3a6b"/>`
+    + `<stop class="cgrid-mt1" offset="1" stop-color="#18305a"/></linearGradient></defs>`);
   const ax = timeAxis(w.t, intraday);
   const minGap = Math.max(...ax.top.map((x) => x.label.length), 2) * CH + 8;
   // pick the smallest step whose labels do not collide
@@ -390,31 +490,69 @@ function chartSvg(w: Win, W: number, H: number, intraday: boolean, ma: boolean):
     if (ok) break;
     kept = [];
   }
-  // area first, then the dotted grid over it (as on the reference), then the close line
+  // mountain area first, then volume, the dotted grid over them (as on the reference), the previous close, the price
   const pts = w.c.map((v, i) => `${f1(X(i))},${f1(Y(v))}`);
-  parts.push(`<path d="M${f1(X(0))},${bottom} L${pts.join(" L")} L${f1(X(n - 1))},${bottom} Z" fill="url(#${id})"/>`);
-  for (const v of ticks) parts.push(`<line class="cgrid-gl" x1="0" x2="${f1(right)}" y1="${f1(Y(v))}" y2="${f1(Y(v))}"/>`);
-  for (const x of kept) parts.push(`<line class="cgrid-gl" x1="${f1(X(x.i))}" x2="${f1(X(x.i))}" y1="${top}" y2="${bottom}"/>`);
-  parts.push(`<polyline class="cgrid-line" points="${pts.join(" ")}"/>`);
-  if (ma) {
+  if (o.style === "MTN") parts.push(`<path d="M${f1(X(0))},${pBottom} L${pts.join(" L")} L${f1(X(n - 1))},${pBottom} Z" fill="url(#${id})"/>`);
+  if (volH) {
+    const vmax = Math.max(...w.v.map((x) => x ?? 0));
+    const vw = Math.max(0.6, Math.min(8, bw * 0.7));
+    let d = "";
+    w.v.forEach((x, i) => {
+      if (!x || x <= 0) return;
+      const hgt = Math.max(0.5, (x / vmax) * volH);
+      d += `M${f1(Math.max(0, X(i) - vw / 2))},${bottom}v${f1(-hgt)}h${f1(vw)}v${f1(hgt)}Z`;
+    });
+    if (d) parts.push(`<path class="cgrid-vol" d="${d}"/>`);
+  }
+  if (o.grid) {
+    for (const v of ticks) parts.push(`<line class="cgrid-gl" x1="0" x2="${f1(right)}" y1="${f1(Y(v))}" y2="${f1(Y(v))}"/>`);
+    for (const x of kept) parts.push(`<line class="cgrid-gl" x1="${f1(X(x.i))}" x2="${f1(X(x.i))}" y1="${top}" y2="${bottom}"/>`);
+  }
+  if (o.prev && w.prev != null) {
+    const y = Y(w.prev);
+    if (y >= top - 1 && y <= pBottom + 1) parts.push(`<line class="cgrid-prev" x1="0" x2="${f1(right)}" y1="${f1(y)}" y2="${f1(y)}"/>`);
+  }
+  if (ohlc) {
+    // One path per colour: wicks / OHLC strokes, and candle bodies when a slot is wide enough to show one.
+    const d = { up: "", dn: "", bu: "", bd: "" };
+    const body = Math.max(1, Math.min(9, bw * 0.7)), tick = Math.max(1, Math.min(4, bw * 0.4));
+    w.c.forEach((c, i) => {
+      const op = w.o[i] ?? c, hh = w.h[i] ?? Math.max(op, c), ll = w.l[i] ?? Math.min(op, c);
+      const up = c >= op, x = f1(X(i));
+      let s = `M${x},${f1(Y(hh))}V${f1(Y(ll))}`;
+      if (o.style === "BARS") s += `M${f1(X(i) - tick)},${f1(Y(op))}H${x}M${x},${f1(Y(c))}H${f1(X(i) + tick)}`;
+      else if (bw >= 2.5) {
+        const y0 = Y(Math.max(op, c)), hgt = Math.max(1, Y(Math.min(op, c)) - y0);
+        d[up ? "bu" : "bd"] += `M${f1(X(i) - body / 2)},${f1(y0)}h${f1(body)}v${f1(hgt)}h${f1(-body)}Z`;
+      }
+      d[up ? "up" : "dn"] += s;
+    });
+    if (d.up) parts.push(`<path class="cgrid-wk up" d="${d.up}"/>`);
+    if (d.dn) parts.push(`<path class="cgrid-wk dn" d="${d.dn}"/>`);
+    if (d.bu) parts.push(`<path class="cgrid-bd up" d="${d.bu}"/>`);
+    if (d.bd) parts.push(`<path class="cgrid-bd dn" d="${d.bd}"/>`);
+  } else parts.push(`<polyline class="cgrid-line" points="${pts.join(" ")}"/>`);
+  if (o.ma) {
     w.ma.forEach((m, k) => {
       const seg: string[] = [];
       m.forEach((v, i) => { if (v != null) seg.push(`${f1(X(i))},${f1(Y(v))}`); });
       if (seg.length > 1) parts.push(`<polyline class="cgrid-ma" stroke="${MA_COLORS[k]}" points="${seg.join(" ")}"/>`);
     });
   }
-  // right axis: line, triangular ticks, labels; the last-price tag hides labels it would cover
-  const tagY = Math.min(bottom - 6, Math.max(top + 6, Y(w.c[n - 1])));
+  // right axis: line, triangular ticks ("▸60.00"), labels; the last-price tag hides labels it would cover
+  const tagY = Math.min(pBottom - 6, Math.max(top + 6, Y(w.c[n - 1])));
   parts.push(`<line class="cgrid-axis" x1="${f1(right)}" x2="${f1(right)}" y1="${top - 4}" y2="${bottom}"/>`);
   ticks.forEach((v, k) => {
     const y = Y(v);
-    if (y < top - 1 || y > bottom + 1) return;
+    if (y < top - 1 || y > pBottom + 1) return;
     parts.push(`<path class="cgrid-tri" d="M${f1(right)},${f1(y - 2.5)} L${f1(right + 4)},${f1(y)} L${f1(right)},${f1(y + 2.5)} Z"/>`);
-    if (Math.abs(y - tagY) >= 9) parts.push(`<text class="cgrid-yl" x="${f1(right + 6)}" y="${f1(y + 3)}">${labels[k]}</text>`);
+    if (!o.tag || Math.abs(y - tagY) >= 9) parts.push(`<text class="cgrid-yl" x="${f1(right + 6)}" y="${f1(y + 3)}">${labels[k]}</text>`);
   });
-  const tw = tagText.length * CH + 6;
-  parts.push(`<path class="cgrid-tag" d="M${f1(right + 1)},${f1(tagY)} L${f1(right + 5)},${f1(tagY - 6)} L${f1(right + 5 + tw)},${f1(tagY - 6)} L${f1(right + 5 + tw)},${f1(tagY + 6)} L${f1(right + 5)},${f1(tagY + 6)} Z"/>`);
-  parts.push(`<text class="cgrid-tagt" x="${f1(right + 8)}" y="${f1(tagY + 3.2)}">${tagText}</text>`);
+  if (o.tag) {
+    const tw = tagText.length * CH + 6;
+    parts.push(`<path class="cgrid-tag" d="M${f1(right + 1)},${f1(tagY)} L${f1(right + 5)},${f1(tagY - 6)} L${f1(right + 5 + tw)},${f1(tagY - 6)} L${f1(right + 5 + tw)},${f1(tagY + 6)} L${f1(right + 5)},${f1(tagY + 6)} Z"/>`);
+    parts.push(`<text class="cgrid-tagt" x="${f1(right + 8)}" y="${f1(tagY + 3.2)}">${tagText}</text>`);
+  }
   // time axis: baseline, ticks + top-row labels, bottom-row segments with separators
   parts.push(`<line class="cgrid-axis" x1="0" x2="${f1(right)}" y1="${bottom}" y2="${bottom}"/>`);
   for (const x of kept) {
@@ -442,27 +580,32 @@ function layoutFor(w: number, h: number): { cols: number; rows: number; size: nu
   return { cols, rows, size: Math.min(PAGE_MAX, cols * rows) };
 }
 
-const short = (id: string) => id.replace(/\.(US|CRYPTO|IDX|CMD|FX)$/, "");
 const signed = (x: number | null, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}`);
-const popIcon = () => {
-  const s = el("span", { class: "cgrid-popi", "aria-hidden": "true" });
-  s.innerHTML = `<svg width="13" height="11" viewBox="0 0 13 11"><rect x="0.5" y="0.5" width="12" height="10" fill="none" stroke="currentColor"/><rect x="2" y="5" width="5" height="4" fill="currentColor"/></svg>`;
+/** Cell header icons of the reference: a pencil (edit the cell's security) and an expand arrow (open in CHART). */
+const icon = (svg: string) => {
+  const s = el("span", { class: "cgrid-ico", "aria-hidden": "true" });
+  s.innerHTML = svg;
   return s;
 };
+const pencilIcon = () => icon(`<svg width="11" height="11" viewBox="0 0 11 11"><path d="M1.5 9.5 2 7.2 7.6 1.6a.8.8 0 0 1 1.1 0l.7.7a.8.8 0 0 1 0 1.1L3.8 9Z" fill="none" stroke="currentColor"/><path d="M6.6 2.6 8.4 4.4" stroke="currentColor"/></svg>`);
+const expandIcon = () => icon(`<svg width="11" height="11" viewBox="0 0 11 11"><path d="M1.8 9.2 9 2M4.4 1.6H9.4V6.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>`);
 const pages = new Map<string, number>(); // first visible index per panel + source (survives period changes)
 
 // ------------------------------------------------------------------ CGRID
 register({
   name: "CGRID",
   title: ["Grade de gráficos", "Chart grid"],
-  tails: [...PERIODS, ...FREQ_TAILS, "MA", "NOMA"],
-  usage: "CGRID [@LISTA | IBOV | IBXX | SMLL | … | TICKER …] [1D|3D|1M|6M|YTD|1Y|5Y] [DAILY|WEEKLY|MONTHLY|5MIN|15MIN…] [MA]",
+  tails: [...PERIODS, ...FREQ_TAILS, "MA", "NOMA", ...STYLE_TAILS],
+  usage: "CGRID [@LISTA | IBOV | IBXX | SMLL | … | TICKER …] [1D|3D|1M|6M|YTD|1Y|5Y] [DAILY|WEEKLY|MONTHLY|5MIN|15MIN…] [MA] [MTN|LINE|CANDLE|BARS]",
   help: [
-    "Grade de minigráficos (5 x 3 por página; menos colunas/linhas em painéis pequenos) para a lista principal do monitor (padrão), uma lista nomeada do W (@LISTA), os componentes de um índice B3 (IBOV, IBXX, SMLL… pela carteira do dia, ordenados por peso — MEMB) ou tickers digitados (aceita 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). Em cada gráfico: último preço, variação do dia e % (T=), área preenchida, eixo à direita com o último preço destacado e eixo de datas. 'MAvgs' liga/desliga as médias móveis de 50 e 200 barras (amarelo e magenta); um quadrado vazado (sem a linha) ou meio cheio (linha só a partir de uma data) indica que o histórico não cobre aquela média no período inteiro — passe o mouse para ver o motivo. Períodos 1M a 5Y usam o fechamento diário (/api/prices; Diário/Semanal/Mensal no seletor azul); 1D e 3D usam barras intraday (5/15 min por padrão; brapi com token, cripto via Coinbase/Binance, EUA via Tiingo; índices, commodities e câmbio só têm série diária). Clique num gráfico para carregar o ativo no grupo do painel; duplo clique (ou o ícone ⧉) abre o CHART. Até 4 consultas simultâneas; os dados ficam em cache no painel por 5 min (intraday 1 min).",
-    "Grid of mini charts (5 x 3 per page; fewer columns/rows in small panels) for the main monitor list (default), a named W list (@LIST), the members of a B3 index (IBOV, IBXX, SMLL… from the portfolio of the day, by weight — MEMB) or typed tickers (accepts 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). Each chart shows the last price, day change and % (T=), a filled area, a right-hand axis with the last price tagged and a date axis. 'MAvgs' toggles the 50- and 200-bar moving averages (yellow and magenta); a hollow square (no line) or a half-filled one (line only from a later date) means the history does not cover that average over the whole period — hover for the reason. Periods 1M to 5Y use daily closes (/api/prices; Daily/Weekly/Monthly in the blue dropdown); 1D and 3D use intraday bars (5/15 min by default; brapi with a token, crypto via Coinbase/Binance, US via Tiingo; indices, commodities and FX only have a daily series). Click a chart to load the security into the panel's group; double-click (or the ⧉ icon) opens CHART. At most 4 requests at a time; data is cached in the panel for 5 min (intraday 1 min).",
+    "Grade de minigráficos (5 x 3 por página; menos colunas/linhas em painéis pequenos) para a lista principal do monitor (padrão), uma lista nomeada do W (@LISTA), os componentes de um índice B3 (IBOV, IBXX, SMLL… pela carteira do dia, ordenados por peso — MEMB) ou tickers digitados (aceita 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). 'Estilo do gráfico ▾' escolhe Montanha (padrão: linha branca sobre área azul-marinho), Linha, Candles ou Barras OHLC (cauda MTN, LINE, CANDLE ou BARS); um ativo só com fechamento (CDI, IPCA, PTAX, commodity pelo FRED) fica em montanha. 'Exibir ▾' liga/desliga a grade pontilhada, a linha laranja pontilhada do fechamento anterior, o rótulo do último preço (caixa cinza no eixo), as médias móveis e o volume (barras no pé do gráfico, quando a fonte informa); o menu fica aberto enquanto você marca, e as escolhas valem para todas as grades. Em cada gráfico: o lápis (✎) troca o ativo da célula — digite o ticker e Enter (aceita 'AAPL US', 'BRENT CMDTY'; Esc cancela): com tickers digitados, troca o ticker na lista; com uma lista do W ou um índice, vira uma edição local desta grade, guardada nas preferências (a lista do W e a carteira do índice não mudam; 'Exibir ▾ › Desfazer edições locais' volta ao original). Depois, o nome do ativo em âmbar, último preço, variação do dia e % (T=), eixo à direita com o último preço destacado e eixo de datas. 'MAvgs' liga/desliga as médias móveis de 50 e 200 barras (amarelo e magenta); um quadrado vazado (sem a linha) ou meio cheio (linha só a partir de uma data) indica que o histórico não cobre aquela média no período inteiro — passe o mouse para ver o motivo. Períodos 1M a 5Y e AcA (acumulado do ano, cauda YTD) usam o fechamento diário (/api/prices; Diário/Semanal/Mensal no seletor azul); 1D e 3D usam barras intraday (5/15 min por padrão; brapi com token, cripto via Coinbase/Binance, EUA via Tiingo; índices, commodities e câmbio só têm série diária). Clique num gráfico para carregar o ativo no grupo do painel; duplo clique (ou a seta ↗) abre o CHART com o mesmo período e estilo. Até 4 consultas simultâneas; os dados ficam em cache no painel por 5 min (intraday 1 min).",
+    "Grid of mini charts (5 x 3 per page; fewer columns/rows in small panels) for the main monitor list (default), a named W list (@LIST), the members of a B3 index (IBOV, IBXX, SMLL… from the portfolio of the day, by weight — MEMB) or typed tickers (accepts 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). 'Chart style ▾' picks Mountain (default: a white line over a navy fill), Line, Candles or OHLC bars (tail MTN, LINE, CANDLE or BARS); a close-only security (CDI, IPCA, PTAX, a FRED commodity) stays a mountain. 'Show ▾' toggles the dotted grid, the orange dotted previous-close line, the last-price label (grey box on the axis), the moving averages and volume (bars along the bottom, when the source has it); the menu stays open while you tick, and the choices apply to every grid. On each chart, the pencil (✎) changes that cell's security — type the ticker and Enter (accepts 'AAPL US', 'BRENT CMDTY'; Esc cancels): with typed tickers it replaces the ticker in the list; with a W list or an index it becomes a local edit of this grid, kept in your preferences (the W list and the index portfolio do not change; 'View ▾ › Undo local edits' restores them). Then the security name in amber, last price, day change and % (T=), a right-hand axis with the last price tagged and a date axis. 'MAvgs' toggles the 50- and 200-bar moving averages (yellow and magenta); a hollow square (no line) or a half-filled one (line only from a later date) means the history does not cover that average over the whole period — hover for the reason. Periods 1M to 5Y and YTD use daily closes (/api/prices; Daily/Weekly/Monthly in the blue dropdown); 1D and 3D use intraday bars (5/15 min by default; brapi with a token, crypto via Coinbase/Binance, US via Tiingo; indices, commodities and FX only have a daily series). Click a chart to load the security into the panel's group; double-click (or the ↗ arrow) opens CHART with the same period and style. At most 4 requests at a time; data is cached in the panel for 5 min (intraday 1 min).",
   ],
   async render(v) {
-    const { src, period, freq, ma } = parseTails(v.ctx.tails);
+    const { src, period, freq, ma, style } = parseTails(v.ctx.tails);
+    const look: Omit<Look, "style" | "ma"> = (({ grid, prev, tag, vol }) => ({ grid, prev, tag, vol }))(prefs());
+    const again = menuAgain?.panel === v.panelId ? menuAgain.menu : null;
+    menuAgain = null;
     const intra = INTRADAY.has(period);
     const pid = v.panelId;
     const gen = (renders.get(pid) ?? 0) + 1;
@@ -470,16 +613,63 @@ register({
     // Drop this panel's cache once it stops showing CGRID (a re-render with new options keeps it).
     v.onDispose(() => setTimeout(() => { if (renders.get(pid) === gen) { caches.delete(pid); renders.delete(pid); } }, 1500));
 
-    const go = (o: Partial<{ src: Source; period: string; freq: string; ma: boolean }>) => {
+    const go = (o: Partial<{ src: Source; period: string; freq: string; ma: boolean; style: Style }>) => {
       const s = o.src ?? src, p = o.period ?? period;
       let f = o.freq ?? freq;
       if (o.period && o.period !== period) f = INTRADAY.has(p) ? DEF_INTRA[p] : INTRADAY.has(period) ? "DAILY" : freq;
-      const m = o.ma ?? ma;
-      save("pbb.cgrid", { period: p, freq: f, ma: m });
-      v.retail([...srcTails(s), p, ...(f !== "DAILY" ? [f] : []), ...(m ? ["MA"] : [])]);
+      const m = o.ma ?? ma, st = o.style ?? style;
+      savePrefs({ period: p, freq: f, ma: m, style: st });
+      v.retail([...srcTails(s), p, ...(f !== "DAILY" ? [f] : []), ...(m ? ["MA"] : []), ...(st !== "MTN" ? [st] : [])]);
     };
+    // Filled once the grid is up (the menus can open before: while an index portfolio loads, or on an empty source).
+    const loaded = new Map<string, Series>();
+    const cells = new Map<string, HTMLElement>();
+    let redraw = () => {};
 
-    // ---- toolbar: Source [kind ▾] [list ▾] Go <Prev [n] /N Next>  ·  periods  Daily ▾
+    // ---- menus: Estilo do gráfico ▾ (one choice, re-renders) and Exibir ▾ (toggles; the menu stays open)
+    const menuBtn = (label: string, title: string, items: () => MenuItem[]) => {
+      const b: HTMLElement = el("button", { type: "button", class: "cgrid-btn cgrid-mbtn", title, onclick: () => openMenu(b, items(), { plain: true }) },
+        label, el("span", { class: "cgrid-caret" }, "▾"));
+      return b;
+    };
+    const styleItems = (): MenuItem[] => {
+      // Candles / OHLC bars need open-high-low: greyed out once this page's securities turn out to have none.
+      const ok = [...loaded.values()].filter((s) => !s.err && s.c.length);
+      const noOhlc = ok.length > 0 && !ok.some((s) => s.ohlc);
+      return STYLES.map(([k, pt, en, needs]) => ({
+        label: t(pt, en) + (needs && noOhlc ? t(" — sem OHLC nesta página", " — no OHLC on this page") : ""),
+        checked: k === style, disabled: needs && noOhlc, run: () => { if (k !== style) go({ style: k }); },
+      }));
+    };
+    const toggleLook = (k: keyof typeof look) => {
+      look[k] = !look[k];
+      savePrefs({ ...look });
+      redraw();
+      // An item runs on mousedown, and that same mousedown then reaches the document handler that closes menus.
+      setTimeout(() => { if (!v.signal.aborted) openMenu(showBtn, showItems(), { plain: true }); });
+    };
+    const showItems = (): MenuItem[] => {
+      const nEdits = src.kind === "tickers" ? 0 : Object.keys(editsOf(src).map).length;
+      return [
+        { label: t("Grade pontilhada", "Dotted grid"), checked: look.grid, run: () => toggleLook("grid") },
+        { label: t("Linha do fechamento anterior", "Previous close line"), checked: look.prev, run: () => toggleLook("prev") },
+        { label: t("Rótulo do último preço", "Last price label"), checked: look.tag, run: () => toggleLook("tag") },
+        { label: t("Médias móveis (50 e 200)", "Moving averages (50 and 200)"), checked: ma,
+          run: () => { menuAgain = { panel: pid, menu: "show" }; go({ ma: !ma }); } },
+        { label: "Volume", checked: look.vol, run: () => toggleLook("vol") },
+        ...(nEdits ? [{ label: t(`Desfazer edições locais (${nEdits})`, `Undo local edits (${nEdits})`), sep: true, run: () => {
+          const all = { ...prefs().edits };
+          delete all[editsOf(src).key];
+          savePrefs({ edits: all });
+          toast(t("Edições locais desfeitas: a grade volta à fonte", "Local edits undone: the grid shows the source again"));
+          v.retail(v.ctx.tails);
+        } }] : []),
+      ];
+    };
+    const styleBtn = menuBtn(t("Estilo do gráfico", "Chart style"), t("Montanha, linha, candles ou barras OHLC", "Mountain, line, candles or OHLC bars"), styleItems);
+    const showBtn = menuBtn(t("Exibir", "View"), t("Grade, fechamento anterior, último preço, médias móveis, volume", "Grid, previous close, last price, moving averages, volume"), showItems);
+
+    // ---- toolbar: Estilo do gráfico ▾ Exibir ▾  Source [kind ▾] [list ▾] Go <Prev [n] /N Next>  ·  periods  Daily ▾
     const KINDS: [Kind, string][] = [["list", t("Lista W", "W list")], ["index", t("Índice B3", "B3 index")], ["tickers", "Tickers"]];
     let kind: Kind = src.kind;
     const kindField = el("span", { class: "cgrid-field cgrid-kind", title: t("Tipo de fonte", "Source type") }, KINDS.find((k) => k[0] === kind)![1]);
@@ -536,21 +726,26 @@ register({
       freqs.map(([k, label]) => el("option", { value: k }, label))) as HTMLSelectElement;
     freqSel.value = freq;
     v.tool.replaceChildren(
-      el("span", { class: "cgrid-lbl" }, t("Fonte", "Source")),
-      el("span", { class: "cgrid-combo" }, kindField, kindDrop),
-      el("span", { class: "cgrid-combo" }, srcInput, srcDrop),
-      el("button", { class: "cgrid-btn", onclick: apply }, "Go"),
-      prevBtn, pageInput, pageOf, nextBtn,
+      el("span", { class: "cgrid-combo cgrid-menus" }, styleBtn, showBtn),
+      // the source controls wrap as one group in a narrow panel (never a lone "Próx>")
+      el("span", { class: "cgrid-srcgrp" },
+        el("span", { class: "cgrid-lbl" }, t("Fonte", "Source")),
+        el("span", { class: "cgrid-combo" }, kindField, kindDrop),
+        el("span", { class: "cgrid-combo" }, srcInput, srcDrop),
+        el("button", { class: "cgrid-btn", onclick: apply }, "Go"),
+        prevBtn, pageInput, pageOf, nextBtn),
       el("span", { class: "cgrid-break" }),
       ...PERIODS.map((p) => el("button", { class: `cgrid-per ${p === period ? "on" : ""}`, onclick: () => go({ period: p }),
-        title: INTRADAY.has(p) ? t("Barras intraday (brapi com token, cripto, EUA)", "Intraday bars (brapi with a token, crypto, US)") : undefined }, p)),
+        title: INTRADAY.has(p) ? t("Barras intraday (brapi com token, cripto, EUA)", "Intraday bars (brapi with a token, crypto, US)")
+          : p === "YTD" ? t("Acumulado do ano", "Year to date") : undefined }, perLabel(p))),
       freqSel,
     );
+    if (again === "show") setTimeout(() => { if (!v.signal.aborted && showBtn.isConnected) openMenu(showBtn, showItems(), { plain: true }); });
 
     // ---- resolve the source to tickers
     const root = el("div", { class: "cgrid" });
     fill(v.body, root);
-    let tickers: string[] = src.tickers;
+    let tickers: string[] = [...src.tickers];
     let srcLabel = src.kind === "list" ? `${t("Lista", "List")} ${src.key}` : src.kind === "index" ? src.key : "Tickers";
     let srcNote: string | null = null;
     if (src.kind === "list" && !resolveListId(src.key)) {
@@ -572,19 +767,83 @@ register({
     if (!tickers.length) {
       return emptyState(v, "Nenhum ativo na fonte — adicione tickers no W ou digite-os no campo Fonte", "No securities in this source — add tickers in W or type them in the Source field", ["W"]);
     }
-    v.subtitle(`${srcLabel} · ${tickers.length} ${t("ativos", "securities")} · ${period}`);
+    // W list / index: the pencil's local edits show another security in a listed one's place (never one the grid
+    // already shows: the grid keeps one cell per security).
+    const origOf = new Map<string, string>(); // shown security -> the listed one it replaces
+    if (src.kind !== "tickers") {
+      const ov = editsOf(src).map;
+      const seen = new Set(tickers);
+      tickers = tickers.map((x) => {
+        const y = ov[x];
+        if (!y || seen.has(y)) return x;
+        seen.add(y);
+        origOf.set(y, x);
+        return y;
+      });
+    }
+    v.subtitle(`${srcLabel} · ${tickers.length} ${t("ativos", "securities")} · ${perLabel(period)}`);
 
     // ---- grid
     const pageKey = `${pid}|${src.kind}|${src.key}`;
     let first = Math.min(pages.get(pageKey) ?? 0, tickers.length - 1);
     let lay = { cols: 5, rows: 3, size: PAGE_MAX };
     let ctl: AbortController | null = null;
-    const loaded = new Map<string, Series>();
     const daily = new Map<string, Daily>(); // intraday only: official previous close per ticker
-    const cells = new Map<string, HTMLElement>();
     let selected: string | null = null;
 
-    const chartCmd = (id: string) => intra ? `${id} CHART ${freq} ${period === "1D" ? "1D" : "5D"}` : `${id} CHART ${period}${freq !== "DAILY" ? ` ${freq}` : ""}${ma ? " MA" : ""}`;
+    // CHART opens with the grid's style too (Linha is CHART's own default, so it needs no tail).
+    const chartCmd = (id: string) => (intra ? `${id} CHART ${freq} ${period === "1D" ? "1D" : "5D"}` : `${id} CHART ${period}${freq !== "DAILY" ? ` ${freq}` : ""}${ma ? " MA" : ""}`)
+      + (style !== "LINE" ? ` ${style}` : "");
+    const editNote = (id: string) => {
+      const orig = origOf.get(id);
+      return orig ? t(`Edição local: no lugar de ${secLabel(orig)} (Exibir ▾ desfaz)`, `Local edit: shown instead of ${secLabel(orig)} (View ▾ undoes it)`) : null;
+    };
+    /** Pencil, Enter: the cell shows `raw` (a ticker as the command line takes it: 'AAPL US', 'BRENT CMDTY'). Typed
+     *  tickers are rewritten in the tails; a W list or index cell becomes a local edit kept in pbb.cgrid. */
+    const editCell = (id: string, raw: string) => {
+      const tokens = raw.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean);
+      const nid = tokens.length ? parseTickers(tokens)[0] : "";
+      if (!nid || nid === id) return;
+      if (tickers.includes(nid)) return toast(t(`${secLabel(nid)} já está na grade`, `${secLabel(nid)} is already in the grid`));
+      if (src.kind === "tickers") {
+        const tk = tickers.map((x) => (x === id ? nid : x));
+        return go({ src: { kind: "tickers", key: tk.join(" "), tickers: tk } });
+      }
+      const orig = origOf.get(id) ?? id;
+      setEdit(editsOf(src).key, orig, nid);
+      origOf.delete(id);
+      if (nid !== orig) origOf.set(nid, orig);
+      tickers[tickers.indexOf(id)] = nid;
+      if (selected === id) selected = nid;
+      const where = src.kind === "list" ? t(`a lista ${src.key} do W`, `the W list ${src.key}`) : t(`a carteira do ${src.key}`, `the ${src.key} portfolio`);
+      toast(nid === orig
+        ? t(`${secLabel(nid)} de volta: edição local desfeita`, `${secLabel(nid)} is back: local edit undone`)
+        : t(`Edição local: ${secLabel(nid)} no lugar de ${secLabel(orig)}, só nesta grade e guardada — ${where} não muda (Exibir ▾ desfaz)`,
+            `Local edit: ${secLabel(nid)} instead of ${secLabel(orig)}, in this grid only and kept — ${where} does not change (View ▾ undoes it)`), 6000);
+      paintPage();
+      statusLine();
+    };
+    /** Pencil: an amber field over the security name; Enter changes the cell's security, Esc or leaving the field cancels. */
+    const startEdit = (id: string) => {
+      const tk = cells.get(id)?.querySelector(".cgrid-tk");
+      if (!tk) return;
+      const inp = el("input", { class: "cgrid-field cgrid-edin", spellcheck: "false", "aria-label": t("Novo ativo deste gráfico", "New security for this chart"),
+        title: t("Ticker como na linha de comando ('AAPL US', 'BRENT CMDTY') — Enter troca, Esc cancela", "Ticker as on the command line ('AAPL US', 'BRENT CMDTY') — Enter changes, Esc cancels") }) as HTMLInputElement;
+      inp.value = id;
+      let open = true;
+      const close = () => { if (open) { open = false; inp.replaceWith(tk); } };
+      inp.addEventListener("keydown", (e) => {
+        e.stopPropagation(); // typing here never reaches the panel's or the terminal's keys
+        if (e.key === "Enter") { e.preventDefault(); const raw = inp.value; close(); editCell(id, raw); }
+        else if (e.key === "Escape") { e.preventDefault(); close(); }
+      });
+      inp.addEventListener("blur", close);
+      // not a click on the cell (group link, CHART) nor the start of a drag of the [data-sec] header
+      for (const ev of ["click", "dblclick", "pointerdown", "dragstart"]) inp.addEventListener(ev, (e) => e.stopPropagation());
+      tk.replaceWith(inp);
+      inp.focus();
+      inp.select();
+    };
     const maTitle = ma ? t("Médias móveis 50 (amarelo) e 200 (magenta) barras — clique para desligar", "50- (yellow) and 200-bar (magenta) moving averages — click to hide")
       : t("Mostrar médias móveis de 50 e 200 barras", "Show 50- and 200-bar moving averages");
     /** MAvgs squares: hollow = that MA has no value in the window, half = it starts after the window's first bar. */
@@ -603,7 +862,7 @@ register({
       if (!cell || !s) return;
       const tk = cell.querySelector(".cgrid-tk") as HTMLElement;
       const name = s.name ?? daily.get(id)?.name ?? null;
-      if (name) tk.title = `${id} — ${name}`;
+      tk.title = [name ? `${id} — ${name}` : id, editNote(id)].filter(Boolean).join("\n");
       const h2 = cell.querySelector(".cgrid-h2") as HTMLElement;
       const plot = cell.querySelector(".cgrid-plot") as HTMLElement;
       const w = s.err ? null : windowOf(s, period, freq, daily.get(id));
@@ -621,10 +880,15 @@ register({
       markMa(cell, gaps);
       const W = Math.floor(plot.clientWidth), H = Math.floor(plot.clientHeight);
       if (W < 40 || H < 30) return plot.replaceChildren();
-      plot.innerHTML = chartSvg(w, W, H, s.intraday, ma);
-      const span = `${period}: ${w.ret == null ? "—" : `${signed(w.ret * 100)}%`}`;
-      plot.title = [`${name ? `${name} · ` : ""}${span} · ${(s.src ?? []).join(", ")}`, ...gaps.map((g) => g.note)].join("\n");
+      // Candles / OHLC bars of a close-only series: the grid's default mountain instead.
+      const st: Style = needsOhlc(style) && !w.ohlc ? "MTN" : style;
+      plot.innerHTML = chartSvg(w, W, H, s.intraday, { ...look, style: st, ma });
+      const span = `${perLabel(period)}: ${w.ret == null ? "—" : `${signed(w.ret * 100)}%`}`;
+      plot.title = [`${name ? `${name} · ` : ""}${span} · ${(s.src ?? []).join(", ")}`, ...gaps.map((g) => g.note),
+        st !== style ? t("sem abertura/máxima/mínima: em montanha", "no open/high/low: drawn as a mountain") : null,
+        look.vol && !w.hasVol ? t("sem volume na fonte", "no volume from the source") : null].filter(Boolean).join("\n");
     };
+    redraw = () => { for (const id of cells.keys()) draw(id); };
     const statusLine = () => {
       const all = [...loaded.values()];
       const srcs = [...new Set(all.flatMap((s) => s.src))];
@@ -633,12 +897,13 @@ register({
       v.status({
         source: srcs.join(", ") || undefined, ingested: ing,
         base: [srcNote, t("T= último e variação do dia", "T= last and day change"), t("clique = grupo · duplo clique = CHART", "click = group · double-click = CHART"),
+          origOf.size ? t(`${origOf.size} ${origOf.size > 1 ? "edições locais" : "edição local"} (✎)`, `${origOf.size} local edit${origOf.size > 1 ? "s" : ""} (✎)`) : null,
           errs ? t(`${errs} sem dados`, `${errs} without data`) : null].filter(Boolean).join(" · "),
         ...sourceBadge(srcs[0], ing, intra ? 30 : 24 * 60),
       });
       v.setExport(() => ({
         name: "chart_grid",
-        header: ["Ticker", t("Nome", "Name"), t("Último", "Last"), "Chg", "%1D", `% ${period}`, t("Fonte", "Source")],
+        header: ["Ticker", t("Nome", "Name"), t("Último", "Last"), "Chg", "%1D", `% ${perLabel(period)}`, t("Fonte", "Source")],
         rows: tickers.map((id) => {
           const s = loaded.get(id);
           const w = s && !s.err ? windowOf(s, period, freq, daily.get(id)) : null;
@@ -680,10 +945,14 @@ register({
             v.link(id);
           },
           ondblclick: () => v.run(chartCmd(id)) },
-          el("div", { class: "cgrid-h1" },
-            el("span", { class: "cgrid-tk", title: id }, short(id)), maBox,
-            el("button", { class: "cgrid-pop", title: t("Abrir no CHART", "Open in CHART"),
-              onclick: (e: Event) => { e.stopPropagation(); v.run(chartCmd(id)); } }, popIcon())),
+          // header as on the reference: ✎ · security name (amber) · MAvgs · ↗; data-sec = the shell's right-click menu and drag
+          el("div", { class: "cgrid-h1", "data-sec": id },
+            el("button", { type: "button", class: `cgrid-edit ${origOf.has(id) ? "on" : ""}`,
+              title: [t("Trocar o ativo deste gráfico", "Change this chart's security"), editNote(id)].filter(Boolean).join("\n"),
+              onclick: (e: Event) => { e.stopPropagation(); startEdit(id); }, ondblclick: (e: Event) => e.stopPropagation() }, pencilIcon()),
+            el("span", { class: "cgrid-tk", title: [id, editNote(id)].filter(Boolean).join("\n") }, secLabel(id)), maBox,
+            el("button", { type: "button", class: "cgrid-pop", title: t("Abrir no CHART", "Open in CHART"),
+              onclick: (e: Event) => { e.stopPropagation(); v.run(chartCmd(id)); }, ondblclick: (e: Event) => e.stopPropagation() }, expandIcon())),
           el("div", { class: "cgrid-h2 muted" }, "T=…"),
           el("div", { class: "cgrid-plot" }, el("div", { class: "cgrid-na" }, "…")));
         cells.set(id, cell);
@@ -712,7 +981,7 @@ register({
           loaded.set(id, s);
         } catch (e) {
           if (sig.aborted || (e as Error)?.name === "AbortError") return;
-          loaded.set(id, { id, name: null, intraday: intra, t: [], c: [], src: [], ingested: null, err: e instanceof Error ? e.message : String(e) });
+          loaded.set(id, noSeries(id, intra, e instanceof Error ? e.message : String(e)));
         }
         draw(id);
         statusLine();
@@ -746,7 +1015,7 @@ register({
         if (r.width < 10 || r.height < 10) return;
         const next = layoutFor(r.width, r.height);
         if (next.size !== lay.size || next.cols !== lay.cols || next.rows !== lay.rows) paintPage();
-        else for (const id of cells.keys()) draw(id);
+        else redraw();
       });
     });
     ro.observe(root);
