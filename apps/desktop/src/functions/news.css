@@ -1,0 +1,48 @@
+/* NEWS in the look of the Bloomberg CN feed: the menu row (Criar feed | Opções ▾ | Abrir busca), the orange search bar
+   with its tokens, "Notícias | ✦ Resumo IA", amber headlines with a yellow "Tradução:" label, red for the top stories,
+   and orange signal bars for the AI relevance. */
+.pmenu .nf-mi { display: inline-flex; align-items: center; padding: 0 12px; border: 0; border-right: 1px solid #4a4a4a; border-radius: 0;
+                background: none; color: #f0f0f0; font: inherit; font-size: 13.5px; cursor: pointer; }
+.pmenu .nf-mi:last-child { border-right: 0; }
+.pmenu .nf-mi:hover { background: #2e2e2e; color: #fff; }
+.nf-caret { margin-left: 6px; font-size: 10px; color: #cfcfcf; }
+
+.ptool:has(.nf-search) { padding: 0; gap: 0; border-bottom: 0; }
+.nf-search { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 22px; padding: 1px 6px; background: #fb8b1e; }
+.nf-tok { display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 1px 0 6px; background: rgba(0, 0, 0, .13);
+          color: #000; font-weight: 600; white-space: nowrap; }
+.nf-x { padding: 0 4px; border: 0; background: none; color: #000; font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.nf-x:hover { background: rgba(0, 0, 0, .22); }
+.ptool input.nf-q { flex: 1; min-width: 160px; height: 18px; padding: 0 2px; border: 0 !important; border-radius: 0 !important; outline: none;
+                    background: transparent !important; box-shadow: none !important; color: #000 !important; font: inherit; font-weight: 600; }
+.ptool input.nf-q::placeholder { color: #6b3500 !important; font-weight: 400; }
+
+.nf-sub { flex: 1 0 100%; display: flex; align-items: center; gap: 16px; min-width: 0; padding: 3px 8px; background: #000; border-bottom: 1px solid #2f2f2f; }
+.nf-tab { color: #fff; font-size: 14px; font-weight: 700; }
+.nf-ai { display: inline-flex; align-items: center; gap: 6px; padding: 1px 6px; border: 0; border-radius: 0; background: none;
+         color: #f5c400; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.nf-ai:hover { background: #262626; }
+.nf-spark { display: inline-flex; }
+.nf-aist { margin-left: auto; min-width: 0; overflow: hidden; color: #8c8c8c; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.nf-aist.off { color: #c47a2c; }
+
+.nf-list td.nf-h { color: #fca434; }
+.nf-trl { color: #ffd60a; }
+.nf-list tr.nf-hot td.nf-h, .nf-list tr.nf-hot td.nf-h .nf-trl { color: #ff4646; }
+.nf-list tr.nf-low td { opacity: .55; }
+.nf-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; vertical-align: middle; }
+.nf-bars i { display: block; width: 3px; background: #454545; }
+.nf-bars i.on { background: #f39c12; }
+.nf-bars.s5 i.on { background: #ff4646; }
+
+:root[data-theme="modern-light"] .pmenu .nf-mi { color: #1c2330; border-right-color: #c3cad5; }
+:root[data-theme="modern-light"] .pmenu .nf-mi:hover { background: #dfe4eb; color: #000; }
+:root[data-theme="modern-light"] .nf-caret { color: #4a5262; }
+:root[data-theme="modern-light"] .nf-sub { background: #fff; border-bottom-color: #d3d8e0; }
+:root[data-theme="modern-light"] .nf-tab { color: #111; }
+:root[data-theme="modern-light"] .nf-ai { color: #8a6a00; }
+:root[data-theme="modern-light"] .nf-ai:hover { background: #eef1f5; }
+:root[data-theme="modern-light"] .nf-list td.nf-h { color: #a8500a; }
+:root[data-theme="modern-light"] .nf-trl { color: #7d6100; }
+:root[data-theme="modern-light"] .nf-list tr.nf-hot td.nf-h, :root[data-theme="modern-light"] .nf-list tr.nf-hot td.nf-h .nf-trl { color: #c62828; }
+:root[data-theme="modern-light"] .nf-bars i { background: #cfd5dd; }

@@ -1,0 +1,24 @@
+/* Panel menu row (View.menu, e.g. NEWS "Criar feed | Opções ▾ | Abrir busca") and the tab strip under it, as in the
+   Bloomberg Launchpad reference: grey tabs on a black strip, the active tab lighter, "+" in its own box. */
+.pmenu { display: flex; align-items: stretch; flex: none; height: 24px; background: #141414; border-bottom: 1px solid #2c2c2c; }
+.pmenu:empty { display: none; }
+
+.ptabs { display: flex; align-items: stretch; gap: 2px; flex: none; height: 23px; padding: 2px 4px 0; background: #000;
+         border-bottom: 1px solid #3c3c3c; overflow: hidden; }
+.ptab { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; padding: 0 10px; border: 0; border-radius: 0;
+        background: #2c2c2c; color: #c9c9c9; font: inherit; font-size: 13px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.ptab-l { overflow: hidden; text-overflow: ellipsis; }
+.ptab:hover { background: #3b3b3b; color: #fff; }
+.ptab.on { background: #5c5c5c; color: #fff; }
+.ptab-g { display: inline-flex; margin-right: -4px; color: #d4d4d4; }
+.ptab-g:hover { color: #fff; }
+.ptab-add { flex: none; width: 22px; padding: 0; border: 0; border-radius: 0; background: #2c2c2c; color: #e6e6e6;
+            font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+.ptab-add:hover { background: #4c4c4c; color: #fff; }
+
+:root[data-theme="modern-light"] .pmenu { background: #eef1f5; border-bottom-color: #d3d8e0; }
+:root[data-theme="modern-light"] .ptabs { background: #e3e7ed; border-bottom-color: #c9cfd8; }
+:root[data-theme="modern-light"] .ptab, :root[data-theme="modern-light"] .ptab-add { background: #d2d8e1; color: #3a4250; }
+:root[data-theme="modern-light"] .ptab:hover, :root[data-theme="modern-light"] .ptab-add:hover { background: #c3cad5; color: #111; }
+:root[data-theme="modern-light"] .ptab.on { background: #ffffff; color: #111; }
+:root[data-theme="modern-light"] .ptab-g { color: #4a5262; }

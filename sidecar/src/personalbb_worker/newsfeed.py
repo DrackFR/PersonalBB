@@ -519,10 +519,25 @@ def start_poller(interval: float = 60) -> None:
 
 # ---------------------------------------------------------------- feed (read side)
 
+def search_terms(q: str | None) -> list[list[str]]:
+    """Search box terms: "dólar|câmbio;copom" = (dólar OR câmbio) AND copom, accents and case ignored."""
+    terms = []
+    for part in (q or "").split(";"):
+        alts = [strip_accents(a.replace("_", " ")).casefold().strip() for a in part.split("|")]
+        if alts := [a for a in alts if a]:
+            terms.append(alts)
+    return terms
+
+
+def matches(r: dict, terms: list[list[str]]) -> bool:
+    text = strip_accents(" ".join([r.get("title") or "", r.get("summary") or "", " ".join(r.get("tickers") or [])])).casefold()
+    return all(any(a in text for a in alts) for alts in terms)
+
+
 def feed(kind: str | None = None, publisher: str | None = None, topic: str | None = None, ticker: str | None = None,
-         hours: int = 72, limit: int = 150) -> dict:
+         hours: int = 72, limit: int = 150, q: str | None = None) -> dict:
     """Grouped feed: the first publication of a story leads; other outlets that ran it follow
-    (one per outlet); groups are ordered by their latest item."""
+    (one per outlet); groups are ordered by their latest item. `q` filters by search terms (search_terms)."""
     _db()
     state = _state()
     enabled = [s for s in SOURCES if state.get(s[0], {}).get("enabled", 1)]
@@ -532,6 +547,7 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
     hidden = store.rows("SELECT off_topic AS reason, COUNT(*) AS n FROM news_item WHERE off_topic IS NOT NULL AND collected_at >= ? GROUP BY off_topic", (since,))
     out = []
     enabled_ids = {s[0] for s in enabled}
+    terms = search_terms(q)
     topic_stories: dict[str, set] = {t: set() for t in TOPIC_LABEL}
     for r in items:
         src = SOURCE_BY_ID.get(r["source"])
@@ -546,6 +562,8 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
         if r["source"] not in allowed or (publisher and src[1].casefold() != publisher.casefold()):
             continue
         if (topic and topic not in r["topics"]) or (ticker and ticker.upper() not in r["tickers"]):
+            continue
+        if terms and not matches(r, terms):
             continue
         out.append({**r, "publisher": src[1], "kind": src[4], "when": r["published_at"] or r["collected_at"],
                     "alert": r["category"] in ALERT_CATEGORIES})

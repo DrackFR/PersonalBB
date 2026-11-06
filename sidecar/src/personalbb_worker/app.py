@@ -307,9 +307,11 @@ def h_news(q):
     region = (q.get("region") or "BR").upper()
     if region in ("US", "CRYPTO") and config.MODE != "fixtures":
         rows = finnhub.market_news("crypto" if region == "CRYPTO" else "general")
+        terms = newsfeed.search_terms(q.get("q"))
         return {"items": [{"delivered": n["delivered"], "time": n["time"], "company": n["related"], "ticker": n["related"] or None,
                            "category": n["source"], "subject": n["headline"], "link": n["link"], "alert": False, "src": "Finnhub"}
-                          for n in rows][: int(q.get("limit") or 80)], "meta": {"source": "Finnhub"}}
+                          for n in rows if newsfeed.matches({"title": n["headline"], "tickers": [n["related"] or ""]}, terms)]
+                         [: int(q.get("limit") or 80)], "meta": {"source": "Finnhub"}}
     if region == "DOCS":  # CVM IPE filings of every listed company (fatos relevantes as alerts)
         if config.MODE == "fixtures":
             return {"items": [{**f, "company": fixtures.SECURITY["name"], "ticker": fixtures.TICKER,
@@ -318,7 +320,8 @@ def h_news(q):
         return ipe_feed.feed(int(q.get("limit") or 80))
     # BR: official releases + press headlines, filtered, tagged and grouped by story (newsfeed.py)
     return newsfeed.feed(kind=q.get("kind") or None, publisher=q.get("publisher") or None, topic=q.get("topic") or None,
-                         ticker=q.get("ticker") or None, hours=int(q.get("hours") or 72), limit=int(q.get("limit") or 150))
+                         ticker=q.get("ticker") or None, hours=int(q.get("hours") or 72), limit=int(q.get("limit") or 150),
+                         q=q.get("q") or None)
 
 
 def h_div(q, ticker):

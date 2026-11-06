@@ -25,7 +25,7 @@ export const SYNC_KEYS: readonly string[] = [
   "pbb.watch", "pbb.watch.name", "pbb.lists", "pbb.lists.renamed",            // W lists and their names
   "pbb.watch.cols", "pbb.watch.group", "pbb.watch.collapsed", "pbb.watch.noflag", "pbb.watch.every", "pbb.watch.cgroups", // per list
   "pbb.colorder", "pbb.colw",                          // table layouts
-  "pbb.chart.tools", "pbb.cgrid", "pbb.vsmode", "pbb.cot.sections", "pbb.xl",  // display preferences of functions
+  "pbb.chart.tools", "pbb.cgrid", "pbb.vsmode", "pbb.cot.sections", "pbb.xl", "pbb.news.prefs",  // display preferences of functions
   "pbb.scen.shocks", "pbb.curvebr.positions",          // scenarios and positions the user typed in
   "pbb.onboarding",                                    // the welcome tour was done or dismissed
 ];

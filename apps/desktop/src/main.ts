@@ -3,6 +3,7 @@ import "./theme-dark.css";
 import "./theme-shape.css";
 import "./theme-classic.css";
 import "./scrollbars.css";
+import "./paneltabs.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, setTitlebarLabel, setTitlebarMenu } from "./titlebar";

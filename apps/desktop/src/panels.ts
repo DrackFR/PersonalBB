@@ -85,6 +85,18 @@ interface PanelState {
   float?: Box;
   /** Stacking order: the higher, the more in front. */
   z?: number;
+  /** Tabs (the strip under the header, "+" adds one). Each keeps its own command, back-stack and name; the active
+   *  tab's command and back-stack are the live ctx/back above, so its entry here may be stale. Absent = one tab. */
+  tabs?: PanelTab[];
+  /** Index of the active tab. */
+  tab?: number;
+}
+
+interface PanelTab {
+  ctx: Ctx | null;
+  back: Ctx[];
+  /** Name given by the user (double-click the tab); unnamed tabs show their function. */
+  name?: string;
 }
 
 /** A workspace (formerly "view"): its panels (each with its free-window rectangle), the last layout preset and the
@@ -166,6 +178,11 @@ class Panel {
   quoteEl: HTMLElement;
   secSel: HTMLElement;
   quoteSeq = 0;
+  /** Function menu row (View.menu) and the tab strip under it. */
+  menuEl: HTMLElement;
+  tabsEl: HTMLElement;
+  /** Gear the function put on the active tab (View.tabGear). */
+  gear: { fn: (anchor: HTMLElement) => void; title: string } | null = null;
 
   constructor(public s: PanelState, private mgr: PanelManager) {
     this.gchip = el("button", { type: "button", class: "gchip",
@@ -201,6 +218,8 @@ class Panel {
       bar(92, "Settings", () => this.settingsItems()),
       el("span", { class: "ptl" }));
     this.quoteEl = el("div", { class: "pquote" });
+    this.menuEl = el("div", { class: "pmenu" });
+    this.tabsEl = el("div", { class: "ptabs", role: "tablist" });
     this.toolEl = el("div", { class: "ptool" });
     this.bodyEl = el("div", { class: "pbody", tabindex: "0" });
     this.infoEl = el("span", { class: "pst" });
@@ -212,7 +231,7 @@ class Panel {
       el("div", { class: `rz rz-${d}${d === "se" ? " fresize" : ""}`, onpointerdown: (e: PointerEvent) => this.mgr.resizeWindow(this, d, e) }));
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
+      this.titleEl, this.menuEl, this.tabsEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
     const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, input, select");
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("pointerdown", (e) => {
@@ -246,6 +265,133 @@ class Panel {
     this.paintTips();
     this.paintPill();
     this.paintMaxIcon();
+    this.paintTabs();
+  }
+
+  // ---- tabs ----
+  /** The tabs with the live command in the active one (a copy: saved workspaces share these arrays). */
+  tabsNow(): PanelTab[] {
+    const tabs = (this.s.tabs?.length ? this.s.tabs : [{ ctx: null, back: [] }]).map((x) => ({ ...x }));
+    const i = this.tabIndex(tabs.length);
+    tabs[i] = { ...tabs[i], ctx: this.s.ctx, back: this.s.back };
+    return tabs;
+  }
+
+  tabIndex(n = this.s.tabs?.length || 1): number {
+    return Math.min(Math.max(this.s.tab ?? 0, 0), n - 1);
+  }
+
+  /** Store the tabs; one unnamed tab is stored as no tabs at all. */
+  private setTabs(tabs: PanelTab[], i: number) {
+    if (tabs.length > 1 || tabs[0]?.name) {
+      this.s.tabs = tabs;
+      this.s.tab = i;
+    } else {
+      delete this.s.tabs;
+      delete this.s.tab;
+    }
+  }
+
+  tabLabel(x: PanelTab): string {
+    if (x.name) return x.name;
+    if (!x.ctx) return t("Nova aba", "New tab");
+    const def = registry.get(x.ctx.fn);
+    if (x.ctx.security && def?.needsSecurity) return `${shortLabel(x.ctx.security)} ${x.ctx.fn}`;
+    return def ? t(...def.title) : x.ctx.fn;
+  }
+
+  private openTab(tabs: PanelTab[], i: number) {
+    this.setTabs(tabs, i);
+    this.s.back = [...tabs[i].back];
+    const ctx = tabs[i].ctx;
+    if (ctx) this.show(ctx, false);
+    else {
+      this.showEmpty();
+      this.mgr.persist();
+    }
+  }
+
+  /** "+": a new empty tab; the command line then writes into it. Opens `ctx` instead when given (NEWS "Criar feed"). */
+  addTab(ctx: Ctx | null = null, name?: string) {
+    const tabs = this.tabsNow();
+    tabs.push({ ctx, back: [], ...(name ? { name } : {}) });
+    this.openTab(tabs, tabs.length - 1);
+    this.mgr.activate(this);
+    if (!ctx) document.getElementById("cmd")?.focus();
+  }
+
+  switchTab(i: number) {
+    if (i !== this.tabIndex()) this.openTab(this.tabsNow(), i);
+  }
+
+  closeTab(i: number) {
+    const tabs = this.tabsNow();
+    if (tabs.length < 2) return;
+    const cur = this.tabIndex(tabs.length);
+    tabs.splice(i, 1);
+    if (i === cur) return this.openTab(tabs, Math.min(i, tabs.length - 1));
+    this.setTabs(tabs, cur > i ? cur - 1 : cur);
+    this.paintTabs();
+    this.mgr.persist();
+  }
+
+  closeOtherTabs(i: number) {
+    const tabs = this.tabsNow();
+    if (i === this.tabIndex(tabs.length)) {
+      this.setTabs([tabs[i]], 0);
+      this.paintTabs();
+      this.mgr.persist();
+    } else this.openTab([tabs[i]], 0);
+  }
+
+  duplicateTab(i: number) {
+    const tabs = this.tabsNow();
+    tabs.splice(i + 1, 0, { ...tabs[i], back: [] });
+    this.openTab(tabs, i + 1);
+  }
+
+  /** Name a tab (an empty name goes back to the function's name). */
+  renameTab(i: number, name?: string) {
+    const tabs = this.tabsNow();
+    const v = name ?? prompt(t("Nome da aba:", "Tab name:"), this.tabLabel(tabs[i]));
+    if (v == null) return;
+    tabs[i] = { ...tabs[i], name: v.trim() || undefined };
+    this.setTabs(tabs, this.tabIndex(tabs.length));
+    this.paintTabs();
+    this.mgr.persist();
+  }
+
+  tabItems(i: number): MenuItem[] {
+    const n = this.tabsNow().length;
+    return [
+      { label: t("Nova aba", "New tab"), run: () => this.addTab() },
+      { label: t("Renomear aba…", "Rename tab…"), run: () => this.renameTab(i) },
+      { label: t("Duplicar aba", "Duplicate tab"), run: () => this.duplicateTab(i) },
+      { label: t("Fechar aba", "Close tab"), disabled: n < 2, run: () => this.closeTab(i), sep: true },
+      { label: t("Fechar as outras abas", "Close the other tabs"), disabled: n < 2, run: () => this.closeOtherTabs(i) },
+    ];
+  }
+
+  /** Tab strip: one tab per command kept in this panel, the active one lit, then "+". Double-click renames,
+   *  middle-click closes, right-click opens the tab menu. */
+  paintTabs() {
+    const tabs = this.tabsNow();
+    const cur = this.tabIndex(tabs.length);
+    this.tabsEl.replaceChildren(...tabs.map((x, i) => {
+      const label = this.tabLabel(x);
+      const tab = el("button", { type: "button", class: `ptab${i === cur ? " on" : ""}`, role: "tab", "aria-selected": String(i === cur),
+                                 title: `${label}${x.ctx ? ` — ${ctxToCommand(x.ctx)}` : ""}\n${t("Duplo clique renomeia · botão do meio fecha · botão direito: menu",
+                                   "Double-click renames · middle-click closes · right-click: menu")}`,
+                                 onclick: () => this.switchTab(i) },
+        el("span", { class: "ptab-l" }, label),
+        i === cur && this.gear ? el("span", { class: "ptab-g", role: "button", title: this.gear.title,
+          onclick: (e: Event) => { e.stopPropagation(); this.gear?.fn(e.currentTarget as HTMLElement); } }, svgIcon("gear", 12)) : null);
+      tab.addEventListener("dblclick", (e) => { e.stopPropagation(); this.renameTab(i); });
+      tab.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); this.closeTab(i); } });
+      tab.addEventListener("contextmenu", (e) => { e.preventDefault(); openMenu(tab, this.tabItems(i), { plain: true }); });
+      return tab;
+    }), el("button", { type: "button", class: "ptab-add", title: t("Nova aba neste painel", "New tab in this panel"),
+                       "aria-label": t("Nova aba", "New tab"), onclick: () => this.addTab() }, "+"));
   }
 
   /** Header tooltips / aria-labels in the current language (repainted on every show, so :lang reaches them). */
@@ -489,6 +635,8 @@ class Panel {
     this.disposers = [];
     this.exporter = null;
     this.lastStatus = null;
+    this.gear = null;
+    this.menuEl.replaceChildren();
   }
 
   show(ctx: Ctx, pushBack = true) {
@@ -507,6 +655,7 @@ class Panel {
     this.paintFooter(ctx);
     this.paintQuote(def?.needsSecurity ? ctx.security : undefined);
     this.abort = new AbortController();
+    const signal = this.abort.signal;
     const view: View = {
       panelId: this.s.id,
       ctx,
@@ -523,6 +672,14 @@ class Panel {
       },
       setExport: (fn) => { this.exporter = fn; },
       onDispose: (fn) => { this.disposers.push(fn); },
+      menu: this.menuEl,
+      tabGear: (fn, title) => {
+        if (signal.aborted) return;
+        this.gear = { fn, title };
+        this.paintTabs();
+      },
+      newTab: (c, name) => this.addTab(c, name),
+      renameTab: (name) => this.renameTab(this.tabIndex(), name),
     };
     if (!def) return emptyState(view, `Função desconhecida: ${ctx.fn}`, `Unknown function: ${ctx.fn}`, ["HELP"]);
     if (def.needsSecurity && !ctx.security) {
@@ -613,6 +770,8 @@ export class PanelManager {
     // so popping out never costs a slot. Closing the window ends that panel; "Attach" brings it back as a new one.
     if (this.maxed === p) this.toggleMax(p);
     p.s.back = [];
+    delete p.s.tabs;  // the tabs went with the window
+    delete p.s.tab;
     p.showEmpty();
     this.persist();
   }
@@ -628,6 +787,8 @@ export class PanelManager {
     if (latest) {
       p.s.group = latest.group;
       p.s.pinned = latest.pinned;
+      p.s.tabs = latest.tabs;
+      p.s.tab = latest.tab;
     }
     const ctx = latest?.ctx ?? p.s.ctx;
     ctx ? p.show(ctx, false) : p.showEmpty();
@@ -1316,7 +1477,8 @@ export class PanelManager {
 
   snapshot(): ViewDef {
     return { layout: settings.layout, tree: this.tree ? structuredClone(this.tree) : null,
-             panels: this.panels.map((p) => ({ ...p.s, back: [], detached: undefined, float: p.s.float ? { ...p.s.float } : undefined })) };
+             panels: this.panels.map((p) => ({ ...p.s, back: [], detached: undefined, float: p.s.float ? { ...p.s.float } : undefined,
+                                               tabs: p.s.tabs ? p.tabsNow().map((x) => ({ ...x, back: [] })) : undefined })) };
   }
 
   /** A workspace still arranged as its layout preset: snapped into it, or free windows just where it puts them

@@ -1349,14 +1349,15 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
 
 // ------------------------------------------------------------------ news brief (NEWS) and plain-language SQL (QL)
 
-export async function newsBrief(v: View, ticker?: string, refresh = false) {
+/** `q`: the NEWS search terms ("dólar|câmbio;copom"), so a feed's summary covers that feed's headlines. */
+export async function newsBrief(v: View, ticker?: string, refresh = false, q?: string) {
   const body = el("div", {}, el("div", { class: "ai-progress" }, t("lendo as manchetes…", "reading the headlines…")));
-  const box = overlay(v, `✦ ${t("Resumo das notícias", "News brief")}${ticker ? ` — ${ticker}` : ""}`, body,
-    [el("button", { class: "chip", onclick: () => { box.remove(); newsBrief(v, ticker, true); } }, t("Atualizar", "Refresh"))]);
+  const box = overlay(v, `✦ ${t("Resumo das notícias", "News brief")}${ticker ? ` — ${ticker}` : ""}${q ? ` — ${q.replace(/_/g, " ").replace(/;/g, ", ")}` : ""}`, body,
+    [el("button", { class: "chip", onclick: () => { box.remove(); newsBrief(v, ticker, true, q); } }, t("Atualizar", "Refresh"))]);
   try {
     const st = await aiStatus();
     if (!st.key) return body.replaceChildren(noKey());
-    const d = await post("/api/ai/news", { ticker, hours: 24, refresh });
+    const d = await post("/api/ai/news", { ticker, hours: 24, refresh, q });
     body.replaceChildren(md(d.markdown, { items: d.items }),
       el("div", { class: "ai-meta" }, `${d.items.length} ${t("manchetes", "headlines")} · ${d.model} · ${d.cached ? t("do cache", "cached") : usd(d.cost)} · ${dateTime(d.generated_at)} · ${d.note}`));
   } catch (e) {

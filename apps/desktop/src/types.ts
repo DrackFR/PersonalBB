@@ -39,6 +39,14 @@ export interface View {
   link(security: string): void;
   setExport(fn: () => ExportData): void;
   onDispose(fn: () => void): void;
+  /** Menu row above the panel's tab strip ("Criar feed | Opções ▾ | Abrir busca"); hidden while empty. Panels only. */
+  menu?: HTMLElement;
+  /** A gear on this panel's active tab that runs `fn` (the feed settings of NEWS); cleared when the panel moves on. */
+  tabGear?(fn: (anchor: HTMLElement) => void, title: string): void;
+  /** Open `ctx` in a new tab of this panel, optionally named. */
+  newTab?(ctx: Ctx, name?: string): void;
+  /** Rename this panel's active tab ("" = back to the function's name). */
+  renameTab?(name?: string): void;
 }
 
 export interface FnDef {
