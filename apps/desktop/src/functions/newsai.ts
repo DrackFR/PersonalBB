@@ -1,5 +1,6 @@
 // AI on the NEWS feed: every headline gets a relevance score (1–5) and, when it is not in the terminal's language,
-// a translation ("Tradução:"), from Claude Haiku 5.5 at low effort (worker: aidocs.news_rank). Verdicts are stored
+// a translation ("Tradução:"), from Claude Haiku 5.5 at medium effort (worker: aidocs.news_rank, which checks the
+// headline's language first and translates only what is not in the terminal's). Verdicts are stored
 // by the worker per headline, and kept here per session, so a headline is rated once and the 60 s refresh only sends
 // the new ones. Also the feed preferences (Opções ▾) and the cells that draw the verdicts.
 import { post } from "../api";
@@ -7,7 +8,7 @@ import { t } from "../format";
 import { load, save, settings } from "../state";
 import { el } from "../ui";
 
-export interface Verdict { score: number | null; tr: string; why: string }
+export interface Verdict { score: number | null; tr: string; why: string; /** the headline's own language (ISO 639-1) */ lang?: string | null }
 export interface RankItem { id: string; title: string; summary?: string | null; source?: string | null }
 
 export const NEWS_PREFS_KEY = "pbb.news.prefs";
@@ -107,8 +108,9 @@ export function headlineText(title: string, v: Verdict | undefined, prefs: NewsP
   return [title];
 }
 
-/** Row class from the score: 5 = hot (red, as in the reference), 1 = dimmed. */
-export const relClass = (v: Verdict | undefined) => (v?.score === 5 ? "nws-hot" : v?.score === 1 ? "nws-low" : "");
+/** Row class from the score: 4–5 = important (bold headline font), 5 also hot (red, as in the reference), 1 = dimmed. */
+export const relClass = (v: Verdict | undefined) =>
+  (v?.score === 5 ? "nws-hot nws-imp" : v?.score === 4 ? "nws-imp" : v?.score === 1 ? "nws-low" : "");
 
 /** Order and filter by the preferences: relevance first when asked, low scores hidden when asked. */
 export function arrange<T>(rows: T[], idOf: (r: T) => string, prefs: NewsPrefs): T[] {

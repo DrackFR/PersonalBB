@@ -25,18 +25,18 @@ class NewsRankTest(unittest.TestCase):
     def tearDown(self):
         self.key.stop()
 
-    def test_rates_once_with_haiku_low_effort(self):
+    def test_rates_once_with_haiku_medium_effort(self):
         items = [{"id": "a", "title": "Fed holds rates", "source": "Finnhub"}, {"id": "b", "title": "Copom corta a Selic"}]
-        fake = reply([{"n": 1, "score": 5, "tr": "Fed mantém os juros", "why": "decisão do Fed"},
-                      {"n": 2, "score": 9, "tr": "Copom corta a Selic", "why": "juros"}])
+        fake = reply([{"n": 1, "lang": "en", "score": 5, "tr": "Fed mantém os juros", "why": "decisão do Fed"},
+                      {"n": 2, "lang": "pt", "score": 9, "tr": "Copom corta a Selic", "why": "juros"}])
         with mock.patch.object(ai, "call", return_value=fake) as c:
             out = aidocs.news_rank({"items": items, "lang": "pt"})
         req = c.call_args[0][1]
         self.assertEqual(req["model"], "claude-haiku-5-5")
-        self.assertEqual(req["output_config"]["effort"], "low")
+        self.assertEqual(req["output_config"]["effort"], "medium")
         self.assertEqual(req["output_config"]["format"]["type"], "json_schema")
         self.assertIn("Brazilian Portuguese", req["system"][0]["text"])
-        self.assertEqual(out["items"]["a"], {"score": 5, "tr": "Fed mantém os juros", "why": "decisão do Fed"})
+        self.assertEqual(out["items"]["a"], {"score": 5, "tr": "Fed mantém os juros", "why": "decisão do Fed", "lang": "en"})
         self.assertEqual(out["items"]["b"]["score"], 5)   # clamped to 1–5
         self.assertEqual(out["items"]["b"]["tr"], "")     # same as the headline: no translation
         self.assertEqual(out["pending"], 0)
@@ -106,6 +106,29 @@ class SearchTermsTest(unittest.TestCase):
         self.assertTrue(newsfeed.matches({"title": "x", "summary": "", "tickers": ["PETR4"]}, newsfeed.search_terms("petr4")))
         self.assertEqual(newsfeed.search_terms(" ; |"), [])
         self.assertEqual(newsfeed.search_terms("taxa_de_juros"), [["taxa de juros"]])
+
+    def test_translation_only_when_the_headline_is_in_another_language(self):
+        items = [{"id": "p", "title": "Ibovespa fecha em alta com exterior"}, {"id": "q", "title": "Nvidia beats estimates"},
+                 {"id": "r", "title": "Vale anuncia recompra"}]
+        # The model "translates" all three; only the one it reports in another language keeps its translation, and the
+        # one the local check finds in Portuguese is marked so the model is told to leave it.
+        fake = reply([{"n": 1, "lang": "en", "score": 3, "tr": "Ibovespa sobe", "why": ""},
+                      {"n": 2, "lang": "en", "score": 3, "tr": "Nvidia supera estimativas", "why": ""},
+                      {"n": 3, "lang": "pt", "score": 3, "tr": "Vale announces buyback", "why": ""}])
+        with mock.patch.object(aidocs.ai, "_key", return_value="k"), mock.patch.object(aidocs.ai, "call", return_value=fake) as c:
+            out = aidocs.news_rank({"items": items, "lang": "pt"})
+        listing = c.call_args[0][1]["messages"][0]["content"]
+        self.assertIn("[pt] Ibovespa", listing)
+        self.assertNotIn("[pt] Nvidia", listing)
+        self.assertEqual(out["items"]["p"]["tr"], "")
+        self.assertEqual(out["items"]["q"]["tr"], "Nvidia supera estimativas")
+        self.assertEqual(out["items"]["r"]["tr"], "")
+
+    def test_detect_lang(self):
+        self.assertEqual(aidocs.detect_lang("Petrobras anuncia novo plano de investimentos para 2027"), "pt")
+        self.assertEqual(aidocs.detect_lang("Fed holds rates steady as inflation cools"), "en")
+        self.assertEqual(aidocs.detect_lang("El Banco de España recorta previsiones para el año"), "es")
+        self.assertIsNone(aidocs.detect_lang("Nvidia beats estimates"))
 
 
 if __name__ == "__main__":

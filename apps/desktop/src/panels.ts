@@ -191,6 +191,12 @@ class Panel {
   actEl: HTMLElement;
   quoteEl: HTMLElement;
   secSel: HTMLElement;
+  /** The panel's own command line (Terminal Classic: blue arrow, block caret, under the header). */
+  cmdEl: HTMLElement;
+  cmdIn: HTMLInputElement;
+  /** Commands left by "<" (back), for ">" (forward); a new command clears them. */
+  fwd: Ctx[] = [];
+  private goingFwd = false;
   quoteSeq = 0;
   /** Function menu row (View.menu) and the tab strip under it. */
   menuEl: HTMLElement;
@@ -212,12 +218,17 @@ class Panel {
                      onclick: (e: Event) => { e.stopPropagation(); run(e.currentTarget as HTMLElement); } }, svgIcon(name));
     this.maxBtn = mgr.solo ? null : iconBtn("max", () => this.mgr.toggleMax(this), "pmax");
     const opts = iconBtn("gear", (b) => openMenu(b, this.optionItems()), "opts");
+    const navBtn = (cls: string, text: string, run: () => void) =>
+      el("button", { type: "button", class: `pnav ${cls}`, onclick: (e: Event) => { e.stopPropagation(); run(); } }, text);
     this.titleEl = el("div", { class: "ptitle" },
+      navBtn("pback", "<", () => this.goBack()),
+      navBtn("pfwd", ">", () => this.goForward()),
       this.gchip,
       this.secSel,
       el("span", { class: "fn pick", role: "button",
                    onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); } }),
       el("span", { class: "sub" }),
+      el("span", { class: "prel", role: "button", onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, this.relatedItems()); } }),
       this.pill,
       el("span", { class: "pn" }, String(s.id)),
       el("span", { class: "tools" },
@@ -229,10 +240,37 @@ class Panel {
     const bar = (n: number, label: string, items: () => MenuItem[]) =>
       el("button", { "data-menu": n, onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, items()) }, `${n}) ${label} ▾`);
     this.actEl = el("div", { class: "pact" },
+      el("span", { class: "pact-sec", "data-sec": "" }),
       bar(90, "Actions", () => this.actionItems()),
       bar(91, "Output", () => this.outputItems()),
       bar(92, "Settings", () => this.settingsItems()),
       el("span", { class: "ptl" }));
+    // Command line of this panel: what is typed here runs here (the top bar's line runs in the active panel).
+    this.cmdIn = el("input", { class: "pcmd-in", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
+    const mirror = el("span", { class: "pcmd-mirror", "aria-hidden": "true" });
+    const caret = el("span", { class: "pcmd-caret", "aria-hidden": "true" });
+    const moveCaret = () => {
+      mirror.textContent = this.cmdIn.value.slice(0, this.cmdIn.selectionStart ?? this.cmdIn.value.length);
+      caret.style.left = `${Math.max(0, mirror.offsetWidth - this.cmdIn.scrollLeft)}px`;
+    };
+    for (const ev of ["input", "keyup", "click", "focus", "select"]) this.cmdIn.addEventListener(ev, moveCaret);
+    this.cmdIn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        const cmd = this.cmdIn.value.trim();
+        this.cmdIn.value = "";
+        moveCaret();
+        if (cmd) this.mgr.run(cmd, this);
+      } else if (e.key === "Escape") {
+        e.stopPropagation();
+        this.cmdIn.value = "";
+        moveCaret();
+        this.cmdIn.blur();
+      }
+    });
+    this.cmdEl = el("div", { class: "pcmd", onclick: () => this.cmdIn.focus() },
+      el("div", { class: "pcmd-box" }, el("span", { class: "pcmd-ar" }), el("span", { class: "pcmd-wrap" }, this.cmdIn, mirror, caret)));
     this.quoteEl = el("div", { class: "pquote" });
     this.menuEl = el("div", { class: "pmenu" });
     this.tabsEl = el("div", { class: "ptabs", role: "tablist" });
@@ -247,7 +285,7 @@ class Panel {
       el("div", { class: `rz rz-${d}${d === "se" ? " fresize" : ""}`, onpointerdown: (e: PointerEvent) => this.mgr.resizeWindow(this, d, e) }));
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.menuEl, this.tabsEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
+      this.titleEl, this.cmdEl, this.menuEl, this.tabsEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
     const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, input, select");
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("contextmenu", (e) => {
@@ -356,7 +394,9 @@ class Panel {
     const sec = this.s.ctx?.security;
     (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? this.s.ctx.fn : t("Função", "Function");
     (this.titleEl.querySelector(".sub") as HTMLElement).textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
-    this.secSel.textContent = sec ? shortLabel(sec) : t("sem ativo", "no security");
+    // "PETR4 BZ" + " Equity" (the yellow-key word shows in Terminal Classic, as in the terminal's header).
+    const kind = sec ? secLabel(sec).slice(shortLabel(sec).length) : "";
+    this.secSel.replaceChildren(sec ? shortLabel(sec) : t("sem ativo", "no security"), ...(kind ? [el("span", { class: "ss-kind" }, kind)] : []));
     // The security in the header is a [data-sec] element: right-click for its functions, drag it onto another panel.
     if (sec) this.secSel.dataset.sec = sec;
     else delete this.secSel.dataset.sec;
@@ -364,6 +404,20 @@ class Panel {
     // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
     this.secSel.style.display = def && !def.needsSecurity ? "none" : "";
     (this.actEl.querySelector(".ptl") as HTMLElement).textContent = def ? t(...def.title) : "";
+    // The red bar opens with the security in an amber box (when the function takes one), as on every terminal screen.
+    const box = this.actEl.querySelector(".pact-sec") as HTMLElement;
+    box.textContent = sec && def?.needsSecurity ? secLabel(sec) : "";
+    box.hidden = !box.textContent;
+    if (sec) box.dataset.sec = sec;
+    const labels: Record<string, [string, string]> = { 90: ["Ações", "Actions"], 91: ["Saída", "Output"], 92: ["Configurações", "Settings"] };
+    this.actEl.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) => {
+      const n = b.dataset.menu!;
+      b.replaceChildren(el("span", { class: "nmark" }, `${n})`), ` ${t(...labels[n])}`, el("span", { class: "pact-dd" }, "▾"));
+    });
+    (this.titleEl.querySelector(".prel") as HTMLElement).replaceChildren(t("Funções relacionadas", "Related Functions Menu"), el("span", { class: "prel-ar" }, "»"));
+    (this.titleEl.querySelector(".pback") as HTMLButtonElement).disabled = !this.s.back.length;
+    (this.titleEl.querySelector(".pfwd") as HTMLButtonElement).disabled = !this.fwd.length;
+    this.cmdIn.setAttribute("aria-label", t(`Linha de comando do painel ${this.s.id}`, `Panel ${this.s.id} command line`));
     this.paintTips();
     this.paintPill();
     this.paintMaxIcon();
@@ -400,6 +454,15 @@ class Panel {
     const def = registry.get(x.ctx.fn);
     if (x.ctx.security && def?.needsSecurity) return `${shortLabel(x.ctx.security)} ${x.ctx.fn}`;
     return def ? t(...def.title) : x.ctx.fn;
+  }
+
+  /** Tab text as on the terminal: the function's mnemonic in small bold, then the security ("DES PETR4 BZ Equity") or,
+   *  for functions without one, their title ("TOP Notícias"). Named tabs show their name. */
+  tabParts(x: PanelTab, label: string): (string | HTMLElement)[] {
+    if (x.name || !x.ctx) return [label];
+    const def = registry.get(x.ctx.fn);
+    const rest = x.ctx.security && def?.needsSecurity ? secLabel(x.ctx.security) : def ? t(...def.title) : "";
+    return [el("b", { class: "ptab-fn" }, x.ctx.fn), rest ? ` ${rest}` : ""];
   }
 
   private openTab(tabs: PanelTab[], i: number) {
@@ -547,7 +610,9 @@ class Panel {
                                  title: `${label}${x.ctx ? ` — ${ctxToCommand(x.ctx)}` : ""}\n${t("Duplo clique renomeia · botão do meio fecha · botão direito: menu",
                                    "Double-click renames · middle-click closes · right-click: menu")}`,
                                  onclick: () => this.switchTab(i) },
-        el("span", { class: "ptab-l" }, label),
+        el("span", { class: "ptab-l" }, ...this.tabParts(x, label)),
+        i === cur && tabs.length > 1 ? el("span", { class: "ptab-x", role: "button", title: t("Fechar aba", "Close tab"),
+          onclick: (e: Event) => { e.stopPropagation(); this.closeTab(i); } }, "×") : null,
         i === cur && this.gear ? el("span", { class: "ptab-g", role: "button", title: this.gear.title,
           onclick: (e: Event) => { e.stopPropagation(); this.gear?.fn(e.currentTarget as HTMLElement); } }, svgIcon("gear", 12)) : null);
       // Drag: reorder in this strip, drop on another panel (moves there), on the desktop (a new window there) or
@@ -764,7 +829,17 @@ class Panel {
 
   goBack() {
     const prev = this.s.back.pop();
-    if (prev) this.show(prev, false);
+    if (!prev) return;
+    if (this.s.ctx) this.fwd.push(this.s.ctx);
+    this.show(prev, false);
+  }
+
+  /** ">" of the header: the command "<" went back from. */
+  goForward() {
+    const next = this.fwd.pop();
+    if (!next) return;
+    this.goingFwd = true;
+    try { this.show(next, true); } finally { this.goingFwd = false; }
   }
 
   exportCsv() {
@@ -817,6 +892,7 @@ class Panel {
   }
 
   show(ctx: Ctx, pushBack = true) {
+    if (pushBack && !this.goingFwd) this.fwd = [];
     if (pushBack && this.s.ctx) {
       this.s.back.push(this.s.ctx);
       if (this.s.back.length > 20) this.s.back.shift();

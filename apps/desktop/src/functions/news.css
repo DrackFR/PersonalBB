@@ -32,6 +32,10 @@
 .nws-trl { color: #ffd60a; }
 .nws-list tr.nws-hot td.nws-h, .nws-list tr.nws-hot td.nws-h .nws-trl { color: #ff4646; }
 .nws-list tr.nws-low td { opacity: .55; }
+/* Important headlines (AI score 4–5) in the terminal's bold headline face, Bloomberg Prop Unicode B Bold, when a
+   Bloomberg install has registered it in Windows (never shipped with PersonalBB); else the theme's font in bold. */
+@font-face { font-family: "PBB Headline Bold"; font-weight: 700; src: local("BloombergPropUnicodeB-Bold"), local("Bloomberg Prop Unicode B Bold"); }
+html:root:not(#_) :is(.nws-list tr.nws-imp td.nws-h, .nwr-hl.nws-imp, .top-hl.nws-imp) { font-family: "PBB Headline Bold", var(--sans); font-weight: 700; }
 .nws-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; vertical-align: middle; }
 .nws-bars i { display: block; width: 3px; background: #454545; }
 .nws-bars i.on { background: #f39c12; }

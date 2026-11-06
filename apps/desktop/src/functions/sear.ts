@@ -1,0 +1,183 @@
+// SEAR — ask a question, get a search page built for it (the terminal's SEAR layout): the hint line, the question in
+// the amber bar, Top Results / Functions / Reference / FAQ tabs, then the sections the AI assembled from the terminal's
+// own data — tables whose numbered rows open a command, the functions to use, reference notes, FAQs, headlines — each
+// citing its sources. Typing a question that ends in "?" on a command line opens SEAR too. Worker: sear.py.
+import { API_BASE } from "../api";
+import { register, registry } from "../command";
+import { t } from "../format";
+import type { MenuItem } from "../menus";
+import { menuAct, numberKeys } from "../screen";
+import { settings } from "../state";
+import { el, toast } from "../ui";
+import "./sear.css";
+
+interface Row { cells: string[]; cmd: string; score: number }
+interface Item { title: string; tag: string; text: string; cmd: string; meta: { k: string; v: string }[] }
+interface Section { kind: "table" | "functions" | "reference" | "faq" | "story"; title: string; fn: string; columns: { label: string; align: string }[]; rows: Row[]; items: Item[]; cites: number[] }
+interface Page { q: string; answer: string; sections: Section[]; sources: { n: number; source?: string; asof?: string; what: string }[]; model?: string; cost?: number; note?: string; cached?: boolean }
+
+const pages = new Map<string, Page>();
+const FB_KEY = "pbb.sear.feedback";
+type TabKey = "top" | "functions" | "reference" | "faq";
+
+/** The registry as the AI's function catalogue (mnemonic, title, first line of help). */
+const catalogue = () => [...registry.values()]
+  .filter((d) => !d.name.includes(".") && !/^\(intern/i.test(d.usage) && d.name !== "FUNDO")
+  .map((d) => ({ name: d.name, title: t(...d.title), line: t(...d.help).split(/[.;:](\s|$)/)[0].slice(0, 120), sec: !!d.needsSecurity }));
+
+/** Text with [Tn] tags turned into small source chips. */
+function cited(text: string, page: Page): (string | HTMLElement)[] {
+  const out: (string | HTMLElement)[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\[T(\d+)\]/g)) {
+    out.push(text.slice(last, m.index));
+    const s = page.sources.find((x) => x.n === Number(m[1]));
+    out.push(el("sup", { class: "sr-cite", title: s ? `${s.source ?? "—"} · ${s.asof ?? "—"}\n${s.what}` : "" }, `T${m[1]}`));
+    last = (m.index ?? 0) + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
+}
+
+const bars = (score: number) => el("span", { class: "sr-bars", title: t(`Relevância ${score}/5`, `Relevance ${score}/5`) },
+  ...[1, 2, 3, 4, 5].map((i) => el("i", { class: i <= score ? "on" : "", style: { height: `${3 + i * 2}px` } })));
+
+register({
+  name: "SEAR",
+  title: ["Pesquisa com IA", "AI search"],
+  usage: "SEAR <pergunta>  ·  ou digite uma pergunta terminada em ?",
+  help: [
+    "Faça uma pergunta e a IA monta uma página de busca para ela, no leiaute do terminal: resposta curta, tabelas com os ativos ou números que respondem (cada linha numerada abre o comando), as funções do terminal para aprofundar, notas de referência, perguntas frequentes e manchetes relacionadas — tudo a partir dos dados do próprio terminal, com as fontes citadas. Digite em qualquer linha de comando uma pergunta terminada em '?' ou 'SEAR <pergunta>'. A página fica guardada por 1 hora (voltar não custa nada). Requer ANTHROPIC_API_KEY.",
+    "Ask a question and the AI builds a search page for it in the terminal's layout: a short answer, tables of the securities or figures that answer it (each numbered row opens its command), the terminal functions to go further, reference notes, FAQs and related headlines — all from the terminal's own data, with sources cited. Type a question ending in '?' on any command line, or 'SEAR <question>'. A page is kept for 1 hour (going back costs nothing). Needs ANTHROPIC_API_KEY.",
+  ],
+  async render(v) {
+    const q = v.ctx.tails.join(" ").trim();
+    let tab: TabKey = "top";
+    let page: Page | null = q ? pages.get(q.toLowerCase()) ?? null : null;
+    const input = el("input", { class: "sr-q", value: q, spellcheck: "false", placeholder: t("Faça uma pergunta sobre mercados, ativos ou o terminal…", "Ask about markets, securities or the terminal…") }) as HTMLInputElement;
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); v.retail([input.value.trim()]); }
+    });
+    const tabsEl = el("div", { class: "sr-tabs" });
+    const fb = (up: boolean) => {
+      if (!q) return;
+      try { const all = JSON.parse(localStorage.getItem(FB_KEY) || "{}"); all[q] = up ? 1 : -1; localStorage.setItem(FB_KEY, JSON.stringify(all)); } catch { /* storage off */ }
+      toast(up ? t("Obrigado — resposta útil", "Thanks — helpful") : t("Obrigado — vamos melhorar", "Thanks — noted"));
+    };
+    const more = (): MenuItem[] => [
+      { label: t("Refazer a busca (nova consulta à IA)", "Search again (new AI call)"), disabled: !q, run: () => { pages.delete(q.toLowerCase()); v.retail([q]); } },
+      { label: t("Abrir no ASK (conversa)", "Open in ASK (chat)"), disabled: !q, run: () => v.run(`ASK ${q}`) },
+      { label: t("Copiar a página (texto)", "Copy the page (text)"), disabled: !page, run: () => navigator.clipboard?.writeText(v.body.innerText).then(() => toast(t("Copiado", "Copied"))) },
+    ];
+    const paintTabs = () => {
+      const n = (k: Section["kind"][]) => page ? page.sections.filter((s) => k.includes(s.kind)).reduce((a, s) => a + (s.kind === "table" ? s.rows.length : s.items.length), 0) : 0;
+      const tb = (k: TabKey, label: string, count?: number) =>
+        el("button", { class: `sr-tab${tab === k ? " on" : ""}`, disabled: !page, onclick: () => { tab = k; paintTabs(); paintBody(); } },
+          count == null ? label : `${label} (${count})`);
+      tabsEl.replaceChildren(
+        tb("top", t("Principais resultados", "Top Results")), tb("functions", t("Funções", "Functions"), n(["functions"])),
+        tb("reference", t("Referência", "Reference"), n(["reference", "story"])), tb("faq", "FAQ", n(["faq"])),
+        menuAct(null, t("Mais", "More"), more), el("span", { class: "sr-gap" }),
+        el("button", { class: "sr-th", title: t("Útil", "Helpful"), disabled: !page, onclick: () => fb(true) }, "👍"),
+        el("button", { class: "sr-th", title: t("Não ajudou", "Not helpful"), disabled: !page, onclick: () => fb(false) }, "👎"));
+    };
+    v.tool.replaceChildren(el("div", { class: "fa-head sr-head" },
+      el("div", { class: "scr-hint" }, t("<Pg Dn> para mais resultados, <Voltar> para retornar", "<Pg Dn> for More Results, <Back> to Return")),
+      el("div", { class: "sr-qbar" }, input, el("span", { class: "sr-red" })),
+      tabsEl));
+    paintTabs();
+    v.body.addEventListener("keydown", (e) => {
+      if (e.key === "PageDown" || e.key === "PageUp") { e.preventDefault(); v.body.scrollBy({ top: (e.key === "PageDown" ? 1 : -1) * v.body.clientHeight * 0.9 }); }
+    });
+    // Numbered rows: "<n> <GO>" opens the row's command.
+    let numbered: string[] = [];
+    numberKeys(v, (n) => (numbered[n - 1] ? (v.run(numbered[n - 1]), true) : false));
+
+    const paintBody = () => {
+      if (!page) return;
+      const p = page;
+      numbered = [];
+      const show = (s: Section) => tab === "top" || (tab === "functions" && s.kind === "functions") || (tab === "reference" && (s.kind === "reference" || s.kind === "story")) || (tab === "faq" && s.kind === "faq");
+      const item = (it: Item) => el("div", { class: `sr-item${it.cmd ? " link" : ""}`, onclick: it.cmd ? () => v.run(it.cmd) : undefined, title: it.cmd || undefined },
+        el("div", { class: "sr-t" }, it.title, it.tag ? el("span", { class: "sr-tag" }, ` ${it.tag}`) : null),
+        it.text ? el("div", { class: "sr-x" }, ...cited(it.text, p)) : null,
+        it.meta.length ? el("div", { class: "sr-meta" }, ...it.meta.flatMap((m) => [el("span", { class: "sr-mk" }, m.k), el("span", { class: "sr-mv" }, m.v)])) : null);
+      const section = (s: Section) => {
+        if (s.kind === "table") {
+          const tbl = el("table", { class: "sr-tbl" },
+            el("thead", {}, el("tr", {}, el("th", { class: "sr-r" }, "R ↓"), ...s.columns.map((c) => el("th", { class: c.align === "right" ? "num" : "" }, c.label)))),
+            el("tbody", {}, ...s.rows.map((r) => {
+              let no: HTMLElement | null = null;
+              if (r.cmd) { numbered.push(r.cmd); no = el("span", { class: "nmark sr-no" }, `${numbered.length})`); }
+              return el("tr", { class: r.cmd ? "link" : "", title: r.cmd || undefined, onclick: r.cmd ? () => v.run(r.cmd) : undefined },
+                el("td", { class: "sr-r" }, no, bars(r.score)),
+                ...s.columns.map((c, i) => el("td", { class: c.align === "right" ? "num" : "" }, r.cells[i] ?? "")));
+            })));
+          return el("section", { class: "sr-sec" },
+            el("div", { class: "sr-sh" }, s.title, s.fn ? el("span", { class: "sr-fn", role: "button", onclick: () => v.run(s.fn) }, ` | ${s.fn} »`) : null),
+            tbl);
+        }
+        const tag = s.kind === "functions" ? t("Função", "Function") : s.kind === "faq" ? "FAQ" : "";
+        return el("section", { class: "sr-sec" },
+          s.title ? el("div", { class: "sr-sh" }, s.title, s.fn ? el("span", { class: "sr-fn", role: "button", onclick: () => v.run(s.fn) }, ` | ${s.fn} »`) : null) : null,
+          ...s.items.map((it) => item({ ...it, tag: it.tag || tag })));
+      };
+      v.body.replaceChildren(el("div", { class: "sr-page" },
+        tab === "top" && p.answer ? el("div", { class: "sr-item sr-ans" }, el("div", { class: "sr-t" }, t("Resposta", "Answer"), el("span", { class: "sr-tag" }, " IA")),
+          el("div", { class: "sr-x" }, ...cited(p.answer, p))) : null,
+        ...p.sections.filter(show).map(section),
+        el("div", { class: "sr-src" },
+          p.sources.length ? `${t("Fontes", "Sources")}: ` : "",
+          ...p.sources.flatMap((s) => [el("span", { class: "sr-cite", title: s.what }, `T${s.n}`), ` ${s.source ?? "—"} · ${s.asof ?? "—"}   `]),
+          el("div", {}, `${p.note ?? ""} ${p.model ?? ""}${p.cached ? t(" · guardada", " · cached") : p.cost ? ` · US$ ${p.cost.toFixed(4)}` : ""}`))));
+      v.setExport(() => ({ name: `SEAR_${q.slice(0, 30)}`, header: [t("Seção", "Section"), t("Item", "Item"), t("Texto", "Text")],
+        rows: p.sections.flatMap((s) => (s.kind === "table" ? s.rows.map((r) => [s.title, r.cells.join(" · "), r.cmd]) : s.items.map((i) => [s.title, i.title, i.text]))) }));
+    };
+
+    if (!q) {
+      v.body.replaceChildren(el("div", { class: "sr-page" }, el("div", { class: "sr-empty" },
+        t("Digite uma pergunta na barra laranja (ou em qualquer linha de comando, terminando em ?).", "Type a question in the orange bar (or on any command line, ending in ?)."),
+        el("div", { class: "sr-ex" }, ...[t("quais ações do Ibovespa pagam mais dividendos?", "which Ibovespa stocks pay the most dividends?"),
+                                          t("como está a curva de juros hoje?", "how does the yield curve look today?"),
+                                          t("qual a margem líquida da Petrobras nos últimos anos?", "what is Petrobras' net margin over the last years?")]
+          .map((x) => el("button", { class: "chip", onclick: () => v.retail([x]) }, x))))));
+      input.focus();
+      return;
+    }
+    if (page) { paintTabs(); paintBody(); return; }
+    const log = el("div", { class: "sr-log" });
+    v.body.replaceChildren(el("div", { class: "sr-page" }, el("div", { class: "sr-wait" }, t("Montando a página para a sua pergunta…", "Building the page for your question…")), log));
+    try {
+      const res = await fetch(`${API_BASE}/api/ai/sear`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: v.signal,
+        body: JSON.stringify({ q, lang: settings.lang === "en" ? "en" : "pt", functions: catalogue() }),
+      });
+      if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as any).error ?? `HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (let i; (i = buf.indexOf("\n")) >= 0;) {
+          const line = buf.slice(0, i);
+          buf = buf.slice(i + 1);
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "status") log.append(el("div", {}, ev.n ? el("span", { class: "sr-cite" }, `T${ev.n}`) : null, ` ${ev.text}`));
+          else if (ev.type === "page") { page = ev as Page; pages.set(q.toLowerCase(), page); }
+          else if (ev.type === "error") throw new Error(ev.error);
+        }
+      }
+      if (!page) throw new Error(t("a IA não devolveu a página", "the AI returned no page"));
+      paintTabs();
+      paintBody();
+      v.status({ source: `IA · ${page.model ?? ""}`, base: t("dados do terminal", "terminal data"), badge: "manual", badgeText: "IA" });
+    } catch (e) {
+      if ((e as any)?.name === "AbortError") return;
+      v.body.replaceChildren(el("div", { class: "err", role: "alert" }, el("strong", {}, t("Falha na pesquisa", "Search failed")), el("div", {}, (e as Error).message)));
+    }
+  },
+});

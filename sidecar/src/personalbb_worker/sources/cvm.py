@@ -193,7 +193,7 @@ def periods(cd_cvm: str, doc: str, stmt: str, last_year: int, n: int = 6, max_de
     """
     cd_cvm = _norm_cvm(cd_cvm)
     instant = stmt in ("BPA", "BPP")
-    years = range(last_year, last_year - (2 if doc == "ITR" else n) - 1, -1)
+    years = range(last_year, last_year - (max(2, (n + 3) // 4) if doc == "ITR" else n) - 1, -1)
     metas, cols = [], {}
     for y in years:
         for d in (("ITR", "DFP") if doc == "ITR" else ("DFP",)):

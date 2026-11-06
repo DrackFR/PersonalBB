@@ -177,9 +177,38 @@ def _fin_ratios(q, ticker):
     return {**keep, "stmt": "RAT", **res, "market_cap": mcap}
 
 
+def _fin_keystats(q, ticker):
+    """FIN statement "KEY" (Destaques): enterprise value, revenue/profit lines with growth and margins, EPS and free
+    cash flow, from the same as-filed DRE/BPA/BPP/DFC columns FIN shows."""
+    quarterly = (q.get("doc") or "DFP").upper() == "ITR"
+    n = max(1, min(20, int(q.get("n") or (6 if quarterly else 4))))
+    # One more year of periods, so the oldest column shown still has a year-earlier one to grow from.
+    wide = {k: v for k, v in q.items() if k != "view"} | {"n": str(n + (4 if quarterly else 1)), "depth": "4"}
+    stmts = {"DRE": h_fin({**wide, "stmt": "DRE"}, ticker)}
+    for s in ("BPA", "BPP", "DFC_MI"):
+        try:
+            stmts[s] = h_fin({**wide, "stmt": s}, ticker)
+        except Exception:  # a missing statement leaves its rows empty, not the page
+            stmts[s] = {"columns": [], "rows": []}
+    dre = stmts["DRE"]
+    us = markets.route(ticker) is not None
+    try:
+        view = h_security({}, ticker)
+        mcap = view.get("market_cap") or (view.get("quote") or {}).get("market_cap")
+    except Exception:
+        mcap = None
+    scale = 1e6 if us else (1000.0 if dre.get("escala") == "MIL" else 1.0)
+    res = ratios.key_stats(stmts, quarterly=quarterly, us=us, market_cap=mcap, scale=scale, n=n)
+    keep = {k: dre.get(k) for k in ("security", "doc", "year", "dt_refer", "versao", "escala", "scale_label", "moeda",
+                                     "available_at", "col_meta", "multi", "restated", "meta", "fixture")}
+    return {**keep, "stmt": "KEY", **res, "market_cap": mcap}
+
+
 def h_fin(q, ticker):
     if (q.get("stmt") or "").upper() == "RAT":
         return _fin_ratios(q, ticker)
+    if (q.get("stmt") or "").upper() == "KEY":
+        return _fin_keystats(q, ticker)
     if r := markets.route(ticker):
         return markets.fin(r, q)
     sec = resolve(ticker)

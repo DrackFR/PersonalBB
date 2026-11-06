@@ -6,6 +6,8 @@ import "./scrollbars.css";
 import "./paneltabs.css";
 import "./compact.css";
 import "./theme-classic-buttons.css";
+import "./numbers.css";
+import "./screen.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
@@ -180,6 +182,9 @@ if (settingsCmd) {
     mgr.applyView(v);
     paintChrome();
   }
+
+  // WSL (template library) opens a ready workspace from inside a panel.
+  window.addEventListener("pbb:workspace", (e) => { const name = (e as CustomEvent<string>).detail; if (name) openWorkspace(name); });
 
   function nextWorkspaceName(): string {
     const taken = new Set(workspaces().map((w) => w.name));

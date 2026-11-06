@@ -1,0 +1,31 @@
+/* TOP in the layout of the terminal's Top News: the amber <Narrow> box with Pause, white section heads with
+   "◀ 1 of 3 ▶ | More »", numbered amber headlines with the outlet code in red and the time on the right, and the
+   "Scroll Down For" bar of checkboxes at the foot. */
+.top-line { display: flex; align-items: center; gap: 10px; height: 22px; padding: 0 4px; background: #000; }
+.top-nbox { display: inline-flex; align-items: center; width: 210px; height: 17px; background: var(--field-bg); }
+.top-narrow { flex: 1; min-width: 0; height: 17px; padding: 0 4px; border: 0; outline: 0; background: transparent; color: var(--field-text); font: 13px/17px var(--sans); }
+.top-narrow::placeholder { color: #5a3a10; }
+.top-mag { padding: 0 5px; color: #000; font-size: 14px; }
+.top-pause { height: 17px; padding: 0 22px; border: 0; background: #2b2b2b; color: #e6e6e6; font: 12.5px/17px var(--sans); cursor: pointer; }
+.top-wrap { display: flex; flex-direction: column; min-height: 100%; }
+.top-page { flex: 1; max-width: 1000px; padding: 2px 8px 8px 30px; font: 14.5px/1.2 var(--sans); }
+.top-sh { display: flex; align-items: center; gap: 6px; height: 22px; padding-left: 4px; color: #f0f0f0; font-size: 14.5px; }
+.top-pg { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; color: #bdbdbd; }
+.top-arr { width: 18px; height: 16px; padding: 0; border: 0; background: #3a3a3a; color: #ddd; font-size: 9px; cursor: pointer; }
+.top-arr:disabled { opacity: .4; cursor: default; }
+.top-more { color: #8a8a8a; cursor: pointer; }
+.top-more:hover { text-decoration: underline; }
+.top-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 56px 50px; align-items: baseline; height: 21px; cursor: pointer; }
+.top-row:hover { background: #151f2e; }
+.top-n { color: #d0d0d0; text-align: right; padding-right: 6px; }
+.top-hl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); }
+.top-row.nws-hot .top-hl, .top-row.nws-hot .top-hl .nws-trl { color: #ff4646; }
+.top-row.nws-low .top-hl { opacity: .6; }
+.top-src { color: #e05252; font-size: 12px; text-align: right; }
+.top-tm { color: #f0f0f0; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.top-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; height: 22px; padding: 0 8px 0 30px; background: #1e1e1e;
+  color: #f0f0f0; font: 13.5px/22px var(--sans); }
+.top-ck { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.top-ck input { accent-color: #1f6fe0; margin: 0; }
+html:root[data-theme="classic"] .top-hl { color: #e0993f; }
+html:root[data-theme="classic"] .top-nbox { background: #ff9d2a; }

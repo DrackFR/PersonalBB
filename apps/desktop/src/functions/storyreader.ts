@@ -1,10 +1,12 @@
-// Story reader for NEWS: a headline opened inside the panel, over the list, as in Bloomberg's in-terminal story view —
-// the header strip (◂ Voltar | ▲ Anterior | ▼ Próxima n de N | Abrir no site | Original / Tradução), byline, amber
-// headline, lead, the AI verdict, tickers and the other outlets. Only what the RSS terms allow is shown (title, lead
+// Story reader for NEWS and TOP: a headline opened inside the panel, over the list, in the layout of the terminal's
+// story screen (NSN) — the red bar (Anterior | Próxima | Enviar ▾ | Ações ▾ … n de N), the date and source band, the
+// white headline, the amber "Buscar por palavra-chave" box, the Sidebar / Abrir no site strip, and a sidebar
+// (relevance, tickers, other outlets, current news) beside the lead. Only what the RSS terms allow is shown (title, lead
 // and link): nothing is fetched here, the full story opens on the outlet's site.
 import { t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
+import { openMenu, type MenuItem } from "../menus";
 import { el, fill, toast } from "../ui";
 import { canView, openDoc } from "./docview";
 import { aiState, headlineText, relBars, verdictOf, type NewsPrefs } from "./newsai";
@@ -47,6 +49,9 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   if (v.signal.aborted || !rows[index]) return;
   let i = index;
   let original = prefs.original; // the Original / Tradução switch, kept while the reader is open
+  let side = true;                // the sidebar, kept while the reader is open
+  let big = false;                // larger text (A˄ / A)
+  let word = "";                  // "Buscar por palavra-chave": highlighted in the headline and the lead
   let closed = false;
   const overflow = v.body.style.overflow;
   const list = v.body.querySelector("table[data-numbered]"); // the list under the reader: its row follows on close
@@ -74,61 +79,88 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
     i += d;
     render(true);
   };
-  // A click on the strip keeps the focus on the story, so Enter keeps opening the site.
-  const btn = (label: string, title: string, run: () => void, opts: { disabled?: boolean; on?: boolean } = {}) =>
-    el("button", { type: "button", class: opts.on ? "nwr-b on" : "nwr-b", title, disabled: opts.disabled, "aria-pressed": opts.on == null ? undefined : String(opts.on),
-                   onmousedown: (e: Event) => e.preventDefault(), onclick: run }, label);
-
-  function byline(g: any): HTMLElement {
-    const when = g.published_at ?? g.collected_at ?? g.latest;
-    const region = REGIONS[g.region];
-    const parts = [
-      el("b", { class: "nwr-time", title: fullTime(when) }, storyTime(when)),
-      el("span", { class: "nwr-pub" }, g.publisher),
-      g.raw?.company && g.raw.company !== g.publisher ? el("span", {}, g.raw.company) : null, // CVM filings: the company
-      region ? el("span", {}, t(...region)) : null,
-      g.kind === "oficial" && g.category ? el("span", { class: g.alert ? "nwr-alert" : "nwr-cat" }, g.category)
-        : g.alert ? el("span", { class: "nwr-alert" }, t("Alerta", "Alert")) : null,
-    ].filter((x): x is HTMLElement => !!x);
-    return el("div", { class: "nwr-by" }, ...parts.flatMap((p, k) => (k ? [el("span", { class: "nwr-dot" }, "·"), p] : [p])));
-  }
+  /** Text with the keyword highlighted. */
+  const mark = (text: string): (string | HTMLElement)[] => {
+    if (!word || !text) return [text];
+    const out: (string | HTMLElement)[] = [];
+    const low = text.toLowerCase();
+    let k = 0;
+    for (let j = low.indexOf(word); j >= 0; j = low.indexOf(word, j + word.length)) {
+      out.push(text.slice(k, j), el("mark", { class: "nwr-mark" }, text.slice(j, j + word.length)));
+      k = j + word.length;
+    }
+    out.push(text.slice(k));
+    return out;
+  };
+  const kw = el("input", { class: "nwr-kw", placeholder: t("Buscar por palavra-chave", "Search by Keyword"), spellcheck: "false" }) as HTMLInputElement;
+  kw.addEventListener("input", () => { word = kw.value.trim().toLowerCase(); render(false); });
+  kw.addEventListener("keydown", (e) => { if (e.key !== "Escape") e.stopPropagation(); });
 
   function render(top: boolean) {
     const g = rows[i];
     const vd = verdictOf(g.key);
     const focused = root.contains(document.activeElement);
-    fill(bar,
-      btn(t("◂ Voltar", "◂ Back"), t("Voltar à lista (Esc)", "Back to the list (Esc)"), () => close()),
-      btn(t("▲ Anterior", "▲ Previous"), t("Notícia anterior (↑)", "Previous story (↑)"), () => go(-1), { disabled: i === 0 }),
-      btn(t("▼ Próxima", "▼ Next"), t("Próxima notícia (↓)", "Next story (↓)"), () => go(1), { disabled: i >= rows.length - 1 }),
-      el("span", { class: "nwr-pos" }, t(`${i + 1} de ${rows.length}`, `${i + 1} of ${rows.length}`)),
-      isDoc(g) ? btn(t("Abrir documento", "Open document"), t("Abrir o documento no visualizador (Enter)", "Open the filing in the viewer (Enter)"), site)
-        : btn(t("Abrir no site", "Open on site"), t("Abrir a matéria completa no site do veículo (Enter)", "Open the full story on the outlet's site (Enter)"), site,
-              { disabled: !g.url }),
-      vd?.tr ? el("span", { class: "nwr-gap" }) : null,
-      vd?.tr ? btn("Original", t("Manchete original", "Original headline"), () => { original = true; render(false); }, { on: original }) : null,
-      vd?.tr ? btn(t("Tradução", "Translation"), t("Manchete traduzida pela IA", "Headline translated by AI"), () => { original = false; render(false); }, { on: !original }) : null);
+    const when = g.published_at ?? g.collected_at ?? g.latest;
+    const send = (): MenuItem[] => [
+      { label: t("Copiar link", "Copy link"), disabled: !g.url, run: () => navigator.clipboard?.writeText(g.url).then(() => toast(t("Link copiado", "Link copied"))) },
+      { label: t("Copiar manchete e link", "Copy headline and link"), run: () => navigator.clipboard?.writeText(`${g.title}${g.url ? `\n${g.url}` : ""}`).then(() => toast(t("Copiado", "Copied"))) },
+    ];
+    const actions = (): MenuItem[] => [
+      { label: isDoc(g) ? t("Abrir documento", "Open document") : t("Abrir no site (Enter)", "Open on site (Enter)"), disabled: !g.url && !isDoc(g), run: site },
+      { label: t("Voltar à lista (Esc)", "Back to the list (Esc)"), run: () => close() },
+      ...(vd?.tr ? [{ label: t("Manchete original", "Original headline"), checked: original, sep: true, run: () => { original = true; render(false); } },
+                    { label: t("Manchete traduzida (IA)", "Translated headline (AI)"), checked: !original, run: () => { original = false; render(false); } }] as MenuItem[] : []),
+    ];
+    const act = (label: string, title: string, run: (a: HTMLElement) => void, o: { disabled?: boolean; arrow?: boolean } = {}) =>
+      el("button", { type: "button", class: "fa-act", title, disabled: o.disabled, onmousedown: (e: Event) => e.preventDefault(),
+                     onclick: (e: Event) => run(e.currentTarget as HTMLElement) }, label, o.arrow ? el("span", { class: "fa-dd" }, "▾") : null);
+    fill(bar, el("div", { class: "fa-head" }, el("div", { class: "fa-bar" },
+      act(t("◂ Voltar", "◂ Back"), t("Voltar à lista (Esc)", "Back to the list (Esc)"), () => close()),
+      act(t("Anterior", "Previous"), t("Notícia anterior (↑)", "Previous story (↑)"), () => go(-1), { disabled: i === 0 }),
+      act(t("Próxima", "Next"), t("Próxima notícia (↓)", "Next story (↓)"), () => go(1), { disabled: i >= rows.length - 1 }),
+      act(t("Enviar", "Send"), t("Copiar para enviar", "Copy to send"), (b) => openMenu(b, send(), { plain: true, cls: "fa-menu" }), { arrow: true }),
+      act(t("Ações", "Actions"), t("Ações da notícia", "Story actions"), (b) => openMenu(b, actions(), { plain: true, cls: "fa-menu" }), { arrow: true }),
+      el("span", { class: "fa-title" }, t(`${i + 1} de ${rows.length}`, `${i + 1} of ${rows.length}`)))));
     const lead = g.summary ?? g.raw?.summary;
     const keep = top ? 0 : doc.scrollTop;
-    fill(doc, el("article", { class: "nwr-story" },
-      byline(g),
-      el("h2", { class: vd?.score === 5 ? "nwr-h hot" : "nwr-h" }, ...headlineText(g.title, vd, { ...prefs, original })),
-      lead ? el("p", { class: "nwr-lead" }, lead)
-        : el("p", { class: "nwr-lead none" }, t("O feed não traz lead para esta manchete: a matéria está no site do veículo.",
-                                                "The feed carries no lead for this headline: the story is on the outlet's site.")),
-      vd && (vd.score != null || vd.why) ? el("div", { class: "nwr-ai" }, relBars(vd),
-        el("span", { class: "nwr-why" }, vd.score != null ? `${t("Relevância", "Relevance")} ${vd.score}/5` : t("Relevância sem nota", "Relevance not scored"),
-          vd.why ? ` — ${vd.why}` : ""),
+    const others = rows.slice(i + 1, i + 6);
+    const sideEl = side ? el("aside", { class: "nwr-side" },
+      el("div", { class: "nwr-stabs" }, el("span", { class: "on" }, t("Início", "Home")), el("span", {}, t("Anotações", "Annotations"))),
+      vd && (vd.score != null || vd.why) ? el("div", { class: "nwr-sh" }, t("Relevância IA", "AI relevance"), el("span", { class: "nwr-cnt" }, vd.score != null ? ` ${vd.score}/5` : "")) : null,
+      vd && (vd.score != null || vd.why) ? el("div", { class: "nwr-si nwr-ai" }, relBars(vd), el("span", { class: "nwr-why" }, vd.why || ""),
         el("span", { class: "nwr-ailbl" }, `${t("IA", "AI")} · ${aiState.model}`)) : null,
-      g.tickers?.length ? el("div", { class: "nwr-sec" }, el("span", { class: "nwr-k" }, "Tickers"),
-        el("div", {}, ...g.tickers.map((tk: string) => el("a", { href: "#", class: "tkchip", "data-sec": tk, title: t(`Carregar ${tk} no grupo`, `Load ${tk} into the group`),
-          onclick: (e: Event) => { e.preventDefault(); v.link(tk); } }, tk)))) : null,
-      g.others?.length ? el("div", { class: "nwr-sec" }, el("span", { class: "nwr-k" }, t("Também em", "Also in")),
-        el("ul", { class: "nwr-also" }, ...g.others.map((o: any) => el("li", {}, o.url
-          ? el("a", { href: o.url, target: "_blank", rel: "noopener noreferrer", class: "nwr-o", title: o.url }, el("b", {}, o.publisher), " ", o.title)
-          : el("span", { class: "nwr-o" }, el("b", {}, o.publisher), " ", o.title))))) : null,
-      el("p", { class: "nwr-foot" }, t("Só título, lead e link (termos do RSS) — a matéria completa abre no site do veículo.",
-                                       "Title, lead and link only (RSS terms) — the full story opens on the outlet's site."))));
+      g.tickers?.length ? el("div", { class: "nwr-sh" }, t("Dados de apoio", "Supporting Data")) : null,
+      g.tickers?.length ? el("div", { class: "nwr-si" }, ...g.tickers.map((tk: string) => el("a", { href: "#", class: "tkchip", "data-sec": tk, title: t(`Carregar ${tk} no grupo`, `Load ${tk} into the group`),
+        onclick: (e: Event) => { e.preventDefault(); v.link(tk); } }, tk))) : null,
+      g.others?.length ? el("div", { class: "nwr-sh" }, t("Também em", "Also in"), el("span", { class: "nwr-cnt" }, ` ${g.others.length}`)) : null,
+      ...(g.others ?? []).map((o: any) => el("div", { class: "nwr-si" }, o.url
+        ? el("a", { href: o.url, target: "_blank", rel: "noopener noreferrer", class: "nwr-o", title: o.url }, el("b", {}, o.publisher), " ", o.title)
+        : el("span", { class: "nwr-o" }, el("b", {}, o.publisher), " ", o.title))),
+      others.length ? el("div", { class: "nwr-sh" }, t("Notícias atuais", "Current News")) : null,
+      ...others.map((o: any, k: number) => el("div", { class: "nwr-si nwr-cur", role: "button", title: o.title, onclick: () => go(k + 1) },
+        ...headlineText(o.title, verdictOf(o.key), { ...prefs, original })))) : null;
+    fill(doc,
+      el("div", { class: "nwr-date" }, el("span", { title: fullTime(when) }, fullTime(when) || storyTime(when)), ` [${g.publisher}]`,
+        REGIONS[g.region] ? el("span", { class: "nwr-reg" }, ` ${t(...REGIONS[g.region])}`) : null,
+        g.kind === "oficial" && g.category ? el("span", { class: g.alert ? "nwr-alert" : "nwr-cat" }, ` ${g.category}`) : g.alert ? el("span", { class: "nwr-alert" }, ` ${t("Alerta", "Alert")}`) : null,
+        el("span", { class: "nwr-gap" }),
+        el("button", { type: "button", class: `nwr-fs${big ? " on" : ""}`, title: t("Texto maior", "Larger text"), onclick: () => { big = true; render(false); } }, "A˄"),
+        el("button", { type: "button", class: `nwr-fs${big ? "" : " on"}`, title: t("Texto normal", "Normal text"), onclick: () => { big = false; render(false); } }, "A")),
+      el("h2", { class: vd?.score === 5 ? "nwr-h hot" : "nwr-h" }, ...(vd?.tr && !original ? headlineText(g.title, vd, { ...prefs, original }) : mark(g.title))),
+      el("div", { class: "nwr-kwbar" }, kw),
+      el("div", { class: "nwr-strip" },
+        el("button", { type: "button", class: "nwr-sb", onclick: () => { side = !side; render(false); } }, t("Barra lateral", "Sidebar"), side ? " «" : " »"),
+        el("button", { type: "button", class: "nwr-sb", disabled: !g.url && !isDoc(g), onclick: site }, isDoc(g) ? t("⎘ Abrir documento", "⎘ Open document") : t("⎘ Abrir no site", "⎘ Open on site")),
+        el("button", { type: "button", class: "nwr-sb", onclick: () => navigator.clipboard?.writeText(`${g.title}${g.url ? `\n${g.url}` : ""}`).then(() => toast(t("Copiado", "Copied"))) }, t("⤓ Copiar", "⤓ Copy"))),
+      el("div", { class: `nwr-cols${side ? "" : " noside"}${big ? " big" : ""}` },
+        sideEl,
+        el("article", { class: "nwr-story" },
+          lead ? el("p", { class: "nwr-lead" }, ...mark(lead))
+            : el("p", { class: "nwr-lead none" }, t("O feed não traz lead para esta manchete: a matéria está no site do veículo.",
+                                                    "The feed carries no lead for this headline: the story is on the outlet's site.")),
+          vd?.tr && !original ? el("p", { class: "nwr-orig" }, el("span", { class: "nwr-k" }, "Original: "), g.title) : null,
+          el("p", { class: "nwr-foot" }, t("Só título, lead e link (termos do RSS) — a matéria completa abre no site do veículo.",
+                                           "Title, lead and link only (RSS terms) — the full story opens on the outlet's site.")))));
     doc.scrollTop = keep;
     if (focused && !root.contains(document.activeElement)) doc.focus({ preventScroll: true }); // a focused ticker was redrawn
   }
@@ -142,6 +174,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
     if (openIn.get(v.body) === drop) openIn.delete(v.body);
     const focused = root.contains(document.activeElement);
     root.remove();
+    panelEl?.classList.remove("nwr-open");
     v.body.style.overflow = overflow;
     // Unless the list was drawn again meanwhile, its rows are `rows` in order (the feed table is not sortable).
     const tr = follow && list?.isConnected ? list.querySelector("tbody")?.children[i] as HTMLElement | undefined : undefined;
@@ -171,7 +204,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   // render, a filing, an error, the empty state) closes it.
   const obs = new MutationObserver(() => {
     if (root.isConnected || closed) return;
-    if (v.signal.aborted || !v.body.querySelector("table[data-numbered]")) return close(false);
+    if (v.signal.aborted || !v.body.querySelector("table[data-numbered], [data-stories]")) return close(false);
     v.body.append(root);
     pin();
     render(false);
@@ -180,6 +213,9 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
 
   v.body.style.position = "relative";
   v.body.style.overflow = "hidden"; // the list stays put under the reader, which scrolls on its own
+  // The reader is its own screen (NSN): the list's bars (red bar, filter, menu row) step aside while it is open.
+  const panelEl = v.body.closest(".panel");
+  panelEl?.classList.add("nwr-open");
   v.body.append(root);
   pin();
   render(true);

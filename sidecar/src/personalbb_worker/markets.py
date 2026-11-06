@@ -184,7 +184,8 @@ def fin(r: Route, q: dict) -> dict:
         except Exception:
             pass
     splits = sorted((d, e["split_factor"]) for d, e in tiingo.extras(r.id).items() if e.get("split_factor") and abs(e["split_factor"] - 1) > 1e-9)
-    res = edgar.statement(sec["cik"], stmt, quarterly=doc == "ITR", periods=6 if doc == "ITR" else 5, last_fy=year, splits=splits)
+    periods = max(1, min(20, int(q.get("n") or (6 if doc == "ITR" else 5))))
+    res = edgar.statement(sec["cik"], stmt, quarterly=doc == "ITR", periods=periods, last_fy=year, splits=splits)
     return {"security": sec, "doc": "10-Q" if doc == "ITR" else "10-K", "stmt": stmt, "year": year, **res}
 
 

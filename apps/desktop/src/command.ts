@@ -74,6 +74,9 @@ export function parse(input: string, current?: Ctx): Parsed {
     const [key, ...rest] = raw.slice(1).trim().split(/\s+/);
     return { kind: "setting", key: key.toLowerCase(), value: rest.join(" ") };
   }
+  // A question — "SEAR <pergunta>" or several words ending in "?" — opens the AI search page with the words as typed.
+  const question = /^SEAR\s+(.+)$/is.exec(raw)?.[1] ?? (/\S\s+\S/.test(raw) && raw.endsWith("?") ? raw : undefined);
+  if (question && lookup("SEAR")) return { kind: "fn", ctx: { fn: "SEAR", tails: [question.trim()] }, explicitSecurity: false };
   const tokens = raw.toUpperCase().split(/\s+/);
   if (SHELL.has(tokens[0])) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
 

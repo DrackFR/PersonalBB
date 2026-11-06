@@ -1,0 +1,27 @@
+/* DESC in the layout of the terminal's DES: name and classification lines, the amber description, three columns of
+   boxes (the shared screen kit, screen.css). */
+.des-wrap { min-height: 100%; background: var(--bg-panel); }
+.des-page { max-width: 1000px; padding: 3px 8px 10px; font: 13.5px/1.3 var(--sans); color: var(--text-primary); }
+.des-l { display: flex; align-items: baseline; gap: 12px; min-height: 19px; white-space: nowrap; }
+.des-r { margin-left: auto; }
+.des-desc { margin: 2px 0 10px; color: var(--label); line-height: 1.32; }
+.des-more { cursor: pointer; }
+.des-sub { margin: 2px 0 6px; color: var(--text-muted); font-size: 12px; }
+.des-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 8px; align-items: start; }
+.des-g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.des-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.des-cw { cursor: pointer; margin: 2px 0; }
+svg.des-chart { display: block; width: 100%; height: 120px; }
+svg.des-chart .des-line { fill: none; stroke: #f0f0f0; stroke-width: 1; vector-effect: non-scaling-stroke; }
+svg.des-chart text { fill: #9a9a9a; font: 7px var(--sans); }
+.des-pg { margin-right: 18px; }
+.des-bars { display: flex; align-items: stretch; gap: 6px; height: 150px; padding: 6px 4px 2px; }
+.des-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.des-bv { color: var(--text-primary); font-size: 11.5px; white-space: nowrap; }
+.des-bt { flex: 1; width: 70%; display: flex; align-items: flex-end; }
+.des-bf { width: 100%; background: var(--label); }
+.des-bf.neg { background: var(--down); }
+.des-bx { color: var(--text-muted); font-size: 11.5px; }
+html:root[data-theme="classic"] .des-desc { color: #e0993f; }
+html:root[data-theme="classic"] .des-bf { background: #e0993f; }
+.des-rat.loading { opacity: .5; }

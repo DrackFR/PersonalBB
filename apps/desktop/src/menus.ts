@@ -23,6 +23,8 @@ export interface MenuOpts {
   plain?: boolean;
   /** Right-align the menu with its anchor (anchors at the right edge of the window). */
   alignRight?: boolean;
+  /** Extra class on the menu (a function's own look: FIN's red drop-downs). */
+  cls?: string;
 }
 
 let current: { node: HTMLElement; items: MenuItem[]; anchor: HTMLElement; sel: number } | null = null;
@@ -53,7 +55,7 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], opts: MenuOpts 
   if (reopen) return;
   const r = anchor.getBoundingClientRect();
   const checks = items.some((it) => it.checked !== undefined);
-  const node = el("div", { class: `menu${opts.plain ? " plain" : ""}`, role: "menu", style: { left: `${r.left}px`, top: `${r.bottom + (opts.plain ? 4 : 0)}px` } });
+  const node = el("div", { class: `menu${opts.plain ? " plain" : ""}${opts.cls ? ` ${opts.cls}` : ""}`, role: "menu", style: { left: `${r.left}px`, top: `${r.bottom + (opts.plain ? 4 : 0)}px` } });
   items.forEach((it, i) => {
     if (it.sep) node.append(el("hr"));
     if (it.head) node.append(el("p", { class: "mhead" }, it.head));

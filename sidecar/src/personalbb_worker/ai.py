@@ -1128,3 +1128,7 @@ from . import aidocs  # noqa: E402  (document summaries/Q&A, news brief, plain-l
 
 ROUTES_GET += aidocs.ROUTES_GET
 ROUTES_POST += aidocs.ROUTES_POST
+
+from . import sear  # noqa: E402 — imports this module
+
+ROUTES_POST += sear.ROUTES_POST

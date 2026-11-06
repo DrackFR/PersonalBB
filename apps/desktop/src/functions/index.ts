@@ -26,7 +26,7 @@ const modules = import.meta.glob<FnModule>(["./*.ts", "!./index.ts"], { query: "
 /** HELP lists functions in registration order: these modules keep the order they had as static imports. Any other
  *  module follows alphabetically. */
 const ORDER = [
-  "company", "charts", "analytics", "portfolio", "system", "comps", "estimates", "notebook", "launchpad", "sources",
+  "des", "company", "fin", "charts", "analytics", "portfolio", "system", "comps", "estimates", "notebook", "launchpad", "sources",
   "options", "futures", "fii", "insiders", "stats", "tesouro", "funds", "perf", "tra", "flds", "macro", "markets", "risk",
   "alerts", "ownership", "tools", "macro2", "tracking", "quant", "derivs", "ai", "vintages", "excel", "users", "events",
   "valuation", "gmm", "clock", "chartgrid", "seasonal", "marketmap", "vol", "regimes", "volmulti", "quotes", "cycles",
