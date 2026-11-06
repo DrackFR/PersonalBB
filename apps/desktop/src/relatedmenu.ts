@@ -85,11 +85,28 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
       link(label.endsWith("Equity") ? t("Ações", "Equities") : label.split(" ").slice(-1)[0]), el("span", { class: "rfm-sep" }, "›"),
       el("span", { class: "rfm-here" }, t(`Analisar ${label}`, `Analyze ${label}`))),
     el("div", { class: "rfm-cols" }, ...columns));
+  /** Fit the menu to the panel: measured at its natural size, then scaled (CSS zoom) to the room below the quote
+   *  lines — smaller in a small window, up to a little larger in a big one; it scrolls only below 60 %. */
   const place = () => {
     const top = below ? below.offsetTop + below.offsetHeight : 0;
     root.style.top = `${top}px`;
     root.style.setProperty("--rfm-top", `${top}px`);
+    const st = root.style as CSSStyleDeclaration & { zoom: string };
+    st.zoom = "1";
+    st.maxHeight = "none";
+    st.maxWidth = "none";
+    const w = root.offsetWidth, h = root.scrollHeight;
+    const aw = panel.clientWidth - 2, ah = panel.clientHeight - top - 2;
+    if (!w || !h || aw <= 0 || ah <= 0) return;
+    const fitK = Math.min(1.25, aw / w, ah / h) * 0.99;  // a hair under, so rounding never adds a scrollbar
+    const k = Math.max(0.6, fitK);
+    st.zoom = String(k);
+    st.overflow = fitK < 0.6 ? "auto" : "hidden";
+    st.maxWidth = `${aw / k}px`;
+    st.maxHeight = `${ah / k}px`;
+    st.top = `${top / k}px`;  // zoom scales the offset too
   };
+  const fit = new ResizeObserver(() => { if (root.isConnected) place(); });
   const mark = (i: number) => {
     sel = (i + rows.length) % rows.length;
     rows.forEach((r, j) => r.node.classList.toggle("sel", j === sel));
@@ -106,11 +123,13 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
   });
   const away = (e: MouseEvent) => { if (!root.contains(e.target as Node) && !(e.target as Element).closest?.(".prel")) close(); };
   function close() {
+    fit.disconnect();
     root.remove();
     document.removeEventListener("mousedown", away, true);
   }
   panel.append(root);
   place();
+  fit.observe(panel);
   root.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener("mousedown", away, true));
   return {

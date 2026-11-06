@@ -184,7 +184,7 @@ html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-grey { color: #8a
 
 /* ---- Related Functions Menu (relatedmenu.ts): the terminal's security menu over the panel ------------------------ */
 /* A box over the left of the panel, as tall as its content (the screen stays visible beside and under it) */
-.rfm { position: absolute; left: 0; width: max-content; max-width: calc(100% - 2px); max-height: calc(100% - var(--rfm-top, 0px) - 2px);
+.rfm { position: absolute; left: 0; width: max-content; /* size: relatedmenu.ts fits it to the panel */
   z-index: 30; overflow: auto; padding: 4px 18px 16px 14px;
   background: #0c0c0c; border: 1px solid #3a3a3a; box-shadow: 0 8px 28px rgba(0, 0, 0, .7); outline: 0; font: 16px/1.2 var(--sans); color: #e8e8e8; }
 .rfm-top { display: flex; justify-content: flex-end; height: 22px; }
