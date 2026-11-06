@@ -94,7 +94,7 @@ export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound
 /** Signal bars (five, lit up to the score), as in the reference's monitor rows; blank until rated. */
 export function relBars(v: Verdict | undefined): HTMLElement {
   const n = v?.score ?? 0;
-  const bars = el("span", { class: `nf-bars s${n}`, "aria-label": n ? t(`relevância ${n} de 5`, `relevance ${n} of 5`) : "" },
+  const bars = el("span", { class: `nws-bars s${n}`, "aria-label": n ? t(`relevância ${n} de 5`, `relevance ${n} of 5`) : "" },
     ...[1, 2, 3, 4, 5].map((i) => el("i", { class: i <= n ? "on" : "", style: { height: `${2 + i * 2}px` } })));
   bars.title = n ? `${t("Relevância", "Relevance")} ${n}/5${v?.why ? ` — ${v.why}` : ""} · ${t("IA", "AI")}` : t("Ainda não classificada", "Not rated yet");
   return bars;
@@ -103,12 +103,12 @@ export function relBars(v: Verdict | undefined): HTMLElement {
 /** Headline text: the translation with its yellow "Tradução:" label when there is one (and the original is not
  *  asked for), else the headline itself. */
 export function headlineText(title: string, v: Verdict | undefined, prefs: NewsPrefs): (string | HTMLElement)[] {
-  if (v?.tr && !prefs.original) return [el("span", { class: "nf-trl" }, t("Tradução: ", "Translation: ")), v.tr];
+  if (v?.tr && !prefs.original) return [el("span", { class: "nws-trl" }, t("Tradução: ", "Translation: ")), v.tr];
   return [title];
 }
 
 /** Row class from the score: 5 = hot (red, as in the reference), 1 = dimmed. */
-export const relClass = (v: Verdict | undefined) => (v?.score === 5 ? "nf-hot" : v?.score === 1 ? "nf-low" : "");
+export const relClass = (v: Verdict | undefined) => (v?.score === 5 ? "nws-hot" : v?.score === 1 ? "nws-low" : "");
 
 /** Order and filter by the preferences: relevance first when asked, low scores hidden when asked. */
 export function arrange<T>(rows: T[], idOf: (r: T) => string, prefs: NewsPrefs): T[] {

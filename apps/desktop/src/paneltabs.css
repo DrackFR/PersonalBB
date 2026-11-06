@@ -6,7 +6,7 @@
 .ptabs { display: flex; align-items: stretch; gap: 2px; flex: none; height: 23px; padding: 2px 4px 0; background: #000;
          border-bottom: 1px solid #3c3c3c; overflow: hidden; }
 .ptab { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; padding: 0 10px; border: 0; border-radius: 0;
-        background: #2c2c2c; color: #c9c9c9; font: inherit; font-size: 13px; line-height: 1; white-space: nowrap; cursor: pointer; }
+        background: #2c2c2c; color: #c9c9c9; font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .ptab-l { overflow: hidden; text-overflow: ellipsis; }
 .ptab:hover { background: #3b3b3b; color: #fff; }
 .ptab.on { background: #5c5c5c; color: #fff; }

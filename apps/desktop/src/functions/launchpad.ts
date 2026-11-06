@@ -1049,7 +1049,7 @@ function newsTable(items: any[], withCompany: boolean, v?: View, prefs?: NewsPre
   const vd = (r: any) => (prefs && idOf ? verdictOf(idOf(r)) : undefined);
   const cols: Col<any>[] = [
     ...(prefs ? [{ key: "rel", label: t("Rel.", "Rel."), width: "40px", fmt: (_: unknown, r: any) => relBars(vd(r)), raw: (r: any) => vd(r)?.score ?? "" } as Col<any>] : []),
-    { key: "subject", label: t("Manchete", "Headline"), cls: () => (prefs ? "nf-h" : ""),
+    { key: "subject", label: t("Manchete", "Headline"), cls: () => (prefs ? "nws-h" : ""),
       // A translated headline starts with its "Tradução:" label, as in the reference; the outlet then follows, muted.
       fmt: (x, r) => (prefs && vd(r)?.tr && !prefs.original
         ? el("span", {}, ...headlineText(x || "", vd(r), prefs), el("span", { class: "muted" }, ` — ${r.category}`))
@@ -1066,14 +1066,14 @@ function newsTable(items: any[], withCompany: boolean, v?: View, prefs?: NewsPre
     // Regulator filings open in the in-terminal viewer; anything else in the browser.
     onRow: (r) => (v && canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")),
   });
-  return prefs ? el("div", { class: "nf-list" }, tbl) : tbl;
+  return prefs ? el("div", { class: "nws-list" }, tbl) : tbl;
 }
 
 /** Grouped Brazilian feed: one row per story (first publication), other outlets as "+N"; AI relevance bars first. */
 function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
   const cols: Col<any>[] = [
     { key: "rel", label: t("Rel.", "Rel."), width: "40px", fmt: (_, g) => relBars(verdictOf(g.key)), raw: (g) => verdictOf(g.key)?.score ?? "" },
-    { key: "title", label: t("Manchete", "Headline"), cls: () => "nf-h",
+    { key: "title", label: t("Manchete", "Headline"), cls: () => "nws-h",
       fmt: (x, g) => el("span", {}, g.kind === "oficial" && g.category ? el("span", { class: "muted" }, `${g.category}: `) : null,
         ...headlineText(x, verdictOf(g.key), prefs),
         g.others.length ? el("span", { class: "also", title: g.others.map((o: any) => `${o.publisher}: ${o.title}`).join("\n") }, `  +${g.others.length}`) : null),
@@ -1088,7 +1088,7 @@ function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
     { key: "latest", label: t("Hora", "Time"), width: "64px", num: true, fmt: (x) => newsTime(x), raw: (g) => g.latest,
       title: (g) => `${t("primeira publicação", "first published")} ${newsTime(g.published_at ?? g.collected_at)} · ${g.publisher}` },
   ];
-  return el("div", { class: "nf-list" }, table(groups, cols, { numbered: true, fit: true,
+  return el("div", { class: "nws-list" }, table(groups, cols, { numbered: true, fit: true,
     rowClass: (g) => [g.alert ? "alert" : "", relClass(verdictOf(g.key))].filter(Boolean).join(" "),
     onRow: (g) => window.open(g.url, "_blank", "noopener") }));
 }
@@ -1176,7 +1176,7 @@ register({
     let feed: any = null; // latest Brazil feed response (its topics and outlets fill the Opções menus)
 
     // ---- menu row: Criar feed | Opções ▾ | Abrir busca
-    const input = el("input", { class: "nf-q", spellcheck: "false", "aria-label": t("Buscar nas manchetes", "Search the headlines"),
+    const input = el("input", { class: "nws-q", spellcheck: "false", "aria-label": t("Buscar nas manchetes", "Search the headlines"),
                                 placeholder: t("Buscar nas manchetes… (Enter adiciona; | = ou)", "Search the headlines… (Enter adds; | = or)") }) as HTMLInputElement;
     const createFeed = () => {
       const name = prompt(t("Nome do novo feed (aparece na aba):", "New feed name (shown on its tab):"))?.trim();
@@ -1189,8 +1189,8 @@ register({
       else v.retail(ctx.tails);
     };
     const pref = (p: Partial<NewsPrefs>) => { saveNewsPrefs(p); v.retail(tails); };
-    const optsBtn = el("button", { type: "button", class: "nf-mi", onclick: () => openMenu(optsBtn, optionItems(), { plain: true }) },
-      t("Opções", "Options"), el("span", { class: "nf-caret" }, "▾"));
+    const optsBtn = el("button", { type: "button", class: "nws-mi", onclick: () => openMenu(optsBtn, optionItems(), { plain: true }) },
+      t("Opções", "Options"), el("span", { class: "nws-caret" }, "▾"));
     const optionItems = (): MenuItem[] => [
       ...NEWS_REGIONS.map(([r, pt, en], i) => ({ label: t(pt, en), checked: r === region, ...(i ? {} : { head: t("Região", "Region") }),
                                                   run: () => v.retail([...(r === "BR" ? [] : [r]), ...qTails]) })),
@@ -1224,9 +1224,9 @@ register({
                                                         run: () => set((x) => x.startsWith("P:"), `P:${p.toUpperCase().replace(/ /g, "_")}`) })),
     ];
     (v.menu ?? v.tool).replaceChildren(
-      el("button", { type: "button", class: "nf-mi", title: t("Abrir a busca atual numa aba nova, com nome", "Open the current search in a new named tab"), onclick: createFeed }, t("Criar feed", "Create feed")),
+      el("button", { type: "button", class: "nws-mi", title: t("Abrir a busca atual numa aba nova, com nome", "Open the current search in a new named tab"), onclick: createFeed }, t("Criar feed", "Create feed")),
       optsBtn,
-      el("button", { type: "button", class: "nf-mi", title: t("Buscar nas manchetes", "Search the headlines"), onclick: () => input.focus() }, t("Abrir busca", "Open search")));
+      el("button", { type: "button", class: "nws-mi", title: t("Buscar nas manchetes", "Search the headlines"), onclick: () => input.focus() }, t("Abrir busca", "Open search")));
     v.tabGear?.((anchor) => openMenu(anchor, [
       { label: t("Renomear feed…", "Rename feed…"), run: () => v.renameTab?.() },
       { label: t("Editar a busca", "Edit the search"), run: () => input.focus() },
@@ -1235,8 +1235,8 @@ register({
     ], { plain: true }), t("Configurar este feed", "Set up this feed"));
 
     // ---- orange search bar: active filters and search terms as tokens (× removes), then the search field
-    const token = (label: string, drop: (x: string) => boolean) => el("span", { class: "nf-tok" }, label,
-      el("button", { type: "button", class: "nf-x", title: t("Remover", "Remove"), "aria-label": t(`Remover ${label}`, `Remove ${label}`), onclick: () => set(drop) }, "×"));
+    const token = (label: string, drop: (x: string) => boolean) => el("span", { class: "nws-tok" }, label,
+      el("button", { type: "button", class: "nws-x", title: t("Remover", "Remove"), "aria-label": t(`Remover ${label}`, `Remove ${label}`), onclick: () => set(drop) }, "×"));
     const regionName = NEWS_REGIONS.find(([r]) => r === region)!;
     const tokens = [
       region !== "BR" ? token(t(regionName[1], regionName[2]), (x) => x === region) : null,
@@ -1254,7 +1254,7 @@ register({
         set((x) => x === qTails[qTails.length - 1]);
       } else if (e.key === "Escape") input.blur();
     });
-    const aiSt = el("span", { class: "nf-aist" });
+    const aiSt = el("span", { class: "nws-aist" });
     const paintAi = () => {
       if (!ranked) return aiSt.replaceChildren();
       aiSt.classList.toggle("off", !prefs.ai || !!aiState.disabled || !!aiState.error);
@@ -1265,12 +1265,12 @@ register({
       aiSt.title = `${t("Cada manchete é classificada uma vez por Claude Haiku 5.5 (effort baixo); custo nesta sessão", "Each headline is rated once by Claude Haiku 5.5 (low effort); cost this session")} US$ ${aiState.cost.toFixed(4)}`;
     };
     v.tool.replaceChildren(
-      el("div", { class: "nf-search" }, ...tokens, input),
-      el("div", { class: "nf-sub" },
-        el("span", { class: "nf-tab on" }, t("Notícias", "News")),
-        region === "BR" ? el("button", { type: "button", class: "nf-ai", onclick: () => newsBrief(v, undefined, false, q || undefined),
+      el("div", { class: "nws-search" }, ...tokens, input),
+      el("div", { class: "nws-sub" },
+        el("span", { class: "nws-tab on" }, t("Notícias", "News")),
+        region === "BR" ? el("button", { type: "button", class: "nws-ai", onclick: () => newsBrief(v, undefined, false, q || undefined),
           title: t("Resumo por IA das manchetes das últimas 24 h deste feed, por tema, com links", "AI summary of this feed's last 24 h of headlines, by theme, with links") },
-          (() => { const s = el("span", { class: "nf-spark" }); s.innerHTML = SPARK; return s; })(), t("Resumo IA", "AI summary")) : null,
+          (() => { const s = el("span", { class: "nws-spark" }); s.innerHTML = SPARK; return s; })(), t("Resumo IA", "AI summary")) : null,
         aiSt));
     paintAi();
     // Rate what is on screen, then repaint with the verdicts (keeping the scroll position).
