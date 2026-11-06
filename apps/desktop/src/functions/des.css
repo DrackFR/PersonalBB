@@ -1,7 +1,9 @@
 /* DESC in the layout of the terminal's DES: name and classification lines, the amber description, three columns of
    boxes (the shared screen kit, screen.css). */
 .des-wrap { min-height: 100%; background: var(--bg-panel); }
-.des-page { max-width: 1000px; padding: 3px 8px 10px; font: 13.5px/1.3 var(--sans); color: var(--text-primary); }
+/* Centred and scaled to the panel (screen.ts fitCenter), the tabs over the page as in the reference */
+.des-tabs .fa-tabs { padding-left: 0; background: transparent; }
+.des-page { padding: 3px 0 10px; font: 13.5px/1.3 var(--sans); color: var(--text-primary); }
 .des-l { display: flex; align-items: baseline; gap: 12px; min-height: 19px; white-space: nowrap; }
 .des-r { margin-left: auto; }
 .des-desc { margin: 2px 0 10px; color: var(--label); line-height: 1.32; }

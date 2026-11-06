@@ -7,7 +7,7 @@ import { register, secLabel } from "../command";
 import { big, curSym, date, num, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
-import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, numberKeys, redBar, tabsRow } from "../screen";
+import { actBtn, box, boxHead, fitCenter, fnLink, head, kvRow, menuAct, numberKeys, redBar, tabsRow } from "../screen";
 import { el, loading, showError, sourceBadge } from "../ui";
 import "./des.css";
 
@@ -147,8 +147,8 @@ register({
       : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
     v.tool.replaceChildren(head(
       redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir, false)],
-               right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] }),
-      tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) })))));
+               right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] })));
+    const tabs = () => el("div", { class: "fa-head des-tabs" }, tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) }))));
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
     const keys: Record<number, () => void> = page === 2
       ? { 1: run("FIN RAT RENT"), 2: run("FIN RAT CRED"), 3: run("FIN RAT VALU"), 98: run("TEAR") }
@@ -245,8 +245,8 @@ register({
           el("div", { class: "des-col" }, box(boxHead(null, t("Fontes", "Sources")),
             kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null)))),
         el("p", { class: "des-desc" }, describe(d)));
-      const body = el("div", { class: "des-wrap" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
-      v.body.replaceChildren(body);
+      const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
+      v.body.replaceChildren(el("div", { class: "des-wrap" }, fitCenter(v, el("div", { class: "des-sheet" }, tabs(), body))));
       v.status({ source: [s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + "), ingested: q.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));

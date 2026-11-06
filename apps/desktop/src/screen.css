@@ -178,6 +178,10 @@ html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-k, html:root:is([
 html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-cyan { color: var(--bb-cyan); }
 html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-grey { color: #8a8a8a; }
 
+/* fitCenter: a page of fixed natural width, centred in the panel and zoomed to fit it */
+.scr-fit { display: flex; justify-content: center; min-height: 100%; }
+.scr-fit-in { flex: none; padding-top: 6px; }
+
 /* "98) Relatório": in flex buttons the space after the number is dropped by the layout, so the number keeps a margin */
 :is(.fa-act, .pact button) > .nmark { margin-right: .3em; }
 
@@ -230,3 +234,22 @@ html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not
 html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]) .ptab.on .ptab-fn { color: #d6d6d6; }
 html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add { color: #d0d0d0; }
 html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add:is(:hover, :active):not(:disabled) { background: #1c1c1c; color: #fff; }
+
+/* ---- Quote lines (panels.ts paintQuote), as the terminal's two-line quote ---------------------------------------- */
+html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pquote.on { display: block; padding: 1px 6px 2px; font-size: 16px; line-height: 21px; }
+.pq-1, .pq-2 { display: flex; align-items: center; gap: 0 14px; white-space: nowrap; overflow: hidden; }
+.pq-1 .tk { font-weight: 400; color: var(--text-primary); letter-spacing: .02em; }
+.pq-cur { color: var(--text-muted); }
+.pq-px { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.pq-px.up, .pq-chg.up, .pq-pct.up { color: var(--up); }
+.pq-px.down, .pq-chg.down, .pq-pct.down { color: var(--down); }
+.pq-chg, .pq-pct { font-variant-numeric: tabular-nums; }
+.pq-spark { margin-left: 4px; }
+.pq-2 { color: var(--text-primary); }
+.pq-2 .pq-i .l { color: var(--label); margin-right: 5px; }
+.pq-2 .pq-i .v { color: var(--text-primary); margin-left: 0; font-variant-numeric: tabular-nums; }
+.pq-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 13px; }
+.pq-bars i { width: 3px; background: #555; }
+.pq-bars.live i, .pq-bars.delayed i { background: #e0993f; }
+.pq-d { color: var(--label); margin-left: -10px; }
+.pq-src { margin-left: auto; color: var(--text-muted); font-size: 11px; }

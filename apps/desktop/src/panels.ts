@@ -11,13 +11,13 @@
 import { api } from "./api";
 import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
-import { big, date, dateTime, num, t } from "./format";
+import { big, curSym, date, dateTime, num, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
 import { secPill, subscribeMarkets } from "./shell/markets";
 import { load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
-import { downloadCsv, el, emptyState, toast, toTsv } from "./ui";
+import { downloadCsv, el, emptyState, sparkline, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
 import { openRelated } from "./relatedmenu";
 import { pickFunction } from "./fnpicker";
@@ -35,7 +35,8 @@ import { GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove,
 export { secLabel };
 const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto|Index|Comdty|Curncy)$/, "");
 
-interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null }
+interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null;
+                 /** last closes for the sparkline (oldest first), the quote currency and source */ spark: number[]; currency: string | null; source: string | null }
 const quoteCache = new Map<string, { at: number; q: Promise<Quote> }>();
 
 /** Last bar + previous close from the worker's price endpoint, cached for 60 s per security. */
@@ -48,7 +49,8 @@ function quoteFor(sec: string): Promise<Quote> {
     if (!last) throw new Error("no bars");
     const chg = prev ? last.close - prev.close : null;
     return { last: last.close, chg, pct: prev && chg != null ? (chg / prev.close) * 100 : null, vol: last.volume,
-             open: last.open, high: last.high, low: last.low, date: last.date };
+             open: last.open, high: last.high, low: last.low, date: last.date,
+             spark: bars.slice(-30).map((b: any) => b.close), currency: d.security?.currency ?? null, source: last.source ?? null };
   });
   q.catch(() => quoteCache.delete(sec));
   quoteCache.set(sec, { at: Date.now(), q });
@@ -816,15 +818,33 @@ class Panel {
       if (seq !== this.quoteSeq) return;
       const chg = q.chg, pctv = q.pct;
       const cls = chg == null ? "" : chg > 0 ? "up" : chg < 0 ? "down" : "";
-      const item = (l: string, v: string, c = "") => el("span", {}, el("span", { class: "l" }, l), el("span", { class: `v ${c}` }, v));
+      const item = (l: string, v: string, c = "") => el("span", { class: "pq-i" }, el("span", { class: "l" }, l), el("span", { class: `v ${c}` }, v));
+      // Two lines, as on the terminal's quote: ticker, currency, ↑/↓ price, change, sparkline — then the market state,
+      // time (d = delayed), volume, open / high / low and traded value. No bid/ask: the sources give none.
+      const pill = secPill(sec);
+      const bars = el("span", { class: `pq-bars ${pill?.kind ?? ""}`, title: pill?.title ?? "" },
+        ...[1, 2, 3, 4, 5].map((i) => el("i", { style: { height: `${2 + i * 2}px` } })));
+      const value = q.vol != null && q.last != null ? q.vol * q.last : null;
+      const when = q.date ? (q.date.length > 10 ? q.date.slice(11, 16) : date(q.date)) : "—";
+      const spark = q.spark.length > 2 ? sparkline(q.spark, 64, 16, chg != null && chg < 0 ? "var(--down)" : "var(--up)") : null;
+      if (spark) spark.classList.add("pq-spark");
       this.quoteEl.replaceChildren(
-        el("span", { class: "tk" }, shortLabel(sec)),
-        item("Last", num(q.last)),
-        item("Chg", chg == null ? "—" : `${chg > 0 ? "+" : ""}${num(chg)}`, cls),
-        item("%Chg", pctv == null ? "—" : `${pctv > 0 ? "+" : ""}${num(pctv)}%`, cls),
-        item("Vol", q.vol != null ? big(q.vol) : "—"),
-        item("Op", num(q.open)), item("Hi", num(q.high)), item("Lo", num(q.low)),
-        item("At", q.date ? date(q.date) : "—"));
+        el("div", { class: "pq-1" },
+          el("span", { class: "tk" }, shortLabel(sec)),
+          el("span", { class: "pq-cur" }, curSym(q.currency)),
+          el("span", { class: `pq-px ${cls}` }, chg != null && chg !== 0 ? (chg > 0 ? "↑" : "↓") : "", num(q.last)),
+          el("span", { class: `pq-chg ${cls}` }, chg == null ? "—" : `${chg > 0 ? "+" : ""}${num(chg)}`),
+          el("span", { class: `pq-pct ${cls}` }, pctv == null ? "" : `${pctv > 0 ? "+" : ""}${num(pctv)}%`),
+          spark),
+        el("div", { class: "pq-2" },
+          bars,
+          item("At", when, ""), el("span", { class: "pq-d", title: pill?.title ?? "" }, pill?.kind === "delayed" ? "d" : pill?.kind === "closed" ? "c" : ""),
+          item("Vol", q.vol != null ? big(q.vol) : "—"),
+          item("O", num(q.open)), item("H", num(q.high)), item("L", num(q.low)),
+          item("Val", value != null ? big(value) : "—"),
+          q.source ? el("span", { class: "pq-src" }, q.source) : null));
+      const tip = this.quoteEl.querySelector(".pq-i:last-of-type") as HTMLElement | null;
+      if (tip) tip.title = t("Valor negociado ≈ volume × último preço", "Traded value ≈ volume × last price");
     } catch {
       if (seq === this.quoteSeq) this.quoteEl.append(el("span", { class: "l muted" }, t(" sem cotação", " no quote")));
     }
