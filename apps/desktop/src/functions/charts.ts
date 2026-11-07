@@ -218,7 +218,7 @@ function realLastLine(series: ISeriesApi<SeriesType>, kind: Kind, tags: AxisTags
 /** Time zone of the exchange a security trades on, for the intraday VWAP session; crypto trades 24 h on the UTC day. */
 function exchangeTz(sec: string): string {
   const s = sec.toUpperCase();
-  if (s.endsWith(".CRYPTO") || s.endsWith(".CR")) return "UTC";
+  if (s.endsWith(".CRYPTO") || s.endsWith(".CR") || s.endsWith(".PERP")) return "UTC";
   if (s.endsWith(".US")) return "America/New_York";
   return "America/Sao_Paulo";
 }

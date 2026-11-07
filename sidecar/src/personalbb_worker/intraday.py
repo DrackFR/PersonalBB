@@ -15,7 +15,7 @@ import json
 import time
 import urllib.parse
 
-from . import config, markets, store
+from . import config, markets, perps, store
 from .net import SourceError, get_json
 from .sources import tiingo
 
@@ -91,6 +91,12 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
     note, ttl = None, TTL
     if r is None:
         data, source = _brapi(sec_id.upper(), interval, range_)
+    elif r.market == "PERP":
+        iv = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "60m": "1h", "1h": "1h"}.get(interval)
+        if not iv:
+            raise ValueError(f"intervalo {interval} não disponível para perpétuos")
+        data, source = perps.intraday(r.symbol, iv, RANGES[range_])
+        note = "preço do próprio contrato (mark/negócios do perpétuo), 24 h"
     elif r.market == "CRYPTO":
         base, quote = r.symbol.split("-")
         if quote in ("USD", "EUR", "GBP") and interval in _COINBASE:

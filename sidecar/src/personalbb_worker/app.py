@@ -570,6 +570,7 @@ ROUTE_MODULES = (
     "altdata", "nowcast", "termprem",  # ALT, NOWC, TERMP
     "krns",  # KRNS AI add-on: PortWatch logistics, policy listener, topic news, trends
     "era",  # ERA: portfolios by the economic-cycle phase (KRNS family)
+    "perps",  # PERP monitor: Polymarket Perps + Hyperliquid (ids <SYM>.PERP route through markets.py)
 )
 
 

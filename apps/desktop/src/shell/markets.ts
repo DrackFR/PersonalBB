@@ -52,9 +52,10 @@ export function marketTitle(m: MarketState): string {
 }
 
 /** Market a security trades on: *.US → NYSE, *.CRYPTO → 24/7, B3 tickers (and IBOV) → B3; other macro series none. */
-export function marketOf(sec: string | undefined): "B3" | "NYSE" | "CRYPTO" | null {
+export function marketOf(sec: string | undefined): "B3" | "NYSE" | "CRYPTO" | "PERP" | null {
   if (!sec) return null;
   if (sec.endsWith(".CRYPTO")) return "CRYPTO";
+  if (sec.endsWith(".PERP")) return "PERP";
   if (sec.endsWith(".US")) return "NYSE";
   const macro = macroId(sec);
   if (macro) return macro === "IBOV.IDX" ? "B3" : null;
@@ -69,6 +70,7 @@ export function secPill(sec: string | undefined): SecPill | null {
   const mk = marketOf(sec);
   if (!mk) return null;
   if (mk === "CRYPTO") return { kind: "live", text: t("AO VIVO", "LIVE"), title: t("Cripto negocia 24/7", "Crypto trades 24/7") };
+  if (mk === "PERP") return { kind: "live", text: t("AO VIVO", "LIVE"), title: t("Perpétuos negociam 24/7 (Polymarket / Hyperliquid)", "Perpetuals trade 24/7 (Polymarket / Hyperliquid)") };
   const m = markets.find((x) => x.market === mk);
   if (!m) return null;
   return m.open

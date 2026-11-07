@@ -36,7 +36,7 @@ function parseIds(text: string): string[] {
 }
 
 /** Short label of an id: BTC-USD.CRYPTO -> BTC-USD, SPY.US -> SPY, USDBRL.FX -> USDBRL. */
-const short = (id: string) => id.replace(/\.(CRYPTO|CR|US|FX|CMD|IDX)$/, "");
+const short = (id: string) => id.replace(/\.(CRYPTO|CR|US|FX|CMD|IDX|PERP)$/, "");
 
 /** Price digits: FX-like small numbers get 4, index-size numbers none. */
 function px(x: number | null | undefined, ref?: number | null): string {

@@ -41,18 +41,19 @@ export function macroId(s: string): string | undefined {
 }
 
 export const looksLikeTicker = (s: string) =>
-  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
+  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR|PERP)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
   || macroId(s) !== undefined;
 
 /** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO,
  *  "BRENT CMDTY" -> BRENT.CMD, "CDI INDEX" -> CDI.IDX, "USDBRL CURNCY" -> USDBRL.FX. */
-export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR",
+export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR", PERP: "PERP", PERPS: "PERP",
   INDEX: "IDX", IDX: "IDX", CMDTY: "CMD", COMDTY: "CMD", CMD: "CMD", CURNCY: "FX", FX: "FX" };
 
 /** Fold an optional market token into the security id; returns [id, tokensConsumed]. */
 export function withMarket(ticker: string, next?: string): [string, number] {
   const m = next ? MARKETS[next] : undefined;
-  if (/\.(US|CRYPTO|CR|IDX|CMD|FX)$/.test(ticker)) return [ticker, 0];
+  if (/\.(US|CRYPTO|CR|IDX|CMD|FX|PERP)$/.test(ticker)) return [ticker, 0];
+  if (m === "PERP") return [`${ticker}.PERP`, 1];  // "ANT PERP" → ANT.PERP (Polymarket / Hyperliquid perpetual)
   if (m === "IDX" || m === "CMD" || m === "FX") return [`${ticker}.${m}`, 1];
   if (/^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(ticker) && m !== "BR") return [`${ticker}.CRYPTO`, m ? 1 : 0];
   if (m === "US") return [`${ticker}.US`, 1];
@@ -89,7 +90,7 @@ const MACRO_KEY: Record<string, string> = { IDX: "Index", CMD: "Comdty", FX: "Cu
 export const secLabel = (sec: string) => {
   const m = /^(.+)\.(IDX|CMD|FX)$/.exec(macroId(sec) ?? "");  // CDI -> "CDI Index", BRENT.CMD -> "BRENT Comdty"
   if (m) return `${m[1]} ${MACRO_KEY[m[2]]}`;
-  return sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : `${sec} BZ Equity`;
+  return sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : sec.endsWith(".PERP") ? `${sec.slice(0, -5)} Perp` : `${sec} BZ Equity`;
 };
 
 export function parse(input: string, current?: Ctx): Parsed {

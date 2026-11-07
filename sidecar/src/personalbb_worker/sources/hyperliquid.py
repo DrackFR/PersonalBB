@@ -258,3 +258,25 @@ def candles(coin: str, interval: str, fetch: bool = True) -> dict | None:
 def day(t_ms: int) -> str:
     """UTC date of a candle's open time (daily candles open at 00:00 UTC)."""
     return datetime.fromtimestamp(t_ms / 1000, tz=timezone.utc).date().isoformat()
+
+
+def ohlc(coin: str, interval: str, start_ms: int, end_ms: int | None = None) -> list[tuple]:
+    """[(open ms, o, h, l, c, volume)] ascending for one perp (PERP charts / price history), inside this module's
+    request budget (candle_cap); raises Busy when the minute's budget is spent."""
+    if interval not in ("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"):
+        raise ValueError("intervalo Hyperliquid: 1m, 5m, 15m, 30m, 1h, 4h, 1d ou 1w")
+    end_ms = end_ms or int(time.time() * 1000)
+    step = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}[interval]
+    weight = W_INFO + math.ceil((end_ms - start_ms) / 1000 / step / 60)
+    payload = _info({"type": "candleSnapshot", "req": {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms}},
+                    weight, candle_cap())
+    out = []
+    for b in payload or []:
+        if not isinstance(b, dict) or not isinstance(b.get("t"), (int, float)):
+            continue
+        c = _f(b.get("c"))
+        if c is None or c <= 0:
+            continue
+        out.append((int(b["t"]), _f(b.get("o")), _f(b.get("h")), _f(b.get("l")), c, _f(b.get("v"))))
+    out.sort(key=lambda x: x[0])
+    return out

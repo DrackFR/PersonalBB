@@ -3,6 +3,7 @@
   PETR4            -> Brazil (CVM / brapi / COTAHIST), handled in app.py
   AAPL.US          -> United States (SEC EDGAR + Tiingo)
   BTC-USD.CRYPTO   -> crypto (Coinbase / Binance public data)
+  ANT.PERP         -> perpetual futures (Polymarket Perps, Hyperliquid; perps.py)
   CDI.IDX / BRENT.CMD / USDBRL.FX (and aliases CDI, OIL, DOLAR …) -> INDEX / CMDTY / FX series (macroseries.py)
 
 route() returns None for Brazilian ids so app.py keeps its existing path.
@@ -11,8 +12,8 @@ function (DESC, CHART, FIN, DIV, DOCS/CN, W, GD) works unchanged. The macro
 markets (MACRO) only have prices: FIN/DIV/DOCS refuse them with a clear message.
 """
 
-from . import macroseries, store
-from .net import SourceError
+from . import macroseries, perps, store
+from .net import SourceError, now_iso
 from . import config
 from .sources import coingecko, crypto, edgar, finnhub, tiingo
 
@@ -30,6 +31,9 @@ def route(raw: str) -> Route | None:
     if s.endswith(".US"):
         sym = s[:-3]
         return Route("US", sym, f"{sym}.US")
+    if s.endswith(".PERP"):
+        sym = s[:-5]
+        return Route("PERP", sym, f"{sym}.PERP")
     if s.endswith(".CRYPTO") or s.endswith(".CR"):
         pair = crypto.normalize(s.rsplit(".", 1)[0])
         return Route("CRYPTO", pair, f"{pair}.CRYPTO")
@@ -51,6 +55,8 @@ def not_applicable(r: Route, fn: str) -> LookupError:
 def security(r: Route) -> dict:
     if is_macro(r):
         return macroseries.security(r.id)
+    if r.market == "PERP":
+        return perps.security(r.id, r.symbol)
     if r.market == "US":
         row = edgar.lookup(r.symbol)
         return {"id": f"US:{r.symbol}", "ticker": r.id, "name": row["name"] if row else None, "cik": row["cik"] if row else None,
@@ -104,6 +110,10 @@ def prices(r: Route, years: int | None = None) -> dict:
                 errors.append(str(e))
         divs = [{"ex_date": d, "pay_date": "", "approved": "", "rate": e["div_cash"], "label": "CASH", "related": "", "isin": None}
                 for d, e in sorted(extra.items(), reverse=True) if e.get("div_cash")]
+    elif r.market == "PERP":
+        errors += perps.refresh(r.id, r.symbol)
+        bars = [{**b, "adj_close": b["close"]} for b in _bars(r.id)]
+        divs = []
     else:
         try:
             crypto.refresh(r.id, r.symbol)
@@ -143,6 +153,11 @@ def security_view(r: Route) -> dict:
             out["consensus"] = (finnhub.recommendations(r.symbol) or [None])[0]
         except SourceError as e:
             out["extra_error"] = str(e)
+    if r.market == "PERP":
+        try:
+            out["perp"] = perps.live(r.symbol)
+        except (SourceError, LookupError) as e:
+            out["extra_error"] = str(e)
     if r.market == "CRYPTO":
         try:
             out["coin"] = coingecko.profile(r.symbol.split("-")[0], r.symbol.split("-")[1] if r.symbol.split("-")[1] in ("USD", "EUR", "BRL", "GBP") else "usd")
@@ -160,6 +175,10 @@ def security_view(r: Route) -> dict:
                             "change_pct": (last["close"] / prev["close"] - 1) * 100 if prev else None,
                             "high52": max(x["high"] or x["close"] for x in year), "low52": min(x["low"] or x["close"] for x in year),
                             "source": last["source"], "ingested_at": last["ingested_at"], "currency": sec["currency"]}
+        lv = out.get("perp")
+        if r.market == "PERP" and lv and lv.get("mark") is not None and out.get("quote"):
+            # the contract's mark price now (the daily bar closes at 00:00 UTC); change over 24 h, as the venue shows it
+            out["quote"].update({"price": lv["mark"], "change_pct": lv["change24_pct"], "source": lv["venue"], "time": now_iso()[:16]})
         if p["errors"] and not b:
             out["quote_error"] = p["errors"][0]
         if is_macro(r):
@@ -178,7 +197,7 @@ def fin(r: Route, q: dict) -> dict:
     if is_macro(r):
         raise not_applicable(r, "FIN")
     if r.market != "US":
-        raise LookupError("FIN não se aplica a cripto")
+        raise LookupError("FIN não se aplica a perpétuos (sem demonstrações)" if r.market == "PERP" else "FIN não se aplica a cripto")
     if not sec.get("cik"):
         raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
     stmt = (q.get("stmt") or "DRE").upper()
@@ -226,7 +245,7 @@ def div(r: Route) -> dict:
 
 
 def search(term: str) -> list[dict]:
-    items = macroseries.search(term) + crypto.search(term)
+    items = macroseries.search(term) + crypto.search(term) + perps.search(term)
     try:
         items += [{"ticker": f"{x['ticker']}.US", "name": x["name"]} for x in edgar.search(term)]
     except Exception:

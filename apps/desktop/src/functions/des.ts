@@ -105,6 +105,11 @@ function describe(d: any): string {
     return parts.join(t(", ", ", ")) + ".";
   }
   if (s.market === "CRYPTO") return d.coin?.description ?? "";
+  if (s.market === "PERP") {  // facts from the venue's instrument list only
+    const cat = s.category_label ? t(s.category_label[0], s.category_label[1]) : s.category;
+    return t(`Contrato perpétuo ${s.contract} na ${s.venue}${cat ? ` (${cat})` : ""}, sem vencimento, liquidado em ${s.collateral ?? "stablecoin"}, com funding a cada ${s.funding_interval ?? "1h"}${s.max_leverage ? ` e alavancagem máxima de ${s.max_leverage}x` : ""}${s.live_since ? `, negociado desde ${date(s.live_since)}` : ""}.` + (s.category === "pre_ipo" ? " Ativo pré-IPO: não há ação listada por trás; o preço de referência (oráculo) é o da própria plataforma e a unidade do contrato é definida por ela." : ""),
+             `Perpetual contract ${s.contract} on ${s.venue}${cat ? ` (${cat})` : ""}, no expiry, settled in ${s.collateral ?? "a stablecoin"}, with funding every ${s.funding_interval ?? "1h"}${s.max_leverage ? ` and up to ${s.max_leverage}x leverage` : ""}${s.live_since ? `, trading since ${date(s.live_since)}` : ""}.` + (s.category === "pre_ipo" ? " Pre-IPO asset: there is no listed share behind it; the reference (oracle) price is the venue's own and the contract unit is set by the venue." : ""));
+  }
   if (!c.name) return "";
   const bits: string[] = [];
   bits.push(t(`${c.name}${c.trade_name ? ` (${c.trade_name})` : ""} é companhia aberta${c.category ? ` de ${c.category.toLowerCase()}` : ""}`,
@@ -116,6 +121,33 @@ function describe(d: any): string {
   if (c.control) txt += t(` Controle acionário: ${c.control.toLowerCase()}.`, ` Shareholder control: ${c.control.toLowerCase()}.`);
   if (c.situation) txt += t(` Situação do registro: ${c.situation.toLowerCase()}.`, ` Registration status: ${c.situation.toLowerCase()}.`);
   return txt;
+}
+
+/** DES middle column for a perpetual (.PERP): the contract's live state from the venue — mark, oracle, premium,
+ *  funding, open interest, 24 h volume, positions and leverage. Nothing derived beyond the premium and the funding
+ *  annualised at its own interval (rate × periods per year). */
+function perpCol(d: any, cur: string, monitor: () => void): HTMLElement {
+  const p = d.perp ?? {}, s = d.security;
+  const prem = p.mark != null && p.oracle ? (p.mark / p.oracle - 1) * 100 : null;
+  const per = { "1h": 8760, "8h": 1095 }[p.funding_interval as string] ?? null;
+  const sg = (x: number) => (x > 0 ? "+" : "");
+  return el("div", { class: "des-col" },
+    box(boxHead(9, t("Contrato perpétuo", "Perpetual contract"), { label: "PERP", run: monitor }),
+      kvRow(t("Plataforma", "Venue"), p.venue ?? s.venue), kvRow(t("Contrato", "Contract"), p.contract ?? s.contract),
+      kvRow(t("Categoria", "Category"), s.category_label ? t(s.category_label[0], s.category_label[1]) : s.category),
+      kvRow("Mark", p.mark != null ? num(p.mark, p.mark < 1 ? 5 : 2) : null, `(${cur})`),
+      kvRow(t("Oráculo", "Oracle"), p.oracle != null ? num(p.oracle, p.oracle < 1 ? 5 : 2) : null),
+      kvRow(t("Prêmio sobre oráculo", "Premium to oracle"), prem != null ? `${sg(prem)}${num(prem, 3)}%` : null),
+      kvRow(t("Var. 24 h", "24 h change"), p.change24_pct != null ? el("span", { class: p.change24_pct >= 0 ? "scr-up" : "scr-down" }, `${sg(p.change24_pct)}${num(p.change24_pct, 2)}%`) : null)),
+    box(boxHead(10, t("Funding e posições", "Funding and positions")),
+      kvRow(`Funding (${p.funding_interval ?? "1h"})`, p.funding != null ? `${sg(p.funding)}${num(p.funding * 100, 4)}%` : null,
+            per && p.funding != null ? el("span", { class: "scr-grey" }, t(`≈ ${num(p.funding * per * 100, 1)}% a.a.`, `≈ ${num(p.funding * per * 100, 1)}% p.a.`)) : null),
+      kvRow(t("Próximo funding", "Next funding"), p.next_funding ? new Date(p.next_funding).toLocaleTimeString() : null),
+      kvRow(t("Contratos em aberto", "Open interest"), p.oi_usd != null ? `$ ${big(p.oi_usd)}` : null, p.oi != null ? el("span", { class: "scr-grey" }, `${num(p.oi, 2)} ${t("contr.", "contr.")}`) : null),
+      kvRow(t("Volume 24 h", "24 h volume"), p.vol24_usd != null ? `$ ${big(p.vol24_usd)}` : null),
+      p.longs != null ? kvRow(t("Posições compradas / vendidas", "Long / short accounts"), `${p.longs} / ${p.shorts}`) : null,
+      kvRow(t("Alavancagem máx.", "Max leverage"), (p.max_leverage ?? s.max_leverage) ? `${p.max_leverage ?? s.max_leverage}x` : null)),
+    d.extra_error ? el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, d.extra_error)) : null);
 }
 
 register({
@@ -165,7 +197,7 @@ register({
       const [d, px, dv] = await Promise.all([
         api(`/api/security/${sec}`, { signal: v.signal }),
         api(`/api/prices/${sec}?${qs({ years: 2 })}`, { signal: v.signal }).catch(() => null),
-        /\.CRYPTO$/.test(sec) ? Promise.resolve(null) : api(`/api/div/${sec}`, { signal: v.signal }).catch(() => null),
+        /\.(CRYPTO|PERP)$/.test(sec) ? Promise.resolve(null) : api(`/api/div/${sec}`, { signal: v.signal }).catch(() => null),
       ]);
       const s = d.security, c = d.company ?? {}, q = d.quote ?? {}, m = d.metrics;
       site = c.weburl ?? d.coin?.homepage ?? null;
@@ -188,7 +220,8 @@ register({
         return el("div", { class: "des-page" },
           el("div", { class: "des-l" }, el("span", { class: "scr-cyan" }, name),
             id[1] ? el("span", { class: "des-r" }, el("span", { class: "scr-amber" }, id[0]), ` ${id[1]}`) : null),
-          el("div", { class: "des-l" }, fnLink(6, t("Demonstrações financeiras", "Financial statements"), "FIN", run("FIN")),
+          el("div", { class: "des-l" }, s.market === "PERP" ? fnLink(6, t("Todos os perpétuos", "All perpetuals"), "PERP", run("PERP"))
+            : fnLink(6, t("Demonstrações financeiras", "Financial statements"), "FIN", run("FIN")),
             c.sector || c.industry ? el("span", { class: "des-r" }, el("span", { class: "scr-amber" }, t("Classificação", "Classification")), ` ${c.industry ?? c.sector}`) : null),
           describe(d) ? el("p", { class: "des-desc", title: t("Montado a partir do cadastro da fonte (CVM FCA / SEC)", "Built from the source's registry (CVM FCA / SEC)") },
             describe(d), el("span", { class: "scr-grey des-more", role: "button", onclick: () => goPage(1) }, t(" … Mais", " … More"))) : null,
@@ -202,7 +235,7 @@ register({
                 kvRow(t("Var. no ano/%", "YTD Change/%"), ps?.ytd != null ? `${num(ps.ytd, 2)}/${num(ps.ytdPct, 2)}%` : null),
                 kvRow(t("Valor de mercado", "Mkt Cap"), mcap ? `${sym} ${big(mcap)}` : null, `(${cur})`),
                 kvRow(t("Volume", "Volume"), (ps?.volume ?? q.volume) != null ? big(ps?.volume ?? q.volume) : null))),
-            el("div", { class: "des-col" },
+            s.market === "PERP" ? perpCol(d, cur, run("PERP")) : el("div", { class: "des-col" },
               box(boxHead(9, t("Múltiplos", "Multiples"), { label: "FIN", run: run("FIN RAT VALU") }),
                 el("div", { class: "des-rat" },
                   kvRow("P/L", m?.pe != null ? num(m.pe, 2) : null),
@@ -215,6 +248,12 @@ register({
                 kvRow(t("Dividend yield 12M", "Ind Gross Yield"), ps && ttm ? `${num((ttm / ps.last) * 100, 2)}%` : dv ? t("N.D.", "N.A.") : null),
                 lastDiv ? kvRow(t("Último provento", "Last dividend"), `${num(lastDiv.rate, 4)}`, `(${date(lastDiv.ex_date)})`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem proventos em dinheiro", "No cash dividends"))),
                 kvRow(t("Proventos em 12M", "Payments in 12M"), dv ? String(divs.length) : null))),
+            s.market === "PERP" ? el("div", { class: "des-col" },
+              box(boxHead(21, t("Negociação", "Trading")),
+                kvRow(t("Plataforma", "Venue"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Colateral", "Collateral"), s.collateral),
+                kvRow(t("Negocia desde", "Trading since"), s.live_since ? date(s.live_since) : null),
+                kvRow(t("Horário", "Hours"), "24/7"),
+                kvRow(t("Última vela", "Last candle"), ps ? date(ps.date) : null))) :
             el("div", { class: "des-col" },
               box(boxHead(13, t("Informações corporativas", "Corporate Info")),
                 site ? el("div", { class: "scr-fl", role: "button", onclick: () => window.open(site!.startsWith("http") ? site! : `https://${site}`, "_blank") },
@@ -252,7 +291,7 @@ register({
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));
       // Brazil has no market-data multiples: fill the box from the as-filed statements (FIN RAT, latest fiscal year).
       const rat = body.querySelector<HTMLElement>(".des-rat");
-      if (page === 0 && rat && !m && !/\.CRYPTO$/.test(sec)) {
+      if (page === 0 && rat && !m && !/\.(CRYPTO|PERP)$/.test(sec)) {
         rat.classList.add("loading");
         api(`/api/fin/${sec}?${qs({ doc: "DFP", stmt: "RAT", n: 1 })}`, { signal: v.signal }).then((r: any) => {
           const col = r.columns?.[0];
