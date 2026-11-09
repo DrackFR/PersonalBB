@@ -42,6 +42,21 @@ CONNECTORS = [
      "source": "Coinbase", "secret": None, "licence": "dados públicos de mercado", "url": "https://docs.cdp.coinbase.com/exchange/"},
     {"id": "binance", "name": "Binance", "region": "CRYPTO", "kinds": "candles diários (BRL/USDT…)",
      "source": "Binance", "secret": None, "licence": "dados públicos de mercado", "url": "https://developers.binance.com/"},
+    {"id": "kraken", "name": "Kraken", "region": "CRYPTO",
+     "kinds": "candles diários (USD/EUR/GBP/USDT/CAD/JPY/CHF/AUD; últimos 720 dias), ticker 24 h — reserva de Coinbase/Binance",
+     "source": "Kraken", "secret": None, "licence": "dados públicos de mercado (REST pública, ~1 req/s)",
+     "url": "https://docs.kraken.com/api/docs/rest-api/get-ohlc-data"},
+    {"id": "yahoo", "name": "Yahoo Finance (não oficial)", "region": "GLOBAL",
+     "kinds": "preços diários de qualquer bolsa (<símbolo>.YF: SAP.DE, ^N225, 7203.T, EURUSD=X, ES=F), proventos e "
+              "desdobramentos, séries YF:, busca de símbolos; reserva de preços EUA",
+     "source": "Yahoo Finance", "secret": None,
+     "licence": "API não oficial e sem garantia — termos do Yahoo restringem uso automatizado; só uso pessoal",
+     "url": "https://finance.yahoo.com/"},
+    {"id": "polygon", "name": "Polygon.io (Massive)", "region": "US",
+     "kinds": "preços diários EUA (brutos), dividendos e desdobramentos — reserva do Tiingo",
+     "source": "Polygon", "secret": "POLYGON_API_KEY", "required": True,
+     "licence": "termos Massive/Polygon (plano gratuito: 5 req/min, ~2 anos de histórico, fim do dia)",
+     "url": "https://massive.com/dashboard/api-keys", "hint": "chave da API Massive (antigo Polygon.io)"},
     {"id": "pmperps", "name": "Polymarket Perps", "region": "GLOBAL", "kinds": "perpétuos: pré-IPO (Anthropic), ações, índices, commodities, cripto — mark, oráculo, funding, contratos em aberto, candles",
      "source": "Polymarket Perps", "secret": None, "licence": "API pública de dados de mercado (negociação restrita em algumas regiões)",
      "url": "https://polymarket.com/perps"},
@@ -68,6 +83,48 @@ CONNECTORS = [
      "url": "https://opensky-network.org/about/terms-of-use", "hint": "referência da permissão (quem concedeu, data)",
      "extra": [{"secret": "OPENSKY_CLIENT_ID", "plain": True, "hint": "client id (opcional: conta OpenSky → Account → API client)"},
                {"secret": "OPENSKY_CLIENT_SECRET", "hint": "client secret (opcional)"}]},
+    # Ported from FinceptTerminal (2026-11): SERIES/ECON/CALC prefixes through globalseries.py; test() via sources/<module>.py
+    {"id": "worldbank", "module": "worldbank", "name": "Banco Mundial (WDI)", "region": "MACRO",
+     "kinds": "indicadores de desenvolvimento por país (~1 500, anuais): PIB, inflação, desemprego, comércio, dívida… (SERIES WB:)",
+     "source": "World Bank", "secret": None, "licence": "CC BY 4.0 (termos de uso de dados do Banco Mundial)",
+     "url": "https://datacatalog.worldbank.org/public-licenses"},
+    {"id": "dbnomics", "module": "dbnomics", "name": "DBnomics", "region": "MACRO",
+     "kinds": "agregador de ~90 provedores: FMI (IFS, WEO), OCDE, Eurostat, BCE, BIS, OIT, AMECO, institutos nacionais (SERIES DBN:)",
+     "source": "DBnomics", "secret": None,
+     "licence": "dados sob a licença de cada provedor original (citar a fonte); plataforma DBnomics/CEPREMAP",
+     "url": "https://db.nomics.world/"},
+    {"id": "eurostat", "module": "eurostat", "name": "Eurostat", "region": "MACRO",
+     "kinds": "estatísticas da UE e zona do euro: inflação (HICP), PIB, desemprego, juros, câmbio, dívida pública (SERIES ESTAT:)",
+     "source": "Eurostat", "secret": None, "licence": "reutilização livre com citação da fonte (Decisão 2011/833/UE)",
+     "url": "https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access"},
+    {"id": "oecd", "module": "oecd", "name": "OCDE (SDMX)", "region": "MACRO",
+     "kinds": "indicadores antecedentes (CLI), inflação, PIB trimestral, desemprego, juros, Economic Outlook (SERIES OECD:)",
+     "source": "OECD", "secret": None, "licence": "termos OCDE (CC BY 4.0 na maioria dos dados); limite ≈20 consultas/min e 60/h",
+     "url": "https://data-explorer.oecd.org/"},
+    {"id": "bis", "module": "bis", "name": "BIS (Banco de Compensações Internacionais)", "region": "MACRO",
+     "kinds": "juros básicos de ~40 bancos centrais, preços de imóveis, hiato crédito/PIB, crédito total, câmbio efetivo, liquidez global (SERIES BIS:)",
+     "source": "BIS", "secret": None, "licence": "termos de uso BIS (reutilização com citação da fonte)",
+     "url": "https://data.bis.org/"},
+    {"id": "bls", "module": "bls", "name": "BLS (Bureau of Labor Statistics)", "region": "US",
+     "kinds": "inflação (CPI/PPI), emprego (payroll, desemprego, JOLTS), salários (ECI, AHE), produtividade — SERIES BLS:<id>",
+     "source": "BLS", "secret": "BLS_API_KEY", "required": False, "licence": "domínio público (governo dos EUA)",
+     "url": "https://data.bls.gov/registrationEngine/",
+     "hint": "chave da API v2 (opcional; sem chave: 25 consultas/dia, 10 anos por consulta, sem nomes de séries)"},
+    {"id": "bea", "module": "bea", "name": "BEA (Bureau of Economic Analysis)", "region": "US",
+     "kinds": "contas nacionais NIPA: PIB, deflator, PCE e núcleo, renda e poupança pessoal — SERIES BEA:NIPA.<tabela>.<série>",
+     "source": "BEA", "secret": "BEA_API_KEY", "required": True, "licence": "domínio público (governo dos EUA); termos da API BEA",
+     "url": "https://apps.bea.gov/api/signup/", "hint": "UserID de 36 caracteres (chega por e-mail; ative pelo link)"},
+    {"id": "eia", "module": "eia", "name": "EIA (Energy Information Administration)", "region": "US",
+     "kinds": "petróleo WTI/Brent, Henry Hub, estoques semanais, gasolina/diesel no varejo, eletricidade — SERIES EIA:<apelido>",
+     "source": "EIA", "secret": "EIA_API_KEY", "required": True, "licence": "domínio público (governo dos EUA)",
+     "url": "https://www.eia.gov/opendata/register.php", "hint": "chave da API (40 caracteres, por e-mail)"},
+    {"id": "fiscaldata", "module": "fiscaldata", "name": "US Treasury FiscalData", "region": "US",
+     "kinds": "dívida pública (debt to the penny), caixa do Tesouro (TGA), juro médio da dívida, receitas/despesas/déficit (MTS) — SERIES FISCAL:",
+     "source": "FiscalData", "secret": None, "licence": "domínio público (governo dos EUA)",
+     "url": "https://fiscaldata.treasury.gov/api-documentation/"},
+    {"id": "cftc", "module": "cftc", "name": "CFTC Commitments of Traders", "region": "US",
+     "kinds": "posições semanais em futuros (COT legado, desagregado, TFF): especuladores, managed money, leveraged funds, OI — SERIES CFTC:",
+     "source": "CFTC", "secret": None, "licence": "domínio público (governo dos EUA)", "url": "https://publicreporting.cftc.gov/"},
     {"id": "anthropic", "name": "Anthropic (Claude)", "region": "GLOBAL", "kinds": "IA: ASK, resumos de documentos e notícias, perguntas a filings, SQL em linguagem natural",
      "source": "Anthropic", "secret": "ANTHROPIC_API_KEY", "required": True, "licence": "termos comerciais Anthropic (pago por uso; o worker limita o gasto diário)",
      "url": "https://console.anthropic.com/settings/keys", "hint": "chave da API (sk-ant-…)"},
@@ -178,6 +235,15 @@ def test(cid: str) -> dict:
         elif cid == "binance":
             d = get_json("https://api.binance.com/api/v3/ticker/price?symbol=BTCBRL", "Binance")
             msg = f"BTC-BRL {d.get('price')}"
+        elif cid == "kraken":
+            from .sources import kraken
+            msg = kraken.test()
+        elif cid == "yahoo":
+            from .sources import yahoo
+            msg = yahoo.test()
+        elif cid == "polygon":
+            from .sources import polygon
+            msg = polygon.test()
         elif cid == "adsblol":
             from . import aircraft
             r = aircraft.region({"bbox": "-24,-47.25,-23,-46"})
@@ -205,6 +271,11 @@ def test(cid: str) -> dict:
             if r.get("permission_required"):
                 raise SourceError("OpenSky", "registre a referência da permissão por escrito antes de usar")
             msg = f"{r.get('count', 0)} aeronaves na área de São Paulo"
+        elif c.get("module"):  # connectors ported from FinceptTerminal: sources/<module>.py has test()
+            import importlib
+            if c.get("required") and c["secret"] and not secrets.lookup(c["secret"])[1]:
+                raise SourceError(c["source"], f"sem chave — cadastre {c['secret']} aqui")
+            msg = importlib.import_module(f".sources.{c['module']}", __package__).test()
         else:
             msg = "sem teste"
         return {"ok": True, "message": msg}

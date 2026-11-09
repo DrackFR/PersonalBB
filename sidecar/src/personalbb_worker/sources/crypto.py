@@ -1,7 +1,8 @@
 """Crypto daily candles from exchanges' public market-data APIs (no key).
 
 Routing by quote currency: USD/EUR/GBP/USDC pairs -> Coinbase Exchange
-(fallback Binance); BRL/USDT/other -> Binance (fallback Coinbase).
+(fallback Kraken, then Binance); USDT/CAD/JPY/CHF/AUD -> Binance (fallback Kraken, then Coinbase);
+BRL/other -> Binance (fallback Coinbase). Kraken serves at most the last 720 daily candles.
 Candles are UTC calendar days and markets trade 24/7, so returns are
 annualised with 365 periods. The current day's candle is partial.
 Exchange terms for storing public market data were not reviewed here; data stays
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import store
 from ..net import SourceError, get_json, now_iso
+from . import kraken
 
 TTL = 120  # seconds between refreshes of the latest candles
 NAMES = {
@@ -70,8 +72,12 @@ def refresh(sec_id: str, pair: str, years: int = 3) -> str:
     since = (datetime.fromisoformat(last).replace(tzinfo=timezone.utc) - timedelta(days=3)) if last \
         else datetime.now(timezone.utc) - timedelta(days=365 * years)
     quote = pair.split("-")[1]
-    order = [("Coinbase", _coinbase), ("Binance", _binance)] if quote in COINBASE_QUOTES else \
-        [("Binance", _binance), ("Coinbase", _coinbase)]
+    if quote in COINBASE_QUOTES:
+        order = [("Coinbase", _coinbase), ("Kraken", kraken.candles), ("Binance", _binance)]
+    elif quote in kraken.QUOTES:  # USDT, CAD, JPY, CHF, AUD
+        order = [("Binance", _binance), ("Kraken", kraken.candles), ("Coinbase", _coinbase)]
+    else:  # BRL and the rest: Kraken lists no BRL pairs
+        order = [("Binance", _binance), ("Coinbase", _coinbase)]
     errors = []
     for venue, fn in order:
         try:

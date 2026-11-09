@@ -40,19 +40,50 @@ export function macroId(s: string): string | undefined {
   return hit?.endsWith(`.${sfx}`) ? hit : s;
 }
 
+/** Yahoo Finance exchange suffixes: a symbol ending in one ("SAP.DE", "7203.T", "HSBA.L") opens from Yahoo with no
+ *  ".YF" typed, as do Yahoo FX/futures ("EURUSD=X", "ES=F"); indices need "YF" ("^N225 YF"). Same list as SUFFIXES in the
+ *  worker's sources/yahoo.py (test_market_sources checks they match). ".SA" is B3: "PETR4.SA" opens the native PETR4. */
+export const YAHOO_SUFFIXES = new Set([
+  "TO", "V", "NE", "CN", "MX", "BA", "SN", "SA",
+  "L", "IL", "DE", "F", "BE", "DU", "HM", "HA", "MU", "SG", "PA", "AS", "BR", "LS", "IR", "MI", "MC", "SW", "VI", "ST", "OL",
+  "CO", "HE", "IC", "TL", "RG", "VS", "AT", "WA", "PR", "BD", "RO", "IS",
+  "T", "HK", "SS", "SZ", "KS", "KQ", "TW", "TWO", "SI", "AX", "NZ", "NS", "BO", "JK", "KL", "BK",
+  "TA", "JO", "SR", "QA", "KW", "CA",
+]);
+const B3_SHAPE = /^[A-Z]{4}\d{1,2}[A-Z]?$/;
+
+/** A Yahoo symbol as a worker id: "^N225" → "IDX_N225.YF", "EURUSD=X" → "EURUSD_X.YF", "SAP.DE" → "SAP.DE.YF". */
+export const yahooEsc = (x: string) => `${x.replace(/^\^/, "IDX_").replace(/=/g, "_")}.YF`;
+
+/** What a typed Yahoo-style symbol becomes: "PETR4.SA" → "PETR4" (native B3), "SAP.DE" → "SAP.DE.YF",
+ *  "EURUSD=X" → "EURUSD_X.YF"; undefined = not unmistakably Yahoo. Bare "^…" indices are NOT taken: "^BVSP", "^GSPC"
+ *  and the B3 sector indices already open through brapi; "^N225 YF" picks Yahoo explicitly. */
+export function yahooId(s: string): string | undefined {
+  if (/\s/.test(s)) return undefined;
+  const dot = s.lastIndexOf(".");
+  const base = dot > 0 ? s.slice(0, dot) : "", sfx = dot > 0 ? s.slice(dot + 1) : "";
+  if (sfx === "SA" && B3_SHAPE.test(base)) return base;
+  if (/^[A-Z0-9.-]+=[XF]$/.test(s)) return yahooEsc(s);
+  if (base && YAHOO_SUFFIXES.has(sfx) && /^[A-Z0-9][A-Z0-9&-]*$/.test(base)) return yahooEsc(s);
+  return undefined;
+}
+
 export const looksLikeTicker = (s: string) =>
-  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR|PERP)$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
-  || macroId(s) !== undefined;
+  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR|PERP)$/.test(s) || /^[A-Z0-9^=_.-]+\.YF$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
+  || macroId(s) !== undefined || yahooId(s) !== undefined;
 
 /** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO,
  *  "BRENT CMDTY" -> BRENT.CMD, "CDI INDEX" -> CDI.IDX, "USDBRL CURNCY" -> USDBRL.FX. */
-export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR", PERP: "PERP", PERPS: "PERP",
+export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR: "CRYPTO", BZ: "BR", BR: "BR", PERP: "PERP", PERPS: "PERP", YF: "YF",
   INDEX: "IDX", IDX: "IDX", CMDTY: "CMD", COMDTY: "CMD", CMD: "CMD", CURNCY: "FX", FX: "FX" };
 
 /** Fold an optional market token into the security id; returns [id, tokensConsumed]. */
 export function withMarket(ticker: string, next?: string): [string, number] {
   const m = next ? MARKETS[next] : undefined;
-  if (/\.(US|CRYPTO|CR|IDX|CMD|FX|PERP)$/.test(ticker)) return [ticker, 0];
+  if (/\.(US|CRYPTO|CR|IDX|CMD|FX|PERP|YF)$/.test(ticker)) return [ticker, 0];
+  if (m === "YF") return [yahooId(ticker) ?? yahooEsc(ticker), 1];  // "^N225 YF"; "SAP.DE YF" also works (YF optional)
+  const yf = macroId(ticker) === undefined ? yahooId(ticker) : undefined;
+  if (yf) return [yf, 0];  // "SAP.DE", "7203.T", "EURUSD=X" → Yahoo; "PETR4.SA" → PETR4 (B3)
   if (m === "PERP") return [`${ticker}.PERP`, 1];  // "ANT PERP" → ANT.PERP (Polymarket / Hyperliquid perpetual)
   if (m === "IDX" || m === "CMD" || m === "FX") return [`${ticker}.${m}`, 1];
   if (/^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(ticker) && m !== "BR") return [`${ticker}.CRYPTO`, m ? 1 : 0];
@@ -90,6 +121,12 @@ const MACRO_KEY: Record<string, string> = { IDX: "Index", CMD: "Comdty", FX: "Cu
 export const secLabel = (sec: string) => {
   const m = /^(.+)\.(IDX|CMD|FX)$/.exec(macroId(sec) ?? "");  // CDI -> "CDI Index", BRENT.CMD -> "BRENT Comdty"
   if (m) return `${m[1]} ${MACRO_KEY[m[2]]}`;
+  // Yahoo ids carry ^ and = escaped (IDX_N225.YF = ^N225, EURUSD_X.YF = EURUSD=X): show them as Yahoo writes them.
+  // No "YF" in the label: the symbol already names the exchange ("SAP.DE Equity", "^N225 Index", "EURUSD=X Curncy").
+  if (sec.endsWith(".YF")) {
+    const sym = sec.slice(0, -3).replace(/^IDX_/, "^").replace(/_/g, "=");
+    return `${sym} ${sym.startsWith("^") ? "Index" : sym.endsWith("=X") ? "Curncy" : sym.endsWith("=F") ? "Comdty" : "Equity"}`;
+  }
   return sec.endsWith(".US") ? `${sec.slice(0, -3)} US Equity` : sec.endsWith(".CRYPTO") ? `${sec.slice(0, -7)} Crypto` : sec.endsWith(".PERP") ? `${sec.slice(0, -5)} Perp` : `${sec} BZ Equity`;
 };
 

@@ -360,13 +360,18 @@ def search(text: str) -> dict:
     if config.MODE != "fixtures":
         store.db()
         jobs = {"BCB SGS": lambda: sgs_search(text), IPEA: lambda: ipea_search(terms), "FRED": lambda: fred_search(text)}
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        from . import globalseries  # World Bank, DBnomics, Eurostat, OECD, BIS, US agencies, CFTC, Yahoo
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futs = {name: pool.submit(fn) for name, fn in jobs.items()}
+            more = pool.submit(globalseries.search, text)
             for name, f in futs.items():
                 try:
                     results += f.result()
                 except (SourceError, ValueError, KeyError) as e:
                     errors[name] = str(e)
+            extra, extra_errors = more.result()
+            results += extra
+            errors.update(extra_errors)
     seen, uniq = set(), []
     for r in results:
         if r["id"].upper() not in seen:
@@ -418,7 +423,10 @@ def series(src: str, code: str, years: int) -> dict:
         return ipea_series(code, years)
     if src == "IMF":
         return imf_series(code)
-    raise ValueError("series id must be SGS:, FRED:, IPEA:, IMF:, PTAX: or ECB:")
+    from . import globalseries  # WB:, DBN:, ESTAT:, OECD:, BIS:, BLS:, BEA:, EIA:, FISCAL:, CFTC:, YF:
+    if globalseries.has(src):
+        return globalseries.series(src, code, years)
+    raise ValueError("series id must be SGS:, FRED:, IPEA:, IMF:, PTAX:, ECB: or " + ", ".join(f"{p}:" for p in globalseries.PROVIDERS))
 
 
 def h_econ(q):

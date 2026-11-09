@@ -4,6 +4,8 @@
   AAPL.US          -> United States (SEC EDGAR + Tiingo)
   BTC-USD.CRYPTO   -> crypto (Coinbase / Binance public data)
   ANT.PERP         -> perpetual futures (Polymarket Perps, Hyperliquid; perps.py)
+  SAP.DE.YF / ^N225.YF / 7203.T.YF -> any Yahoo Finance symbol (unofficial, personal use). Canonical id uses
+                      yahoo.escape (^N225 -> IDX_N225.YF, EURUSD=X -> EURUSD_X.YF) so it fits the /api/ id routes.
   CDI.IDX / BRENT.CMD / USDBRL.FX (and aliases CDI, OIL, DOLAR …) -> INDEX / CMDTY / FX series (macroseries.py)
 
 route() returns None for Brazilian ids so app.py keeps its existing path.
@@ -12,10 +14,13 @@ function (DESC, CHART, FIN, DIV, DOCS/CN, W, GD) works unchanged. The macro
 markets (MACRO) only have prices: FIN/DIV/DOCS refuse them with a clear message.
 """
 
+import time
+from datetime import date, timedelta
+
 from . import macroseries, perps, store
 from .net import SourceError, now_iso
 from . import config
-from .sources import coingecko, crypto, edgar, finnhub, tiingo
+from .sources import coingecko, crypto, edgar, finnhub, polygon, tiingo, yahoo
 
 
 MACRO = ("INDEX", "CMDTY", "FX")  # macroseries markets: price series only (no filings, dividends, holders)
@@ -34,11 +39,17 @@ def route(raw: str) -> Route | None:
     if s.endswith(".PERP"):
         sym = s[:-5]
         return Route("PERP", sym, f"{sym}.PERP")
+    if s.endswith(".YF") and len(s) > 3:
+        sym = yahoo.unescape(s[:-3])  # SAP.DE.YF -> SAP.DE; ^N225.YF / IDX_N225.YF -> ^N225
+        return Route("YF", sym, f"{yahoo.escape(sym)}.YF")
     if s.endswith(".CRYPTO") or s.endswith(".CR"):
         pair = crypto.normalize(s.rsplit(".", 1)[0])
         return Route("CRYPTO", pair, f"{pair}.CRYPTO")
     if sid := macroseries.lookup(s):
         return Route(macroseries.market_of(sid), sid.split(".")[0], sid)
+    if yahoo.is_symbol(s):  # SAP.DE, 7203.T, ^N225, EURUSD=X: Yahoo with no ".YF" typed (PETR4.SA stays B3)
+        sym = yahoo.unescape(s)
+        return Route("YF", sym, f"{yahoo.escape(sym)}.YF")
     return None
 
 
@@ -52,11 +63,30 @@ def not_applicable(r: Route, fn: str) -> LookupError:
     return LookupError(f"{fn} não se aplica a {kind} ({r.id}) — use CHART, DES, CORR, BETA ou TRA")
 
 
+YF_CLASS = {"EQUITY": "EQ", "ETF": "ETF", "MUTUALFUND": "FUND", "INDEX": "INDEX", "CURRENCY": "FX", "FUTURE": "FUT",
+            "CRYPTOCURRENCY": "CRYPTO"}
+
+
+def _yf_security(r: Route) -> dict:
+    try:
+        q = yahoo.quote(r.symbol)  # chart meta, cached 15 min
+    except SourceError as e:
+        return {"id": f"YF:{r.symbol}", "ticker": r.id, "symbol": r.symbol, "name": None, "class": "EQ", "currency": None,
+                "mic": "—", "market": "YF", "days_per_year": 252, "source": str(e), "unresolved": True}
+    kind = q.get("instrument_type") or ""
+    return {"id": f"YF:{r.symbol}", "ticker": r.id, "symbol": r.symbol, "name": q["name"], "class": YF_CLASS.get(kind, "EQ"),
+            "instrument_type": kind, "currency": q["currency"], "mic": q.get("exchange") or "—", "market": "YF",
+            "days_per_year": 365 if kind == "CRYPTOCURRENCY" else 260 if kind == "CURRENCY" else 252,
+            "source": yahoo.LABEL}
+
+
 def security(r: Route) -> dict:
     if is_macro(r):
         return macroseries.security(r.id)
     if r.market == "PERP":
         return perps.security(r.id, r.symbol)
+    if r.market == "YF":
+        return _yf_security(r)
     if r.market == "US":
         row = edgar.lookup(r.symbol)
         return {"id": f"US:{r.symbol}", "ticker": r.id, "name": row["name"] if row else None, "cik": row["cik"] if row else None,
@@ -77,16 +107,89 @@ def _bars(sec_id: str) -> list[dict]:
     return [merged[d] for d in sorted(merged)]
 
 
+US_FALLBACK_TTL = 6 * 3600
+
+
+def _us_fallback(r: Route, errors: list) -> None:
+    """Daily bars for a .US id when Tiingo has no key or failed: Polygon (when POLYGON_API_KEY is set), then Yahoo.
+    Raw (as-traded) bars go to price_bar and splits/dividends to tiingo_extra (div_cash/split_factor only, never
+    overwriting Tiingo's adj_close), so the US code below — split_adj, DIV, FIN's split restatement — is unchanged."""
+    stamp = store.kv_get(f"usfb:{r.id}")
+    if stamp and time.time() - float(stamp) < US_FALLBACK_TTL:
+        return
+    last = store.one("SELECT MAX(date) AS d FROM price_bar WHERE ticker=?", (r.id,))["d"]
+    since = date.fromisoformat(last) - timedelta(days=7) if last else date.today() - timedelta(days=365 * 10)
+    bars, divs, splits, src = None, [], [], None
+    if config.POLYGON_API_KEY:
+        try:
+            bars, src = polygon.daily(r.symbol, since), polygon.LABEL
+        except SourceError as e:
+            errors.append(str(e))
+        if bars:  # 3 requests per symbol in all; corporate actions are optional (free plan: 5 requests/min)
+            try:
+                splits = polygon.splits(r.symbol)
+                divs = [(d["ex_date"], d["amount"]) for d in polygon.dividends(r.symbol)]
+            except SourceError as e:
+                errors.append(str(e))
+    if not bars:
+        try:
+            h = yahoo.unadjust(yahoo.history(r.symbol, since))
+        except SourceError as e:
+            errors.append(str(e))
+            return
+        bars, divs, splits, src = [b[:6] for b in h["bars"]], h["dividends"], h["splits"], yahoo.LABEL
+    ingested = now_iso()
+    conn = store.db()
+    conn.executemany("INSERT OR REPLACE INTO price_bar VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                     [(r.id, d, o, hi, lo, c, v, None, None, src, ingested) for d, o, hi, lo, c, v in bars if c is not None])
+    conn.execute("CREATE TABLE IF NOT EXISTS tiingo_extra (ticker TEXT, date TEXT, adj_close REAL, div_cash REAL, "
+                 "split_factor REAL, PRIMARY KEY (ticker, date))")
+    actions: dict[str, list] = {}
+    for d, amt in divs:
+        actions.setdefault(d, [None, None])[0] = amt
+    for d, f in splits:
+        actions.setdefault(d, [None, None])[1] = f
+    conn.executemany("INSERT INTO tiingo_extra (ticker, date, div_cash, split_factor) VALUES (?,?,?,?) "
+                     "ON CONFLICT(ticker, date) DO UPDATE SET div_cash=coalesce(excluded.div_cash, div_cash), "
+                     "split_factor=coalesce(excluded.split_factor, split_factor)",
+                     [(r.id, d, a, f) for d, (a, f) in actions.items()])
+    conn.commit()
+    store.kv_set(f"usfb:{r.id}", str(time.time()))
+
+
+def _yf_prices(r: Route, years: int | None, errors: list) -> tuple[list, list]:
+    """Bars and dividends of a .YF id straight from yahoo.history (kv-cached: 6 h window + 15 min latest sessions).
+    Yahoo's close and dividend amounts are split-adjusted, so no split_adj is needed; adj_close also includes
+    dividends."""
+    try:
+        h = yahoo.history(r.symbol, date.today() - timedelta(days=round(365.25 * (years or 10))))
+    except SourceError as e:
+        errors.append(str(e))
+        return [], []
+    if h["stale"]:
+        errors.append(f"{yahoo.LABEL}: falha ao atualizar — dados em cache de {h['ingested_at']}")
+    bars = [{"date": d, "open": o, "high": hi, "low": lo, "close": c, "volume": v, "source": h["source"],
+             "ingested_at": h["ingested_at"], "adj_close": a} for d, o, hi, lo, c, v, a in h["bars"]]
+    divs = [{"ex_date": d, "pay_date": "", "approved": "", "rate": amt, "label": "CASH", "related": "", "isin": None}
+            for d, amt in sorted(h["dividends"], reverse=True)]
+    return bars, divs
+
+
 def prices(r: Route, years: int | None = None) -> dict:
     if is_macro(r):
         return macroseries.prices(r.id, years)
     sec = security(r)
     errors = []
+    if r.market == "YF":
+        bars, divs = _yf_prices(r, years, errors)
+        return {"security": sec, "bars": bars, "sources": sorted({b["source"] for b in bars}), "dividends": divs,
+                "errors": errors, "ingested_at": max((b["ingested_at"] for b in bars), default=None)}
     if r.market == "US":
         try:
             tiingo.refresh(r.symbol, r.id)
         except SourceError as e:
             errors.append(str(e))
+            _us_fallback(r, errors)
         bars = _bars(r.id)
         extra = tiingo.extras(r.id)
         bars = [{**b, "adj_close": (extra.get(b["date"]) or {}).get("adj_close") or b["close"]} for b in bars]
@@ -196,6 +299,8 @@ def fin(r: Route, q: dict) -> dict:
     sec = security(r)
     if is_macro(r):
         raise not_applicable(r, "FIN")
+    if r.market == "YF":
+        raise LookupError(f"FIN não disponível para {r.id} (Yahoo Finance: só preços e proventos)")
     if r.market != "US":
         raise LookupError("FIN não se aplica a perpétuos (sem demonstrações)" if r.market == "PERP" else "FIN não se aplica a cripto")
     if not sec.get("cik"):
@@ -240,8 +345,25 @@ def div(r: Route) -> dict:
     if is_macro(r):
         raise not_applicable(r, "DIV")
     p = prices(r)
-    return {"security": p["security"], "items": p["dividends"], "source": "Tiingo" if r.market == "US" else "—",
-            "ingested_at": p["ingested_at"]}
+    if r.market == "US":
+        source = " + ".join(s for s in p["sources"] if "Finnhub" not in s) or "Tiingo"
+    else:
+        source = yahoo.LABEL if r.market == "YF" else "—"
+    return {"security": p["security"], "items": p["dividends"], "source": source, "ingested_at": p["ingested_at"]}
+
+
+def _yahoo_hit(x: dict) -> dict:
+    """A Yahoo search result as the user would type it: SAP.DE / ^N225 / EURUSD=X open from Yahoo as they are,
+    PETR4.SA becomes the native B3 ticker, a suffix-less US listing becomes AAPL.US, anything else keeps .YF."""
+    sym = (x.get("symbol") or "").upper()
+    name = x.get("shortname") or sym
+    if b3 := yahoo.b3_of(sym):
+        return {"ticker": b3, "name": name}
+    if yahoo.is_symbol(sym):
+        return {"ticker": sym, "name": name, "market": yahoo.exchange_of(sym), "yahoo": True}
+    if "." not in sym and "=" not in sym and not sym.startswith("^"):
+        return {"ticker": f"{sym}.US", "name": name}
+    return {"ticker": f"{yahoo.escape(sym)}.YF", "name": name, "market": x.get("exchange_name") or x.get("exchange"), "yahoo": True}
 
 
 def search(term: str) -> list[dict]:
@@ -250,4 +372,6 @@ def search(term: str) -> list[dict]:
         items += [{"ticker": f"{x['ticker']}.US", "name": x["name"]} for x in edgar.search(term)]
     except Exception:
         pass
+    if len(term) >= 3:  # one Yahoo request per new term (cached a day); [] when Yahoo refuses
+        items += [_yahoo_hit(x) for x in yahoo.search(term, 6)]
     return items

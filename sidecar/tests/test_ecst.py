@@ -119,7 +119,8 @@ class CatalogTest(unittest.TestCase):
 
     def test_search_merges_sources(self):
         with mock.patch.object(ecst, "get_json", return_value={"result": {"results": CKAN}}), \
-                mock.patch.object(config, "FRED_API_KEY", ""):
+                mock.patch.object(config, "FRED_API_KEY", ""), \
+                mock.patch("personalbb_worker.globalseries.search", return_value=([], {})):  # test_globalseries covers it
             r = ecst.search("IPCA")
         ids = [x["id"] for x in r["results"]]
         self.assertEqual(ids[0], "SGS:433")  # curated first

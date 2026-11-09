@@ -36,7 +36,8 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 - ⌨️ **Command-line first.** Type `PETR4 FIN`, `WIRP`, `AAPL US CHART 5MIN` and the function opens. Ctrl+K opens a search for securities, functions and commands, with an *Ask ASK* tab.
 - 🪟 **A desktop of panels.** Free windows you drag, resize and overlap, with optional Windows-style snapping. Panels in colour-linked groups (A–F) follow the same ticker. You can save workspaces and pop a panel out into its own window.
 - 🇧🇷 **Brazil in depth.** CVM filings and statements, B3 quotes, DI1 curve, Copom path implied by the curve, Focus, Tesouro, debentures, FIIs, options, short interest, CVM fund holdings and flows.
-- 🌎 **US, global and crypto too.** SEC EDGAR, Tiingo (including IEX intraday), FRED, world indices, commodities, FX and crypto exchanges, with the same functions on every market.
+- 🌎 **US, global and crypto too.** SEC EDGAR, Tiingo (including IEX intraday), FRED, world indices, commodities, FX and crypto exchanges, with the same functions on every market. Stocks on other exchanges open by their Yahoo symbol, no extra word needed: `SAP.DE CHART`, `7203.T DESC`, `HSBA.L`, `EURUSD=X` (indices: `^N225 YF`; `PETR4.SA` opens the native B3 ticker).
+- 🗺️ **Global macro catalogue.** World Bank, DBnomics (≈90 providers: IMF, OECD, Eurostat, ECB, BIS, ILO…), Eurostat, OECD, BIS, BLS, BEA, EIA, US Treasury FiscalData and CFTC positioning, all searchable in `ECON` and usable in `SERIES`/`CALC` (connectors ported from FinceptTerminal; see `docs/fincept-review.md`).
 - 📐 **Quant toolkit:**
   - GARCH volatility and *Vol State* regimes, HMM market regimes
   - factor research, portfolio optimiser and back-testers
@@ -100,7 +101,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 | Function | What it does |
 |---|---|
-| `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series; country statistics; a formula workbench over series; vintages and revisions |
+| `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series, plus World Bank `WB:`, DBnomics `DBN:`, Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:`, BLS `BLS:`, BEA `BEA:`, EIA `EIA:`, US Treasury `FISCAL:`, CFTC COT `CFTC:` and Yahoo `YF:`; country statistics; a formula workbench over series; vintages and revisions |
 | `CAL` · `FOCUS` · `NOWC` · `CENB` | Economic calendar, Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
 | `CURVE` · `YIELDS` · `WIRP` · `SWAP` · `TERMP` | Yield curves (DI1, Tesouro, UST, ECB…), sovereign yields, implied Copom/FOMC path, swaps, term premium and Taylor rule |
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
@@ -220,6 +221,10 @@ Every key is optional; each one unlocks more data. Save them in `SOURCES`, which
 | `SEC_USER_AGENT` | SEC EDGAR (your name + e-mail, required by the SEC) |
 | `ANTHROPIC_API_KEY` | ASK and the ✦ AI features |
 | `COINGECKO_API_KEY` · `AISSTREAM_API_KEY` · `OPENSKY_*` | Crypto profiles · vessels · aircraft |
+| `BLS_API_KEY` (optional) · `BEA_API_KEY` · `EIA_API_KEY` | US labour/prices (more quota and series names) · US national accounts · US energy |
+| `POLYGON_API_KEY` | US daily prices when Tiingo is missing or fails (else Yahoo) |
+
+Keyless and always on: World Bank, DBnomics, Eurostat, OECD, BIS, US Treasury FiscalData, CFTC, Kraken and Yahoo Finance (unofficial, personal use).
 
 ## 🏗️ Architecture
 

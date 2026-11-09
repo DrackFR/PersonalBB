@@ -81,6 +81,24 @@ def describe(ticker: str, name: str | None = None, cls: str | None = None) -> di
     cls = (cls or "").upper()
     sfx = t.rpartition(".")[2] if "." in t else ""
 
+    from .sources import yahoo  # SAP.DE, 7203.T, ^N225, EURUSD=X, IDX_N225.YF: any exchange, from Yahoo
+    if sfx == "YF" or yahoo.is_symbol(t):
+        sym = yahoo.unescape(t[:-3] if sfx == "YF" else t)
+        ex = yahoo.exchange_of(sym)
+        n = _norm(nm)
+        if sym.startswith("^") or cls == "INDEX":
+            kind = ("Índice", "Index", "índice", "index")
+        elif sym.endswith("=X") or cls == "FX":
+            kind = ("Câmbio", "FX", "taxa de câmbio", "exchange rate")
+        elif sym.endswith("=F") or cls == "FUT":
+            kind = ("Futuro", "Future", "contrato futuro", "futures contract")
+        elif cls == "ETF" or re.search(r"\bETF\b|UCITS|ISHARES|XTRACKERS|AMUNDI|LYXOR", n):
+            kind = ("ETF", "ETF", "ETF", "ETF")
+        else:
+            kind = ("Ação", "Stock", "ação", "stock")
+        if ex in ("Índice", "Câmbio", "Futuro"):
+            ex = "Yahoo"
+        return _out(ex, kind, nm, f"{ex} · Yahoo", f"{ex} · Yahoo")
     if sfx == "CRYPTO" or cls == "CRYPTO":
         quote = t.split(".")[0].partition("-")[2]
         return _out("Cripto", ("Cripto", "Crypto", "criptoativo" + (f" em {quote}" if quote else ""),

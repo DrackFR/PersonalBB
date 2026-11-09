@@ -29,11 +29,11 @@ NOT_REGISTERED = {
 # Route order before the registry replaced the import cascade (2026-11-02). Precedence is first match, so these
 # patterns must keep this relative order; routes added since may sit anywhere among them.
 TODAY_GET = (
-    r"^/api/health$", r"^/api/status$", r"^/api/search$", r"^/api/security/([A-Za-z0-9.\-]+)$",
-    r"^/api/fin/([A-Za-z0-9.\-]+)$", r"^/api/prices/([A-Za-z0-9.\-]+)$", r"^/api/div/([A-Za-z0-9.\-]+)$",
-    r"^/api/docs/([A-Za-z0-9.\-]+)$", r"^/api/series/([A-Za-z0-9:%_.\-]+)$", r"^/api/macro/([A-Za-z]+)$",
+    r"^/api/health$", r"^/api/status$", r"^/api/search$", r"^/api/security/([A-Za-z0-9._^=\-]+)$",
+    r"^/api/fin/([A-Za-z0-9._^=\-]+)$", r"^/api/prices/([A-Za-z0-9._^=\-]+)$", r"^/api/div/([A-Za-z0-9._^=\-]+)$",
+    r"^/api/docs/([A-Za-z0-9._^=\-]+)$", r"^/api/series/([A-Za-z0-9:%_.\-]+)$", r"^/api/macro/([A-Za-z]+)$",
     r"^/api/bond$", r"^/api/screen$", r"^/api/ledger$", r"^/api/monitor$", r"^/api/news$", r"^/api/connectors$",
-    r"^/api/crypto/markets$", r"^/api/bars/([A-Za-z0-9.\-]+)$", r"^/api/comps/([A-Za-z0-9.]+)$",
+    r"^/api/crypto/markets$", r"^/api/bars/([A-Za-z0-9._^=\-]+)$", r"^/api/comps/([A-Za-z0-9.]+)$",
     r"^/api/pro/([A-Za-z0-9.]+)$", r"^/api/pro-list$", r"^/api/estimates/([A-Za-z0-9.]+)$",
     r"^/api/estimates/([A-Za-z0-9.]+)/history$", r"^/api/nb$", r"^/api/opt/([A-Za-z0-9.]+)$",
     r"^/api/opt/([A-Za-z0-9.]+)/history$", r"^/api/opt-strategy$", r"^/api/fut/([A-Za-z0-9]+)$",
@@ -156,7 +156,7 @@ class RegistryTest(unittest.TestCase):
 class DispatchTest(unittest.TestCase):
     def test_first_segment(self):
         cases = {
-            r"^/api/health$": "health", r"^/api/fin/([A-Za-z0-9.\-]+)$": "fin", r"^/api/_routes$": "_routes",
+            r"^/api/health$": "health", r"^/api/fin/([A-Za-z0-9._^=\-]+)$": "fin", r"^/api/_routes$": "_routes",
             r"^/api/pro-list$": "pro-list", r"/api/xl/PersonalBB\.bas$": "xl",
             r"^/api/(a|b)/x$": None,           # alternation
             r"^/api/x$|^/api/y$": None,        # top-level alternation

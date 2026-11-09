@@ -122,7 +122,9 @@ def h_search(q):
                 sec = markets.security(r) or {}
             except Exception:  # SEC list unreachable / malformed pair: still offer the id (one keystroke, no error)
                 sec = {}
-            return {"items": enrich([{"ticker": r.id, "name": sec.get("name"), "class": sec.get("class")}])}
+            # Yahoo ids show as typed (SAP.DE, ^N225), not as the stored SAP.DE.YF / IDX_N225.YF
+            shown = r.symbol if r.market == "YF" and markets.yahoo.is_symbol(r.symbol) else r.id
+            return {"items": enrich([{"ticker": shown, "name": sec.get("name"), "class": sec.get("class")}])}
     if fixtures.TICKER.startswith(term) or "DEMO" in term:
         items.append({"ticker": fixtures.TICKER, "name": fixtures.SECURITY["name"], "fixture": True})
     items += store.rows("SELECT ticker, name, class FROM security WHERE ticker LIKE ? ORDER BY length(ticker), ticker LIMIT 12",
@@ -415,7 +417,7 @@ def _series(sid: str, years: int):
         return bcb.series(code, years)
     if src == "FRED":
         return fred.series(code, years)
-    from . import ecst  # IPEA:, IMF:, PTAX:, ECB: (ECON series browser and CROSS fixings)
+    from . import ecst  # IPEA:, IMF:, PTAX:, ECB: (ECON series browser and CROSS fixings); WB:, DBN:… via globalseries
     return ecst.series(src, code, years)
 
 
@@ -494,11 +496,11 @@ _OWN_ROUTES = {
         (r"^/api/health$", h_health),
         (r"^/api/status$", h_status),
         (r"^/api/search$", h_search),
-        (r"^/api/security/([A-Za-z0-9.\-]+)$", h_security),
-        (r"^/api/fin/([A-Za-z0-9.\-]+)$", h_fin),
-        (r"^/api/prices/([A-Za-z0-9.\-]+)$", h_prices),
-        (r"^/api/div/([A-Za-z0-9.\-]+)$", h_div),
-        (r"^/api/docs/([A-Za-z0-9.\-]+)$", h_docs),
+        (r"^/api/security/([A-Za-z0-9._^=\-]+)$", h_security),
+        (r"^/api/fin/([A-Za-z0-9._^=\-]+)$", h_fin),
+        (r"^/api/prices/([A-Za-z0-9._^=\-]+)$", h_prices),
+        (r"^/api/div/([A-Za-z0-9._^=\-]+)$", h_div),
+        (r"^/api/docs/([A-Za-z0-9._^=\-]+)$", h_docs),
         (r"^/api/series/([A-Za-z0-9:%_.\-]+)$", h_series),
         (r"^/api/macro/([A-Za-z]+)$", h_macro),
         (r"^/api/bond$", h_bond),
@@ -508,7 +510,7 @@ _OWN_ROUTES = {
         (r"^/api/news$", h_news),
         (r"^/api/connectors$", h_connectors),
         (r"^/api/crypto/markets$", h_crypto_markets),
-        (r"^/api/bars/([A-Za-z0-9.\-]+)$", h_bars),
+        (r"^/api/bars/([A-Za-z0-9._^=\-]+)$", h_bars),
     ]),
     APP_POST: SimpleNamespace(ROUTES_POST=[
         (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
@@ -571,6 +573,7 @@ ROUTE_MODULES = (
     "krns",  # KRNS AI add-on: PortWatch logistics, policy listener, topic news, trends
     "era",  # ERA: portfolios by the economic-cycle phase (KRNS family)
     "perps",  # PERP monitor: Polymarket Perps + Hyperliquid (ids <SYM>.PERP route through markets.py)
+    "globalseries",  # SERIES prefixes ported from FinceptTerminal: WB, DBN, ESTAT, OECD, BIS, BLS, BEA, EIA, FISCAL, CFTC, YF
 )
 
 

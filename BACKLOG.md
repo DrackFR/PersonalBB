@@ -158,3 +158,15 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | `KRNS` (KRNS AI): logistics map (IMF PortWatch ports/port calls by vessel type, China→US lane, AIS when keyed), per-country macro cycle (CYCL), policy-maker NLP listener (Fed/ECB/Copom, lexicon + optional AI), topic news, trends; opens in its own panel tab, Terminal Classic orange look | krns-ai | done — `functions/krns.ts|css`, worker `krns.py` (`/api/krns/*`), `tests/test_krns.py`; FnDef.ownTab (panels.ts); CYCL quadrant height capped (cycles.css). Not run: the paid AI reading against the real API |
 | `REIA` (KRNS AI family, own panel/tab): hypothesis → HYPO spec by AI (on click) → event study; ready-made examples run without AI | krns-ai | done — `functions/reia.ts` (+ `addon.css`, `addonkit.ts`); reuses `/api/hypo/parse|run`. AI translation not run against the real API |
 | `ERA` (KRNS AI family, own panel/tab): portfolios by the OECD CLI phase known at the time, per-phase behaviour, max-Sharpe per phase, walk-forward back-test vs static/EW/CDI | krns-ai | done — `functions/era.ts`, worker `era.py` (`/api/era`, optimiser.py solvers + quantdata), `tests/test_era.py` |
+
+
+## FinceptTerminal connector port — claimed 2026-11-09 (session "fincept-port"; sub-agents F-sub1…4 own only new files)
+
+| Item | Owner | Status |
+|---|---|---|
+| Global macro SERIES prefixes: World Bank `WB:`, DBnomics `DBN:` (IMF/OECD/Eurostat/BIS/ILO… mirrors) | F-sub1 | done — 6 WB + 4 DBN examples live; DBN case restored via /providers + dataset search; `-` ids not usable in CALC (`dbnomics.calc_id`) |
+| SDMX statistical agencies: Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:` (incl. policy rates) | F-sub2 | done — `sources/sdmx.py` (SDMX-JSON + JSON-stat); 18 examples live; OECD paced 3 s (≈20/min limit) |
+| US agencies: BLS `BLS:`, BEA `BEA:` (key), EIA `EIA:` (key), Treasury FiscalData `FISCAL:`, CFTC COT `CFTC:` | F-sub3 | done — BLS/FISCAL/CFTC live (CFTC `report()` ready for a COT screen); BEA unit-tested only (no key); EIA partly live via DEMO_KEY |
+| Markets: Kraken (3rd crypto venue), Yahoo Finance chart (`.YF` ids, `YF:` series, US fallback), Polygon (US daily, key) | F-sub4 | done — Kraken in crypto venue order (720-day limit); `.YF` market + `YF:` (escapes IDX_ → ^, _ → =); US fallback Tiingo → Polygon → Yahoo |
+| Wiring: `globalseries.py` registry → SERIES/ECON/CALC, SOURCES entries + tests, markets fallback, help texts; `docs/fincept-review.md` | Yahoo symbols with no `.YF` typed (user request 2026-11-09): `SAP.DE`, `7203.T`, `EURUSD=X` open from Yahoo (64 exchange suffixes, UI and worker lists checked equal by a test); `PETR4.SA` → native B3; bare `^…` stays on brapi (`^N225 YF` for Yahoo); headers `SAP.DE Equity`; search chips show the exchange | fincept-port | done |
+| fincept-port | done — `/api/series-catalogue`; SOURCES region MACRO; command line `<sym> YF`; 45 keyless examples live through a worker; follow-ups in `docs/fincept-review.md` §2–4 |

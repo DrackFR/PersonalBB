@@ -35,9 +35,10 @@ register({
       [d, vs] = await Promise.all([api("/api/connectors", { signal: v.signal }),
                                          api("/api/vault/status", { signal: v.signal }).catch(() => null)]);
       const label: Record<string, [string, string]> = { BR: ["Brasil", "Brazil"], US: ["Estados Unidos", "United States"], CRYPTO: ["Cripto", "Crypto"],
-                                                        GLOBAL: ["Global (IA, aeronaves, navios)", "Global (AI, aircraft, vessels)"] };
+                                                        MACRO: ["Macro global (Banco Mundial, DBnomics, Eurostat, OCDE, BIS)", "Global macro (World Bank, DBnomics, Eurostat, OECD, BIS)"],
+                                                        GLOBAL: ["Global (mercados, IA, aeronaves, navios)", "Global (markets, AI, aircraft, vessels)"] };
       // Known regions first, then any other region a connector declares, so no connector is ever left off the page.
-      const regions = [...new Set(["BR", "US", "CRYPTO", "GLOBAL", ...d.connectors.map((x: any) => x.region)])];
+      const regions = [...new Set(["BR", "US", "MACRO", "CRYPTO", "GLOBAL", ...d.connectors.map((x: any) => x.region)])];
       const body = el("div");
       if (vs) body.append(vaultBox(vs));
       for (const r of regions) {
