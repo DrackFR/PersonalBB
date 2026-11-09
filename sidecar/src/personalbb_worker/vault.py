@@ -37,7 +37,8 @@ KEY_SECRET = f"VAULT_KEY{_SFX}"
 CACHE_KV = f"vault:cache{_SFX}"
 NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 # Names the vault never serves (the session itself and the vault key live only on this computer).
-LOCAL_ONLY = ("SESSION_", "VAULT_")
+# FACTSET_: the FactSet key is tied to this computer's IP allowlist and the user's own seat; it stays local.
+LOCAL_ONLY = ("SESSION_", "VAULT_", "FACTSET_")
 
 _state = {"values": {}, "names": [], "loaded_at": 0.0, "check": None, "error": None, "mismatch": False}
 _lock = threading.Lock()

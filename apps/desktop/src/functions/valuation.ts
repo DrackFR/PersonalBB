@@ -4,6 +4,39 @@ import { api, post, qs } from "../api";
 import { register } from "../command";
 import { big, date, dateTime, num, pct, signClass, t } from "../format";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { fsConfigured, fsHighlights, fsSupported, type FsHighlights } from "./factsetkit";
+
+/** Projection label ("2026E" = year ending in December, "09/27E" = ending September 2027) -> "year-month" of its end,
+ *  the key a FactSet fiscal year must match exactly (an LTM base ending in June does not line up with December years). */
+const labelEnd = (l: string): string | null => {
+  const a = /^(\d{4})E$/.exec(l), b = /^(\d{2})\/(\d{2})E$/.exec(l);
+  return a ? `${a[1]}-12` : b ? `20${b[2]}-${b[1]}` : null;
+};
+
+/** Driver values (%) per FactSet estimate year: FCFF growth, EBIT margin, D&A and capex % revenue; RIM ROE and payout. */
+function consensusDrivers(h: FsHighlights, model: string): { fy: number; end: string; drv: Record<string, number> }[] {
+  const row = (k: string) => h.rows.find((r) => r.key === k)?.values ?? [];
+  const [rev, ebit, ebitda, capex, ni, eq, eps, dps] =
+    ["revenue", "ebit", "ebitda", "cap_ex", "net_income", "total_shareholder_equity", "eps_diluted", "dividend_per_share"].map(row);
+  const out: { fy: number; end: string; drv: Record<string, number> }[] = [];
+  h.periods.forEach((p, i) => {
+    if (p.kind !== "estimate" || !p.fy || i === 0) return;
+    const drv: Record<string, number> = {};
+    const put = (k: string, x: number | null) => { if (x != null && Number.isFinite(x)) drv[k] = Math.round(x * 1e4) / 100; };
+    const ok = (x: number | null | undefined): x is number => x != null;
+    if (model === "rim") {
+      if (ok(ni[i]) && ok(eq[i - 1]) && eq[i - 1]! > 0) put("roe", ni[i]! / eq[i - 1]!);
+      if (ok(dps[i]) && ok(eps[i]) && eps[i]! > 0) put("payout", dps[i]! / eps[i]!);
+    } else if (ok(rev[i]) && rev[i]! > 0) {
+      if (ok(rev[i - 1]) && rev[i - 1]! > 0) put("growth", rev[i]! / rev[i - 1]! - 1);
+      if (ok(ebit[i])) put("margin", ebit[i]! / rev[i]!);
+      if (ok(ebitda[i]) && ok(ebit[i])) put("da", (ebitda[i]! - ebit[i]!) / rev[i]!);
+      if (ok(capex[i])) put("capex", Math.abs(capex[i]!) / rev[i]!);
+    }
+    if (Object.keys(drv).length && p.month) out.push({ fy: p.fy, end: `${p.fy}-${String(p.month).padStart(2, "0")}`, drv });
+  });
+  return out;
+}
 
 // Panel-local styles (styles.css is shared; keep it untouched).
 function ensureStyle() {
@@ -193,12 +226,57 @@ register({
         void refreshCases();
       } catch (e) { toast(String((e as Error).message), 6000); }
     };
+    // FactSet consensus seed: fills the per-year driver cells of the forecast years FactSet covers; the values become
+    // the user's own assumptions (editable, saved with a case only if the user saves). Shown when a key is saved.
+    const seedBtn = el("button", { class: "btn fs-cons", hidden: true,
+      title: t("Preenche crescimento, margem EBIT, D&A e capex (bancos: ROE e payout) dos anos cobertos pelo consenso FactSet",
+               "Fills growth, EBIT margin, D&A and capex (banks: ROE and payout) for the years the FactSet consensus covers"),
+      onclick: async () => {
+        if (!d) return;
+        try {
+          const h = await fsHighlights(sec, 1, 5, v.signal);
+          // Consensus is per fiscal year: an FCFF projected from the LTM runs on other year ends, so seeding first
+          // moves the base to the last fiscal year (the projection then ends where FactSet's years end).
+          let moved = false;
+          if (d.model !== "rim" && d.settings.base !== "fy") {
+            st.base = "fy";
+            moved = true;
+            await recalc();
+          }
+          const seeds = consensusDrivers(h, d.model);
+          const n: number = d.settings.years;
+          const ends: (string | null)[] = (d.projection ?? []).map((r: any) => labelEnd(r.label));
+          let used = 0;
+          for (const s of seeds) {
+            const i = ends.indexOf(s.end);
+            if (i < 0 || i >= n) continue;
+            used++;
+            for (const [k, x] of Object.entries(s.drv)) {
+              const sp = (st.drivers[k] ??= {});
+              sp.years = Array.from({ length: n }, (_, j) => sp.years?.[j] ?? null);
+              sp.years[i] = x;
+            }
+          }
+          if (!used) {
+            return toast(t("Os anos da projeção não terminam nas mesmas datas dos exercícios do consenso FactSet (ex.: base no balanço de junho)",
+                           "The projection years do not end on the FactSet consensus fiscal-year ends (e.g. a June balance base)"), 6000);
+          }
+          shape = "";
+          schedule(0);
+          toast(t(`Consenso FactSet aplicado a ${used} ano(s)${moved ? " (base: último exercício)" : ""}: agora são premissas suas (editáveis)`,
+                  `FactSet consensus applied to ${used} year(s)${moved ? " (base: last fiscal year)" : ""}: they are now your own assumptions (editable)`), 6000);
+        } catch (e) {
+          if ((e as any)?.name !== "AbortError") toast(`FactSet: ${(e as Error).message}`, 6000);
+        }
+      } }, t("Consenso ᶠ", "Consensus ᶠ")) as HTMLButtonElement;
+    if (fsSupported(sec)) void fsConfigured().then((ok) => { seedBtn.hidden = !ok; });
     v.tool.replaceChildren(el("span", { class: "chips dcf-tool" },
       ...scenBtns,
       el("label", { style: { marginLeft: "8px" } }, t("Caso", "Case"), caseName),
       el("button", { class: "btn", onclick: save, title: t("Grava uma nova versão (nunca sobrescreve)", "Saves a new version (never overwrites)") }, t("Salvar", "Save")),
       caseSel,
       el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
+      seedBtn,
       el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh"))));
     paintScen();
 

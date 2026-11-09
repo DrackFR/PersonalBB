@@ -384,7 +384,8 @@ def text_of(msg: dict) -> str:
 
 # Accounts, the key vault, synced settings, notebook servers (their URLs carry a token), diagnostics, backups and
 # cache maintenance never reach the model, whatever the portfolio setting.
-_NEVER = re.compile(r"^/api/(ai|connectors|doc/raw|xl/addin|status|_routes|health|license|vault|settings|nb|diag|backup|cache)(/|$)")
+# factset: licensed data shown to the user only — never sent to a model (factset.py)
+_NEVER = re.compile(r"^/api/(ai|connectors|doc/raw|xl/addin|status|_routes|health|license|vault|settings|nb|diag|backup|cache|factset)(/|$)")
 _PRIVATE = re.compile(r"^/api/(ledger|port|perf|risk|attr|snapshots?|snapshot|salt|alerts|fact|expo|scen|liq/holdings|tese|deci)(/|$)")
 PRIVATE_TABLES = {"ledger_txn", "snapshot", "salt_rule", "salt_trigger", "alert_watch", "air_watch", "chart_drawing",
                   "thesis", "decision"}

@@ -4,6 +4,8 @@ import { register } from "../command";
 import { big, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import { fsConfigured, fsForward, fsNotice, type FsForward } from "./factsetkit";
+import "./factset.css";
 
 interface Metric { key: string; pt: string; en: string; kind: "multiple" | "pct" | "money" | "price" | "count" | "text"; third_party: boolean }
 
@@ -51,6 +53,15 @@ register({
       try {
         const d = await api(`/api/comps/${v.ctx.security}?${qs({ peers: peers.join(","), n: nTail, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
         renderComps(v, d);
+        // FactSet consensus (when a key is saved): forward multiples merged in the browser, display only.
+        if (d.rows?.length && !d.fixture && await fsConfigured()) {
+          try {
+            const f = await fsForward(d.rows.map((r: any) => r.ticker), v.signal);
+            renderComps(v, d, new Map(f.items.map((x) => [x.ticker, x])));
+          } catch (e) {
+            if ((e as any)?.name !== "AbortError") renderComps(v, d, undefined, String((e as Error).message));
+          }
+        }
       } catch (e) {
         showError(v, e);
       }
@@ -61,7 +72,27 @@ register({
   },
 });
 
-function renderComps(v: View, d: any) {
+// FactSet forward multiples: key, labels, from (row, FY1/FY2 consensus) — price/EV from brapi, estimates from FactSet.
+const FWD: [key: string, pt: string, en: string, kind: "multiple" | "pct", calc: (r: any, f: FsForward) => number | null][] = [
+  ["fs_pe1", "P/L FY1ᶠ", "P/E FY1ᶠ", "multiple", (r, f) => pos(r.price, f.fy1?.eps_diluted)],
+  ["fs_pe2", "P/L FY2ᶠ", "P/E FY2ᶠ", "multiple", (r, f) => pos(r.price, f.fy2?.eps_diluted)],
+  ["fs_ev_ebitda1", "EV/EBITDA FY1ᶠ", "EV/EBITDA FY1ᶠ", "multiple", (r, f) => pos(r.ev, f.fy1?.ebitda)],
+  ["fs_ev_rev1", "EV/Receita FY1ᶠ", "EV/Revenue FY1ᶠ", "multiple", (r, f) => pos(r.ev, f.fy1?.revenue)],
+  ["fs_dy1", "DY FY1ᶠ", "DY FY1ᶠ", "pct", (r, f) => (f.fy1?.dividend_per_share != null && r.price > 0 ? f.fy1.dividend_per_share / r.price : null)],
+  ["fs_eps_g", "Cresc. LPA FY2/FY1ᶠ", "EPS growth FY2/FY1ᶠ", "pct",
+    (_, f) => (f.fy1?.eps_diluted && f.fy1.eps_diluted > 0 && f.fy2?.eps_diluted != null ? f.fy2.eps_diluted / f.fy1.eps_diluted - 1 : null)],
+];
+/** a / b when both exist and the multiple is meaningful (positive denominator), else null — never 0. */
+function pos(a: number | null | undefined, b: number | null | undefined): number | null {
+  return a != null && b != null && b > 0 && a > 0 ? a / b : null;
+}
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: string) {
   if (!d.rows?.length) return emptyState(v, "Sem dados para comparar", "No data to compare");
   const metrics: Metric[] = d.metrics;
   const label = (m: Metric) => t(m.pt, m.en);
@@ -80,18 +111,47 @@ function renderComps(v: View, d: any) {
   ];
   const rows = d.rows;
 
+  // FactSet forward columns: shown rows are copies (d.rows and the export stay FactSet-free).
+  const fsErrors: string[] = [];
+  let shownRows = rows;
+  let shownCols = cols;
+  const fsMed: Record<string, number | null> = {}, fsMean: Record<string, number | null> = {}, fsPrem: Record<string, number | null> = {};
+  if (fwd) {
+    shownRows = rows.map((r: any) => {
+      const f = fwd.get(r.ticker);
+      if (!f || f.error) { if (f?.error) fsErrors.push(`${r.ticker}: ${f.error}`); return r; }
+      if (f.currency && f.currency !== "BRL") { fsErrors.push(`${r.ticker}: FactSet em ${f.currency}, preço em BRL — omitido`); return r; }
+      const extra: Record<string, any> = { _fy1: f.fy1?.label, _fy2: f.fy2?.label };
+      for (const [k, , , , calc] of FWD) extra[k] = calc(r, f);
+      return { ...r, ...extra };
+    });
+    const peersShown = shownRows.filter((r: any) => r.role === "peer");
+    const target = shownRows.find((r: any) => r.role === "target");
+    for (const [k] of FWD) {
+      const xs = peersShown.map((r: any) => r[k]).filter((x: any) => x != null) as number[];
+      fsMed[k] = median(xs);
+      fsMean[k] = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+      // A premium on a growth rate is not meaningful (signs flip): only multiples and yield get one.
+      fsPrem[k] = k !== "fs_eps_g" && target?.[k] != null && fsMed[k] != null && fsMed[k]! > 0 ? target[k] / fsMed[k]! - 1 : null;
+    }
+    shownCols = [...cols, ...FWD.map(([k, pt, en, kind]): Col<any> => ({
+      key: k, label: t(pt, en), num: true, fmt: fmtBy(kind), cls: () => "fs-fwd",
+      title: (r) => r._fy1 ? t(`Consenso FactSet: FY1 = ${r._fy1}${r._fy2 ? `, FY2 = ${r._fy2}` : ""}; preço/EV da brapi`,
+                               `FactSet consensus: FY1 = ${r._fy1}${r._fy2 ? `, FY2 = ${r._fy2}` : ""}; price/EV from brapi`) : undefined,
+    }))];
+  }
 
   // Peer aggregates and the target's premium/discount, under the same columns (not sortable).
-  const aggCols: Col<any>[] = cols.map((c) => ({ ...c, cls: undefined, title: undefined }));
+  const aggCols: Col<any>[] = shownCols.map((c) => ({ ...c, cls: undefined, title: undefined }));
   const premCols: Col<any>[] = aggCols.map((c) => c.key === "ticker" || c.key === "name" ? c
     : { ...c, fmt: (x: any) => (x == null ? null : (x > 0 ? "+" : "") + pct(x)), cls: (x: any) => signClass(x) });
   const med = { ticker: t("Mediana", "Median"), name: t(`pares (n=${d.peers.length})`, `peers (n=${d.peers.length})`), ...d.median };
   const mean = { ticker: t("Média", "Mean"), name: t("pares", "peers"), ...d.mean };
   const prem = { ticker: t("Prêmio", "Premium"), name: t(`${d.ticker} vs mediana`, `${d.ticker} vs median`), ...d.premium_vs_median };
   // Peer aggregates sit in the same table (footer rows): same columns and width, never sorted with the peers.
-  const grid = table(rows, cols, { sortable: true, rowClass: (r) => (r.role === "target" ? "comp-target" : ""),
-                                   footer: [{ rows: [med, mean], cols: aggCols, rowClass: () => "comp-agg" },
-                                            { rows: [prem], cols: premCols, rowClass: () => "comp-agg" }] });
+  const grid = table(shownRows, shownCols, { sortable: true, rowClass: (r) => (r.role === "target" ? "comp-target" : ""),
+                                   footer: [{ rows: [{ ...med, ...fsMed }, { ...mean, ...fsMean }], cols: aggCols, rowClass: () => "comp-agg" },
+                                            { rows: [{ ...prem, ...fsPrem }], cols: premCols, rowClass: () => "comp-agg" }] });
 
   const sel = d.selection ?? {};
   const notes = d.rows.flatMap((r: any) => (r.notes ?? []).map((n: string) => `${r.ticker}: ${n}`));
@@ -106,6 +166,11 @@ function renderComps(v: View, d: any) {
       el("span", { class: "covchip", style: { fontStyle: "italic" } }, t("itálico = calculado", "italic = computed")),
       el("span", { class: "covchip" }, t("³ = terceiros (consenso via brapi)", "³ = third-party (consensus via brapi)")),
       notes.length ? el("span", { class: "covchip", title: notes.join("\n") }, `${notes.length} ${t("avisos", "warnings")}`) : null,
+      fwd ? el("span", { class: "covchip fs-cons", title: t("P/L e EV/EBITDA sobre o consenso FactSet do próximo exercício (FY1) e do seguinte (FY2). Fora da exportação.",
+                                                          "P/E and EV/EBITDA on FactSet consensus for the next fiscal year (FY1) and the one after (FY2). Not exported.") },
+        `ᶠ = ${fsNotice()}`) : null,
+      fsErrors.length ? el("span", { class: "covchip", title: fsErrors.join("\n") }, `FactSet: ${fsErrors.length} ${t("sem dados", "without data")}`) : null,
+      fwdError ? el("span", { class: "covchip down" }, fwdError) : null,
       ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
     d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
     grid);

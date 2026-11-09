@@ -125,6 +125,12 @@ CONNECTORS = [
     {"id": "cftc", "module": "cftc", "name": "CFTC Commitments of Traders", "region": "US",
      "kinds": "posições semanais em futuros (COT legado, desagregado, TFF): especuladores, managed money, leveraged funds, OI — SERIES CFTC:",
      "source": "CFTC", "secret": None, "licence": "domínio público (governo dos EUA)", "url": "https://publicreporting.cftc.gov/"},
+    {"id": "factset", "name": "FactSet (Overview Report Builder)", "region": "GLOBAL",
+     "kinds": "destaques financeiros anuais (realizado + consenso de estimativas) B3 e EUA: FH, colunas futuras do COMP, consenso no EST, semente do DCF",
+     "source": "FactSet", "secret": "FACTSET_API_KEY", "required": True,
+     "licence": "licença FactSet do usuário (uso pessoal); dados nunca gravados, fora da IA e das exportações",
+     "url": "https://developer.factset.com/authentication", "hint": "chave da API (developer.factset.com → API Authentication)",
+     "extra": [{"secret": "FACTSET_USERNAME_SERIAL", "plain": True, "hint": "usuário-serial, ex.: EMPRESA-123456"}]},
     {"id": "anthropic", "name": "Anthropic (Claude)", "region": "GLOBAL", "kinds": "IA: ASK, resumos de documentos e notícias, perguntas a filings, SQL em linguagem natural",
      "source": "Anthropic", "secret": "ANTHROPIC_API_KEY", "required": True, "licence": "termos comerciais Anthropic (pago por uso; o worker limita o gasto diário)",
      "url": "https://console.anthropic.com/settings/keys", "hint": "chave da API (sk-ant-…)"},
@@ -265,6 +271,9 @@ def test(cid: str) -> dict:
                 msg = ai.ping()
             except ValueError as e:
                 raise SourceError("Anthropic", str(e)) from None
+        elif cid == "factset":
+            from . import factset
+            msg = factset.test()
         elif cid == "opensky":
             from . import aircraft
             r = aircraft.region({"bbox": "-24,-47.25,-23,-46", "src": "opensky"})

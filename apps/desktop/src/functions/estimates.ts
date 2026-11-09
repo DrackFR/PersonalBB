@@ -6,6 +6,11 @@ import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { fsConfigured, fsConsensus, fsNotice, fsSupported } from "./factsetkit";
+import "./factset.css";
+
+/** FactSet consensus by "metric|period" (display only: never saved or exported). */
+type Cons = Map<string, { value: number; kind: string; fiscal_end: string }>;
 
 const METRICS: [key: string, pt: string, en: string][] = [
   ["receita", "Receita líquida", "Net revenue"],
@@ -47,13 +52,17 @@ register({
     try {
       const d = await api(`/api/estimates/${sec}`, { signal: v.signal });
       const hist = el("div");
+      const pick = (r: any) => showHistory(v, hist, sec, r.metric, r.period);
+      const cur = el("div", {}, currentTable(v, d.current, pick));
+      const consBox = el("div");
       fill(v.body,
         el("div", { class: "note" }, t(
           "Estimativas próprias (suas ou de uma casa nomeada), não consenso de mercado.",
           "Your own estimates (or a named broker's), not market consensus.")),
         entryForm(v, sec),
         sect(t("Estimativas atuais", "Current estimates")),
-        currentTable(v, d.current, (r) => showHistory(v, hist, sec, r.metric, r.period)),
+        cur,
+        consBox,
         sect(t("Surpresa (ponto no tempo)", "Surprise (point-in-time)")),
         surpriseTable(d.surprise),
         ...(d.errors ?? []).map((e: string) => el("div", { class: "note" }, e)),
@@ -64,6 +73,20 @@ register({
       const fixture = !!d.fixture;
       v.status({ source: [t("estimativas manuais", "manual estimates"), d.actuals_source].filter(Boolean).join(" + "),
                  base: "BRL", badge: fixture ? "fixture" : "manual", badgeText: fixture ? "FIXTURE" : "Manual" });
+      // FactSet consensus beside your own numbers (when a key is saved); the export above stays your data only.
+      if (!fixture && fsSupported(sec) && await fsConfigured()) {
+        try {
+          const c = await fsConsensus(sec, v.signal);
+          const cons: Cons = new Map(c.items.map((i) => [`${i.metric}|${i.period}`, i]));
+          fill(cur, currentTable(v, d.current, pick, cons));
+          fill(consBox, sect(t("Consenso FactSet (maioria dos analistas)", "FactSet consensus (broker majority)")),
+            c.no_coverage || !c.items.length ? el("div", { class: "empty" }, c.message ?? t("Sem consenso FactSet para este ativo", "No FactSet consensus for this security"))
+              : consensusTable(c.items, c.currency),
+            el("div", { class: "note fs-cons" }, `${fsNotice()} · ${t("valores em", "values in")} ${c.currency ?? "?"} ${t("(não milhares; LPA/DPA por ação)", "(not thousands; EPS/DPS per share)")}`));
+        } catch (e) {
+          if ((e as any)?.name !== "AbortError") fill(consBox, el("div", { class: "note" }, `FactSet: ${(e as Error).message}`));
+        }
+      }
     } catch (e) {
       showError(v, e);
     }
@@ -111,7 +134,27 @@ const exportCols = (): Col<any>[] => [
   { key: "note", label: t("Nota", "Note") },
 ];
 
-function currentTable(v: View, rows: any[], onPick: (r: any) => void): HTMLElement {
+/** Consensus matrix: one row per metric, one column per fiscal year (actuals greyed, estimates highlighted). */
+function consensusTable(items: { metric: string; period: string; fiscal_end: string; kind: string; value: number }[], currency: string | null): HTMLElement {
+  const periods = [...new Map(items.map((i) => [i.period, i])).values()].sort((a, b) => a.period.localeCompare(b.period));
+  const rows = METRICS.filter(([k]) => items.some((i) => i.metric === k)).map(([k]) => {
+    const r: any = { metric: k };
+    for (const i of items) if (i.metric === k) r[i.period] = i.value;
+    return r;
+  });
+  const cols: Col<any>[] = [
+    { key: "metric", label: t("Métrica", "Metric"), fmt: (x) => metricLabel(x) },
+    ...periods.map((p): Col<any> => ({
+      key: p.period, num: true, label: `${p.period}${p.kind === "estimate" ? "E" : ""}`,
+      cls: () => (p.kind === "estimate" ? "fs-fwd" : "muted"),
+      fmt: (x, r) => (x == null ? "" : money(x, r.metric)),
+      title: () => `${p.fiscal_end} · ${p.kind === "estimate" ? t("consenso", "consensus") : t("realizado FactSet", "FactSet actual")} · ${currency ?? ""}`,
+    })),
+  ];
+  return table(rows, cols);
+}
+
+function currentTable(v: View, rows: any[], onPick: (r: any) => void, cons?: Cons): HTMLElement {
   if (!rows.length) {
     return el("div", { class: "empty" }, t("Nenhuma estimativa ainda — use o formulário acima", "No estimates yet — use the form above"));
   }
@@ -139,6 +182,14 @@ function currentTable(v: View, rows: any[], onPick: (r: any) => void): HTMLEleme
     { key: "prev_value", label: t("Anterior", "Previous"), num: true, fmt: (x, r) => (x == null ? "" : money(x, r.metric)) },
     { key: "chg", label: "Δ%", num: true, raw: (r) => revChange(r),
       fmt: (_, r) => (revChange(r) == null ? "" : pct(revChange(r), 1)), cls: (_, r) => signClass(revChange(r)) },
+    ...(cons ? [
+      { key: "fs_cons", label: t("Consensoᶠ", "Consensusᶠ"), num: true, raw: (r: any) => cons.get(`${r.metric}|${r.period}`)?.value ?? null,
+        cls: () => "fs-fwd", fmt: (_: any, r: any) => { const c = cons.get(`${r.metric}|${r.period}`); return c ? money(c.value, r.metric) : ""; },
+        title: (r: any) => cons.get(`${r.metric}|${r.period}`)?.fiscal_end },
+      { key: "fs_vs", label: t("Sua vs cons.ᶠ", "Yours vs cons.ᶠ"), num: true, raw: (r: any) => vsCons(r, cons),
+        fmt: (_: any, r: any) => (vsCons(r, cons) == null ? "" : `${vsCons(r, cons)! > 0 ? "+" : ""}${pct(vsCons(r, cons), 1)}`),
+        cls: (_: any, r: any) => signClass(vsCons(r, cons)) },
+    ] as Col<any>[] : []),
     { key: "as_of", label: t("Data-base", "As of"), fmt: date },
     { key: "revisions", label: t("Rev.", "Rev."), num: true, fmt: (x) => (x ? String(x) : "") },
     { key: "note", label: t("Nota", "Note") },
@@ -147,6 +198,12 @@ function currentTable(v: View, rows: any[], onPick: (r: any) => void): HTMLEleme
         el("button", { class: "chip", onclick: stop(() => remove(r)) }, t("remover", "remove"))) },
   ];
   return table(rows, cols, { sortable: true, onRow: onPick });
+}
+
+/** Your estimate vs the FactSet consensus for the same metric and fiscal year (annual periods only). */
+function vsCons(r: any, cons: Cons): number | null {
+  const c = cons.get(`${r.metric}|${r.period}`);
+  return c && c.value ? (r.value - c.value) / Math.abs(c.value) : null;
 }
 
 const revChange = (r: any): number | null =>

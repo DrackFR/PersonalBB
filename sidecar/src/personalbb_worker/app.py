@@ -574,6 +574,7 @@ ROUTE_MODULES = (
     "era",  # ERA: portfolios by the economic-cycle phase (KRNS family)
     "perps",  # PERP monitor: Polymarket Perps + Hyperliquid (ids <SYM>.PERP route through markets.py)
     "globalseries",  # SERIES prefixes ported from FinceptTerminal: WB, DBN, ESTAT, OECD, BIS, BLS, BEA, EIA, FISCAL, CFTC, YF
+    "factset",  # FH + consensus for COMP/EST/DCF: FactSet financial highlights, memory only (never persisted)
 )
 
 

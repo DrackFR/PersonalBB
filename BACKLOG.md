@@ -170,3 +170,17 @@ B's files: `options.py`, `futures.py`, `tesouro.py`, `bonds.py`, `fii.py`, `insi
 | Markets: Kraken (3rd crypto venue), Yahoo Finance chart (`.YF` ids, `YF:` series, US fallback), Polygon (US daily, key) | F-sub4 | done — Kraken in crypto venue order (720-day limit); `.YF` market + `YF:` (escapes IDX_ → ^, _ → =); US fallback Tiingo → Polygon → Yahoo |
 | Wiring: `globalseries.py` registry → SERIES/ECON/CALC, SOURCES entries + tests, markets fallback, help texts; `docs/fincept-review.md` | Yahoo symbols with no `.YF` typed (user request 2026-11-09): `SAP.DE`, `7203.T`, `EURUSD=X` open from Yahoo (64 exchange suffixes, UI and worker lists checked equal by a test); `PETR4.SA` → native B3; bare `^…` stays on brapi (`^N225 YF` for Yahoo); headers `SAP.DE Equity`; search chips show the exchange | fincept-port | done |
 | fincept-port | done — `/api/series-catalogue`; SOURCES region MACRO; command line `<sym> YF`; 45 keyless examples live through a worker; follow-ups in `docs/fincept-review.md` §2–4 |
+
+
+
+## FactSet (Overview Report Builder, memory only) — claimed 2026-11-09 (session "factset")
+
+Only `/financial-highlights` is entitled on the user's key (IBMEC_MAIN, individual seat; the other five endpoints
+return 403). Licence rule: FactSet data is never persisted — no kv/sqlite/file cache, no AI tools, no exports, no sync.
+
+| Item | Owner | Status |
+|---|---|---|
+| `factset.py` client (memory-only cache, no-store responses, `/api/factset/*` blocked for ASK) + SOURCES entry + tests | factset | done — `factset.py` (`/api/factset/` status, fh, consensus, forward), `tests/test_factset.py`; FACTSET_ names local-only (vault.LOCAL_ONLY); live-checked PETR4/VALE3/AAPL.US; no FactSet bytes in the test state |
+| `FH` panel: FactSet financial highlights (actuals + consensus estimates) | factset | done — `functions/factset.ts` + `.css` + `factsetkit.ts` (FA grid, estimates in --bb-cyan); no exporter (no CSV/SNAP) |
+| COMP forward multiples (P/E FY1/FY2, EV/EBITDA FY1, DY FY1) merged in the browser | factset | done — + EV/Revenue FY1, EPS growth; peer median/mean/premium; export unchanged (brapi columns only) |
+| EST consensus beside own estimates; DCF "seed from consensus" button | factset | done — EST matrix + Consensus/Yours-vs columns; DCF seed moves an LTM base to FY and matches fiscal year-ends exactly (banks: only when the balance ends on the FY end) |
