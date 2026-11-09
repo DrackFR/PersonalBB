@@ -82,6 +82,19 @@ export function cutoff(p: string): string {
 }
 
 export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** Volume histogram points coloured by the bar's direction: --chart-volume-up when the close is at or above the
+ *  previous close (the bar's open for the first one), --chart-volume-down below it. A single dark navy for every bar
+ *  (the old --chart-volume) read as greyed out on the black chart. */
+export function volumePoints<B extends { close?: number | null; open?: number | null; volume?: number | null }>(
+  bars: B[], time: (b: B) => Time): { time: Time; value: number; color: string }[] {
+  const up = cssVar("--chart-volume-up") || cssVar("--up"), dn = cssVar("--chart-volume-down") || cssVar("--down");
+  return bars.map((b, i) => {
+    const ref = i ? bars[i - 1].close : b.open;
+    const c = b.close;
+    return { time: time(b), value: b.volume ?? 0, color: c != null && ref != null && c < ref ? dn : up };
+  });
+}
 /** modern-light only: the dark ink (--chart-line, #0f172a) for a series every other theme draws in near-white `dflt`
  *  (white on the light panel would vanish). Terminal / navy / dark / modern keep `dflt`, pixel for pixel. */
 export const lightInk = (dflt = "#ffffff") =>
@@ -580,7 +593,7 @@ register({
         main.setData(mainData(kind, sh));
         cmpLine?.setData(cmpPts.filter((p: any) => p.time <= lastDate));
         adjLine?.setData(bars.slice(0, n).map((b: any) => ({ time: b.date as Time, value: b.adj_close })));
-        vol?.setData(bars.slice(0, n).map((b: any) => ({ time: b.date as Time, value: b.volume ?? 0 })));
+        vol?.setData(volumePoints(bars.slice(0, n), (b: any) => b.date as Time));
         studies.update(sh, warm);
         lastTag(sh[sh.length - 1]);
         paintLegend(n);
@@ -682,7 +695,8 @@ function vsMode(tails: string[]): "PX" | "B100" {
 }
 const saveVsMode = (m: "PX" | "B100") => save("pbb.vsmode", m);
 
-/** Intraday chart: brapi (Brazil, paid token), Tiingo IEX (US) or exchange candles (crypto); refreshes every 60 s
+/** Intraday chart: brapi (Brazil, paid token), Tiingo IEX (US; Yahoo when Tiingo fails), Yahoo (other exchanges:
+ *  .AX, .DE, .T…) or exchange candles (crypto); refreshes every 60 s
  *  (the worker caches US bars longer to fit Tiingo's free hourly budget). During a replay the refresh keeps the new
  *  bars but does not repaint; leaving the replay shows them. */
 async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
@@ -745,7 +759,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       const raw = data.bars.slice(0, n);
       const sh = all.slice(0, n);
       main.setData(mainData(kind, sh));
-      vol.setData(raw.map((b: any) => ({ time: tm(b), value: b.volume ?? 0 })));
+      vol.setData(volumePoints(raw, tm));
       // Comparison as of each main bar (one time scale = the main bars), rebased at its last bar at or before the
       // main series' first bar: a 24 h market's earlier bars neither start the line nor widen the legend's %.
       const cbAll = (cmpData?.bars ?? []).filter((b: any) => b.close != null);

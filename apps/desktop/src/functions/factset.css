@@ -7,6 +7,11 @@
 .fh-grid tr.fa-g td.fh-est { color: color-mix(in srgb, var(--fh-est) 70%, var(--fa-grey)); }
 .fh-foot { color: var(--fa-grey); font: 11px/1 var(--sans); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fh-notice { color: var(--fa-grey); font-style: italic; }
+.fh-grid td.fh-up { color: var(--up); }
+.fh-grid td.fh-down { color: var(--down); }
+.fh-pick .fa-fld { min-width: 28px; justify-content: flex-end; }
+.fa-pop .fh-pe { fill: var(--bb-cyan, var(--accent)); }
+.fh-foot { display: flex; gap: 8px; }
 /* COMP forward columns and EST/DCF consensus hints */
 table.grid td.fs-fwd, table.grid th.fs-fwd, .fs-cons { color: var(--bb-cyan, var(--accent)); }
 .fs-cons { font-style: italic; }

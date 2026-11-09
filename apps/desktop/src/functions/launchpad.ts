@@ -11,7 +11,9 @@ import { el, emptyState, fill, loading, showError, sparkline, table, tableExport
 import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
 import { openStory } from "./storyreader";
-import { aiState, arrange, headlineText, newsPrefs, rankItems, relBars, relClass, saveNewsPrefs, verdictOf, type NewsPrefs } from "./newsai";
+import { aiState, aiWanted, arrange, headlineText, newsPrefs, rankItems, rated, relBars, relClass, saveNewsPrefs, shownTr, storyWeight, verdictOf, type NewsPrefs } from "./newsai";
+import { FS_FIELDS, fsConfigured, fsForwardMemo, fsNotice, fsValues, isFsField } from "./factsetkit";
+import "./factset.css";
 import "./monitor.css";
 import "./news.css";
 
@@ -91,7 +93,14 @@ const DEFAULT_COLS = ["spark", "last", "chg", "r1d", "r1m", "rytd", "volume", "d
 const MAX_COLS = 14;
 interface FieldDef { key: string; name: string; name_en: string; kind: string; group: string }
 let fieldCatalogue: Promise<FieldDef[]> | null = null;
-const fieldsList = () => (fieldCatalogue ??= api("/api/monitor/fields").then((d: any) => d.fields as FieldDef[]).catch(() => { fieldCatalogue = null; return []; }));
+// FactSet consensus columns (fs_*) join the catalogue when a FactSet key is saved; their values are merged in the browser
+// (factsetkit) and kept out of the export, like every FactSet figure.
+const FS_GROUP = "FactSet (consenso)ᶠ";
+const fieldsList = () => (fieldCatalogue ??= Promise.all([
+  api("/api/monitor/fields").then((d: any) => d.fields as FieldDef[]),
+  fsConfigured(),
+]).then(([fields, fs]) => [...fields, ...(fs ? FS_FIELDS.map(([key, name, name_en, kind]) => ({ key, name, name_en, kind, group: FS_GROUP })) : [])])
+  .catch(() => { fieldCatalogue = null; return []; }));
 const colsFor = (list: string): string[] => load<Record<string, string[]>>("pbb.watch.cols", {})[list] ?? DEFAULT_COLS;
 const saveCols = (list: string, keys: string[] | null) => {
   const all = load<Record<string, string[]>>("pbb.watch.cols", {});
@@ -287,6 +296,11 @@ function extraCol(d: FieldDef): Col<any> {
       default: return String(x);
     }
   };
+  if (isFsField(d.key)) {
+    return { key: d.key, label: t(d.name, d.name_en), num: true, fmt: f, cls: () => "fs-fwd",
+             headTitle: `${t(d.name, d.name_en)} — ${t("consenso FactSet; preço da lista", "FactSet consensus; list price")} · ${fsNotice()}`,
+             title: (r: any) => r._fs_fy ? `FY1 = ${r._fs_fy}` : undefined };
+  }
   return { key: d.key, label: t(d.name, d.name_en), num: !["text"].includes(d.kind), fmt: d.key === "sector" ? (x) => sectorName(x) : f, headTitle: t(d.name, d.name_en) };
 }
 
@@ -873,7 +887,8 @@ register({
       try {
         const defs = await fieldsList();
         const base = new Set(DEFAULT_COLS);
-        const extra = keys.filter((k) => !base.has(k));
+        const extra = keys.filter((k) => !base.has(k) && !isFsField(k));
+        const wantFs = keys.some(isFsField);
         // The worker answers for MAX_ROWS tickers and accepts the benchmark as one more: with a longer list,
         // [...list, BENCH] would lose the root row, so the grouped view asks for the first MAX_ROWS plus BENCH.
         const shown = list.slice(0, MAX_ROWS);
@@ -883,6 +898,14 @@ register({
         const rows: any[] = d.rows.slice(0, shown.length);
         const bench = gp.on ? d.rows[shown.length] ?? null : null;
         for (const r of [...rows, ...(bench ? [bench] : [])]) noteTick(r);
+        if (wantFs) {
+          try {
+            const fwd = await fsForwardMemo(rows.map((r) => r.ticker), v.signal);
+            for (const r of rows) Object.assign(r, fsValues(r.ticker, fwd.get(r.ticker), r.last), { _fs_fy: fwd.get(r.ticker)?.fy1?.label });
+          } catch (e) {
+            if ((e as any)?.name === "AbortError") throw e; // FactSet down: the columns stay blank, the list still paints
+          }
+        }
         maxAbs = Math.max(0.005, ...rows.map((r) => Math.abs(r.r1d ?? 0)));
         const builtin: Record<string, Col<any>> = {};
         for (const c of [
@@ -918,7 +941,8 @@ register({
         }
         for (const r of rows) if (r.last != null) prev.set(r.ticker, r.last);
         const exportCols: Col<any>[] = [
-          ...cols.filter((c) => c.key !== "spark" && c.key !== "del" && c.key !== "flag"),
+          // FactSet columns are display-only: never in the CSV/TSV export or SNAP.
+          ...cols.filter((c) => c.key !== "spark" && c.key !== "del" && c.key !== "flag" && !isFsField(c.key)),
           { key: "flag", label: "flag", raw: (r) => (r.xd ? "xd" : r.delayed ? "d" : "") },
           { key: "rvol", label: "rvol" },
         ];
@@ -1075,13 +1099,13 @@ const rowTime = (x: string | null | undefined) => (x && /^\d{4}-\d{2}-\d{2}$/.te
 /** The feed: one row per story (first publication), other outlets as "+N"; AI relevance bars first. */
 function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
   const cols: Col<any>[] = [
-    { key: "rel", label: t("Rel.", "Rel."), width: "40px", fmt: (_, g) => relBars(verdictOf(g.key)), raw: (g) => verdictOf(g.key)?.score ?? "" },
+    { key: "rel", label: t("Rel.", "Rel."), width: "40px", fmt: (_, g) => relBars(rated(verdictOf(g.key), prefs)), raw: (g) => rated(verdictOf(g.key), prefs)?.score ?? "" },
     { key: "title", label: t("Manchete", "Headline"), cls: () => "nws-h",
       fmt: (x, g) => el("span", {}, g.kind === "oficial" && g.category ? el("span", { class: "muted" }, `${g.category}: `) : null,
         ...headlineText(x, verdictOf(g.key), prefs),
         g.others.length ? el("span", { class: "also", title: g.others.map((o: any) => `${o.publisher}: ${o.title}`).join("\n") }, `  +${g.others.length}`) : null),
-      title: (g) => [g.title, verdictOf(g.key)?.tr ? `${t("Tradução", "Translation")}: ${verdictOf(g.key)!.tr}` : "", g.summary,
-                     verdictOf(g.key)?.why ? `${t("Relevância", "Relevance")} ${verdictOf(g.key)!.score}/5 — ${verdictOf(g.key)!.why}` : "",
+      title: (g) => [g.title, shownTr(verdictOf(g.key), prefs) ? `${t("Tradução", "Translation")}: ${shownTr(verdictOf(g.key), prefs)}` : "", g.summary,
+                     rated(verdictOf(g.key), prefs)?.why ? `${t("Relevância", "Relevance")} ${verdictOf(g.key)!.score}/5 — ${verdictOf(g.key)!.why}` : "",
                      g.others.length ? `${t("Também em", "Also in")}: ${g.others.map((o: any) => o.publisher).join(", ")}` : ""].filter(Boolean).join("\n\n") },
     // Tickers wrap onto extra lines rather than being cut: the row grows, the headline keeps its "…".
     { key: "tickers", label: "Ticker", width: "72px", cls: () => "wrap", fmt: (x) => tickerChips(v, x), raw: (g) => g.tickers.join(" ") },
@@ -1092,7 +1116,7 @@ function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
       title: (g) => `${t("primeira publicação", "first published")} ${rowTime(g.published_at ?? g.collected_at ?? g.latest)} · ${g.publisher}` },
   ];
   return el("div", { class: "nws-list" }, table(groups, cols, { numbered: true, fit: true,
-    rowClass: (g) => [g.alert ? "alert" : "", relClass(verdictOf(g.key))].filter(Boolean).join(" "),
+    rowClass: (g) => [g.alert ? "alert" : "", relClass(rated(verdictOf(g.key), prefs))].filter(Boolean).join(" "),
     // Regulator filings open in the in-terminal viewer; a story in the reader over the list (storyreader.ts).
     onRow: (g) => (g.raw && canView(g.url) ? openDoc(v, g.raw, () => v.retail(v.ctx.tails)) : openStory(v, groups, groups.indexOf(g), prefs)) }));
 }
@@ -1235,12 +1259,13 @@ register({
         { label: `${t("Temas", "Topics")}: ${summary(topics, (x) => TOPICS[x] ?? x, t("todos", "all"))} …`, sep: true, run: () => nextMenu(topicItems) },
         { label: `${t("Fontes", "Outlets")}: ${summary(pubs, pubName, t("todas", "all"))} …`, run: () => nextMenu(pubItems) },
       ] : []),
-      { label: t("Traduzir e classificar com IA (Claude Haiku 5.5)", "Translate and rate with AI (Claude Haiku 5.5)"), checked: prefs.ai,
-        head: t("Inteligência artificial", "Artificial intelligence"), sep: true, run: () => pref({ ai: !prefs.ai }) },
-      { label: t("Ordenar por relevância", "Sort by relevance"), checked: prefs.ai && prefs.sort === "rel", disabled: !prefs.ai,
+      // Translation and rating are separate switches (one model call serves both); the sort works with neither.
+      { label: t("Traduzir manchetes em outro idioma para o português (IA)", "Translate headlines in other languages into English (AI)"), checked: prefs.translate,
+        head: t("Inteligência artificial (Claude Haiku 5.5)", "Artificial intelligence (Claude Haiku 5.5)"), sep: true, run: () => pref({ translate: !prefs.translate }) },
+      { label: t("Classificar a relevância (IA)", "Rate relevance (AI)"), checked: prefs.rate, run: () => pref({ rate: !prefs.rate }) },
+      { label: t("Ordenar por relevância", "Sort by relevance"), checked: prefs.sort === "rel", head: t("Ordem", "Order"), sep: true,
         run: () => pref({ sort: prefs.sort === "rel" ? "time" : "rel" }) },
-      { label: t("Só as relevantes (4–5)", "Relevant only (4–5)"), checked: prefs.ai && prefs.min >= 4, disabled: !prefs.ai, run: () => pref({ min: prefs.min >= 4 ? 0 : 4 }) },
-      { label: t("Mostrar as manchetes originais", "Show the original headlines"), checked: prefs.original, disabled: !prefs.ai, run: () => pref({ original: !prefs.original }) },
+      { label: t("Só as relevantes (4–5)", "Relevant only (4–5)"), checked: prefs.rate && prefs.min >= 4, disabled: !prefs.rate, run: () => pref({ min: prefs.min >= 4 ? 0 : 4 }) },
       ...(hasBR ? [
         { label: t("Fontes do feed…", "Feed sources…"), checked: showSources, head: "Feed", sep: true, run: () => set((x) => x === "FONTES", showSources ? undefined : "FONTES") },
       ] : []),
@@ -1300,11 +1325,11 @@ register({
     });
     const aiSt = el("span", { class: "nws-aist" });
     const paintAi = () => {
-      aiSt.classList.toggle("off", !prefs.ai || !!aiState.disabled || !!aiState.error);
-      aiSt.textContent = !prefs.ai ? t("IA desligada (Opções)", "AI off (Options)")
+      aiSt.classList.toggle("off", !aiWanted(prefs) || !!aiState.disabled || !!aiState.error);
+      aiSt.textContent = !aiWanted(prefs) ? t("IA desligada (Opções)", "AI off (Options)")
         : aiState.disabled ? t("IA: defina ANTHROPIC_API_KEY em SOURCES", "AI: set ANTHROPIC_API_KEY in SOURCES")
         : aiState.error ? `IA: ${aiState.error}`
-        : `${t("Relevância e tradução", "Relevance and translation")}: Claude Haiku 5.5 · ${aiState.rated} ${t("classificadas", "rated")}`;
+        : `${prefs.rate && prefs.translate ? t("Relevância e tradução", "Relevance and translation") : prefs.rate ? t("Relevância", "Relevance") : t("Tradução", "Translation")}: Claude Haiku 5.5 · ${aiState.rated} ${t("analisadas", "checked")}`;
       aiSt.title = `${t("Cada manchete é classificada uma vez por Claude Haiku 5.5 (effort médio); só as que estão em outro idioma são traduzidas; custo nesta sessão", "Each headline is rated once by Claude Haiku 5.5 (medium effort); only those in another language are translated; cost this session")} US$ ${aiState.cost.toFixed(4)}`;
     };
     v.tool.replaceChildren(
@@ -1337,12 +1362,12 @@ register({
       if (ok.length > 1) all.sort((a: any, b: any) => (Date.parse(b.latest) || 0) - (Date.parse(a.latest) || 0));
       const draw = () => {
         if (showSources && br) return fill(v.body, sourcesTable(v, br.sources));
-        const rows = arrange(all, (g: any) => g.key, prefs);
+        const rows = arrange(all, (g: any) => g.key, prefs, storyWeight);
         fill(v.body, rows.length ? storyTable(v, rows, prefs)
           : el("div", { class: "empty" }, all.length ? t("Nenhuma notícia relevante (4–5) agora — veja Opções.", "No relevant (4–5) news right now — see Options.")
             : t("Nenhuma notícia com esses filtros (a primeira coleta leva ~1 min).", "No news with these filters (the first poll takes ~1 min).")));
         v.setExport(() => ({ name: "noticias", header: ["hora", "regiao", "fonte", "manchete", "traducao", "relevancia", "tickers", "temas", "url", "tambem_em"],
-          rows: rows.map((g: any) => [g.published_at ?? g.collected_at ?? g.latest, g.region, g.publisher, g.title, verdictOf(g.key)?.tr ?? "", verdictOf(g.key)?.score ?? "",
+          rows: rows.map((g: any) => [g.published_at ?? g.collected_at ?? g.latest, g.region, g.publisher, g.title, shownTr(verdictOf(g.key), prefs), rated(verdictOf(g.key), prefs)?.score ?? "",
                                       g.tickers.join(" "), g.topics.join(" "), g.url, g.others.map((o: any) => o.publisher).join(" ")]) }));
       };
       first ? draw() : keepScroll(draw);
@@ -1355,7 +1380,7 @@ register({
                         ...failed.map((x) => `${regionLabel(x.r)}: ${t("erro", "error")} — ${String(x.e?.message ?? x.e)}`)].filter(Boolean).join(" · "),
                  badge: failed.length ? "stale" : "fresh", badgeText: t("ao vivo", "live") });
       if (first && (again === "topic" || again === "pub")) openMenu(optsBtn, again === "topic" ? topicItems() : pubItems(), { plain: true });
-      if (!showSources && prefs.ai) {
+      if (!showSources && aiWanted(prefs)) {
         rankItems(all.map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal,
                   () => { paintAi(); keepScroll(draw); }).then(() => { if (!v.signal.aborted) paintAi(); });
       }

@@ -36,7 +36,7 @@ BASE = "https://api.factset.com/report/overview/v1"
 USER, KEY = "FACTSET_USERNAME_SERIAL", "FACTSET_API_KEY"
 TTL_S = 15 * 60
 MAX_ENTRIES = 200
-MAX_TICKERS = 30
+MAX_TICKERS = 60  # W lists show up to 60 rows
 NO_STORE = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
 
 _cache: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()

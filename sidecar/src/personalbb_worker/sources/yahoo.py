@@ -218,6 +218,51 @@ def _recent(symbol: str) -> tuple[dict, str, bool]:
     return kvcache.cached(f"yf:recent:{symbol}", RECENT_TTL, lambda: _chart(symbol, {"range": "5d"}))
 
 
+# Intraday: Yahoo keeps 1m bars for the last ~7 days and 2m–90m bars for the last 60 days; 1h goes back two years.
+INTRADAY = {"1m": "1m", "2m": "2m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "60m", "90m": "90m"}
+_INTRADAY_RANGE = {86400: "1d", 5 * 86400: "5d", 31 * 86400: "1mo", 92 * 86400: "3mo"}
+_INTRADAY_MAX_DAYS = {"1m": 7, "2m": 60, "5m": 60, "15m": 60, "30m": 60, "90m": 60}
+
+
+def parse_intraday(d: dict, symbol: str) -> list[dict]:
+    """chart payload at an intraday interval -> [{time (Unix s, UTC), open, high, low, close, volume}], oldest first;
+    rows without a close (gaps, the auction minutes some venues leave empty) are dropped."""
+    chart = (d or {}).get("chart") or {}
+    if chart.get("error"):
+        e = chart["error"]
+        raise SourceError(SOURCE, f"{symbol}: {e.get('description') or e.get('code') or e}"[:300])
+    res = (chart.get("result") or [None])[0]
+    if not res:
+        raise SourceError(SOURCE, f"{symbol}: resposta sem dados")
+    q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    out = {}
+    for i, t in enumerate(res.get("timestamp") or []):
+        def col(name, i=i):
+            arr = q.get(name) or []
+            return _num(arr[i]) if i < len(arr) else None
+        if (c := col("close")) is None:
+            continue
+        out[int(t)] = {"time": int(t), "open": col("open"), "high": col("high"), "low": col("low"), "close": c,
+                       "volume": col("volume")}
+    return [out[t] for t in sorted(out)]
+
+
+def intraday(symbol: str, interval: str, seconds: int) -> list[dict]:
+    """Intraday bars for any Yahoo symbol (SAP.DE, PPT.AX, 7203.T, ^N225, EURUSD=X…): the regular session only.
+    1d / 5d are the last 1 / 5 sessions (Yahoo's own ranges), longer ones calendar windows."""
+    iv = INTRADAY.get(interval)
+    if not iv:
+        raise ValueError(f"intervalo intraday Yahoo deve ser um de {', '.join(INTRADAY)}")
+    rng = _INTRADAY_RANGE.get(seconds)
+    if not rng:
+        raise ValueError("período intraday Yahoo deve ser 1d, 5d, 1mo ou 3mo")
+    if seconds > _INTRADAY_MAX_DAYS.get(interval, 730) * 86400:
+        raise ValueError(f"o Yahoo só guarda barras de {interval} dos últimos {_INTRADAY_MAX_DAYS[interval]} dias — "
+                         f"escolha um período menor ou uma barra maior (1 h)")
+    return parse_intraday(_get(f"/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}",
+                               {"range": rng, "interval": iv, "includePrePost": "false"}, symbol), symbol)
+
+
 def history(symbol: str, since: date) -> dict:
     """Daily bars, dividends and splits from `since` (exchange-local dates, oldest first), plus meta.
     {"symbol", "bars": [(date, o, h, l, c, v, adj_close)], "dividends": [(ex_date, amount)],

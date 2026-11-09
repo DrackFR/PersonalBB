@@ -10,6 +10,29 @@ import type { View } from "../types";
 import { actBtn, box, boxHead, fitCenter, fnLink, head, kvRow, menuAct, numberKeys, redBar, tabsRow } from "../screen";
 import { el, loading, showError, sourceBadge } from "../ui";
 import "./des.css";
+import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
+import "./factset.css";
+
+/** "16) Consenso FactSet | FH »": FY1/FY2 consensus against the screen's price (display only, never exported). */
+async function fillFactSet(v: View, target: HTMLElement, sec: string, price: number | null, cur: string, open: () => void) {
+  if (!(await fsConfigured())) return;
+  try {
+    const f = (await fsForwardMemo([sec], v.signal)).get(sec);
+    if (!f || f.error || !f.fy1) return;
+    const x = fsValues(sec, f, price);
+    const fy1 = f.fy1.label, fy2 = f.fy2?.label;
+    const m = (a: number | null) => (a == null ? null : `${num(a, 2)}x`);
+    const p = (a: number | null) => (a == null ? null : `${num(a * 100, 2)}%`);
+    target.replaceChildren(box(boxHead(16, t("Consenso FactSet", "FactSet Consensus"), { label: "FH", run: open }),
+      kvRow(t("P/L FY1 / FY2", "P/E FY1 / FY2"), x.fs_pe1 != null || x.fs_pe2 != null ? `${m(x.fs_pe1) ?? "—"} / ${m(x.fs_pe2) ?? "—"}` : null),
+      kvRow(t("LPA FY1 / FY2", "EPS FY1 / FY2"), x.fs_eps1 != null ? `${num(x.fs_eps1, 2)} / ${x.fs_eps2 != null ? num(x.fs_eps2, 2) : "—"}` : null, `(${cur})`),
+      kvRow(t("Cresc. LPA FY2", "EPS growth FY2"), x.fs_eps_g != null ? el("span", { class: x.fs_eps_g >= 0 ? "scr-up" : "scr-down" }, p(x.fs_eps_g)!) : null),
+      kvRow(t("DY FY1", "DY FY1"), p(x.fs_dy1)),
+      kvRow(t("Receita / EBITDA FY1", "Revenue / EBITDA FY1"), x.fs_rev1 != null ? `${big(x.fs_rev1)} / ${x.fs_ebitda1 != null ? big(x.fs_ebitda1) : "—"}` : null),
+      el("div", { class: "scr-kv", title: fsNotice() }, el("span", { class: "scr-k fs-cons" }, `FY1 = ${fy1}${fy2 ? ` · FY2 = ${fy2}` : ""}`))));
+    target.hidden = false;
+  } catch { /* FactSet unavailable: the box stays hidden */ }
+}
 
 const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"]];
 
@@ -184,7 +207,7 @@ register({
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
     const keys: Record<number, () => void> = page === 2
       ? { 1: run("FIN RAT RENT"), 2: run("FIN RAT CRED"), 3: run("FIN RAT VALU"), 98: run("TEAR") }
-      : { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("EST"), 98: run("TEAR") };
+      : { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("EST"), 16: run("FH"), 98: run("TEAR") };
     // 99 opens a menu: after numberKeys has closed the menus of the number just typed.
     numberKeys(v, (n) => (keys[n] ? (keys[n](), true)
       : n === 99 ? (setTimeout(() => (v.tool.querySelector('[data-n="99"]') as HTMLElement | null)?.click()), true) : false));
@@ -247,7 +270,9 @@ register({
               box(boxHead(12, t("Proventos", "Dividend"), { label: "DIV", run: run("DIV") }),
                 kvRow(t("Dividend yield 12M", "Ind Gross Yield"), ps && ttm ? `${num((ttm / ps.last) * 100, 2)}%` : dv ? t("N.D.", "N.A.") : null),
                 lastDiv ? kvRow(t("Último provento", "Last dividend"), `${num(lastDiv.rate, 4)}`, `(${date(lastDiv.ex_date)})`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem proventos em dinheiro", "No cash dividends"))),
-                kvRow(t("Proventos em 12M", "Payments in 12M"), dv ? String(divs.length) : null))),
+                kvRow(t("Proventos em 12M", "Payments in 12M"), dv ? String(divs.length) : null)),
+              // FactSet consensus (filled after the page draws, when a FactSet key is saved; display only).
+              el("div", { class: "des-fs", hidden: true })),
             s.market === "PERP" ? el("div", { class: "des-col" },
               box(boxHead(21, t("Negociação", "Trading")),
                 kvRow(t("Plataforma", "Venue"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Colateral", "Collateral"), s.collateral),
@@ -289,6 +314,8 @@ register({
       v.status({ source: [s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + "), ingested: q.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));
+      const fsBox = body.querySelector<HTMLElement>(".des-fs");
+      if (page === 0 && fsBox && fsSupported(sec)) void fillFactSet(v, fsBox, sec, ps?.last ?? q.price ?? null, cur, run("FH"));
       // Brazil has no market-data multiples: fill the box from the as-filed statements (FIN RAT, latest fiscal year).
       const rat = body.querySelector<HTMLElement>(".des-rat");
       if (page === 0 && rat && !m && !/\.(CRYPTO|PERP)$/.test(sec)) {

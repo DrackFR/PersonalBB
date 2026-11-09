@@ -38,6 +38,8 @@
   --focus: #ffa028;
   --chart-grid: #8a8a8a;
   --chart-volume: #142f57;
+  --chart-volume-up: rgba(62, 207, 76, 0.8);    /* CHART volume bars: close ≥ previous close */
+  --chart-volume-down: rgba(255, 59, 59, 0.8);  /* … below it */
   --chart-line: #ffffff;
   --g-a: #ff8a3d;
   --g-b: #3ecf4c;

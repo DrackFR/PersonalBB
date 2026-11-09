@@ -9,7 +9,7 @@ import type { View } from "../types";
 import { closeMenu, menuAnchor, openMenu, type MenuItem } from "../menus";
 import { el, fill, toast } from "../ui";
 import { canView, openDoc } from "./docview";
-import { aiState, headlineText, relBars, verdictOf, type NewsPrefs } from "./newsai";
+import { aiState, headlineText, rated, relBars, verdictOf, type NewsPrefs } from "./newsai";
 import "./storyreader.css";
 
 /** The reader open over each panel body (one at a time: opening another story replaces it). */
@@ -48,7 +48,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   openIn.get(v.body)?.();
   if (v.signal.aborted || !rows[index]) return;
   let i = index;
-  let original = prefs.original; // the Original / Tradução switch, kept while the reader is open
+  let original = !prefs.translate; // the Original / Tradução switch, kept while the reader is open
   let side = true;                // the sidebar, kept while the reader is open
   let big = false;                // larger text (A˄ / A)
   let word = "";                  // "Buscar por palavra-chave": highlighted in the headline and the lead
@@ -108,6 +108,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   function render(top: boolean) {
     const g = rows[i];
     const vd = verdictOf(g.key);
+    const rv = rated(vd, prefs); // score and reason only while rating is on
     const focused = root.contains(document.activeElement);
     const kwHad = kwFocus || document.activeElement === kw;
     const k0 = kw.selectionStart, k1 = kw.selectionEnd;
@@ -137,8 +138,8 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
     const others = rows.slice(i + 1, i + 6);
     const sideEl = side ? el("aside", { class: "nwr-side" },
       el("div", { class: "nwr-stabs" }, el("span", { class: "on" }, t("Início", "Home")), el("span", {}, t("Anotações", "Annotations"))),
-      vd && (vd.score != null || vd.why) ? el("div", { class: "nwr-sh" }, t("Relevância IA", "AI relevance"), el("span", { class: "nwr-cnt" }, vd.score != null ? ` ${vd.score}/5` : "")) : null,
-      vd && (vd.score != null || vd.why) ? el("div", { class: "nwr-si nwr-ai" }, relBars(vd), el("span", { class: "nwr-why" }, vd.why || ""),
+      rv && (rv.score != null || rv.why) ? el("div", { class: "nwr-sh" }, t("Relevância IA", "AI relevance"), el("span", { class: "nwr-cnt" }, rv.score != null ? ` ${rv.score}/5` : "")) : null,
+      rv && (rv.score != null || rv.why) ? el("div", { class: "nwr-si nwr-ai" }, relBars(rv), el("span", { class: "nwr-why" }, rv.why || ""),
         el("span", { class: "nwr-ailbl" }, `${t("IA", "AI")} · ${aiState.model}`)) : null,
       g.tickers?.length ? el("div", { class: "nwr-sh" }, t("Dados de apoio", "Supporting Data")) : null,
       g.tickers?.length ? el("div", { class: "nwr-si" }, ...g.tickers.map((tk: string) => el("a", { href: "#", class: "tkchip", "data-sec": tk, title: t(`Carregar ${tk} no grupo`, `Load ${tk} into the group`),
@@ -149,7 +150,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
         : el("span", { class: "nwr-o" }, el("b", {}, o.publisher), " ", o.title))),
       others.length ? el("div", { class: "nwr-sh" }, t("Notícias atuais", "Current News")) : null,
       ...others.map((o: any, k: number) => el("div", { class: "nwr-si nwr-cur", role: "button", title: o.title, onclick: () => go(k + 1) },
-        ...headlineText(o.title, verdictOf(o.key), { ...prefs, original })))) : null;
+        ...headlineText(o.title, verdictOf(o.key), { translate: !original })))) : null;
     fill(doc,
       el("div", { class: "nwr-date" }, el("span", { title: fullTime(when) }, fullTime(when) || storyTime(when)), ` [${g.publisher}]`,
         REGIONS[g.region] ? el("span", { class: "nwr-reg" }, ` ${t(...REGIONS[g.region])}`) : null,
@@ -157,7 +158,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
         el("span", { class: "nwr-gap" }),
         el("button", { type: "button", class: `nwr-fs${big ? " on" : ""}`, title: t("Texto maior", "Larger text"), onclick: () => { big = true; render(false); } }, "A˄"),
         el("button", { type: "button", class: `nwr-fs${big ? "" : " on"}`, title: t("Texto normal", "Normal text"), onclick: () => { big = false; render(false); } }, "A")),
-      el("h2", { class: `nwr-h${vd?.score === 5 ? " hot" : ""}${(vd?.score ?? 0) >= 4 ? " nws-imp" : ""}` }, ...(vd?.tr && !original ? headlineText(g.title, vd, { ...prefs, original }) : mark(g.title))),
+      el("h2", { class: `nwr-h${rv?.score === 5 ? " hot" : ""}${(rv?.score ?? 0) >= 4 ? " nws-imp" : ""}` }, ...(vd?.tr && !original ? headlineText(g.title, vd, { translate: !original }) : mark(g.title))),
       el("div", { class: "nwr-kwbar" }, kw),
       el("div", { class: "nwr-strip" },
         el("button", { type: "button", class: "nwr-sb", onclick: () => { side = !side; render(false); } }, t("Barra lateral", "Sidebar"), side ? " «" : " »"),

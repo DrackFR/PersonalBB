@@ -5,7 +5,9 @@
   Crypto  -> Coinbase candles (1m 5m 15m 1h) for USD/EUR/GBP pairs, else Binance klines
              (any interval; USD pairs are quoted against USDT there and labelled so)
   US      -> Tiingo IEX (TIINGO_API_KEY): regular session, IEX-only volume; refreshed every
-             US_TTL while trading (the free plan's hourly budget is small), US_CLOSED_TTL after
+             US_TTL while trading (the free plan's hourly budget is small), US_CLOSED_TTL after;
+             Yahoo when Tiingo fails (no key, budget, unknown symbol)
+  YF      -> Yahoo Finance chart (SAP.DE, PPT.AX, ^N225…): Tiingo is US-only, so other exchanges never go there
   INDEX / CMDTY / FX (macroseries) -> refused with a message pointing to the daily chart
 
 Times are Unix seconds (UTC); the UI shifts them to the display time zone.
@@ -17,7 +19,7 @@ import urllib.parse
 
 from . import config, markets, perps, store
 from .net import SourceError, get_json
-from .sources import tiingo
+from .sources import tiingo, yahoo
 
 INTERVALS = ("1m", "2m", "5m", "15m", "30m", "1h", "90m")
 RANGES = {"1d": 86400, "5d": 5 * 86400, "1mo": 31 * 86400, "3mo": 92 * 86400}
@@ -106,11 +108,23 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
             data, source = _binance(sym, interval, RANGES[range_]), "Binance"
             if quote == "USD":
                 note = "cotado em USDT na Binance"
-    else:
-        data, source = tiingo.intraday(r.symbol, interval, RANGES[range_]), "Tiingo IEX"
-        note = "volume só da IEX (parcela do volume total dos EUA)"
+    elif r.market == "YF":  # SAP.DE, PPT.AX, 7203.T, ^N225…: never Tiingo (US only — it answers HTTP 404)
+        data, source = yahoo.intraday(r.symbol, interval, RANGES[range_]), yahoo.LABEL
+        ttl = US_TTL
+    elif r.market == "US":
+        try:
+            data, source = tiingo.intraday(r.symbol, interval, RANGES[range_]), "Tiingo IEX"
+            note = "volume só da IEX (parcela do volume total dos EUA)"
+        except SourceError as e:  # no key, budget spent, symbol Tiingo lacks: Yahoo, as the daily US fallback does
+            try:
+                data, source = yahoo.intraday(r.symbol.replace(".", "-"), interval, RANGES[range_]), yahoo.LABEL
+            except (SourceError, ValueError) as e2:
+                raise SourceError("Tiingo", f"{e}; Yahoo: {e2}") from e
+            note = f"Tiingo indisponível ({e})"
         live = data and time.time() - data[-1]["time"] < 1800
         ttl = US_TTL if live else US_CLOSED_TTL
+    else:
+        raise LookupError(f"intraday não disponível para {r.id} ({r.market}) — use o gráfico diário ({r.id} CHART)")
     out = {"security": sec_id, "interval": interval, "range": range_, "bars": data, "source": source, "note": note,
            "fetched_at": time.time()}
     store.kv_set(key, json.dumps({"epoch": time.time(), "ttl": ttl, "data": out}))

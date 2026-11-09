@@ -6,7 +6,7 @@
 // Main window only (main.ts mounts it there). With reduced motion the items stand still and scroll by hand.
 import { api, qs } from "../api";
 import { num, pct, t } from "../format";
-import { aiState, headlineText, newsPrefs, rankItems, verdictOf, type NewsPrefs, type Verdict } from "../functions/newsai";
+import { aiState, aiWanted, headlineText, newsPrefs, rankItems, rated, shownTr, verdictOf, type NewsPrefs, type Verdict } from "../functions/newsai";
 import { announceNews, notifyOn, type NewsNotice } from "../notify";
 import { load, save, settings } from "../state";
 import { el, fill } from "../ui";
@@ -133,7 +133,7 @@ async function poll() {
     paintItems();
     if (!news) return;
     // Rate only what someone will see: the strip, or a notice. rankItems skips headlines already rated.
-    if (newsPrefs().ai && (ribbonOn() || notifyOn())) {
+    if (aiWanted() && (ribbonOn() || notifyOn())) {
       await rankItems(stories.map((g) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), undefined, paintItems);
     }
     announceNews(stories.map(notice));
@@ -144,13 +144,13 @@ async function poll() {
 }
 
 /** AI verdicts can arrive: it is on and the worker has a key. */
-const aiUsable = () => newsPrefs().ai && !aiState.disabled;
+const aiUsable = () => newsPrefs().rate && !aiState.disabled;
 
 /** Headlines for the strip: alerts and AI score 4–5, the hottest first, else in the feed's order (latest first).
  *  Without AI verdicts, the alerts and the newest stories. */
 function headlines(): Story[] {
-  const sc = (g: Story) => (g.alert ? 5 : verdictOf(g.key)?.score ?? 0);
-  if (!aiUsable() && !stories.some((g) => verdictOf(g.key))) {
+  const sc = (g: Story) => (g.alert ? 5 : rated(verdictOf(g.key))?.score ?? 0);
+  if (!aiUsable() && !stories.some((g) => rated(verdictOf(g.key)))) {
     return [...stories.filter((g) => g.alert), ...stories.filter((g) => !g.alert)].slice(0, FALLBACK_HEADLINES);
   }
   return stories.map((g, i) => [g, i] as const).filter(([g]) => sc(g) >= 4)
@@ -159,10 +159,10 @@ function headlines(): Story[] {
 
 /** A story as notify.ts sees it: hot = alert or score 5; undecided (null) while the AI may still rate it. */
 function notice(g: Story): NewsNotice {
-  const v = verdictOf(g.key);
+  const v = rated(verdictOf(g.key));
   const at = g.published_at ?? g.collected_at ?? null;
   return {
-    key: g.key, at, title: v?.tr && !newsPrefs().original ? v.tr : g.title,
+    key: g.key, at, title: shownTr(verdictOf(g.key)) || g.title,
     body: [t("Urgente", "Breaking"), g.alert ? g.category ?? "" : `${t("relevância", "relevance")} 5/5`, g.publisher, when(at)].filter(Boolean).join(" · "),
     hot: g.alert ? true : v ? v.score === 5 : aiUsable() ? null : false,
   };
@@ -192,10 +192,11 @@ function quoteItem(r: Quote): HTMLElement {
 
 function storyItem(g: Story, prefs: NewsPrefs): HTMLElement {
   const v: Verdict | undefined = verdictOf(g.key);
+  const rv = rated(v, prefs);
   const at = g.published_at ?? g.collected_at;
-  return el("button", { type: "button", class: `rbn-it rbn-nws${g.alert || v?.score === 5 ? " rbn-hot" : ""}`, "data-k": `n:${g.key}`,
-    title: [g.title, v?.tr ? `${t("Tradução", "Translation")}: ${v.tr}` : "",
-            v?.score ? `${t("Relevância", "Relevance")} ${v.score}/5${v.why ? ` — ${v.why}` : ""}` : "",
+  return el("button", { type: "button", class: `rbn-it rbn-nws${g.alert || rv?.score === 5 ? " rbn-hot" : ""}`, "data-k": `n:${g.key}`,
+    title: [g.title, shownTr(v, prefs) ? `${t("Tradução", "Translation")}: ${v!.tr}` : "",
+            rv?.score ? `${t("Relevância", "Relevance")} ${rv.score}/5${rv.why ? ` — ${rv.why}` : ""}` : "",
             [g.publisher, when(at)].filter(Boolean).join(" · "), t("clique: abrir NEWS", "click: open NEWS")].filter(Boolean).join("\n") },
     g.kind === "oficial" && g.category ? `${g.category}: ` : null,
     ...headlineText(g.title, v, prefs),

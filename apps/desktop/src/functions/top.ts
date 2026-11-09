@@ -9,7 +9,7 @@ import type { MenuItem } from "../menus";
 import { actBtn, head, menuAct, numberKeys, redBar } from "../screen";
 import { load, save, settings } from "../state";
 import { el } from "../ui";
-import { headlineText, newsPrefs, rankItems, relClass, saveNewsPrefs, verdictOf } from "./newsai";
+import { aiWanted, headlineText, newsPrefs, rankItems, rated, relClass, saveNewsPrefs, shownTr, verdictOf } from "./newsai";
 import { openStory } from "./storyreader";
 import "./news.css";
 import "./top.css";
@@ -64,9 +64,9 @@ register({
     ];
     const searches = (): MenuItem[] => THEMES.filter(([, , , tp]) => tp.length).map(([, pt, en, tp]) => ({ label: t(pt, en), run: () => v.run(`NEWS ${tp.map((x) => `T:${x}`).join(" ")}`) }));
     const translate = (): MenuItem[] => [
-      { label: t("Mostrar a tradução", "Show the translation"), checked: !prefs.original, run: () => { saveNewsPrefs({ original: false }); v.retail(v.ctx.tails); } },
-      { label: t("Mostrar o original", "Show the original"), checked: prefs.original, run: () => { saveNewsPrefs({ original: true }); v.retail(v.ctx.tails); } },
-      { label: t("Classificar e traduzir com IA", "Rate and translate with AI"), sep: true, checked: prefs.ai, run: () => { saveNewsPrefs({ ai: !prefs.ai }); v.retail(v.ctx.tails); } },
+      { label: t("Mostrar a tradução", "Show the translation"), checked: prefs.translate, run: () => { saveNewsPrefs({ translate: true }); v.retail(v.ctx.tails); } },
+      { label: t("Mostrar o original", "Show the original"), checked: !prefs.translate, run: () => { saveNewsPrefs({ translate: false }); v.retail(v.ctx.tails); } },
+      { label: t("Classificar a relevância com IA", "Rate relevance with AI"), sep: true, checked: prefs.rate, run: () => { saveNewsPrefs({ rate: !prefs.rate }); v.retail(v.ctx.tails); } },
     ];
     const input = el("input", { class: "top-narrow", placeholder: t("<Filtrar>", "<Narrow>"), spellcheck: "false" }) as HTMLInputElement;
     input.addEventListener("input", () => { narrow = input.value.trim().toLowerCase(); draw(); });
@@ -83,8 +83,8 @@ register({
 
     let shown: any[] = [];
     numberKeys(v, (n) => (shown[n - 1] ? (openStory(v, shown, n - 1, prefs), true) : false));
-    const keep = (x: any) => !narrow || `${x.title} ${verdictOf(x.key)?.tr ?? ""}`.toLowerCase().includes(narrow);
-    const score = (x: any) => verdictOf(x.key)?.score ?? 0;
+    const keep = (x: any) => !narrow || `${x.title} ${shownTr(verdictOf(x.key), prefs)}`.toLowerCase().includes(narrow);
+    const score = (x: any) => rated(verdictOf(x.key), prefs)?.score ?? 0;
 
     function draw() {
       const s = v.body.scrollTop;
@@ -93,9 +93,10 @@ register({
         shown.push(g);
         const i = shown.length - 1;
         const vd = verdictOf(g.key);
-        return el("div", { class: `top-row ${relClass(vd)}`, role: "button", onclick: () => openStory(v, shown, i, prefs), title: vd?.why ? `${vd.score}/5 — ${vd.why}` : g.title },
+        const rv = rated(vd, prefs);
+        return el("div", { class: `top-row ${relClass(rv)}`, role: "button", onclick: () => openStory(v, shown, i, prefs), title: rv?.why ? `${rv.score}/5 — ${rv.why}` : g.title },
           el("span", { class: "top-n nmark" }, `${i + 1})`),
-          el("span", { class: `top-hl ${relClass(vd)}` }, ...headlineText(g.title, vd, prefs)),
+          el("span", { class: `top-hl ${relClass(rv)}` }, ...headlineText(g.title, vd, prefs)),
           el("span", { class: "top-src", title: g.publisher }, code(g.publisher ?? "")),
           el("span", { class: "top-tm" }, clock(g.published_at ?? g.latest)));
       };
@@ -134,7 +135,7 @@ register({
         foot));
       v.body.scrollTop = s;
       v.setExport(() => ({ name: "top", header: ["n", "manchete", "traducao", "fonte", "hora", "relevancia", "url"],
-        rows: shown.map((g, i) => [i + 1, g.title, verdictOf(g.key)?.tr ?? "", g.publisher, g.published_at ?? g.latest, verdictOf(g.key)?.score ?? "", g.url]) }));
+        rows: shown.map((g, i) => [i + 1, g.title, shownTr(verdictOf(g.key), prefs), g.publisher, g.published_at ?? g.latest, score(g) || "", g.url]) }));
     }
 
     const refresh = async (first: boolean) => {
@@ -145,7 +146,7 @@ register({
         draw();
         v.status({ source: t(`${(d.sources ?? []).filter((s: any) => s.enabled).length} fontes`, `${(d.sources ?? []).filter((s: any) => s.enabled).length} sources`),
                    base: `${d.total_groups ?? groups.length} ${t("notícias", "stories")}`, badge: "fresh", badgeText: t("ao vivo", "live") });
-        if (prefs.ai) rankItems(groups.map((g) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal, () => { if (!paused) draw(); });
+        if (aiWanted(prefs)) rankItems(groups.map((g) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal, () => { if (!paused) draw(); });
       } catch (e) {
         if (first) v.body.replaceChildren(el("div", { class: "err" }, String((e as Error).message ?? e)));
       }

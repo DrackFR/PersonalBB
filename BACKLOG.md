@@ -184,3 +184,13 @@ return 403). Licence rule: FactSet data is never persisted — no kv/sqlite/file
 | `FH` panel: FactSet financial highlights (actuals + consensus estimates) | factset | done — `functions/factset.ts` + `.css` + `factsetkit.ts` (FA grid, estimates in --bb-cyan); no exporter (no CSV/SNAP) |
 | COMP forward multiples (P/E FY1/FY2, EV/EBITDA FY1, DY FY1) merged in the browser | factset | done — + EV/Revenue FY1, EPS growth; peer median/mean/premium; export unchanged (brapi columns only) |
 | EST consensus beside own estimates; DCF "seed from consensus" button | factset | done — EST matrix + Consensus/Yours-vs columns; DCF seed moves an LTM base to FY and matches fiscal year-ends exactly (banks: only when the balance ends on the FY end) |
+| FH as an FA-style screen (tabs 1–5, Actuals/Estimates pickers, 11 Values / 12 YoY %, chart per line); W columns `fs_*` (P/E, EPS, DY, DPS, revenue, EBITDA, net income FY1/FY2) and a DES box 16) Consenso FactSet | factset | done — W merges FactSet in the browser (10-min page memory), export/SNAP skip `fs_*`; forward cap 60 tickers |
+
+## Bug batch (user screenshots) — claimed 2026-11-09 (side session of the FactSet session)
+
+| Item | Owner | Status |
+|---|---|---|
+| NEWS translation follows UI language (pt↔en) + toggle on/off bugs | bugfix-4 | done — prefs split into `translate` and `rate` (old `ai`/`original` migrated); turning either off now hides cached translations/scores at once; run pinned to one language |
+| NEWS "Rel." sort works without translation | bugfix-4 | done — sort always available: AI score when rating is on, then alerts / outlets / tickers (`storyWeight`), then time |
+| CHART volume bars render dim/grey | bugfix-4 | done — `volumePoints`: per-bar `--chart-volume-up/-down` (vs previous close), daily + intraday |
+| Non-US (`.AX` etc.) chart history sent to Tiingo → HTTP 404 | bugfix-4 | done — intraday: YF market → `yahoo.intraday`; US Tiingo → Yahoo on failure; `tests/test_intraday_routing.py` |

@@ -13,18 +13,31 @@ export interface RankItem { id: string; title: string; summary?: string | null; 
 
 export const NEWS_PREFS_KEY = "pbb.news.prefs";
 export interface NewsPrefs {
-  /** Rate and translate headlines with AI. */
-  ai: boolean;
-  /** "time" = latest first; "rel" = most relevant first, then latest. */
+  /** Rate headlines with AI: relevance bars, bold/red rows, "relevant only". */
+  rate: boolean;
+  /** Translate headlines written in another language than the terminal's (settings.lang, `:lang pt|en`). */
+  translate: boolean;
+  /** "time" = latest first; "rel" = most relevant first, then latest. Works with or without the AI: without
+   *  ratings (and between equal scores) alerts and stories carried by more outlets come first. */
   sort: "time" | "rel";
-  /** Hide headlines scored below this (0 = show all). */
+  /** Hide headlines scored below this (0 = show all; needs `rate`). */
   min: number;
-  /** Show the original headline instead of the translation. */
-  original: boolean;
 }
-const DEFAULT_PREFS: NewsPrefs = { ai: true, sort: "time", min: 0, original: false };
-export const newsPrefs = (): NewsPrefs => ({ ...DEFAULT_PREFS, ...load<Partial<NewsPrefs>>(NEWS_PREFS_KEY, {}) });
+/** Stored prefs, also in the old shape: { ai } switched rating and translation together, { original } hid the
+ *  translation. */
+export const newsPrefs = (): NewsPrefs => {
+  const raw = load<Record<string, unknown>>(NEWS_PREFS_KEY, {}) ?? {};
+  const ai = raw.ai !== false;
+  return {
+    rate: typeof raw.rate === "boolean" ? raw.rate : ai,
+    translate: typeof raw.translate === "boolean" ? raw.translate : ai && raw.original !== true,
+    sort: raw.sort === "rel" ? "rel" : "time",
+    min: typeof raw.min === "number" ? raw.min : 0,
+  };
+};
 export const saveNewsPrefs = (p: Partial<NewsPrefs>) => save(NEWS_PREFS_KEY, { ...newsPrefs(), ...p });
+/** The model is called when either AI feature is on (one call rates and translates). */
+export const aiWanted = (p: NewsPrefs = newsPrefs()) => p.rate || p.translate;
 
 const verdicts = new Map<string, Verdict>();
 const lang = () => (settings.lang === "en" ? "en" : "pt");
@@ -52,17 +65,20 @@ function wireId(id: string): string {
  *  each one that brought verdicts, so the list fills in as they arrive). True when any verdict arrived. One run at
  *  a time across panels. */
 export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound?: () => void): Promise<boolean> {
-  if (!newsPrefs().ai) return false;
+  if (!aiWanted()) return false;
   while (inflight) await inflight.catch(() => false);  // NEWS and TOP both call: never two runs at once
-  const todo = items.filter((x) => x.id && x.title && !verdicts.has(vkey(x.id)));
+  // One language for the whole run: a :lang switch meanwhile must not file verdicts under the other language.
+  const lg = lang();
+  const key = (id: string) => `${lg}:${id}`;
+  const todo = items.filter((x) => x.id && x.title && !verdicts.has(key(x.id)));
   if (!todo.length || signal?.aborted) return false;
   const run = (async () => {
     let got = false;
     for (let round = 0; round < 4; round++) {
-      const left = todo.filter((x) => !verdicts.has(vkey(x.id)));
+      const left = todo.filter((x) => !verdicts.has(key(x.id)));
       if (!left.length || signal?.aborted) break;
       const sent = new Map(left.slice(0, 160).map((x) => [wireId(x.id), x] as const));
-      const d = await post("/api/ai/news/rank", { lang: lang(), items: [...sent].map(([id, x]) => ({
+      const d = await post("/api/ai/news/rank", { lang: lg, items: [...sent].map(([id, x]) => ({
         id, title: x.title, summary: x.summary ?? undefined, source: x.source ?? undefined })) });
       aiState.disabled = d.disabled ?? "";
       aiState.error = d.error ?? "";
@@ -71,10 +87,10 @@ export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound
       for (const [wid, v] of Object.entries(d.items as Record<string, Verdict>)) {
         const id = sent.get(wid)?.id;
         if (!id) continue;
-        if (!verdicts.has(vkey(id))) fresh = true;
-        verdicts.set(vkey(id), v);
+        if (!verdicts.has(key(id))) fresh = true;
+        verdicts.set(key(id), v);
       }
-      aiState.rated = [...verdicts.keys()].filter((k) => k.startsWith(`${lang()}:`)).length;
+      aiState.rated = [...verdicts.keys()].filter((k) => k.startsWith(`${lg}:`)).length;
       got ||= fresh;
       if (fresh && !signal?.aborted) onRound?.();
       if (d.disabled || d.error || !d.pending) break;
@@ -101,20 +117,34 @@ export function relBars(v: Verdict | undefined): HTMLElement {
   return bars;
 }
 
-/** Headline text: the translation with its yellow "Tradução:" label when there is one (and the original is not
- *  asked for), else the headline itself. */
-export function headlineText(title: string, v: Verdict | undefined, prefs: NewsPrefs): (string | HTMLElement)[] {
-  if (v?.tr && !prefs.original) return [el("span", { class: "nws-trl" }, t("Tradução: ", "Translation: ")), v.tr];
+/** Headline text: the translation with its yellow "Tradução:" label when there is one and translation is on, else
+ *  the headline itself. */
+export function headlineText(title: string, v: Verdict | undefined, prefs: Pick<NewsPrefs, "translate">): (string | HTMLElement)[] {
+  if (v?.tr && prefs.translate) return [el("span", { class: "nws-trl" }, t("Tradução: ", "Translation: ")), v.tr];
   return [title];
 }
+
+/** The translation to show: "" when translation is off or there is none. */
+export const shownTr = (v: Verdict | undefined, prefs: Pick<NewsPrefs, "translate"> = newsPrefs()) => (prefs.translate ? v?.tr ?? "" : "");
+
+/** The verdict as far as rating is on: the score and its reason only when `rate` is (translation stays apart). */
+export const rated = (v: Verdict | undefined, prefs: Pick<NewsPrefs, "rate"> = newsPrefs()) => (prefs.rate ? v : undefined);
 
 /** Row class from the score: 4–5 = important (bold headline font), 5 also hot (red, as in the reference), 1 = dimmed. */
 export const relClass = (v: Verdict | undefined) =>
   (v?.score === 5 ? "nws-hot nws-imp" : v?.score === 4 ? "nws-imp" : v?.score === 1 ? "nws-low" : "");
 
-/** Order and filter by the preferences: relevance first when asked, low scores hidden when asked. */
-export function arrange<T>(rows: T[], idOf: (r: T) => string, prefs: NewsPrefs): T[] {
-  const sc = (r: T) => verdictOf(idOf(r))?.score ?? 0;
-  const kept = prefs.ai && prefs.min ? rows.filter((r) => sc(r) >= prefs.min) : rows;
-  return prefs.ai && prefs.sort === "rel" ? kept.map((r, i) => [r, i] as const).sort((a, b) => sc(b[0]) - sc(a[0]) || a[1] - b[1]).map(([r]) => r) : kept;
+/** Order and filter by the preferences. "rel" sorts by the AI score when rating is on, then by `weight` (also when
+ *  rating is off, so the sort never depends on the AI — nor on translation), then in the feed's order (latest
+ *  first). "Relevant only" needs the ratings. */
+export function arrange<T>(rows: T[], idOf: (r: T) => string, prefs: NewsPrefs, weight: (r: T) => number = () => 0): T[] {
+  const sc = (r: T) => (prefs.rate ? verdictOf(idOf(r))?.score ?? 0 : 0);
+  const kept = prefs.rate && prefs.min ? rows.filter((r) => sc(r) >= prefs.min) : rows;
+  if (prefs.sort !== "rel") return kept;
+  return kept.map((r, i) => [r, i, sc(r), weight(r)] as const)
+    .sort((a, b) => b[2] - a[2] || b[3] - a[3] || a[1] - b[1]).map(([r]) => r);
 }
+
+/** Relevance without the AI for a feed story: regulator alerts first, then how many outlets carried it, then tickers. */
+export const storyWeight = (g: { alert?: boolean; others?: unknown[]; tickers?: unknown[] }) =>
+  (g.alert ? 1000 : 0) + (g.others?.length ?? 0) * 10 + Math.min(g.tickers?.length ?? 0, 5);
