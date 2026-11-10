@@ -14,6 +14,10 @@ import { svgIcon } from "../shell/topbar";
 import { load, save, settings as appSettings } from "../state";
 import type { View } from "../types";
 import { el, showError, toast } from "../ui";
+// aichart (show_chart/show_table cards, follow-up chips, screen awareness) loads with the first ASK render, not at
+// boot: ai.ts is a boot module (launchpad, journal… import its helpers), and aichart pulls in catchart.
+import type { OutSpec } from "./aichart";
+type AiChart = typeof import("./aichart");
 
 // ------------------------------------------------------------------ icons (outline, 24×24, currentColor)
 
@@ -73,6 +77,9 @@ export interface MdTool {
   error?: string;
   rows?: number | null;
   ms?: number;
+  /** read_panel: the panel's function and the route(s) it re-ran. */
+  fn?: string;
+  routes?: string[];
 }
 
 export interface MdOpts {
@@ -232,6 +239,7 @@ function toolInfo(x: MdTool | undefined): ToolInfo {
     }
     return { ...source, missing, id: clip(id || route.toUpperCase(), 18), what: route };
   }
+  if (x.name === "read_panel") return { ...source, missing, id: `${t("painel", "panel")} ${inp.slot ?? "?"}${x.fn ? ` ${x.fn}` : ""}`, what: t("painel", "panel") };
   if (x.name === "run_sql") return { ...(x.source ? srcParts(x.source) : { src: "QL", delay: "" }), missing: false, id: "SQL",
                                      what: x.rows != null ? `${x.rows} ${t("linhas", "rows")}` : "SQL" };
   return { ...srcParts(x.source || x.name || ""), missing: false, id: "", what: x.name ?? "" };
@@ -239,7 +247,8 @@ function toolInfo(x: MdTool | undefined): ToolInfo {
 
 function toolLabel(x: MdTool): string {
   const inp = x.input ?? {};
-  const what = x.name === "api_get" ? inp.path : x.name === "run_sql" ? `SQL: ${String(inp.sql ?? "").replace(/\s+/g, " ").slice(0, 120)}` : x.name;
+  const what = x.name === "api_get" ? inp.path : x.name === "run_sql" ? `SQL: ${String(inp.sql ?? "").replace(/\s+/g, " ").slice(0, 120)}`
+    : x.name === "read_panel" ? `${t("painel", "panel")} ${inp.slot ?? "?"}${x.routes?.length ? ` (${x.routes.join(", ")})` : ""}` : x.name;
   return [x.n != null ? `T${x.n}` : null, what, x.source ? `${t("fonte", "source")} ${x.source}` : x.ok ? t("fonte n/d", "source n/a") : null,
           x.asof ? `${t("data", "as of")} ${x.asof}` : null,
           x.rows != null ? `${x.rows} ${t("linhas", "rows")}` : null, x.ms != null ? `${x.ms} ms` : null, x.error ? `${t("erro", "error")}: ${x.error}` : null]
@@ -294,14 +303,25 @@ export interface AskOpenDetail {
   result?: { panelId: number; undo(): void } | null;
 }
 
+/** RTN and its aliases (routines.ts register()). */
+const RTN_NAMES = new Set(["RTN", "ROUTINES", "ROTINAS"]);
+
 function hostOpen(command: string, where: "active" | "new", avoid: number[]): AskOpenDetail {
   const d: AskOpenDetail = { command, where, avoid };
+  // RTN runs the user's routines: never opened from a model-proposed command (the worker refuses it too, ai.py
+  // _NOT_AUTOMATION); routines.ts dispatches this event itself for its own steps, so the guard lives here.
+  if (command.trim().toUpperCase().split(/\s+/).slice(0, 3).some((w) => RTN_NAMES.has(w))) {
+    d.handled = true;
+    d.result = null;
+    return d;
+  }
   window.dispatchEvent(new CustomEvent<AskOpenDetail>(ASK_OPEN_EVENT, { detail: d }));
   return d;
 }
 
-/** Tools that drive screens rather than fetch data: no citation number, not listed under Sources. */
-const ACTION_TOOLS = new Set(["suggest_command", "open_panel", "open_layout"]);
+/** Tools that drive screens or put a chart / table / follow-up chips in the answer rather than fetch data: no
+ *  citation number, not listed under Sources. */
+const ACTION_TOOLS = new Set(["suggest_command", "open_panel", "open_layout", "show_chart", "show_table", "suggest_followups"]);
 const isAction = (name?: string) => !!name && ACTION_TOOLS.has(name);
 
 /** First sentence (or clause before ':'/';') of a help text, for the platform catalogue. */
@@ -362,8 +382,12 @@ const PRESETS_GEN: [string, string, string][] = [
 ];
 
 /** Changes listed under "What's New"; bump NEWS_ID when adding one so the orange dot comes back. */
-const NEWS_ID = "2026-10-31b";
+const NEWS_ID = "2026-11-10";
 const WHATS_NEW: [string, string, string][] = [
+  ["2026-11-10", "Gráficos e tabelas na resposta (com Exportar CSV e Abrir como painel), perguntas sugeridas para continuar, e o ASK enxerga os painéis abertos: “compare estes dois gráficos” lê os dados de cada painel (os pessoais só com a carteira permitida).",
+   "Charts and tables in the answer (with Export CSV and Open as panel), suggested follow-up questions, and ASK sees the open panels: “compare these two charts” reads each panel's data (personal ones only with portfolio access allowed)."],
+  ["2026-11-10", "Workflows seus: roteiros com parâmetros ($TICKER, $PERIOD…) e etapas, criados à mão ou com Salvar conversa (a IA resume a conversa; você revisa). Importar/exportar em JSON.",
+   "Your own workflows: scripts with parameters ($TICKER, $PERIOD…) and steps, made by hand or with Save thread (AI distils the thread; you review). Import/export as JSON."],
   ["2026-10-31", "Tema Moderno: o ASK vira um chat (Histórico / Nova, VOCÊ / IA, copiar e gerar de novo em cada resposta) com modo de resposta: Normal, Rápido (modelo mais barato) ou Profundo (mais esforço).",
    "Modern theme: ASK becomes a chat (History / New, YOU / AI, copy and regenerate on each answer) with an answer mode: Normal, Fast (cheapest model) or Deep (more effort)."],
   ["2026-10-31", "O ASK abre telas de verdade: peça “abre o gráfico da VALE3 com IFR” e o painel abre ao lado, com um chip “Abriu …” e Desfazer. Vários de uma vez (até 4) também. Desligue em Ajustes → Executar ações automaticamente para voltar aos botões.",
@@ -404,7 +428,9 @@ LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você p
 
 ## Atalhos
 - **PETR4 ASK** põe PETR4 no contexto; **ASK <pergunta>** pergunta direto.
-- **Workflows** traz roteiros prontos (resumo da empresa, preparar resultado, juros e Copom…).
+- **Workflows** traz roteiros prontos (resumo da empresa, preparar resultado, juros e Copom…) e os seus: crie com parâmetros ($TICKER, $PERIOD…) e etapas, ou use **Salvar conversa** para a IA montar um a partir desta conversa (você revisa antes de salvar). Importar/Exportar em JSON.
+- **Painéis na tela**: o ASK recebe a lista dos painéis abertos (função, ativo, opções — nunca os dados desenhados) e lê os dados de um painel quando você pede (“compare estes dois gráficos”). Painéis com dados pessoais (LEDGER, PORT, listas do W…) ficam ocultos sem a permissão da carteira.
+- Respostas podem trazer **gráficos e tabelas** (Exportar CSV; **Abrir como painel** quando os dados vieram de uma rota conhecida) e **perguntas sugeridas** para continuar.
 - Enter envia, Shift+Enter quebra linha; o botão de enviar vira Parar durante a resposta.
 
 ## Tema Moderno: chat
@@ -435,7 +461,9 @@ LEDGER, PORT, PERF, RISK, snapshots and alerts stay out unless you allow them in
 
 ## Shortcuts
 - **PETR4 ASK** puts PETR4 in context; **ASK <question>** asks at once.
-- **Workflows** has ready-made scripts (company primer, earnings prep, rates & Copom…).
+- **Workflows** has ready-made scripts (company primer, earnings prep, rates & Copom…) and your own: create one with parameters ($TICKER, $PERIOD…) and steps, or use **Save thread** to have AI build one from this thread (you review before saving). Import/Export as JSON.
+- **Panels on screen**: ASK gets the list of open panels (function, security, options — never the drawn data) and reads a panel's data when you ask (“compare these two charts”). Panels with personal data (LEDGER, PORT, W lists…) stay hidden without portfolio access.
+- Answers may carry **charts and tables** (Export CSV; **Open as panel** when the data came from a known route) and **suggested follow-up questions**.
 - Enter sends, Shift+Enter adds a line; the send button becomes Stop while answering.
 
 ## Modern theme: chat
@@ -443,6 +471,11 @@ In the Modern theme (dark or light) ASK becomes a chat: **History** and **New** 
 - ASKB's Projects and Drive don't exist here: there is nowhere to keep files.
 
 AI answers are not deterministic and are not investment advice: check the sources.`;
+
+// The user's workflows as the account sync carries them (ASK keeps them in the worker; this key mirrors them, see
+// loadWorkflows and the worker's aiworkflows.py). Not under pbb.ask.*, which stays on this computer.
+const WF_MIRROR = "pbb.askwf";
+const WF_MIRROR_MAX = 120_000; // characters of JSON; zlib + encryption keep it well under settingsync.MAX_BLOB
 
 const DEFAULT_WATCH = ["PETR4", "VALE3", "ITUB4", "MGLU3", "DEMO3"]; // W's default main list (same as launchpad.ts)
 // Display name of W's main list (launchpad.ts mainListName; read here, not imported: launchpad imports this module,
@@ -501,6 +534,7 @@ register({
     "ASKB-style AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a source-and-date chip tied to the query. It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History and Settings; « collapses it. In the box: Optimize (rewrites the question with the cheapest model), Workflows, a paperclip to attach another security or a W list as context, and send. ASKB's Projects and Drive are left out (there is no file storage). In the Modern theme the screen becomes a chat (History / New, copy and regenerate per answer) with a Normal, Fast (cheapest model) or Deep (more effort) answer mode. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
   ],
   async render(v) {
+    const AC: AiChart = await import("./aichart");
     const convKey = `pbb.ask.conv.${v.panelId}`;
     let convId: string | null = load<string | null>(convKey, null);
     // A question tail is asked once, on the panel's first render: re-renders (restart, workspace switch) replay the
@@ -790,13 +824,204 @@ register({
     function workflowsPop(anchor: HTMLElement, place: "right" | "above") {
       const item = (pt: string, en: string, q: string) =>
         el("button", { class: "ai-pop-i", title: q, onclick: () => { closePops(); send(q); } }, t(pt, en), el("small", {}, q));
+      const mine: any[] = userWf?.items ?? [];
+      const act = (label: string, title: string, run: () => void) =>
+        el("button", { class: "ai-act-b", title, onclick: () => { closePops(); run(); } }, label);
       openPop(anchor, place,
+        el("div", { class: "ai-pop-h" }, t("Meus workflows", "My workflows")),
+        ...mine.map((w) => el("div", { class: "ai-pop-i aio-wf-i", role: "button", tabindex: "0", title: w.description || w.title,
+                                       onclick: () => { closePops(); runSheet(w); },
+                                       onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") { closePops(); runSheet(w); } } },
+          el("span", { class: "aio-wf-t" }, w.title,
+            el("small", {}, `${w.steps.length} ${t("etapas", "steps")}${w.params.length ? ` · ${w.params.map((x: any) => `$${x.name}`).join(" ")}` : ""}`)),
+          el("button", { class: "aio-wf-ed", title: t("Editar", "Edit"), onclick: (e: Event) => { e.stopPropagation(); closePops(); editor(w); } }, "✎"))),
+        ...(mine.length ? [] : [el("div", { class: "ai-pop-note" }, t("Crie um roteiro seu (com parâmetros como $TICKER) ou salve uma conversa como workflow.",
+                                                                        "Create your own script (with parameters such as $TICKER) or save a thread as a workflow."))]),
+        el("div", { class: "aio-wf-acts" },
+          act(t("+ Novo", "+ New"), t("Criar um workflow à mão", "Create a workflow by hand"), () => editor()),
+          ...(convId ? [act(t("Salvar conversa", "Save thread"), t("A IA resume esta conversa num workflow; você revisa antes de salvar", "AI distils this thread into a workflow; you review before saving"), () => distillConv())] : []),
+          act(t("Importar", "Import"), t("Importar workflows de um arquivo JSON", "Import workflows from a JSON file"), () => importWf()),
+          ...(mine.length ? [act(t("Exportar", "Export"), t("Salvar seus workflows num arquivo JSON", "Save your workflows to a JSON file"), () => exportWf())] : [])),
         ...(sec ? [el("div", { class: "ai-pop-h" }, sec), ...PRESETS_SEC.map(([pt, en, f]) => item(pt, en, f(sec!)))] : []),
         el("div", { class: "ai-pop-h" }, t("Mercado", "Market")),
         ...PRESETS_GEN.map(([pt, en, q]) => item(pt, en, q)),
         ...(sec ? [] : [el("div", { class: "ai-pop-note" }, t("Com um ativo em contexto (ex.: PETR4 ASK) aparecem os roteiros da empresa.",
                                                               "With a security in context (e.g. PETR4 ASK) the company scripts appear."))]));
       if (place === "right" && pop) wfNav.classList.add("ai-on");
+    }
+    // ---- user workflows (OB-5.4): stored by the worker (ai_workflow), mirrored in WF_MIRROR for the account sync
+    let userWf: any = null;
+    // Capped so one big workflow set can never exceed the account-sync item limit (settingsync.MAX_BLOB, 256 KB
+    // encrypted) and block the sync of every other preference: the newest edits are kept up to WF_MIRROR_MAX
+    // characters; the rest stay only in this computer's worker (a missing item is not a deletion for the merge).
+    const mirrorOf = (d: any) => {
+      const all = [...(d.items ?? [])].map(({ updated: _u, ...x }: any) => x);
+      const deleted = d.deleted ?? {};
+      let size = JSON.stringify(deleted).length + 64;
+      const kept: any[] = [];
+      for (const w of [...all].sort((a: any, b: any) => (b.mtime ?? 0) - (a.mtime ?? 0))) {
+        const n = JSON.stringify(w).length + 1;
+        if (size + n > WF_MIRROR_MAX) continue;
+        size += n;
+        kept.push(w);
+      }
+      kept.sort((a: any, b: any) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return kept.length < all.length ? { items: kept, deleted, unsynced: all.length - kept.length } : { items: kept, deleted };
+    };
+    const applyWf = (d: any) => { userWf = d; save(WF_MIRROR, mirrorOf(d)); };
+    async function loadWorkflows() {
+      try {
+        let d = await api("/api/ai/workflows", { signal: v.signal });
+        const m = load<any>(WF_MIRROR, null);
+        // Another computer's copy arrived through the account sync: merge it (newer edit wins per workflow).
+        if (m && Array.isArray(m.items) && JSON.stringify(m) !== JSON.stringify(mirrorOf(d))) d = await post("/api/ai/workflows/sync", m);
+        applyWf(d);
+      } catch { /* the built-in scripts still work */ }
+    }
+    function downloadJson(name: string, doc: unknown) {
+      const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" })), download: name });
+      document.body.append(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+    function exportWf() {
+      const items = (userWf?.items ?? []).map(({ id: _i, mtime: _m, updated: _u, ...x }: any) => x);
+      downloadJson("personalbb-ask-workflows.json", { format: "personalbb.ask-workflows", version: 1, exported: new Date().toISOString(), items });
+    }
+    function importWf() {
+      const inp = el("input", { type: "file", accept: ".json,application/json" }) as HTMLInputElement;
+      inp.onchange = async () => {
+        const f = inp.files?.[0];
+        if (!f) return;
+        if (f.size > 1_000_000) return toast(t("Arquivo grande demais", "File too large"));
+        try {
+          const d = await post("/api/ai/workflows/import", { doc: await f.text() });
+          applyWf(d);
+          toast(t(`${d.added} importado(s), ${d.skipped} já existia(m)`, `${d.added} imported, ${d.skipped} already there`) +
+                (d.errors?.length ? ` · ${d.errors.length} ${t("com erro", "with errors")}: ${d.errors[0]}` : ""), 6000);
+        } catch (e) { toast(String((e as Error).message), 6000); }
+      };
+      inp.click();
+    }
+    async function distillConv() {
+      if (!convId) return toast(t("Abra uma conversa primeiro", "Open a thread first"));
+      if (busy) return toast(t("Aguarde a resposta atual", "Wait for the current answer"));
+      const sh = sheet(t("Salvar como workflow", "Save as workflow"),
+        el("div", { class: "ai-progress" }, t("a IA está resumindo a conversa num workflow…", "AI is distilling the thread into a workflow…")));
+      try {
+        const d = await post("/api/ai/workflows/distill", { conv_id: convId });
+        refreshMeta();
+        editor(d.draft, `${t("Rascunho da IA", "AI draft")} (${usd(d.cost)}) — ${t("revise e salve", "review and save")}`);
+      } catch (e) {
+        sh.querySelector(".ai-sheet-in")?.replaceChildren(el("div", { class: "down" }, String((e as Error).message)));
+      }
+    }
+    /** The workflow editor (new, edit, or the model's draft): title, description, parameters, ordered steps. */
+    function editor(w?: any, note?: string) {
+      const types: string[] = userWf?.param_types ?? ["ticker", "tickers", "period", "text", "number", "date"];
+      const toolNames: string[] = (userWf?.tools ?? ["api_get", "run_sql", "read_panel", "show_chart", "show_table", "open_panel", "suggest_command"])
+        .filter((x: string) => x !== "suggest_followups");
+      const d: any = JSON.parse(JSON.stringify(w ?? {
+        title: "", description: "",
+        params: [{ name: "TICKER", type: "ticker", label: t("Ativo", "Security"), default: sec ?? "" }],
+        steps: [{ prompt: t("Faça um resumo de $TICKER: ", "Summarise $TICKER: "), tools: [] }],
+      }));
+      const field = (label: string, node: Node) => el("label", { class: "aio-wf-f" }, el("span", {}, label), node);
+      const title = el("input", { value: d.title, maxlength: "80", oninput: () => { d.title = title.value; } }) as HTMLInputElement;
+      const desc = el("textarea", { rows: "2", maxlength: "400", oninput: () => { d.description = desc.value; } }) as HTMLTextAreaElement;
+      desc.value = d.description ?? "";
+      const paramsBox = el("div", { class: "aio-wf-ps" });
+      const stepsBox = el("div", { class: "aio-wf-ss" });
+      const paintParams = () => paramsBox.replaceChildren(...d.params.map((p: any, i: number) => {
+        const name = el("input", { value: `$${p.name}`, maxlength: "17", title: t("Nome, usado nas perguntas como $NOME", "Name, used in the questions as $NAME"),
+                                   oninput: () => { p.name = name.value.replace(/^\$/, "").toUpperCase(); } }) as HTMLInputElement;
+        const type = el("select", { onchange: () => { p.type = type.value; } }, ...types.map((x) => el("option", { value: x, selected: x === p.type }, x))) as HTMLSelectElement;
+        const dflt = el("input", { value: p.default ?? "", placeholder: t("padrão", "default"), oninput: () => { p.default = dflt.value; } }) as HTMLInputElement;
+        const label = el("input", { value: p.label ?? "", placeholder: t("descrição", "label"), maxlength: "40", oninput: () => { p.label = label.value; } }) as HTMLInputElement;
+        return el("div", { class: "aio-wf-p" }, name, type, dflt, label,
+          el("button", { class: "ai-act-b", title: t("Remover", "Remove"), onclick: () => { d.params.splice(i, 1); paintParams(); } }, "×"));
+      }), el("button", { class: "ai-act-b", onclick: () => { if (d.params.length < 8) { d.params.push({ name: "", type: "text", label: "", default: "" }); paintParams(); } } },
+             t("+ Parâmetro", "+ Parameter")));
+      const paintSteps = () => stepsBox.replaceChildren(...d.steps.map((st: any, i: number) => {
+        const q = el("textarea", { rows: "3", maxlength: "2000", oninput: () => { st.prompt = q.value; } }) as HTMLTextAreaElement;
+        q.value = st.prompt ?? "";
+        st.tools ??= [];
+        const pins = el("details", { class: "aio-wf-pin" },
+          el("summary", {}, st.tools.length ? `${t("ferramentas", "tools")}: ${st.tools.join(", ")}` : t("todas as ferramentas", "all tools")),
+          ...toolNames.map((n) => {
+            const cb = el("input", { type: "checkbox", checked: st.tools.includes(n),
+                                     onchange: () => { st.tools = cb.checked ? [...st.tools, n] : st.tools.filter((x: string) => x !== n); } }) as HTMLInputElement;
+            return el("label", {}, cb, n);
+          }));
+        const move = (k: number) => { const j = i + k; if (j < 0 || j >= d.steps.length) return; [d.steps[i], d.steps[j]] = [d.steps[j], d.steps[i]]; paintSteps(); };
+        return el("div", { class: "aio-wf-s" },
+          el("div", { class: "aio-wf-sh" }, el("b", {}, `${t("Etapa", "Step")} ${i + 1}`), el("span", { style: { flex: "1" } }),
+            el("button", { class: "ai-act-b", title: t("Subir", "Up"), onclick: () => move(-1) }, "↑"),
+            el("button", { class: "ai-act-b", title: t("Descer", "Down"), onclick: () => move(1) }, "↓"),
+            el("button", { class: "ai-act-b", title: t("Remover", "Remove"), onclick: () => { if (d.steps.length > 1) { d.steps.splice(i, 1); paintSteps(); } } }, "×")),
+          q, pins);
+      }), el("button", { class: "ai-act-b", onclick: () => { if (d.steps.length < 10) { d.steps.push({ prompt: "", tools: [] }); paintSteps(); } } }, t("+ Etapa", "+ Step")));
+      paintParams();
+      paintSteps();
+      const err = el("div", { class: "down" });
+      const sh = sheet(w?.id ? t("Editar workflow", "Edit workflow") : t("Novo workflow", "New workflow"),
+        ...(note ? [el("div", { class: "ai-meta aio-wf-note" }, note)] : []),
+        field(t("Título", "Title"), title), field(t("Descrição", "Description"), desc),
+        el("div", { class: "ai-h" }, t("Parâmetros", "Parameters")),
+        el("div", { class: "ai-meta" }, t("Use-os nas perguntas como $TICKER, $PERIOD, $PEERS…", "Use them in the questions as $TICKER, $PERIOD, $PEERS…")), paramsBox,
+        el("div", { class: "ai-h" }, t("Etapas (enviadas em ordem, na mesma conversa)", "Steps (sent in order, in one thread)")), stepsBox,
+        err,
+        el("div", { class: "aio-wf-acts" },
+          el("button", { class: "btn primary", onclick: async () => {
+            try {
+              const r = await post("/api/ai/workflows", { ...d, id: w?.id });
+              applyWf(r);
+              toast(t("Workflow salvo", "Workflow saved"));
+              sh.remove();
+              paintTabs();
+            } catch (e) { err.textContent = String((e as Error).message); }
+          } }, t("Salvar", "Save")),
+          ...(w?.id ? [el("button", { class: "ai-act-b", onclick: async () => {
+            if (!confirm(t(`Apagar o workflow “${w.title}”?`, `Delete the workflow “${w.title}”?`))) return;
+            try { applyWf(await post("/api/ai/workflows/delete", { id: w.id })); sh.remove(); paintTabs(); } catch (e) { err.textContent = String((e as Error).message); }
+          } }, t("Apagar", "Delete"))] : [])));
+      title.focus();
+    }
+    /** Fill the parameters, then run the steps as questions of a new thread. */
+    function runSheet(w: any) {
+      const inputs = new Map<string, HTMLInputElement>();
+      const rows = w.params.map((p: any, i: number) => {
+        const val = p.type === "ticker" && i === 0 && sec ? sec : p.default ?? "";
+        const inp = el("input", { value: val, placeholder: p.type === "period" ? "1Y" : p.type === "date" ? "AAAA-MM-DD" : p.type === "tickers" ? "VALE3, PETR4" : "" }) as HTMLInputElement;
+        inputs.set(p.name, inp);
+        return el("label", { class: "aio-wf-f" }, el("span", {}, `$${p.name}${p.label ? ` — ${p.label}` : ""} (${p.type})`), inp);
+      });
+      const err = el("div", { class: "down" });
+      const go = async () => {
+        try {
+          const d = await post("/api/ai/workflows/render", { id: w.id, values: Object.fromEntries([...inputs].map(([k, x]) => [k, x.value])) });
+          sh.remove();
+          runSteps(d.title, d.steps);
+        } catch (e) { err.textContent = String((e as Error).message); }
+      };
+      const sh = sheet(w.title, ...(w.description ? [el("div", { class: "ai-meta" }, w.description)] : []), ...rows,
+        el("ol", { class: "aio-wf-prev" }, ...w.steps.map((x: any) => el("li", {}, x.prompt, x.tools?.length ? el("small", {}, ` [${x.tools.join(", ")}]`) : null))),
+        err,
+        el("div", { class: "aio-wf-acts" }, el("button", { class: "btn primary", onclick: go }, t("Executar", "Run")),
+          el("button", { class: "ai-act-b", onclick: () => { sh.remove(); editor(w); } }, t("Editar", "Edit"))));
+      for (const x of inputs.values()) x.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      [...inputs.values()][0]?.focus();
+    }
+    async function runSteps(title: string, steps: { prompt: string; tools: string[] }[]) {
+      if (busy) return toast(t("Aguarde a resposta atual", "Wait for the current answer"));
+      newThread();
+      for (let i = 0; i < steps.length; i++) {
+        await send(steps[i].prompt, undefined, { pin: steps[i].tools, label: `${title} · ${i + 1}/${steps.length}` });
+        if (lastOutcome !== "ok") {
+          if (i < steps.length - 1) toast(t(`Workflow parado na etapa ${i + 1} de ${steps.length}`, `Workflow stopped at step ${i + 1} of ${steps.length}`));
+          break;
+        }
+      }
     }
     function attachPop(anchor: HTMLElement) {
       const inp = el("input", { placeholder: t("ticker, ex.: VALE3", "ticker, e.g. VALE3"), maxlength: "24" }) as HTMLInputElement;
@@ -919,7 +1144,8 @@ register({
     // ---- thread rendering
     function userBubble(text: string, ctx?: any) {
       const att: Attach[] = ctx?.attach ?? [];
-      const attLine = att.length ? el("span", { class: "ai-ubub-att" }, `${t("anexos", "attached")}: ${att.map((a) => (a.kind === "security" ? a.id : `W ${a.name}`)).join(" · ")}`) : null;
+      const attLine = att.length ? el("span", { class: "ai-ubub-att" }, `${t("anexos", "attached")}: ${att.map((a) => (a.kind === "security" ? a.id : `W ${a.name}`)).join(" · ")}`)
+        : typeof ctx?.wf === "string" && ctx.wf ? el("span", { class: "ai-ubub-att" }, `Workflow: ${ctx.wf}`) : null;
       if (chat) {
         col.append(el("div", { class: "ai-msg ai-msg-u" }, el("span", { class: "ai-who" }, t("VOCÊ", "YOU")), el("div", { class: "ai-msg-b" }, text, attLine)));
         return;
@@ -950,6 +1176,8 @@ register({
       const srcSum = el("summary");
       const srcs = el("details", { class: "ai-srcs", hidden: true }, srcSum, srcList) as HTMLDetailsElement;
       const sug = el("div", { class: "ai-sug" });
+      const outs = el("div", { class: "aio-outs" });
+      const fups = el("div", { class: "aio-fupw" });
       const foot = el("div", { class: "ai-meta" });
       const raw = { text: "" };
       let blk: HTMLElement;
@@ -972,9 +1200,9 @@ register({
                                           onclick: () => (busy ? toast(t("Aguarde a resposta atual ou pare-a", "Wait for the current answer or stop it")) : send(q.text, q.ctx ?? {})) },
                                 icon("regen", "", 1.6)) : null;
         blk = el("div", { class: "ai-a ai-msg ai-msg-a" }, el("span", { class: "ai-who" }, t("IA", "AI")),
-          el("div", { class: "ai-msg-b" }, progress, answer, srcs, sug, foot), el("div", { class: "ai-msg-acts" }, copyBtn, regen));
+          el("div", { class: "ai-msg-b" }, progress, outs, answer, srcs, sug, fups, foot), el("div", { class: "ai-msg-acts" }, copyBtn, regen));
       } else {
-        blk = el("div", { class: "ai-a" }, icon("spark", "ai-spark", 1.4), progress, answer, srcs, sug, foot);
+        blk = el("div", { class: "ai-a" }, icon("spark", "ai-spark", 1.4), progress, outs, answer, srcs, sug, fups, foot);
       }
       col.append(blk);
       const focusTool = (n: number) => {
@@ -997,7 +1225,9 @@ register({
             el("span", { class: "ai-srcs-w" }, [x.source || info.src, x.name === "api_get" ? String(x.input?.path ?? "") : info.what, shortDate(x.asof), x.error ?? ""].filter(Boolean).join(" · ")));
         }));
       };
-      return { blk, progress, answer, srcs, sug, foot, raw, focusTool, paintSources };
+      const addOutput = (o: OutSpec) => outs.append(AC.outputCard(v, o, { open: openCmd, allowPortfolio: () => !!st?.settings?.allow_portfolio, onSource: focusTool }));
+      const setFollowups = (qs: string[]) => fups.replaceChildren(...(qs.length ? [AC.followupChips(qs, (q) => send(q))] : []));
+      return { blk, progress, answer, srcs, sug, foot, raw, focusTool, paintSources, addOutput, setFollowups };
     }
 
     // A screen button opens in a new panel beside ASK (the thread stays on screen); without the shell wiring it
@@ -1061,6 +1291,8 @@ register({
       b.answer.replaceChildren(md(turn.text || "", mdOpts(true)));
       for (const a of turn.actions ?? []) b.sug.append(actionChip(a, false, []));
       for (const s of turn.suggest ?? []) b.sug.append(suggestBtn(s));
+      for (const o of turn.outputs ?? []) b.addOutput(o);
+      b.setFollowups(turn.followups ?? []);
       b.foot.textContent = turn.cost != null ? `${turn.model ?? ""} · ${usd(turn.cost)}` : "";
     }
 
@@ -1121,9 +1353,14 @@ register({
       }
     }
 
-    /** Ask `text`. reuse: the context of an earlier question (Regenerate), sent as it was; the box is left alone. */
-    async function send(text: string, reuse?: any) {
+    /** How the last send() ended: a workflow run stops at anything but "ok". */
+    let lastOutcome: "ok" | "error" | "stopped" = "ok";
+
+    /** Ask `text`. reuse: the context of an earlier question (Regenerate), sent as it was (with the panels on screen
+     *  now); the box is left alone. step: a workflow step (its pinned tools and the label shown on the question). */
+    async function send(text: string, reuse?: any, step?: { pin?: string[]; label?: string }) {
       text = text.trim();
+      lastOutcome = "error";
       if (!text || busy) return;
       if (st && !st.key) { keyNote.hidden = false; return; }
       closePops();
@@ -1134,7 +1371,12 @@ register({
         undoEl.hidden = true;
         grow();
       }
-      const ctx = reuse ?? { security: sec, fn: v.ctx.fn, attach: attach.length ? attach : undefined };
+      // Panels on screen (screen awareness): commands only, personal ones hidden unless the portfolio opt-in is on.
+      const panels = AC.screenPanels(v.panelId, !!st?.settings?.allow_portfolio);
+      const ctx = { ...(reuse ?? { security: sec, fn: v.ctx.fn, attach: attach.length ? attach : undefined }),
+                    panels: panels.length ? panels : undefined, wf: step?.label ?? reuse?.wf };
+      // A workflow step's pinned tools; Regenerate re-sends the pin its question was asked with (kept as ctx.pin).
+      const pin: string[] | undefined = step?.pin ?? (Array.isArray(reuse?.pin) ? reuse.pin : undefined);
       userBubble(text, ctx);
       if (!reuse) {
         attach = [];
@@ -1163,6 +1405,7 @@ register({
           // The function catalogue goes with a conversation's first question (and once per panel render, in case
           // the build changed); the worker keeps it with the conversation for the follow-ups.
           body: JSON.stringify({ conv_id: convId, text, ctx, ...(chat ? { mode: askMode } : {}),
+                                 ...(pin?.length ? { pin_tools: pin } : {}),
                                  ...(!convId || !catalogueSent ? { functions: functionCatalogue() } : {}) }),
         });
         if (!res.ok || !res.body) {
@@ -1203,21 +1446,26 @@ register({
               if (x) Object.assign(x, { ok: ev.ok, source: ev.source ?? null, asof: ev.asof ?? null, error: ev.error, rows: ev.rows, ms: ev.ms, n: ev.n ?? x.n });
               b.paintSources(tools);
               if (answer) schedule();
-            } else if (ev.type === "suggest") b.sug.append(suggestBtn(ev));
+            } else if (ev.type === "chart" || ev.type === "table") {
+              b.addOutput({ ...ev, kind: ev.type });
+              if (gap() < 60) log.scrollTop = log.scrollHeight;
+            } else if (ev.type === "followups") b.setFollowups(ev.questions ?? []);
+            else if (ev.type === "suggest") b.sug.append(suggestBtn(ev));
             else if (ev.type === "action") {
               b.sug.append(actionChip(ev, true, opened));
               setTimeout(() => { if (!v.signal.aborted) ta.focus({ preventScroll: true }); });  // keep typing in ASK
             }
             else if (ev.type === "note") b.foot.append(el("div", {}, `⚠ ${ev.text}`));
-            else if (ev.type === "error") b.foot.append(el("div", { class: "down" }, ev.error));
+            else if (ev.type === "error") { b.foot.append(el("div", { class: "down" }, ev.error)); lastOutcome = "error"; }
             else if (ev.type === "done") {
               b.foot.prepend(`${usd(ev.cost)} · ${t("hoje", "today")} ${usd(ev.spent_today)} / ${usd(ev.budget_usd)}`);
+              if (!b.foot.querySelector(".down")) lastOutcome = "ok";
             }
           }
         }
       } catch (e) {
-        if ((e as Error).name !== "AbortError") b.foot.append(el("div", { class: "down" }, String((e as Error).message)));
-        else b.foot.append(el("div", { class: "muted" }, t("interrompido", "stopped")));
+        if ((e as Error).name !== "AbortError") { b.foot.append(el("div", { class: "down" }, String((e as Error).message))); lastOutcome = "error"; }
+        else { b.foot.append(el("div", { class: "muted" }, t("interrompido", "stopped"))); lastOutcome = "stopped"; }
       } finally {
         if (raf) cancelAnimationFrame(raf);
         paint(true);
@@ -1237,6 +1485,7 @@ register({
 
     await refreshMeta();
     refreshTabs();
+    loadWorkflows();
     if (pending) { convId = null; save(convKey, null); }  // a question from the search opens a new conversation
     if (convId) await loadConv(convId);
     else showHome();

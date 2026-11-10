@@ -344,8 +344,8 @@ Order chosen by the user: CFTC, fundamental scores, technical screen, options ag
 
 | Id | Item | Owner | Status |
 |---|---|---|---|
-| W3-1 | CHART indicator library + study registry (= OB-3.1/OB-3.2): Keltner, Donchian, Supertrend, PSAR, CCI, Williams %R, MFI, CMF, Aroon, Vortex, TRIX, KST, StochRSI, ROC, KAMA, PPO, pivots…; one registry entry each, shared golden vectors with `techind.py` | w3-studies | in progress |
-| W3-2 | Options strategy builder with templates (iron condor, butterfly, strangle, calendar, spreads; automatic leg selection, P&L curves at several dates, probability of profit under stated assumptions) + earnings implied move (near straddle vs historical post-earnings moves) | w3-optstrat | in progress |
+| W3-1 | CHART indicator library + study registry (= OB-3.1/OB-3.2): Keltner, Donchian, Supertrend, PSAR, CCI, Williams %R, MFI, CMF, Aroon, Vortex, TRIX, KST, StochRSI, ROC, KAMA, PPO, pivots…; one registry entry each, shared golden vectors with `techind.py` | w3-studies | built — studyregistry.ts (34 studies, 21 new in indicators.ts) = techind.STUDIES, GET /api/studies (public), FLDS TECH_STUDIES, CHART usage/help; tests studies.test.ts + indicator-golden (54 new cases) + test_techind; not run live in the app; open: editable params, intraday pivotRef/firstSessionComplete, rawHigh/rawLow nulls, `CHART CCI US` parsing |
+| W3-2 | Options strategy builder with templates (iron condor, butterfly, strangle, calendar, spreads; automatic leg selection, P&L curves at several dates, probability of profit under stated assumptions) + earnings implied move (near straddle vs historical post-earnings moves) | w3-optstrat | built — optstrat.py (OSTR) + earnmove.py (ERNM), ostrat.ts/ernmove.ts, GET /api/ostr, /api/ernm (public, refresh=1 = side effect), FLDS OPT_STRAT_POP/OPT_EARN_IMPLIED_MOVE, links OPT/OPTUS → OSTR, ERN/OPTUS → ERNM; tests test_optstrat + test_earnmove; no live brapi/Cboe run |
 
 User decision 2026-11-10 (roadmap-w1): the packs Phase 0 (OB-0.1–0.7) and then `REG` with statsmodels (OB-3.4/3.5, scipy extras OB-3.7) come **after waves 1–4** of this roadmap; roadmap-w1 will claim them then.
 
@@ -353,7 +353,82 @@ User decision 2026-11-10 (roadmap-w1): the packs Phase 0 (OB-0.1–0.7) and then
 
 | Id | Item | Owner | Status |
 |---|---|---|---|
-| W4-1 | ASK structured output (= OB-5.3 + tables): `show_chart` / `show_table` tools, validated server-side, drawn with the terminal's own helpers, "abrir como painel" when the data came from a known route; + follow-up chips (OB-5.1) | roadmap-w1 | in progress |
-| W4-2 | ASK screen awareness (= OB-5.5): open panels (command, tickers, params) as context, `read_panel` through `api_get` with the exposure policy and `allow_portfolio` | roadmap-w1 | in progress |
-| W4-3 | Custom reusable workflows (= OB-5.4): save a thread or a hand-built sequence as a parameterised workflow ($TICKER, $PERIOD…), catalogue next to the predefined ones | roadmap-w1 | in progress |
-| W4-4 | Command routines (= OB-4.4): `.pbb`-style scripts of queries, calculations and exports with variables, B3-calendar dates, foreach; run history | roadmap-w1 | in progress |
+| W4-1 | ASK structured output (= OB-5.3 + tables): `show_chart` / `show_table` tools, validated server-side, drawn with the terminal's own helpers, "abrir como painel" when the data came from a known route; + follow-up chips (OB-5.1) | roadmap-w1 | built — ai.py show_chart / show_table / suggest_followups tools validated server-side, aichart.ts answer cards (terminal chart/table helpers, CSV export, "abrir como painel" via the route's function or the internal ASKV panel), follow-up chips; aichart now loads lazily with the first ASK render (boot budget). Tests: test_ai_charts (9), tsc/build/budget green. Not run: a live ASK session (real model never called) or a UI drive |
+| W4-2 | ASK screen awareness (= OB-5.5): open panels (command, tickers, params) as context, `read_panel` through `api_get` with the exposure policy and `allow_portfolio` | roadmap-w1 | built — the UI sends the open panels' commands (never their data; personal ones hidden without the opt-in, RTN only by name), ai.screen_panels sanitises them into <paineis_abertos>, read_panel runs only routes panel_routes derives, through api_get with the exposure policy and allow_portfolio; RTN is a system panel and never openable by ASK (worker _NOT_AUTOMATION + ai.ts hostOpen). Tests: test_ai_panels (11, incl. RTN). Not run: live ASK or UI drive |
+| W4-3 | Custom reusable workflows (= OB-5.4): save a thread or a hand-built sequence as a parameterised workflow ($TICKER, $PERIOD…), catalogue next to the predefined ones | roadmap-w1 | built — aiworkflows.py: user workflows in table ai_workflow (NEVER for ASK, catalogued in schema.py), GET/POST /api/ai/workflows (+delete/import/sync/render/distill, served through ai.ROUTES_*), parameters ($TICKER, $PERIOD…), pins, account sync key pbb.askwf (sync.ts), distill via structured output (forced tool_choice returns 400 on Opus 5.5 / Sonnet 5.5 / Fable 5.1). Tests: test_aiworkflows (11), mocked model only. Not run: a real distill call, sync between two computers, UI drive |
+| W4-4 | Command routines (= OB-4.4): `.pbb`-style scripts of queries, calculations and exports with variables, B3-calendar dates, foreach; run history | roadmap-w1 | built — routines.py (RTN, ROUTE_MODULES; tables routine/routine_run + index catalogued; routes and tables NEVER for ASK), routinerun.ts + functions/routines.ts (editor, variables, B3-calendar dates, FOREACH over W lists, exports, history; runRoutine() hook for workflows), CSV meta lines cleaned in ui.downloadCsv. Tests: test_routines (27), tests/routines.test.ts (13, in pnpm test). Not run: a UI drive of a real run against a test worker |
+
+## Roadmap wave 5 — planned (roadmap-w1, 2026-11-10; remaining items of the user's roadmap, in this order after waves 3–4 are verified and pushed)
+
+| Id | Item | Owner | Status |
+|---|---|---|---|
+| W5-0 | Close waves 3–4: UI check of every new screen (waves 1–4) on an isolated instance (agent ports), commit + push from a private index | roadmap-w1 | planned |
+| W5-1 | DCF Monte Carlo: distribution of per-share values varying growth, margins, investment and discount rate, with sensitivity (tornado) of the main drivers; reads the DCF engine, new module (check first whether C08b is editing `dcf.py`) | roadmap-w1 | planned |
+| W5-2 | SEC XBRL frames screening (the only provider item of the roadmap not done: 13F and Form 4 = OB-2.2/2.3 done): cross-sectional screen of us-gaap concepts per period via `/api/xbrl/frames`, SEC rate limiter of OB-2.1 | roadmap-w1 | planned |
+| W5-3 | New functions in ASK/MCP: CFTC, SCORE, TSCR, OPTA, FFLD, NSIG, SURP, AUCT, OSTR/ERNM, studies → MCP route catalogue categories + pinned tools, ASK tool descriptions, and ready workflows (e.g. "analisar empresa": DESC + SCORE + FFLD + NSIG + OPTA with $TICKER) | roadmap-w1 | planned |
+| W5-4 | Packs Phase 0 (OB-0.1–0.7), then `REG` with statsmodels (OB-3.4/3.5) and the scipy extras (OB-3.7: Shapiro–Wilk, Lilliefors, distribution fits) — user decision: after waves 1–4 | roadmap-w1 | planned |
+
+## Next steps after wave 5 (planned 2026-11-10 by roadmap-w1; unclaimed — the user chooses whether and when)
+
+Order inside the user's roadmap: W5-0 → W5-1 → W5-2 → W5-3 → W5-4. With W5-4 (packs Phase 0, then `REG`, `PAIR` Johansen/Granger/MacKinnon, scipy extras) the roadmap of 2026-11-10 is complete. Beyond it, already planned in `docs/openbb-implementation-plan.md` and still open:
+
+| Id | Item | Needs |
+|---|---|---|
+| OB-1.2 | Fama–French factors in FACT/FCTR (US, Developed, Emerging, 5F, MOM) | stdlib |
+| OB-1.3 | NY Fed markets: SOFR percentiles, RRP, SOMA, primary dealers | stdlib |
+| OB-1.8 | EIA dashboard, USDA PSD (Brazil crops), Fed nowcast pack, FINRA ATS | stdlib (EIA key) |
+| OB-2.4 | N-PORT / N-MFP look-through ("which funds/ETFs hold X") | stdlib, after OB-2.3 |
+| OB-3.6 | Factor risk decomposition, rolling betas with t-stats | stdlib (or `analysis` pack) |
+| OB-4.0 | UI↔worker token | **user decision** (a required token breaks Excel WEBSERVICE formulas and the notebook client) |
+| OB-4.5 | Link channels carrying date range / country / series id, not only the ticker | — |
+| OB-4.6 | Nightly connector contract tests against the real sources | — |
+| OB-4.7 | Worker-side chart images (matplotlib) for reports, TEAR, SNAP | `plots` pack (optional) |
+| OB-5.2 | ASK feedback per answer (local only) + regression export | — |
+| OB-5.6 | External MCP tools inside ASK (allow-list, consent per server) | — |
+| OB-5.7 | Quote highlight inside PDFs in DOCS | pdf.js or an optional pack — **ask before adding** |
+| — | Consolidation stage 2 (C08b, C09, C10, C12 → gate G2) | owned by the consolidation session |
+
+## User decisions register (collected 2026-11-10 by roadmap-w1; the dated entries elsewhere in this file stay authoritative)
+
+Dependencies:
+- 2026-11-09 — third-party Python libraries allowed as user-installed **packs** shipped with the product (CLAUDE.md §3, `docs/openbb-implementation-plan.md` §1/§10): D1 wheels **bundled** in the installer; D2 **scipy and statsmodels included** (`analysis` pack with numpy, pandas, patsy); D3 indicators **also computed in the worker** (golden-vector parity with the TS ones); D4 **matplotlib** only server-side, optional `plots` pack; D5 **MCP bridge: yes**. `pydantic` = optional `schema` pack.
+- 2026-11-10 — stdlib is the default, not a rigid rule, but **always ask the user before adding any new dependency** (Python, npm, Rust, dev/test tools); an approval covers only the library it named.
+- 2026-11-10 — **PyO3** approved for the Rust GARCH/HMM kernels (N01), no other crate, no maturin.
+- 2026-11-10 — **packs Phase 0 (OB-0.1–0.7), then `REG`/statsmodels and the scipy extras come after waves 1–4** of the roadmap (W5-4). No package can ship before `packs.py` exists.
+- 2026-11-10 — Shapiro–Wilk / Lilliefors / distribution fits **wait for the scipy pack; no stdlib port** (W2-3).
+
+Methodology and product:
+- 2026-11-10 — roadmap conditions: scores respect sector and account availability; **missing data never becomes zero** (partial results flagged with the missing fields); options analytics always show liquidity, quote age and the GEX assumptions — open interest alone does not reveal dealer positioning.
+- 2026-11-10 — Piotroski NI = **continuing income attributable to the parent**, as in the paper (B3 3.11.01 less the parent's pro-rata share of 3.10; US IncomeLossFromContinuingOperationsAttributableToParent → NetIncomeLoss); Beneish keeps the consolidated NI.
+- 2026-11-10 — Piotroski F7 (equity issuance): share inflows up to 0.5% of start-of-year book equity are immaterial (B3); US weighted shares may rise up to 0.5%; stated in the SCORE method tab.
+- 2026-11-10 — OPTA GEX dealer sign is a **user-selectable hypothesis**: (a) dealers long calls / short puts (call GEX +, put GEX −, the common convention, default), (b) the inverse, (c) unknown → gross unsigned gamma only.
+- 2026-11-10 (G1) — DCF fully historical by default (hybrid only as a marked opt-in); ASK default-deny exposure with the portfolio opt-in; OBT mode=market refused to ASK; dev download cache separate from the installed app; BTST eligibility rules kept for now.
+- 2026-11-10 — dev/test profiles (and `pbb_sandbox.py`, unit tests) **never read the user's real API keys**; only `PersonalBB-Dev/<NAME>` or `PERSONALBB_TEST_<NAME>` (CLAUDE.md §1.6).
+
+Process:
+- Commits only when the user asks; message prefix `[skip ci]` unless the user asks for CI; commits are built in a private `GIT_INDEX_FILE` with only the session's own hunks (the default index is shared). 2026-11-10: the user asked roadmap-w1 to commit and push finished waves to `main` (local and GitHub).
+- Every new GET route/table/kv namespace is classified in `ai_exposure.py` (unclassified = refused).
+
+Decisions still pending (the user's call): OB-4.0 UI↔worker token; B3 order execution from the panels (research in `docs/pesquisa-execucao-ordens/`); `brapi_opt_capture` public vs personal; BTST cash-like ETFs dropped as flat assets; BTST eligibility unification (kept for now).
+
+
+## Follow-ups from the wave 3–4 reviews (roadmap-w1, 2026-11-10; open, unclaimed)
+
+| Item | Source | Status |
+|---|---|---|
+| CHART intraday pivots: `charts.ts` does not pass `firstSessionComplete` / `pivotRef`, so 1D shows no PIVOT/FIBPIV levels and 5D starts on day 3 | W3-1 review | open |
+| CHART missing data: `toBar`/`Bar` have no `rawHigh`/`rawLow`; `resample()` still fills missing volume and high/low instead of null, so high-low studies can see a fake zero range bar by bar | W3-1 review | open |
+| Worker study registry (`techind.STUDIES`, OB-3.2) is metadata for `/api/studies`; running a study for a ticker in the worker (W columns, TSCR, SALT, ASK) is OB-3.3 wiring — check param keys/outputs against the functions, PIVOT vs FIBPIV (`fib=True`), port `pivotKeys` and `runStudy` | W3-1 review | open |
+| Study colours: the 21 new studies use the existing hard-coded palette in `studies.ts` (hex, `#555` level lines), not `--bb-*` tokens; dark theme not checked visually | W3-1 verify | open |
+| Formulas checked against hand computations and second implementations, not published tables (StockCharts/TA-Lib); add published-table cases to the golden fixture when available. KAMA flat window ER = 0 (TA-Lib uses 1) is documented in the registry | W3-1 review | open, low |
+| `command.ts`: `CHART CCI US` reads CCI as a study, not a ticker (same as MA/ATR today); `/api/studies` has no `apidoc` ROUTE_DOCS entry; CHART usage line not generated from STUDY_TAILS | W3-1 integration | open, low |
+| OSTR/ERNM: worker `errors` strings are Portuguese only and parameter errors leak raw Python text; some CSS uses `--text-muted`, `--stale`, `--c-btn`, `--up`, `--down` instead of `--bb-*` tokens | W3-2 review (rejected by the fixer as out of scope) | open |
+| ERNM: an expiry on the reaction day itself is never used (weekly options, Friday reactions); a release yesterday after the close may be measured against today's unfinished bar (not reproduced); an explicit past `date=` still says "next date overdue, give date=" | W3-2 verify | open |
+| OPTUS shows OSTR/ERNM buttons for indices and ETFs too (OSTR resolves SPX/VIX roots; ERNM has no results for them) | W3-2 verify | open, low |
+| README: OSTR and ERNM missing from the function list | W3 integration | open, low |
+| ASK `read_panel`: routes derived only for CHART, GARCH, VOLS, FIN, DIV, COMP, EST, DESC, GD, CN, FOCUS, NEWS, SERIES, CURVE, MACRO (+ personal ones with the opt-in); other functions fall back to api_get; CHART short periods read years=1 | W4-2 | open |
+| ASK: `PERSONAL_FNS` kept twice (ai.py authoritative, aichart.ts mirror); long ASK help text in `register()` not updated for charts/panels/workflows; routine run in a chosen existing panel slot (`pbb:rtn-open`) not built | W4 reports | open, low |
+| OB table rows OB-5.1, OB-5.3, OB-5.4, OB-5.5 and OB-4.4 still say "planned": they were delivered as W4-1..W4-4 — update the OB rows | W4 integration | open |
+| `.claude/launch.json` has no `*-test-*` entries for the agent ports 1440-1459/18140-18159, so previews of test instances cannot use preview_start | W4 integration | open |
+| Full `smoke.mjs` run of every function: Playwright installed 2026-11-10 (user-approved dev tool); only a subset ran (CHART, OSTR, ERNM, ERN, OPT, OPTA, OPTUS, EVTS: 8/8 ok on 1457/18157). The user asked not to re-run it now | wave 3 final fix | open — run when the user asks |
+| UI check of every wave 1–4 screen in both themes on an isolated instance | = W5-0 | planned |

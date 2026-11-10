@@ -94,7 +94,9 @@ register({
       el("button", { class: "btn", onclick: () => v.run(`${sec} IVS`), title: t("Superfície de volatilidade implícita (IVS)", "Implied volatility surface (IVS)") },
         t("Superfície", "Surface")),
       el("button", { class: "btn", onclick: () => v.run(`${sec} OPTA`), title: t("Análise agregada: put/call, OI por strike, max pain, GEX (OPTA)", "Aggregated analysis: put/call, OI by strike, max pain, GEX (OPTA)") },
-        "OPTA"));
+        "OPTA"),
+      el("button", { class: "btn", onclick: () => v.run(`${sec} OSTR`), title: t("Construtor de estratégias: modelos, curvas, prob. de lucro (OSTR)", "Strategy builder: templates, curves, prob. of profit (OSTR)") },
+        "OSTR"));
 
     const head = el("div");
     const grid = el("div", { class: "opt-chain" });

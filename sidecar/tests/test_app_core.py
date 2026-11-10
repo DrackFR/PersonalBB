@@ -24,6 +24,7 @@ NOT_REGISTERED = {
     "app": "the registry itself (its own routes are APP_GET / APP_POST)",
     "aidocs": "served through ai.ROUTES_GET / ai.ROUTES_POST",
     "sear": "served through ai.ROUTES_POST (AI search page)",
+    "aiworkflows": "served through ai.ROUTES_GET / ai.ROUTES_POST (user ASK workflows)",
 }
 
 # Route order before the registry replaced the import cascade (2026-11-02). Precedence is first match, so these

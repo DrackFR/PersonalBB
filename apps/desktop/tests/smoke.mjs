@@ -70,15 +70,27 @@ async function servers() {
     env: { ...env, PERSONALBB_UI_PORT: String(UI_PORT), PERSONALBB_WORKER_URL: `http://127.0.0.1:${WORKER_PORT}`,
            PERSONALBB_VITE_CACHE_DIR: path.join(tmp, "vite") },
   }, log);
-  const stop = () => {
-    for (const c of [vite, worker]) c.kill();
-    rmSync(tmp, { recursive: true, force: true });
+  const stop = async () => {
+    // Wait (max 5 s) for both processes to exit before removing their files.
+    await Promise.all([vite, worker].map((c) => new Promise((resolve) => {
+      if (c.exitCode !== null || c.signalCode !== null) return resolve();
+      const timer = setTimeout(resolve, 5000);
+      c.once("exit", () => { clearTimeout(timer); resolve(); });
+      c.kill();
+    })));
+    // Windows: the killed processes may still hold files for a moment (EPERM); retry, then only warn so a clean run
+    // does not end in a stack trace.
+    try {
+      rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch (e) {
+      console.warn(`smoke: could not remove ${tmp} (${e.code ?? e}); delete it by hand`);
+    }
   };
   try {
     await waitFor(`http://127.0.0.1:${WORKER_PORT}/api/health`, 30_000);
     await waitFor(`http://127.0.0.1:${UI_PORT}/`, 30_000);
   } catch (e) {
-    stop();
+    await stop();
     console.error(log.join(""));
     throw e;
   }
@@ -201,7 +213,7 @@ async function main() {
     return failed.length ? 1 : 0;
   } finally {
     await browser.close();
-    stop();
+    await stop();
   }
 }
 

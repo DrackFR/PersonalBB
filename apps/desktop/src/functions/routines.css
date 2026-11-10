@@ -1,0 +1,84 @@
+/* RTN (routines.ts): editor (list + script with line numbers), run view (steps table + output cards), history.
+   Written once for both terminal themes with the --bb-* tokens (theme-classic.css / theme-alt.css): amber labels,
+   amber input fields (--bb-field is an input background only), pale detail text; green/red from screen.css
+   (scr-up / scr-down) and the semantic --up / --down; lines tinted with currentColor. */
+.rtn-root { position: absolute; inset: 0; overflow: auto; container-type: inline-size; font: 12px/18px var(--sans); }
+.rtn-pad { padding: 4px 6px; }
+.rtn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 4px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.rtn-lab { display: inline-flex; align-items: center; gap: 4px; color: var(--bb-amber); white-space: nowrap; }
+.rtn-hint { margin-left: auto; font-size: 11px; }
+.rtn-in { height: 18px; padding: 0 4px; border: 0; border-radius: 0; background: var(--bb-field); color: var(--bb-field-text);
+  font: 600 11.5px/18px var(--mono, monospace); }
+.rtn-in::placeholder { color: var(--bb-field-ph); font-weight: 400; }
+.rtn-name { width: 200px; }
+.rtn-notes { flex: 1 1 200px; min-width: 120px; font-weight: 400; }
+.rtn-args { width: 180px; text-transform: uppercase; }
+
+/* editor: routine list on the left, script on the right (stacked when narrow) */
+.rtn-split { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100%; }
+@container (min-width: 720px) {
+  .rtn-split { grid-template-columns: 210px minmax(0, 1fr); height: 100%; min-height: 0; }
+  .rtn-list, .rtn-editor { overflow: auto; min-height: 0; }
+  .rtn-list { border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+}
+.rtn-lhead { display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; color: var(--bb-amber); }
+.rtn-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 2px 8px; border: 0; background: none;
+  color: inherit; text-align: left; cursor: pointer; font: inherit; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.rtn-item:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.rtn-item.on { background: color-mix(in srgb, var(--bb-amber) 18%, transparent); }
+.rtn-iname { font-weight: 600; }
+.rtn-imeta { display: inline-flex; gap: 6px; font-size: 10.5px; color: var(--bb-pale); }
+.rtn-editor { display: flex; flex-direction: column; min-width: 0; }
+.rtn-code { display: flex; min-height: 220px; height: 46vh; max-height: 60vh;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.rtn-gutter { margin: 0; padding: 4px 6px 4px 4px; min-width: 32px; overflow: hidden; text-align: right; user-select: none;
+  font: 12px/18px var(--mono, monospace); color: color-mix(in srgb, currentColor 45%, transparent);
+  border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.rtn-ta { flex: 1; min-width: 0; margin: 0; padding: 4px 6px; border: 0; resize: none; outline: none; background: transparent; color: inherit;
+  font: 12px/18px var(--mono, monospace); white-space: pre; tab-size: 2; }
+.rtn-check { padding: 4px 6px; }
+.rtn-ok { padding: 2px 0 4px; }
+.rtn-errs ul { margin: 2px 0 0; padding-left: 18px; }
+.rtn-errs li { margin: 1px 0; }
+.rtn-lnk { border: 0; padding: 0; background: none; color: var(--bb-amber); cursor: pointer; font: inherit; text-decoration: underline; }
+.rtn-lnk:disabled { cursor: default; text-decoration: none; }
+
+/* steps / history tables */
+.rtn-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.rtn-table th { text-align: left; font-weight: 600; color: var(--bb-amber); padding: 1px 6px; white-space: nowrap;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+.rtn-table td { padding: 1px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); vertical-align: top; }
+.rtn-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rtn-stext { font-family: var(--mono, monospace); word-break: break-all; }
+.rtn-srow-running { background: color-mix(in srgb, var(--bb-amber) 14%, transparent); }
+.rtn-srow-skipped, .rtn-srow-stopped, .rtn-srow-pending { opacity: 0.6; }
+.rtn-hrow { cursor: pointer; }
+.rtn-hrow:hover, .rtn-hrow:focus { background: color-mix(in srgb, currentColor 8%, transparent); outline: none; }
+.rtn-st { display: inline-block; font-size: 10.5px; font-weight: 600; line-height: 15px; padding: 0 5px; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent); background: color-mix(in srgb, currentColor 12%, transparent); }
+.rtn-st-ok { color: var(--up); }
+.rtn-st-error, .rtn-st-invalid { color: var(--down); }
+.rtn-st-running { color: var(--bb-amber); }
+.rtn-st-pending, .rtn-st-skipped, .rtn-st-stopped, .rtn-st-abandoned { color: var(--bb-pale); }
+.rtn-sum { padding: 3px 6px; color: var(--bb-pale); }
+.rtn-sum b { color: var(--bb-amber); }
+.rtn-hdetail { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); margin-top: 6px; }
+.rtn-pre { margin: 4px 0; padding: 4px 6px; font: 11.5px/16px var(--mono, monospace); white-space: pre-wrap;
+  background: color-mix(in srgb, currentColor 6%, transparent); }
+
+/* output cards: each command renders in a View of its own */
+.rtn-outs { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px; }
+.rtn-card { display: flex; flex-direction: column; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.rtn-card-err { border-color: color-mix(in srgb, var(--down) 60%, transparent); }
+.rtn-ohead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 1px 4px;
+  background: color-mix(in srgb, var(--bb-amber) 12%, transparent); }
+.rtn-ohead b { color: var(--bb-amber); }
+.rtn-oline { color: var(--bb-pale); font-size: 10.5px; }
+.rtn-ocmd { font: 600 11.5px/18px var(--mono, monospace); }
+.rtn-osub, .rtn-oloop { color: var(--bb-pale); font-size: 11px; }
+.rtn-ohead .chip { margin-left: auto; height: 17px; line-height: 17px; padding: 0 7px; }
+.rtn-obody { position: relative; flex: none; height: 360px; overflow: auto; }
+.rtn-ostat { padding: 0 4px; font-size: 10.5px; color: var(--bb-pale); }
+.rtn-ostat:empty { display: none; }
+.rtn-gone { padding: 8px; color: var(--bb-pale); }

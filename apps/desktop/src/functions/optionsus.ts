@@ -53,7 +53,9 @@ register({
     const rootSel = el("select", { class: "alt-sel", title: t("Raiz da opção", "Option root") },
       ...Object.entries(d.roots).map(([r, n]) => el("option", { value: r, selected: r === d.root }, `${r} (${n})`))) as HTMLSelectElement;
     rootSel.addEventListener("change", () => keep(d.expiry, rootSel.value));
-    v.tool.replaceChildren(symIn, expSel, el("span", { class: "alt-lbl" }, t("Raiz", "Root")), rootSel);
+    v.tool.replaceChildren(symIn, expSel, el("span", { class: "alt-lbl" }, t("Raiz", "Root")), rootSel,
+      el("button", { class: "btn", onclick: () => v.run(`${sym}.US OSTR`), title: t("Construtor de estratégias: modelos, curvas, prob. de lucro (OSTR)", "Strategy builder: templates, curves, prob. of profit (OSTR)") }, "OSTR"),
+      el("button", { class: "btn", onclick: () => v.run(`${sym}.US ERNM`), title: t("Movimento implícito no próximo resultado (ERNM)", "Implied move for the next results (ERNM)") }, "ERNM"));
 
     const a = d.agg, spot = d.spot;
     const rows: any[] = d.rows;

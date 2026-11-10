@@ -32,10 +32,10 @@ setHelpLoader(async () => Object.assign({}, ...(await Promise.all(Object.values(
  *  module follows alphabetically. */
 const ORDER = [
   "des", "company", "fin", "charts", "analytics", "portfolio", "system", "comps", "estimates", "notebook", "launchpad", "sources",
-  "options", "opta", "futures", "fii", "insiders", "stats", "tesouro", "funds", "perf", "tra", "flds", "macro", "markets", "risk",
+  "options", "opta", "ostrat", "ernmove", "futures", "fii", "insiders", "stats", "tesouro", "funds", "perf", "tra", "flds", "macro", "markets", "risk",
   "alerts", "ownership", "tools", "macro2", "tracking", "quant", "derivs", "ai", "vintages", "excel", "users", "events",
   "valuation", "gmm", "clock", "chartgrid", "seasonal", "marketmap", "vol", "regimes", "volmulti", "quotes", "cycles",
-  "ratesplus", "liquidity", "portfolio2", "signals", "mgmt", "journal", "hypo", "rulebt", "volsurface", "fctr",
+  "ratesplus", "liquidity", "portfolio2", "signals", "mgmt", "journal", "routines", "hypo", "rulebt", "volsurface", "fctr",
 ];
 
 /** Module paths in registration order: ORDER, then the rest, each after the siblings it imports. */

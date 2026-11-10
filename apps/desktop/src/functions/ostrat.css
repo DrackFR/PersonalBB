@@ -1,0 +1,89 @@
+/* OSTR (option strategy builder) and ERNM (earnings implied move): filter line and summary strip under the red bar,
+   the hypothesis line, chips, the payoff chart (one curve per date, profit/loss zones, ±1 SD band, crosshair tooltip),
+   two/three-column boxes, the leg editor and the notes page. One set of rules for both terminal themes through the
+   theme tokens (theme-classic.css / theme-alt.css), as OPTA does. */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-hdr { padding: 1px 0 2px; border-bottom: 1px solid var(--c-line, var(--border)); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-hdr .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-hdr .scr-k { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-hyp { margin: 1px 4px; color: var(--text-muted); font: 11.5px/16px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-hyp b { color: var(--bb-cyan); font-weight: 600; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-warn { margin: 2px 4px; padding: 1px 6px; border-left: 3px solid var(--stale);
+  color: var(--stale); font: 12px/17px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-err { margin: 2px 4px; color: var(--down); font: 12px/17px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-empty { padding: 14px 10px; color: var(--text-muted); font: 12.5px/1.45 var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-asof { padding: 2px 6px 3px; color: var(--text-muted); font: 11px/15px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-rule { padding: 1px 6px; color: var(--text-primary); font: 12px/17px var(--sans); }
+
+/* filters and inputs */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-flt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+  padding: 2px 4px; font: 12px/20px var(--sans); color: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-flt label { display: inline-flex; align-items: center; gap: 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-k { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-in { width: 44px; height: 17px; padding: 0 3px; border: 0;
+  background: var(--bb-field); color: var(--bb-field-text); font: 12px/17px var(--sans); text-align: right; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-in.w { width: 80px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-in::placeholder { color: var(--bb-field-ph); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-sel { height: 17px; border: 0; background: var(--bb-field); color: var(--bb-field-text);
+  font: 12px/17px var(--sans); }
+
+/* pages, chips, columns */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-page { display: flex; flex-direction: column; gap: 4px; padding: 3px 4px 8px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-chip { height: 18px; padding: 0 7px; border: 0; background: var(--c-btn, var(--btn));
+  color: var(--text-primary); font: 11.5px/18px var(--sans); cursor: pointer; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-chip:hover { background: var(--c-btn-hover, var(--bg-hover)); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-chip.on { background: var(--c-btn-on, var(--btn-on)); color: var(--bb-red-text); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px; }
+
+/* payoff chart */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-chart { position: relative; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) svg.ostr-svg { display: block; width: 100%; height: auto; background: var(--bg-panel); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path { fill: none; stroke-width: 1.5; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.z-up { fill: var(--up); opacity: 0.12; stroke: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.z-dn { fill: var(--down); opacity: 0.12; stroke: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .ostr-band { fill: var(--bb-cyan); opacity: 0.07; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.l-expiry { stroke: var(--text-primary); stroke-width: 2.2; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.l-today { stroke: var(--bb-cyan); stroke-width: 1.8; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.l-mid { stroke: var(--bb-amber); stroke-dasharray: 6 3; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.l-pre { stroke: var(--text-muted); stroke-dasharray: 2 3; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.l-implied { stroke: var(--bb-amber); stroke-width: 1.5; stroke-dasharray: 6 3; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg path.l-event { stroke: var(--bb-cyan); stroke-width: 1.5; stroke-dasharray: 2 3; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .ostr-zero { stroke: var(--text-muted); stroke-width: 1; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .ostr-cross { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .ostr-ax { fill: var(--text-muted); font: 10.5px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .ostr-mark { stroke-width: 1; stroke-dasharray: 4 3; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .ostr-mlab { font: 10.5px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .m-spot { stroke: var(--text-primary); fill: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg .m-be { stroke: var(--bb-amber); fill: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg rect.b-up { fill: var(--up); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg rect.b-dn { fill: var(--down); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-svg rect.b-na { fill: var(--text-muted); opacity: 0.4; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-tip { position: absolute; top: 4px; right: 16px; padding: 3px 7px; background: var(--bb-menu);
+  color: var(--text-primary); font: 11.5px/16px var(--sans); pointer-events: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-tip b { color: var(--bb-amber); font-weight: 600; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-tip i,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-legend i { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 2px 6px; color: var(--text-muted);
+  font: 11px/15px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-legend .off { opacity: 0.5; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.l-expiry { background: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.l-today { background: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.l-mid,
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.l-implied { background: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.l-pre { background: var(--text-muted); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.l-event { background: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.band { background: var(--bb-cyan); opacity: 0.35; height: 8px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.b-up { background: var(--up); height: 8px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) i.b-dn { background: var(--down); height: 8px; }
+
+/* legs */
+html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid td.ostr-flag { color: var(--stale); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-edit { display: flex; flex-direction: column; gap: 3px; padding: 4px 6px;
+  border-top: 1px solid var(--c-line, var(--border)); font: 12px/18px var(--sans); color: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-erow { display: flex; align-items: center; gap: 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-n { width: 22px; color: var(--bb-amber); text-align: right; }
+
+/* notes */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-notes { padding: 6px 10px; max-width: 1000px; font: 12.5px/1.45 var(--sans); color: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-notes p { margin: 0 0 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }

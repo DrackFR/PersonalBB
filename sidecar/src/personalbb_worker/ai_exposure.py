@@ -307,6 +307,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ai/conv$": NEVER,
         r"^/api/ai/conv/([0-9a-f]{16})$": NEVER,
         r"^/api/ai/doc/estimate$": NEVER,
+        r"^/api/ai/workflows$": NEVER,  # the user's saved ASK workflows (aiworkflows.py, served through ai.ROUTES_GET)
     },
     "paper": {
         r"^/api/paper$": PERSONAL,
@@ -588,6 +589,26 @@ ROUTES: dict[str, dict[str, str]] = {
     "football": {
         r"^/api/ffld/([A-Za-z0-9.\-]+)$": PERSONAL,
     },
+    # RTN (W4-4, OB-4.4): the user's command routines and their run log (scripts, arguments, expanded W lists,
+    # exported file names) — user-authored automation like the side-effect jobs: the assistant never reads them
+    "routines": {
+        r"^/api/rtn$": NEVER,
+        r"^/api/rtn/runs$": NEVER,
+        r"^/api/rtn/runs/(\d+)$": NEVER,
+        r"^/api/rtn/(\d+)$": NEVER,
+    },
+    # Study registry (W3-1): fixed metadata of the CHART studies; no market data, nothing read or written
+    "techind": {
+        r"^/api/studies$": PUBLIC,
+    },
+    # OSTR/ERNM (W3-2): public B3 (brapi) or US (Cboe) chains plus ERN dates and public prices; the legs typed in the
+    # query are hypothetical and never stored; refresh=1 is a forced brapi request (SIDE_EFFECT_WHEN)
+    "optstrat": {
+        r"^/api/ostr/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "earnmove": {
+        r"^/api/ernm/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -656,6 +677,9 @@ SIDE_EFFECT_WHEN = {
     r"^/api/opta/([A-Za-z0-9.]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # FFLD: refresh=1 forces the DCF/WACC rebuild and the comps' brapi Pro quotes past their caches
     r"^/api/ffld/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # OSTR/ERNM (W3-2): refresh=1 skips brapi's caches through optagg.load (paid requests)
+    r"^/api/ostr/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/ernm/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
 }
 
 # Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or
@@ -873,6 +897,9 @@ TABLES: dict[str, str] = {
     "schema_capability": NEVER,  # store.py: schema compatibility record (schema.py, C11)
     # the assistant's own usage log and conversations (ai.OWN_TABLES)
     "ai_usage": NEVER, "ai_conv": NEVER,
+    "ai_workflow": NEVER,  # aiworkflows.py: the user's saved ASK workflows (user-written; ASK never reads them via QL)
+    # routines.py: the user's command routines and their run log (side-effect automation: never for ASK)
+    "routine": NEVER, "routine_run": NEVER,
     "news_ai": PUBLIC,  # aidocs.py: cached AI briefs of public news
     # user-authored or derived from the user's data
     "snapshot": PERSONAL, "salt_rule": PERSONAL, "salt_trigger": PERSONAL, "alert_watch": PERSONAL,

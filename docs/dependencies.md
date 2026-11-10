@@ -31,3 +31,14 @@ Versions are pinned with checksums in `sidecar/native/Cargo.lock` (`cargo build 
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT | PyO3 |
 
 Run `cargo tree --locked` in `sidecar/native` for the exact graph after an update; update this table in the same change.
+
+## Dev/test tools (not shipped)
+
+Approved by the user on 2026-11-10 (roadmap-w1): **Playwright**, the browser driver that `apps/desktop/tests/smoke.mjs`
+already expected (`require("playwright")`), as a devDependency of `apps/desktop`. Not bundled in the installer; the
+Chromium headless shell it drives is downloaded per developer into `%LOCALAPPDATA%\ms-playwright` (`pnpm -C
+apps/desktop exec playwright install chromium`, ≈ 123 MB).
+
+| Package | Version | License | Why it is there |
+|---|---|---|---|
+| playwright (+ playwright-core) | 1.65.0 | Apache-2.0 | `tests/smoke.mjs`: opens every registered function on an isolated test instance |

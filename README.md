@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20only-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-141-ff9800)
+![Functions](https://img.shields.io/badge/functions-142-ff9800)
 ![Tests](https://img.shields.io/badge/tests-1700%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -67,7 +67,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-141 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+142 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -150,8 +150,9 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 |---|---|
 | `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
 | `NEWS` · `NSE` · `ALT` | Market news (official + press, topic filter, ✦ AI brief), full-text search of the local corpus, alternative data |
-| `ASK` | AI research assistant (Claude): answers from the terminal's data with source chips, opens functions for you |
+| `ASK` | AI research assistant (Claude): answers from the terminal's data with source chips, charts/tables in the answer, follow-up chips, awareness of the open panels, reusable workflows; opens functions for you |
 | `QL` · `NB` · `SNAP` · `XL` · `APIDOC` | Read-only SQL (✦ ask in plain language), notebooks, reproducible snapshots, Excel formulas, local API reference |
+| `RTN` | Command routines: scripts of terminal commands and exports with variables, B3-calendar dates and foreach over W lists, with run history |
 | `AIR` · `SHIP` | Aircraft (adsb.lol) and vessels at Brazilian ports (AISStream) |
 | `SOURCES` · `IMPORT` · `STATUS` · `USERS` · `FONTS` · `HELP` · `LAST` | Data connectors and key vault, manual B3 COTAHIST import, worker status, account admin, fonts and theme, help, history |
 

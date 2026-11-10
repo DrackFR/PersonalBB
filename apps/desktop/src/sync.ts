@@ -29,6 +29,7 @@ export const SYNC_KEYS: readonly string[] = [
   "pbb.favs",                                          // favourite commands (★ FAV, Ctrl+Shift+1…9)
   "pbb.scen.shocks", "pbb.curvebr.positions",          // scenarios and positions the user typed in
   "pbb.onboarding",                                    // the welcome tour was done or dismissed
+  "pbb.askwf",                                         // ASK workflows (mirror of the worker's ai_workflow table; ai.ts loadWorkflows merges it back)
 ];
 
 const SYNC_META = "pbb.sync";

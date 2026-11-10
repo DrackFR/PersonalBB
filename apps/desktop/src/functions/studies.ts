@@ -1,4 +1,6 @@
-// Chart studies (CHART tails MA, EMA, BB, VWAP, ICHI, VAP, GARCH, RSI, MACD, STOCH, ADX, ATR, OBV): series on the price
+// Chart studies (CHART tails MA, EMA, BB, VWAP, ICHI, VAP, GARCH, RSI, MACD, STOCH, ADX, ATR, OBV, plus every library
+// study of studyregistry.ts — KC, DC, SUPERT, PSAR, KAMA, PIVOT, FIBPIV, CCI, WILLR, MFI, CMF, AD, CHO, AROON, AROONOSC,
+// VTX, TRIX, KST, STOCHRSI, ROC, PPO — drawn generically by registryStudies() at the end): series on the price
 // pane or one pane each (an oscillator with the tail OV:<study> is drawn over the price instead, on a scale of its own:
 // the first one on the left axis), every line with its last value tagged on the price axis; VAP and the Ichimoku cloud are painted
 // on a canvas over the price pane. The math lives in indicators.ts; this file only places it on a lightweight-charts
@@ -9,6 +11,7 @@ import { HistogramSeries, LineSeries, type BarPrice, type IChartApi, type ISerie
 import { t } from "../format";
 import { el } from "../ui";
 import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
+import { REGISTRY_STUDY_DEFS, STUDIES, legSegments, pivotPeriods, studyParams, type PivotUnit, type StudyColor, type StudyEntry, type StudyOutput } from "./studyregistry";
 
 export type StudyDef = {
   tail: string;
@@ -55,6 +58,8 @@ export const STUDY_DEFS: Record<string, StudyDef> = {
          pt: "Amplitude média verdadeira 14 (Wilder)", en: "Average true range 14 (Wilder)" },
   OBV: { tail: "OBV", label: "OBV", pane: "own", group: "osc", params: {},
          pt: "Saldo de volume (on-balance volume)", en: "On-balance volume" },
+  // The study library (OB-3.1): one entry per study of studyregistry.ts, drawn by registryStudies() below.
+  ...REGISTRY_STUDY_DEFS,
 };
 export const STUDY_TAILS = Object.keys(STUDY_DEFS);
 /** "OV:MACD": that oscillator over the price instead of in a pane below it. */
@@ -67,8 +72,10 @@ export const studyLabel = (d: StudyDef) => t(d.label, d.labelEn ?? d.label);
 export const activeStudies = (tails: string[]) => STUDY_TAILS.filter((k) => tails.includes(k));
 
 /** rawOpen: the source's open (null when it had none); `open` is filled with the close for drawing, so VAP reads this
- *  one to fall back to the previous-close rule for its up/down split. */
-export type Bar = { time: Time; open: number; high: number; low: number; close: number; volume?: number | null; rawOpen?: number | null };
+ *  one to fall back to the previous-close rule for its up/down split. rawHigh / rawLow: the same for high and low (null
+ *  when the source had none): the library studies read them, so a bar without a range is missing, not a zero range. */
+export type Bar = { time: Time; open: number; high: number; low: number; close: number; volume?: number | null; rawOpen?: number | null;
+                    rawHigh?: number | null; rawLow?: number | null };
 export type StudiesOpts = {
   intraday: boolean;
   /** Main price series and the element that holds the chart: needed by VAP and the Ichimoku cloud (canvas overlay). */
@@ -79,6 +86,12 @@ export type StudiesOpts = {
   session?: (b: Bar) => string | number;
   /** Modern themes: the axis tag layer the study lines' last values go to (instead of lightweight-charts' own tags). */
   tags?: AxisTags | null;
+  /** Pivots (PIVOT / FIBPIV) on a chart without warm-up bars: the high / low / close of the period before the first
+   *  bar (`key` = the first bar's period: a trading day "YYYY-MM-DD" or the Monday of a week, per `unit`), e.g. the
+   *  previous daily bar; null when unknown. */
+  pivotRef?: (key: string | number, unit: PivotUnit) => { high: number; low: number; close: number } | null;
+  /** Intraday: the data starts at a session open, so the first session is a full reference for the second. */
+  firstSessionComplete?: boolean;
 };
 /** The worker's GARCH fit for the bands: next-session conditional vol (annualised %) at each close's ISO date, plus a
  *  short summary for the note; or the reason there are no bands. */
@@ -187,6 +200,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   const atrS = atrAt ? line(C.orange, atrAt.pane, `ATR ${P("ATR").n}`, atrAt.extra) : null;
   const obvAt = on("OBV") ? place("OBV") : null;
   const obvS = obvAt ? line(C.cyan(), obvAt.pane, "OBV", { priceFormat: { type: "volume" }, ...obvAt.extra }) : null;
+  const reg = registryStudies(chart, tails, { line, place, levels, made, opts });
   // The price pane keeps most of the height (3:1 against each study pane).
   if (ownPanes.length) {
     const panes = chart.panes();
@@ -330,6 +344,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
       }
       if (atrS) atrS.setData(data(atr(high, low, close, P("ATR").n)));
       if (obvS) obvS.setData(data(obv(close, vol)));
+      reg.update(all, W, { high, low, close, vol, session: opts.intraday ? all.map(session) : null });
       paintGarch();
       overlay?.redraw();
       tags?.redraw();
@@ -455,7 +470,7 @@ export function studiesPopover(tails: string[], apply: (tails: string[]) => void
       el("div", { class: "ct-lbl", style: { marginBottom: "2px", textTransform: "uppercase", letterSpacing: ".04em" } }, t(pt, en)),
       ...Object.values(STUDY_DEFS).filter((d) => d.group === g).map(row));
   const n = activeStudies(tails).length;
-  return el("div", { class: "ct-pop-body st-pop" },
+  return el("div", { class: "ct-pop-body st-pop", style: { maxHeight: "70vh", overflowY: "auto" } },
     group("overlay", "Sobreposição", "Overlays"),
     group("osc", "Osciladores", "Oscillators"),
     n ? el("div", { class: "ct-row" },
@@ -714,3 +729,106 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
     },
   };
 }
+
+// ---------------------------------------------------------------- library studies (studyregistry.ts, OB-3.1)
+
+type RegKit = {
+  line: (color: string, pane: number, title?: string, extra?: object) => ISeriesApi<SeriesType>;
+  place: (k: string) => { pane: number; extra: object };
+  levels: (s: ISeriesApi<SeriesType>, ...ps: number[]) => void;
+  made: ISeriesApi<SeriesType>[];
+  opts: StudiesOpts;
+};
+type RegInputs = { high: Series; low: Series; close: Series; vol: Series | undefined; session: (string | number)[] | null };
+
+const STUDY_COLOR: Record<StudyColor, () => string> = {
+  accent: C.accent, blue: C.blue, up: C.up, down: C.down, grey: () => C.grey, violet: () => C.violet, magenta: () => C.magenta,
+  teal: () => C.teal, orange: () => C.orange, yellow: C.yellow, pink: () => C.pink, cyan: C.cyan, white: C.white,
+};
+
+/** The registry studies named in `tails` that have no drawing code of their own (every non-builtin entry): one series per
+ *  drawn output — line, dots (lineless point markers), step line, or a histogram coloured by sign — on the price pane
+ *  or in the pane / over-price scale that `place` gives an oscillator, with the entry's reference levels on the first
+ *  line. update() runs each study on warm-up + shown bars and draws the shown ones only. Bars without a real high/low
+ *  (charts.ts fills both with the close) give the high-low studies nulls instead of a fake zero range. */
+function registryStudies(chart: IChartApi, tails: string[], kit: RegKit) {
+  const drawn = STUDIES.filter((s) => !s.builtin && s.compute && tails.includes(s.id)).map((s) => {
+    const at = s.pane === "price" ? { pane: 0, extra: {} } : kit.place(s.id);
+    const fmt = s.volumeScale ? { priceFormat: { type: "volume" } } : {};
+    const outs = s.outputs.filter((o) => o.style !== "none");
+    const series = outs.map((o, j) => ({
+      o, api: addOutput(chart, kit, s, o, j, at, fmt),
+      // A line coloured by side: its one-bar legs (and a bar that has just flipped) have no segment, so markers show them.
+      dots: o.colorBy ? addDots(chart, kit, o, at, fmt) : null,
+    }));
+    // Reference levels on the first line, or on the histogram when the study has only one (CMF).
+    const first = series.find((x) => x.o.style !== "histogram") ?? series[0];
+    if (first && s.levels?.length) kit.levels(first.api, ...s.levels);
+    return { s, p: studyParams(s), series, over: at.pane === 0 && s.pane !== "price" };
+  });
+  return {
+    update(all: Bar[], W: number, x: RegInputs) {
+      if (!drawn.length) return;
+      const real = all.some((b) => b.high !== b.low);
+      const none: Series = all.map(() => null);
+      // The source's own high / low where the chart gives them (rawHigh / rawLow); else the drawn ones when the series
+      // has any range at all (a close-only series has none: nulls, not a zero range).
+      const raw = (r: number | null | undefined, v: number | null) => (r !== undefined ? r : real ? v : null);
+      const high: Series = all.map((b, i) => raw(b.rawHigh, x.high[i]));
+      const low: Series = all.map((b, i) => raw(b.rawLow, x.low[i]));
+      const per = pivotPeriods(all.map((b) => (typeof b.time === "object" ? cmpKey(b.time) : b.time)), x.session);
+      const o = kit.opts;
+      const prev = W === 0 && per.keys.length && o.pivotRef && (per.unit === "day" || per.unit === "week") ? o.pivotRef(per.keys[0], per.unit) : null;
+      const inputs = { high, low, close: x.close, volume: x.vol, keys: per.keys,
+                       pivotStart: { prev, firstComplete: W === 0 && !!o.firstSessionComplete && x.session != null } };
+      for (const d of drawn) {
+        const out = d.s.compute!(inputs, d.p);
+        for (const { o, api, dots } of d.series) {
+          const vals = out[o.key] ?? none;
+          if (o.style === "histogram") {
+            const a = d.over ? 0.45 : 0.7;  // over the price: see-through
+            const up = withAlpha(C.up(), a), dn = withAlpha(C.down(), a);
+            api.setData(vals.flatMap((v, i) => (v == null || i < W ? [] : [{ time: all[i].time, value: v, color: v >= 0 ? up : dn }])));
+          } else if (o.colorBy) {
+            // Each point in the colour of its side; the segment k → k+1 is drawn in point k's colour (lightweight-
+            // charts), so the point before a flip goes transparent: no connector between two legs. Points left with
+            // no segment at all (one-bar legs, the bar that just flipped) go to the marker series.
+            const by = out[o.colorBy] ?? none, up = C.up(), dn = C.down();
+            const pts = vals.flatMap((v, i) => (v == null || i < W ? [] : [{ i, v, s: by[i] == null ? 0 : Math.sign(by[i] as number) }]));
+            const { hide, dot } = legSegments(pts.map((q) => q.s));
+            const col = (s: number) => (s >= 0 ? up : dn);
+            api.setData(pts.map((q, k) => ({ time: all[q.i].time, value: q.v, color: hide[k] ? "rgba(0,0,0,0)" : col(q.s) })));
+            dots?.setData(pts.flatMap((q, k) => (dot[k] ? [{ time: all[q.i].time, value: q.v, color: col(q.s) }] : [])));
+          } else api.setData(vals.flatMap((v, i) => (v == null || i < W ? [] : [{ time: all[i].time, value: v }])));
+        }
+      }
+    },
+  };
+}
+
+/** One output's series. The first drawn output carries the study's tag name; the others their own short tag, if any. */
+function addOutput(chart: IChartApi, kit: RegKit, s: StudyEntry, o: StudyOutput, j: number,
+                   at: { pane: number; extra: object }, fmt: object): ISeriesApi<SeriesType> {
+  if (o.style === "histogram") {
+    const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...fmt, ...at.extra }, at.pane);
+    kit.made.push(h);
+    return h;
+  }
+  const title = o.tag ? t(...o.tag) : j === 0 ? s.tag : "";
+  const style = o.style === "dots" ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 }
+    : o.style === "step" ? { lineType: 1 } : {};
+  return kit.line(STUDY_COLOR[o.color](), at.pane, title,
+    { ...(o.width ? { lineWidth: o.width } : {}), ...(o.dashed ? { lineStyle: 2 } : {}), ...style, ...fmt, ...at.extra });
+}
+
+/** Lineless point markers for the points of a side-coloured line that have no segment (no axis tag: the line has it). */
+function addDots(chart: IChartApi, kit: RegKit, o: StudyOutput, at: { pane: number; extra: object }, fmt: object): ISeriesApi<SeriesType> {
+  const d = chart.addSeries(LineSeries, { color: STUDY_COLOR[o.color](), lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2,
+                                          priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...fmt, ...at.extra }, at.pane);
+  kit.made.push(d);
+  return d;
+}
+
+/** A business-day time object as an ISO date (the pivot periods read dates as text). */
+const cmpKey = (x: { year: number; month: number; day: number }) =>
+  `${x.year}-${String(x.month).padStart(2, "0")}-${String(x.day).padStart(2, "0")}`;

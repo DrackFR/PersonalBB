@@ -220,6 +220,18 @@ STATIC = [
      "(a, b ou desconhecida — nunca inferida); flip = spot onde o GEX líquido troca de sinal (sticky strike).",
      "Γ × OI × multiplier × S² × 1% per series (Black-Scholes, DU/252); sign from the chosen dealer hypothesis (a, b or "
      "unknown — never inferred); flip = spot where net GEX changes sign (sticky strike)."),
+    ("OPT_STRAT_POP", "Probabilidade de lucro de estratégia de opções", "Option strategy probability of profit", "Opções", "%",
+     "D (fim do dia)", f"{BR} · {US}", "calculado sobre brapi Pro (B3) / Cboe (EUA)", "calculado", "OSTR",
+     "Lognormal no 1º vencimento com σ = IV ATM (ou vol histórica de 63 pregões, ou informada) e deriva neutra ao risco ou "
+     "zero; massa entre os breakevens com P&L positivo; IV fixa por perna (sticky strike).",
+     "Lognormal at the first expiry with σ = ATM IV (or 63-session historical vol, or typed) and risk-neutral or zero drift; "
+     "mass between the breakevens where P&L is positive; fixed IV per leg (sticky strike)."),
+    ("OPT_EARN_IMPLIED_MOVE", "Movimento implícito em resultados", "Earnings implied move", "Opções", "%", "D (fim do dia)",
+     f"{BR} · {US}", "calculado sobre brapi Pro / Cboe + ERN", "calculado", "ERNM",
+     "Straddle ATM do 1º vencimento após o dia de reação ÷ spot; vol do evento por variância total entre dois vencimentos; "
+     "comparado aos movimentos fechamento→fechamento dos últimos N resultados.",
+     "ATM straddle of the first expiry after the reaction session ÷ spot; event vol from the total variance of two expiries; "
+     "compared with the close→close moves after the last N results."),
     ("TECH_CONDITIONS", "Condições técnicas (cruzamentos, máximas/mínimas, RSI, volume, gaps)",
      "Technical conditions (crosses, highs/lows, RSI, volume, gaps)", "Técnico", "verdadeiro / falso / indeterminado", "D",
      ALL, "calculado sobre CHART (barras ajustadas por desdobramentos)", "calculado", "TSCR · SALT",
@@ -229,6 +241,16 @@ STATIC = [
      "Price or an average crossed another average (SMAn/EMAn), new N-session high/low, RSI left oversold/overbought, volume "
      "≥ x × average (or z-score), gap ≥ p%; at any as-of date, without look-ahead. Short history or missing data = undecided "
      "with the reason, never false."),
+    ("TECH_STUDIES", "Estudos técnicos do gráfico (34: médias, bandas, SAR, Supertrend, pivôs, osciladores, volume)",
+     "Chart technical studies (34: averages, bands, SAR, Supertrend, pivots, oscillators, volume)", "Técnico", "por estudo",
+     "D / intraday", ALL, "calculado sobre CHART (registro studyregistry.ts = techind.STUDIES, /api/studies)", "calculado",
+     "CHART",
+     "Keltner, Donchian, Supertrend, SAR parabólico, KAMA, pivôs clássicos/Fibonacci, CCI, Williams %R, MFI, CMF, A/D, "
+     "Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO e os 13 originais; cada um pela definição original, com "
+     "parâmetros, limites e aquecimento no registro. Aquecimento, amplitude zero ou volume ausente = vazio, nunca zero.",
+     "Keltner, Donchian, Supertrend, parabolic SAR, KAMA, classic/Fibonacci pivots, CCI, Williams %R, MFI, CMF, A/D, "
+     "Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO and the original 13; each by its original definition, with "
+     "parameters, bounds and warm-up in the registry. Warm-up, zero range or missing volume = empty, never zero."),
 ]
 
 UNIT_EN = {"pct": "%", "money": "money", "multiple": "×", "x": "×", "price": "money", "count": "count", "text": "text", "pp": "p.p."}

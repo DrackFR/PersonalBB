@@ -1,0 +1,3 @@
+/* ERNM (earnings implied move): shares OSTR's rules (ostrat.css: strip, chips, chart, boxes, notes); only the date field
+   differs. Both terminal themes through the theme tokens. */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-in.ernm-date { width: 128px; text-align: left; color-scheme: light dark; }

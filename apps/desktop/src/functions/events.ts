@@ -179,7 +179,8 @@ async function ernTicker(v: View, ticker: string) {
     el("button", { class: `chip ${timing === "bmo" ? "on" : ""}`, onclick: () => go({ timing: "bmo" }), title: t("Antes da abertura: dia 0 = o próprio dia", "Before the open: day 0 = the same day") }, "BMO"),
     gap(),
     el("button", { class: "chip", onclick: () => v.run(`EVTS ${ticker} RES`) }, t("Estudo de evento (EVTS)", "Event study (EVTS)")),
-    el("button", { class: "chip", onclick: () => v.run(`DOCS ${ticker}`) }, "DOCS"));
+    el("button", { class: "chip", onclick: () => v.run(`DOCS ${ticker}`) }, "DOCS"),
+    el("button", { class: "chip", onclick: () => v.run(`${ticker} ERNM`), title: t("Movimento implícito no próximo resultado (ERNM)", "Implied move for the next results (ERNM)") }, "ERNM"));
   loading(v, t("calendários da CVM, entregas ITR/DFP e preços", "CVM calendars, ITR/DFP deliveries and prices"));
   try {
     const d = await api(`/api/ern/${encodeURIComponent(ticker)}?${qs({ years: years.replace("Y", ""), timing })}`, { signal: v.signal });

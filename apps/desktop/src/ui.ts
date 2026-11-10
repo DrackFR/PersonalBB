@@ -429,7 +429,8 @@ export function downloadCsv(data: ExportData, meta: string[] = []) {
     const s = v === null || v === undefined ? "" : String(v);
     return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [...meta.map((m) => `# ${m}`), data.header.map(esc).join(","), ...data.rows.map((r) => r.map(esc).join(","))];
+  // control characters and line/paragraph separators in a meta line would end the '# ' comment and start CSV rows
+  const lines = [...meta.map((m) => `# ${String(m).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")}`), data.header.map(esc).join(","), ...data.rows.map((r) => r.map(esc).join(","))];
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = el("a", { href: URL.createObjectURL(blob), download: `${data.name}.csv` });
   document.body.append(a);

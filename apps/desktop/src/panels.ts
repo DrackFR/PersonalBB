@@ -1074,6 +1074,13 @@ export class PanelManager {
       if (this.winMode) void this.enterBar();
     }
     subscribeMarkets(() => this.panels.forEach((p) => p.paintPill()));
+    // ASK screen awareness (functions/aichart.ts ASK_PANELS_EVENT): the open panels' commands, never their data.
+    if (!solo) window.addEventListener("pbb:ask-panels", (e) => {
+      const d = (e as CustomEvent).detail as { panels: { slot: number; fn: string; security?: string; tails?: string[]; active?: boolean; detached?: boolean }[] };
+      d.panels = this.panels.filter((p) => p.s.ctx && !p.root.hidden).map((p) => ({
+        slot: p.s.id, fn: p.s.ctx!.fn, security: p.s.ctx!.security, tails: [...p.s.ctx!.tails],
+        active: p === this.active, detached: !!p.s.detached }));
+    });
     if (solo) window.addEventListener("pagehide", () => post({ type: "closed", token: solo }));
     else {
       window.addEventListener("resize", () => setTimeout(() => this.paintSplitters(), 0));

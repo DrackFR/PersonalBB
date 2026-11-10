@@ -330,3 +330,408 @@ export function futureTimes(times: (string | number)[], n: number): (string | nu
   }
   return out;
 }
+
+// ------------------------------------------------------------------ study library (OB-3.1)
+// One function per study of the CHART registry (studyregistry.ts), each from its original definition (cited per
+// function). Same conventions as above, plus: a zero denominator (no range, no volume, no volatility) gives null, never
+// 0, and a series without any positive volume gives all nulls for the volume studies (MFI, CMF, A/D, Chaikin osc.).
+// techind.py ports every one of them step by step (decision D3): change both and regenerate the golden fixture.
+
+export type Bands = { upper: Series; mid: Series; lower: Series };
+type Keys = (string | number)[] | null;
+
+const hasVolume = (volume: Series | undefined): volume is Series => !!volume && volume.some((x) => isNum(x) && x > 0);
+const nulls = (len: number): Series => Array(len).fill(null);
+
+/** Typical price (h + l + c) / 3; null where any of the three is missing. */
+export function typicalPrice(high: Series, low: Series, close: Series): Series {
+  return close.map((c, i) => {
+    const h = high[i], l = low[i];
+    return isNum(c) && isNum(h) && isNum(l) ? (h + l + c) / 3 : null;
+  });
+}
+
+/** Keltner channels in the StockCharts / Raschke form: mid = EMA(close, n), bands = mid ± k·ATR(atrN) (Wilder ATR).
+ *  Chester Keltner's 1960 original (10-day SMA of the typical price ± the 10-day average high − low) is not this one. */
+export function keltner(high: Series, low: Series, close: Series, n = 20, atrN = 10, k = 2): Bands {
+  const mid = ema(close, n), a = atr(high, low, close, atrN);
+  const band = (sgn: number): Series => mid.map((m, i) => {
+    const x = a[i];
+    return m == null || x == null ? null : m + sgn * k * x;
+  });
+  return { upper: band(1), mid, lower: band(-1) };
+}
+
+/** Donchian channel: highest high and lowest low of the n bars ending at i (bar i included), mid = their average. */
+export function donchian(high: Series, low: Series, n = 20): Bands {
+  const upper: Series = high.map((_, i) => (i < n - 1 ? null : highest(high, i, n)));
+  const lower: Series = low.map((_, i) => (i < n - 1 ? null : lowest(low, i, n)));
+  return { upper, mid: upper.map((u, i) => { const l = lower[i]; return u == null || l == null ? null : (u + l) / 2; }), lower };
+}
+
+/** Supertrend (Olivier Seban; the common TradingView form): bands (h + l)/2 ± mult·ATR(n) (Wilder), the upper band
+ *  only falls and the lower only rises while the previous close stays inside them; the trend turns up when the close
+ *  crosses above the upper band and down when it crosses below the lower one; the first bar counts as a down trend.
+ *  line = the active band, up / down = the line on up / down bars only (null on the others), trend = +1 / −1. A bar
+ *  with a missing input is null and the state carries over to the next complete bar. */
+export function supertrend(high: Series, low: Series, close: Series, n = 10, mult = 3):
+  { line: Series; up: Series; down: Series; trend: Series } {
+  const a = atr(high, low, close, n);
+  const len = close.length;
+  const line = nulls(len), up = nulls(len), down = nulls(len), trend = nulls(len);
+  let fu = 0, fl = 0, pc = 0, dir = 0;  // dir 0: not started; 1 up; −1 down
+  for (let i = 0; i < len; i++) {
+    const h = high[i], l = low[i], c = close[i], x = a[i];
+    if (!isNum(h) || !isNum(l) || !isNum(c) || x == null) continue;
+    const hl2 = (h + l) / 2;
+    const bu = hl2 + mult * x, bl = hl2 - mult * x;
+    if (dir === 0) { fu = bu; fl = bl; dir = -1; }
+    else {
+      fu = bu < fu || pc > fu ? bu : fu;
+      fl = bl > fl || pc < fl ? bl : fl;
+      dir = dir === -1 ? (c > fu ? 1 : -1) : (c < fl ? -1 : 1);
+    }
+    pc = c;
+    const v = dir === 1 ? fl : fu;
+    line[i] = v; trend[i] = dir;
+    if (dir === 1) up[i] = v; else down[i] = v;
+  }
+  return { line, up, down, trend };
+}
+
+/** Parabolic SAR (Wilder 1978) with TA-Lib's start: on the first bar with a previous one the trend is short when that
+ *  bar's −DM is positive and beats its +DM, else long; the SAR starts at the previous bar's low (long) / high (short) and
+ *  the extreme point at this bar's high / low. Each bar: a low at or below the SAR (long) or a high at or above it
+ *  (short) reverses — the SAR becomes the old extreme point, kept outside this and the previous bar's range, and the
+ *  acceleration resets to `step`; otherwise a new extreme adds `step` to the acceleration (up to `max`). The next SAR
+ *  = SAR + af·(EP − SAR), never inside this or the previous bar's range. sar[i] is the stop for bar i, trend[i] = +1
+ *  long / −1 short after bar i. A missing bar restarts the indicator. A step above the maximum is cut to the maximum
+ *  (TA-Lib's SAR: both the starting acceleration and the increment). */
+export function psar(high: Series, low: Series, step = 0.02, max = 0.2): { sar: Series; trend: Series } {
+  const len = high.length;
+  const sar = nulls(len), trend = nulls(len);
+  const st = Math.min(step, max);
+  let isLong = true, live = false, s = 0, ep = 0, af = st, nh = 0, nl = 0;
+  for (let i = 0; i < len; i++) {
+    const h = high[i], l = low[i];
+    if (!isNum(h) || !isNum(l)) { live = false; continue; }
+    if (!live) {
+      const ph = i > 0 ? high[i - 1] : null, pl = i > 0 ? low[i - 1] : null;
+      if (!isNum(ph) || !isNum(pl)) continue;
+      const upMove = h - ph, dnMove = pl - l;
+      isLong = !(dnMove > 0 && dnMove > upMove);
+      if (isLong) { ep = h; s = pl; } else { ep = l; s = ph; }
+      af = st; live = true; nh = h; nl = l;
+    }
+    const pl = nl, ph = nh;
+    nl = l; nh = h;
+    if (isLong) {
+      if (nl <= s) {
+        isLong = false; s = ep;
+        if (s < ph) s = ph;
+        if (s < nh) s = nh;
+        sar[i] = s;
+        af = st; ep = nl;
+        s = s + af * (ep - s);
+        if (s < ph) s = ph;
+        if (s < nh) s = nh;
+      } else {
+        sar[i] = s;
+        if (nh > ep) { ep = nh; af += st; if (af > max) af = max; }
+        s = s + af * (ep - s);
+        if (s > pl) s = pl;
+        if (s > nl) s = nl;
+      }
+    } else if (nh >= s) {
+      isLong = true; s = ep;
+      if (s > pl) s = pl;
+      if (s > nl) s = nl;
+      sar[i] = s;
+      af = st; ep = nh;
+      s = s + af * (ep - s);
+      if (s > pl) s = pl;
+      if (s > nl) s = nl;
+    } else {
+      sar[i] = s;
+      if (nl < ep) { ep = nl; af += st; if (af > max) af = max; }
+      s = s + af * (ep - s);
+      if (s < ph) s = ph;
+      if (s < nh) s = nh;
+    }
+    trend[i] = isLong ? 1 : -1;
+  }
+  return { sar, trend };
+}
+
+/** Commodity Channel Index (Lambert 1980): (TP − SMA(TP, n)) / (c · mean absolute deviation of TP from that SMA),
+ *  c = 0.015. A window without deviation (all typical prices equal, to 1e-12 relative) gives null. */
+export function cci(high: Series, low: Series, close: Series, n = 20, c = 0.015): Series {
+  const tp = typicalPrice(high, low, close), m = sma(tp, n);
+  return tp.map((x, i) => {
+    const mu = m[i];
+    if (mu == null || x == null) return null;
+    let d = 0;
+    for (let j = i - n + 1; j <= i; j++) d += Math.abs((tp[j] as number) - mu);
+    d = d / n;
+    return d <= 1e-12 * Math.max(1, Math.abs(mu)) ? null : (x - mu) / (c * d);
+  });
+}
+
+/** Williams %R: −100 · (HH − C) / (HH − LL) over n bars (0 at the top of the range, −100 at the bottom); null when the
+ *  window has no range. */
+export function williamsR(high: Series, low: Series, close: Series, n = 14): Series {
+  return close.map((c, i) => {
+    if (i < n - 1 || !isNum(c)) return null;
+    const hh = highest(high, i, n), ll = lowest(low, i, n);
+    if (hh == null || ll == null || hh === ll) return null;
+    return (-100 * (hh - c)) / (hh - ll);
+  });
+}
+
+/** Money Flow Index (Quong & Soudack 1989): raw money flow = TP · volume, positive when TP rose from the previous bar,
+ *  negative when it fell (unchanged: neither); MFI = 100 · positive / (positive + negative) over n bars (the same as
+ *  100 − 100/(1 + money ratio)). First value at index n. Null where volume is missing and when no money flowed. */
+export function mfi(high: Series, low: Series, close: Series, volume: Series | undefined, n = 14): Series {
+  if (!hasVolume(volume)) return nulls(close.length);
+  const tp = typicalPrice(high, low, close);
+  const flow = (sgn: number): Series => tp.map((x, i) => {
+    const p = i > 0 ? tp[i - 1] : null, v = volume[i];
+    if (x == null || p == null || !isNum(v)) return null;
+    return (sgn > 0 ? x > p : x < p) ? x * v : 0;
+  });
+  const pos = flow(1), neg = flow(-1);
+  return close.map((_, i) => {
+    if (i < n) return null;
+    let p = 0, q = 0;
+    for (let j = i - n + 1; j <= i; j++) {
+      const a = pos[j], b = neg[j];
+      if (a == null || b == null) return null;
+      p += a; q += b;
+    }
+    return p + q === 0 ? null : (100 * p) / (p + q);
+  });
+}
+
+/** Chaikin money flow volume of each bar: ((C − L) − (H − C)) / (H − L) · volume; a bar without range has multiplier
+ *  0 (its volume still counts in CMF's denominator). Null where an input or the volume is missing. */
+function moneyFlowVolume(high: Series, low: Series, close: Series, volume: Series): Series {
+  return close.map((c, i) => {
+    const h = high[i], l = low[i], v = volume[i];
+    if (!isNum(c) || !isNum(h) || !isNum(l) || !isNum(v)) return null;
+    const r = h - l;
+    return (r === 0 ? 0 : ((c - l) - (h - c)) / r) * v;
+  });
+}
+
+/** Chaikin Money Flow: sum of money flow volume / sum of volume over n bars. */
+export function cmf(high: Series, low: Series, close: Series, volume: Series | undefined, n = 20): Series {
+  if (!hasVolume(volume)) return nulls(close.length);
+  const mf = moneyFlowVolume(high, low, close, volume);
+  return close.map((_, i) => {
+    if (i < n - 1) return null;
+    let f = 0, vs = 0;
+    for (let j = i - n + 1; j <= i; j++) {
+      const x = mf[j], v = volume[j];
+      if (x == null || !isNum(v)) return null;
+      f += x; vs += v;
+    }
+    return vs === 0 ? null : f / vs;
+  });
+}
+
+/** Accumulation/distribution line (Chaikin): running sum of the money flow volume from the first bar. A missing bar
+ *  is null and adds nothing. */
+export function accDist(high: Series, low: Series, close: Series, volume: Series | undefined): Series {
+  if (!hasVolume(volume)) return nulls(close.length);
+  let acc = 0;
+  return moneyFlowVolume(high, low, close, volume).map((x) => {
+    if (x == null) return null;
+    acc += x;
+    return acc;
+  });
+}
+
+/** Chaikin oscillator: EMA(fast) − EMA(slow) of the A/D line (3 / 10). */
+export function chaikinOsc(high: Series, low: Series, close: Series, volume: Series | undefined, fast = 3, slow = 10): Series {
+  const ad = accDist(high, low, close, volume);
+  const f = ema(ad, fast), s = ema(ad, slow);
+  return f.map((a, i) => { const b = s[i]; return a == null || b == null ? null : a - b; });
+}
+
+/** Aroon (Chande 1995) over n periods (a window of n + 1 bars, so the values run 0..100): up = 100·(n − bars since the
+ *  highest high)/n, down = the same with the lowest low (ties: the most recent bar), osc = up − down. */
+export function aroon(high: Series, low: Series, n = 25): { up: Series; down: Series; osc: Series } {
+  const len = high.length;
+  const up = nulls(len), down = nulls(len), osc = nulls(len);
+  for (let i = n; i < len; i++) {
+    let hi = -Infinity, lo = Infinity, hiAt = -1, loAt = -1, ok = true;
+    for (let j = i - n; j <= i; j++) {
+      const h = high[j], l = low[j];
+      if (!isNum(h) || !isNum(l)) { ok = false; break; }
+      if (h >= hi) { hi = h; hiAt = j; }
+      if (l <= lo) { lo = l; loAt = j; }
+    }
+    if (!ok) continue;
+    const u = (100 * (n - (i - hiAt))) / n, d = (100 * (n - (i - loAt))) / n;
+    up[i] = u; down[i] = d; osc[i] = u - d;
+  }
+  return { up, down, osc };
+}
+
+/** Vortex indicator (Botes & Siepman 2010): VM+ = |H − previous L|, VM− = |L − previous H|, VI± = ΣVM± / ΣTR over n
+ *  bars (TR with the previous close). First value at index n; null when the window has no true range. */
+export function vortex(high: Series, low: Series, close: Series, n = 14): { plus: Series; minus: Series } {
+  const len = close.length;
+  const vp = nulls(len), vm = nulls(len), tr = nulls(len);
+  for (let i = 1; i < len; i++) {
+    const h = high[i], l = low[i], ph = high[i - 1], pl = low[i - 1], pc = close[i - 1];
+    if (!isNum(h) || !isNum(l) || !isNum(ph) || !isNum(pl) || !isNum(pc)) continue;
+    vp[i] = Math.abs(h - pl); vm[i] = Math.abs(l - ph);
+    tr[i] = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+  }
+  const plus = nulls(len), minus = nulls(len);
+  for (let i = n; i < len; i++) {
+    let sp = 0, sm = 0, st = 0, ok = true;
+    for (let j = i - n + 1; j <= i; j++) {
+      const a = vp[j], b = vm[j], c = tr[j];
+      if (a == null || b == null || c == null) { ok = false; break; }
+      sp += a; sm += b; st += c;
+    }
+    if (!ok || st === 0) continue;
+    plus[i] = sp / st; minus[i] = sm / st;
+  }
+  return { plus, minus };
+}
+
+/** Rate of change in %: 100 · (x − x[n bars ago]) / x[n bars ago]; null when the old value is 0 or missing. */
+export function roc(v: Series, n = 12): Series {
+  return v.map((x, i) => {
+    if (i < n) return null;
+    const p = v[i - n];
+    return !isNum(x) || !isNum(p) || p === 0 ? null : (100 * (x - p)) / p;
+  });
+}
+
+/** TRIX (Hutson 1983): 1-bar % change of the triple EMA(n) of the close; signal = EMA(sig) of TRIX. */
+export function trix(close: Series, n = 15, sig = 9): { trix: Series; signal: Series } {
+  const e3 = ema(ema(ema(close, n), n), n);
+  const tx: Series = e3.map((x, i) => {
+    const p = i > 0 ? e3[i - 1] : null;
+    return x == null || p == null || p === 0 ? null : (100 * (x - p)) / p;
+  });
+  return { trix: tx, signal: ema(tx, sig) };
+}
+
+/** Know Sure Thing (Pring), daily form: KST = 1·SMA(ROC r1, s1) + 2·SMA(ROC r2, s2) + 3·SMA(ROC r3, s3) +
+ *  4·SMA(ROC r4, s4) with 10/15/20/30 and 10/10/10/15; signal = SMA(sig) of KST. */
+export function kst(close: Series, r1 = 10, r2 = 15, r3 = 20, r4 = 30, s1 = 10, s2 = 10, s3 = 10, s4 = 15, sig = 9):
+  { kst: Series; signal: Series } {
+  const a = sma(roc(close, r1), s1), b = sma(roc(close, r2), s2), c = sma(roc(close, r3), s3), d = sma(roc(close, r4), s4);
+  const k: Series = a.map((x, i) => {
+    const y = b[i], z = c[i], w = d[i];
+    return x == null || y == null || z == null || w == null ? null : x + 2 * y + 3 * z + 4 * w;
+  });
+  return { kst: k, signal: sma(k, sig) };
+}
+
+/** Stochastic RSI (Chande & Kroll 1994) on a 0–100 scale: 100 · (RSI − lowest RSI) / (highest − lowest) over n bars of
+ *  RSI(rsiN) (Wilder); %K = SMA(k) of it (k = 1: the raw Chande–Kroll value × 100), %D = SMA(d) of %K. Null when the
+ *  RSI did not move in the window. */
+export function stochRsi(close: Series, rsiN = 14, n = 14, k = 3, d = 3): { k: Series; d: Series } {
+  const r = rsi(close, rsiN);
+  const raw: Series = r.map((x, i) => {
+    if (x == null || i < n - 1) return null;
+    const hh = highest(r, i, n), ll = lowest(r, i, n);
+    if (hh == null || ll == null || hh === ll) return null;
+    return (100 * (x - ll)) / (hh - ll);
+  });
+  const kk = k > 1 ? sma(raw, k) : raw;
+  return { k: kk, d: sma(kk, d) };
+}
+
+/** Kaufman's adaptive moving average (Kaufman 1995): ER = |C − C[n]| / Σ|ΔC| over n bars (0 when the window did not
+ *  move), SC = (ER·(2/(fast+1) − 2/(slow+1)) + 2/(slow+1))², KAMA = KAMA[−1] + SC·(C − KAMA[−1]), seeded with the
+ *  previous close (TA-Lib) so the first value is at index n. A window with a missing close gives null; the state
+ *  carries over. The flat window (0/0, which Kaufman leaves undefined) takes ER 0, the slowest constant: no trend, so
+ *  KAMA keeps drifting slowly towards the price. TA-Lib takes ER 1 there (KAMA snaps to the price); the two differ only
+ *  after a window with no move at all. */
+export function kama(close: Series, n = 10, fast = 2, slow = 30): Series {
+  const fsc = 2 / (fast + 1), ssc = 2 / (slow + 1);
+  let prev: number | null = null;
+  return close.map((c, i) => {
+    if (i < n || !isNum(c)) return null;
+    const p0 = close[i - n];
+    if (!isNum(p0)) return null;
+    let vol = 0;
+    for (let j = i - n + 1; j <= i; j++) {
+      const a = close[j], b = close[j - 1];
+      if (!isNum(a) || !isNum(b)) return null;
+      vol += Math.abs(a - b);
+    }
+    const er = vol === 0 ? 0 : Math.abs(c - p0) / vol;
+    const s = er * (fsc - ssc) + ssc;
+    const base: number = prev ?? (close[i - 1] as number);
+    prev = base + s * s * (c - base);
+    return prev;
+  });
+}
+
+/** Percentage price oscillator (Appel): 100 · (EMA(fast) − EMA(slow)) / EMA(slow); signal = EMA(sig); hist = PPO −
+ *  signal. */
+export function ppo(v: Series, fast = 12, slow = 26, sig = 9): { ppo: Series; signal: Series; hist: Series } {
+  const f = ema(v, fast), s = ema(v, slow);
+  const line: Series = f.map((a, i) => { const b = s[i]; return a == null || b == null || b === 0 ? null : (100 * (a - b)) / b; });
+  const signal = ema(line, sig);
+  return { ppo: line, signal, hist: line.map((m, i) => { const g = signal[i]; return m == null || g == null ? null : m - g; }) };
+}
+
+export type Pivots = { p: Series; r1: Series; r2: Series; r3: Series; s1: Series; s2: Series; s3: Series };
+/** How the data starts for the pivots: `prev` = high / low / close of the period before the first bar (intraday: the
+ *  previous trading day's daily bar), which gives the first period its levels; `firstComplete` = the first bar opens
+ *  its period (intraday data that starts at a session open), so the first period is a reference for the second. A
+ *  given `prev` implies `firstComplete` (it is the period right before bar 0). */
+export type PivotStart = { prev?: { high: number; low: number; close: number } | null; firstComplete?: boolean };
+
+/** Floor pivots from the previous period's high, low and close. `keys` give each bar's period (trading day for
+ *  intraday bars, month for daily bars…; null: every bar is its own period); the levels of a period come from the one
+ *  before it, so they are null through the first two periods (the first one may be cut by the start of the data) and
+ *  after a period with a missing bar — unless `start` says otherwise: with `start.firstComplete` the first period is a
+ *  reference for the second, and `start.prev` gives the first period its levels too. Classic: P = (H + L + C)/3, R1 = 2P − L, S1 = 2P − H, R2 = P + (H − L), S2 = P −
+ *  (H − L), R3 = H + 2(P − L), S3 = L − 2(H − P). Fibonacci: P ± 0.382 / 0.618 / 1.000 × (H − L). */
+export function pivots(high: Series, low: Series, close: Series, keys: Keys = null, fib = false, start: PivotStart = {}): Pivots {
+  const len = close.length;
+  const out: Pivots = { p: nulls(len), r1: nulls(len), r2: nulls(len), r3: nulls(len), s1: nulls(len), s2: nulls(len), s3: nulls(len) };
+  let key: string | number | null = null, groups = 0, ok = true, ch = -Infinity, cl = Infinity, cc = 0;
+  const pr = start.prev;
+  let ref: { h: number; l: number; c: number } | null =
+    pr && isNum(pr.high) && isNum(pr.low) && isNum(pr.close) ? { h: pr.high, l: pr.low, c: pr.close } : null;
+  const complete0 = !!start.firstComplete || ref != null;
+  for (let i = 0; i < len; i++) {
+    const k = keys ? keys[i] : i;
+    if (i > 0 && k !== key) {
+      groups++;
+      ref = (groups > 1 || complete0) && ok ? { h: ch, l: cl, c: cc } : null;
+      ok = true; ch = -Infinity; cl = Infinity;
+    }
+    key = k;
+    const h = high[i], l = low[i], c = close[i];
+    if (isNum(h) && isNum(l) && isNum(c)) {
+      if (h > ch) ch = h;
+      if (l < cl) cl = l;
+      cc = c;
+    } else ok = false;
+    if (!ref) continue;
+    const { h: H, l: L, c: C } = ref;
+    const P = (H + L + C) / 3, R = H - L;
+    out.p[i] = P;
+    if (fib) {
+      out.r1[i] = P + 0.382 * R; out.r2[i] = P + 0.618 * R; out.r3[i] = P + R;
+      out.s1[i] = P - 0.382 * R; out.s2[i] = P - 0.618 * R; out.s3[i] = P - R;
+    } else {
+      out.r1[i] = 2 * P - L; out.s1[i] = 2 * P - H;
+      out.r2[i] = P + R; out.s2[i] = P - R;
+      out.r3[i] = H + 2 * (P - L); out.s3[i] = L - 2 * (H - P);
+    }
+  }
+  return out;
+}

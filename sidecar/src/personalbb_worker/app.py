@@ -692,6 +692,10 @@ ROUTE_MODULES = (
     "techscreen",  # TSCR: technical-condition screen over typed tickers or a B3 index (W1-3)
     "optagg",  # OPTA: aggregated B3 options analysis — put/call, OI by strike, max pain, GEX (W1-4)
     "football",  # FFLD: valuation football field — DCF + COMP + analyst + price ranges (W1-5)
+    "routines",  # RTN: command routines and their run history (W4-4, OB-4.4)
+    "techind",  # /api/studies: chart study registry (W3-1 / OB-3.2)
+    "optstrat",  # OSTR: option strategy builder - templates, auto leg selection, P&L curves, PoP (W3-2)
+    "earnmove",  # ERNM: earnings implied move - straddle vs past post-results moves (W3-2)
 )
 
 

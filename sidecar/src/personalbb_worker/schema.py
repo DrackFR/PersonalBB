@@ -64,6 +64,10 @@ CATALOGUE: dict[str, Obj] = {
     "ai_conv.fncat": Obj("column", "ai", "ai_conv", since=2),
     **_tables("aidocs", "news_ai"),
     "news_ai.src": Obj("column", "aidocs", "news_ai", since=2),
+    **_tables("aiworkflows", "ai_workflow"),  # the user's saved ASK workflows (W4-3)
+    # routines.py — RTN command routines and their run history (W4-4)
+    **_tables("routines", "routine", "routine_run"),
+    **_on("index", "routines", "routine_run", "ix_routine_run_routine"),
     # user-authored data
     **_tables("aircraft", "air_watch", "air_track"),
     **_on("index", "aircraft", "air_track", "ix_air_track_ts", "ix_air_track_cs"),

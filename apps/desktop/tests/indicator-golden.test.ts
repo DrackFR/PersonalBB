@@ -12,11 +12,22 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { atr, bollinger, ema, macd, rsi, sma, stdev, trueRange, type Series } from "../src/functions/indicators.ts";
+// Study library (OB-3.1) and its registry (OB-3.2): studyregistry.ts imports "./indicators" without the extension, so
+// the resolver hook of resolve-ts.mjs is installed first and the registry is imported dynamically.
+import {
+  accDist, aroon, chaikinOsc, cci, cmf, donchian, kama, keltner, kst, mfi, pivots, ppo, psar, roc, stochRsi, supertrend, trix,
+  typicalPrice, vortex, williamsR,
+} from "../src/functions/indicators.ts";
+await import("./resolve-ts.mjs");
+const { STUDIES, pivotPeriods, runStudy, studyCatalogue } = await import("../src/functions/studyregistry.ts");
+const REGISTRY = new URL("../src/functions/studyregistry.ts", import.meta.url);
+
 const FIXTURE = new URL("./fixtures/indicator-golden.json", import.meta.url);
 const SOURCE = new URL("../src/functions/indicators.ts", import.meta.url);
 /** SHA-256 of indicators.ts with LF line ends (a CRLF checkout hashes the same): test_techind.py recomputes it, so a
  *  change to indicators.ts without regenerating the fixture fails the worker tests too. */
 const sourceSha = createHash("sha256").update(readFileSync(SOURCE, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
+const registrySha = createHash("sha256").update(readFileSync(REGISTRY, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
 const isNum = (x: number | null | undefined): x is number => x != null && Number.isFinite(x);
 
 /** Park–Miller LCG: the same numbers on every machine and Node version. */
@@ -96,16 +107,110 @@ function cases(b: Bars): Case[] {
   out.push({ fn: "vol_avg_prev", args: { n: 20 }, out: { v: volAvgPrev(v, 20) } });
   out.push({ fn: "vol_ratio", args: { n: 20 }, out: { v: volRatio(v, 20) } });
   out.push({ fn: "vol_zscore", args: { n: 20 }, out: { v: volZ(v, 20) } });
+  // ---- study library (OB-3.1); appended after the original cases so their order and values do not change
+  out.push({ fn: "typical_price", args: {}, out: { v: typicalPrice(h, l, c) } });
+  out.push({ fn: "keltner", args: { n: 20, atrN: 10, k: 2 }, out: { ...keltner(h, l, c, 20, 10, 2) } });
+  out.push({ fn: "donchian", args: { n: 20 }, out: { ...donchian(h, l, 20) } });
+  for (const [n, mult] of [[10, 3], [7, 1.5]]) out.push({ fn: "supertrend", args: { n, mult }, out: { ...supertrend(h, l, c, n, mult) } });
+  for (const [step, max] of [[0.02, 0.2], [0.01, 0.1]]) out.push({ fn: "psar", args: { step, max }, out: { ...psar(h, l, step, max) } });
+  out.push({ fn: "cci", args: { n: 20, c: 0.015 }, out: { v: cci(h, l, c, 20, 0.015) } });
+  out.push({ fn: "williams_r", args: { n: 14 }, out: { v: williamsR(h, l, c, 14) } });
+  out.push({ fn: "mfi", args: { n: 14 }, out: { v: mfi(h, l, c, v, 14) } });
+  out.push({ fn: "cmf", args: { n: 20 }, out: { v: cmf(h, l, c, v, 20) } });
+  out.push({ fn: "acc_dist", args: {}, out: { v: accDist(h, l, c, v) } });
+  out.push({ fn: "chaikin_osc", args: { fast: 3, slow: 10 }, out: { v: chaikinOsc(h, l, c, v, 3, 10) } });
+  for (const n of [25, 14]) out.push({ fn: "aroon", args: { n }, out: { ...aroon(h, l, n) } });
+  out.push({ fn: "vortex", args: { n: 14 }, out: { ...vortex(h, l, c, 14) } });
+  for (const n of [12, 1]) out.push({ fn: "roc", args: { n }, out: { v: roc(c, n) } });
+  out.push({ fn: "trix", args: { n: 15, sig: 9 }, out: { ...trix(c, 15, 9) } });
+  out.push({ fn: "kst", args: { r1: 10, r2: 15, r3: 20, r4: 30, s1: 10, s2: 10, s3: 10, s4: 15, sig: 9 }, out: { ...kst(c) } });
+  for (const k of [3, 1]) out.push({ fn: "stoch_rsi", args: { rsiN: 14, n: 14, k, d: 3 }, out: { ...stochRsi(c, 14, 14, k, 3) } });
+  out.push({ fn: "kama", args: { n: 10, fast: 2, slow: 30 }, out: { v: kama(c, 10, 2, 30) } });
+  out.push({ fn: "ppo", args: { fast: 12, slow: 26, sig: 9 }, out: { ...ppo(c, 12, 26, 9) } });
+  // Pivot periods: keys = floor(i / group) (group 0: every bar its own period, keys = null).
+  for (const [group, fib] of [[5, 0], [5, 1], [0, 0]]) {
+    const keys = group ? c.map((_, i) => Math.floor(i / group)) : null;
+    out.push({ fn: "pivots", args: { group, fib }, out: { ...pivots(h, l, c, keys, !!fib) } });
+  }
+  // ---- review fixes (appended): a PSAR step above the maximum (cut to it, as TA-Lib) and pivots with a known start
+  // (first = 1: the first period is complete; first = 2: the previous period's H/L/C is given).
+  out.push({ fn: "psar", args: { step: 0.3, max: 0.05 }, out: { ...psar(h, l, 0.3, 0.05) } });
+  for (const [group, fib, first] of [[5, 0, 1], [5, 1, 2], [0, 0, 1]]) {
+    const keys = group ? c.map((_, i) => Math.floor(i / group)) : null;
+    out.push({ fn: "pivots", args: { group, fib, first }, out: { ...pivots(h, l, c, keys, !!fib, pivotStart(first)) } });
+  }
   return out;
 }
 
-const series = { walk: walk(320, 20261110), holed: holed() };
+const pivotStart = (first: number) => (first === 2 ? { prev: PREV } : first === 1 ? { firstComplete: true } : {});
+const PREV = { high: 31.5, low: 28.25, close: 30 };
+
+/** A walk where some bars lack volume but have prices, and some lack high/low but have a close (the volume studies
+ *  must give null there, never 0; the high-low studies must not see a zero range). */
+function volgap(): Bars {
+  const b = walk(160, 99, 20);
+  for (const i of [5, 30, 31, 77, 120]) b.volume[i] = null;
+  for (const i of [50, 90]) { b.high[i] = null; b.low[i] = null; }
+  return b;
+}
+
+/** runStudy() of every registry study the worker computes (py set), at its defaults, on pivot periods of 5 bars;
+ *  then a few with other parameters and pivot starts. The worker's techind.run_study must give the same outputs. */
+interface Run { id: string; params: Record<string, number>; group: number; first: number; out: Record<string, Series> }
+function runs(b: Bars): Run[] {
+  const keys = b.close.map((_, i) => Math.floor(i / 5));
+  const x = { high: b.high, low: b.low, close: b.close, volume: b.volume, keys };
+  const out: Run[] = STUDIES.filter((s) => s.py && s.compute).map((s) => ({ id: s.id, params: {}, group: 5, first: 0, out: runStudy(s, x)! }));
+  const extra: [string, Record<string, number>, number][] = [
+    ["PSAR", { step: 0.3, max: 0.05 }, 0], ["MA", { n1: 5, n2: 10, n3: 30 }, 0], ["CCI", { n: 10, c: 0.02 }, 0],
+    ["KC", { n: 10, atrN: 5, k: 1.5 }, 0], ["STOCHRSI", { rsiN: 7, n: 9, k: 1, d: 2 }, 0],
+    ["PIVOT", {}, 1], ["FIBPIV", {}, 2],
+  ];
+  for (const [id, params, first] of extra) {
+    const s = STUDIES.find((e) => e.id === id)!;
+    out.push({ id, params, group: 5, first, out: runStudy(s, { ...x, pivotStart: pivotStart(first) }, params)! });
+  }
+  return out;
+}
+
+/** pivotPeriods() on dated / intraday time lists (the worker's pivot_periods must give the same unit and keys). */
+function pivotPeriodCases() {
+  const days = (from: string, n: number, step: number, weekdays = false) => {
+    const out: string[] = [];
+    const d = new Date(`${from}T00:00:00Z`);
+    while (out.length < n) {
+      if (!weekdays || (d.getUTCDay() % 6 !== 0)) out.push(d.toISOString().slice(0, 10));
+      d.setUTCDate(d.getUTCDate() + step);
+    }
+    return out;
+  };
+  const secs = (from: number, n: number, step: number, perDay: number) =>
+    Array.from({ length: n }, (_, i) => from + Math.floor(i / perDay) * 86400 + (i % perDay) * step);
+  const t30 = secs(1767621600, 60, 1800, 14);  // 2026-01-05 14:00 UTC, 14 half-hours a day
+  const list: { times: (string | number)[]; session: (string | number)[] | null }[] = [
+    { times: [], session: null },
+    { times: days("2025-12-22", 40, 1, true), session: null },          // daily -> month
+    { times: days("2025-11-03", 30, 7), session: null },                // weekly Mondays -> year of the Thursday
+    { times: days("2024-01-01", 30, 30), session: null },               // ~monthly -> year
+    { times: secs(1767621600, 200, 300, 80), session: null },           // 5-minute, no session -> UTC day
+    { times: t30, session: t30.map((x) => new Date((x - 10800) * 1000).toISOString().slice(0, 10)) },  // 30-minute -> week
+    { times: secs(1767621600, 50, 3600, 7), session: secs(1767621600, 50, 3600, 7).map((x) => Math.floor((x - 10800) / 86400)) },
+    { times: secs(1767621600, 50, 900, 26), session: secs(1767621600, 50, 900, 26).map((x) => `S${Math.floor(x / 86400)}`) },
+  ];
+  return list.map((c) => ({ ...c, ...pivotPeriods(c.times, c.session) }));
+}
+
+const series = { walk: walk(320, 20261110), holed: holed(), volgap: volgap() };
 const golden = {
   about: "Golden vectors of apps/desktop/src/functions/indicators.ts for the worker's techind.py (decision D3). "
     + "Generated by apps/desktop/tests/indicator-golden.test.ts --write; do not edit by hand.",
   tolerance: 1e-9,
   source: { file: "apps/desktop/src/functions/indicators.ts", sha256: sourceSha },
-  series: Object.fromEntries(Object.entries(series).map(([k, b]) => [k, { inputs: b, cases: cases(b) }])),
+  series: Object.fromEntries(Object.entries(series).map(([k, b]) => [k, { inputs: b, cases: cases(b), runs: runs(b) }])),
+  pivot_periods: pivotPeriodCases(),
+  // The study registry as plain JSON (studyCatalogue()): test_techind checks techind.STUDIES against it.
+  studies_source: { file: "apps/desktop/src/functions/studyregistry.ts", sha256: registrySha },
+  studies: studyCatalogue(),
 };
 
 if (process.argv.includes("--write")) {
@@ -132,6 +237,21 @@ if (process.argv.includes("--write")) {
       }
       n++;
     });
+    assert.equal(want.runs?.length, s.runs.length, `${name}: study runs changed — run with --write`);
+    s.runs.forEach((r, ri) => {
+      const w = want.runs[ri];
+      assert.equal(w.id, r.id);
+      assert.deepEqual(Object.keys(w.out), Object.keys(r.out), `${name} run ${r.id}: outputs changed — run with --write`);
+      for (const [k, got] of Object.entries(r.out)) got.forEach((g, i) => {
+        const e = w.out[k][i];
+        if (e == null) assert.equal(g, null, `${name} run ${r.id}.${k}[${i}]: expected null, got ${g}`);
+        else assert.ok(g != null && Math.abs(g - e) <= 1e-9 * Math.max(1, Math.abs(e)), `${name} run ${r.id}.${k}[${i}]: ${e} != ${g} — run with --write`);
+      });
+      n++;
+    });
   }
-  console.log(`ok - indicator golden vectors current (${n} cases)`);
+  assert.deepEqual(stored.pivot_periods, JSON.parse(JSON.stringify(golden.pivot_periods)), "pivotPeriods changed — run with --write and re-run test_techind");
+  assert.equal(stored.studies_source?.sha256, registrySha, "studyregistry.ts changed since the fixture was generated — run with --write and re-run test_techind");
+  assert.deepEqual(stored.studies, JSON.parse(JSON.stringify(golden.studies)), "study registry changed — run with --write and re-run test_techind");
+  console.log(`ok - indicator golden vectors current (${n} cases, ${golden.studies.length} registry studies)`);
 }
