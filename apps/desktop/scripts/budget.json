@@ -1,8 +1,9 @@
 {
   "bootJs": {
-    "bytes": 515356,
-    "gzip": 192725
+    "bytes": 465666,
+    "gzip": 174641
   },
   "tolerance": 0.1,
-  "measured": "2026-11-02"
+  "measured": "2026-11-10",
+  "reason": "2026-11-10 (C05/G1): re-baselined after the boot JS fell from 656.8 to 454.8 KB, so any regression past +10% shows up; user decision."
 }

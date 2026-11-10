@@ -250,6 +250,7 @@ Follow-ups found during stage 1 (unclaimed; stage 2 items are C07–C12 of the a
 | Saved DCF case stores no price date / filing `available_at` / asof: reopening recomputes on current data (feeds C07) | C06 smoke | open |
 | Dev-facing texts still name 18100 (boot.ts splash and port_in_use, api.ts offline message, tools.ts API reference) | C01 review | open |
 | `sidecar/canary.py`, `apps/desktop/tests/smoke.mjs`, `test_worker.py` set temp dirs but not `PERSONALBB_PROFILE=test` (second line of defence) | C06 integration | open |
+| BTST: one eligibility rule for screens (DY, MOM, VALUE, EP: first close >= 365 calendar days before R) and optimised methods (floor(0.8 x lookback x 252/365) own sessions, checked on rebalance days) — today both coexist as documented in docs/backtest-eligibility.md; user decided 2026-11-10 to keep them for now | C04 / user | open |
 | BTST: MAXSHARPE `ArithmeticError` from the optimiser fails the whole request instead of falling back to EW | C04 review | open |
 | ASK: `json_each`/`json_tree` refused by the authorizer (fail closed; usability); `/api/news` shows news_source_state flags; geqs ad-hoc scan rows sit in a public kv row | C02/C06 review | open, low |
 | `aidocs.nl_sql` schema prompt still lists never-class table names | C02 review | open, low |
