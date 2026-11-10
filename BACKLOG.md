@@ -220,8 +220,8 @@ date) before starting.
 
 | Id | Item | Owner | Status |
 |---|---|---|---|
-| OB-0.1 | Spike: pip-from-wheel + numpy/pandas/pydantic under the embedded Python 3.13, real sizes (sandbox dirs only) | — | planned |
-| OB-0.2–0.7 | Packs: `packs.py`, routes + install card + SOURCES section, wheelhouse in the installer, CI/sandbox/guards, `docs/dependencies.md` | — | planned (after OB-0.1) |
+| OB-0.1 | Spike: pip-from-wheel + numpy/pandas/pydantic under the embedded Python 3.13, real sizes (sandbox dirs only) | w5-packs (2026-11-10) | done — `docs/packs-spike-ob01.md`: pip from its wheel works under the embedded 3.13.17 (`-I`), DLLs load, Agg PNG ok; wheelhouse 97.2 MB (schema 2.8, analysis 72.8, plots 19.6), installer ≈ 110 MB (< 150 MB threshold); statsmodels 0.15 pulls formulaic/narwhals/interface-meta/wrapt |
+| OB-0.2–0.7 | Packs: `packs.py`, routes + install card + SOURCES section, wheelhouse in the installer, CI/sandbox/guards, `docs/dependencies.md` | w5-packs (2026-11-10) | claimed (after OB-0.1; W5-4) |
 | OB-1.1–1.8 | COT screen, Fama-French, NY Fed markets, auctions, range-based vol, Hurst + normality, Cboe chains/VX, EIA/USDA/nowcast/FINRA ATS | — | planned |
 | OB-2.1–2.3 | SEC pack: rate limiter + log redaction, Form 4 → INS, 13F holders | backlog-check (2026-11-10) | done (4817c9b + 64de16b + b223719) — net._throttle on the patchable monotonic clock, SEC 0.11 s (~9 req/s, per process); redaction.py (leaf; diag uses it), log_message / cached_file meta / invalid-URL errors masked; INS for `.US` from SEC Form 4 (P/S trades, owner names, roles, 4/A replacement, other-issuer filings dropped, share classes not summed, partial on a failed document); HDSI: 13F holders + manager portfolios from the SEC data sets (download only on POST /api/13f/build, ~100 MB per quarter; own sqlite in DATA_DIR, f13_* tables; ticker→CUSIP from fails-to-deliver files; options apart, amendments, units by filing date); "13F not free" notes fixed. Live: AAPL.US 54 Form 4 / 145 rows; 13F AAPL 6,116 holders, BlackRock 12.5%. Adversarial review: 18 findings fixed. Open: README counts, a canary for the 13F/FTD listing pages, a boot-time sweep of stale 13F build files |
 | OB-2.4 | N-PORT / N-MFP look-through ("which ETFs hold X") | — | planned (after 2.3, now done) |
@@ -366,7 +366,7 @@ User decision 2026-11-10 (roadmap-w1): the packs Phase 0 (OB-0.1–0.7) and then
 | W5-1 | DCF Monte Carlo: distribution of per-share values varying growth, margins, investment and discount rate, with sensitivity (tornado) of the main drivers; reads the DCF engine, new module (check first whether C08b is editing `dcf.py`) | roadmap-w1 | planned |
 | W5-2 | SEC XBRL frames screening (the only provider item of the roadmap not done: 13F and Form 4 = OB-2.2/2.3 done): cross-sectional screen of us-gaap concepts per period via `/api/xbrl/frames`, SEC rate limiter of OB-2.1 | roadmap-w1 | planned |
 | W5-3 | New functions in ASK/MCP: CFTC, SCORE, TSCR, OPTA, FFLD, NSIG, SURP, AUCT, OSTR/ERNM, studies → MCP route catalogue categories + pinned tools, ASK tool descriptions, and ready workflows (e.g. "analisar empresa": DESC + SCORE + FFLD + NSIG + OPTA with $TICKER) | roadmap-w1 | planned |
-| W5-4 | Packs Phase 0 (OB-0.1–0.7), then `REG` with statsmodels (OB-3.4/3.5) and the scipy extras (OB-3.7: Shapiro–Wilk, Lilliefors, distribution fits) — user decision: after waves 1–4 | roadmap-w1 | planned |
+| W5-4 | Packs Phase 0 (OB-0.1–0.7), then `REG` with statsmodels (OB-3.4/3.5) and the scipy extras (OB-3.7: Shapiro–Wilk, Lilliefors, distribution fits) — user decision: after waves 1–4 | w5-packs (2026-11-10; started by the user, in parallel with Agente 1 on W5-1–W5-3) | in progress — OB-0.1 spike first |
 
 ## Next steps after wave 5 (planned 2026-11-10 by roadmap-w1; unclaimed — the user chooses whether and when)
 
