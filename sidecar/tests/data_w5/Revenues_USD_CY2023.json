@@ -1,0 +1,43 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "Revenues",
+ "ccp": "CY2023",
+ "uom": "USD",
+ "label": "Revenues",
+ "description": "fixture",
+ "pts": 4,
+ "data": [
+  {
+   "accn": "0000000001-24-000001",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US-CA",
+   "end": "2023-12-31",
+   "val": 80000000000.0
+  },
+  {
+   "accn": "0000000002-24-000001",
+   "cik": 2,
+   "entityName": "BETA INC",
+   "loc": "US-CA",
+   "end": "2023-12-31",
+   "val": 0
+  },
+  {
+   "accn": "0000000004-24-000001",
+   "cik": 4,
+   "entityName": "DELTA CO",
+   "loc": "US-CA",
+   "end": "2023-06-30",
+   "val": 40000000000.0
+  },
+  {
+   "accn": "0000000005-24-000001",
+   "cik": 5,
+   "entityName": "EPSILON PLC",
+   "loc": "US-CA",
+   "end": "2023-12-31",
+   "val": 12000000000.0
+  }
+ ]
+}

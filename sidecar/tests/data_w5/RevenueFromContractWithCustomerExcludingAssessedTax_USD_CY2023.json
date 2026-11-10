@@ -1,0 +1,19 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+ "ccp": "CY2023",
+ "uom": "USD",
+ "label": "Revenue from contract",
+ "description": "fixture",
+ "pts": 1,
+ "data": [
+  {
+   "accn": "0000000003-24-000001",
+   "cik": 3,
+   "entityName": "GAMMA LTD",
+   "loc": "US-CA",
+   "end": "2023-12-31",
+   "val": 10000000000.0
+  }
+ ]
+}

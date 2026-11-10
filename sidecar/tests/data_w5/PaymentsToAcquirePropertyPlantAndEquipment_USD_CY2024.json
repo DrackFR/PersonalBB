@@ -1,0 +1,19 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+ "ccp": "CY2024",
+ "uom": "USD",
+ "label": "Capex",
+ "description": "fixture",
+ "pts": 1,
+ "data": [
+  {
+   "accn": "0000000001-25-000001",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": 5000000000.0
+  }
+ ]
+}

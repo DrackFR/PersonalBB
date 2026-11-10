@@ -1,0 +1,38 @@
+/* XSCR (XBRL frames screen): condition builder under the red bar, summary strip, results grid and method pages.
+   Written once for both terminal themes with the --bb-* tokens; green/red come from screen.css's scr-up / scr-down,
+   chips from the shared .chip (same look as tscr.css). */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-builder { display: flex; flex-direction: column; gap: 3px; padding: 3px 4px;
+  font: 11.5px/18px var(--sans); border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-cond,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-mp { display: inline-flex; gap: 4px; align-items: center; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-builder .chip { height: 18px; padding: 0 8px; font: 11.5px/18px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-k { color: var(--bb-amber); white-space: nowrap; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-in { height: 18px; padding: 0 4px; border: 0; border-radius: 0;
+  background: var(--bb-field); color: var(--bb-field-text); font: 600 11.5px/18px var(--mono, monospace); max-width: 260px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-in::placeholder { color: var(--bb-field-ph); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-op { width: 46px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-val { width: 92px; text-align: right; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-num { width: 62px; text-align: right; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-concept-in { width: 160px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-in.xscr-bad { outline: 1px solid var(--bb-red, currentColor); }
+
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-strip:empty { display: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-strip .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; padding: 1px 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-strip .scr-k { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-notes { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 4px 2px;
+  font: 11.5px/16px var(--sans); color: var(--bb-pale); }
+
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-page { display: flex; flex-direction: column; min-height: 100%; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-name { color: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-na { color: var(--bb-pale); opacity: 0.7; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-concept { color: var(--bb-pale); font-family: var(--mono, monospace); font-size: 11px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) td.xscr-sorted { color: var(--bb-amber); font-weight: 600; }
+
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-defs { padding: 6px 10px; max-width: 980px; font: 12.5px/1.45 var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-defs p { margin: 0 0 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-defs code { color: var(--bb-pale); font-family: var(--mono, monospace); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-note { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-ft td { padding: 0 12px 0 0; font: 11.5px/17px var(--mono, monospace); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-ft tr.xscr-bad td { color: var(--bb-amber); }

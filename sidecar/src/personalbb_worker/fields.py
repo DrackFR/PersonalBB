@@ -302,6 +302,20 @@ STATIC = [
      "premissa no seu P10 e P90, as demais no caso base.",
      "Share of DCFMC's valid draws with a per-share value above the price the DCF used; tornado = value with each "
      "driver at its P10 and P90, the others at base."),
+    # W5-2: SEC XBRL frames screen (XSCR)
+    ("XBRL_FRAMES_SCREEN", "Triagem por frames XBRL da SEC (receita, margens, ROE, ROA, dívida/PL, FCF, crescimento)",
+     "SEC XBRL frames screen (revenue, margins, ROE, ROA, debt/equity, FCF, growth)", "Fundamentos", "por métrica",
+     "A / T (período-calendário)", US, "SEC EDGAR — XBRL frames (us-gaap)", "fonte / calculado", "XSCR",
+     "Um fato por empresa para o período-calendário (CY2024, CY2024Q3; saldos no instante do fim do período), escolhido "
+     "pela SEC entre os registros que mais se aproximam do período (±30 dias): o exercício fiscal pode diferir. "
+     "Conceitos sinônimos por prioridade, conceito usado mostrado; razões com denominador ausente, zero ou negativo, ou "
+     "com datas de fim a mais de 45 dias uma da outra = vazio; crescimento só com o mesmo conceito nos dois anos; empresa "
+     "sem o fato fica fora da condição e é contada como faltante, nunca zero.",
+     "One fact per filer for the calendar period (CY2024, CY2024Q3; balances at the period-end instant), picked by the "
+     "SEC among the filings closest to it (±30 days): fiscal years may differ. Synonym concepts by priority, the concept "
+     "used shown; ratios with a missing, zero or negative denominator, or inputs ending more than 45 days apart = empty; "
+     "growth only with the same concept in both years; a company without the fact is left out of the condition and "
+     "counted as missing, never zero."),
 ]
 
 UNIT_EN = {"pct": "%", "money": "money", "multiple": "×", "x": "×", "price": "money", "count": "count", "text": "text", "pp": "p.p."}

@@ -263,14 +263,14 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## SEC EDGAR (`edgar`)
 
 - **Kind**: filings; SOURCES panel connector
-- **Endpoints**: `https://data.sec.gov/api/xbrl/companyfacts/CIK{cik 010d}.json`, `https://data.sec.gov/submissions/CIK{cik 010d}.json`, `https://www.sec.gov/files/company_tickers.json`, `https://www.sec.gov/Archives/edgar/data/`
+- **Endpoints**: `https://data.sec.gov/api/xbrl/companyfacts/CIK{cik 010d}.json`, `https://data.sec.gov/submissions/CIK{cik 010d}.json`, `https://data.sec.gov/api/xbrl/frames`, `https://www.sec.gov/files/company_tickers.json`, `https://www.sec.gov/Archives/edgar/data/`
 - **Auth**: key_required — SEC_USER_AGENT (name + e-mail) as the User-Agent header, as the SEC requires
-- **Coverage**: US tickers, profiles, 10-K/10-Q XBRL company facts, filings index, Form 4 insiders, 13F data sets, fails-to-deliver
+- **Coverage**: US tickers, profiles, 10-K/10-Q XBRL company facts and frames (one concept across filers), filings index, Form 4 insiders, 13F data sets, fails-to-deliver
 - **Delay**: scheduled — XBRL facts appear after the filing is accepted; companyfacts is cached for a day here (basis: docs)
 - **Revisions**: companyfacts keeps every filing of a period: the latest filed value wins and restated=True when values differ (code)
 - **Automatic fallback**: none — none: SEC is the only filings source; stale file cache is served when a refresh fails
 - **Manual alternatives**: none
-- **Cache**: 3650d `sources/edgar_form4.py:DOC_TTL` (ttl); 30d `sources/edgar_form4.py:PAGE_TTL` (ttl); 1d `sources/edgar.py:DAY` (ttl (companyfacts 1 DAY, tickers 7 DAY, inline))
+- **Cache**: 3650d `sources/edgar_form4.py:DOC_TTL` (ttl); 30d `sources/edgar_form4.py:PAGE_TTL` (ttl); 1d `sources/edgar_frames.py:SHORT_TTL` (ttl); 30d `sources/edgar_frames.py:LONG_TTL` (ttl); 1d `sources/edgar.py:DAY` (ttl (companyfacts 1 DAY, tickers 7 DAY, inline))
 - **Rate limits**: 10 requests/second (SEC fair access); code gaps `SEC EDGAR` 0.11s
 - **Storage / export / ASK**: raw_file_cache / allowed / public — domínio público
 - **Declared exceptions**: none

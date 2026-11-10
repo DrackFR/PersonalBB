@@ -1,0 +1,27 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "AssetsCurrent",
+ "ccp": "CY2024Q4I",
+ "uom": "USD",
+ "label": "x",
+ "description": "x",
+ "pts": 2,
+ "data": [
+  {
+   "accn": "0000000001-25-000001",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US",
+   "end": "2024-12-31",
+   "val": null
+  },
+  {
+   "accn": "0000000002-25-000001",
+   "cik": 2,
+   "entityName": "BETA INC",
+   "loc": "US",
+   "end": "2024-12-31",
+   "val": 10000000000.0
+  }
+ ]
+}

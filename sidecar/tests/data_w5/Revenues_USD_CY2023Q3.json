@@ -1,0 +1,19 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "Revenues",
+ "ccp": "CY2023Q3",
+ "uom": "USD",
+ "label": "Revenues",
+ "description": "fixture",
+ "pts": 1,
+ "data": [
+  {
+   "accn": "0000000001-23-000077",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US-CA",
+   "end": "2023-09-30",
+   "val": 20000000000.0
+  }
+ ]
+}

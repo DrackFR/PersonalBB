@@ -1,0 +1,43 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "NetIncomeLoss",
+ "ccp": "CY2024",
+ "uom": "USD",
+ "label": "Net income",
+ "description": "fixture",
+ "pts": 4,
+ "data": [
+  {
+   "accn": "0000000001-25-000001",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": 25000000000.0
+  },
+  {
+   "accn": "0000000002-25-000001",
+   "cik": 2,
+   "entityName": "BETA INC",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": 2000000000.0
+  },
+  {
+   "accn": "0000000003-25-000001",
+   "cik": 3,
+   "entityName": "GAMMA LTD",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": 4000000000.0
+  },
+  {
+   "accn": "0000000005-25-000001",
+   "cik": 5,
+   "entityName": "EPSILON PLC",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": 3000000000.0
+  }
+ ]
+}

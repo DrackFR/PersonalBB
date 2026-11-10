@@ -1,0 +1,27 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "EarningsPerShareDiluted",
+ "ccp": "CY2024",
+ "uom": "USD/shares",
+ "label": "EPS",
+ "description": "fixture",
+ "pts": 2,
+ "data": [
+  {
+   "accn": "0000000001-25-000001",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": 5.0
+  },
+  {
+   "accn": "0000000002-25-000001",
+   "cik": 2,
+   "entityName": "BETA INC",
+   "loc": "US-CA",
+   "end": "2024-12-31",
+   "val": -1.0
+  }
+ ]
+}

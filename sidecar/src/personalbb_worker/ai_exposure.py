@@ -614,6 +614,11 @@ ROUTES: dict[str, dict[str, str]] = {
     "dcfmc": {
         r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
+    # XSCR (W5-2): public SEC XBRL frames; tickers= restricts the universe to a user's list (personal, PUBLIC_WHEN)
+    "xbrlscreen": {
+        r"^/api/xscr$": PERSONAL,
+        r"^/api/xscr/concepts$": PUBLIC,
+    },
     # Packs (OB-0.2, W5-4): install state of the optional libraries on this computer (paths, jobs) — not data
     "packs": {
         r"^/api/packs$": NEVER,
@@ -667,6 +672,7 @@ PUBLIC_WHEN = {
     # the same parsing as football._opts: only these spellings turn the saved-cases bar on
     r"^/api/ffld/([A-Za-z0-9.\-]+)$": lambda q, g: (str(q.get("cases") or "").strip().lower()
                                                     not in ("1", "true", "yes", "sim", "on")),
+    r"^/api/xscr$": lambda q, g: not str(q.get("tickers") or "").strip(),
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
@@ -677,6 +683,8 @@ PUBLIC_WHEN_REASON = {
                                       "usuário, desativado em ASK → Ajustes): use vol=hv, ou TICKER.US nos EUA"),
     r"^/api/ffld/([A-Za-z0-9.\-]+)$": ("cases=1 usa os casos DCF salvos pelo usuário (dados pessoais, desativado em "
                                        "ASK → Ajustes): omita cases para o football field só com dados públicos"),
+    r"^/api/xscr$": ("XSCR com 'tickers' restringe a triagem a uma lista do usuário (dados pessoais, desativado em "
+                     "ASK → Ajustes): use /api/xscr sem tickers (todas as empresas dos frames da SEC)"),
 }
 
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
@@ -696,6 +704,8 @@ SIDE_EFFECT_WHEN = {
     r"^/api/ernm/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # DCFMC (W5-1): refresh=1 is passed to dcf.calc (DCF/WACC rebuild past the caches)
     r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # XSCR (W5-2): refresh=1 re-downloads every SEC frame of the query (1–5 MB each)
+    r"^/api/xscr$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
 }
 
 # Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or

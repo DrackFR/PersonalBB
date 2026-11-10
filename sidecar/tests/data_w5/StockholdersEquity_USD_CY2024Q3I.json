@@ -1,0 +1,19 @@
+{
+ "taxonomy": "us-gaap",
+ "tag": "StockholdersEquity",
+ "ccp": "CY2024Q3I",
+ "uom": "USD",
+ "label": "Equity",
+ "description": "fixture",
+ "pts": 1,
+ "data": [
+  {
+   "accn": "0000000001-24-000077",
+   "cik": 1,
+   "entityName": "ALPHA CORP",
+   "loc": "US-CA",
+   "end": "2024-09-30",
+   "val": 48000000000.0
+  }
+ ]
+}
