@@ -843,6 +843,8 @@ KV: dict[str, str] = {
     # analytics caches keyed (or signed) by a user-chosen universe, by default the W list: anomalies, RRG, ERA,
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,
+    # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set
+    "hypo": PERSONAL, "rbt": PERSONAL,
     # settings, account, licence, the assistant's own data, provider budgets and maintenance
     "ai": NEVER, "air": NEVER, "cachegc": NEVER, "license": NEVER, "vault": NEVER, "session": NEVER,
     "settings": NEVER, "sync": NEVER,
@@ -852,8 +854,8 @@ KV: dict[str, str] = {
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
         "defi", "doc", "draw", "dvdcal", "ecb", "edgar", "eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fxh", "garch", "geqs", "glco", "gmm", "hds", "hl",
-        "hypo", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
-        "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "rbt", "regm",
+        "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
+        "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",
         "screen", "seas", "sgs", "sgs-title", "swap", "termprem", "tesouro", "tiingo", "usfb", "vcon", "wacc", "wb",
         "weather", "wei", "wirp", "yf")},
 }

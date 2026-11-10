@@ -104,6 +104,9 @@ class CustomIndexByName(unittest.TestCase):
         # anomalies/RRG/ERA keys carry the W list joined by commas; pair scans sign it into the value
         rows = {"anom:v2:ZZW1,ZZW2,PETR4": "{}", "rrg:v1:IBOV:W:52:10:ZZW1,ZZW2": "{}",
                 "era:v1:ZZW1,ZZW2:BR:0.2000:ledoit:0": "{}", "pairscan:v1:abc": json.dumps({"sig": "ZZW1"}),
+                # the user's own designs: a HYPO run keeps its spec and text, an RBT key its rule set
+                "hypo:v3:abc": json.dumps({"data": {"spec": {"subject": "ZZW1"}, "conditions_text": "ZZW2 cai 1%"}}),
+                "rbt:v2:ZZW1:cash=1|ma=50": "{}",
                 "sgs:432": "1|2|3"}
         for k, v in rows.items():
             store.kv_set(k, v)

@@ -225,7 +225,7 @@ date) before starting.
 | OB-1.1–1.8 | COT screen, Fama-French, NY Fed markets, auctions, range-based vol, Hurst + normality, Cboe chains/VX, EIA/USDA/nowcast/FINRA ATS | — | planned |
 | OB-2.1–2.4 | SEC pack: rate limiter, Form 4, 13F (fix the "13F not free" notes), N-PORT | — | planned |
 | OB-3.1–3.6 | ~20 chart studies + registry, technical screen + signals, `REG` (needs packs), PAIR upgrades, factor risk | — | planned |
-| OB-4.0–4.7 | UI↔worker token, exposure allow-list, route/field catalogue, **MCP server** (stdio, read-only; decided 2026-11-09), routines + recipes, link channels, connector contract tests, matplotlib chart images (`plots` pack) | — | planned |
+| OB-4.0–4.7 | UI↔worker token, exposure allow-list (ASK part done in C02: `ai_exposure.py`, reusable by MCP), route/field catalogue, **MCP server** (stdio, read-only; decided 2026-11-09), routines + recipes, link channels, connector contract tests, matplotlib chart images (`plots` pack) | — | planned |
 | OB-5.1–5.7 | ASK: follow-up chips, feedback, `show_chart`, save-as-workflow, screen awareness, external MCP tools, PDF highlight | — | planned |
 
 ## Consolidation stage 1 (C00–C06, audit `../auditoria-2026-11-09/AUDITORIA_E_PLANO.md`) — claimed 2026-11-09 (session "consolidation"; sub-agents K-C01…K-C05 own only the files listed in their brief, the lead integrates shared files)
@@ -234,10 +234,22 @@ Goal: gate G1, an identified candidate with all checks green. New feature work s
 
 | Id | Item | Owner | Status |
 |---|---|---|---|
-| C00 | Baseline: work already integrated in `e15cfc8`; inventory of what is still open | consolidation | in progress |
-| C01 | Dev/test/native isolation: slot ports never 1420/18100, dev data dir under PersonalBB-Dev, worktree id from the full path, config refuses the real folder in dev/test profiles, Rust supervisor + devUrl follow the slot | K-C01 | in progress |
-| C02 | ASK exposure policy: allow-list classification (public / personal / never), unclassified = denied; DCF/PLAN/CIX cases, paper and ALGO strategies behind the consent opt-in | K-C02 | in progress |
-| C03 | Restore over a corrupt target: set the original + WAL/SHM aside, validate the backup before the swap, single runbook | K-C03 | in progress |
-| C04 | BTST test failure: spec for eligibility and minimum observations, fixed clock, boundary tests | K-C04 | in progress |
-| C05 | Boot JS back under `budget.json` without raising it | K-C05 | in progress |
-| C06 | Full check round on the candidate (Python, tsc, UI tests, build, budget, cargo check, smoke) | consolidation | planned |
+| C00 | Baseline: work already integrated in `e15cfc8`; inventory of what is still open | consolidation | done — only the ALGO data hook-up (G-sub7) was still open elsewhere; untracked `docs/.tmp_check.md` is not ours |
+| C01 | Dev/test/native isolation | K-C01 | done (`f35990a`) — slots 1431-1432/18111-18112, agents 1440-1459/18140-18159, `PERSONALBB_PROFILE=dev/test` refuses the real folder before mkdir, data dir `PersonalBB-Dev\data\shared`, state id = folder + path hash, `dev.ps1 env` |
+| C02 | ASK exposure policy | K-C02 + consolidation | done (`ab41ea5` + G1 fix) — `ai_exposure.py` default-deny allow-list for routes, tables and kv; universe/design caches (anom, era, pairscan, rrg, hypo, rbt) personal; OBT mode=market refused |
+| C03 | Restore over a corrupt target | K-C03 | done (`3123174`) — runbook `docs/recovery.md` |
+| C04 | BTST test failure | K-C04 | done (`f93e3e8`) — the test was wrong (calendar days, real clock), engine follows `docs/backtest-eligibility.md` |
+| C05 | Boot JS under budget | K-C05 | done (`8589078`) — 454.8 KB / 170.5 KB gz vs limit 553.6 / 207.0, budget.json unchanged, builds reproducible |
+| C06 | Full check round on the candidate | consolidation | done — Python 3.12 and embedded 3.13.17: 2259 tests OK (1 skip: pandas pack); tsc, 6 UI entries, build, budget, cargo check/test/clippy pass; 5 critical flows smoked on 1442/18142 — **G1 reached, awaiting the user's acceptance** |
+
+Follow-ups found during stage 1 (unclaimed; stage 2 items are C07–C12 of the audit plan):
+
+| Item | Source | Status |
+|---|---|---|
+| CALC `10Y` chip and `CALC <expr> 10Y` fail with 'sobra na expressão: 10' (macro.ts uses charts.PERIODS, which lacks 10Y) | C06 smoke | open |
+| Saved DCF case stores no price date / filing `available_at` / asof: reopening recomputes on current data (feeds C07) | C06 smoke | open |
+| Dev-facing texts still name 18100 (boot.ts splash and port_in_use, api.ts offline message, tools.ts API reference) | C01 review | open |
+| `sidecar/canary.py`, `apps/desktop/tests/smoke.mjs`, `test_worker.py` set temp dirs but not `PERSONALBB_PROFILE=test` (second line of defence) | C06 integration | open |
+| BTST: MAXSHARPE `ArithmeticError` from the optimiser fails the whole request instead of falling back to EW | C04 review | open |
+| ASK: `json_each`/`json_tree` refused by the authorizer (fail closed; usability); `/api/news` shows news_source_state flags; geqs ad-hoc scan rows sit in a public kv row | C02/C06 review | open, low |
+| `aidocs.nl_sql` schema prompt still lists never-class table names | C02 review | open, low |
