@@ -25,6 +25,8 @@ export class ApiError extends Error {
   status: number;
   source?: string;
   kind: ApiErrorKind;
+  /** The parsed error body of an HTTP error (extra fields such as the pack of a 424 pack_missing). */
+  body?: any;
 
   constructor(message: string, status: number, source?: string, kind: ApiErrorKind = status === 0 ? "offline" : "http") {
     super(message);
@@ -56,7 +58,7 @@ export async function api<T = any>(path: string, init: ApiInit = {}): Promise<T>
   const url = API_BASE + path;
   const raw = await join(shareable(req) ? sharedFlight(url, req) : flight(url, req), signal, timeoutMs);
   const body = parse(raw);
-  if (!raw.ok) throw new ApiError(body?.error ?? `HTTP ${raw.status}`, raw.status, body?.source);
+  if (!raw.ok) throw Object.assign(new ApiError(body?.error ?? `HTTP ${raw.status}`, raw.status, body?.source), { body });
   return body as T;
 }
 

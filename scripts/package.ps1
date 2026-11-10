@@ -18,11 +18,20 @@
      Tauri runs the sign command on the exe before it is packed and on the installer it produces
      (bundle.windows.signCommand, merged with --config from a temporary file deleted after the build), so the copy
      inside the installer is signed too; both signatures are verified at the end.
-  5. Prints the installer path (…\cargo\release\bundle\nsis\PersonalBB_<version>_x64-setup.exe).
+  3b. Packs (third-party Python libraries, docs\packs.md): scripts\build-wheelhouse.ps1 fills
+      apps\desktop\src-tauri\wheelhouse with exactly the wheels of sidecar\packs\packs.lock (+ THIRD-PARTY-LICENSES.txt),
+      the folder is verified against the lock again, and it ships as the resource "wheelhouse" through a temporary
+      --config merge file only (tauri.conf.json does not list it: tauri-build fails on a missing resource folder in
+      dev/CI builds). The folder is verified again right after `tauri build` (and the copy next to the release exe, when
+      Tauri put one there). -NoPacks ships a wheelhouse with ONLY the hash-verified pip wheel (+ its licence), staged in
+      apps\desktop\src-tauri\wheelhouse-pip: the embedded Python has no pip, and the app's PyPI fallback runs pip from
+      that wheel. No library is bundled; the app offers the pypi.org install instead.
+  5. Prints the installer path (…\cargo\release\bundle\nsis\PersonalBB_<version>_x64-setup.exe), its size and the
+     wheelhouse size; warns loudly above 150 MB.
 .EXAMPLE
   powershell -File scripts\package.ps1
 #>
-param([ValidateRange(1, 3)][int]$Slot = 1, [switch]$NoNative)
+param([ValidateRange(1, 3)][int]$Slot = 1, [switch]$NoNative, [switch]$NoPacks)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tauri = Join-Path $repo 'apps\desktop\src-tauri'
@@ -105,6 +114,56 @@ if ($signTool -and (Test-Path $pyd)) {
   if ($LASTEXITCODE) { throw "Signing $pyd failed." }
 }
 
+# ---------------------------------------------------------------- packs wheelhouse (third-party libraries, optional)
+$wheelhouse = Join-Path $tauri 'wheelhouse'
+$packsConfig = $null
+$wheelhouseMB = 0
+$shipDir = $wheelhouse     # the folder that ships as the "wheelhouse" resource
+$shipArgs = @{}            # extra build-wheelhouse.ps1 switches for that folder (hashtable splat: a real switch)
+if ($NoPacks) {
+  Write-Warning '-NoPacks: no library is bundled; the installer ships a wheelhouse with ONLY the hash-verified pip wheel (needed for the PyPI install, the embedded Python has no pip). The app will offer the pypi.org install for the packs.'
+  $shipDir = Join-Path $tauri 'wheelhouse-pip'   # separate staging folder: the full dev wheelhouse is left alone
+  $shipArgs = @{ PipOnly = $true }
+}
+& (Join-Path $PSScriptRoot 'build-wheelhouse.ps1') @shipArgs -Wheelhouse $shipDir
+if ($LASTEXITCODE) { throw 'build-wheelhouse.ps1 failed.' }
+& (Join-Path $PSScriptRoot 'build-wheelhouse.ps1') @shipArgs -Wheelhouse $shipDir -VerifyOnly   # throws unless the folder is exactly the lock's wheels
+if ($LASTEXITCODE) { throw 'The wheelhouse does not match packs.lock.' }
+$wheelhouseMB = [math]::Round((Get-ChildItem $shipDir -File | Measure-Object Length -Sum).Sum / 1MB, 1)
+# JSON merge patch (RFC 7396) over tauri.conf.json: a "<source>": "wheelhouse" entry is added to bundle.resources (source
+# relative to src-tauri, like "python": "python"; the installed folder is always <app>\wheelhouse), the existing resources
+# (worker, python, excel) are kept.
+$packsConfig = Join-Path $env:TEMP "personalbb-packs-$PID.json"
+$packsJson = @{ bundle = @{ resources = @{ ((Split-Path -Leaf $shipDir)) = 'wheelhouse' } } } | ConvertTo-Json -Depth 5 -Compress
+[IO.File]::WriteAllText($packsConfig, $packsJson, (New-Object Text.UTF8Encoding $false))
+
+# ---------------------------------------------------------------- build stamp (C12)
+# The installed worker has no .git: personalbb_worker\BUILD.json carries the commit and whether the tree was dirty
+# (manifest.py reads it; build id "<commit12>[-dirty]"). Written into the source folder the bundle copies, removed
+# again after the build (a leftover is harmless: a checkout reads .git first).
+$stamp = Join-Path $workerDir 'BUILD.json'
+$commit = $null
+$dirty = $null
+if (Get-Command git -ErrorAction SilentlyContinue) {
+  # Windows PowerShell 5.1 turns a native command's stderr into errors, fatal under 'Stop': relax it for git only.
+  $eap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $head = @(& git -C $repo rev-parse HEAD 2>$null)  # no Select-Object -First: it stops git early (exit -1)
+    if (-not $LASTEXITCODE -and $head.Count -and "$($head[0])".Trim() -match '^[0-9a-f]{40}$') { $commit = "$($head[0])".Trim() }
+    $changes = @(& git -C $repo status --porcelain 2>$null)
+    if (-not $LASTEXITCODE) { $dirty = $changes.Count -gt 0 }
+  } finally { $ErrorActionPreference = $eap }
+}
+$verLine = Select-String -Path (Join-Path $workerDir '__init__.py') -Pattern '^__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
+$stampObj = [ordered]@{ schema = 'personalbb.build/1'; commit = $commit; dirty = $dirty
+                        version = $(if ($verLine) { $verLine.Matches[0].Groups[1].Value } else { $null })
+                        built_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+[IO.File]::WriteAllText($stamp, ($stampObj | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+if (-not $commit) { Write-Warning 'Build stamp without a commit (git missing or not a checkout): the app will report build "unknown".' }
+elseif ($dirty) { Write-Warning "Building from a DIRTY tree: the app will report build $($commit.Substring(0, 12))-dirty." }
+else { Write-Host "Build stamp: $($commit.Substring(0, 12))" }
+
 # ---------------------------------------------------------------- build
 $slotDir = Join-Path $devRoot "slots\$Slot"
 $lock = Join-Path $slotDir 'owner.json'
@@ -121,13 +180,29 @@ $env:CARGO_TARGET_DIR = Join-Path $slotDir 'cargo'
 # PowerShell's execution policy blocks nested scripts.
 Push-Location (Join-Path $repo 'apps\desktop')
 try {
-  $tauriArgs = @('build') + $(if ($signConfig) { @('--config', $signConfig) } else { @() })
+  # --config may repeat (dev.ps1 does the same with tauri dev); each file is merge-patched over tauri.conf.json in order.
+  $tauriArgs = @('build') + $(if ($signConfig) { @('--config', $signConfig) } else { @() }) +
+    $(if ($packsConfig) { @('--config', $packsConfig) } else { @() })
   node 'node_modules\@tauri-apps\cli\tauri.js' @tauriArgs
   if ($LASTEXITCODE) { throw "tauri build failed ($LASTEXITCODE)" }
 } finally {
   Pop-Location
   Remove-Item $lock -ErrorAction SilentlyContinue
+  Remove-Item $stamp -ErrorAction SilentlyContinue
   if ($signConfig) { Remove-Item $signConfig -ErrorAction SilentlyContinue }
+  if ($packsConfig) { Remove-Item $packsConfig -ErrorAction SilentlyContinue }
+}
+# The build takes minutes: check again that the folder that was packed is still exactly the lock's wheels.
+& (Join-Path $PSScriptRoot 'build-wheelhouse.ps1') @shipArgs -Wheelhouse $shipDir -VerifyOnly
+if ($LASTEXITCODE) { throw 'The wheelhouse changed during the build (no longer matches packs.lock); the installer must not be released.' }
+# Tauri also copies bundle resources next to the release exe, keeping the mapped target path (<target>\release\wheelhouse).
+# Not documented as guaranteed, so a missing copy is only reported; a copy that exists must match the lock as well.
+$releaseCopy = Join-Path $env:CARGO_TARGET_DIR 'release\wheelhouse'
+if (Test-Path $releaseCopy) {
+  & (Join-Path $PSScriptRoot 'build-wheelhouse.ps1') @shipArgs -Wheelhouse $releaseCopy -VerifyOnly
+  if ($LASTEXITCODE) { throw "The wheelhouse copy next to the release exe ($releaseCopy) does not match packs.lock." }
+} else {
+  Write-Warning "No resource copy at $releaseCopy (Tauri's resource location was not confirmed); only the source folder $shipDir was verified."
 }
 $setup = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis') -Filter '*-setup.exe' | Sort-Object LastWriteTime | Select-Object -Last 1
 if ($signTool) {
@@ -137,4 +212,10 @@ if ($signTool) {
   }
   Write-Host 'Signed and verified: personalbb.exe and the installer.'
 }
-Write-Host "Installer: $($setup.FullName)  ($([math]::Round($setup.Length / 1MB, 1)) MB)"
+$setupMB = [math]::Round($setup.Length / 1MB, 1)
+Write-Host "Installer: $($setup.FullName)  ($setupMB MB)"
+if ($NoPacks) { Write-Host "Wheelhouse: pip only ($wheelhouseMB MB, -NoPacks): no libraries bundled; the PyPI install is offered instead." }
+else { Write-Host "Wheelhouse bundled: $wheelhouseMB MB of wheels (+ THIRD-PARTY-LICENSES.txt), installed at <app folder>\wheelhouse." }
+if ($setupMB -gt 150) {
+  Write-Warning "INSTALLER IS $setupMB MB, OVER THE 150 MB LIMIT (docs/openbb-implementation-plan.md D1). Move a pack (plots/scipy) out of the wheelhouse or ask the user before releasing."
+}

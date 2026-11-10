@@ -43,7 +43,8 @@
     "resources": {
       "../../../sidecar/src/personalbb_worker": "sidecar/personalbb_worker",
       "python": "python",
-      "../../../excel/PersonalBB.bas": "excel/PersonalBB.bas"
+      "../../../excel/PersonalBB.bas": "excel/PersonalBB.bas",
+      "../../../sidecar/packs": "sidecar/packs"
     },
     "windows": {
       "nsis": {

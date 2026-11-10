@@ -51,6 +51,11 @@ register({
         "Com o cofre ativo, as chaves ficam na sua conta, cifradas neste computador antes de sair (nem o administrador consegue lê-las), e valem em qualquer computador onde você entrar. Sem cofre, ficam neste computador (Gerenciador de Credenciais do Windows / Keychain do macOS, alvo PersonalBB/<NOME>) ou em variáveis de ambiente. Nada é gravado no repositório. Para remover, salve o campo vazio.",
         "With the vault active, keys live in your account, encrypted on this computer before they leave (not even the administrator can read them), and work on any computer you sign in to. Without it, they stay on this computer (Windows Credential Manager / macOS Keychain, target PersonalBB/<NAME>) or in environment variables. Nothing is written to the repository. To remove, save an empty field.")));
       v.body.replaceChildren(body);
+      // Optional Python packs (lazy: packs.ts and its CSS load only here, and nothing when the worker predates /api/packs).
+      void import("../packs").then(async (m) => {
+        const sec = await m.packsSection(() => v.retail(v.ctx.tails), v.signal);
+        if (sec && !v.signal.aborted && body.isConnected) body.append(sec);
+      }).catch(() => undefined);
       v.status({ source: "worker", badge: "fresh", badgeText: `${d.connectors.filter((c: any) => c.state === "ok").length} OK` });
     } catch (e) {
       showError(v, e);

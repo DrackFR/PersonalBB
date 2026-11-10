@@ -5,7 +5,7 @@
     python scripts/pbb_sandbox.py --keep NAME -c "…"     # reuse/keep %LOCALAPPDATA%/PersonalBB-Dev/state/sandbox-NAME
 
 Without it, importing personalbb_worker opens the REAL databases under %LOCALAPPDATA%/PersonalBB/{state,data}
-(config.py's defaults, shared with the installed app). This sets PERSONALBB_STATE_DIR / PERSONALBB_DATA_DIR to a
+(config.py's defaults, shared with the installed app). This sets PERSONALBB_STATE_DIR / _DATA_DIR / _PACKS_DIR to a
 fresh dir under %LOCALAPPDATA%/PersonalBB-Dev before anything is imported, puts sidecar/src on the path, checks
 the result, runs the code, and deletes the dir afterwards (unless --keep). Live network calls still happen; Real API keys
 are NOT read (profile "test"): only test keys saved under the Credential Manager target "PersonalBB-Dev/<NAME>" or
@@ -39,13 +39,14 @@ def main(argv: list[str]) -> int:
         base = Path(tempfile.mkdtemp(prefix="sandbox-", dir=DEV_ROOT / "state"))
     os.environ["PERSONALBB_STATE_DIR"] = str(base / "state")
     os.environ["PERSONALBB_DATA_DIR"] = str(base / "data")
+    os.environ["PERSONALBB_PACKS_DIR"] = str(base / "packs")  # optional-library packs (packs.py), removed with the sandbox
     # Second line of defence: config.py itself refuses a test profile pointed at the real folder, before any mkdir.
     os.environ["PERSONALBB_PROFILE"] = "test"
     sys.path.insert(0, str(REPO / "sidecar" / "src"))
     from personalbb_worker import config  # noqa: E402 — must come after the env vars above
 
     real = REAL_ROOT.resolve()
-    for d in (config.STATE_DIR, config.DATA_DIR):
+    for d in (config.STATE_DIR, config.DATA_DIR, config.PACKS_DIR):
         if real in Path(d).resolve().parents or Path(d).resolve() == real:
             raise SystemExit(f"refusing: {d} is inside the real PersonalBB folder")
     print(f"[sandbox] state={config.STATE_DIR}", file=sys.stderr)

@@ -1,0 +1,21 @@
+/* Packs (packs.ts): install card and the Packs section of SOURCES. Theme tokens only, so The Terminal and the
+   Alternative Terminal (dark) paint it in their own colours. */
+.pk-card { display: flex; flex-direction: column; gap: 6px; max-width: 760px; margin: 10px; padding: 8px 10px; border: 1px solid var(--bb-red-rule); border-left: 3px solid var(--bb-amber); background: none; color: var(--bb-pale); font-size: 12.5px; }
+.pk-sec .pk-card { margin: 0; max-width: none; border: 0; border-left: 0; background: none; padding: 4px 8px; }
+.pk-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; border-bottom: 1px solid var(--bb-red-rule); }
+.pk-row .pk-card { flex: 1 1 420px; }
+.pk-rm { display: inline-flex; gap: 6px; align-items: center; padding: 6px 8px; }
+.pk-title { font-weight: 600; font-size: 13.5px; color: var(--bb-amber); }
+.pk-state { margin-left: 10px; font-size: 11.5px; font-weight: 400; color: var(--bb-amber); }
+.pk-state.pk-installed, .pk-state.pk-system { color: var(--bb-cyan); }
+.pk-state.pk-error, .pk-state.pk-broken, .pk-state.pk-outdated { color: var(--bb-red-text); background: var(--bb-red); padding: 0 4px; }
+.pk-enables, .pk-sizes, .pk-source, .pk-note { color: var(--bb-amber); }
+.pk-libs { border-collapse: collapse; font-size: 11.5px; }
+.pk-libs th { text-align: left; font-weight: 600; color: var(--bb-amber); padding: 1px 12px 1px 0; }
+.pk-libs td { padding: 1px 12px 1px 0; color: var(--bb-pale); }
+.pk-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pk-warn { color: var(--bb-amber); }
+.pk-msg:empty { display: none; }
+.pk-err, .pk-msg.pk-err { color: var(--bb-red-text); background: var(--bb-red); padding: 1px 4px; }
+.pk-log { margin: 0; padding: 4px 6px; max-height: 150px; overflow: auto; background: var(--bb-field); color: var(--bb-field-text); font: 11px/1.35 monospace; white-space: pre-wrap; }
+.pk-log[hidden] { display: none; }

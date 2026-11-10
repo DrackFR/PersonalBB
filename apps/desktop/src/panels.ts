@@ -984,11 +984,25 @@ class Panel {
       return emptyState(view, "Nenhum ativo carregado — digite um ticker e Enter", "No security loaded — type a ticker and press Enter",
         def.examples ?? [`PETR4 ${def.name}`, `DEMO3 ${def.name}`]);
     }
-    Promise.resolve(def.render(view)).catch((e) => {
-      if (e?.name !== "AbortError") {
-        console.error(e);
-        this.bodyEl.replaceChildren(el("div", { class: "err" }, String(e?.message ?? e)));
+    // Optional Python packs (packs.ts, lazy): the install card replaces the function until its packs are there.
+    const again = () => { if (!signal.aborted) this.show(ctx, false); };
+    const packCard = async (id: string) => (await import("./packs")).showPackCard(view, id, again);
+    const run = async () => {
+      if (def.needs?.length) {
+        const { missingFor } = await import("./packs");
+        const miss = await missingFor(def.needs);
+        if (signal.aborted) return;
+        if (miss.length) return packCard(miss[0]);
       }
+      await def.render(view);
+    };
+    run().catch(async (e) => {
+      if (e?.name === "AbortError" || signal.aborted) return;
+      const { isPackMissing, packOf } = await import("./packs-logic");
+      const id = isPackMissing(e) ? packOf(e) ?? def.needs?.[0] : undefined;
+      if (id) return packCard(id);
+      console.error(e);
+      this.bodyEl.replaceChildren(el("div", { class: "err" }, String(e?.message ?? e)));
     });
   }
 

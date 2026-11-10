@@ -69,5 +69,8 @@ export interface FnDef {
   aliases?: string[];
   /** Opens in a tab of its own: a panel showing another function keeps it and gains a tab (add-ons such as KRNS AI). */
   ownTab?: boolean;
+  /** Optional Python packs (worker packs.py: "schema", "analysis", "plots") the function needs. While one is not
+   *  installed the panel shows the install card instead of calling render (packs.ts). */
+  needs?: string[];
   render(v: View): Promise<void> | void;
 }

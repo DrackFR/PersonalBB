@@ -36,3 +36,7 @@ apps/desktop/src-tauri/python/
 sidecar/src/personalbb_worker/_pbbnative*.pyd
 sidecar/src/personalbb_worker/_pbbnative*.so
 sidecar/src/personalbb_worker/_pbbnative*.old-*
+
+# Embedded-Python wheelhouse for the packs (filled by scripts/build-wheelhouse.ps1; shipped only via package.ps1)
+apps/desktop/src-tauri/wheelhouse/
+apps/desktop/src-tauri/wheelhouse-pip/

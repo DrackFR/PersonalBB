@@ -7,6 +7,14 @@
   desktop  Tauri dev window on the slot's UI port, using the shared Cargo slot in %LOCALAPPDATA%\PersonalBB-Dev\slots\<slot>\cargo
   test     Python unit tests + TypeScript type-check
   env      prints the resolved profile, ports and folders (KEY=VALUE lines) and starts nothing
+  packs    third-party Python libraries ("packs", docs\packs.md) in the dev profile's own folder:
+             dev.ps1 packs status
+             dev.ps1 packs install <analysis|plots|schema> [-Source wheelhouse|pypi]   (asks you to type y first)
+             dev.ps1 packs remove <pack>                                                 (asks you to type y first)
+           PERSONALBB_PACKS_DIR defaults to %LOCALAPPDATA%\PersonalBB-Dev\packs (never the installed app's packs folder).
+           The packs are built for the installer's Python 3.13 (cp313-win_amd64). A source checkout running another
+           Python (e.g. 3.12) cannot install them: install numpy/pandas/scipy/statsmodels/matplotlib/pydantic into
+           that Python yourself (pip install ...) and they show up as "system" in `packs status`.
 
   Ports: 1420 / 18100 belong to the installed app (and the user's own browser tab); dev slots use 1431-1432 /
   18111-18112; agent/test instances use 1440-1459 / 18140-18159.
@@ -26,9 +34,14 @@
   powershell -File scripts\dev.ps1 web
   powershell -File scripts\dev.ps1 desktop
   powershell -File scripts\dev.ps1 env -Slot 2
+  powershell -File scripts\dev.ps1 packs status
+  powershell -File scripts\dev.ps1 packs install analysis -Source pypi
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('worker', 'web', 'desktop', 'test', 'env')][string]$Mode,
+  [Parameter(Mandatory = $true, Position = 0)][ValidateSet('worker', 'web', 'desktop', 'test', 'env', 'packs')][string]$Mode,
+  [Parameter(Position = 1)][ValidateSet('', 'status', 'install', 'remove')][string]$Action = '',
+  [Parameter(Position = 2)][ValidateSet('', 'analysis', 'plots', 'schema')][string]$Pack = '',
+  [ValidateSet('wheelhouse', 'pypi')][string]$Source = 'wheelhouse',
   [ValidateRange(1, 2)][int]$Slot = 1,
   [ValidateSet('live', 'fixtures')][string]$Data = 'live'
 )
@@ -52,6 +65,7 @@ $env:PERSONALBB_DATA_DIR = Join-Path $devRoot 'data\shared'
 $env:PERSONALBB_UI_PORT = "$uiPort"
 $env:PERSONALBB_VITE_CACHE_DIR = Join-Path $slotDir 'vite'
 $env:PERSONALBB_WORKER_URL = "http://127.0.0.1:$workerPort"
+if (-not $env:PERSONALBB_PACKS_DIR) { $env:PERSONALBB_PACKS_DIR = Join-Path $devRoot 'packs' }
 $env:PYTHONPATH = Join-Path $repo 'sidecar\src'
 $env:PYTHONDONTWRITEBYTECODE = '1'
 
@@ -62,7 +76,7 @@ if ($Mode -eq 'env') {
     WORKTREE_ID = $worktreeId; REPO = $repo
     PERSONALBB_UI_PORT = $env:PERSONALBB_UI_PORT; PERSONALBB_PORT = $env:PERSONALBB_PORT
     PERSONALBB_WORKER_URL = $env:PERSONALBB_WORKER_URL; TAURI_DEV_URL = $devUrl
-    PERSONALBB_STATE_DIR = $env:PERSONALBB_STATE_DIR; PERSONALBB_DATA_DIR = $env:PERSONALBB_DATA_DIR
+    PERSONALBB_STATE_DIR = $env:PERSONALBB_STATE_DIR; PERSONALBB_DATA_DIR = $env:PERSONALBB_DATA_DIR; PERSONALBB_PACKS_DIR = $env:PERSONALBB_PACKS_DIR
     PERSONALBB_VITE_CACHE_DIR = $env:PERSONALBB_VITE_CACHE_DIR; SLOT_DIR = $slotDir
   }
   $info.GetEnumerator() | ForEach-Object { Write-Output "$($_.Key)=$($_.Value)" }
@@ -110,6 +124,20 @@ switch ($Mode) {
     } finally {
       Remove-Item $lock -ErrorAction SilentlyContinue
     }
+  }
+  'packs' {
+    # The worker CLI (personalbb_worker.packs) with the dev profile env above; it refuses a packs/state/data dir inside
+    # the real %LOCALAPPDATA%\PersonalBB. --yes is passed only after the human types y here.
+    if (-not $Action) { throw 'Usage: dev.ps1 packs status | install <pack> [-Source wheelhouse|pypi] | remove <pack>' }
+    Write-Host "packs dir: $env:PERSONALBB_PACKS_DIR"
+    if ($Action -eq 'status') { python -m personalbb_worker.packs status; exit $LASTEXITCODE }
+    if (-not $Pack) { throw "Name the pack: dev.ps1 packs $Action <analysis|plots|schema>" }
+    $what = if ($Action -eq 'install') { "Install pack '$Pack' from $Source into $env:PERSONALBB_PACKS_DIR" + $(if ($Source -eq 'pypi') { ' (downloads from pypi.org)' }) }
+            else { "Remove pack '$Pack' from $env:PERSONALBB_PACKS_DIR" }
+    if ((Read-Host "$what. Type y to confirm") -ne 'y') { Write-Host 'Cancelled.'; exit 1 }
+    if ($Action -eq 'install') { python -m personalbb_worker.packs install $Pack --source $Source --yes }
+    else { python -m personalbb_worker.packs remove $Pack --yes }
+    exit $LASTEXITCODE
   }
   'test' {
     python -m unittest discover -s (Join-Path $repo 'sidecar\tests')

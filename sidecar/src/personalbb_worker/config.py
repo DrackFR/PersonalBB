@@ -36,6 +36,11 @@ RAW_CACHE_MAX_BYTES = int(os.environ.get("PERSONALBB_RAW_CACHE_GIB", "20")) * 10
 PROFILE = os.environ.get("PERSONALBB_PROFILE", "").strip().lower()
 REAL_ROOT = _local / "PersonalBB"
 
+# Optional third-party "packs" (numpy/pandas/…, see packs.py): one pip --target folder per pack under here. Not created
+# at import; packs.install() creates it. A dev/test profile without an override defaults to the PersonalBB-Dev tree.
+PACKS_DIR = Path(os.environ.get("PERSONALBB_PACKS_DIR") or
+                 (_local / ("PersonalBB-Dev" if PROFILE in ("dev", "test") else "PersonalBB") / "packs"))
+
 
 _DEVICE_PREFIXES = ("\\\\?\\", "\\\\.\\")
 
@@ -123,7 +128,8 @@ def _device_or_error(p: Path) -> bool:
 def guard_profile() -> None:
     if PROFILE not in ("dev", "test"):
         return
-    for name, d in (("PERSONALBB_STATE_DIR", STATE_DIR), ("PERSONALBB_DATA_DIR", DATA_DIR)):
+    for name, d in (("PERSONALBB_STATE_DIR", STATE_DIR), ("PERSONALBB_DATA_DIR", DATA_DIR),
+                    ("PERSONALBB_PACKS_DIR", PACKS_DIR)):
         if inside_real_root(d):
             where = "is inside" if not _device_or_error(d) else "cannot be told apart from"
             raise SystemExit(f"PersonalBB {PROFILE} profile refused: {name}={d} {where} the real data folder "

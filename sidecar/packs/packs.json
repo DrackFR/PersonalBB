@@ -1,0 +1,201 @@
+{
+ "version": 1,
+ "target": "cp313-win_amd64",
+ "packs": {
+  "schema": {
+   "title": [
+    "Validação de esquemas",
+    "Schema validation"
+   ],
+   "enables": [
+    "Validação estrita de dados externos (pydantic) nas funções que a usam",
+    "Strict validation of external data (pydantic) in the functions that use it"
+   ],
+   "requires": [],
+   "imports": {
+    "pydantic": ">=2.14,<3"
+   },
+   "size_mb": {
+    "download": 2.8,
+    "disk": 8
+   },
+   "dists": [
+    {
+     "name": "annotated-types",
+     "version": "0.8.0",
+     "license": "MIT"
+    },
+    {
+     "name": "pydantic",
+     "version": "2.14.3",
+     "license": "MIT"
+    },
+    {
+     "name": "pydantic-core",
+     "version": "2.50.4",
+     "license": "MIT"
+    },
+    {
+     "name": "typing-extensions",
+     "version": "4.16.0",
+     "license": "PSF-2.0"
+    },
+    {
+     "name": "typing-inspection",
+     "version": "0.4.5",
+     "license": "MIT"
+    }
+   ]
+  },
+  "analysis": {
+   "title": [
+    "Análise estatística",
+    "Statistical analysis"
+   ],
+   "enables": [
+    "REG, PAIR (Johansen/Granger), SDIAG (Shapiro–Wilk, ajustes)",
+    "REG, PAIR (Johansen/Granger), SDIAG (Shapiro–Wilk, fits)"
+   ],
+   "requires": [],
+   "imports": {
+    "numpy": ">=2.5,<3",
+    "pandas": ">=3.1,<4",
+    "scipy": ">=1.18,<2",
+    "statsmodels": ">=0.15,<0.16",
+    "patsy": ">=1.0,<2"
+   },
+   "size_mb": {
+    "download": 72.8,
+    "disk": 234
+   },
+   "dists": [
+    {
+     "name": "numpy",
+     "version": "2.5.4",
+     "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+    },
+    {
+     "name": "pandas",
+     "version": "3.1.1",
+     "license": "BSD-3-Clause"
+    },
+    {
+     "name": "scipy",
+     "version": "1.18.1",
+     "license": "BSD License"
+    },
+    {
+     "name": "statsmodels",
+     "version": "0.15.0",
+     "license": "BSD-3-Clause"
+    },
+    {
+     "name": "patsy",
+     "version": "1.0.3",
+     "license": "2-clause BSD"
+    },
+    {
+     "name": "python-dateutil",
+     "version": "4.0.0",
+     "license": "BSD-3-Clause"
+    },
+    {
+     "name": "tzdata",
+     "version": "2026.6",
+     "license": "Apache-2.0"
+    },
+    {
+     "name": "packaging",
+     "version": "26.3",
+     "license": "Apache-2.0 OR BSD-2-Clause"
+    },
+    {
+     "name": "formulaic",
+     "version": "1.2.2",
+     "license": "MIT"
+    },
+    {
+     "name": "interface-meta",
+     "version": "2.0.1",
+     "license": "MIT"
+    },
+    {
+     "name": "narwhals",
+     "version": "2.28.0",
+     "license": "MIT"
+    },
+    {
+     "name": "wrapt",
+     "version": "2.5.2",
+     "license": "BSD-2-Clause"
+    },
+    {
+     "name": "typing-extensions",
+     "version": "4.16.0",
+     "license": "PSF-2.0"
+    }
+   ]
+  },
+  "plots": {
+   "title": [
+    "Gráficos avançados",
+    "Advanced charts"
+   ],
+   "enables": [
+    "Gráficos estatísticos renderizados no worker (matplotlib): diagnósticos de regressão, painéis de resíduos",
+    "Statistical charts rendered in the worker (matplotlib): regression diagnostics, residual panels"
+   ],
+   "requires": [
+    "analysis"
+   ],
+   "imports": {
+    "matplotlib": ">=3.11,<4"
+   },
+   "size_mb": {
+    "download": 19.6,
+    "disk": 52
+   },
+   "dists": [
+    {
+     "name": "matplotlib",
+     "version": "3.11.2",
+     "license": "Python Software Foundation License"
+    },
+    {
+     "name": "contourpy",
+     "version": "1.4.0",
+     "license": "BSD-3-Clause"
+    },
+    {
+     "name": "cycler",
+     "version": "0.12.1",
+     "license": "BSD License"
+    },
+    {
+     "name": "fonttools",
+     "version": "4.68.0",
+     "license": "MIT"
+    },
+    {
+     "name": "kiwisolver",
+     "version": "1.5.1",
+     "license": "BSD License"
+    },
+    {
+     "name": "pillow",
+     "version": "13.0.0",
+     "license": "MIT-CMU"
+    },
+    {
+     "name": "pyparsing",
+     "version": "3.3.3",
+     "license": "MIT"
+    }
+   ]
+  }
+ },
+ "tool": {
+  "pip": "26.3",
+  "wheel": "pip-26.3-py3-none-any.whl"
+ }
+}

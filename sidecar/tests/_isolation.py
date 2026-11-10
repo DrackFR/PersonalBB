@@ -18,6 +18,20 @@ if "PERSONALBB_TEST_TMP" not in os.environ:
 TMP = os.environ["PERSONALBB_TEST_TMP"]
 os.environ["PERSONALBB_STATE_DIR"] = os.path.join(TMP, "state")
 os.environ["PERSONALBB_DATA_DIR"] = os.path.join(TMP, "data")
+# Optional-library packs (packs.py): a throwaway folder, never %LOCALAPPDATA%\PersonalBB\packs. The "suite with packs"
+# run (scripts/test_with_packs.py, CI) points PERSONALBB_TEST_PACKS_DIR at a folder with packs pre-installed (read-only
+# for the tests: the install/remove tests use their own temp dirs).
+_tp = os.environ.get("PERSONALBB_TEST_PACKS_DIR")
+if _tp:
+    from pathlib import Path as _P
+    _real = _P(os.environ.get("LOCALAPPDATA") or _P.home() / "AppData" / "Local").resolve() / "PersonalBB"
+    _rp = _P(os.path.normcase(str(_P(_tp).resolve()))).parts
+    _rr = _P(os.path.normcase(str(_real))).parts
+    if _rp[:len(_rr)] == _rr or _tp.startswith("\\\\"):
+        raise SystemExit(f"refusing PERSONALBB_TEST_PACKS_DIR={_tp}: inside the real PersonalBB folder {_real}")
+    os.environ["PERSONALBB_PACKS_DIR"] = _tp
+else:
+    os.environ["PERSONALBB_PACKS_DIR"] = os.path.join(TMP, "packs")
 # config.py refuses a test profile whose state/data dir is inside the real %LOCALAPPDATA%\PersonalBB.
 os.environ["PERSONALBB_PROFILE"] = "test"
 # The account key vault stays off in tests: no real Credential Manager/Keychain item, no call with a real session.
@@ -32,7 +46,7 @@ os.environ["PERSONALBB_MODE"] = "live"
 LEAKY = (
     "PERSONALBB_REQUIRE_LOGIN", "PERSONALBB_AUTH_URL", "PERSONALBB_AUTH_KEY", "PERSONALBB_SESSION_SUFFIX",
     "PERSONALBB_URL", "PERSONALBB_WORKER_URL", "PERSONALBB_HTTP_THREADS", "PERSONALBB_BRAPI_QUOTA",
-    "PERSONALBB_RAW_CACHE_GIB", "PERSONALBB_NOTEBOOK_DIR", "PERSONALBB_NB_WITH", "PERSONALBB_AIR_TRAIL_HOURS",
+    "PERSONALBB_RAW_CACHE_GIB", "PERSONALBB_WHEELHOUSE", "PERSONALBB_NOTEBOOK_DIR", "PERSONALBB_NB_WITH", "PERSONALBB_AIR_TRAIL_HOURS",
 )
 # Connector keys in the process environment (secrets.py lookup step 3); test_isolation_env checks this list
 # against config.SECRET_NAMES and the connector registry.

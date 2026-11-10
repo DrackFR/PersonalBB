@@ -1,0 +1,62 @@
+# Packs: optional third-party Python libraries
+
+A **pack** is a named, pinned set of Python wheels the worker can use but does not need to boot. The worker itself
+stays stdlib-only; a function that wants a library asks for the pack (`packs.require("analysis")`) and, when it is
+missing, the UI shows an install card instead of the panel. Rule and approvals: `CLAUDE.md` §3, `docs/dependencies.md`.
+
+| Pack | Libraries | Enables | Download / disk |
+|---|---|---|---|
+| `schema` | pydantic | strict validation of external data | 2.8 / 8 MB |
+| `analysis` | numpy, pandas, scipy, statsmodels | REG, PAIR (Johansen/Granger), SDIAG | 72.8 / 234 MB |
+| `plots` (needs `analysis`) | matplotlib | statistical charts rendered in the worker | 19.6 / 52 MB |
+
+## Where they live
+- Installed app: `%LOCALAPPDATA%\PersonalBB\packs\cp313-win_amd64\<pack>\` (one pip `--target` folder per pack, with a
+  `.pbb-pack.json` marker). Outside the install folder, so updating the app never removes them; outside `state`/`data`,
+  so backups do not carry them. The packs target the installer's Python 3.13 (`cp313-win_amd64`).
+- Dev profile (`dev.ps1`, test workers): `%LOCALAPPDATA%\PersonalBB-Dev\packs`. `PERSONALBB_PACKS_DIR` overrides; with a
+  profile set the worker refuses a folder inside the real `%LOCALAPPDATA%\PersonalBB`.
+- Wheels (offline source): installer folder `<app>\wheelhouse\` (25 wheels, 92.7 MB, plus `THIRD-PARTY-LICENSES.txt`);
+  source checkout `apps/desktop/src-tauri/wheelhouse/` (git-ignored, built by `scripts\build-wheelhouse.ps1`).
+  `PERSONALBB_WHEELHOUSE` overrides.
+
+## Install and remove
+- **From the app:** SOURCES -> Packs (or the install card a function shows) -> Install. The default source is the
+  bundled wheelhouse (no network). Nothing installs without the click.
+- **PyPI fallback:** when the installer was built with `-NoPacks`, or the wheelhouse is incomplete, choose PyPI: a second
+  confirmation names `pypi.org`; the wheels are still pinned and hash-checked against the lock.
+- **`package.ps1 -NoPacks`:** no library is bundled, but the installer still ships `<app>\wheelhouse\` holding ONLY the
+  hash-verified `pip` wheel of the lock (`# tool: pip`, about 2 MB) and its licence texts, because the embedded Python has
+  no pip and the PyPI install runs pip from that wheel. `package.ps1` builds it with `build-wheelhouse.ps1 -PipOnly` in the
+  separate staging folder `apps/desktop/src-tauri/wheelhouse-pip` (the full dev wheelhouse is not touched). In the app the
+  packs then show the PyPI source only, after the second confirmation that names `pypi.org`.
+- **Remove:** SOURCES -> Packs -> Remove. If a file is in use (a loaded DLL) removal finishes on the next worker start.
+- **From a source checkout:**
+  ```
+  powershell -File scripts\dev.ps1 packs status
+  powershell -File scripts\dev.ps1 packs install analysis            # -Source pypi if there is no wheelhouse
+  powershell -File scripts\dev.ps1 packs remove analysis
+  ```
+  The script asks you to type `y` before installing or removing (that typing is the confirmation; the worker CLI gets
+  `--yes` only then). Build the wheelhouse first for offline installs: `powershell -File scripts\build-wheelhouse.ps1`.
+- **A source checkout on another Python** (for example 3.12) cannot use the 3.13 packs (`install_supported` is false).
+  Install the libraries into that Python yourself (`pip install numpy pandas scipy statsmodels matplotlib pydantic`);
+  `status` reports them as `system`.
+
+## Tests with the packs
+`python -m unittest discover -s sidecar/tests -t sidecar/tests` runs without packs (their tests skip). The local suite with
+packs is `scripts/test_with_packs.py`, run with the embedded Python 3.13 (it installs into a throwaway folder, never the
+real one). In CI the `packs` job installs from the lock into a temp folder and sets `PERSONALBB_TEST_PACKS_DIR` so the suite
+uses it (`_isolation.py` otherwise pins a fresh empty packs dir).
+
+## Troubleshooting
+- **"needs <pack>" card keeps showing:** `GET /api/packs` (or `dev.ps1 packs status`) says why: `outdated` (installed version
+  outside the manifest range: install again), `broken` (marker present but an import is missing: remove, then install),
+  `error` (last job's message, with the log tail).
+- **Install refused:** the Python is not 3.13 (see above), a required pack is missing (`plots` needs `analysis`), another
+  install is running, or the wheelhouse is incomplete (use PyPI or rebuild it).
+- **Hash mismatch:** the wheel is not the one in `sidecar/packs/packs.lock`; do not work around it. Rebuild the wheelhouse
+  (it removes and refetches wrong files); if PyPI itself changed a file, stop and report.
+- **DLL load failure on import (Windows):** reinstall the pack; a half-removed folder is finished at the next worker start.
+- **matplotlib slow on the first import:** it builds its font cache in `<packs>\cp313-win_amd64\_mplcache` once.
+- **Disk space:** `analysis` needs about 234 MB; removing a pack frees it.

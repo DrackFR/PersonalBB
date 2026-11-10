@@ -609,6 +609,10 @@ ROUTES: dict[str, dict[str, str]] = {
     "earnmove": {
         r"^/api/ernm/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
+    # Packs (OB-0.2, W5-4): install state of the optional libraries on this computer (paths, jobs) — not data
+    "packs": {
+        r"^/api/packs$": NEVER,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.

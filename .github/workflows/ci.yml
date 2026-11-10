@@ -35,6 +35,15 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/sidecar/src
         run: python -m unittest discover -s . -v
+      # Boot guard for the packs: this job has no third-party library installed, so the worker must import and the
+      # top-level-import / pack-detection tests must pass without numpy, pandas, pydantic...
+      - name: No-packs boot guard
+        working-directory: sidecar/tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/sidecar/src
+        run: |
+          python -c "import importlib.util as u; assert all(u.find_spec(m) is None for m in ('numpy', 'pandas', 'scipy', 'statsmodels', 'pydantic', 'matplotlib')), 'a pack library is installed in the no-packs job'"
+          python -m unittest test_no_toplevel_deps test_packs -v
 
   supabase-sql:
     name: Accounts SQL (PostgreSQL 16)
@@ -136,3 +145,44 @@ jobs:
           # merge-patch null drops that resource so tauri-build does not fail on the missing folder.
           TAURI_CONFIG: '{"bundle":{"resources":{"python":null}}}'
         run: cargo test --locked
+
+  # The same worker suite with the three packs installed from the hashed lock (sidecar/packs/packs.lock) by the worker's
+  # own installer, so every skipUnless(packs.available(...)) test runs. PyPI is the source (no wheelhouse in CI).
+  packs:
+    name: Worker with packs (Python 3.13, Windows)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PERSONALBB_PROFILE: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the packs (hash-checked, throwaway folder)
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}\sidecar\src
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'pbb-packs-ci'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          "PBB_CI_ROOT=$root" >> $env:GITHUB_ENV
+          $env:PERSONALBB_PACKS_DIR = Join-Path $root 'packs'
+          $env:PERSONALBB_STATE_DIR = Join-Path $root 'state'
+          $env:PERSONALBB_DATA_DIR = Join-Path $root 'data'
+          foreach ($pack in 'analysis', 'plots', 'schema') {
+            python -m personalbb_worker.packs install $pack --source pypi --yes
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          python -m personalbb_worker.packs status
+      - name: Worker unit tests (packs available)
+        working-directory: sidecar/tests
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}\sidecar\src
+        run: |
+          # _isolation.py pins PERSONALBB_PACKS_DIR to a throwaway dir unless PERSONALBB_TEST_PACKS_DIR is set.
+          $env:PERSONALBB_TEST_PACKS_DIR = Join-Path $env:PBB_CI_ROOT 'packs'
+          $env:PERSONALBB_STATE_DIR = Join-Path $env:PBB_CI_ROOT 'state-tests'
+          $env:PERSONALBB_DATA_DIR = Join-Path $env:PBB_CI_ROOT 'data-tests'
+          python -m unittest discover -s . -v
