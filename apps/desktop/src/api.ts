@@ -5,6 +5,7 @@
 // Every request has a deadline (30 s unless the caller asks otherwise) merged with the caller's AbortSignal, and
 // concurrent GETs of the same URL share one fetch: each caller gets its own parsed copy, and one caller giving up
 // does not cancel the others (the fetch is cancelled only when every caller has gone).
+import type { ContractTag, ContractTypes } from "./contracts.gen";
 import { t } from "./format";
 
 export const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === "tauri:" || location.hostname === "tauri.localhost";
@@ -148,6 +149,28 @@ async function fetchRaw(url: string, req: RequestInit): Promise<Raw> {
     if (req.signal?.aborted) throw e; // body cut short by a cancelled request: not a response to show
   }
   return { ok: res.ok, status: res.status, text };
+}
+
+/** GET of a contracted route (docs/contracts.md), typed by its contract tag (types generated from the worker's
+ *  declarations into contracts.gen.ts). */
+export async function apiContract<K extends ContractTag>(tag: K, path: string, init: ApiInit = {}): Promise<ContractTypes[K]> {
+  return checkContract(tag, await api(path, init));
+}
+
+const contractWarned = new Set<string>();
+
+/** The body as its contract type. Warns once per tag and issue when the worker answered another contract (an older
+ *  worker, a version bump) or flagged a degraded response (contract_violation): the panel still renders, so callers
+ *  read `metadata` with `?.`. */
+export function checkContract<K extends ContractTag>(tag: K, body: any): ContractTypes[K] {
+  const got = body?.contract;
+  const issue = got !== tag ? `answered ${got ?? "without a contract"}`
+    : body.contract_violation ? `degraded: ${(body.contract_violation.errors ?? []).slice(0, 3).join("; ")}` : "";
+  if (issue && !contractWarned.has(`${tag} ${issue}`)) {
+    contractWarned.add(`${tag} ${issue}`);
+    console.warn(`[contract] ${tag} ${issue}`);
+  }
+  return body;
 }
 
 function parse(raw: Raw): any {
