@@ -447,6 +447,14 @@ class HardeningTest(FakePacks):
         self.assertNotIn("PERSONALBB_STATE_DIR", env)
         self.assertEqual(env["MPLCONFIGDIR"], "z")
         self.assertTrue(all(k.upper() in packs._ENV_KEEP for k in env))
+
+    def test_children_keep_the_windows_system_drive(self):
+        # without SYSTEMDRIVE Windows writes its shell cache to a literal "%SystemDrive%\ProgramData" folder in the
+        # child's cwd (seen as a stray dir at the repo root, and in the installed app's folder for real pip runs)
+        with mock.patch.dict(os.environ, {"SYSTEMDRIVE": "C:", "SYSTEMROOT": r"C:\Windows"}):
+            env = packs._child_env()
+        self.assertEqual(env.get("SYSTEMDRIVE"), "C:")
+        self.assertEqual(env.get("SYSTEMROOT"), r"C:\Windows")
         if os.name == "nt":
             self.assertEqual(packs._popen_kw(), {"creationflags": subprocess.CREATE_NO_WINDOW})
 

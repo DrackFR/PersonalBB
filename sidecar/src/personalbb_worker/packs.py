@@ -42,7 +42,7 @@ PYPI_HOST = "pypi.org"
 PIP_TIMEOUT = 20 * 60  # seconds: pip install; the import check gets VERIFY_TIMEOUT
 VERIFY_TIMEOUT = 5 * 60
 LOCK_NAME = ".lock"
-_ENV_KEEP = {"PATH", "SYSTEMROOT", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "MPLCONFIGDIR", "HOME", "TMPDIR"}
+_ENV_KEEP = {"PATH", "SYSTEMROOT", "SYSTEMDRIVE", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "MPLCONFIGDIR", "HOME", "TMPDIR"}
 
 _lock = threading.RLock()
 _jobs: dict[str, dict] = {}
