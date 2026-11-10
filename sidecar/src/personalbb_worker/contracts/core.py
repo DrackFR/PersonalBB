@@ -335,7 +335,7 @@ def validate(t: Type, value) -> list[str]:
 def sanitize(v):
     """A copy with every non-finite number replaced by null (the degraded response of a violation)."""
     t = type(v)
-    if t is float:
+    if isinstance(v, float):  # float subclasses too (numpy.float64): json.dumps writes them as floats
         return v if math.isfinite(v) else None
     if t is dict:
         return {k: sanitize(x) for k, x in v.items()}
@@ -391,6 +391,6 @@ def render_ts(contracts: list, header: str) -> str:
     lines.append("export interface ContractRoutes {")
     for c in contracts:
         pats = " | ".join('"' + p.replace("\\", "\\\\").replace('"', '\\"') + '"' for p in c.routes)
-        lines.append(f'  "{c.tag}": {pats};')
+        lines.append(f'  "{c.tag}": {pats or "never"};')  # never: an in-process contract (ASK run_sql), no route
     lines += ["}", ""]
     return "\n".join(lines)

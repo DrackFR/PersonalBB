@@ -2,8 +2,9 @@
 
 Versioned declarations of the worker's critical JSON responses, validated at runtime and turned into the TypeScript
 types the UI uses. Round 1 covers flow 1 (price series and total return) and flow 4 (macro series and CALC) of the
-audit plan (`auditoria-2026-11-09/AUDITORIA_E_PLANO.md`, finding A10, section 6). Statements/DCF, portfolio/performance
-and the ASK tools are round 2 (C08b) and plug into the same machinery.
+audit plan (`auditoria-2026-11-09/AUDITORIA_E_PLANO.md`, finding A10, section 6); round 2 (C08b) covers flow 2
+(statements, DCF / WACC, saved cases), flow 3 (ledger, performance, risk) and flow 5 (the ASK tools), on the same
+machinery.
 
 ## Contracts in force
 
@@ -14,6 +15,14 @@ and the ASK tools are round 2 (C08b) and plug into the same machinery.
 | `tra.v1` | `GET /api/tra?tickers=…&period=…` | TRA |
 | `series.v1` | `GET /api/series/<id>` | SERIES (and its CSV export) |
 | `calc.v1` | `GET /api/calc?expr=…&years=…` | CALC |
+| `fin.v1` | `GET /api/fin/<id>` | FIN (also RAT / KEY), DES, DCF inputs |
+| `dcf.v1` | `GET /api/dcf/<T>/calc`, `GET /api/dcf/<T>` | DCF |
+| `wacc.v1` | `GET /api/wacc/<T>` | WACC |
+| `dcf_cases.v1` | `GET /api/dcf/<T>/cases` | DCF saved cases (personal) |
+| `ledger.v1` | `GET /api/ledger` | LEDGER, PORT (personal) |
+| `perf.v1` / `perf_stats.v1` | `GET /api/perf`, `GET /api/perf/stats` | PERF, PORT (personal) |
+| `risk.v1` | `GET /api/risk` | RISK (personal) |
+| `ask_sql.v1` | none (in process) | ASK `run_sql` results |
 
 Every contracted response keeps all the fields it had (the change is additive) and gains:
 
@@ -28,6 +37,7 @@ Every contracted response keeps all the fields it had (the change is additive) a
 | `sidecar/src/personalbb_worker/contracts/core.py` | Types (`Obj`, `F`, `Num`, `Null`, `Arr`, `Map`, `Date`, `Str`, `Bool`, `Lit`, `Any`), compiled validators, `Contract`, the TypeScript emitter. Stdlib only. |
 | `contracts/schemas.py` | The declarations. Pure: importing them never loads `config.py`. |
 | `contracts/meta.py` | Metadata builders: read the handler's payload, return a new dict (never mutate: handlers may return cached objects). |
+| `contracts/meta_fin.py`, `meta_port.py`, `meta_ask.py` | Round-2 builders: statements / DCF / WACC / cases; ledger / PERF / RISK; the ASK `run_sql` result. |
 | `contracts/__init__.py` | `respond(path, payload)`, the modes, violation counters, `typescript()`. |
 | `app.py` `Handler._run` | The hook: every 200 GET answer goes through `contracts.respond` with the route pattern the dispatcher matched (`RouteTable.match_route`); uncontracted routes pass untouched. |
 | `scripts/gen-contract-types.py` | Writes `apps/desktop/src/contracts.gen.ts`; `--check` exits 1 when it is out of date. |
@@ -47,9 +57,19 @@ Every contracted response keeps all the fields it had (the change is additive) a
   skips it), and the response carries `contract_violation: {contract, count, errors[≤10], note}`.
 - **off** — kill switch: the payload passes untouched (no metadata).
 
-Round 1 validates the HTTP answer only. Handlers called in-process (ASK tools, Excel `BDH`, other modules calling
-`h_prices`) get their usual payload. Cost: about 25 ms for 25 years of daily bars (6 300 bars), against about 9 ms
-for `json.dumps` of the same payload.
+What is validated:
+- **HTTP answers** of contracted routes, in the mode above (strict in dev and test).
+- **In-process results handed on by the ASK tools and the MCP bridge** (`ai.api_get(..., contract=True)` from
+  `api_get` / `read_panel` and `mcp.h_get`; `ai.run_sql` → `ask_sql.v1`), through `contracts.in_process` /
+  `contracts.ask_sql`. Their mode is `contracts.in_process_mode()`: **lenient in every profile except
+  `PERSONALBB_PROFILE=test`** (strict, for the unit tests); `PERSONALBB_CONTRACTS=off` switches it off. The MCP bridge
+  always passes `lenient`. A degraded result keeps `contract_violation`, is logged to the console, and the ASK `[Tn]`
+  header says `DEGRADADO`.
+- **Every JSON answer and ASK stream event** goes through `contracts.dumps`: a NaN / ±Inf anywhere, on a contracted
+  route or not, becomes `null`, is logged with the path (no query string) and counted under `violations()["json"]`.
+
+Excel `BDH` and other modules calling a handler directly still get its usual payload. Cost: about 25 ms for 25 years
+of daily bars (6 300 bars), against about 9 ms for `json.dumps` of the same payload.
 
 Rules every contract enforces:
 
@@ -129,6 +149,56 @@ Rules every contract enforces:
 - CSV exports of CHART, SERIES, CALC and TRA are offered only when `metadata.usage.export` is not `false` (all round-1
   sources allow it today).
 
+### What round 2 made explicit (flows 2, 3 and 5)
+
+- **Statements (`fin.v1`).** Money values are in `metadata.statement.scale` (CVM `MIL` = thousands, `UNIDADE` =
+  units; SEC normalised to millions); `scale_factor` turns them into currency units. A line item absent from a
+  column, or null there, was not reported (counted in `missing_values`); a reported 0 is 0.
+  `metadata.statement.columns[]` gives each column's basis (`instant`, `quarter`, `ytd`, `annual`, `ttm`; CVM 4T* is
+  derived = year − 9 months), `available_at` (CVM DT_RECEB / SEC first filed), the CVM version and the restated
+  flag; `published_at` is the newest column's receipt date. A stale CVM/SEC file copy (`cached_file` `meta.stale`)
+  is stale. RAT / KEY: a market cap of 0 is null (unknown); their `col_meta` / `restated` / `multi` may be null.
+- **DCF / WACC (`dcf.v1`, `wacc.v1`)** declare C07's point-in-time block (`docs/dcf-point-in-time.md`); the rules
+  check the data, not only the producer's own flags:
+  - mode `current` ⇔ no asof;
+  - `historical`: no component (DCF) or input (WACC) with basis `current` or `hybrid: true`;
+  - `hybrid`: the components with basis `current` are exactly the hybrid list, each marked, and there is one at least;
+  - a value is null ⇔ its basis is `missing`; a `historical` value is never dated after asof, and no `available_at`
+    of a non-hybrid component is either;
+  - complete coverage: no required component is missing — statements, net debt (FCFF) or book equity (RIM), shares,
+    price, the rate, and unless the user typed the rate its parts (RIM: rf, beta, erp, crp; FCFF also tax, e, d, and
+    kd unless D is a number ≤ 0);
+  - a numeric `result.wacc` needs every required WACC input, whatever the status says;
+  - as of a date, every filing was received by asof and ends by asof; `basis.price.date` and the balance sheet /
+    share count dates are ≤ asof unless that component is a marked hybrid fallback.
+  - `metadata.point_in_time` summarises asof, mode, coverage, missing, hybrid, stale; incomplete coverage is partial.
+    WACC metadata has no currency (a rate). Minorities and non-operating assets absent from the filings are 0 with
+    basis `convention` and the note "zero assumido (não reportado)" in `pit.components` (never a silent zero).
+  - Typed `price`, `shares` or `exit` ≤ 0 are refused (400); saved case summaries never store NaN/±Inf.
+- **Portfolio (`ledger.v1`, `perf.v1`, `perf_stats.v1`, `risk.v1`, `dcf_cases.v1`) is personal data.**
+  `usage.ai_class` comes from `ai_exposure`; `usage.export_note` = `meta.PERSONAL_NOTE` ("dados pessoais: exportação
+  só para uso próprio (arquivo local); não compartilhar; o ASK só lê com a permissão em ASK → Ajustes").
+  `metadata.portfolio` states the base currency (BRL), the currencies held, the FX basis, which fields are TWR and
+  MWR, what counts as an external flow (never return), the valuation date, missing prices (a held position without a
+  price — a 0 or NULL close included — is missing, never 0) and excluded entries.
+  - LEDGER totals are in BRL (lead decision, 2026-11-10): `market_value` converts each position's `mv` at the latest
+    PTAX sell (closing) on or before its `last_date` (the basis RISK uses; `fx` lists the rate used, positions carry
+    `fx_rate` / `fx_date` / `mv_brl`, `market_value_by_currency` keeps the local sums); `income` converts each
+    DIVIDEND / JCP at its date's PTAX; the MWR (LEDGER and PERF `metrics.mwr`) converts every flow at its date's PTAX.
+    Without a rate the total is null with `market_value_reason` / `income_reason` / `mwr_reason` — never an
+    unconverted sum (the contract rejects one).
+  - PERF's TWR still uses BRL entries only (the others are listed in `excluded`).
+  - `trade_date` is stored as an ISO date (`20260105` becomes `2026-01-05`; anything else is a 400).
+- **ASK tools (flow 5).** `api_get` / `read_panel` results of contracted routes start with `contract` and `metadata`;
+  `run_sql` returns `ask_sql.v1` (tables read, class — personal when any table read is —, the newest date and
+  `ingested_at` found in the rows). The `[Tn]` header reads `fonte … · data <metadata.asof> · contrato: … ·
+  publicado: … · DESATUALIZADO: … · PARCIAL: … · dados pessoais · DEGRADADO: …`. The exposure policy is unchanged.
+  QL cells never carry NaN / ±Inf.
+- **Structured stale.** `macroseries.prices` and Yahoo (`markets.prices`, `.YF`) set `stale_reason` when a cached copy
+  was served after a failed refresh; `meta.cache_stale`'s text markers remain only as a fallback.
+- UI: FIN, PERF, PORT, LEDGER, RISK and WACC call `apiContract`. PORT shows the BRL market value (and each currency
+  when there are several), missing prices and a missing PTAX in pt/en; PERF and FIN show stale data.
+
 ## Adding or changing a contract
 
 1. Declare the body in `contracts/schemas.py` with the exact route pattern(s) of `ROUTES_GET` (also the key
@@ -140,7 +210,7 @@ Rules every contract enforces:
    or `api<PricesV1>(path)` where the panel is in the boot chunk. `contract` and `metadata` are required by the
    validator but optional in TypeScript (`F(..., ts_optional=True)`): an older worker answers without them, so read
    `metadata` with `?.`.
-4. Tests: `sidecar/tests/test_contracts.py` (valid payload, null vs zero, NaN, stale/partial, strict vs lenient) and
+4. Tests: `sidecar/tests/test_contracts.py` (round 2: `test_contracts_r2.py`) (valid payload, null vs zero, NaN, stale/partial, strict vs lenient) and
    `test_contracts_gen.py` fails while `contracts.gen.ts` is out of date or contains runtime code.
 
 The machinery is deliberately small and stdlib-only. A schema library (pydantic, or JSON Schema plus a generator) can

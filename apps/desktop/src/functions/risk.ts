@@ -1,6 +1,6 @@
 // RISK: VaR/ES, beta, volatility, risk contributions and stress of the LEDGER holdings.
 // ATTR: Brinson–Fachler attribution of the LEDGER portfolio vs the Ibovespa by sector.
-import { api, qs } from "../api";
+import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, sectorName, signClass, t } from "../format";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
@@ -51,7 +51,7 @@ register({
       el("button", { class: "chip", onclick: () => v.run("LEDGER") }, "LEDGER"));
     loading(v, t("preços das posições e Ibovespa", "holding prices and Ibovespa"));
     try {
-      const d = await api(`/api/risk?${qs({ conf, horizon: hz === "10D" ? 10 : 1, window })}`, { signal: v.signal });
+      const d: any = await apiContract("risk.v1", `/api/risk?${qs({ conf, horizon: hz === "10D" ? 10 : 1, window })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]);
       const m = d.metrics;
       const h = d.horizon;

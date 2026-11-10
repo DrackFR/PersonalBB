@@ -64,11 +64,12 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(contracts.find("/api/series/SGS:432")[0].tag, "series.v1")
         self.assertEqual(contracts.find("/api/calc")[0].tag, "calc.v1")
         self.assertEqual(contracts.find("/api/tra")[0].tag, "tra.v1")
-        self.assertIsNone(contracts.find("/api/fin/PETR4"))  # round 2
+        self.assertEqual(contracts.find("/api/fin/PETR4")[0].tag, "fin.v1")  # round 2
+        self.assertIsNone(contracts.find("/api/div/PETR4"))  # not contracted
 
     def test_uncontracted_routes_pass_untouched(self):
         payload = {"x": float("nan")}
-        self.assertIs(strict("/api/fin/PETR4", payload), payload)
+        self.assertIs(strict("/api/div/PETR4", payload), payload)
         self.assertEqual(strict("/api/prices/PETR4", [1, 2]), [1, 2])  # not an object: nothing to stamp
 
     def test_mode_follows_the_profile(self):
@@ -813,7 +814,7 @@ class HttpHookTest(unittest.TestCase):
         with mock.patch.object(contracts, "find", side_effect=AssertionError("path re-matched")):
             status, body = self.get("/api/prices/DEMO3")
         self.assertEqual((status, body["contract"]), (200, "prices.v1"))
-        self.assertEqual(contracts.respond("/api/fin/X", {"a": 1}, r"^/api/fin/([A-Za-z0-9._^=\-]+)$"), {"a": 1})
+        self.assertEqual(contracts.respond("/api/div/X", {"a": 1}, r"^/api/div/([A-Za-z0-9._^=\-]+)$"), {"a": 1})
 
     def test_violation_fails_loudly_in_the_test_profile(self):
         with mock.patch.object(app, "ROUTES_GET", self.broken_routes()), mock.patch("traceback.print_exc"), \

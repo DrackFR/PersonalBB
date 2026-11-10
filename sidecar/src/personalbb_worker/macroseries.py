@@ -188,10 +188,20 @@ def _norm(s: str) -> str:
 
 # ------------------------------------------------------------------ sources
 
-def _sgs(code: str, years: int, errors: list) -> tuple[list[tuple[str, float | None]], str | None]:
+def _cache(msg: str, errors: list, stale: list | None) -> None:
+    """A cached copy was served after a failed refresh: an error line, and the structured stale_reason (C08)."""
+    errors.append(msg)
+    if stale is not None:
+        stale.append(msg)
+
+
+def _sgs(code: str, years: int, errors: list, stale: list | None = None) -> tuple[list[tuple[str, float | None]], str | None]:
     s = bcb.series(code, years)
     if s.get("error"):
-        errors.append(f"BCB SGS {code}: {s['error']}" + (" (servindo cache)" if s["obs"] else ""))
+        if s["obs"]:
+            _cache(f"BCB SGS {code}: {s['error']} (servindo cache)", errors, stale)
+        else:
+            errors.append(f"BCB SGS {code}: {s['error']}")
     return [(o["date"], o["value"]) for o in s["obs"]], s.get("ingested_at")
 
 
@@ -222,12 +232,12 @@ def _ohlc(rows: list, start: str, src: str, ing: str | None) -> list[dict]:
     return [_bar(d, c, src, ing, o, h, lo) for d, o, h, lo, c in rows if d >= start]
 
 
-def _cmd(spec: dict, start: str, errors: list) -> list[dict]:
+def _cmd(spec: dict, start: str, errors: list, stale: list | None = None) -> list[dict]:
     if config.BRAPI_TOKEN:
         try:
-            rows, ing, stale = _brapi_hist(spec["brapi"], "max", True)
-            if stale:
-                errors.append("brapi indisponível: servindo cache")
+            rows, ing, cached_copy = _brapi_hist(spec["brapi"], "max", True)
+            if cached_copy:
+                _cache("brapi indisponível: servindo cache", errors, stale)
             return _ohlc(rows, start, f"brapi {spec['brapi']} (futuro contínuo)", ing)
         except SourceError as e:
             errors.append(str(e))
@@ -235,13 +245,13 @@ def _cmd(spec: dict, start: str, errors: list) -> list[dict]:
         errors.append(f"sem token brapi: {spec['brapi']} indisponível")
     if not spec.get("fred"):
         raise LookupError(f"{spec['name']}: exige token brapi (salve em SOURCES)" + (f" — {errors[0]}" if errors else ""))
-    rows, ing, stale = _fred_csv(spec["fred"])
-    if stale:
-        errors.append("FRED indisponível: servindo cache")
+    rows, ing, cached_copy = _fred_csv(spec["fred"])
+    if cached_copy:
+        _cache("FRED indisponível: servindo cache", errors, stale)
     return [_bar(d, v, f"FRED {spec['fred']} (EIA spot)", ing) for d, v in rows if d >= start]
 
 
-def _ibov(start: str, errors: list) -> list[dict]:
+def _ibov(start: str, errors: list, stale: list | None = None) -> list[dict]:
     if not config.BRAPI_TOKEN:  # brapi answers 401 for ^BVSP without a token; SGS 7 (Ibovespa) stopped in 2019
         raise LookupError("IBOV exige token brapi (salve em SOURCES) — sem token use BOVA11 como aproximação")
     from . import stats_api  # lazy: stats_api -> app -> markets -> here
@@ -249,7 +259,7 @@ def _ibov(start: str, errors: list) -> list[dict]:
     try:
         stats_api.closes("^BVSP")  # refreshes the ^BVSP rows in price_bar (brapi range=max, 6 h)
     except SourceError as e:
-        errors.append(str(e) + " (servindo cache)")
+        _cache(str(e) + " (servindo cache)", errors, stale)
     try:
         # The latest bars on the stock cadence (range=5d, cached 15 min, upserted into the same price_bar rows):
         # without it today's level would only move with the 6-hour full-history refresh above.
@@ -257,7 +267,7 @@ def _ibov(start: str, errors: list) -> list[dict]:
     except Exception as e:  # best effort: the stored bars are still served
         msg = f"{e} (servindo cache)"
         if msg not in errors:
-            errors.append(msg)
+            _cache(msg, errors, stale)
     rows = store.rows("SELECT date, open, high, low, close, ingested_at FROM price_bar WHERE ticker='^BVSP' "
                       "AND date>=? AND close IS NOT NULL ORDER BY date", (start,))
     return [_bar(r["date"], r["close"], "brapi ^BVSP", r["ingested_at"], r["open"], r["high"], r["low"]) for r in rows]
@@ -275,23 +285,24 @@ def prices(sid: str, years: int | None = None) -> dict:
     spec = need(sid)
     sec = security(sid)
     errors: list[str] = []
+    stale: list[str] = []  # cached copies served after a failed refresh -> stale_reason
     k = spec["kind"]
     yrs = max(1, min(int(years or (YEARS_MONTHLY if k == "accm" else YEARS)), 40))
     start = (date.today() - timedelta(days=int(365.25 * yrs))).isoformat()
     if k in ("acc", "accm", "sgs"):
-        obs, ing = _sgs(spec["sgs"], yrs, errors)
+        obs, ing = _sgs(spec["sgs"], yrs, errors, stale)
         src = f"BCB SGS {spec['sgs']}"
         pts = accumulate(obs) if k == "acc" else accumulate_monthly(obs) if k == "accm" else [(d, v) for d, v in obs if v is not None]
         bars = [_bar(d, v, src, ing) for d, v in pts]
     elif k == "ibov":
-        bars = _ibov(start, errors)
+        bars = _ibov(start, errors, stale)
     else:
-        bars = _cmd(spec, start, errors)
+        bars = _cmd(spec, start, errors, stale)
     if not bars and not errors:
         errors.append(f"{sid}: sem observações")
     return {"security": sec, "bars": bars, "sources": sorted({b["source"] for b in bars}), "dividends": [], "errors": errors,
             "ingested_at": max((b["ingested_at"] for b in bars if b["ingested_at"]), default=None),
-            "notes": notes(sid)}
+            "notes": notes(sid), "stale_reason": stale[0] if stale else None}
 
 
 def notes(sid: str) -> list[str]:

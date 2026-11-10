@@ -936,6 +936,10 @@ def parse_assumptions(q: dict) -> dict:
         _num(out.get(k))
     for k in WACC_KEYS:
         _num(out["wacc_inputs"].get(k))
+    for k in ("price", "shares", "exit"):  # C08: a typed 0 is not "unknown" — leave the field empty for that
+        v = _num(out.get(k))
+        if v is not None and v <= 0:
+            raise ValueError(f"{k} deve ser > 0 (deixe em branco para usar o dado da fonte)")
     if (out.get("tv") or "gordon") not in ("gordon", "exit"):
         raise ValueError("tv deve ser gordon ou exit")
     if (out.get("scenario") or "base") not in ("bear", "base", "bull"):
@@ -1032,6 +1036,16 @@ def evaluate(base: dict, A: dict, wres: dict | None = None, px: dict | None = No
             "built_at": base.get("built_at"), "computed_at": now_iso()}
 
 
+ZERO_ASSUMED = "zero assumido (não reportado)"
+
+
+def _assumed_zero(x: dict, reported) -> dict:
+    """A scalar whose filing value is absent: 0 is used, and said (C08)."""
+    if reported is not None or x.get("edited"):
+        return x
+    return {**x, "date": None, "note": ZERO_ASSUMED, "assumed_zero": True}
+
+
 def _common_scalars(base: dict, A: dict, px: dict | None, notes: list) -> dict:
     bal, sh = base.get("balance") or {}, base.get("shares") or {}
     when = bal.get("date")
@@ -1046,10 +1060,13 @@ def _common_scalars(base: dict, A: dict, px: dict | None, notes: list) -> dict:
                                                 "(checked against market cap ÷ price): ×1,000."))
     return {
         "net_debt": _scalar(A, "net_debt", bal.get("net_debt"), f"{bal.get('label') or '—'}: {debt_src}", when),
-        "minorities": _scalar(A, "minorities", bal.get("minorities") or 0.0, "participação de não controladores (valor contábil)", when),
-        "nonop": _scalar(A, "nonop", bal.get("nonop") or 0.0,
-                         "aplicações financeiras de longo prazo (caixa não operacional)" if base["market"] == "BR"
-                         else "títulos negociáveis de longo prazo (caixa não operacional)", when),
+        # Not reported in the filings: 0 is assumed, marked (assumed_zero, note) and shown in pit.components as a
+        # convention — never a silent zero (C08). A reported value (0 included) is the filing's.
+        "minorities": _assumed_zero(_scalar(A, "minorities", bal.get("minorities") or 0.0,
+                                            "participação de não controladores (valor contábil)", when), bal.get("minorities")),
+        "nonop": _assumed_zero(_scalar(A, "nonop", bal.get("nonop") or 0.0,
+                                       "aplicações financeiras de longo prazo (caixa não operacional)" if base["market"] == "BR"
+                                       else "títulos negociáveis de longo prazo (caixa não operacional)", when), bal.get("nonop")),
         "shares": _scalar(A, "shares", shares, sh.get("source") or "indisponível", sh.get("dt_refer"), note),
         "price": _scalar(A, "price", (px or {}).get("price"), (px or {}).get("source") or "indisponível", (px or {}).get("date")),
     }
@@ -1414,6 +1431,17 @@ def point_in_time(out: dict, base: dict, A: dict, wres: dict | None, asof: str |
         comps[k] = _comp(x.get("value"), None if x.get("edited") else when, "premissa do usuário" if x.get("edited") else x.get("source"),
                          basis, hybrid=hyb and not x.get("edited"),
                          available_at=bal.get("available_at") if k in ("net_debt", "equity") else None)
+    if not rim:  # minorities / non-operating assets: the filing's value, a user assumption, or 0 assumed (C08)
+        for k in ("minorities", "nonop"):
+            x = sc.get(k)
+            if not x:
+                continue
+            if x.get("edited"):
+                comps[k] = _comp(x.get("value"), None, "premissa do usuário", "user")
+            elif x.get("assumed_zero"):
+                comps[k] = _comp(x.get("value"), None, x.get("source"), "convention", note=ZERO_ASSUMED)
+            else:
+                comps[k] = _comp(x.get("value"), bal.get("date"), x.get("source"), own, available_at=bal.get("available_at"))
     # Share events (date, type, factor) the as-traded conversion multiplied by: the price by those after its bar, the
     # filed count by those between its period end and the price's day — a suspicious brapi event shows here.
     comps["shares"]["events"] = list(sh.get("events_used") or [])
@@ -1653,6 +1681,11 @@ def _db() -> sqlite3.Connection:
     return conn
 
 
+def _finite(x):
+    from .contracts.core import sanitize  # NaN / ±Inf -> null
+    return sanitize(x)
+
+
 def save_case(ticker: str, body: dict, summary: dict | None = None) -> dict:
     """New version of a named case (versions are never overwritten). base_version, when given, must be the latest
     version: saving on top of a stale copy is refused instead of silently replacing someone else's newer save."""
@@ -1675,7 +1708,8 @@ def save_case(ticker: str, body: dict, summary: dict | None = None) -> dict:
         try:
             cur = conn.execute("INSERT INTO dcf_case (ticker, name, version, assumptions_json, summary_json, note, created_at) "
                                "VALUES (?,?,?,?,?,?,?)", (t, name, latest + 1, json.dumps(a, ensure_ascii=False),
-                                                          json.dumps(summary, ensure_ascii=False) if summary else None,
+                                                          # NaN/±Inf never stored (C08): they would come back in /cases
+                                                          json.dumps(_finite(summary), ensure_ascii=False, allow_nan=False) if summary else None,
                                                           (str(body.get("note") or "")[:500] or None), created))
             conn.commit()
             return {"id": cur.lastrowid, "ticker": t, "name": name, "version": latest + 1, "created_at": created,

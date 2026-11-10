@@ -162,7 +162,7 @@ def _us_fallback(r: Route, errors: list) -> None:
     store.kv_set(f"usfb:{r.id}", str(time.time()))
 
 
-def _yf_prices(r: Route, years: int | None, errors: list) -> tuple[list, list]:
+def _yf_prices(r: Route, years: int | None, errors: list, stale: list | None = None) -> tuple[list, list]:
     """Bars and dividends of a .YF id straight from yahoo.history (kv-cached: 6 h window + 15 min latest sessions).
     Yahoo's close and dividend amounts are split-adjusted, so no split_adj is needed; adj_close also includes
     dividends."""
@@ -173,6 +173,8 @@ def _yf_prices(r: Route, years: int | None, errors: list) -> tuple[list, list]:
         return [], []
     if h["stale"]:
         errors.append(f"{yahoo.LABEL}: falha ao atualizar — dados em cache de {h['ingested_at']}")
+        if stale is not None:  # structured flag (C08): meta.prices reads stale_reason before any error text
+            stale.append(errors[-1])
     bars = [{"date": d, "open": o, "high": hi, "low": lo, "close": c, "volume": v, "source": h["source"],
              "ingested_at": h["ingested_at"], "adj_close": a} for d, o, hi, lo, c, v, a in h["bars"]]
     divs = [{"ex_date": d, "pay_date": "", "approved": "", "rate": amt, "label": "CASH", "related": "", "isin": None}
@@ -189,9 +191,11 @@ def prices(r: Route, years: int | None = None) -> dict:
     sec = security(r)
     errors = []
     if r.market == "YF":
-        bars, divs = _yf_prices(r, years, errors)
+        stale: list[str] = []
+        bars, divs = _yf_prices(r, years, errors, stale)
         return {"security": sec, "bars": bars, "sources": sorted({b["source"] for b in bars}), "dividends": divs,
-                "errors": errors, "ingested_at": max((b["ingested_at"] for b in bars), default=None)}
+                "errors": errors, "ingested_at": max((b["ingested_at"] for b in bars), default=None),
+                "stale_reason": stale[0] if stale else None}
     if r.market == "US":
         try:
             tiingo.refresh(r.symbol, r.id)

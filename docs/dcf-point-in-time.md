@@ -58,6 +58,8 @@ The required set is:
 
 `infl` is optional (`optional_missing`). Without it, the default terminal g is the fixed convention.
 
+minorities / nonop absent from the filings: 0 with basis convention and the note 'zero assumido (não reportado)'.
+
 **What happens when coverage is incomplete:**
 - No valuation number is produced while the discount rate lacks a component: the WACC/Ke is `null`, `valuation` is
   `null`, and a warning says what is missing and how to fill it.

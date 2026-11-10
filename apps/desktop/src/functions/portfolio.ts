@@ -1,5 +1,5 @@
 // PORT (positions/performance) and LEDGER (append-only manual ledger).
-import { api, post } from "../api";
+import { apiContract, post } from "../api";
 import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import { el, loading, showError, table, tableExport, toast, type Col } from "../ui";
@@ -15,7 +15,7 @@ register({
   async render(v) {
     loading(v, "ledger");
     try {
-      const d = await api("/api/ledger", { signal: v.signal });
+      const d: any = await apiContract("ledger.v1", "/api/ledger", { signal: v.signal });
       const cols: Col<any>[] = [
         { key: "account", label: t("Conta", "Account") },
         { key: "ticker", label: "Ticker", fmt: (x) => el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); v.run(`${x} DESC`); } }, x) , raw: (r) => r.ticker },
@@ -30,7 +30,7 @@ register({
       ];
       // Time-weighted return comes from PERF (daily valuation); filled in when it arrives.
       const perfCell = el("dd", {}, el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); v.run("PERF"); } }, t("calculando… · PERF »", "computing… · PERF »")));
-      api("/api/perf?period=ALL", { signal: v.signal }).then((p: any) => {
+      apiContract("perf.v1", "/api/perf?period=ALL", { signal: v.signal }).then((p: any) => {
         if (p.empty || !p.metrics) return;
         const m = p.metrics;
         perfCell.firstElementChild!.textContent = `${pct(m.twr, 2)} · ${m.pct_cdi != null ? `${num(m.pct_cdi * 100, 0)}% ${t("do CDI", "of CDI")}` : "CDI —"} · PERF »`;
@@ -39,8 +39,15 @@ register({
       const open = d.positions.filter((p: any) => Math.abs(p.qty) > 1e-9 || p.realized || p.income);
       v.body.replaceChildren(
         el("dl", { class: "kv" },
-          el("dt", {}, t("Valor de mercado", "Market value")), el("dd", {}, `R$ ${num(d.market_value)}`),
-          el("dt", {}, t("Proventos recebidos", "Income received")), el("dd", {}, `R$ ${num(d.income)}`),
+          // BRL total at PTAX (C08); with several currencies the local sums follow; no rate = "—" with the reason.
+          el("dt", {}, t("Valor de mercado", "Market value")), el("dd", { title: d.market_value_reason ?? "" },
+            d.market_value != null ? `R$ ${num(d.market_value)}` : "—",
+            Object.keys(d.market_value_by_currency ?? {}).length > 1
+              ? el("span", { class: "muted" }, ` (${Object.entries(d.market_value_by_currency as Record<string, number>)
+                  .map(([c, x]) => `${c} ${num(x)}`).join(" · ")})`) : ""),
+          el("dt", {}, t("Proventos recebidos", "Income received")), el("dd", { title: d.income_reason ?? "" },
+            d.income != null ? `R$ ${num(d.income)}` : "—",
+            d.income == null && d.income_reason ? el("span", { class: "muted" }, ` (${d.income_reason})`) : ""),
           el("dt", {}, "MWR (XIRR)"), el("dd", { class: signClass(d.mwr) }, d.mwr != null ? pct(d.mwr, 2) + t(" a.a.", " p.a.") : "—"),
           el("dt", {}, t("TWR desde o início", "TWR since inception")), perfCell,
           el("dt", {}, t("Base de custo", "Cost basis")), el("dd", { class: "muted" }, d.basis),
@@ -48,7 +55,12 @@ register({
         open.length ? table(open, cols, { sortable: true })
           : el("div", { class: "empty" }, t("Sem posições — registre operações em LEDGER", "No positions — record trades in LEDGER"),
               el("div", { class: "ex" }, el("button", { class: "chip", onclick: () => v.run("LEDGER") }, "LEDGER"))),
-        el("div", { class: "note" }, d.note));
+        el("div", { class: "note" }, d.note,
+          d.metadata?.portfolio?.missing_prices?.length
+            ? ` ${t("Sem preço (fora do valor de mercado)", "No price (left out of the market value)")}: ${d.metadata.portfolio.missing_prices.join(", ")}.` : "",
+          d.market_value == null && d.market_value_reason
+            ? ` ${t("Sem cotação PTAX para converter o valor de mercado para R$.", "No PTAX rate to convert the market value to BRL.")}` : "",
+          d.metadata?.stale ? ` ${t("Há preços desatualizados.", "Some prices are stale.")}` : ""));
       v.setExport(() => tableExport("carteira", open, cols));
       v.status({ source: "ledger manual", base: "BRL", badge: "manual", badgeText: "Manual" });
     } catch (e) {
@@ -95,7 +107,7 @@ register({
     const list = el("div");
     v.body.replaceChildren(form, list);
     try {
-      const d = await api("/api/ledger", { signal: v.signal });
+      const d: any = await apiContract("ledger.v1", "/api/ledger", { signal: v.signal });
       const reversed = new Set(d.entries.filter((e: any) => e.reverses_id).map((e: any) => e.reverses_id));
       const cols: Col<any>[] = [
         { key: "id", label: "#", num: true },

@@ -22,7 +22,6 @@ clause still answers 400 with the message: fail closed).
 """
 
 import collections
-import json
 import os
 import re
 import sys
@@ -339,15 +338,17 @@ def h_get(q):
             raise HttpError(404, str(e)) from None
         if not served(route):
             raise HttpError(403, "rota não disponível via MCP / route not available through MCP")
+        from . import contracts  # C08: stamping mode here, NaN-safe text below
         try:
-            out = ai.api_get(raw, False)
+            how = "off" if contracts.in_process_mode() == "off" else "lenient"  # PERSONALBB_CONTRACTS=off wins
+            out = ai.api_get(raw, False, contract=True, how=how)  # C08: contract + metadata, never a 500
         except PermissionError as e:  # a result naming a CIX custom index, refused by ai_exposure.redact
             if e.errno is not None:  # an OS access/sharing error from the handler (file lock, AV): not a policy
                 # refusal, so a 500 the client may retry, and without the local path that str(e) would carry
                 raise RuntimeError("erro temporário de acesso a arquivo; tente de novo / "
                                    "temporary file access error, retry") from None
             raise HttpError(403, str(e)) from None
-        full = json.dumps(out, ensure_ascii=False, default=str, separators=(",", ":"))
+        full = contracts.dumps(out, norm, compact=True)  # C08: NaN/±Inf become null (logged), uncontracted too  # (ai.compact below nulls them as well)
         text = full if len(full) <= ai.TOOL_RESULT_CHARS else ai.compact(out)
         src, asof = ai.provenance(out)
         chars = len(text)

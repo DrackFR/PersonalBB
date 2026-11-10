@@ -207,7 +207,7 @@ def _fin_ratios(q, ticker):
     if wide is not q and keep.get("col_meta"):  # flags of the quarters shown, not of the extra ones fetched
         keep["col_meta"] = {c: m for c, m in keep["col_meta"].items() if c in res["columns"]}
         keep["restated"] = any((m.get("versao") or 1) > 1 for m in keep["col_meta"].values())
-    return {**keep, "stmt": "RAT", **res, "market_cap": mcap}
+    return {**keep, "stmt": "RAT", **res, "market_cap": mcap if mcap and mcap > 0 else None}  # 0 = unknown (C08)
 
 
 def _fin_keystats(q, ticker):
@@ -235,7 +235,7 @@ def _fin_keystats(q, ticker):
     res = ratios.key_stats(stmts, quarterly=quarterly, us=us, market_cap=mcap if _latest_page(q, ticker, dre) else None, scale=scale, n=n)
     keep = {k: dre.get(k) for k in ("security", "doc", "year", "dt_refer", "versao", "escala", "scale_label", "moeda",
                                      "available_at", "col_meta", "multi", "restated", "meta", "fixture")}
-    return {**keep, "stmt": "KEY", **res, "market_cap": mcap}
+    return {**keep, "stmt": "KEY", **res, "market_cap": mcap if mcap and mcap > 0 else None}  # 0 = unknown (C08)
 
 
 def h_fin(q, ticker):
@@ -865,7 +865,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 
     def _send(self, status: int, payload):
-        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        # NaN/±Inf become null (and are logged) on every route, contracted or not: never the invalid NaN token (C08).
+        body = contracts.dumps(payload, urllib.parse.urlsplit(getattr(self, "path", "") or "").path).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -895,7 +896,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             for ev in stream.events:
-                self.wfile.write((json.dumps(ev, ensure_ascii=False, default=str) + "\n").encode("utf-8"))
+                self.wfile.write((contracts.dumps(ev, urllib.parse.urlsplit(self.path).path) + "\n").encode("utf-8"))
                 self.wfile.flush()
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             stream.cancel()

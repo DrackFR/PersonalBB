@@ -91,6 +91,67 @@ export interface UsageV1 {
   licences: SourceLicenceV1[];
 }
 
+export interface StatementColumnV1 {
+  /** Column key as in columns[] (label|start|end). */
+  key: string;
+  label: string;
+  /** null for a balance sheet (instant) or a periods-view column keyed by its end. */
+  period_start: string | null;
+  period_end: string | null;
+  /** instant (balance sheet), quarter (3 months), ytd (year to date), annual, ttm (trailing 12 months). */
+  basis: "instant" | "quarter" | "ytd" | "annual" | "ttm";
+  /** Computed, not filed (CVM 4T* = year − 9 months YTD; SEC derived Q4). */
+  derived: boolean;
+  /** CVM receipt date (DT_RECEB) / SEC first filing: when the column became public. */
+  available_at: string | null;
+  /** CVM VERSAO used (the latest available); SEC 1. */
+  version: number | null;
+  /** The version used is a restatement (VERSAO > 1). */
+  restated: boolean;
+}
+
+/** Accounting unit and period basis of a FIN answer. */
+export interface StatementMetaV1 {
+  /** Money values in units, thousands (CVM MIL) or millions (SEC). */
+  scale: "units" | "thousands" | "millions" | null;
+  /** Multiply a money value by this to get currency units. */
+  scale_factor: number | null;
+  /** The columns' basis when they share one. */
+  period_basis: "instant" | "quarter" | "ytd" | "annual" | "ttm" | "mixed" | null;
+  columns: StatementColumnV1[];
+}
+
+export interface PointInTimeSummaryV1 {
+  /** Valuation as of this date (null: today's data). */
+  asof: string | null;
+  mode: "current" | "historical" | "hybrid";
+  coverage: "complete" | "incomplete";
+  missing: string[];
+  /** Components filled with today's data (mode hybrid). */
+  hybrid: string[];
+  /** Market inputs 11–31 days older than asof. */
+  stale: string[];
+}
+
+/** Personal portfolio basis. */
+export interface PortfolioBasisV1 {
+  /** Currency of the portfolio figures (BRL). */
+  base_currency: string;
+  /** Currencies of the positions / entries. */
+  currencies: string[];
+  /** How other currencies were converted, or that they were not. */
+  fx_basis: string;
+  /** Field → method: TWR (external flows excluded) or MWR (XIRR). */
+  returns: Record<string, "TWR" | "MWR">;
+  /** What counts as money in / out (never as return). */
+  external_flows: string;
+  valuation_date: string | null;
+  /** Held positions without a price (outside the market value). */
+  missing_prices: string[];
+  /** Entries / positions left out of the figures (other currencies…). */
+  excluded: string[];
+}
+
 /** What a contracted response says about its data. */
 export interface DataMetadataV1 {
   /** ISO 4217 code of money values; null for rates and indices. */
@@ -128,6 +189,12 @@ export interface DataMetadataV1 {
   notes: string[];
   /** Unit of bars[].volume: shares, BRL (COTAHIST VOLTOT: traded amount) or mixed. */
   volume_unit?: string | null;
+  /** FIN only: accounting scale and the basis of each column. */
+  statement?: StatementMetaV1 | null;
+  /** DCF / WACC only: the as-of date, mode and coverage (C07). */
+  point_in_time?: PointInTimeSummaryV1 | null;
+  /** LEDGER / PERF / RISK only: base currency, FX basis, return methods, external flows. */
+  portfolio?: PortfolioBasisV1 | null;
 }
 
 /** Why a response does not follow its contract (installed app only; dev/test profiles fail the request). */
@@ -356,8 +423,487 @@ export interface CalcV1 {
   contract_violation?: ContractViolation;
 }
 
+export interface StatementColumnFlagsV1 {
+  available_at: string | null;
+  versao: number | null;
+  derived: boolean;
+  [key: string]: unknown;
+}
+
+export interface StatementRowV1 {
+  code: string;
+  label: string;
+  depth?: number;
+  /** Column key → value in metadata.statement.scale. A key absent or null = not reported (never 0); a reported zero is 0. */
+  values: Record<string, number | null>;
+  /** RAT / KEY rows: pct, x, money or eps. */
+  unit?: string;
+  /** KEY: a blank separator row (no values). */
+  sep?: boolean;
+  [key: string]: unknown;
+}
+
+/** GET /api/fin/<id>: financial statements as filed (FIN, DES, DCF inputs). */
+export interface FinV1 {
+  /** Contract tag of this response (fin.v1); absent from an older worker. */
+  contract?: "fin.v1";
+  security: SecurityRefV1;
+  /** DFP / ITR (CVM) or 10-K / 10-Q (SEC). */
+  doc: string;
+  /** DRE, BPA, BPP, DFC_MI, RAT (ratios) or KEY (highlights). */
+  stmt: string;
+  year?: number | null;
+  /** Newest period end. */
+  dt_refer?: string | null;
+  /** CVM version of the newest column. */
+  versao?: number | null;
+  /** As filed: MIL (thousands) or UNIDADE; SEC: MI. See metadata.statement. */
+  escala?: string | null;
+  scale_label?: string | null;
+  /** As filed (REAL, USD); ISO code in metadata.currency. */
+  moeda?: string | null;
+  /** Receipt / filing date of the newest column. */
+  available_at?: string | null;
+  /** Column keys 'label|start|end', newest first. */
+  columns: string[];
+  /** Per column flags (null on RAT/KEY when the DRE had none). */
+  col_meta?: Record<string, StatementColumnFlagsV1> | null;
+  rows: StatementRowV1[];
+  restated?: boolean | null;
+  multi?: boolean | null;
+  /** RAT / KEY: today's market value (null = unknown). */
+  market_cap?: number | null;
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+}
+
+export interface DcfHistoryV1 {
+  label?: string;
+  [key: string]: unknown;
+}
+
+export interface DcfValuationV1 {
+  per_share?: number | null;
+  /** % vs price; null without a price (never 0). */
+  upside?: number | null;
+  price?: number | null;
+  method?: string;
+  [key: string]: unknown;
+}
+
+export interface DcfFilingV1 {
+  label?: string | null;
+  doc?: string | null;
+  dt_refer?: string | null;
+  versao?: number | null;
+  /** CVM DT_RECEB / SEC filed: when the filing became public. */
+  available_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface DcfPriceV1 {
+  price?: number | null;
+  date?: string | null;
+  [key: string]: unknown;
+}
+
+export interface DcfBasisV1 {
+  filings: DcfFilingV1[];
+  sources: string[];
+  valuation_date: string;
+  price: DcfPriceV1 | null;
+  asof?: string | null;
+  [key: string]: unknown;
+}
+
+export interface PitComponentV1 {
+  /** A number, a label (filings) or null. */
+  value: unknown;
+  /** Date of the value (null: undated convention or user assumption). */
+  date: string | null;
+  source: string | null;
+  /** historical (≤ asof), current (today's data), convention, user, derived (the rate) or missing. */
+  basis: "historical" | "current" | "convention" | "user" | "missing" | "derived";
+  /** A current value filling a historical gap (mode hybrid). */
+  hybrid?: boolean;
+  /** Share events used to put the price / count in as-traded units. */
+  events?: unknown[];
+  [key: string]: unknown;
+}
+
+/** C07: what the valuation is as of, and where each input comes from. */
+export interface DcfPointInTimeV1 {
+  asof: string | null;
+  /** Mode actually used: current (no asof), historical, or hybrid. */
+  mode: "current" | "historical" | "hybrid";
+  mode_requested: "historical" | "hybrid" | null;
+  valuation_date: string | null;
+  coverage: "complete" | "incomplete";
+  missing: string[];
+  hybrid: string[];
+  user: string[];
+  future_refused: string[];
+  too_old: string[];
+  stale: string[];
+  unverified: string[];
+  /** ok, scaled or unverified. */
+  share_scale: string | null;
+  unverified_reason: string | null;
+  undated_excluded: string[];
+  /** Every input: value, date, source, basis (docs/dcf-point-in-time.md). */
+  components: Record<string, PitComponentV1>;
+}
+
+/** GET /api/dcf/<T>[/calc]: DCF / RIM valuation (C07: as of a date). */
+export interface DcfV1 {
+  /** Contract tag of this response (dcf.v1); absent from an older worker. */
+  contract?: "dcf.v1";
+  ticker: string;
+  market: string;
+  name?: string | null;
+  currency: string | null;
+  model: "fcff" | "rim";
+  history: DcfHistoryV1[];
+  inputs?: Record<string, unknown>;
+  valuation: DcfValuationV1 | null;
+  basis: DcfBasisV1;
+  pit: DcfPointInTimeV1;
+  errors: Record<string, unknown>;
+  warnings: unknown[];
+  computed_at: string;
+  built_at?: string | null;
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+  [key: string]: unknown;
+}
+
+export interface WaccInputV1 {
+  value: number | null;
+  default?: number | null;
+  source?: string | null;
+  date?: string | null;
+  basis: "historical" | "current" | "convention" | "user" | "missing" | "derived";
+  edited: boolean;
+  hybrid: boolean;
+  [key: string]: unknown;
+}
+
+export interface WaccResultV1 {
+  wacc: number | null;
+  ke: number | null;
+  [key: string]: unknown;
+}
+
+export interface WaccCoverageV1 {
+  status: "complete" | "incomplete";
+  missing: string[];
+  stale: string[];
+  too_old: string[];
+  hybrid: string[];
+  future_refused: string[];
+  [key: string]: unknown;
+}
+
+/** GET /api/wacc/<T>: WACC with each input's date and basis (C07). */
+export interface WaccV1 {
+  /** Contract tag of this response (wacc.v1); absent from an older worker. */
+  contract?: "wacc.v1";
+  ticker: string;
+  market: string;
+  currency: string | null;
+  /** rf, beta, erp, crp, kd, tax, infl, e, d: value, date, source, basis. */
+  inputs: Record<string, WaccInputV1>;
+  result: WaccResultV1;
+  coverage: WaccCoverageV1;
+  mode: "current" | "historical" | "hybrid";
+  asof: string | null;
+  as_of: string;
+  errors: Record<string, unknown>;
+  notes: string[];
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+  [key: string]: unknown;
+}
+
+export interface DcfCaseRestoreV1 {
+  asof: string | null;
+  mode: string;
+}
+
+export interface DcfCaseSummaryV1 {
+  asof?: string | null;
+  mode?: string | null;
+  valuation_date?: string | null;
+  coverage?: string | null;
+  per_share?: number | null;
+  upside?: number | null;
+  /** How to reopen the case as valued (absent: saved before C07, recomputes on today's data). */
+  restore?: DcfCaseRestoreV1 | null;
+  /** The case could not be valued when it was saved. */
+  error?: string;
+  [key: string]: unknown;
+}
+
+export interface DcfCaseV1 {
+  id: number;
+  ticker: string;
+  name: string;
+  version: number;
+  created_at: string;
+  note?: string | null;
+  summary: DcfCaseSummaryV1 | null;
+  assumptions?: Record<string, unknown>;
+  /** List view: how many versions the name has. */
+  versions?: number;
+  [key: string]: unknown;
+}
+
+/** GET /api/dcf/<T>/cases: the user's saved DCF cases (personal). */
+export interface DcfCasesV1 {
+  /** Contract tag of this response (dcf_cases.v1); absent from an older worker. */
+  contract?: "dcf_cases.v1";
+  ticker: string;
+  name?: string;
+  /** Latest version of each name. */
+  cases?: DcfCaseV1[];
+  /** ?name=: every version of that name. */
+  versions?: DcfCaseV1[];
+  /** ?id=: one case with its assumptions. */
+  case?: DcfCaseV1;
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+}
+
+export interface LedgerEntryV1 {
+  id: number;
+  trade_date: string;
+  account: string;
+  kind: "BUY" | "SELL" | "DIVIDEND" | "JCP" | "FEE" | "DEPOSIT" | "WITHDRAW" | "SPLIT" | "REVERSAL";
+  ticker: string | null;
+  /** BUY/SELL: shares (> 0); SPLIT: unused; 0 for cash entries (not applicable). */
+  qty: number;
+  /** BUY/SELL: price; SPLIT: the ratio; 0 for cash entries (not applicable). */
+  price: number;
+  /** Signed cash effect in `currency` (BUY < 0, SELL/DIVIDEND/DEPOSIT > 0). */
+  amount: number;
+  currency: string;
+  note?: string | null;
+  reverses_id?: number | null;
+  created_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface LedgerPositionV1 {
+  account: string;
+  ticker: string;
+  qty: number;
+  /** Weighted-average cost in the position's currency. */
+  avg: number;
+  realized: number;
+  income: number;
+  currency: string;
+  cost: number;
+  /** Last close; absent = no price (outside market_value), never 0. */
+  last?: number;
+  last_date?: string;
+  price_source?: string | null;
+  /** Market value in the position's currency. */
+  mv?: number;
+  unrealized?: number;
+  /** BRL per unit of the currency (1 for BRL): PTAX on or before last_date. */
+  fx_rate?: number;
+  fx_date?: string;
+  /** mv × fx_rate. */
+  mv_brl?: number;
+  [key: string]: unknown;
+}
+
+export interface LedgerCashV1 {
+  account: string;
+  currency: string;
+  balance: number;
+}
+
+export interface FxRateUsedV1 {
+  rate: number;
+  date: string;
+  source: string;
+}
+
+/** GET /api/ledger: entries and positions (LEDGER, PORT). */
+export interface LedgerV1 {
+  /** Contract tag of this response (ledger.v1); absent from an older worker. */
+  contract?: "ledger.v1";
+  entries: LedgerEntryV1[];
+  positions: LedgerPositionV1[];
+  cash: LedgerCashV1[];
+  /** BRL: each priced position's mv at the latest PTAX sell on or before its last_date; null (with market_value_reason) when a rate is missing — never an unconverted sum. */
+  market_value: number | null;
+  market_value_reason?: string | null;
+  /** Market value per currency (local, unconverted). */
+  market_value_by_currency?: Record<string, number>;
+  base_currency?: string;
+  /** Currency → PTAX used for market_value (the newest one). */
+  fx?: Record<string, FxRateUsedV1>;
+  /** BRL: DIVIDEND/JCP, each at its date's PTAX; null with income_reason without a rate. */
+  income: number | null;
+  income_reason?: string | null;
+  /** Money-weighted return (XIRR) of the flows in BRL at each date's PTAX; null when it cannot be solved or a rate is missing (mwr_reason). */
+  mwr: number | null;
+  mwr_reason?: string | null;
+  basis: string;
+  note: string;
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+}
+
+export interface PerfMetricsV1 {
+  /** Time-weighted return of the period (external flows excluded). */
+  twr: number | null;
+  /** Annualised TWR (null under one year). */
+  twr_ann: number | null;
+  /** Money-weighted return (XIRR) since the first entry, not of the period (BRL at PTAX). */
+  mwr: number | null;
+  /** Why mwr is null when a rate is missing. */
+  mwr_reason?: string | null;
+  cdi: number | null;
+  bench: number | null;
+  pct_cdi: number | null;
+  vol: number | null;
+  max_drawdown: number | null;
+  days: number;
+  since: string;
+  [key: string]: unknown;
+}
+
+export interface PerfMonthV1 {
+  month: string;
+  [key: string]: unknown;
+}
+
+/** GET /api/perf: TWR of the ledger vs CDI and a benchmark (PERF, PORT). */
+export interface PerfV1 {
+  /** Contract tag of this response (perf.v1); absent from an older worker. */
+  contract?: "perf.v1";
+  /** No ledger entries: nothing else is present. */
+  empty?: boolean;
+  dates?: string[];
+  /** Portfolio TWR index, 1.0 on dates[0]. */
+  port?: (number | null)[];
+  cdi?: (number | null)[];
+  bench?: (number | null)[] | null;
+  bench_id?: string;
+  bench_label?: string | null;
+  period?: string;
+  /** conta: DEPOSIT/WITHDRAW are the external flows; carteira: each BUY is new money. */
+  mode?: "conta" | "carteira";
+  /** Non-BRL entries left out (no FX conversion). */
+  excluded?: string[];
+  /** Ticker → why it has no price history (valued at its trade price). */
+  errors?: Record<string, string>;
+  /** Book value on the last day (BRL). */
+  value?: number;
+  metrics?: PerfMetricsV1;
+  monthly?: PerfMonthV1[];
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+}
+
+/** GET /api/perf/stats: PERF statistics page. */
+export interface PerfStatsV1 {
+  /** Contract tag of this response (perf_stats.v1); absent from an older worker. */
+  contract?: "perf_stats.v1";
+  /** No ledger entries: nothing else is present. */
+  empty?: boolean;
+  dates?: string[];
+  /** Portfolio TWR index, 1.0 on dates[0]. */
+  port?: (number | null)[];
+  cdi?: (number | null)[];
+  bench?: (number | null)[] | null;
+  bench_id?: string;
+  bench_label?: string | null;
+  period?: string;
+  /** conta: DEPOSIT/WITHDRAW are the external flows; carteira: each BUY is new money. */
+  mode?: "conta" | "carteira";
+  /** Non-BRL entries left out (no FX conversion). */
+  excluded?: string[];
+  /** Ticker → why it has no price history (valued at its trade price). */
+  errors?: Record<string, string>;
+  /** Under 3 days of history: only dates and bench_label. */
+  short?: boolean;
+  summary?: Record<string, unknown>;
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+  [key: string]: unknown;
+}
+
+export interface RiskPositionV1 {
+  ticker: string;
+  /** Currency of the holding (USD converted to BRL at PTAX). */
+  currency: string;
+  qty: number;
+  /** Last close in BRL; a holding without one is in unpriced, never 0. */
+  price: number;
+  price_date: string;
+  mv: number;
+  weight: number;
+  modelled: boolean;
+  [key: string]: unknown;
+}
+
+/** GET /api/risk: VaR/ES, beta, stress of today's holdings (RISK). */
+export interface RiskV1 {
+  /** Contract tag of this response (risk.v1); absent from an older worker. */
+  contract?: "risk.v1";
+  empty?: boolean;
+  /** Invested value in BRL (cash left out). */
+  value?: number;
+  value_modelled?: number;
+  /** Share of the value in the VaR model. */
+  coverage?: number;
+  since?: string;
+  until?: string;
+  metrics?: Record<string, number | null>;
+  positions?: RiskPositionV1[];
+  unpriced?: string[];
+  short_history?: string[];
+  excluded?: string[];
+  errors?: Record<string, string>;
+  fx_note?: string | null;
+  as_of?: string;
+  window?: string;
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+  [key: string]: unknown;
+}
+
+/** ASK run_sql result handed to the model (ai.run_sql). */
+export interface AskSqlV1 {
+  /** Contract tag of this response (ask_sql.v1); absent from an older worker. */
+  contract?: "ask_sql.v1";
+  sql: string;
+  columns: string[];
+  rows: unknown[][];
+  row_count: number;
+  truncated: boolean;
+  /** Tables the statement read (SQLite authorizer). */
+  tables: string[];
+  metadata?: DataMetadataV1;
+  /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
+  contract_violation?: ContractViolation;
+  [key: string]: unknown;
+}
+
 /** Every contract tag the worker can answer with. */
-export type ContractTag = "prices.v1" | "total_return.v1" | "tra.v1" | "series.v1" | "calc.v1";
+export type ContractTag = "prices.v1" | "total_return.v1" | "tra.v1" | "series.v1" | "calc.v1" | "fin.v1" | "dcf.v1" | "wacc.v1" | "dcf_cases.v1" | "ledger.v1" | "perf.v1" | "perf_stats.v1" | "risk.v1" | "ask_sql.v1";
 
 /** Response type of each contract tag. */
 export interface ContractTypes {
@@ -366,6 +912,15 @@ export interface ContractTypes {
   "tra.v1": TraV1;
   "series.v1": SeriesV1;
   "calc.v1": CalcV1;
+  "fin.v1": FinV1;
+  "dcf.v1": DcfV1;
+  "wacc.v1": WaccV1;
+  "dcf_cases.v1": DcfCasesV1;
+  "ledger.v1": LedgerV1;
+  "perf.v1": PerfV1;
+  "perf_stats.v1": PerfStatsV1;
+  "risk.v1": RiskV1;
+  "ask_sql.v1": AskSqlV1;
 }
 
 /** Route pattern(s) of each contract tag (worker regexes, for reference). */
@@ -375,4 +930,13 @@ export interface ContractRoutes {
   "tra.v1": "^/api/tra$";
   "series.v1": "^/api/series/([A-Za-z0-9:%_.\\-]+)$";
   "calc.v1": "^/api/calc$";
+  "fin.v1": "^/api/fin/([A-Za-z0-9._^=\\-]+)$";
+  "dcf.v1": "^/api/dcf/([A-Za-z0-9.\\-]+)/calc$" | "^/api/dcf/([A-Za-z0-9.\\-]+)$";
+  "wacc.v1": "^/api/wacc/([A-Za-z0-9.\\-]+)$";
+  "dcf_cases.v1": "^/api/dcf/([A-Za-z0-9.\\-]+)/cases$";
+  "ledger.v1": "^/api/ledger$";
+  "perf.v1": "^/api/perf$";
+  "perf_stats.v1": "^/api/perf/stats$";
+  "risk.v1": "^/api/risk$";
+  "ask_sql.v1": never;
 }

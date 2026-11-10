@@ -199,7 +199,7 @@ def h_perf(q):
             "twr": sp["total"], "twr_ann": annualise(sp["total"], span), "cdi": sc["total"], "bench": sb["total"],
             "pct_cdi": sp["total"] / sc["total"] if sp["total"] is not None and sc["total"] else None,
             "vol": sp["vol"], "max_drawdown": sp["max_drawdown"], "bench_vol": sb["vol"], "bench_max_drawdown": sb["max_drawdown"],
-            "mwr": pos.get("mwr"), "days": len(dd), "since": dd[0].isoformat()},
+            "mwr": pos.get("mwr"), "mwr_reason": pos.get("mwr_reason"), "days": len(dd), "since": dd[0].isoformat()},
         "monthly": monthly(dd, series),
     }
 

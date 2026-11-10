@@ -2,7 +2,7 @@
 // "Financial Analysis"), the company line with Periods / periodicity / Currency fields, numbered statement tabs and
 // sub-tabs, a two-row header (scale and period · months ending and date), a chart icon on every line, and the paging
 // and zoom bar at the bottom. Figures are the as-filed CVM DFP/ITR (Brazil) or SEC XBRL (US) statements.
-import { api, qs } from "../api";
+import { apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, t } from "../format";
 import { closeMenu, openMenu, type MenuItem } from "../menus";
@@ -257,7 +257,7 @@ register({
     try {
       const base = { doc: st.doc, year: st.year, n: st.n, depth: st.tab === "RAT" || st.tab === "KEY" ? undefined : st.depth,
                      view: st.filed ? "filed" : undefined };
-      const get = (stmt: string) => api(`/api/fin/${sec}?${qs({ ...base, stmt })}`, { signal: v.signal });
+      const get = (stmt: string): Promise<any> => apiContract("fin.v1", `/api/fin/${sec}?${qs({ ...base, stmt })}`, { signal: v.signal });
       let d: any;
       if (st.tab === "BS") {
         // The balance sheet is one page: assets, then liabilities & equity (same balance dates).
@@ -267,7 +267,9 @@ register({
         d = await get(st.tab === "DFC" ? "DFC_MI" : st.tab);
       }
       nameEl.textContent = d.security?.name ?? "";
-      noteEl.textContent = d.restated ? t("Reapresentado", "Restated") : d.fixture ? "FIXTURE" : "";
+      noteEl.textContent = [d.restated ? t("Reapresentado", "Restated") : d.fixture ? "FIXTURE" : "",
+        d.metadata?.stale ? t("Desatualizado", "Stale") : ""].filter(Boolean).join(" · ");
+      noteEl.title = d.metadata?.stale_reason ?? "";
       if (!st.n) nInput.value = String(d.columns.length || "");
       if (!us && d.moeda && d.moeda !== "REAL") curText.textContent = d.moeda;
       let rows: any[] = d.rows;

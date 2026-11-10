@@ -20,6 +20,7 @@ Security model, in layers (each one alone blocks writes):
      handler, 8 s), SQL length.
 """
 
+import math
 import sqlite3
 import time
 
@@ -206,7 +207,7 @@ def _cell(v, secrets_: list[str]):
             return "[redacted]", True, False
         if len(v) > CELL_MAX:
             return v[:CELL_MAX] + "…", False, True
-    elif isinstance(v, float) and v != v:  # NaN is not JSON
+    elif isinstance(v, float) and not math.isfinite(v):  # NaN / ±Inf are not JSON (C08)
         return None, False, False
     return v, False, False
 

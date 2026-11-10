@@ -1,5 +1,5 @@
 // HDS (shareholders: CVM FRE / SEC 13D-13G), MEMB (B3 index members and weights) and WACC (cost of capital).
-import { api, qs } from "../api";
+import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
 import type { View } from "../types";
@@ -276,7 +276,7 @@ register({
     const run = async (refresh = false) => {
       if (!v.body.querySelector(".own-form")) loading(v, t("curvas, BETA, FIN e cotação", "curves, BETA, FIN and quote"));
       try {
-        const d = await api(`/api/wacc/${v.ctx.security}?${qs({ ...params, debt: basis, refresh: refresh ? 1 : undefined,
+        const d: any = await apiContract("wacc.v1", `/api/wacc/${v.ctx.security}?${qs({ ...params, debt: basis, refresh: refresh ? 1 : undefined,
           asof: asofIn.value || undefined, mode: asofIn.value && hybridIn.checked ? "hybrid" : undefined })}`, { signal: v.signal });
         renderWacc(v, d, params, (b) => { basis = b; void run(); }, () => void run());
       } catch (e) {

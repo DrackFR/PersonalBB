@@ -438,8 +438,14 @@ def _shrink(x, keep: int, depth: int = 0):
 
 
 def compact(obj) -> str:
-    """JSON for a tool result, at most TOOL_RESULT_CHARS: long lists keep their head and tail."""
-    text = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":"))
+    """JSON for a tool result, at most TOOL_RESULT_CHARS: long lists keep their head and tail. NaN/±Inf become null
+    (never the invalid NaN token)."""
+    try:
+        text = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":"), allow_nan=False)
+    except ValueError:
+        from .contracts.core import sanitize
+        obj = sanitize(obj)
+        text = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":"))
     for keep in (60, 25, 10, 4, 2):
         if len(text) <= TOOL_RESULT_CHARS:
             return text
@@ -447,31 +453,42 @@ def compact(obj) -> str:
     return text[:TOOL_RESULT_CHARS] + "…[cortado]"
 
 
-def api_get(path: str, allow_portfolio: bool):
+def api_get(path: str, allow_portfolio: bool, contract: bool = False, how: str | None = None):
+    """The handler's result for the model. contract=True (the ASK tools api_get / read_panel, and the MCP bridge): a
+    contracted route is stamped and validated in process (C08), so it carries its tag and metadata (source, asof,
+    stale) first. how: the validation mode (default contracts.in_process_mode(); the MCP bridge passes "lenient")."""
     from . import docviewer
     norm, q = ai_exposure.normalize(path)
     pattern, fn, groups = _resolve_route(norm, q, allow_portfolio)
     out = fn(q, *groups)
     if isinstance(out, (docviewer.Raw, Stream)):
         raise ValueError("resposta binária — use o visualizador")
-    return ai_exposure.redact(pattern, out, allow_portfolio, groups)  # personal marks in public results (watch flags, CIX)
+    out = ai_exposure.redact(pattern, out, allow_portfolio, groups)  # personal marks in public results (watch flags, CIX)
+    if not contract:
+        return out
+    from . import contracts  # C08: a contracted route carries its tag and metadata (source, asof, stale) to the model
+    return contracts.in_process(pattern, norm, out, how)
 
 
 def run_sql(sql: str, limit: int, allow_portfolio: bool):
     """QL for the model: SQLite's authorizer checks the class of every table the statement reads, and kv_public
     keeps only the kv namespaces the model may see (ai_exposure.KV)."""
     from . import ql
+    from . import contracts
     refused: list[str] = []
+    read: set[str] = set()
 
     def allow_table(name: str) -> bool:
         if ai_exposure.table_allowed(name, allow_portfolio) and name.lower() not in OWN_TABLES:
+            read.add(name.lower())
             return True
         refused.append(name)
         return False
 
     try:
-        return ql.run(sql, min(max(int(limit or 100), 1), 300), allow_table=allow_table,
-                      kv_key=lambda k, v: ai_exposure.kv_allowed(k, allow_portfolio, v))
+        out = ql.run(sql, min(max(int(limit or 100), 1), 300), allow_table=allow_table,
+                     kv_key=lambda k, v: ai_exposure.kv_allowed(k, allow_portfolio, v))
+        return contracts.ask_sql(out, read)  # C08 ask_sql.v1: tables read, their class, newest date in the rows
     except ValueError:
         if refused:
             raise PermissionError(ai_exposure.table_reason(refused[0])) from None
@@ -482,7 +499,9 @@ TOOLS = [
     {"name": "api_get", "eager_input_streaming": True,
      "description": ("GET a route of the terminal's local read-only API and return its JSON (long lists are trimmed to "
                      "head and tail). Use the catalogue in the system prompt; include query parameters in the path, "
-                     "e.g. /api/fin/PETR4?period=A or /api/series/SGS:432. Responses carry their source and dates."),
+                     "e.g. /api/fin/PETR4?period=A or /api/series/SGS:432. Responses carry their source and dates; "
+                     "contracted ones start with `contract` and `metadata` (asof, published_at, currency, unit, "
+                     "stale/partial with the reason): cite that date and say when the data is stale or partial."),
      "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path starting with /api/"}},
                       "required": ["path"], "additionalProperties": False}},
     {"name": "run_sql", "eager_input_streaming": True,
@@ -1073,10 +1092,10 @@ def read_panel(slot, panels: list[dict] | None, allow_portfolio: bool) -> tuple[
     if not routes:
         raise LookupError(f"o painel {slot} ({p.get('fn')}) não tem uma rota de dados que o ASK saiba reler; "
                           "use api_get com a rota do catálogo")
-    data = {routes[0]: api_get(routes[0], allow_portfolio)}
+    data = {routes[0]: api_get(routes[0], allow_portfolio, contract=True)}
     for r in routes[1:2]:
         try:
-            data[r] = api_get(r, allow_portfolio)
+            data[r] = api_get(r, allow_portfolio, contract=True)
         except (ValueError, LookupError, PermissionError, SourceError) as e:
             data[r] = {"error": str(e)[:300]}
     return {"slot": slot, "fn": p.get("fn"), "security": p.get("security"), "tails": p.get("tails"), "data": data}, routes[:2]
@@ -1306,6 +1325,12 @@ def provenance(out) -> tuple[str | None, str | None]:
         return src, asof
 
     src, asof = pick(d)
+    md = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}  # C08 contracts: the declared as-of first
+    if md:
+        asof = md.get("asof") or md.get("published_at") or asof
+        lic = (md.get("usage") or {}).get("licences") if isinstance(md.get("usage"), dict) else None
+        if not src and isinstance(lic, list):
+            src = _names(x.get("source") for x in lic if isinstance(x, dict))
     if not src or not asof:
         for k in ("quote", "data", "result", "target", "summary", "latest"):
             if isinstance(d.get(k), dict):
@@ -1335,6 +1360,45 @@ def web_allowed(s: dict, pin, messages: list[dict] | None = None) -> bool:
     return not pin or _has_web_blocks(messages or [])
 
 
+def data_flags(out) -> dict:
+    """Contract tag and data-quality flags of a contracted tool result (C08 metadata), for the UI event and the
+    citation header; {} for an uncontracted one."""
+    d = out if isinstance(out, dict) else {}
+    md = d.get("metadata") if isinstance(d.get("metadata"), dict) else None
+    if not d.get("contract") or md is None:
+        return {}
+    f = {"contract": str(d["contract"])}
+    for k in ("stale", "partial"):
+        if md.get(k):
+            f[k], f[f"{k}_reason"] = True, str(md.get(f"{k}_reason") or "")[:200]
+    if md.get("published_at"):
+        f["published_at"] = str(md["published_at"])[:40]
+    cls = (md.get("usage") or {}).get("ai_class") if isinstance(md.get("usage"), dict) else None
+    if cls == "personal":
+        f["personal"] = True
+    if d.get("contract_violation"):
+        f["degraded"] = True
+    return f
+
+
+def flag_line(ev: dict) -> str:
+    """' · contrato: fin.v1 · publicado: … · DESATUALIZADO: … · PARCIAL: …' for the [Tn] header ('' when uncontracted)."""
+    if not ev.get("contract"):
+        return ""
+    s = f" · contrato: {ev['contract']}"
+    if ev.get("published_at"):
+        s += f" · publicado: {ev['published_at']}"
+    if ev.get("stale"):
+        s += f" · DESATUALIZADO: {ev.get('stale_reason') or 'sim'}"
+    if ev.get("partial"):
+        s += f" · PARCIAL: {ev.get('partial_reason') or 'sim'}"
+    if ev.get("personal"):
+        s += " · dados pessoais"
+    if ev.get("degraded"):  # lenient in-process validation found a violation: NaN/Inf nulled, fields may be missing
+        s += " · DEGRADADO: resposta fora do contrato"
+    return s
+
+
 def _pin_error(name: str, pin) -> str | None:
     if pin and name not in pin:
         return f"esta etapa do workflow fixou as ferramentas: {', '.join(pin)}; use uma delas"
@@ -1361,16 +1425,18 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
         if name == "read_panel":
             out, routes = read_panel(inp.get("slot"), panels, s["allow_portfolio"])
             src, asof = provenance(out["data"][routes[0]])
-            ev.update(ok=True, source=src, asof=asof, routes=routes, slot=out["slot"], fn=out["fn"])
+            ev.update(ok=True, source=src, asof=asof, routes=routes, slot=out["slot"], fn=out["fn"],
+                      **data_flags(out["data"][routes[0]]))
             content = compact(out)
         elif name == "api_get":
-            out = api_get(str(inp.get("path") or ""), s["allow_portfolio"])
+            out = api_get(str(inp.get("path") or ""), s["allow_portfolio"], contract=True)
             src, asof = provenance(out)
-            ev.update(ok=True, source=src, asof=asof)
+            ev.update(ok=True, source=src, asof=asof, **data_flags(out))
             content = compact(out)
         elif name == "run_sql":
             out = run_sql(str(inp.get("sql") or ""), inp.get("limit") or 100, s["allow_portfolio"])
-            ev.update(ok=True, source="cache local (QL)", rows=out.get("row_count"))
+            ev.update(ok=True, source="cache local (QL)", rows=out.get("row_count"),
+                      asof=(out.get("metadata") or {}).get("asof"), **data_flags(out))
             content = compact(out)
         elif name == "suggest_command":
             ev.update(ok=True)
@@ -1390,7 +1456,7 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
             raise ValueError(f"ferramenta desconhecida: {name}")
         ev["ms"] = round((time.perf_counter() - t0) * 1000)
         if tag:
-            content = f"{tag}fonte: {ev.get('source') or '—'} · data: {ev.get('asof') or '—'}\n{content}"
+            content = f"{tag}fonte: {ev.get('source') or '—'} · data: {ev.get('asof') or '—'}{flag_line(ev)}\n{content}"
         return {"type": "tool_result", "tool_use_id": tid, "content": content}, ev
     except Exception as e:  # noqa: BLE001 — every failure goes back to the model as an error result
         msg = f"{type(e).__name__}: {e}" if not isinstance(e, (ValueError, LookupError, PermissionError, SourceError)) else str(e)

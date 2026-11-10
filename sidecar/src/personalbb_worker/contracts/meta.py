@@ -34,6 +34,11 @@ POSITIVE_MARKETS = {"BR", "US", "CRYPTO", "PERP", "INDEX", "FX"}
 YF_POSITIVE_CLASSES = {"EQ", "ETF", "FUND", "FX", "CRYPTO"}
 YF_DIVIDEND_CLASSES = {"EQ", "ETF", "FUND"}
 YIELD_INDICES = {"^TNX", "^TYX", "^FVX", "^IRX"}  # Cboe Treasury yield indices on Yahoo: values are % a.a.
+# Export rule of personal data (ai_exposure class "personal": ledger, portfolio analytics, saved cases, CIX…): the
+# user may export it to their own computer; it is never shared or sent anywhere by the app, and ASK reads it only with
+# the opt-in in ASK → Ajustes.
+PERSONAL_NOTE = ("dados pessoais: exportação só para uso próprio (arquivo local); não compartilhar; "
+                 "o ASK só lê com a permissão em ASK → Ajustes")
 INDEX_NO_CURRENCY = "índice: pontos / base 100, sem moeda (a moeda de cotação fica em security.currency)"
 
 
@@ -69,6 +74,8 @@ def usage(pattern: str, sources, refs=()) -> dict:
         note = "dados FactSet licenciados: fora das exportações"
     elif cls == ax.NEVER:
         note = "rota fora da exportação"
+    elif cls == ax.PERSONAL:
+        note = PERSONAL_NOTE
     elif personal_use:
         note = "uso pessoal — não redistribuir (" + ", ".join(personal_use) + ")"
     return {"export": cls != ax.NEVER and not licensed, "export_note": note, "ai_class": cls, "licences": lic}

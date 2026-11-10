@@ -76,7 +76,7 @@ class CiteTest(unittest.TestCase):
         self.assertNotIn("n", results["suggest_command"])
         # The model sees the tag, source and date at the head of each data result (errors too).
         res = sent[1]["messages"][-1]["content"]
-        self.assertTrue(res[0]["content"].startswith("[T1] fonte: cache local (QL) · data: —\n"))
+        self.assertTrue(res[0]["content"].startswith("[T1] fonte: cache local (QL) · data: — · contrato: ask_sql.v1\n"))  # C08
         self.assertTrue(res[2]["content"].startswith("[T2] falhou: "))
         self.assertEqual(res[1]["content"], "ok — shown to the user as a button")
         # The system prompt tells it to cite with those tags.

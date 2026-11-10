@@ -203,7 +203,9 @@ class GetTest(Base):
             return {"t": ticker}
         with self.fake_routes([(PRICES, h)]):
             out = mcp.h_get({"path": "/api/prices/%5EBVSP"})
-        self.assertEqual(json.loads(out["text"]), {"t": "^BVSP"})
+        body = json.loads(out["text"])
+        self.assertEqual(body["contract"], "prices.v1")  # C08: the MCP bridge carries contracts (lenient)
+        self.assertEqual(body["t"], "^BVSP")  # the decoded path param reached the handler
 
     def test_public_when_with_explicit_query_runs(self):
         def h(q):

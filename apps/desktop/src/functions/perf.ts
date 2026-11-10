@@ -2,7 +2,7 @@
 // Page 2 "Statistics": the QuantStats / ffn tear sheet of the same TWR curve (/api/perf/stats).
 import "./perf.css";
 import { LineSeries, type Time } from "lightweight-charts";
-import { api, qs } from "../api";
+import { apiContract, qs } from "../api";
 import { register, withMarket } from "../command";
 import { big, num, pct, signClass, t } from "../format";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
@@ -42,7 +42,7 @@ register({
       el("button", { class: "chip", onclick: () => v.run("LEDGER") }, "LEDGER"), el("button", { class: "chip", onclick: () => v.run("PORT") }, "PORT"));
     loading(v, t("preços da carteira, CDI e benchmark", "portfolio prices, CDI and benchmark"));
     try {
-      const d = await api(`/api/perf?${qs({ period, bench })}`, { signal: v.signal });
+      const d: any = await apiContract("perf.v1", `/api/perf?${qs({ period, bench })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem lançamentos — registre operações em LEDGER", "No entries — record trades in LEDGER", ["LEDGER"]);
       const m = d.metrics;
       const chip = (label: string, val: string, cls = "") => el("span", { class: `covchip ${cls}` }, `${label} `, el("b", {}, val));
@@ -77,7 +77,8 @@ register({
           : t("Modo carteira: cada compra conta como dinheiro novo; vendas e proventos ficam como caixa. Registre DEPOSIT/WITHDRAW no LEDGER para medir a conta inteira.",
               "Portfolio mode: each purchase counts as new money; sales and dividends stay as cash. Record DEPOSIT/WITHDRAW in LEDGER to measure the whole account."),
           d.excluded.length ? ` ${t("Fora do cálculo (outra moeda)", "Excluded (other currency)")}: ${d.excluded.join(", ")}.` : "",
-          Object.keys(d.errors).length ? ` ${t("Sem preço (usado o preço da operação)", "No price (trade price used)")}: ${Object.keys(d.errors).join(", ")}.` : ""));
+          Object.keys(d.errors).length ? ` ${t("Sem preço (usado o preço da operação)", "No price (trade price used)")}: ${Object.keys(d.errors).join(", ")}.` : "",
+          d.metadata?.stale ? ` ${t("Desatualizado", "Stale")}: ${d.metadata.stale_reason}.` : ""));
       const tabs = pageTabs(v, [
         { label: t("Desempenho", "Performance"), build: () => page1 },
         { label: t("Estatísticas", "Statistics"), build: () => statsPage(v, period, bench) },
@@ -210,7 +211,7 @@ function statsPage(v: View, period: string, bench: string | undefined): HTMLElem
   const host = el("div", { class: "scr-page pf-stats" }, el("div", { class: "scr-note" }, t("Calculando estatísticas…", "Computing statistics…")));
   (async () => {
     try {
-      const d = await api(`/api/perf/stats?${qs({ period, bench })}`, { signal: v.signal });
+      const d: any = await apiContract("perf_stats.v1", `/api/perf/stats?${qs({ period, bench })}`, { signal: v.signal });
       if (d.empty || d.short) {
         host.replaceChildren(el("div", { class: "scr-note" }, t("Histórico curto demais para estatísticas.", "History too short for statistics.")));
         return;
