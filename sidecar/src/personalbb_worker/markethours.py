@@ -35,12 +35,13 @@ def nyse_holidays(year: int) -> frozenset[date]:
         _nth_weekday(year, 2, 0, 3),   # Washington's Birthday
         easter(year) - timedelta(days=2),  # Good Friday
         _nth_weekday(year, 5, 0, -1),  # Memorial Day
-        _observed(date(year, 6, 19)),  # Juneteenth
         _observed(date(year, 7, 4)),
         _nth_weekday(year, 9, 0, 1),   # Labor Day
         _nth_weekday(year, 11, 3, 4),  # Thanksgiving
         _observed(date(year, 12, 25)),
     }
+    if year >= 2022:  # Juneteenth: NYSE first closed for it on 2022-06-20 (observed Monday)
+        days.add(_observed(date(year, 6, 19)))
     if date(year, 1, 1).weekday() != 5:  # a Saturday New Year's Day is not moved to Dec 31
         days.add(_observed(date(year, 1, 1)))
     return frozenset(days)
