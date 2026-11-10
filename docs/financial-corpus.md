@@ -16,7 +16,7 @@ Every case in a corpus file carries:
 | Field | Meaning |
 |---|---|
 | `id` | Unique across all files (`CA-`, `CAL-`, `OPT-`, `RT-`, `VAR-`, `TWR-`/`MWR-`, `FX-`/`RB-`, `PIT-`). |
-| `class` | `synthetic` (built for the test, value by hand or closed form), `official` (validated against an official publication: a law, an exchange calendar, a contract specification) or `published_reference` (a textbook or vendor documentation value). |
+| `class` | `synthetic` (built for the test, value by hand or closed form), `official` (validated against an official publication: a law, an exchange calendar, a contract specification; all three current `official` cases were recalled offline and cross-checked against an independent implementation of their rule, none against a live official feed — BACKLOG, C10 open half) or `published_reference` (a textbook or vendor documentation value). |
 | `source`, `source_date` | Required unless `synthetic`: where the value comes from and when it was published or consulted. |
 | `target` | The product entry point under test. |
 | `inputs`, `expected` | The case. Some grids (options, the VaR portfolio) give the formula; the test evaluates it with its own implementation. |

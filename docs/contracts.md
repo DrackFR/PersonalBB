@@ -214,6 +214,10 @@ Rules every contract enforces:
    `metadata` with `?.`.
 4. Tests: `sidecar/tests/test_contracts.py` (round 2: `test_contracts_r2.py`) (valid payload, null vs zero, NaN, stale/partial, strict vs lenient) and
    `test_contracts_gen.py` fails while `contracts.gen.ts` is out of date or contains runtime code.
+5. Manifests (C12): add the tag to `manifest.FLOWS` (flow name, module, an inputs function; a clock function when the
+   answer depends on today; a `missing` list for what it reads and does not hash). A contracted route without a FLOWS
+   entry would carry no manifest: `test_manifest_flows` fails until both sides match (see docs/manifests.md). The
+   panel that exports the answer passes its manifest to `v.setExport(fn, { manifests: [d.manifest] })`.
 
 The machinery is deliberately small and stdlib-only. A schema library (pydantic, or JSON Schema plus a generator) can
 replace `core.py` later without changing the declarations' role: `schemas.py` is the single source, `meta.py` stays.

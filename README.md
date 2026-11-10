@@ -297,7 +297,7 @@ docs/                Design notes, plans, research, screenshots
 - **CI** (`.github/workflows/ci.yml`): Python suite, accounts SQL on Postgres 16, UI typecheck/tests/build/boot-JS budget and a Windows build. A nightly canary calls the live sources and opens an issue when one breaks.
 - **Rust kernels** (`sidecar/native`, PyO3): optional Rust twins of the GARCH likelihood and the HMM fit, bit-identical to the Python code that stays as fallback. Build with `scripts\build-native.ps1`; `PERSONALBB_NATIVE=0` turns them off; DIAG shows whether they loaded. Details in `sidecar/native/README.md`.
 - **Tools:** `pnpm run budget` checks the boot-JS budget; `pnpm run smoke` opens every function in fixtures mode. `PERSONALBB_MODE=fixtures` runs fully offline.
-- **Disk-friendly:** no per-edit builds, shared pnpm/Cargo/Vite stores outside the repo, zero Python dependencies. `scripts\dev-storage.ps1 status` reports usage.
+- **Disk-friendly:** no per-edit builds, shared pnpm/Cargo/Vite stores outside the repo; the worker core is stdlib-only and optional, hash-locked packs are installed only after the user confirms (docs/packs.md). `scripts\dev-storage.ps1 status` reports usage.
 
 ## 🗺️ Roadmap
 

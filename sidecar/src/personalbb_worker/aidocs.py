@@ -487,6 +487,19 @@ def _reuse_verdicts(batch: list[dict], prior: dict, lang: str) -> tuple[dict, fl
     return got, cost
 
 
+AUTO_AI_OFF = ("perfil de teste: a classificação automática por IA fica desligada (PERSONALBB_TEST_AI=1 liga) / "
+               "test profile: automatic AI ranking is off (PERSONALBB_TEST_AI=1 turns it on)")
+
+
+def _auto_ai_off() -> bool:
+    """Under PERSONALBB_PROFILE=test (isolated test workers, smoke runs) a request the UI makes by itself, with no
+    click (`auto`), never spends on a model even when a test key exists; PERSONALBB_TEST_AI=1 opts in. dev and the
+    installed app are unchanged."""
+    import os
+    return (os.environ.get("PERSONALBB_PROFILE", "").strip().lower() == "test"
+            and os.environ.get("PERSONALBB_TEST_AI", "").strip() != "1")
+
+
 def news_rank(body: dict) -> dict:
     """POST /api/ai/news/rank {items: [{id, title, summary?, source?}], lang} → {items: {id: {score, tr, why, lang}}, pending}.
     Rates each headline 1–5 for market relevance and translates it into the reader's language (the terminal's) only
@@ -506,6 +519,8 @@ def news_rank(body: dict) -> dict:
     known = _rank_known(conn, [x["id"] for x in items], lang)
     todo = [x for x in items if x["id"] not in known]
     out = {"model": RANK_MODEL, "effort": RANK_EFFORT, "cost": 0.0, "note": ai.NOTE_AI}
+    if todo and body.get("auto") and _auto_ai_off():
+        return {**out, "items": known, "pending": len(todo), "disabled": AUTO_AI_OFF}
     if todo:
         try:
             ai._key()

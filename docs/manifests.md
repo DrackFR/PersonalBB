@@ -83,6 +83,12 @@ What build ran, and what a calculation needs to be recomputed. Audit finding A08
   - LEDGER and PERF `metrics.mwr`: last prices and the PTAX of each proceed and flow;
   - BTST VALUE / EP: CVM fundamentals; BTST PIT: the CVM registry universe;
   - ALGO: fundamentals, universe membership and option chains, when the run used them.
+- **Not manifested (G2 review, 2026-11-10):**
+  - the ASK answer itself: the in-process tools (`ask_sql.v1`, `api_get`, `read_panel`) carry the contract, metadata
+    and the recipes above, but nothing fingerprints a whole ASK answer, so it is not reproducible from a manifest;
+  - routes without a contract: DCFMC, FFLD, XSCR, REG and the other uncontracted functions;
+  - snapshots of panels that declare no manifest (CHART comparison series, chart grid, MTF, DES, PERF stats, the PERF
+    cell inside PORT): they are stored with `complete: false`.
 
 ## ALGO
 

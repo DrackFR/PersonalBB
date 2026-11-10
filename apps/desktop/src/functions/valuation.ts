@@ -116,6 +116,7 @@ const BASIS: Record<string, Pair> = {
 };
 const PIT_LBL: Record<string, Pair> = {
   filings: ["Demonstrações", "Filings"], net_debt: ["Dívida líquida", "Net debt"], equity: ["PL controladores", "Book equity"],
+  minorities: ["Minoritários", "Minorities"], nonop: ["Ativos não operacionais", "Non-operating assets"],
   shares: ["Ações", "Shares"], price: ["Preço", "Price"], wacc: ["WACC", "WACC"], ke: ["Ke", "Ke"], rf: ["rf", "rf"], beta: ["Beta", "Beta"],
   erp: ["ERP", "ERP"], crp: ["CRP", "CRP"], kd: ["Kd", "Kd"], tax: ["IR (WACC)", "Tax (WACC)"], e: ["E", "E"], d: ["D", "D"],
   infl: ["Inflação implícita", "Implied inflation"], g: ["g perpetuidade %", "Terminal g %"], exit: ["Múltiplo de saída (x)", "Exit multiple (x)"],

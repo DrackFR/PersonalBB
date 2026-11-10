@@ -74,6 +74,10 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
   add its pattern to `ROUTES` (plus `PUBLIC_WHEN` / `SIDE_EFFECT_WHEN` / `REDACT` when parameters or marks in the
   result change the class); a new table goes into `TABLES`, a kv namespace the model may read into `KV`. Anything
   the user wrote, or derived from the ledger, a watch list, a user-chosen universe or a saved definition, is personal.
+- The same guard tests cover the other registries: a new table, index or `ALTER` goes into `schema.CATALOGUE`
+  (`test_schema_catalogue`; own SQLite files declare `OWN_DATABASE`); a new contracted route into `manifest.FLOWS`
+  (`test_manifest_flows`); a new `sources/*.py` module or connector into `sources_inventory.py`, then regenerate
+  `docs/sources.md` (`test_sources_inventory`). See docs/contracts.md, schema-compat.md, manifests.md, sources.md.
 - Commit only when the user asks; every commit message starts with `[skip ci]` unless the user asks for CI. Commit
   only your own hunks when another session has uncommitted work in the same files.
 

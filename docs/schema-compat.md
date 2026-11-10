@@ -128,6 +128,8 @@ can open (one whose `user_version` is not above this worker's `len(MIGRATIONS)`;
 Reads, and module `CREATE … IF NOT EXISTS` on tables that already exist, keep working; creating a missing module
 table fails with the same error. Nothing restarts or loops: the worker boots, and a poller that tries to write logs
 the error. GET routes that cache what they read also fail while read-only.
+This includes the contracted routes (prices, fin, series…) when the answer has to be fetched: they answer HTTP 409
+until the cache already holds the data. Contracts and manifests themselves never write.
 
 `store.compat()` returns the whole state for diagnostics: `writable`, `state`, `message`, `reasons`, `database`
 (user_version, application_id, capabilities), `worker` (what this worker knows), `newer_capabilities`,

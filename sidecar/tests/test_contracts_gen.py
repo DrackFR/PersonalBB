@@ -45,11 +45,15 @@ class GeneratedTypesTest(unittest.TestCase):
     def test_declarations_import_without_config(self):
         code = ("import sys; sys.path.insert(0, sys.argv[1]); from personalbb_worker import contracts; "
                 "contracts.typescript(); print('personalbb_worker.config' in sys.modules)")
+        # SYSTEMDRIVE too, and the temp dir as cwd: without it Windows writes its shell cache to a literal
+        # "%SystemDrive%\ProgramData\…" folder under the current directory (the stray dir at the repo root)
         out = subprocess.run([sys.executable, "-I", "-c", code, str(REPO / "sidecar" / "src")], capture_output=True,
-                             text=True, timeout=60, env={"PERSONALBB_STATE_DIR": _isolation.TMP + "/state",
-                                                          "PERSONALBB_DATA_DIR": _isolation.TMP + "/data",
-                                                          "PERSONALBB_PROFILE": "test",
-                                                          "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")})
+                             text=True, timeout=60, cwd=_isolation.TMP,
+                             env={"PERSONALBB_STATE_DIR": _isolation.TMP + "/state",
+                                  "PERSONALBB_DATA_DIR": _isolation.TMP + "/data",
+                                  "PERSONALBB_PROFILE": "test",
+                                  "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+                                  "SYSTEMDRIVE": os.environ.get("SYSTEMDRIVE", "C:")})
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(out.stdout.strip(), "False")
 

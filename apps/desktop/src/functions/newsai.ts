@@ -85,7 +85,8 @@ export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound
       if (round === 0 && left.length) onStart?.();
       if (!left.length || signal?.aborted) break;
       const sent = new Map(left.slice(0, 160).map((x) => [wireId(x.id), x] as const));
-      const d = await post("/api/ai/news/rank", { lang: lg, items: [...sent].map(([id, x]) => ({
+      // auto: this ranking runs by itself while the feed is open (no click), so a test worker can refuse it
+      const d = await post("/api/ai/news/rank", { lang: lg, auto: true, items: [...sent].map(([id, x]) => ({
         id, title: x.title, summary: x.summary ?? undefined, source: x.source ?? undefined })) });
       aiState.disabled = d.disabled ?? "";
       aiState.error = d.error ?? "";

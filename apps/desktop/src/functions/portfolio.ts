@@ -44,11 +44,18 @@ register({
             d.market_value != null ? `R$ ${num(d.market_value)}` : "—",
             Object.keys(d.market_value_by_currency ?? {}).length > 1
               ? el("span", { class: "muted" }, ` (${Object.entries(d.market_value_by_currency as Record<string, number>)
-                  .map(([c, x]) => `${c} ${num(x)}`).join(" · ")})`) : ""),
+                  .map(([c, x]) => `${c} ${num(x)}`).join(" · ")})`) : "",
+            // the PTAX rate(s) used for the BRL total (fx block), so the conversion is visible
+            Object.keys(d.fx ?? {}).length
+              ? el("span", { class: "muted" }, ` · ${Object.entries(d.fx as Record<string, { rate: number; date: string }>)
+                  .map(([c, f]) => `${c} ${num(f.rate, 4)} ${t("em", "on")} ${String(f.date).split("-").reverse().join("/")}`)
+                  .join(" · ")} (PTAX)`) : ""),
           el("dt", {}, t("Proventos recebidos", "Income received")), el("dd", { title: d.income_reason ?? "" },
             d.income != null ? `R$ ${num(d.income)}` : "—",
             d.income == null && d.income_reason ? el("span", { class: "muted" }, ` (${d.income_reason})`) : ""),
-          el("dt", {}, "MWR (XIRR)"), el("dd", { class: signClass(d.mwr) }, d.mwr != null ? pct(d.mwr, 2) + t(" a.a.", " p.a.") : "—"),
+          el("dt", {}, "MWR (XIRR)"), el("dd", { class: signClass(d.mwr), title: d.mwr_reason ?? "" },
+            d.mwr != null ? pct(d.mwr, 2) + t(" a.a.", " p.a.") : "—",
+            d.mwr == null && d.mwr_reason ? el("span", { class: "muted" }, ` (${d.mwr_reason})`) : ""),
           el("dt", {}, t("TWR desde o início", "TWR since inception")), perfCell,
           el("dt", {}, t("Base de custo", "Cost basis")), el("dd", { class: "muted" }, d.basis),
           ...d.cash.flatMap((c: any) => [el("dt", {}, `${t("Caixa", "Cash")} ${c.account} ${c.currency}`), el("dd", { class: signClass(c.balance) }, num(c.balance))])),
