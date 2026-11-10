@@ -104,6 +104,131 @@ STATIC = [
      "trimestral (até 45 dias)", US, "SEC Form 13F data sets", "fonte", "HDSI",
      "Gestoras com mais de US$100 mi: ações e valor declarados, % do total declarado, variação no trimestre; opções à parte.",
      "Managers over US$100M: reported shares and value, % of the reported total, quarter-over-quarter change; options apart."),
+    ("ECO_CONSENSUS_PIT", "Consenso antes da divulgação", "Pre-release consensus", "Macro", "unidade do indicador", "evento",
+     "Brasil · EUA", "Focus (BCB) · TradingView · ForexFactory, capturados pelo CAL", "terceiros", "SURP",
+     "Último consenso capturado ANTES do horário da divulgação (nunca sobrescrito depois), com fonte e hora da captura; "
+     "histórico desde o início da captura, ou anterior quando vem de fonte datada (Focus por data da pesquisa; arquivo do TradingView, rotulado).",
+     "Last consensus captured BEFORE the release time (never overwritten afterwards), with source and capture time; history from "
+     "the capture start, or earlier when it comes from a dated source (Focus by survey date; TradingView archive, labelled)."),
+    ("ECO_SURPRISE", "Surpresa macro (atual − consenso)", "Macro surprise (actual − consensus)", "Macro", "unidade do indicador",
+     "evento", "Brasil · EUA", "calculado", "calculado", "SURP",
+     "s = atual − consenso; padronizada z = s / desvio-padrão amostral das surpresas ANTERIORES do indicador (mín. 8; senão vazio).",
+     "s = actual − consensus; standardised z = s / sample std of the indicator's EARLIER surprises (min. 8; else empty)."),
+    ("ECO_SURPRISE_REACTION", "Reação dos ativos ao anúncio", "Asset reaction to the release", "Macro", "% / bp", "evento",
+     "Brasil · EUA", "calculado sobre CHART (diário; intradiário recente)", "calculado", "SURP",
+     "Do último fechamento antes da divulgação ao 1º (d0) e 2º (d1) fechamentos depois; intradiário +30/+60 min. Associação, sem causalidade.",
+     "From the last close before the release to the 1st (d0) and 2nd (d1) closes after it; intraday +30/+60 min. Association, not causation."),
+    ("RVOL_RANGE", "Volatilidade realizada por amplitude", "Range-based realised volatility", "Risco", "% a.a.", "D (janelas 10–252)",
+     ALL, "calculado sobre CHART (OHLC ajustado)", "calculado", "VCON",
+     "Parkinson, Garman–Klass, Rogers–Satchell (só o pregão) e Yang–Zhang (gap noturno + pregão, médias subtraídas) ao lado do "
+     "fechamento a fechamento e da vol implícita; O/H/L ajustados pelo mesmo fator do fechamento. Hodges–Tompkins opcional "
+     "(n = janelas sobrepostas da amostra).",
+     "Parkinson, Garman–Klass, Rogers–Satchell (session only) and Yang–Zhang (overnight gap + session, means subtracted) next to "
+     "close-to-close and implied vol; O/H/L adjusted by the close's factor. Optional Hodges–Tompkins (n = overlapping windows in the sample)."),
+    ("DIST_MOMENTS", "Média, vol, assimetria e curtose com erros-padrão", "Mean, vol, skewness and kurtosis with standard errors",
+     "Estatística", "unidade da série", "série", ALL, "calculado", "calculado", "SDIAG",
+     "Momentos amostrais (G1, G2 em excesso) com erro-padrão teórico (normal) e por bootstrap iid; anualizados para retornos.",
+     "Sample moments (G1, excess G2) with normal-theory and iid-bootstrap standard errors; annualised for returns."),
+    ("NORMALITY_TESTS", "Testes de normalidade (Jarque–Bera, D'Agostino K²)", "Normality tests (Jarque–Bera, D'Agostino K²)",
+     "Estatística", "estatística / p", "série", ALL, "calculado", "calculado", "SDIAG",
+     "JB e K² com p de χ²(2); histograma contra a normal e gráfico Q–Q.", "JB and K² with χ²(2) p-values; histogram vs normal and Q–Q plot."),
+    ("TAIL_RISK_HILL", "Caudas: VaR/ES empíricos e índice de Hill", "Tails: empirical VaR/ES and Hill index", "Estatística",
+     "unidade da série / α", "série", ALL, "calculado", "calculado", "SDIAG",
+     "VaR e ES a 1% e 5% nas duas caudas contra a normal; índice de cauda de Hill com o k usado e o gráfico de Hill.",
+     "VaR and ES at 1% and 5% in both tails vs the normal; Hill tail index with the k used and the Hill plot."),
+    ("HURST_EXPONENT", "Expoente de Hurst e razão de variâncias", "Hurst exponent and variance ratio", "Estatística", "0–1 / ×",
+     "série", ALL, "calculado", "calculado", "SDIAG",
+     "Hurst por R/S (com o viés de amostra pequena de Anis–Lloyd–Peters) e DFA, faixa nula por embaralhamento; razão de variâncias "
+     "de Lo–MacKinlay (z robusto); ACF e Ljung–Box de x e x². Sobre retornos/diferenças, não sobre preços.",
+     "Hurst by R/S (with the Anis–Lloyd–Peters small-sample bias) and DFA, shuffle null band; Lo–MacKinlay variance ratio "
+     "(robust z); ACF and Ljung–Box of x and x². On returns/differences, not on prices."),
+    # W2-4: auctions (AUCT), US options and VIX futures (OPTUS, VXC)
+    ("AUCT_BTC", "Bid-to-cover (leilão do Tesouro EUA)", "Bid-to-cover (US Treasury auction)", "Leilões", "×", "evento", "EUA",
+     "FiscalData · TreasuryDirect", "fonte", "AUCT",
+     "Publicado pelo Tesouro e recalculado: ofertado ÷ aceito, sem as adições do SOMA fora da oferta; ✓ quando batem (±0,005).",
+     "Published by Treasury and recomputed: tendered ÷ accepted, without SOMA add-ons outside the offering; ✓ when they match (±0.005)."),
+    ("AUCT_BIDDERS", "Indirect / direct / primary dealers (%)", "Indirect / direct / primary dealers (%)", "Leilões", "%", "evento", "EUA",
+     "FiscalData · TreasuryDirect", "calculado", "AUCT",
+     "Fatia de cada classe no total competitivo aceito (as três somam o competitivo, conferido). Tail não disponível: sem rendimento when-issued.",
+     "Each class's share of the competitive award (the three add up to the competitive total, checked). No tail: no when-issued yield."),
+    ("AUCT_MATURITY_US", "Vencimentos da dívida negociável dos EUA", "US marketable debt maturities", "Leilões", "US$ bi", "M", "EUA",
+     "FiscalData MSPD (tabela 3)", "calculado", "AUCT MAT",
+     "Valor em circulação por CUSIP somado por mês/ano de vencimento; confere com o subtotal 'a vencer' de cada classe.",
+     "Outstanding by CUSIP summed by maturity month/year; checked against each class's 'unmatured' subtotal."),
+    ("AUCT_BR", "Leilão do Tesouro Nacional: ofertado, aceito, taxas, financeiro", "Tesouro Nacional auction: offered, accepted, rates, volume",
+     "Leilões", "unid. / % a.a. / R$ mi", "evento", "Brasil", "BCB Selic (leiloes_selic)", "fonte", "AUCT BR",
+     "LTN, NTN-F, NTN-B, LFT: quantidade ofertada e aceita, taxa média e de corte, PU, financeiro. Sem bid-to-cover (Selic não publica a demanda).",
+     "LTN, NTN-F, NTN-B, LFT: quantity offered and accepted, average and cut-off rate, PU, volume. No bid-to-cover (Selic publishes no bids)."),
+    ("OPT_US_CHAIN", "Cadeia de opções EUA (Cboe, com atraso)", "US option chain (Cboe, delayed)", "Opções", "US$ / % / gregas", "≥15 min",
+     "EUA", "Cboe (dados públicos com atraso; uso pessoal)", "fonte", "OPTUS",
+     "Bid/ask, volume, OI, IV e gregas publicadas pela Cboe por série; P/C, movimento esperado (straddle ATM), skew 25Δ calculados.",
+     "Bid/ask, volume, OI, IV and greeks published by Cboe per series; P/C, expected move (ATM straddle), 25Δ skew computed."),
+    ("VX_CURVE", "Curva de futuros de VIX", "VIX futures curve", "Opções", "pontos de vol / %", "D", "EUA", "Cboe CFE (liquidação diária)",
+     "fonte / calculado", "VXC",
+     "Liquidações VX mensais; contango = M2/M1 − 1; VX30 interpolado; roll de 30 dias = VX30/VIX − 1 (supondo curva parada).",
+     "Monthly VX settlements; contango = M2/M1 − 1; interpolated VX30; 30-day roll = VX30/VIX − 1 (assuming an unchanged curve)."),
+    # W1: fundamental scores (SCORE), CFTC positioning (CFTC), aggregated options (OPTA), technical screen (TSCR)
+    ("PIOTROSKI_F", "Piotroski F (testes aprovados entre os calculáveis)", "Piotroski F (tests passed among computable)",
+     "Fundamentos", "0–9", "anual", f"{BR} · {US}", "calculado sobre CVM DFP · SEC XBRL (10-K)", "calculado", "SCORE · SCREEN",
+     "9 testes binários (Piotroski 2000) sobre ROA, CFO, ΔROA, accruals, Δalavancagem, Δliquidez, emissão de ações, Δmargem bruta "
+     "e Δgiro, com ativo do início do ano; mostrado como k/n — teste sem dado fica fora de n, nunca conta como reprovado. "
+     "Financeiras: não aplicável. SCREEN: piotroski e piotroski_max (n).",
+     "9 binary tests (Piotroski 2000) on ROA, CFO, ΔROA, accruals, Δleverage, Δliquidity, equity issuance, Δgross margin and "
+     "Δturnover, scaled by beginning-of-year assets; shown as k/n — a test without data is left out of n, never counted as "
+     "failed. Financials: not applicable. SCREEN: piotroski and piotroski_max (n)."),
+    ("ALTMAN_Z", "Altman Z (Z, Z', Z'' ou Z''-EMS conforme setor/mercado)", "Altman Z (Z, Z', Z'' or Z''-EMS by sector/market)",
+     "Fundamentos", "pontos", "anual", f"{BR} · {US}", "calculado sobre CVM DFP · SEC XBRL · preços", "calculado", "SCORE · SCREEN",
+     "B3: Z''-EMS (3,25 + Z'', PL contábil; seguro > 5,85, aflição < 4,35); EUA: Z (1968, valor de mercado) para indústria "
+     "(SIC 2000–3999), Z'' para as demais; variante e zonas mostradas. Termo ausente = sem total. Financeiras: não aplicável. "
+     "SCREEN: altman_z = Z''-EMS.",
+     "B3: Z''-EMS (3.25 + Z'', book equity; safe > 5.85, distress < 4.35); US: Z (1968, market value) for manufacturers "
+     "(SIC 2000–3999), Z'' otherwise; variant and zones shown. A missing term means no total. Financials: not applicable. "
+     "SCREEN: altman_z = Z''-EMS."),
+    ("BENEISH_M", "Beneish M (8 variáveis)", "Beneish M (8-variable)", "Fundamentos", "pontos", "anual", f"{BR} · {US}",
+     "calculado sobre CVM DFP · SEC XBRL (10-K)", "calculado", "SCORE · SCREEN",
+     "M = −4,84 + 0,920·DSRI + 0,528·GMI + 0,404·AQI + 0,892·SGI + 0,115·DEPI − 0,172·SGAI + 4,679·TATA − 0,327·LVGI; "
+     "sinal quando M > −1,78 (beneish_flag = 1 no SCREEN) — indício, não prova. TATA pela forma do fluxo de caixa; índice "
+     "ausente = sem total (nunca 1,0 neutro). Financeiras: não aplicável.",
+     "M = −4.84 + 0.920·DSRI + 0.528·GMI + 0.404·AQI + 0.892·SGI + 0.115·DEPI − 0.172·SGAI + 4.679·TATA − 0.327·LVGI; "
+     "flag when M > −1.78 (beneish_flag = 1 in SCREEN) — a warning sign, not proof. TATA in its cash-flow form; a missing "
+     "index means no total (never a neutral 1.0). Financials: not applicable."),
+    ("COT_NET_PCT_OI", "Posição líquida CFTC (% do OI)", "CFTC net position (% of OI)", "Posicionamento", "contratos / %",
+     "semanal (terça, publicado sexta)", "Global", "CFTC Commitments of Traders (futuros)", "fonte / calculado", "CFTC",
+     "Comprado − vendido por classe (especuladores, gestores, hedgers; relatórios legacy, disaggregated e TFF), em contratos "
+     "e em % do open interest, com a variação semanal.",
+     "Long − short per trader class (speculators, asset managers, hedgers; legacy, disaggregated and TFF reports), in "
+     "contracts and as % of open interest, with the weekly change."),
+    ("COT_INDEX", "Índice COT e percentil", "COT index and percentile", "Posicionamento", "0–100",
+     "semanal (terça, publicado sexta)", "Global", "calculado sobre CFTC COT", "calculado", "CFTC",
+     "Índice COT = 100 × (x − mín) / (máx − mín) na janela (1, 3 ou 5 anos); percentil por posto médio na mesma janela. "
+     "Menos de 26 semanas = vazio; menos de 90% das semanas = parcial. Extremos ≤ 15 ou ≥ 85.",
+     "COT index = 100 × (x − min) / (max − min) over the window (1, 3 or 5 years); mid-rank percentile over the same window. "
+     "Under 26 weeks = empty; under 90% of the weeks = partial. Extremes ≤ 15 or ≥ 85."),
+    ("OPT_PCR", "Razão put/call (volume, OI, nocional)", "Put/call ratio (volume, OI, notional)", "Opções", "×", "D (fim do dia)", BR,
+     "calculado sobre brapi Pro (cadeias B3)", "calculado", "OPTA",
+     "Puts ÷ calls por volume do pregão, open interest e prêmio negociado; só séries listadas pela brapi (negociadas nos "
+     "últimos 10 pregões), com a fatia do OI coberta.",
+     "Puts ÷ calls by session volume, open interest and premium traded; only the series brapi lists (traded in the last "
+     "10 sessions), with the share of OI covered."),
+    ("OPT_MAX_PAIN", "Max pain", "Max pain", "Opções", "moeda", "D (fim do dia)", BR, "calculado sobre brapi Pro (cadeias B3)",
+     "calculado", "OPTA",
+     "Strike listado que minimiza o valor pago aos titulares no vencimento (OI de hoje mantido até o vencimento), por vencimento.",
+     "Listed strike that minimises what holders are paid at expiry (today's OI held to expiry), per expiry."),
+    ("OPT_GEX", "Exposição gama (GEX) e gamma flip", "Gamma exposure (GEX) and gamma flip", "Opções", "R$ por 1%", "D (fim do dia)", BR,
+     "calculado sobre brapi Pro (cadeias B3)", "calculado", "OPTA",
+     "Γ × OI × multiplicador × S² × 1% por série (Black-Scholes, DU/252); sinal pela hipótese escolhida sobre os dealers "
+     "(a, b ou desconhecida — nunca inferida); flip = spot onde o GEX líquido troca de sinal (sticky strike).",
+     "Γ × OI × multiplier × S² × 1% per series (Black-Scholes, DU/252); sign from the chosen dealer hypothesis (a, b or "
+     "unknown — never inferred); flip = spot where net GEX changes sign (sticky strike)."),
+    ("TECH_CONDITIONS", "Condições técnicas (cruzamentos, máximas/mínimas, RSI, volume, gaps)",
+     "Technical conditions (crosses, highs/lows, RSI, volume, gaps)", "Técnico", "verdadeiro / falso / indeterminado", "D",
+     ALL, "calculado sobre CHART (barras ajustadas por desdobramentos)", "calculado", "TSCR · SALT",
+     "Preço ou média cruzou outra média (MMn/MMEn), nova máxima/mínima de N pregões, RSI saiu de sobrevendido/sobrecomprado, "
+     "volume ≥ x × média (ou z-score), gap ≥ p%; em qualquer data-base, sem olhar à frente. Histórico curto ou dado ausente = "
+     "indeterminado com o motivo, nunca falso.",
+     "Price or an average crossed another average (SMAn/EMAn), new N-session high/low, RSI left oversold/overbought, volume "
+     "≥ x × average (or z-score), gap ≥ p%; at any as-of date, without look-ahead. Short history or missing data = undecided "
+     "with the reason, never false."),
 ]
 
 UNIT_EN = {"pct": "%", "money": "money", "multiple": "×", "x": "×", "price": "money", "count": "count", "text": "text", "pp": "p.p."}

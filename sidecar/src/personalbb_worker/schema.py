@@ -116,6 +116,9 @@ CATALOGUE: dict[str, Obj] = {
     **_on("memory", "thirteenf", "f13_agg", "f13_agg"),  # scratch table, only during a build
     **_tables("pitshares", "pit_shares", "pit_fund", "pit_company", "pit_listing", "pit_loaded"),
     **_tables("vintages", "vintage_obs", "vintage_capture"),
+    # surprise.py — point-in-time consensus snapshots: captured over time, NOT re-downloadable (kept in backups)
+    **_tables("surprise", "surprise_release", "surprise_consensus"),
+    **_on("index", "surprise", "surprise_release", "ix_surprise_release_ind"),
     **_tables("sources.b3_bdi", "bdi_raw"),
     **_tables("sources.brapi_fii", "brapi_fii_list", "brapi_fii_data"),
     **_tables("sources.brapi_funds", "brapi_fund_list", "brapi_fund_data"),

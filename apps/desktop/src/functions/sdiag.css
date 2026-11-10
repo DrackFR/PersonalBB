@@ -1,0 +1,25 @@
+/* SDIAG (sdiag.ts) — written once for both terminal themes with the theme tokens (The Terminal / Alternative
+   Terminal): amber labels and inputs as FCST, bars in the amber ink, the normal / reference lines in cyan. */
+.sd-page { display: flex; flex-direction: column; gap: 8px; }
+.sd-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+@container (max-width: 760px) { .sd-two { grid-template-columns: minmax(0, 1fr); } }
+.sd-svg { display: block; width: 100%; max-width: 760px; height: auto; margin: 2px 0; }
+.sd-gap { width: 6px; }
+.sd-lbl { margin: 0 2px 0 8px; color: var(--bb-amber); }
+.sd-id { width: 250px; text-transform: uppercase; }
+.sd-k { width: 44px; text-align: right; }
+.sd-id, .sd-k { height: 19px; border: 0; padding: 0 5px; background: var(--bb-field); color: var(--bb-field-text); font: 600 13px/19px var(--sans); }
+.sd-id::placeholder, .sd-k::placeholder { color: var(--bb-field-ph); font-weight: 400; text-transform: none; }
+.sd-read { font-size: 11.5px; line-height: 1.45; padding: 4px 2px 2px; color: var(--text-primary); }
+.sd-read b { color: var(--bb-amber); font-weight: 600; }
+.sd-lim { color: var(--text-muted); margin-top: 2px; }
+.sd-warn { border-left: 3px solid var(--bb-red); padding: 4px 8px; font-size: 11.5px; line-height: 1.45; color: var(--bb-red-text); background: var(--bg-raised); }
+.sd-grid { stroke: var(--c-line); stroke-width: 1; }
+.sd-zero { stroke: var(--text-muted); stroke-width: 1; }
+.sd-band { stroke: var(--bb-cyan); stroke-width: 1; stroke-dasharray: 4 3; }
+.sd-ref { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; fill: none; }
+.sd-ax { fill: var(--text-muted); font: 10px var(--sans); }
+.sd-bar { fill: var(--bb-amber); opacity: .85; }
+.sd-bar.sd-out { fill: var(--down); }
+.sd-line { stroke: var(--bb-cyan); stroke-width: 1.8; fill: none; }
+.sd-dot { fill: var(--bb-amber); }

@@ -192,6 +192,29 @@ class SaltTest(unittest.TestCase):
         with self.assertRaises(LookupError):
             salt.rules_op({"op": "rearm", "id": r["id"]})
 
+    def test_technical_rule_from_tscr(self):
+        # kind "tech" keeps techscreen's canonical condition text in `words`; a bad text is refused at creation
+        for bad in [{"kind": "tech", "ticker": "PETR4", "words": "NOPE"}, {"kind": "tech", "words": "XA:CLOSE:SMA5:1"}]:
+            with self.assertRaises(ValueError, msg=str(bad)):
+                salt.rules_op({"op": "create", "rule": bad})
+        r = create(kind="tech", ticker="PETR4", words="xa:close:sma5:1")
+        self.assertIn("XA:CLOSE:SMA5", r["words"])
+        p = Prices(prev=8.5, last=8.4)                                 # stays under its 5-session average
+        salt.check(NOW, p)
+        self.assertEqual(triggers(), [])
+        self.assertIsNone(salt.listing()["rules"][0]["last_error"])
+        p.last = 10.0                                                  # today's close crosses above SMA5
+        salt.check(NOW + timedelta(minutes=1), p)
+        self.assertEqual(len(triggers()), 1)
+        self.assertEqual(triggers()[0]["kind"], "tech")
+        self.assertIn("PETR4", json.loads(triggers()[0]["detail"])["message_en"])
+        salt.check(NOW + timedelta(minutes=2), p)
+        self.assertEqual(len(triggers()), 1)                           # once per day, as every rule
+        p.end = "2026-10-27"                                           # no bar today: never fires, no error
+        salt.rules_op({"op": "rearm", "id": r["id"]})
+        salt.check(NOW + timedelta(minutes=3), p)
+        self.assertEqual(len(triggers()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

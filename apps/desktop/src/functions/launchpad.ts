@@ -202,6 +202,19 @@ function createList(n: string) {
   saveWatchList(n, []);
 }
 
+/** Create a new named W list holding `tickers` (TSCR "Save as W list"), under W's own naming rules. Returns the list
+ *  id, or the reason it could not be created (empty or taken name). Open it as 'W @<id>' only: W re-saves the
+ *  tickers of its tails, so 'W @NAME T1 T2' would overwrite later edits when the tab is restored. */
+export function createWatchList(name: string, tickers: string[]): { id: string | null; error: string | null } {
+  const n = cleanName(name);
+  const error = nameError(n, null);
+  if (error) return { id: null, error };
+  createList(n);
+  saveWatchList(n, [...new Set(tickers.map((x) => String(x).trim().toUpperCase()).filter(Boolean))]);
+  return own(namedLists(), n) ? { id: n, error: null }
+    : { id: null, error: t("Não foi possível salvar a lista (armazenamento indisponível).", "Could not save the list (storage unavailable).") };
+}
+
 /** false (nothing deleted) for the main list or a list that no longer exists. */
 function deleteList(id: string): boolean {
   if (id === MAIN || !own(namedLists(), id)) return false;
@@ -1285,7 +1298,8 @@ register({
     (v.menu ?? v.tool).replaceChildren(
       el("button", { type: "button", class: "nws-mi", title: t("Abrir a busca atual numa aba nova, com nome", "Open the current search in a new named tab"), onclick: createFeed }, t("Criar feed", "Create feed")),
       optsBtn,
-      el("button", { type: "button", class: "nws-mi", title: t("Buscar nas manchetes", "Search the headlines"), onclick: () => input.focus() }, t("Abrir busca", "Open search")));
+      el("button", { type: "button", class: "nws-mi", title: t("Buscar nas manchetes", "Search the headlines"), onclick: () => input.focus() }, t("Abrir busca", "Open search")),
+      hasBR ? el("button", { type: "button", class: "nws-mi", title: t("Aceleração de cobertura por ativo, temas repetidos e eventos multifonte (NSIG)", "Coverage acceleration by security, repeated themes and multi-source events (NSIG)"), onclick: () => v.run("NSIG") }, t("Sinais", "Signals")) : "");
     v.tabGear?.((anchor) => openMenu(anchor, [
       { label: t("Renomear feed…", "Rename feed…"), run: () => v.renameTab?.() },
       { label: t("Editar a busca", "Edit the search"), run: () => input.focus() },
@@ -1297,7 +1311,8 @@ register({
     v.tabMenu?.(() => [
       { label: t("Criar feed…", "Create feed…"), run: () => setTimeout(createFeed) },
       { label: t("Abrir busca", "Open search"), run: () => setTimeout(() => input.focus()) },
-      ...(hasBR ? [{ label: t("✦ Resumo IA", "✦ AI summary"), run: () => newsBrief(v, undefined, false, q || undefined) }] : []),
+      ...(hasBR ? [{ label: t("✦ Resumo IA", "✦ AI summary"), run: () => newsBrief(v, undefined, false, q || undefined) },
+                   { label: t("Sinais de notícias (NSIG)", "News signals (NSIG)"), run: () => v.run("NSIG") }] : []),
       ...optionItems().map((it, i) => (i ? it : { ...it, sep: true })),
     ]);
 

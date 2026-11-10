@@ -99,6 +99,7 @@ const DIRS: Record<string, [string, string, string][]> = {
 const KIND_SHORT: Record<string, [string, string]> = {
   above: ["acima", "above"], below: ["abaixo", "below"], move: ["variação", "move"], high52: ["máx. 52s", "52w high"],
   low52: ["mín. 52s", "52w low"], volume: ["volume", "volume"], news: ["notícia", "news"],
+  tech: ["técnica", "technical"],  // created by TSCR (condition text in r.words); not in the create form
 };
 
 export function describeRule(r: any): string {
@@ -120,6 +121,7 @@ export function describeRule(r: any): string {
     case "news":
       return [r.words ? t(`notícia com: ${r.words}`, `news with: ${r.words}`) : t("notícia", "news"),
               r.ticker ? t(`marcada ${r.ticker}`, `tagged ${r.ticker}`) : ""].filter(Boolean).join(" · ");
+    case "tech": return t(`técnica: ${r.words}`, `technical: ${r.words}`);
   }
   return r.kind;
 }
@@ -136,6 +138,7 @@ function triggerText(tr: any): string {
     case "high52": case "low52":
       return `${tk} ${num(d.last)}: ${num(Math.abs(d.pct ?? 0), 1)}% from the 52-week ${tr.kind === "high52" ? "high" : "low"} (${num(d.extreme)})`;
     case "volume": return `${tk} volume ${num(d.ratio, 1)}× the 20-session average`;
+    case "tech": return d.message_en ?? tr.message;  // techscreen.evaluate_rule writes its English message
   }
   return tr.message;
 }

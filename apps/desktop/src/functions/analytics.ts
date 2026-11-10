@@ -120,6 +120,12 @@ const SCREEN_LABELS: Record<string, [string, string, string, string]> = {
   roa: ["ROA", "ROA", "lucro líquido / ativo", "net income / assets"],
   dl_pl: ["Dív. líq./PL", "Net debt/Equity", "dívida líquida / PL (negativo = caixa líquido)", "net debt / equity (negative = net cash)"],
   dl_ebit: ["Dív. líq./EBIT", "Net debt/EBIT", "dívida líquida / EBIT (negativo = caixa líquido ou EBIT negativo)", "net debt / EBIT (negative = net cash or negative EBIT)"],
+  // SCORE metrics (fscores.screen_metrics, same numbers as SCORE; financials and missing inputs stay empty)
+  piotroski: ["Piotroski F", "Piotroski F", "testes aprovados entre os calculáveis (ver piotroski_max; abra SCORE para os componentes)", "tests passed among the computable ones (see piotroski_max; open SCORE for the components)"],
+  piotroski_max: ["F calc.", "F comp.", "testes Piotroski calculáveis (9 com a DFP do ano anterior)", "computable Piotroski tests (9 with the previous year's DFP)"],
+  altman_z: ["Altman Z''-EMS", "Altman Z''-EMS", "3,25 + Z'' (PL contábil); seguro > 5,85, aflição < 4,35", "3.25 + Z'' (book equity); safe > 5.85, distress < 4.35"],
+  beneish_m: ["Beneish M", "Beneish M", "modelo de 8 variáveis; M > −1,78 = sinal de manipulação", "8-variable model; M > −1.78 = manipulation flag"],
+  beneish_flag: ["Beneish ⚑", "Beneish ⚑", "1 = M > −1,78 (sinal), 0 = abaixo", "1 = M > −1.78 (flag), 0 = below"],
 };
 
 register({
@@ -128,8 +134,8 @@ register({
   aliases: ["EQS"],
   usage: "SCREEN <expressão>   ex.: SCREEN roe > 15% and dl_ebit < 2",
   help: [
-    "Filtra todas as companhias abertas com DFP consolidada no ano (CVM). Métricas: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit. Operadores: < <= > >= = != and or not + - * / e %. Cada critério mostra a cobertura; a política para dados ausentes é explícita (excluir ou reprovar). Ordene com 'roe' (crescente) ou '-roe' (decrescente).",
-    "Screens every listed company with a consolidated DFP for the year (CVM). Metrics: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit. Operators: < <= > >= = != and or not + - * / and %. Each criterion shows coverage; missing-data policy is explicit (exclude or fail). Sort with 'roe' (asc) or '-roe' (desc).",
+    "Filtra todas as companhias abertas com DFP consolidada no ano (CVM). Métricas: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit; scores do SCORE: piotroski (testes aprovados), piotroski_max (testes calculáveis), altman_z (Z''-EMS), beneish_m, beneish_flag (1 = M > −1,78) — vazios para financeiras. Operadores: < <= > >= = != and or not + - * / e %. Cada critério mostra a cobertura; a política para dados ausentes é explícita (excluir ou reprovar). Ordene com 'roe' (crescente) ou '-roe' (decrescente).",
+    "Screens every listed company with a consolidated DFP for the year (CVM). Metrics: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit; SCORE scores: piotroski (tests passed), piotroski_max (computable tests), altman_z (Z''-EMS), beneish_m, beneish_flag (1 = M > −1.78) — empty for financials. Operators: < <= > >= = != and or not + - * / and %. Each criterion shows coverage; missing-data policy is explicit (exclude or fail). Sort with 'roe' (asc) or '-roe' (desc).",
   ],
   render(v) {
     const expr = el("input", { class: "wide", value: v.ctx.tails.join(" ").toLowerCase() || "roe > 15% and margem_liq > 10% and dl_ebit < 2",
@@ -150,13 +156,13 @@ register({
         const d = await api(`/api/screen?${qs({ expr: expr.value, year: year.value, policy: policy.value, sort: sort.value })}`, { signal: v.signal });
         if (!d.universe) return emptyState(v, "Universo vazio para o ano", "Empty universe for the year");
         const used = d.metrics.filter((m: string) => expr.value.toLowerCase().includes(m));
-        const show = [...new Set([...used, "receita", "lucro_liq", "roe", "margem_liq", "dl_ebit"])];
+        const show = [...new Set([...used, ...(used.includes("piotroski") ? ["piotroski_max"] : []), "receita", "lucro_liq", "roe", "margem_liq", "dl_ebit"])];
         const ratio = (m: string) => /margem|roe|roa/.test(m);
         const cols: Col<any>[] = [
           { key: "name", label: t("Companhia", "Company") },
           { key: "cd_cvm", label: "CVM", num: true },
           ...show.map((m) => ({ key: m, label: SCREEN_LABELS[m] ? t(SCREEN_LABELS[m][0], SCREEN_LABELS[m][1]) : m,
-            headTitle: SCREEN_LABELS[m] ? `${m}: ${t(SCREEN_LABELS[m][2], SCREEN_LABELS[m][3])}` : m, num: true, fmt: (x: number) => (ratio(m) ? pct(x) : /dl_/.test(m) ? num(x, 2) : big(x)) })),
+            headTitle: SCREEN_LABELS[m] ? `${m}: ${t(SCREEN_LABELS[m][2], SCREEN_LABELS[m][3])}` : m, num: true, fmt: (x: number) => (ratio(m) ? pct(x) : /dl_|altman_z|beneish_m/.test(m) ? num(x, 2) : /piotroski|beneish_flag/.test(m) ? num(x, 0) : big(x)) })),
           { key: "available_at", label: t("Disponível", "Available"), fmt: date },
         ];
         v.body.replaceChildren(

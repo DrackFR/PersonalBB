@@ -129,7 +129,9 @@ class RoutePolicy(unittest.TestCase):
     NEVER_PATHS = ("/api/ql?sql=SELECT%201", "/api/ql/schema", "/api/connectors", "/api/ai/conv", "/api/health",
                    "/api/status", "/api/settings/sync", "/api/vault/status", "/api/license/keys", "/api/diag",
                    "/api/backup", "/api/cache/gc", "/api/_routes", "/api/nb", "/api/factset/forward",
-                   "/api/hivg/PETR4/backfill", "/api/hivg/PETR4?snapshot=1", "/api/app/info")
+                   "/api/hivg/PETR4/backfill", "/api/hivg/PETR4?snapshot=1", "/api/app/info",
+                   "/api/ffld/WEGE3?refresh=1", "/api/ffld/WEGE3?cases=1&refresh=1", "/api/opta/PETR4?refresh=1",
+                   "/api/fscore/WEGE3?refresh=1")
 
     def test_personal_routes_need_permission(self):
         for p in self.PERSONAL_PATHS:
@@ -147,7 +149,8 @@ class RoutePolicy(unittest.TestCase):
         for p in ("/api/fin/PETR4", "/api/dcf/PETR4", "/api/dcf/PETR4/calc", "/api/series/SGS:432", "/api/news",
                   "/api/nefin", "/api/nefin?ticker=PETR4", "/api/algo/strategy?id=b:BasicTemplateAlgorithm",
                   "/api/portopt?tickers=PETR4,VALE3", "/api/vtgt?tickers=PETR4:30,VALE3", "/api/markets/hours",
-                  "/api/hivg/SPY.US", "/api/hivg"):
+                  "/api/hivg/SPY.US", "/api/hivg", "/api/ffld/WEGE3", "/api/ffld/WEGE3?refresh=0",
+                  "/api/opta/PETR4"):
             self.assertIsNone(ai.route_allowed(p, {}, False), p)
         for p in ("/api/portopt", "/api/portopt?tickers=,,,", "/api/portopt?tickers=%20", "/api/btst?tickers=PETR4&method=CURRENT",
                   "/api/vtgt?tickers=ledger", "/api/nefin?ticker=port", "/api/algo/strategy?id=U:Mine"):

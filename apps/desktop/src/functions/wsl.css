@@ -23,7 +23,7 @@
 .wsl-th.l1p2 .wsl-p:first-child { grid-row: span 2; }
 .wsl-p { display: flex; flex-direction: column; gap: 3px; padding: 0 0 3px; background: #000; overflow: hidden; min-height: 0; }
 .wsl-pb { height: 5px; background: var(--bb-red); }
-.wsl-pn { padding: 0 4px; color: var(--bb-field); font: 700 10px/1 var(--sans); }
+.wsl-pn { padding: 0 4px; color: var(--bb-amber); font: 700 10px/1 var(--sans); }
 .wsl-pl { height: 3px; margin-left: 4px; background: #2f5a96; opacity: .75; }
 .wsl-pl:nth-child(2n) { background: var(--bb-amber); opacity: .55; }
 .wsl-t { margin-top: 6px; color: #f0f0f0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

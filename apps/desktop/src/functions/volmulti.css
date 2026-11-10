@@ -66,3 +66,9 @@
 .rm-open { display: inline-flex; gap: 4px; }
 .rm-open .chip { font-size: 10px; padding: 0 6px; }
 
+
+/* VCON estimator comparison (W2-3): table beside the overlaid rolling series */
+.vc-cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+@container (max-width: 760px) { .vc-cmp { grid-template-columns: minmax(0, 1fr); } }
+.vc-cmp .vc-note { margin-top: 6px; }
+.vc-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }

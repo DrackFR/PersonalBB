@@ -1,0 +1,47 @@
+/* SCORE (fundamental scores): header strip, the year breakdown (three boxes + inputs box), the evolution page with its
+   mini charts, the inputs grid and the method page. One set of rules for both terminal themes, through the --bb-* tokens
+   (theme-classic.css / theme-alt.css); pass/fail colours come from the shared scr-up / scr-down classes. */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-hdr { padding: 1px 0 2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-hdr .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-hdr .scr-k { color: var(--bb-amber); }
+
+/* tab 1: one fiscal year */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-year { display: flex; flex-direction: column; gap: 4px; padding: 3px 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-filing { font: 12px/16px var(--sans); color: var(--bb-pale); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-warn { color: var(--stale); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 6px; align-items: start; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-grid .scr-box { overflow-x: auto; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-total { padding: 3px 4px 4px; font: 12.5px/1.35 var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-sub { margin-left: 4px; color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-dl { font: 12px/1.4 var(--sans); color: var(--bb-pale); padding: 1px 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-total .sc-dl { padding: 1px 0; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-grid table.grid tbody tr { cursor: pointer; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-grid tr.sc-na td { opacity: 0.55; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-detail { padding: 2px 0 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-dh { padding: 2px 4px; color: var(--bb-amber); font: 600 12.5px/1.4 var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-formula { padding: 0 4px 2px; color: var(--bb-cyan); font: 12px/1.4 var(--stack-num, monospace); }
+
+/* tab 2: evolution */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-evo { display: flex; flex-direction: column; gap: 4px; padding: 3px 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg { width: 100%; height: auto; max-height: 150px; display: block; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg .sc-st { fill: var(--bb-amber); font: 600 11px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg .sc-ax { fill: var(--bb-pale); font: 9.5px var(--sans); opacity: 0.85; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg .sc-zone { stroke: var(--bb-pale); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg .sc-line { fill: none; stroke: var(--bb-amber); stroke-width: 1.8; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg .sc-dot { fill: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-svg .sc-dot.sc-hollow { fill: none; stroke: var(--bb-amber); stroke-width: 1.4; pointer-events: visible; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-evo td.sc-grp { color: var(--bb-amber); font-weight: 600; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-evo td { white-space: pre; }
+
+/* tab 3: inputs */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-inputs { display: flex; flex-direction: column; gap: 4px; padding: 3px 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-inputs td.sc-orig { color: var(--bb-pale); font-style: italic; }
+
+/* tab 4: method */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-method { padding: 6px 10px; max-width: 980px; font: 12.5px/1.45 var(--sans); color: var(--bb-pale); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-method p { margin: 0 0 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .sc-mh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }

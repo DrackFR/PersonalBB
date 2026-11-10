@@ -543,7 +543,9 @@ register({
       gap(), ...CAL_RANGES.map((r) => chip(t(r[1], r[2]), r === range, () => swap(v, CAL_RANGES.map((x) => x[0]), [r[0]]))),
       gap(), ...CAL_IMP.map((r) => chip(t(r[1], r[2]), r === imp, () => swap(v, CAL_IMP.map((x) => x[0]), [r[0]]), t("importância mínima", "minimum importance"))),
       ...(region === "GLOBAL" ? [] : [gap(), chip(t("Só oficiais", "Official only"), official, () => swap(v, ["OFICIAL"], official ? [] : ["OFICIAL"]),
-        t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]));
+        t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]),
+      gap(), chip("SURP", false, () => v.run("SURP"), t("surpresas macro: consenso capturado antes da divulgação, histórico e reação dos ativos",
+        "macro surprises: consensus captured before the release, history and asset reaction")));
     loading(v, region === "GLOBAL" && picked.length && !countries.some((c) => c === "BR" || c === "US") ? "TradingView / ForexFactory"
       : official ? "IBGE / BCB / FRED / Fed" : "IBGE / BCB / FRED / Fed / TradingView / ForexFactory");
     try {

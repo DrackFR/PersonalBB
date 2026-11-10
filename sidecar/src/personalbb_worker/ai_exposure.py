@@ -510,6 +510,9 @@ ROUTES: dict[str, dict[str, str]] = {
     "forecast": {
         r"^/api/fcst$": PUBLIC,
     },
+    "memorystats": {
+        r"^/api/mstats$": PUBLIC,  # SDIAG: statistics of a public security / SERIES id / CALC expression (W2-3)
+    },
     "algo": {
         r"^/api/algo/catalogue$": PERSONAL,
         r"^/api/algo/strategy$": PERSONAL,
@@ -534,6 +537,56 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/mcp/catalogue$": NEVER,
         r"^/api/mcp/get$": NEVER,
         r"^/api/mcp/log$": NEVER,
+    },
+    # NSIG: built on the public NEWS feed; the ranking restricted to `tickers` (the UI sends a W list) is personal,
+    # the whole-feed ranking and a ticker's detail are public (PUBLIC_WHEN)
+    "newssignals": {
+        r"^/api/nsig$": PERSONAL,
+        r"^/api/nsig/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    # SURP: consensus snapshots of public calendars, official actuals and public prices around each release
+    "surprise": {
+        r"^/api/surprise/overview$": PUBLIC,
+        r"^/api/surprise/history$": PUBLIC,
+        r"^/api/surprise/reaction$": PUBLIC,
+    },
+    # AUCT: public auction results (FiscalData, TreasuryDirect, BCB Selic) and the MSPD maturity wall
+    "auctions": {
+        r"^/api/auct/us$": PUBLIC,
+        r"^/api/auct/us/maturities$": PUBLIC,
+        r"^/api/auct/br$": PUBLIC,
+    },
+    # OPTUS / VXC: Cboe public delayed option chains and CFE VX settlements (no watch list, no user data)
+    "optionsus": {
+        r"^/api/optus/([A-Za-z0-9._^\-]+)$": PUBLIC,
+        r"^/api/vxc$": PUBLIC,
+    },
+    # CFTC (W1-1): public COT reports over a fixed, curated universe (cotscreen.UNIVERSE), or one contract by id/code
+    "cotscreen": {
+        r"^/api/cftc/screen$": PUBLIC,
+        r"^/api/cftc/contract/([A-Za-z0-9]{2,8})$": PUBLIC,
+    },
+    # SCORE (W1-2): Piotroski/Altman/Beneish from public CVM/SEC filings (and public closes); refresh=1 and the
+    # original Z on a B3 ticker are in SIDE_EFFECT_WHEN
+    "fscores": {
+        r"^/api/fscore/([A-Za-z0-9.\-]+)/summary$": PUBLIC,
+        r"^/api/fscore/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # TSCR (W1-3): names come only from the query (typed tickers or a public B3 index portfolio); the UI resolves a W
+    # list before calling, the route never reads one; no table or kv written
+    "techscreen": {
+        r"^/api/tscr$": PUBLIC,
+        r"^/api/tscr/conditions$": PUBLIC,
+    },
+    # OPTA (W1-4): brapi B3 option chains of a typed ticker, like /api/opt (same capture tables); refresh=1 is a
+    # forced brapi request (SIDE_EFFECT_WHEN)
+    "optagg": {
+        r"^/api/opta/([A-Za-z0-9.]+)$": PUBLIC,
+    },
+    # FFLD (W1-5): cases=1 adds the user's saved DCF cases (dcf_case); PUBLIC_WHEN lets the public-only mode through;
+    # refresh=1 (paid brapi Pro calls, DCF/WACC rebuild) is in SIDE_EFFECT_WHEN
+    "football": {
+        r"^/api/ffld/([A-Za-z0-9.\-]+)$": PERSONAL,
     },
 }
 
@@ -560,6 +613,13 @@ def _obt_not_b3_iv(q: dict, g: tuple) -> bool:
     return (q.get("vol") or "hv").lower() != "iv" or _not_b3_watch(q, g)
 
 
+def _fscore_side_effect(q: dict, g: tuple) -> bool:
+    """SCORE: fscores.side_effect_query decides (refresh, or the original Z on a B3 ticker); imported lazily so this
+    policy module keeps loading without the route module."""
+    from . import fscores
+    return fscores.side_effect_query(q, g[0] if g else "")
+
+
 PUBLIC_WHEN = {
     r"^/api/portopt$": _explicit_tickers,
     r"^/api/btst$": _explicit_tickers,
@@ -568,12 +628,20 @@ PUBLIC_WHEN = {
     r"^/api/algo/strategy$": lambda q, g: str(q.get("id") or "").startswith("b:"),
     r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _not_b3_watch,
     r"^/api/obt/([A-Za-z0-9.\-]+)$": _obt_not_b3_iv,
+    r"^/api/nsig$": lambda q, g: not str(q.get("tickers") or "").strip(),
+    # the same parsing as football._opts: only these spellings turn the saved-cases bar on
+    r"^/api/ffld/([A-Za-z0-9.\-]+)$": lambda q, g: (str(q.get("cases") or "").strip().lower()
+                                                    not in ("1", "true", "yes", "sim", "on")),
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
 PUBLIC_WHEN_REASON = {
+    r"^/api/nsig$": ("NSIG com 'tickers' restringe o ranking a uma lista do W do usuário (dados pessoais, desativado em "
+                     "ASK → Ajustes): use /api/nsig sem tickers (feed inteiro) ou /api/nsig/<TICKER>"),
     r"^/api/obt/([A-Za-z0-9.\-]+)$": ("vol=iv num ativo da B3 usa as séries de IV gravadas pelo HIVG (dados pessoais do "
                                       "usuário, desativado em ASK → Ajustes): use vol=hv, ou TICKER.US nos EUA"),
+    r"^/api/ffld/([A-Za-z0-9.\-]+)$": ("cases=1 usa os casos DCF salvos pelo usuário (dados pessoais, desativado em "
+                                       "ASK → Ajustes): omita cases para o football field só com dados públicos"),
 }
 
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
@@ -581,6 +649,13 @@ SIDE_EFFECT_WHEN = {
     r"^/api/hivg/([A-Za-z0-9.\-^]+)$": lambda q, g: str(q.get("snapshot") or "").strip() not in ("", "0"),
     # mode=market prices every roll with real B3 premiums: up to ~500 paid brapi Pro calls per run (mode=model is free)
     r"^/api/obt/([A-Za-z0-9.\-]+)$": lambda q, g: (q.get("mode") or "model").lower() == "market",
+    # SCORE: refresh rebuilds up to 12 DFP scans; variant=z on a B3 ticker downloads CVM FCA/FRE zips per year
+    # (pitshares) and asks brapi for each class's price history (can be paid)
+    r"^/api/fscore/([A-Za-z0-9.\-]+)$": lambda q, g: _fscore_side_effect(q, g),
+    # OPTA: refresh=1 skips brapi's caches (2 requests per expiry, up to 12 expiries)
+    r"^/api/opta/([A-Za-z0-9.]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # FFLD: refresh=1 forces the DCF/WACC rebuild and the comps' brapi Pro quotes past their caches
+    r"^/api/ffld/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
 }
 
 # Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or
@@ -821,6 +896,7 @@ TABLES: dict[str, str] = {
     "nse_fts_config": PUBLIC,
     "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
     "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
+    "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
     # SQLite's own: the schema is public, counters and statistics are not needed
     "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
     "sqlite_sequence": NEVER, "sqlite_stat1": NEVER, "sqlite_stat2": NEVER, "sqlite_stat3": NEVER,
@@ -867,8 +943,8 @@ KV: dict[str, str] = {
         "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "brdth", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
         "defi", "doc", "draw", "dvdcal", "ecb", "edgar", "eia", "ern", "estat", "events", "fact", "finnhub",
-        "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fxh", "garch", "geqs", "glco", "gmm", "hds", "hl",
-        "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
+        "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
+        "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",
         "screen", "seas", "sgs", "sgs-title", "swap", "termprem", "tesouro", "tiingo", "usfb", "vcon", "wacc", "wb",
         "weather", "wei", "wirp", "yf")},

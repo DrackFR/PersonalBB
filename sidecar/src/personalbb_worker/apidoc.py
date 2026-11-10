@@ -399,7 +399,20 @@ ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
     "GET /api/vcon/{ticker}": (
         "VCON: cones de volatilidade realizada (mínimo, percentis, máximo e atual por janela) com a vol implícita das "
         "opções quando houver / VCON: realised-volatility cones (min, percentiles, max and current per window) with the "
-        "options' implied vol when available", {"years": f"{_YEARS} 1–20 (padrão / default 5)"}),
+        "options' implied vol when available; estimadores por amplitude e comparação / range-based estimators and "
+        "comparison", {"years": f"{_YEARS} 1–20 (padrão / default 5)",
+                       "est": "cc (padrão / default) | parkinson | gk | rs | yz",
+                       "ht": "1 = Hodges–Tompkins (só cc / cc only)",
+                       "rv": "janela da série comparativa / comparison-series window 10|21|42|63|126|252 (21)"}),
+    "GET /api/mstats": (
+        "SDIAG: diagnóstico estatístico de uma série — distribuição, normalidade (Jarque–Bera, D'Agostino), caudas "
+        "(VaR/ES, Hill), autocorrelação (Ljung–Box de x e x²), Hurst (R/S, DFA) e razão de variâncias / SDIAG: "
+        "statistical diagnostics of a series — distribution, normality, tails, autocorrelation, Hurst, variance ratio",
+        {"id": "ativo ou id do SERIES / security or SERIES id (PETR4, SGS:433)",
+         "expr": "expressão do CALC / CALC expression (YOY(SGS:433))",
+         "tr": "RET | PCT | DIFF | LEVEL | AUTO (padrão: RET para ativos, AUTO para séries / default: RET for "
+               "securities, AUTO for series)",
+         "years": f"{_YEARS} 1–40 (padrão / default 5 | 15)", "k": "k do Hill ≥ 5 / Hill k ≥ 5 (padrão 5% de n)"}),
     "GET /api/rmap": (
         "RMAP: mapa de regimes HMM de vários ativos (cesta padrão ou tickers) ao longo do período / RMAP: HMM regime map "
         "of several assets (default basket or tickers) over the span",

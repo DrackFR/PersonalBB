@@ -300,7 +300,7 @@ _NEEDED = {
 def build_screen_metrics(year: int) -> dict:
     """Compute per-company annual metrics from the DFP of `year` (latest version, ÚLTIMO)."""
     path, meta = _doc_zip("DFP", year)
-    if store.kv_get(f"screen:{year}") == meta["fetched_at"]:
+    if store.kv_get(f"screen:v4:{year}") == meta["fetched_at"]:  # v2: SCORE metrics added (W1-2); v3: F7 materiality; v4: Piotroski parent NI
         return meta
     raw: dict[str, dict] = {}
     names: dict[str, str] = {}
@@ -328,6 +328,17 @@ def build_screen_metrics(year: int) -> dict:
                     except (TypeError, ValueError):
                         pass
                     names[cd] = r.get("DENOM_CIA")
+    from .. import fscores  # SCORE metrics (Piotroski, Altman Z''-EMS, Beneish) from the same DFP rows
+    try:
+        fs_cur = fscores.dfp_rows(path, year)
+    except Exception:  # noqa: BLE001 — the other SCREEN metrics must not depend on SCORE: its metrics stay None
+        fs_cur = {}
+    try:
+        prev_path, _ = _doc_zip("DFP", year - 1)  # its PENÚLTIMO column = t−2 (ΔROA, ΔLEVER, ΔTURN)
+        fs_old = fscores.dfp_rows(prev_path, year - 1)
+    except Exception:  # noqa: BLE001 — without it those 3 tests are missing; piotroski_max says how many were computed
+        fs_old = {}
+    sectors = {r["cd_cvm"]: r["sector"] for r in store.rows("SELECT cd_cvm, sector FROM company")}
     out = []
     for cd, m in raw.items():
         def ratio(a, b):
@@ -346,10 +357,17 @@ def build_screen_metrics(year: int) -> dict:
             "dl_pl": net_debt / m["pl"] if net_debt is not None and m.get("pl") else None,
             "dl_ebit": net_debt / m["ebit"] if net_debt is not None and m.get("ebit") else None,
         }
+        rs = fs_cur.get(cd) or {}
+        try:
+            fsm = fscores.screen_metrics(rs.get("ÚLTIMO") or [], rs.get("PENÚLTIMO"),
+                                         (fs_old.get(cd) or {}).get("PENÚLTIMO"), sectors.get(cd))
+        except Exception:  # noqa: BLE001 — one company's odd statements leave its scores missing (None), never 0
+            fsm = {}
+        metrics.update({k: fsm.get(k) for k in fscores.SCREEN_KEYS})
         out.append((year, cd, names.get(cd), json.dumps(metrics), received.get(cd), "CVM DFP", now_iso()))
     conn = store.db()
     conn.execute("DELETE FROM screen_metric WHERE year=?", (year,))
     conn.executemany("INSERT INTO screen_metric VALUES (?,?,?,?,?,?,?)", out)
     conn.commit()
-    store.kv_set(f"screen:{year}", meta["fetched_at"])
+    store.kv_set(f"screen:v4:{year}", meta["fetched_at"])
     return meta

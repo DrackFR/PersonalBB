@@ -92,7 +92,9 @@ register({
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
         t("Atualizar", "Refresh")),
       el("button", { class: "btn", onclick: () => v.run(`${sec} IVS`), title: t("Superfície de volatilidade implícita (IVS)", "Implied volatility surface (IVS)") },
-        t("Superfície", "Surface")));
+        t("Superfície", "Surface")),
+      el("button", { class: "btn", onclick: () => v.run(`${sec} OPTA`), title: t("Análise agregada: put/call, OI por strike, max pain, GEX (OPTA)", "Aggregated analysis: put/call, OI by strike, max pain, GEX (OPTA)") },
+        "OPTA"));
 
     const head = el("div");
     const grid = el("div", { class: "opt-chain" });

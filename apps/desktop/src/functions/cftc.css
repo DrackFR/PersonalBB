@@ -1,0 +1,54 @@
+/* CFTC (Commitments of Traders positioning, cftc.ts): header strip, legend line, dense ranking / movers grids with
+   0–100 gauges, the detail chart with a title line per pane, and the definitions page. One set of rules for both
+   terminal themes, through the --bb-* tokens (theme-classic.css / theme-alt.css) and the shared up/down/muted ones. */
+.cft-hdr { padding: 1px 0 2px; border-bottom: 1px solid var(--border); }
+.cft-hdr .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; }
+.cft-hdr .scr-k { color: var(--bb-amber); }
+
+.cft-page { display: flex; flex-direction: column; min-height: 100%; }
+.cft-legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 6px; font: 12px/17px var(--sans);
+  color: var(--text-primary); border-bottom: 1px solid var(--border); }
+.cft-k { color: var(--bb-amber); }
+.cft-f { color: var(--bb-pale); font-variant-numeric: tabular-nums; }
+
+/* extremes */
+.cft-hi { color: var(--up); }
+.cft-lo { color: var(--down); }
+.cft-row-high > td:first-child, .cft-row-low > td:first-child { box-shadow: inset 3px 0 0 var(--up); }
+.cft-row-low > td:first-child { box-shadow: inset 3px 0 0 var(--down); }
+.cft-row-null { color: var(--text-muted); }
+.cft-part { color: var(--text-muted); }
+
+.cft-g { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.cft-g b { min-width: 22px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cft-gb { position: relative; display: inline-block; width: 40px; height: 6px; background: var(--border); }
+.cft-gb i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--text-muted); }
+.cft-g.cft-hi .cft-gb i { background: var(--up); }
+.cft-g.cft-lo .cft-gb i { background: var(--down); }
+
+.cft-name { white-space: nowrap; }
+.cft-name b { color: var(--bb-amber); font-weight: 600; }
+.cft-nm { color: var(--bb-cyan); }
+.cft-tag { margin-left: 5px; padding: 0 4px; border: 1px solid var(--bb-amber); color: var(--bb-amber); font-size: 10.5px; }
+
+/* detail */
+.cft-detail { gap: 0; }
+.cft-dhead .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; padding: 2px 4px; }
+.cft-dhead .scr-k { color: var(--bb-amber); }
+.cft-sel { font-weight: 600; }
+.cft-warn { border-left-color: var(--bb-amber); color: var(--bb-amber); }
+.cft-chartwrap { position: relative; flex: none; height: 430px; min-height: 360px; border-bottom: 1px solid var(--border); }
+.cft-chart { position: absolute; inset: 0; }
+.cft-labels { position: absolute; left: 0; right: 80px; top: 0; bottom: 0; pointer-events: none; z-index: 3; }
+.cft-lab { position: absolute; left: 6px; display: flex; gap: 6px; align-items: baseline; max-width: 100%; overflow: hidden; white-space: nowrap;
+  font: 11px/14px var(--sans); padding: 0 4px; background: color-mix(in srgb, var(--bg-panel) 78%, transparent); }
+.cft-lt { color: var(--bb-amber); }
+.cft-ln { color: var(--text-muted); }
+.cft-lab b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cft-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+
+/* definitions */
+.cft-defs { padding: 6px 10px; max-width: 980px; font: 12.5px/1.45 var(--sans); color: var(--text-primary); }
+.cft-defs p { margin: 0 0 6px; }
+.cft-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }
+.cft-err { color: var(--down); }

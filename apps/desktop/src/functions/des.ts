@@ -14,7 +14,45 @@ import "./des.css";
 import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
 import "./factset.css";
 
+/** Short names of the SCORE input fields (keys of fscores.FIELDS, which SCORE's full payload sends as `fields`; the
+ *  summary sends only the keys). An unknown key shows as is. */
+const SCORE_FIELDS: Record<string, [pt: string, en: string]> = {
+  revenue: ["Receita líquida", "Revenue"], gp: ["Lucro bruto", "Gross profit"], sga: ["Despesas VG&A", "SG&A expense"],
+  ebit: ["EBIT", "EBIT"], ni: ["Lucro líquido", "Net income"],
+  ni_parent: ["Lucro atribuível aos controladores", "Income attributable to the parent"], cfo: ["Caixa operacional", "Cash from operations"],
+  da: ["Depreciação e amortização", "D&A"], ta: ["Ativo total", "Total assets"], ca: ["Ativo circulante", "Current assets"],
+  cl: ["Passivo circulante", "Current liabilities"], tl: ["Passivo total", "Total liabilities"], equity: ["Patrimônio líquido", "Total equity"],
+  re: ["Lucros retidos", "Retained earnings"], rec: ["Contas a receber", "Receivables"], ppe: ["Imobilizado", "Net PP&E"],
+  ltd: ["Dívida de longo prazo", "Long-term debt"], eq_issue: ["Emissão de ações", "Equity issued"], shares: ["Ações (média)", "Shares (average)"],
+  shares_prior: ["Ações do ano anterior", "Prior-year shares"], mve: ["Valor de mercado do PL", "Market value of equity"],
+};
+const scoreField = (k: string) => (SCORE_FIELDS[k] ? t(...SCORE_FIELDS[k]) : k);
+
 /** "16) Consenso FactSet | FH »": FY1/FY2 consensus against the screen's price (display only, never exported). */
+/** One DESC line with the latest fiscal year's Piotroski F, Altman Z and Beneish M, linking to SCORE. A cold summary
+ *  reads 2–3 CVM DFPs (cached afterwards); any failure, or no data, leaves the line hidden. */
+async function fillScores(v: View, target: HTMLElement, sec: string, open: () => void) {
+  try {
+    const s = await api(`/api/fscore/${encodeURIComponent(sec)}/summary`, { signal: v.signal });
+    if (!s || s.status === "no_data") return;
+    const z = s.altman_z == null ? "—" : num(s.altman_z, 2);
+    const mm = s.beneish_m == null ? "—" : num(s.beneish_m, 2);
+    const txt = s.status === "not_applicable" ? t("n/a (financeira)", "n/a (financial)")
+      : `F ${s.piotroski ?? "—"}/${s.piotroski_max ?? "—"} · ${s.altman_variant_name ?? "Z"} ${z} · M ${mm}${s.beneish_flag ? " ⚑" : ""}`;
+    const fy = s.fiscal_year ? ` ${s.fiscal_year}` : "";
+    target.replaceChildren(fnLink(null, `${t("Scores", "Scores")}${fy}: ${txt}`, "SCORE", open));
+    const miss = (s.missing ?? []).length ? (s.missing as string[]).map(scoreField).join(", ") : "";
+    target.title = [
+      s.status === "partial" ? t(`Parcial — insumos ausentes: ${miss || "—"}`, `Partial — missing inputs: ${miss || "—"}`) : null,
+      s.beneish_flag ? t("⚑ Beneish M > −1,78 (sinal de possível manipulação, não prova)", "⚑ Beneish M > −1.78 (possible manipulation flag, not proof)") : null,
+      `${t("Fonte", "Source")}: ${s.source ?? "—"}${s.as_of ? ` · ${t("em", "as of")} ${date(s.as_of)}` : ""}`,
+    ].filter(Boolean).join("\n");
+    target.hidden = false;
+  } catch {
+    // SCORE unavailable for this security (fund, ETF, source down): the line stays hidden.
+  }
+}
+
 async function fillFactSet(v: View, target: HTMLElement, sec: string, price: number | null, cur: string, open: () => void) {
   if (!(await fsConfigured())) return;
   try {
@@ -268,7 +306,9 @@ register({
                   kvRow(t("P/Receita", "P/Sales"), m?.ps != null ? num(m.ps, 2) : null),
                   kvRow("EV/EBITDA", m?.ev_ebitda != null ? num(m.ev_ebitda, 2) : null),
                   kvRow(t("LPA 12M", "T12M EPS"), m?.eps_ttm != null ? num(m.eps_ttm, 2) : null, `(${cur})`),
-                  kvRow("ROE", m?.roe != null ? `${num(m.roe, 1)}%` : null))),
+                  kvRow("ROE", m?.roe != null ? `${num(m.roe, 1)}%` : null)),
+                // SCORE line (Piotroski / Altman / Beneish, latest fiscal year): filled after the page draws.
+                el("div", { class: "des-score", hidden: true })),
               box(boxHead(12, t("Proventos", "Dividend"), { label: "DIV", run: run("DIV") }),
                 kvRow(t("Dividend yield 12M", "Ind Gross Yield"), ps && ttm ? `${num((ttm / ps.last) * 100, 2)}%` : dv ? t("N.D.", "N.A.") : null),
                 lastDiv ? kvRow(t("Último provento", "Last dividend"), `${num(lastDiv.rate, 4)}`, `(${date(lastDiv.ex_date)})`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem proventos em dinheiro", "No cash dividends"))),
@@ -335,6 +375,8 @@ register({
             kvRow(t("Dív. líq./PL", "Net debt/Equity"), val("d4") != null ? num(val("d4"), 2) : null, col ? el("span", { class: "scr-grey" }, col.split("|")[0]) : null));
         }).catch(() => {}).finally(() => rat.classList.remove("loading"));
       }
+      const scoreBox = body.querySelector<HTMLElement>(".des-score");
+      if (page === 0 && scoreBox && !/\.(CRYPTO|PERP)$/.test(sec) && (s.market === "US" || s.cd_cvm || c.cd_cvm)) void fillScores(v, scoreBox, sec, run("SCORE"));
     } catch (e) {
       showError(v, e);
     }

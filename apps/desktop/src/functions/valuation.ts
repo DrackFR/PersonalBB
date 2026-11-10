@@ -317,7 +317,10 @@ register({
       caseSel,
       el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); paintAsof(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
       seedBtn,
-      el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh"))));
+      el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh")),
+      el("button", { class: "btn", onclick: () => v.run(`${sec} FFLD`),
+                     title: t("Football field: faixas de valor por ação do DCF, múltiplos de pares, P/L próprio, analistas e preço (FFLD)",
+                              "Football field: value-per-share ranges from DCF, peer multiples, own P/E, analysts and price (FFLD)") }, "FFLD")));
     paintScen();
 
     // ---------------------------------------------------------------- recompute (debounced, stateless calc route)

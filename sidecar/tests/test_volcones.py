@@ -4,6 +4,7 @@ from _isolation import TMP as _TMP  # noqa: F401
 
 import math
 import random
+import statistics
 import unittest
 from datetime import date, timedelta
 from unittest import mock
@@ -206,6 +207,189 @@ def _sd(t, closes, since):
     r = _rets(t, closes, since)
     m = sum(r) / len(r)
     return math.sqrt(sum((x - m) ** 2 for x in r) / (len(r) - 1))
+
+
+
+# ---------------------------------------------------------------- W2-3: range-based estimators
+
+def _sim_bars(days: int, sd_day: float, sd_night: float, drift: float = 0.0, steps: int = 300, seed: int = 7,
+              start=date(2016, 1, 4)):
+    """Brownian bars: an overnight gap N(0, sd_night) then `steps` intraday increments with total sd sd_day and total
+    drift `drift`; high/low are the extremes of the sampled path (so slightly inside the true continuous range)."""
+    rng = random.Random(seed)
+    ds = _bdays(start, days)
+    s = sd_day / math.sqrt(steps)
+    mu = drift / steps
+    out, c = [], 100.0
+    for d in ds:
+        o = c * math.exp(rng.gauss(0, sd_night))
+        x = h = lo = math.log(o)
+        for _ in range(steps):
+            x += mu + rng.gauss(0, s)
+            h, lo = max(h, x), min(lo, x)
+        c = math.exp(x)
+        out.append((d, o, math.exp(h), math.exp(lo), c))
+    return out
+
+
+class RangeEstimatorTest(unittest.TestCase):
+    BARS = [("2026-01-02", 97, 99, 96, 98.0),
+            ("2026-01-05", 100.0, 110.0, 95.0, 105.0),
+            ("2026-01-06", 104.0, 106.0, 101.0, 102.0),
+            ("2026-01-07", 103.0, 104.5, 99.0, 100.0),
+            ("2026-01-08", 99.0, 103.0, 98.5, 102.5)]
+
+    def test_single_session_hand_computed(self):
+        t = volcones.ohlc_terms(self.BARS[:2])
+        self.assertEqual(t["valid"], [True])
+        hl = math.log(110 / 95)
+        self.assertAlmostEqual(t["hl2"][0], hl * hl)
+        # Parkinson daily variance = ln(H/L)² / (4 ln 2) = 0.14660347² / 2.77258872 = 0.00775181…
+        self.assertAlmostEqual(volcones._var_from_sums("parkinson", 1, {"hl2": t["hl2"][0]}), 0.0077518, places=6)
+        u, d, c = math.log(1.10), math.log(0.95), math.log(1.05)
+        self.assertAlmostEqual(t["rs"][0], u * (u - c) + d * (d - c))
+        gk = 0.5 * hl * hl - (2 * math.log(2) - 1) * c * c
+        self.assertAlmostEqual(volcones.range_vol(t, "gk", 252), math.sqrt(gk * 252) * 100)
+        self.assertAlmostEqual(t["o"][0], math.log(100 / 98))
+
+    def test_close_to_close_is_overnight_plus_intraday(self):
+        t = volcones.ohlc_terms(self.BARS)
+        rets = volcones.log_returns([b[4] for b in self.BARS])
+        for r, o, c in zip(rets, t["o"], t["c"]):
+            self.assertAlmostEqual(r, o + c, places=12)
+
+    def test_yang_zhang_by_hand(self):
+        t = volcones.ohlc_terms(self.BARS)
+        m = 4
+        k = 0.34 / (1.34 + (m + 1) / (m - 1))
+        self.assertAlmostEqual(volcones.yz_k(m), k)
+        self.assertAlmostEqual(k, 0.1130820, places=6)
+
+        def svar(xs):   # sample variance, mean subtracted
+            mu = sum(xs) / len(xs)
+            return sum((x - mu) ** 2 for x in xs) / (len(xs) - 1)
+        os_, cs, rs = [], [], []
+        for (_, _, _, _, pc), (_, o, h, l, c) in zip(self.BARS, self.BARS[1:]):
+            os_.append(math.log(o / pc))
+            cs.append(math.log(c / o))
+            rs.append(math.log(h / c) * math.log(h / o) + math.log(l / c) * math.log(l / o))
+        want = svar(os_) + k * svar(cs) + (1 - k) * sum(rs) / m
+        self.assertAlmostEqual(volcones.range_vol(t, "yz", 252), math.sqrt(want * 252) * 100, places=10)
+        # the mean IS subtracted: a constant overnight gap adds nothing to the YZ variance
+        shifted = [(d, o * 1.01 ** i, h * 1.01 ** i, l * 1.01 ** i, c * 1.01 ** i) for i, (d, o, h, l, c) in enumerate(self.BARS)]
+        ts = volcones.ohlc_terms(shifted)
+        self.assertAlmostEqual(volcones.range_vol(ts, "yz", 252), volcones.range_vol(t, "yz", 252), places=8)
+
+    def test_rolling_matches_direct(self):
+        bars = _sim_bars(260, 0.012, 0.006, steps=40, seed=3)
+        t = volcones.ohlc_terms(bars)
+        for est in volcones.RANGE_EST:
+            rv = volcones.rolling_range(t, est, 21)
+            self.assertIsNone(rv[19])
+            for i in (20, 150, 258):
+                sub = {k: (v[i - 20:i + 1] if isinstance(v, list) else v) for k, v in t.items()}
+                self.assertAlmostEqual(rv[i], volcones.range_vol(sub, est, 252), places=8, msg=est)
+
+    def test_simulated_levels(self):
+        sd_d, sd_n = 0.012, 0.006
+        bars = _sim_bars(1500, sd_d, sd_n, steps=300, seed=11)
+        c = volcones.cones_all(bars)
+        e = c["estimators"]
+        total = math.sqrt((sd_d ** 2 + sd_n ** 2) * 252) * 100     # 21.3 %
+        intraday = sd_d * math.sqrt(252) * 100                       # 19.0 %
+        self.assertAlmostEqual(e["cc"]["full"], total, delta=0.05 * total)
+        self.assertAlmostEqual(e["yz"]["full"], total, delta=0.05 * total)
+        for est in ("parkinson", "gk", "rs"):   # intraday only, biased down a little by the sampled high/low
+            self.assertLess(e[est]["full"], e["cc"]["full"], est)
+            self.assertAlmostEqual(e[est]["full"], intraday, delta=0.07 * intraday, msg=est)
+        # efficiency: YZ's 21-day values scatter less than close-to-close's around the same level
+        cc21 = [x for x in e["cc"]["series"]["21"] if x is not None]
+        yz21 = [x for x in e["yz"]["series"]["21"] if x is not None]
+        self.assertLess(statistics.stdev(yz21), statistics.stdev(cc21))
+
+    def test_rogers_satchell_is_drift_robust(self):
+        # same shocks with and without a strong intraday trend (2 σ per session)
+        flat = volcones.cones_all(_sim_bars(600, 0.01, 0.0, drift=0.0, steps=300, seed=5))["estimators"]
+        trend = volcones.cones_all(_sim_bars(600, 0.01, 0.0, drift=0.02, steps=300, seed=5))["estimators"]
+        self.assertAlmostEqual(trend["rs"]["full"], flat["rs"]["full"], delta=0.03 * flat["rs"]["full"])
+        self.assertGreater(trend["parkinson"]["full"], 1.4 * flat["parkinson"]["full"])   # range inflated by the trend
+        self.assertGreater(trend["gk"]["full"], 1.1 * flat["gk"]["full"])
+
+    def test_bar_hygiene(self):
+        bars = list(self.BARS) + [("2026-01-09", 102.0, None, 100.0, 101.0), ("2026-01-12", 101.0, 100.0, 99.0, 100.5)]
+        t = volcones.ohlc_terms(bars)
+        self.assertEqual(t["invalid"], 1)
+        self.assertEqual(t["repaired"], 1)                       # high 100 < open 101: clipped to 101
+        self.assertFalse(t["valid"][4])
+        self.assertAlmostEqual(t["hl2"][5], math.log(101 / 99) ** 2)
+        flat = [(d, c, c, c, c) for d, *_, c in bars[:5]]
+        self.assertFalse(volcones.ohlc_terms(flat)["has_range"])
+        # windows need ≥ 80 % valid sessions
+        bars = _sim_bars(80, 0.01, 0.005, steps=20)
+        holes = [(d, o, None if 30 <= i < 36 else h, l, c) for i, (d, o, h, l, c) in enumerate(bars)]
+        rv = volcones.rolling_range(volcones.ohlc_terms(holes), "parkinson", 10)
+        self.assertIsNone(rv[36])           # window 27..36 (returns) has 6 holes → 4 valid of 10
+        self.assertIsNotNone(rv[60])
+
+    def test_hodges_tompkins_uses_overlapping_window_count(self):
+        # m = 1 / (1 − 21/100 + (21² − 1)/(3·100²)) = 1 / 0.8046667 → √m = 1.1147873
+        self.assertAlmostEqual(volcones.ht_factor(21, 100), 1.1147873, places=6)
+        self.assertIsNone(volcones.ht_factor(300, 100))
+        cl = _prices(800, 0.01, seed=2)
+        ds = sorted(cl)
+        c = volcones.cone(ds, [cl[d] for d in ds])
+        row = next(r for r in c["windows"] if r["window"] == 63)
+        self.assertEqual(row["n"], 799 - 63 + 1)               # T − h + 1 overlapping windows, not len(series)
+        adj = volcones.apply_ht(row)
+        f = volcones.ht_factor(63, 799 - 63 + 1)
+        self.assertAlmostEqual(adj["p50"], row["p50"] * f)
+        self.assertAlmostEqual(adj["now"], row["now"] * f)
+        self.assertEqual(adj["percentile"], row["percentile"])
+        self.assertTrue(adj["ht_reliable"])
+        self.assertFalse(volcones.apply_ht({**row, "window": 252, "n": 400})["ht_reliable"])
+
+    def test_adjustment_and_large_moves(self):
+        # proceeds: adj_close = close × 0.9 before the ex-date → O/H/L scaled alike, intrabar ratios unchanged
+        raw = [{"date": "2026-02-02", "open": 10.0, "high": 10.5, "low": 9.8, "close": 10.2, "adj_close": 9.18},
+               {"date": "2026-02-03", "open": 9.3, "high": 9.6, "low": 9.1, "close": 9.4, "adj_close": 9.4}]
+        with mock.patch("personalbb_worker.app.h_prices", return_value={"bars": raw, "sources": ["test"]}):
+            bars, src = volcones.ohlc_bars("XPTO3")
+        self.assertEqual(src, "test")
+        self.assertAlmostEqual(bars[0][1], 9.0)
+        self.assertAlmostEqual(bars[0][2] / bars[0][3], 10.5 / 9.8)
+        t = volcones.ohlc_terms(bars)
+        self.assertAlmostEqual(t["o"][0], math.log(9.3 / 9.18))   # overnight against the ADJUSTED previous close
+        # an unadjusted 2:1 split (mixed basis) is flagged
+        ds = _bdays(date(2025, 1, 1), 3)
+        self.assertEqual([m["date"] for m in volcones.large_moves(ds[1:], [0.01, math.log(0.5)])], [ds[2]])
+
+    def test_handler_estimator_pick_and_fallback(self):
+        bars = _sim_bars(700, 0.012, 0.006, steps=30, seed=21, start=date.today() - timedelta(days=1000))
+        with mock.patch.object(volcones, "ohlc_bars", return_value=(bars, "test")), \
+                mock.patch.object(volcones, "implied_points", return_value=([], ["sem IV"])):
+            volcones._cache.clear()
+            yz = volcones.h_vcon({"years": "3", "est": "yz", "ht": "1", "rv": "63"}, "XPTO3")
+            cc = volcones.h_vcon({"years": "3", "ht": "1"}, "XPTO3")
+            with self.assertRaises(ValueError):
+                volcones.h_vcon({"est": "bogus"}, "XPTO3")
+        self.assertEqual(yz["est"], "yz")
+        self.assertFalse(yz["ht"])                      # HT is close-to-close only
+        self.assertTrue(yz["notes"])
+        self.assertTrue(yz["cached"] is False and cc["cached"] is True)
+        self.assertEqual([c["est"] for c in yz["compare"]], list(volcones.ESTIMATORS))
+        self.assertEqual(yz["compare_window"], 63)
+        self.assertEqual(set(yz["compare_series"]), set(volcones.ESTIMATORS))
+        self.assertTrue(cc["ht"])
+        self.assertIn("ht", cc["windows"][0])
+        flat = [(d, c, c, c, c) for d, *_, c in bars]
+        with mock.patch.object(volcones, "ohlc_bars", return_value=(flat, "test")), \
+                mock.patch.object(volcones, "implied_points", return_value=([], [])):
+            volcones._cache.clear()
+            out = volcones.h_vcon({"years": "3", "est": "gk"}, "MACRO")
+        self.assertEqual(out["est"], "cc")
+        self.assertEqual(out["est_requested"], "gk")
+        self.assertIn("indisponível", out["notes"][0]["pt"])
+        self.assertEqual(set(out["compare_series"]), {"cc"})
 
 
 if __name__ == "__main__":

@@ -180,6 +180,7 @@ register({
       { label: t("Descrição do ativo (DESC)", "Security description (DESC)"), run: () => v.run(`${sec} DESC`) },
       { label: t("Proventos (DIV)", "Dividends (DIV)"), run: () => v.run(`${sec} DIV`) },
       { label: t("Estimativas (EST)", "Estimates (EST)"), run: () => v.run(`${sec} EST`) },
+      { label: t("Scores Piotroski / Altman / Beneish (SCORE)", "Piotroski / Altman / Beneish scores (SCORE)"), run: () => v.run(`${sec} SCORE`) },
     ];
     const output = (): MenuItem[] => [
       { label: "Excel (.csv)", run: () => (exportData ? downloadCsv(exportData(), [`PersonalBB ${sec} FIN ${tails.join(" ")}`]) : toast(t("Nada para exportar", "Nothing to export"))) },

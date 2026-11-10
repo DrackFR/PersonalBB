@@ -11,6 +11,9 @@ Rule kinds (one ticker each, except news):
                    daily closes over the bars the worker has; with less than ~300 days of history (brapi free
                    plan: 3 months) brapi's own 52-week high/low is used for B3 tickers.
   volume         — today's volume is at least X times the average of the previous 20 sessions.
+  tech           — technical conditions (techscreen.py: crosses, new highs/lows, RSI exits, abnormal volume, gaps; the
+                   condition text, canonical, is kept in `words`); fires when they hold on today's bar and the event
+                   happened on it (a state such as ABOVE fires on every session it holds). TSCR creates these rules.
   news           — a new item of the Brazil news feed (newsfeed.py, off-topic items excluded) whose title or
                    lead contains one of the keywords (accent/case-insensitive, whole words) and/or is tagged
                    with the ticker. Only items collected after the rule was created count.
@@ -39,7 +42,7 @@ BRT = timezone(timedelta(hours=-3))  # Brazil has no DST since 2019
 POLL_SECONDS = 60
 MAX_RULES = 200
 RETENTION_DAYS = 120
-KINDS = ("above", "below", "move", "high52", "low52", "volume", "news")
+KINDS = ("above", "below", "move", "high52", "low52", "volume", "news", "tech")
 PRICE_KINDS = set(KINDS) - {"news"}
 DIRS = {"move": ("any", "up", "down"), "high52": ("within", "beyond"), "low52": ("within", "beyond")}
 RANGES = {"above": (0.0, 1e9, False), "below": (0.0, 1e9, False), "move": (0.0, 100.0, False),
@@ -127,6 +130,9 @@ def clean_rule(r, old: dict | None = None) -> dict:
         if not ps and not ticker:
             raise ValueError("informe palavras-chave e/ou ticker / give keywords and/or a ticker")
         words = ", ".join(ps) or None
+    if kind == "tech":
+        from . import techscreen
+        words = techscreen.clean_spec(m.get("words"))  # canonical "AND XA:CLOSE:SMA200:5 …"; SpecError is a ValueError
     note = str(m.get("note") or "").strip()[:200] or None
     enabled = m.get("enabled")
     return {"kind": kind, "ticker": ticker, "value": value, "dir": d, "words": words, "note": note,
@@ -361,7 +367,15 @@ def check(now: datetime | None = None, prices_fn=None, wait: float = 0, force: b
                 if "error" in s:
                     conn.execute("UPDATE salt_rule SET last_checked_at=?, last_error=? WHERE id=?", (stamp, s["error"], r["id"]))
                     continue
-                hit, value, msg, detail = evaluate(r, s, today)
+                if r["kind"] == "tech":
+                    from . import techscreen
+                    try:
+                        hit, value, msg, detail = techscreen.evaluate_rule(r, today, prices_fn or _app_prices)
+                    except Exception as e:  # bad text or no bars: recorded on the rule like a price error
+                        conn.execute("UPDATE salt_rule SET last_checked_at=?, last_error=? WHERE id=?", (stamp, f"{e}"[:160], r["id"]))
+                        continue
+                else:
+                    hit, value, msg, detail = evaluate(r, s, today)
                 seen = {"last": s["last"], "date": s["date"], "source": s["source"], "value": value}
                 conn.execute("UPDATE salt_rule SET last_value=?, last_seen=?, last_checked_at=?, last_error=NULL WHERE id=?",
                              (s["last"], json.dumps(seen, default=str), stamp, r["id"]))

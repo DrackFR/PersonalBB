@@ -219,9 +219,14 @@ class B3IVSnapshots(unittest.TestCase):
         conn.commit()
         self.patch = mock.patch("personalbb_worker.stats_api.closes", _closes)
         self.patch.start()
+        # VCON reads OHLC bars since W2-3 (range estimators); closes only here: flat bars, close-to-close cone
+        self.patch_bars = mock.patch("personalbb_worker.volcones.ohlc_bars",
+                                     lambda t: ([(d, None, None, None, c) for d, c in sorted(_closes(t)[0].items())], "test"))
+        self.patch_bars.start()
 
     def tearDown(self):
         self.patch.stop()
+        self.patch_bars.stop()
         conn = ivhist._db()
         conn.execute("DELETE FROM ivhist_watch WHERE underlying=?", (self.WATCHED,))
         conn.execute("DELETE FROM ivhist_b3 WHERE underlying=?", (self.WATCHED,))

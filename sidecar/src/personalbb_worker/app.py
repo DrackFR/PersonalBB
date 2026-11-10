@@ -682,6 +682,16 @@ ROUTE_MODULES = (
     "factset",  # FH + consensus for COMP/EST/DCF: FactSet financial highlights, memory only (never persisted)
     "thirteenf",  # HDSI: 13F institutional holders + manager portfolios (SEC data sets, own sqlite in DATA_DIR)
     "mcp",  # /api/mcp/*: the stdio MCP bridge (mcp_server.py) reads through ASK's public policy; never for ASK
+    "newssignals",  # NSIG: news coverage acceleration, themes, multi-source events vs price/volume (NEWS feed)
+    "surprise",  # SURP/ECSU: point-in-time consensus capture, macro surprises, asset reaction
+    "memorystats",  # SDIAG: distribution, normality, tails, dependence and memory of any series (W2-3)
+    "auctions",  # AUCT: US Treasury (FiscalData + TreasuryDirect) and Tesouro Nacional (BCB Selic) auctions (W2-4)
+    "optionsus",  # OPTUS + VXC: Cboe delayed US option chains and VIX futures curve (W2-4)
+    "cotscreen",  # CFTC: Commitments of Traders positioning screen — ranking, movers, contract detail (W1-1)
+    "fscores",  # SCORE: Piotroski F, Altman Z family, Beneish M from CVM/SEC statements (W1-2)
+    "techscreen",  # TSCR: technical-condition screen over typed tickers or a B3 index (W1-3)
+    "optagg",  # OPTA: aggregated B3 options analysis — put/call, OI by strike, max pain, GEX (W1-4)
+    "football",  # FFLD: valuation football field — DCF + COMP + analyst + price ranges (W1-5)
 )
 
 
@@ -1023,6 +1033,8 @@ def _start_pollers():
     salt.start_poller()
     backup.start_poller()  # daily copy of the state databases
     cachegc.start_poller()  # raw download / kv cache size limit
+    from . import surprise
+    surprise.start_poller()  # SURP: CAL consensus snapshots before each release (every 15 min)
 
 
 def main():

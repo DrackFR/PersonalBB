@@ -42,25 +42,45 @@ const vp = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${num(
 const VC_YEARS = ["1Y", "3Y", "5Y", "10Y"];
 const VC_WINDOWS = [10, 21, 42, 63, 126, 252];
 const RV_TOK = VC_WINDOWS.map((w) => `RV${w}`);
+// estimator tails → worker ?est= (volcones.ESTIMATORS)
+const EST_TOK: Record<string, string> = { CC: "cc", PARK: "parkinson", GK: "gk", RS: "rs", YZ: "yz" };
+const EST_NAME: Record<string, [string, string]> = {
+  cc: ["Fechamento a fechamento", "Close-to-close"], parkinson: ["Parkinson", "Parkinson"], gk: ["Garman–Klass", "Garman–Klass"],
+  rs: ["Rogers–Satchell", "Rogers–Satchell"], yz: ["Yang–Zhang", "Yang–Zhang"] };
+const EST_SHORT: Record<string, string> = { cc: "CC", parkinson: "PARK", gk: "GK", rs: "RS", yz: "YZ" };
+const EST_INFO: Record<string, [string, string]> = {
+  cc: ["Desvio-padrão dos log-retornos de fechamento a fechamento (inclui o gap noturno). Referência; o menos eficiente.",
+       "Stdev of close-to-close log returns (includes the overnight gap). The benchmark; the least efficient."],
+  parkinson: ["Amplitude máxima/mínima do pregão. ~5× mais eficiente que CC sob passeio aleatório contínuo, mas ignora o gap de abertura, supõe drift zero e é viesado para baixo por máximas/mínimas discretas (poucos negócios, tick).",
+              "Session high/low range. ~5× more efficient than CC under a continuous random walk, but ignores the opening gap, assumes zero drift and is biased down by discretely observed highs/lows (few trades, tick size)."],
+  gk: ["Amplitude + abertura/fechamento do pregão. Mais eficiente que Parkinson; também ignora o gap de abertura e supõe drift zero.",
+       "Range + session open/close. More efficient than Parkinson; also ignores the opening gap and assumes zero drift."],
+  rs: ["Rogers–Satchell: robusto a drift (tendência forte não infla), ainda sem o gap de abertura.",
+       "Rogers–Satchell: drift-robust (a strong trend does not inflate it), still without the opening gap."],
+  yz: ["Yang–Zhang: gap noturno + abertura→fechamento + Rogers–Satchell, médias subtraídas, peso k = 0,34/(1,34 + (m+1)/(m−1)). O único estimador por amplitude comparável ao CC; robusto a drift e a gaps. Supõe gap e pregão independentes: um gap que se reverte no pregão deixa YZ acima do CC.",
+       "Yang–Zhang: overnight gap + open-to-close + Rogers–Satchell, means subtracted, weight k = 0.34/(1.34 + (m+1)/(m−1)). The only range estimator comparable with CC; robust to drift and gaps. It assumes gap and session independent: a gap that reverses in the session puts YZ above CC."],
+};
 
 register({
   name: "VCON",
   title: ["Cone de volatilidade", "Volatility cone"],
   needsSecurity: true,
-  tails: [...VC_YEARS, ...RV_TOK],
-  usage: "<TICKER> VCON [1Y|3Y|5Y|10Y] [RV10|RV21|RV42|RV63|RV126|RV252]",
-  examples: ["PETR4 VCON", "SPY US VCON", "IBOV.IDX VCON 10Y"],
+  tails: [...VC_YEARS, ...RV_TOK, ...Object.keys(EST_TOK), "HT"],
+  usage: "<TICKER> VCON [1Y|3Y|5Y|10Y] [RV10|RV21|RV42|RV63|RV126|RV252] [CC|PARK|GK|RS|YZ] [HT]",
+  examples: ["PETR4 VCON", "SPY US VCON", "IBOV.IDX VCON 10Y", "PETR4 VCON YZ", "SPY US VCON HT"],
   help: [
-    "Cone de volatilidade: para cada janela de 10, 21, 42, 63, 126 e 252 pregões, a distribuição da volatilidade realizada (desvio-padrão amostral dos log-retornos diários dos preços ajustados × √252; cripto × √365) ao longo dos últimos N anos (padrão 5) — mínimo, p10, p25, mediana, p75, p90 e máximo — com a vol realizada de hoje em cada janela (laranja) e o percentil dela. Janelas sobrepostas: valores vizinhos compartilham n−1 retornos, então os percentis descrevem uma série muito autocorrelacionada. Vol implícita quando há série gratuita (como no HIVG): SPY → VIX9D/VIX/VIX3M (9, 30 e 93 dias corridos ≈ 6, 21 e 63 pregões); outros ETFs/ações dos EUA mapeados a um índice da Cboe (30 dias); ações da B3 → último retrato de IV no dinheiro gravado pelo HIVG (21 DU); BOVA11/Ibovespa → VXEWZ só como referência (IV do EWZ, em dólares — não é o mesmo ativo). Abaixo, o histórico da vol realizada de uma janela (RV21 por padrão) com p10/p50/p90.",
-    "Volatility cone: for each window of 10, 21, 42, 63, 126 and 252 sessions, the distribution of realised volatility (sample stdev of daily log returns of adjusted prices × √252; crypto × √365) over the last N years (default 5) — min, p10, p25, median, p75, p90 and max — with today's realised vol in each window (orange) and its percentile. Overlapping windows: neighbouring values share n−1 returns, so the percentiles describe a highly autocorrelated series. Implied vol where a free series exists (as in HIVG): SPY → VIX9D/VIX/VIX3M (9, 30 and 93 calendar days ≈ 6, 21 and 63 sessions); other US ETFs/stocks mapped to a Cboe index (30 days); B3 stocks → the last ATM IV snapshot stored by HIVG (21 business days); BOVA11/Ibovespa → VXEWZ as a reference only (EWZ's IV, in US dollars — not the same asset). Below, the realised-vol history of one window (RV21 by default) with p10/p50/p90.",
+    "Cone de volatilidade: para cada janela de 10, 21, 42, 63, 126 e 252 pregões, a distribuição da volatilidade realizada (desvio-padrão amostral dos log-retornos diários dos preços ajustados × √252; cripto × √365) ao longo dos últimos N anos (padrão 5) — mínimo, p10, p25, mediana, p75, p90 e máximo — com a vol realizada de hoje em cada janela (laranja) e o percentil dela. Janelas sobrepostas: valores vizinhos compartilham n−1 retornos, então os percentis descrevem uma série muito autocorrelacionada. Vol implícita quando há série gratuita (como no HIVG): SPY → VIX9D/VIX/VIX3M (9, 30 e 93 dias corridos ≈ 6, 21 e 63 pregões); outros ETFs/ações dos EUA mapeados a um índice da Cboe (30 dias); ações da B3 → último retrato de IV no dinheiro gravado pelo HIVG (21 DU); BOVA11/Ibovespa → VXEWZ só como referência (IV do EWZ, em dólares — não é o mesmo ativo). Abaixo, o histórico da vol realizada de uma janela (RV21 por padrão) com p10/p50/p90. Estimadores (CC, PARK, GK, RS, YZ): o cone pode usar fechamento a fechamento (padrão) ou os estimadores por amplitude de Parkinson, Garman–Klass, Rogers–Satchell e Yang–Zhang, calculados sobre abertura/máxima/mínima/fechamento ajustados pelo mesmo fator do fechamento (proventos e desdobramentos não mudam as razões dentro do pregão; só o gap noturno usa o ajuste). Parkinson, GK e RS medem só o pregão — ignoram o gap da abertura e ficam abaixo do CC em ações; YZ soma o gap e é o comparável ao CC. A tabela Estimadores compara todos com a vol implícita, e o gráfico sobrepõe as séries de uma janela. HT aplica a correção de Hodges–Tompkins ao cone do CC (n = janelas sobrepostas da amostra). Movimentos acima de 28% num dia são listados: podem ser um desdobramento não ajustado na fonte.",
+    "Volatility cone: for each window of 10, 21, 42, 63, 126 and 252 sessions, the distribution of realised volatility (sample stdev of daily log returns of adjusted prices × √252; crypto × √365) over the last N years (default 5) — min, p10, p25, median, p75, p90 and max — with today's realised vol in each window (orange) and its percentile. Overlapping windows: neighbouring values share n−1 returns, so the percentiles describe a highly autocorrelated series. Implied vol where a free series exists (as in HIVG): SPY → VIX9D/VIX/VIX3M (9, 30 and 93 calendar days ≈ 6, 21 and 63 sessions); other US ETFs/stocks mapped to a Cboe index (30 days); B3 stocks → the last ATM IV snapshot stored by HIVG (21 business days); BOVA11/Ibovespa → VXEWZ as a reference only (EWZ's IV, in US dollars — not the same asset). Below, the realised-vol history of one window (RV21 by default) with p10/p50/p90. Estimators (CC, PARK, GK, RS, YZ): the cone can use close-to-close (default) or the range-based Parkinson, Garman–Klass, Rogers–Satchell and Yang–Zhang estimators, computed on open/high/low/close adjusted by the close's own factor (proceeds and splits leave the intraday ratios unchanged; only the overnight gap uses the adjustment). Parkinson, GK and RS measure the session only — they ignore the opening gap and sit below CC on stocks; YZ adds the gap and is the one comparable with CC. The Estimators table compares all of them with implied vol, and the chart overlays one window's series. HT applies the Hodges–Tompkins correction to the CC cone (n = overlapping windows in the sample). One-day moves above 28% are listed: they may be a split the source did not adjust.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
     const yTok = tails.find((x) => VC_YEARS.includes(x)) ?? "5Y";
     const rvTok = tails.find((x) => RV_TOK.includes(x)) ?? "RV21";
-    const go = (o: { y?: string; rv?: string }) => {
-      const y = o.y ?? yTok, rv = o.rv ?? rvTok;
-      v.retail([...(y !== "5Y" ? [y] : []), ...(rv !== "RV21" ? [rv] : [])]);
+    const estTok = tails.find((x) => x in EST_TOK) ?? "CC";
+    const ht = tails.includes("HT") && estTok === "CC";
+    const go = (o: { y?: string; rv?: string; est?: string; ht?: boolean }) => {
+      const y = o.y ?? yTok, rv = o.rv ?? rvTok, est = o.est ?? estTok, h = (o.ht ?? ht) && est === "CC";
+      v.retail([...(y !== "5Y" ? [y] : []), ...(rv !== "RV21" ? [rv] : []), ...(est !== "CC" ? [est] : []), ...(h ? ["HT"] : [])]);
     };
     v.tool.replaceChildren(
       ...VC_YEARS.map((y) => el("button", { class: `chip ${y === yTok ? "on" : ""}`, onclick: () => go({ y }), title: t("Amostra do cone", "Cone sample") }, t(y.replace("Y", "A"), y))),
@@ -68,12 +88,17 @@ register({
       el("select", { class: "dark-select vc-sel", title: t("Janela do gráfico histórico", "History chart window"),
         onchange: (e: Event) => go({ rv: (e.target as HTMLSelectElement).value }) },
         ...RV_TOK.map((k) => el("option", { value: k, selected: k === rvTok }, `RV ${k.slice(2)}d`))),
+      el("select", { class: "dark-select vc-sel", title: t("Estimador do cone", "Cone estimator"),
+        onchange: (e: Event) => go({ est: (e.target as HTMLSelectElement).value }) },
+        ...Object.entries(EST_TOK).map(([k, id]) => el("option", { value: k, selected: k === estTok }, `${k} · ${t(...EST_NAME[id])}`))),
+      el("button", { class: `chip ${ht ? "on" : ""}`, disabled: estTok !== "CC", onclick: () => go({ ht: !ht }),
+        title: t("Correção de Hodges–Tompkins para janelas sobrepostas (só fechamento a fechamento)", "Hodges–Tompkins correction for overlapping windows (close-to-close only)") }, "HT"),
       el("span", { style: { width: "8px" } }),
       el("button", { class: "chip", onclick: () => v.run(`${v.ctx.security} GARCH`) }, "GARCH"),
       el("button", { class: "chip", onclick: () => v.run(`${v.ctx.security} HIVG`) }, "HIVG"));
     loading(v, t("preços ajustados e Cboe/HIVG", "adjusted prices and Cboe/HIVG"));
     try {
-      const d = await api(`/api/vcon/${encodeURIComponent(v.ctx.security!)}?${qs({ years: parseInt(yTok) })}`, { signal: v.signal });
+      const d = await api(`/api/vcon/${encodeURIComponent(v.ctx.security!)}?${qs({ years: parseInt(yTok), est: EST_TOK[estTok], ht: ht ? 1 : undefined, rv: Number(rvTok.slice(2)) })}`, { signal: v.signal });
       renderCone(v, d, Number(rvTok.slice(2)));
     } catch (e) {
       showError(v, e);
@@ -93,16 +118,18 @@ function renderCone(v: View, d: any, rvWin: number) {
   const by = new Map(rows.map((r) => [r.window, r]));
   const r21 = by.get(21), r63 = by.get(63);
   const iv21 = iv.find((p) => !p.proxy && p.sessions === 21) ?? iv.find((p) => !p.proxy);
+  const est: string = d.est ?? "cc";
+  const rvLab = est === "cc" ? "RV" : EST_SHORT[est];
   const kpi = (label: string, value: string, sub?: string, title?: string, cls = "") =>
     el("div", { class: `vc-kpi ${cls}`, title }, el("div", { class: "vc-kl" }, label), el("div", { class: "vc-kv" }, value), sub ? el("div", { class: "vc-ks" }, sub) : null);
   const head = el("div", { class: "vc-head" },
-    el("div", { class: "vc-title" }, el("div", { class: "vc-lbl" }, t("Cone de volatilidade", "Volatility cone")), el("div", { class: "vc-tk" }, d.ticker)),
+    el("div", { class: "vc-title" }, el("div", { class: "vc-lbl" }, `${t("Cone de volatilidade", "Volatility cone")} · ${t(...EST_NAME[est])}${d.ht ? " · HT" : ""}`), el("div", { class: "vc-tk" }, d.ticker)),
     el("div", { class: "vc-kpis" },
-      r21 ? kpi("RV 21d", vp(r21.now, 2), `p${num(r21.percentile, 0)} · ${t("mediana", "median")} ${vp(r21.p50)}`, t("Vol realizada de 21 pregões e seu percentil no cone", "21-session realised vol and its cone percentile"), "hot") : null,
-      r63 ? kpi("RV 63d", vp(r63.now, 2), `p${num(r63.percentile, 0)}`) : null,
-      by.get(252) ? kpi("RV 252d", vp(by.get(252)!.now, 2), `p${num(by.get(252)!.percentile, 0)}`) : null,
+      r21 ? kpi(`${rvLab} 21d`, vp(r21.now, 2), `p${num(r21.percentile, 0)} · ${t("mediana", "median")} ${vp(r21.p50)}`, t("Vol realizada de 21 pregões e seu percentil no cone", "21-session realised vol and its cone percentile"), "hot") : null,
+      r63 ? kpi(`${rvLab} 63d`, vp(r63.now, 2), `p${num(r63.percentile, 0)}`) : null,
+      by.get(252) ? kpi(`${rvLab} 252d`, vp(by.get(252)!.now, 2), `p${num(by.get(252)!.percentile, 0)}`) : null,
       iv21 ? kpi(t("Vol implícita", "Implied vol"), vp(iv21.iv, 2), `${iv21.index ?? iv21.source} · ${date(iv21.date)}`, t(iv21.label, iv21.label_en), "iv") : null,
-      iv21 && r21 ? kpi("IV − RV21", `${iv21.iv - r21.now! >= 0 ? "+" : "−"}${num(Math.abs(iv21.iv - r21.now!), 2)}pp`, t("prêmio de vol (aprox.)", "vol premium (approx.)")) : null));
+      iv21 && r21 ? kpi(`IV − ${rvLab}21`, `${iv21.iv - r21.now! >= 0 ? "+" : "−"}${num(Math.abs(iv21.iv - r21.now!), 2)}pp`, t("prêmio de vol (aprox.)", "vol premium (approx.)")) : null));
 
   const legend = el("div", { class: "vc-legend" },
     el("span", {}, el("i", { style: { background: "rgba(139,124,246,.18)" } }), t("mín–máx", "min–max")),
@@ -125,7 +152,7 @@ function renderCone(v: View, d: any, rvWin: number) {
   const box = el("div", { class: "chart-box" });
   const hr = by.get(rvWin) ?? r21 ?? rows[0];
   const histWrap = el("div", { class: "vc-hist" }, el("div", { class: "chart-wrap" },
-    el("div", { class: "chart-legend" }, el("span", { style: { color: VIOLET } }, `■ RV ${hr.window}d`), "   ",
+    el("div", { class: "chart-legend" }, el("span", { style: { color: VIOLET } }, `■ ${rvLab} ${hr.window}d`), "   ",
       el("span", { class: "muted" }, `- - p10 ${vp(hr.p10)} · p50 ${vp(hr.p50)} · p90 ${vp(hr.p90)}`)), box));
 
   const ivNotes = iv.map((p) => t(
@@ -137,21 +164,25 @@ function renderCone(v: View, d: any, rvWin: number) {
     ...(d.windows as ConeRow[]).filter((r) => !r.available).map((r) => t(`Janela ${r.window}: histórico insuficiente.`, `Window ${r.window}: not enough history.`)),
     ...ivNotes,
     ...(d.implied_notes ?? []).map((n: string) => t(`Vol implícita: ${n}.`, `Implied vol: ${n === "sem índice de volatilidade implícita gratuito para este ativo (Cboe)" ? "no free implied-vol index for this security (Cboe)" : n.startsWith("sem IV histórica") ? "no stored IV history for this security — open HIVG to start the series" : "no free implied-vol series for this security"}.`)),
+    ...(d.notes ?? []).map((n: { pt: string; en: string }) => t(n.pt, n.en)),
+    ...ohlcNotes(d),
     ...(d.errors ?? []),
   ].join(" ");
+  const cmp = compareSection(v, d, iv, rvWin);
 
   fill(v.body, el("div", { class: "vc-root" }, head,
     el("div", { class: "vc-main" },
       el("section", { class: "vc-card vc-cone" }, el("h4", {}, t("Vol realizada por janela (a.a.)", "Realised vol by window (ann.)")), coneSvg(rows, iv), legend),
       el("section", { class: "vc-card vc-tblcard" }, el("h4", {}, t("Percentis", "Percentiles")), table(rows, cols, {}))),
-    el("section", { class: "vc-card" }, el("h4", {}, t(`Histórico RV ${hr.window}d`, `RV ${hr.window}d history`)), histWrap),
+    el("section", { class: "vc-card" }, el("h4", {}, t(`Histórico ${rvLab} ${hr.window}d`, `${rvLab} ${hr.window}d history`)), histWrap),
+    cmp.el,
     el("div", { class: "vc-note" }, notes)));
 
   const series = d.series?.[String(hr.window)] as (number | null)[] | undefined;
   if (series) {
     const chart = makeChart(v, box);
     chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => `${num(x, 1)}%` } });
-    const s = chart.addSeries(LineSeries, { color: VIOLET, lineWidth: 2, priceLineVisible: false, title: `RV${hr.window}` });
+    const s = chart.addSeries(LineSeries, { color: VIOLET, lineWidth: 2, priceLineVisible: false, title: `${rvLab}${hr.window}` });
     s.setData((d.dates as string[]).flatMap((dt, i) => (series[i] == null ? [] : [{ time: dt as Time, value: series[i]! }])));
     const muted = cssVar("--text-muted") || "#71717a";
     for (const [k, lab] of [["p10", "p10"], ["p50", "p50"], ["p90", "p90"]] as const)
@@ -160,10 +191,88 @@ function renderCone(v: View, d: any, rvWin: number) {
       s.createPriceLine({ price: p.iv, color: IV_COLOR, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: p.index ?? "IV" });
     chart.timeScale().fitContent();
   }
-  v.setExport(() => tableExport(`${d.ticker}_VCON_${d.years}A`, rows, cols));
+  cmp.draw();
+  v.setExport(() => tableExport(`${d.ticker}_VCON_${est.toUpperCase()}_${d.years}A`, rows, cols));
   v.status({ source: `${d.source}${iv.length ? ` · IV: ${[...new Set(iv.map((p) => p.source))].join(", ")}` : ""}`, event: d.as_of,
              base: t(`cone de ${d.years} anos desde ${date(d.first)}`, `${d.years}-year cone from ${date(d.first)}`),
              ...sourceBadge(d.source, d.computed_at, 60 * 24) });
+}
+
+const estColor = (e: string) => ({
+  cc: cssVar("--chart-line") || cssVar("--text-primary") || "#e4e4e7", parkinson: cssVar("--bb-cyan") || "#22d3ee",
+  gk: cssVar("--up") || "#22c55e", rs: cssVar("--stale") || "#f59e0b", yz: accent() } as Record<string, string>)[e] ?? VIOLET;
+
+/** Bar hygiene, adjustment and large-move notes of the range estimators (volcones.cones_all "ohlc" / "large_moves"). */
+function ohlcNotes(d: any): string[] {
+  const o = d.ohlc;
+  const out: string[] = [];
+  if (o && !o.has_range) out.push(t("Sem máxima/mínima/abertura reais nesta série (barras planas): só fechamento a fechamento.",
+                                     "No real high/low/open in this series (flat bars): close-to-close only."));
+  else if (o) out.push(t(
+    `OHLC: ${o.valid} de ${o.sessions} pregões válidos${o.invalid ? `, ${o.invalid} sem O/H/L` : ""}${o.repaired ? `, ${o.repaired} com máxima/mínima corrigida para conter abertura e fechamento` : ""}${o.zero_range ? `, ${o.zero_range} sem amplitude (puxam os estimadores por amplitude para baixo)` : ""}. Abertura/máxima/mínima ajustadas pelo fator do fechamento (adj_close ÷ close) da mesma barra.`,
+    `OHLC: ${o.valid} of ${o.sessions} sessions valid${o.invalid ? `, ${o.invalid} without O/H/L` : ""}${o.repaired ? `, ${o.repaired} with high/low widened to contain open and close` : ""}${o.zero_range ? `, ${o.zero_range} with zero range (they pull the range estimators down)` : ""}. Open/high/low adjusted by the bar's own close factor (adj_close ÷ close).`));
+  const lm = (d.large_moves ?? []) as { date: string; ret: number }[];
+  if (lm.length) out.push(t(
+    `Movimentos diários acima de 28% (log): ${lm.slice(-5).map((m) => `${date(m.date)} ${pct(Math.exp(m.ret) - 1, 0)}`).join(", ")} — pode ser desdobramento não ajustado na fonte (COTAHIST + brapi em bases diferentes) ou um gap real; inflam CC e YZ, não Parkinson/GK/RS.`,
+    `Daily moves above 28% (log): ${lm.slice(-5).map((m) => `${date(m.date)} ${pct(Math.exp(m.ret) - 1, 0)}`).join(", ")} — may be a split the source did not adjust (COTAHIST + brapi on different bases) or a genuine gap; they inflate CC and YZ, not Parkinson/GK/RS.`));
+  return out;
+}
+
+interface CmpRow { est: string; name: string; info: string; w: Record<string, number | null>; full: number | null; ratio: number | null;
+  overnight: boolean | null; iv?: boolean }
+
+/** Every estimator side by side (today per window, whole-sample value, ratio to CC) with the implied vol, and one
+ *  window's rolling series of each estimator overlaid. */
+function compareSection(v: View, d: any, iv: IvPt[], rvWin: number) {
+  const cmp = (d.compare ?? []) as any[];
+  const ccFull = cmp.find((c) => c.est === "cc")?.full ?? null;
+  const W = ["10", "21", "63", "252"];
+  const rows: CmpRow[] = cmp.filter((c) => c.available).map((c) => ({
+    est: c.est, name: t(c.label, c.label_en), info: t(...EST_INFO[c.est]),
+    w: Object.fromEntries(W.map((k) => [k, c.windows?.[k]?.now ?? null])), full: c.full,
+    ratio: c.full != null && ccFull ? c.full / ccFull : null, overnight: c.overnight }));
+  // implied vol in the column of the nearest window (log distance), its own tenor in the name
+  const nearest = (n: number) => W.reduce((a, k) => (Math.abs(Math.log(Number(k) / n)) < Math.abs(Math.log(Number(a) / n)) ? k : a));
+  for (const p of iv.filter((p) => !p.proxy && p.sessions))
+    rows.push({ est: "iv", name: `${t("Implícita", "Implied")} ${p.index ?? p.source} (≈ ${p.sessions} ${t("pregões", "sessions")})`, info: t(p.label, p.label_en),
+      w: Object.fromEntries(W.map((k) => [k, k === nearest(p.sessions!) ? p.iv : null])), full: null, ratio: null, overnight: null, iv: true });
+  const cols: Col<CmpRow>[] = [
+    { key: "name", label: t("Estimador", "Estimator"), fmt: (x, r) => el("span", { title: r.info },
+      el("i", { class: "vc-sw", style: { background: r.iv ? IV_COLOR : estColor(r.est) } }), x, r.est === d.est ? " ●" : "") },
+    ...W.map((k) => ({ key: `w${k}`, label: `${k}d`, num: true, raw: (r: CmpRow) => r.w[k], fmt: (_: unknown, r: CmpRow) => vp(r.w[k], 1),
+      headTitle: t(`Valor de hoje na janela de ${k} pregões`, `Today's value in the ${k}-session window`) }) as Col<CmpRow>),
+    { key: "full", label: t("Amostra", "Sample"), num: true, fmt: (x) => vp(x, 1),
+      headTitle: t("Um só valor sobre todos os pregões da amostra", "One value over every session of the sample") },
+    { key: "ratio", label: "÷ CC", num: true, fmt: (x) => (x == null ? "—" : num(x, 2)),
+      headTitle: t("Valor da amostra ÷ fechamento a fechamento: abaixo de 1 nos estimadores só do pregão = parte da variância está no gap noturno",
+                   "Sample value ÷ close-to-close: below 1 for the session-only estimators = part of the variance sits in the overnight gap") },
+    { key: "overnight", label: t("Gap noturno", "Overnight"), fmt: (x) => (x == null ? "" : x ? t("sim", "yes") : t("não", "no")) },
+  ];
+  const box = el("div", { class: "chart-box" });
+  const series = (d.compare_series ?? {}) as Record<string, (number | null)[] | null>;
+  const legend = el("div", { class: "chart-legend" }, ...Object.keys(series).flatMap((e) =>
+    [el("span", { style: { color: estColor(e) } }, `■ ${EST_SHORT[e]}`), "  "]));
+  const node = el("section", { class: "vc-card" }, el("h4", {}, t(`Estimadores — hoje e histórico ${rvWin}d`, `Estimators — today and ${rvWin}d history`)),
+    el("div", { class: "vc-cmp" },
+      el("div", { class: "vc-tblcard" }, table(rows, cols, {}),
+        el("div", { class: "vc-note" }, t(
+          "Parkinson, Garman–Klass e Rogers–Satchell medem só o pregão (abertura→fechamento): ficam abaixo do CC pela parte da variância que ocorre no gap noturno e são viesados para baixo por máximas/mínimas discretas. Yang–Zhang soma o gap e é o comparável ao CC e à implícita. Passe o mouse no nome para a definição.",
+          "Parkinson, Garman–Klass and Rogers–Satchell measure the session only (open→close): they sit below CC by the share of variance in the overnight gap and are biased down by discretely observed highs/lows. Yang–Zhang adds the gap and is the one comparable with CC and implied vol. Hover a name for its definition."))),
+      el("div", { class: "vc-hist" }, el("div", { class: "chart-wrap" }, legend, box))));
+  const draw = () => {
+    if (!Object.keys(series).length) return;
+    const chart = makeChart(v, box);
+    chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => `${num(x, 1)}%` } });
+    for (const [e, arr] of Object.entries(series)) {
+      if (!arr) continue;
+      const s = chart.addSeries(LineSeries, { color: estColor(e), lineWidth: e === d.est ? 2 : 1, priceLineVisible: false, lastValueVisible: false, title: EST_SHORT[e] });
+      s.setData((d.dates as string[]).flatMap((dt, i) => (arr[i] == null ? [] : [{ time: dt as Time, value: arr[i]! }])));
+      if (e === "cc") for (const p of iv.filter((p) => p.sessions === rvWin))
+        s.createPriceLine({ price: p.iv, color: IV_COLOR, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: p.index ?? "IV" });
+    }
+    chart.timeScale().fitContent();
+  };
+  return { el: node, draw };
 }
 
 /** The cone: windows on a log axis of sessions, nested percentile bands, median, today's term structure, IV points. */
