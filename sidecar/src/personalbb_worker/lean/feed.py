@@ -28,6 +28,7 @@ class SeriesData:
         self.market = market
         self.index = {d: i for i, d in enumerate(dates)}
         self.raw_close = list(c)      # as-traded / as-restated closes (market caps); set by from_payload
+        self.raw_traded = [False] * len(c)  # B3: raw_close[i] is as traded (a restated COTAHIST bar's close_raw)
         self.split_adj = None         # US: product of the splits after each bar (Tiingo), for share counts
 
     @property
@@ -72,7 +73,9 @@ def from_payload(sec_id: str, d: dict) -> SeriesData:
         if not (ca / 3 < o < ca * 3):
             o = ca
         hi, lo = max(hi, o, ca), min(lo, o, ca)
-        rows[b["date"][:10]] = (o, hi, lo, ca, float(b.get("volume") or 0.0), float(c), float(b.get("split_adj") or 1.0))
+        # B3 COTAHIST bars come restated to today's shares: close_raw is the as-traded close (split_adj is US-only)
+        rows[b["date"][:10]] = (o, hi, lo, ca, float(b.get("volume") or 0.0), float(b.get("close_raw") or c),
+                                float(b.get("split_adj") or 1.0), bool(b.get("close_raw")))
     ds = sorted(rows)
     if not ds:
         errs = "; ".join(d.get("errors") or [])
@@ -83,6 +86,7 @@ def from_payload(sec_id: str, d: dict) -> SeriesData:
                    [v[2] for v in vals], [v[3] for v in vals], [v[4] for v in vals], cur, sec.get("name"),
                    " + ".join(d.get("sources") or []), market_of(sec_id))
     s.raw_close = [v[5] for v in vals]
+    s.raw_traded = [v[7] for v in vals]
     if any(v[6] != 1.0 for v in vals):
         s.split_adj = [v[6] for v in vals]
     return s
@@ -243,7 +247,8 @@ class DirectProvider(Provider):
                     if s is None:
                         return None
                     i = bisect_right(s.dates, date.fromisoformat(cutoff)) - 1
-                    return (s.raw_close[i], prov.events_of(t.upper()), False) if i >= 0 else None
+                    # raw=True: an as-traded close (pitshares applies only the events up to price_day)
+                    return (s.raw_close[i], prov.events_of(t.upper()), s.raw_traded[i]) if i >= 0 else None
                 r = book.market_cap(cd, cutoff, cutoff, price_of)
                 return r["value"] if r else float("nan")
             f.mcap_fn = mcap

@@ -9,6 +9,8 @@ P is the close as stored, s_t a split factor effective on t (shares × s_t), D_t
     session; amounts are gross (JCP before its 15% withholding). Manually imported COTAHIST bars are raw
     and are converted to current-share units with brapi's stock events (factor = new shares per old share).
   - US (Tiingo): raw closes, with splitFactor and divCash on the ex date.
+  - Yahoo ids (.YF, SAP.DE, EURUSD=X): split-adjusted closes; equities/ETFs/funds reinvest cash dividends on the ex
+    date; exchange sessions (252 a year, FX 260).
   - Crypto: no distributions (total return = price). Indices (^BVSP …): as published — Ibovespa is
     already a total-return index.
   - INDEX / CMDTY / FX ids (CDI, SELIC, IPCA, IBOV, BRENT, WTI, USDBRL … — macroseries.py): the series as served by
@@ -37,16 +39,19 @@ def chain(closes: list[float], divs: dict[int, float], splits: dict[int, float])
     return pr, tr
 
 
+def current_unit_factors(dates: list[str], raw: list[bool], events: list[dict]) -> list[float]:
+    """Per bar, the product of every share event (split, reverse split, bonus) whose last cum date is on or after it:
+    a raw (pre-event) price divided by it is in today's shares. 1.0 for bars already in current units. Also used by
+    app.h_prices, so CHART and TRA restate COTAHIST the same way."""
+    from .sources.brapi import share_events
+    evs = share_events(events)
+    return [math.prod(k for dt, k in evs if dt >= d) if is_raw else 1.0 for d, is_raw in zip(dates, raw)]
+
+
 def to_current_units(dates: list[str], closes: list[float], raw: list[bool], events: list[dict]) -> list[float]:
     """Raw (pre-event) closes divided by every share event (split, reverse split, bonus) whose last cum date is on
     or after the bar."""
-    from .sources.brapi import share_events
-    evs = share_events(events)
-    out = []
-    for d, p, is_raw in zip(dates, closes, raw):
-        f = math.prod(k for dt, k in evs if dt >= d) if is_raw else 1.0
-        out.append(p / f if f else p)
-    return out
+    return [p / f if f else p for p, f in zip(closes, current_unit_factors(dates, raw, events))]
 
 
 def base_index(dates: list[str], start: str) -> int | None:
@@ -127,11 +132,14 @@ def analyse(rec: dict, period: str, today: date) -> dict:
         years.append({"year": y, "tr": tr[j1] / tr[j0] - 1, "pr": pr[j1] / pr[j0] - 1, "partial": part})
     return {
         "ticker": rec["ticker"], "name": rec.get("name"), "kind": rec["kind"], "basis": rec["basis"], "sources": rec["sources"],
-        "notes": rec["notes"], "dates": dates[i0:], "tr": [round(x / tr[i0], 6) for x in tr[i0:]],
+        "notes": rec["notes"], "currency": rec.get("currency"), "errors": rec.get("errors") or [],  # contract tra.v1
+        "ingested_at": rec.get("ingested_at"), "dividends_status": rec.get("dividends_status"),
+        "stale_reason": rec.get("stale_reason"), "dates": dates[i0:], "tr": [round(x / tr[i0], 6) for x in tr[i0:]],
         "pr": [round(x / pr[i0], 6) for x in pr[i0:]], "last": closes[-1], "last_date": dates[-1], "partial": partial,
         "metrics": {"tr": t_tr, "pr": t_pr, "div_contrib": t_tr - t_pr, "tr_ann": annualise(t_tr, days), "pr_ann": annualise(t_pr, days),
                     "vol": vol, "max_drawdown": mdd, "since": dates[i0], "days": days, "n_divs": len(window_divs),
-                    "dy_12m": dy_12m(dates, closes, divs, splits, today) if rec["kind"] in ("br", "us") else None},
+                    "dy_12m": dy_12m(dates, closes, divs, splits, today)
+                    if rec["kind"] in ("br", "us") or rec.get("pays_dividends") else None},
         "periods": periods, "years": years,
         "divs": [{"date": d, "amount": a} for d, a in window_divs[-40:]],
     }
@@ -147,7 +155,11 @@ def _brazil(t: str) -> dict:
     bars = [b for b in p["bars"] if b.get("close")]
     dates, closes = [b["date"] for b in bars], [b["close"] for b in bars]
     notes = list(p.get("errors") or [])
-    raw = [b.get("source") == cotahist.SOURCE for b in bars]
+    # h_prices already restated COTAHIST with brapi's share events (cotahist_units "current"); else convert here
+    restated = p.get("cotahist_units") == "current"
+    raw = [b.get("source") == cotahist.SOURCE and not restated for b in bars]
+    if restated:
+        notes.append("COTAHIST (bruto) convertido para ações atuais com os eventos da brapi")
     if any(raw):
         try:
             closes = to_current_units(dates, closes, raw, stats_api.h_events({}, t)["items"])
@@ -162,6 +174,8 @@ def _brazil(t: str) -> dict:
                 divs[i] = divs.get(i, 0.0) + float(d["rate"])
     return {"dates": dates, "closes": closes, "divs": divs, "splits": {}, "sources": p.get("sources") or [], "notes": notes,
             "name": (p.get("security") or {}).get("name"), "kind": "br", "divs_current_units": True,
+            "currency": "BRL", "errors": list(p.get("errors") or []), "ingested_at": p.get("ingested_at"),
+            "dividends_status": p.get("dividends_status"), "stale_reason": p.get("stale_reason"),
             "basis": "proventos brutos (dividendos, JCP, rendimentos) em ações atuais, reinvestidos no fechamento da data ex"}
 
 
@@ -183,6 +197,7 @@ def _us(r) -> dict:
             splits[i] = float(e["split_factor"])
     return {"dates": dates, "closes": closes, "divs": divs, "splits": splits, "sources": p.get("sources") or [],
             "notes": list(p.get("errors") or []), "name": (p.get("security") or {}).get("name"), "kind": "us",
+            "currency": "USD", "errors": list(p.get("errors") or []), "ingested_at": p.get("ingested_at"),
             "basis": "dividendos em dinheiro (Tiingo divCash) reinvestidos na data ex; desdobramentos pelo splitFactor"}
 
 
@@ -192,7 +207,32 @@ def _crypto(r) -> dict:
     bars = [b for b in p["bars"] if b.get("close")]
     return {"dates": [b["date"] for b in bars], "closes": [b["close"] for b in bars], "divs": {}, "splits": {},
             "sources": p.get("sources") or [], "notes": list(p.get("errors") or []), "name": (p.get("security") or {}).get("name"),
-            "kind": "crypto", "basis": "sem proventos: retorno total = preço"}
+            "kind": "crypto", "basis": "sem proventos: retorno total = preço", "currency": (p.get("security") or {}).get("currency"),
+            "errors": list(p.get("errors") or []), "ingested_at": p.get("ingested_at")}
+
+
+def _yf(r) -> dict:
+    """Any Yahoo id (SAP.DE.YF, ^N225.YF, EURUSD=X): sessions of the listing exchange (days_per_year of the security:
+    252, or 260 for FX), closes already split-adjusted; equities, ETFs and funds reinvest Yahoo's cash dividends at
+    the close of the ex date (Yahoo dates them on the ex date itself)."""
+    from . import markets
+    p = markets.prices(r)
+    sec = p.get("security") or {}
+    bars = [b for b in p["bars"] if b.get("close")]
+    dates = [b["date"] for b in bars]
+    ix = {d: i for i, d in enumerate(dates)}
+    pays = sec.get("class") in ("EQ", "ETF", "FUND") and not sec.get("unresolved")
+    divs: dict[int, float] = {}
+    for d in (p.get("dividends") or []) if pays else []:
+        i = ix.get(d.get("ex_date"))
+        if i and d.get("rate"):
+            divs[i] = divs.get(i, 0.0) + float(d["rate"])
+    return {"dates": dates, "closes": [b["close"] for b in bars], "divs": divs, "splits": {},
+            "sources": p.get("sources") or [], "notes": list(p.get("errors") or []), "name": sec.get("name"), "kind": "yf",
+            "per_year": sec.get("days_per_year") or 252, "currency": sec.get("currency"), "pays_dividends": pays,
+            "errors": list(p.get("errors") or []), "ingested_at": p.get("ingested_at"),
+            "basis": "Yahoo: fechamento ajustado por desdobramentos; dividendos em dinheiro reinvestidos na data ex" if pays
+            else "Yahoo: como publicado, sem proventos (retorno total = preço)"}
 
 
 _MACRO_BASIS = {"INDEX": "índice como publicado (CDI/Selic/IPCA: retorno acumulado, base 100; Ibovespa já é de retorno total)",
@@ -208,7 +248,7 @@ def _macro(r) -> dict:
     return {"dates": [b["date"] for b in bars], "closes": [b["close"] for b in bars], "divs": {}, "splits": {},
             "sources": p.get("sources") or [], "notes": list(p.get("errors") or []), "name": sec.get("name"),
             "kind": {"INDEX": "index", "CMDTY": "cmdty", "FX": "fx"}[r.market], "per_year": sec.get("days_per_year") or 252,
-            "currency": sec.get("currency"),
+            "currency": sec.get("currency"), "errors": list(p.get("errors") or []), "ingested_at": p.get("ingested_at"),
             "basis": _MACRO_BASIS[r.market]}
 
 
@@ -230,7 +270,8 @@ def record(ticker: str) -> dict:
         from . import customindex
         rec = customindex.record(r.symbol)
     elif r is not None:
-        rec = _us(r) if r.market == "US" else _macro(r) if markets.is_macro(r) else _crypto(r)
+        rec = (_us(r) if r.market == "US" else _yf(r) if r.market == "YF" else _macro(r) if markets.is_macro(r)
+               else _crypto(r))
     else:
         rec = _brazil(t)
     if len(rec["dates"]) < 2:

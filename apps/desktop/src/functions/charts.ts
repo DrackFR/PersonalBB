@@ -3,9 +3,10 @@ import {
   AreaSeries, BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart,
   type IChartApi, type IPriceLine, type ISeriesApi, type SeriesType, type Time,
 } from "lightweight-charts";
-import { api, qs } from "../api";
+import { api, apiContract, qs } from "../api";
 import { macroId, register, withMarket } from "../command";
 import { date, num, signClass, t } from "../format";
+import type { SecurityRefV1 } from "../contracts.gen";
 import type { View } from "../types";
 import { secLabel } from "../panels";
 import { load, save, settings } from "../state";
@@ -464,10 +465,10 @@ register({
     loading(v, macroId(v.ctx.security ?? "") ? "BCB SGS / brapi / FRED" : "brapi / COTAHIST");
     try {
       const [d, dv] = await Promise.all([
-        api(`/api/prices/${v.ctx.security}`, { signal: v.signal }),
-        vs ? api(`/api/prices/${vs}`, { signal: v.signal }).catch(() => null) : Promise.resolve(null),
+        apiContract("prices.v1", `/api/prices/${v.ctx.security}`, { signal: v.signal }),
+        vs ? apiContract("prices.v1", `/api/prices/${vs}`, { signal: v.signal }).catch(() => null) : Promise.resolve(null),
       ]);
-      const sec = d.security ?? {}, cmpSec = dv?.security ?? {};
+      const sec: Partial<SecurityRefV1> = d.security ?? {}, cmpSec: Partial<SecurityRefV1> = dv?.security ?? {};
       const macro = isMacro(sec);
       const from = range ? range[1] : cutoff(period);
       const to = range ? range[2] : "9999";
@@ -506,7 +507,10 @@ register({
                                                                                           " · total return (dividends reinvested on the cum date, gross JCP)") : "")
         : hasCmp ? t("base: preço (os dois no mesmo eixo)", "base: price (both on the same axis)")
         : macro ? (sec.base100 ? t("base: índice acumulado = 100 no início da série", "base: accumulated index = 100 at the series start") : t("base: nível publicado", "base: level as published"))
-        : adj ? t("base: ajustado por proventos (JCP bruto)", "base: dividend-adjusted (gross JCP)") : t("base: não ajustado", "base: unadjusted");
+        : adj ? t("base: ajustado por proventos (JCP bruto)", "base: dividend-adjusted (gross JCP)")
+        // Contract prices.v1: B3 closes come in today's shares (COTAHIST restated in the worker), US/crypto as traded.
+        : d.metadata?.adjustment?.close === "split_adjusted" ? t("base: ajustado por desdobramentos", "base: split-adjusted")
+        : t("base: não ajustado", "base: unadjusted");
       const trTag = (on: boolean) => (on ? el("span", { class: "muted", title: t("Retorno total: proventos reinvestidos na data-com (bruto)", "Total return: dividends reinvested on the cum date (gross)") }, " TR") : null);
       // Legend of the first n bars (all of them, or up to the replay bar: no peeking at what comes next).
       const legend = el("div", { class: "chart-legend" });
@@ -527,11 +531,15 @@ register({
           el("div", { class: "muted" }, `${d.sources.join(" + ")} · ${base} · ${macro ? sec.unit ?? sec.currency : sec.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`));
       };
       const sub = [
-        macro ? ((n: string) => (sec.unit && !n.includes(sec.unit) ? `${n} (${sec.unit})` : n))(t(sec.name ?? v.ctx.security, sec.name_en ?? sec.name ?? v.ctx.security)) : "",
-        rate ? t(`${baseName(rate.ticker)} acumulado, base 100 (comparação sempre rebaseada)`, `${baseName(rate.ticker)} accumulated, base 100 (comparison always rebased)`) : "",
+        macro ? ((n: string) => (sec.unit && !n.includes(sec.unit) ? `${n} (${sec.unit})` : n))(t(sec.name ?? v.ctx.security ?? "", sec.name_en ?? sec.name ?? v.ctx.security ?? "")) : "",
+        rate ? t(`${baseName(rate.ticker ?? "")} acumulado, base 100 (comparação sempre rebaseada)`, `${baseName(rate.ticker ?? "")} accumulated, base 100 (comparison always rebased)`) : "",
         tr && rate ? t("ação em retorno total (RAW = só preço)", "stock as total return (RAW = price only)") : "",
         vs && !hasCmp ? t(`sem dados para ${vs}`, `no data for ${vs}`) : "",
         d.errors?.length ? t("aviso: ", "warning: ") + d.errors[0] : "",
+        // Contract prices.v1 metadata: proceeds missing behind ADJ / total return, or a history of mixed bases.
+        (adj || tr) && d.metadata?.partial ? t("aviso: ", "warning: ") + d.metadata.partial_reason : "",
+        d.metadata?.adjustment?.close === "mixed" ? t("histórico misto: COTAHIST bruto + brapi em ações atuais (desdobramentos não aplicados)",
+                                                      "mixed history: raw COTAHIST + brapi in current shares (splits not applied)") : "",
       ].filter(Boolean);
       if (sub.length) v.subtitle(sub.join(" · "));
       const box = el("div", { class: "chart-box" });
@@ -607,11 +615,13 @@ register({
       chartModes({ v, chart, series: main, wrap, box, ui, total: () => all.length, show, bar: (i) => all[i],
                    fmt: (i) => date(bars[Math.max(0, Math.min(bars.length - 1, i))].date), paperOk: !norm, tags });
       chart.timeScale().fitContent();
-      v.setExport(() => ({ name: `${v.ctx.security}_${period || from}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
-        rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }));
+      if (d.metadata?.usage.export !== false) {
+        v.setExport(() => ({ name: `${v.ctx.security}_${period || from}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
+          rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }));
+      }
       const src = d.sources.join(" + ");
       v.status({ source: src, event: last.date, ingested: d.ingested_at, base,
-                 ...sourceBadge(src, d.ingested_at, 60 * 24, (d.errors ?? []).length > 0) });
+                 ...sourceBadge(src, d.ingested_at, 60 * 24, d.metadata?.stale ?? (d.errors ?? []).length > 0) });
     } catch (e) {
       showError(v, e);
     }
@@ -838,7 +848,7 @@ register({
     loading(v, id.split(":")[0]);
     try {
       const years = period === "MAX" ? 25 : Math.max(1, Math.ceil(Number(period.slice(0, -1)) / (period.endsWith("M") ? 12 : 1)) || 1);
-      const s = await api(`/api/series/${encodeURIComponent(id)}?${qs({ years })}`, { signal: v.signal });
+      const s = await apiContract("series.v1", `/api/series/${encodeURIComponent(id)}?${qs({ years })}`, { signal: v.signal });
       const from = cutoff(period);
       const obs = s.obs.filter((o: any) => o.date >= from && o.value !== null);
       if (!obs.length) return emptyState(v, "Série sem observações no período", "No observations in this period");
@@ -846,13 +856,18 @@ register({
       const box = el("div", { class: "chart-box" });
       const last = obs[obs.length - 1];
       v.body.replaceChildren(el("div", { class: "chart-wrap" },
-        el("div", { class: "chart-legend" }, `${s.label} · ${num(last.value, 4)} ${s.unit} · ${date(last.date)} · ${s.source}`), box));
+        el("div", { class: "chart-legend" }, `${s.label} · ${num(last.value, 4)} ${s.unit ?? ""} · ${date(last.date)} · ${s.source ?? ""}`
+          + ` · ${t("freq.", "freq.")} ${s.metadata?.frequency ?? s.freq ?? "?"}`), box));
       const chart = makeChart(v, box);
       const line = chart.addSeries(LineSeries, { color: cssVar("--editable"), lineWidth: 2, priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
       line.setData(obs.map((o: any) => ({ time: o.date as Time, value: o.value })));
       chart.timeScale().fitContent();
-      v.setExport(() => ({ name: id.replace(":", "_"), header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
-      v.status({ source: s.source, event: last.date, ingested: s.ingested_at, base: s.unit, ...sourceBadge(s.source, s.ingested_at, 60 * 12, s.stale) });
+      if (s.metadata?.usage.export !== false) {
+        v.setExport(() => ({ name: id.replace(":", "_"), header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
+      }
+      const src = s.source ?? undefined;
+      v.status({ source: src, event: last.date, ingested: s.ingested_at, base: s.unit ?? undefined,
+                 ...sourceBadge(src, s.ingested_at, 60 * 12, s.metadata?.stale ?? s.stale) });
     } catch (e) {
       showError(v, e);
     }

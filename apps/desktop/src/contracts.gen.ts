@@ -30,8 +30,10 @@ export interface PriceBarV1 {
   /** Basis in metadata.adjustment.adj_close. */
   adj_close?: number | null;
   volume?: number | null;
-  /** US: product of the splits after the bar (close / split_adj = today's shares). */
+  /** US only: product of the splits after the bar, close as traded (close / split_adj = today's shares). */
   split_adj?: number;
+  /** B3 only: the as-traded close of a COTAHIST bar restated to today's shares (close is current). */
+  close_raw?: number | null;
   source?: string;
   ingested_at?: string | null;
 }
@@ -44,6 +46,13 @@ export interface DividendV1 {
   label?: string;
   pay_date?: string | null;
   [key: string]: unknown;
+}
+
+export interface ShareEventV1 {
+  /** Last cum date. */
+  date: string;
+  /** New shares per old share. */
+  factor: number;
 }
 
 /** Adjustment basis: unadjusted, split_adjusted, total_return, as_published, or mixed (sources disagree). */
@@ -117,6 +126,8 @@ export interface DataMetadataV1 {
   /** Why each null metadata field is null. */
   null_reasons: Record<string, string>;
   notes: string[];
+  /** Unit of bars[].volume: shares, BRL (COTAHIST VOLTOT: traded amount) or mixed. */
+  volume_unit?: string | null;
 }
 
 /** Why a response does not follow its contract (installed app only; dev/test profiles fail the request). */
@@ -132,8 +143,8 @@ export interface ContractViolation {
 
 /** GET /api/prices/<id>: daily price series (CHART, W, DES, SEAS…). */
 export interface PricesV1 {
-  /** Contract tag of this response (prices.v1). */
-  contract: "prices.v1";
+  /** Contract tag of this response (prices.v1); absent from an older worker. */
+  contract?: "prices.v1";
   security: SecurityRefV1;
   /** Daily bars, ascending, one per date. */
   bars: PriceBarV1[];
@@ -144,8 +155,18 @@ export interface PricesV1 {
   notes?: string[];
   ingested_at?: string | null;
   /** B3 only: whether brapi proceeds were read for adj_close. */
-  dividends_status?: "fetched" | "not_fetched" | "failed";
-  metadata: DataMetadataV1;
+  dividends_status?: "fetched" | "not_fetched" | "failed" | "unavailable";
+  /** B3 only: why the proceeds were not read. */
+  dividends_note?: string | null;
+  /** Set when the source answered from its cache (refresh failed). */
+  stale_reason?: string | null;
+  /** B3 with COTAHIST bars: restated to today's shares (current) or left as traded (raw: share events unread). */
+  cotahist_units?: "current" | "raw";
+  /** B3: a restated COTAHIST close disagrees with brapi's close on the same date (basis mixed). */
+  cotahist_check?: string | null;
+  /** B3 only: brapi splits / reverse splits / bonuses read with the proceeds (absent = not read). */
+  share_events?: ShareEventV1[];
+  metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
 }
@@ -191,11 +212,11 @@ export interface ProceedV1 {
 
 /** GET /api/tr/<id>: one security's total return. */
 export interface TotalReturnV1 {
-  /** Contract tag of this response (total_return.v1). */
-  contract: "total_return.v1";
+  /** Contract tag of this response (total_return.v1); absent from an older worker. */
+  contract?: "total_return.v1";
   ticker: string;
   name: string | null;
-  kind: "br" | "us" | "crypto" | "index" | "cmdty" | "fx";
+  kind: "br" | "us" | "crypto" | "yf" | "index" | "cmdty" | "fx";
   /** How proceeds are reinvested, in words. */
   basis: string;
   /** Currency of the closes (returns are in local currency). */
@@ -205,7 +226,9 @@ export interface TotalReturnV1 {
   /** Source failures behind this item. */
   errors?: string[];
   ingested_at?: string | null;
-  dividends_status?: "fetched" | "not_fetched" | "failed" | null;
+  dividends_status?: "fetched" | "not_fetched" | "failed" | "unavailable" | null;
+  /** Set when the prices came from a cache after a failed refresh. */
+  stale_reason?: string | null;
   dates: string[];
   /** Total-return index, 1.0 on dates[0]. */
   tr: number[];
@@ -220,7 +243,7 @@ export interface TotalReturnV1 {
   periods: Record<string, PeriodReturnV1 | null>;
   years: CalendarYearReturnV1[];
   divs: ProceedV1[];
-  metadata: DataMetadataV1;
+  metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
 }
@@ -228,7 +251,7 @@ export interface TotalReturnV1 {
 export interface TotalReturnItemV1 {
   ticker: string;
   name: string | null;
-  kind: "br" | "us" | "crypto" | "index" | "cmdty" | "fx";
+  kind: "br" | "us" | "crypto" | "yf" | "index" | "cmdty" | "fx";
   /** How proceeds are reinvested, in words. */
   basis: string;
   /** Currency of the closes (returns are in local currency). */
@@ -238,7 +261,9 @@ export interface TotalReturnItemV1 {
   /** Source failures behind this item. */
   errors?: string[];
   ingested_at?: string | null;
-  dividends_status?: "fetched" | "not_fetched" | "failed" | null;
+  dividends_status?: "fetched" | "not_fetched" | "failed" | "unavailable" | null;
+  /** Set when the prices came from a cache after a failed refresh. */
+  stale_reason?: string | null;
   dates: string[];
   /** Total-return index, 1.0 on dates[0]. */
   tr: number[];
@@ -253,19 +278,19 @@ export interface TotalReturnItemV1 {
   periods: Record<string, PeriodReturnV1 | null>;
   years: CalendarYearReturnV1[];
   divs: ProceedV1[];
-  metadata: DataMetadataV1;
+  metadata?: DataMetadataV1;
 }
 
 /** GET /api/tra?tickers=…&period=…: TRA comparison. */
 export interface TraV1 {
-  /** Contract tag of this response (tra.v1). */
-  contract: "tra.v1";
+  /** Contract tag of this response (tra.v1); absent from an older worker. */
+  contract?: "tra.v1";
   period: "1M" | "3M" | "6M" | "YTD" | "1Y" | "3Y" | "5Y" | "10Y" | "MAX";
   items: TotalReturnItemV1[];
   /** Ticker → why it has no item. */
   errors: Record<string, string>;
   /** The comparison as a whole (mixed currencies or end dates are flagged here). */
-  metadata: DataMetadataV1;
+  metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
 }
@@ -278,8 +303,8 @@ export interface SeriesObsV1 {
 
 /** GET /api/series/<id>: one macro series (SERIES). */
 export interface SeriesV1 {
-  /** Contract tag of this response (series.v1). */
-  contract: "series.v1";
+  /** Contract tag of this response (series.v1); absent from an older worker. */
+  contract?: "series.v1";
   id: string;
   label: string;
   /** As published ('' when the source gives none; see metadata.unit). */
@@ -292,7 +317,7 @@ export interface SeriesV1 {
   ingested_at?: string | null;
   stale?: boolean;
   error?: string | null;
-  metadata: DataMetadataV1;
+  metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
 }
@@ -316,8 +341,8 @@ export interface CalcInputV1 {
 
 /** GET /api/calc?expr=…&years=…: CALC formula result. */
 export interface CalcV1 {
-  /** Contract tag of this response (calc.v1). */
-  contract: "calc.v1";
+  /** Contract tag of this response (calc.v1); absent from an older worker. */
+  contract?: "calc.v1";
   expr: string;
   years: number;
   freq: "D" | "W" | "M" | "Q" | "A";
@@ -326,7 +351,7 @@ export interface CalcV1 {
   ingested_at: string | null;
   stale: boolean;
   sources: string[];
-  metadata: DataMetadataV1;
+  metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
 }

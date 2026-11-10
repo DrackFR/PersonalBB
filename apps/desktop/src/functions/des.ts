@@ -3,6 +3,7 @@
 // classification, a description built from the registry, and three columns of numbered boxes (price chart, multiples,
 // dividends, corporate info, analysts, trading). Only facts from the sources are shown: a missing one reads "—".
 import { api, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { register, secLabel } from "../command";
 import { big, curSym, date, num, t } from "../format";
 import type { MenuItem } from "../menus";
@@ -36,12 +37,13 @@ async function fillFactSet(v: View, target: HTMLElement, sec: string, price: num
 
 const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"]];
 
-interface Bar { date: string; close: number | null; adj_close?: number | null; volume?: number | null; split_adj?: number }
+interface Bar { date: string; close: number | null; adj_close?: number | null; volume?: number | null; split_adj?: number; close_raw?: number | null }
 
-/** Closes in today's shares: the worker sends each bar's factor of later splits (split_adj, from the split events);
- *  sources that already give split-adjusted closes send none. */
+/** Closes in today's shares: US bars carry each bar's factor of later splits (split_adj, from the split events);
+ *  sources that already give split-adjusted closes send none. A B3 bar with close_raw is already restated by the
+ *  worker (contract prices.v1): never divided again. */
 function splitAdjusted(b: Bar[]): Bar[] {
-  return b.map((x) => (x.split_adj && x.close != null ? { ...x, close: x.close / x.split_adj } : x));
+  return b.map((x) => (x.split_adj && x.close != null && x.close_raw == null ? { ...x, close: x.close / x.split_adj } : x));
 }
 
 /** Price figures from daily bars: 1-day change, 52-week high/low with dates, year to date, 12-month total return.
@@ -219,7 +221,7 @@ register({
     try {
       const [d, px, dv] = await Promise.all([
         api(`/api/security/${sec}`, { signal: v.signal }),
-        api(`/api/prices/${sec}?${qs({ years: 2 })}`, { signal: v.signal }).catch(() => null),
+        api<PricesV1>(`/api/prices/${sec}?${qs({ years: 2 })}`, { signal: v.signal }).catch(() => null),
         /\.(CRYPTO|PERP)$/.test(sec) ? Promise.resolve(null) : api(`/api/div/${sec}`, { signal: v.signal }).catch(() => null),
       ]);
       const s = d.security, c = d.company ?? {}, q = d.quote ?? {}, m = d.metrics;

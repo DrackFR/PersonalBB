@@ -3,6 +3,7 @@
 // years in blues, months on the time axis, a value tag per line on the right axis and a legend box at the bottom.
 import { LineSeries, type ISeriesApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { register } from "../command";
 import { date, num, t } from "../format";
 import { load, save, settings } from "../state";
@@ -103,7 +104,7 @@ register({
     loading(v, "brapi / BCB SGS / FRED");
     let d: any;
     try {
-      d = await api(`/api/prices/${encodeURIComponent(sec)}?${qs({ years: n + 2 })}`, { signal: v.signal });
+      d = await api<PricesV1>(`/api/prices/${encodeURIComponent(sec)}?${qs({ years: n + 2 })}`, { signal: v.signal });
     } catch (e) {
       return showError(v, e);
     }

@@ -1146,16 +1146,21 @@ register({
           el("div", { class: "chart-legend" }, `${expr} · ${num(last.value, 4)} · ${date(last.date)} · ${t("freq.", "freq.")} ${d.freq}`), box),
         el("div", { style: { flex: "none", maxHeight: "40%", overflow: "auto" } },
           el("div", { class: "sect" }, t("Séries de entrada (clique para abrir)", "Input series (click to open)")),
-          table(d.inputs, inCols, { onRow: (r) => v.run(`SERIES ${r.id}`) }))));
+          table(d.inputs, inCols, { onRow: (r) => v.run(`SERIES ${r.id}`) }),
+          // Contract calc.v1: mixed rate/index inputs, frequency alignment, stale inputs.
+          d.metadata?.notes.length || d.metadata?.stale
+            ? el("div", { class: "note" }, [...(d.metadata.notes ?? []), d.metadata.stale_reason ?? ""].filter(Boolean).join(" · ")) : null)));
       const chart = makeChart(v, box);
       const line = chart.addSeries(LineSeries, { color: cssVar("--editable") || "#fb8b1e", lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
       line.setData(obs.map((o: any) => ({ time: o.date as Time, value: o.value })));
       const vals = obs.map((o: any) => o.value);
       if (Math.min(...vals) < 0 && Math.max(...vals) > 0) line.createPriceLine({ price: 0, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
       chart.timeScale().fitContent();
-      v.setExport(() => ({ name: `calc_${expr.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}`, header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
+      if (d.metadata?.usage.export !== false) {
+        v.setExport(() => ({ name: `calc_${expr.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}`, header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
+      }
       v.status({ source: d.sources.join(" · "), event: last.date, ingested: d.ingested_at, base: t(`fórmula sobre ${d.inputs.length} série(s)`, `formula over ${d.inputs.length} series`),
-                 ...sourceBadge(d.sources[0], d.ingested_at, 60 * 12, d.stale) });
+                 ...sourceBadge(d.sources[0], d.ingested_at, 60 * 12, d.metadata?.stale ?? d.stale) });
     } catch (e) {
       showError(v, e);
     }

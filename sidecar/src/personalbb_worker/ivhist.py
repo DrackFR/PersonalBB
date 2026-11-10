@@ -285,7 +285,8 @@ def backfill(underlying: str, weeks: int = 26) -> dict:
     from .app import h_prices  # lazy: app imports this module's routes
     u = underlying.upper()
     weeks = max(1, min(int(weeks), 104))
-    raw = {b["date"]: b["close"] for b in h_prices({}, u)["bars"] if b.get("close")}
+    # spot as traded, like the past chains' strikes (h_prices restates COTAHIST; close_raw keeps the traded close)
+    raw = {b["date"]: b.get("close_raw") or b["close"] for b in h_prices({}, u)["bars"] if b.get("close")}
     if not raw:
         raise LookupError(f"{u}: sem preços para o backfill")
     curve = options.rate_curve()

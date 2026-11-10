@@ -7,6 +7,7 @@ import {
   CandlestickSeries, LineSeries, type IChartApi, type ISeriesApi, type MouseEventParams, type Time,
 } from "lightweight-charts";
 import { api, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { num, signClass, t } from "../format";
 import { secLabel } from "../panels";
 import { settings } from "../state";
@@ -85,7 +86,7 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
 
   try {
     const [daily, ...intra] = await Promise.all([
-      needDaily ? api(`/api/prices/${sec}`, { signal: v.signal }) : Promise.resolve(null),
+      needDaily ? api<PricesV1>(`/api/prices/${sec}`, { signal: v.signal }) : Promise.resolve(null),
       ...intraKeys.map((k) => api(barsUrl(k), { signal: v.signal }).catch((e) => ({ bars: [], error: String(e?.message ?? e) }))),
     ]);
     const dailyAll = (daily?.bars ?? []).filter((b: any) => b.close != null);

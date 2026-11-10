@@ -12,6 +12,7 @@ import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./krns.css";
 import { api, API_BASE, post, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { register } from "../command";
 import { date, num, t } from "../format";
 import { settings } from "../state";
@@ -821,7 +822,7 @@ register({
     const loadCycles = () => guard(api("/api/cycl?trail=24", { signal: sig, timeoutMs: 120_000 }),
       (d) => { fine("cycles"); st.cycles = d; st.cyclesErr = ""; paintDetail(); },
       (m) => { st.cyclesErr = m; paintDetail(); retry("cycles", loadCycles); });
-    const loadOil = () => { if (!st.oil) guard(api("/api/prices/WTI.CMD?years=1", { signal: sig, timeoutMs: 60_000 }),
+    const loadOil = () => { if (!st.oil) guard(api<PricesV1>("/api/prices/WTI.CMD?years=1", { signal: sig, timeoutMs: 60_000 }),
       (d: any) => { st.oil = { bars: d?.bars ?? [] }; st.oilErr = ""; if (st.menu === "oil") paintDetail(); },
       (m) => { st.oilErr = m; if (st.menu === "oil") paintDetail(); retry("oil", loadOil); }); };
     const loadMap = () => {

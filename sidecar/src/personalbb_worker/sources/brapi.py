@@ -24,7 +24,7 @@ DEFAULT_RANGE = "3mo"
 # Documented `range` values for /api/quote/{tickers} (brapi OpenAPI, v1 quote).
 RANGES = ("1d", "2d", "5d", "7d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max")
 FREE_RANGES = ("1d", "2d", "5d", "7d", "1mo", "3mo")
-CACHE_VERSION = "v3"  # v3: dividends restated by share events only (not mergers)
+CACHE_VERSION = "v4"  # v3: dividends restated by share events only (not mergers); v4: no dividendsData = no keys
 _flights = SingleFlight()
 
 
@@ -119,9 +119,9 @@ def _refresh(ticker: str, range_: str, key: str, ttl: float) -> str:
     url = f"https://brapi.dev/api/quote/{urllib.parse.quote(ticker)}?{urllib.parse.urlencode(params)}"
     try:
         payload = get_json(url, SOURCE)
-    except Exception:
-        if rec:
-            return json.dumps({**rec["data"], "stale": True})
+    except Exception as e:
+        if rec:  # stale_error: SourceError messages never carry the URL (token)
+            return json.dumps({**rec["data"], "stale": True, "stale_error": str(e)})
         raise
     data = _ingest(ticker, range_, payload)
     store.kv_set(key, json.dumps({"epoch": time.time(), "data": data}))
@@ -152,14 +152,26 @@ def _ingest(ticker: str, range_: str, payload: dict) -> dict:
     events = [{"date": (e.get("lastDatePrior") or "")[:10], "factor": e.get("factor"), "label": e.get("label")}
               for e in ((res.get("dividendsData") or {}).get("stockDividends") or [])]
     divs = restate_dividends(divs, events)
+    # Without dividendsData the answer says nothing about proceeds or share events: the keys stay out, so callers
+    # (app.h_prices, contract prices.v1) can tell "none" from "not reported".
+    corporate = {"dividends": divs, "share_events": events} if "dividendsData" in res else {}
     return {
         "ticker": ticker, "name": res.get("longName") or res.get("shortName"), "currency": res.get("currency"),
         "price": res.get("regularMarketPrice"), "change_pct": res.get("regularMarketChangePercent"),
         "time": res.get("regularMarketTime"), "volume": res.get("regularMarketVolume"),
         "market_cap": res.get("marketCap"), "high52": res.get("fiftyTwoWeekHigh"), "low52": res.get("fiftyTwoWeekLow"),
-        "dividends": divs, "share_events": events, "bars": len(bars), "range": res.get("usedRange") or range_,
+        **corporate, "bars": len(bars), "range": res.get("usedRange") or range_,
         "source": SOURCE, "ingested_at": ingested,
     }
+
+
+def cached_quote(ticker: str) -> tuple[dict, float] | None:
+    """(data, epoch) of the newest answer quote() stored for this ticker, whatever its range or age (None when there is
+    none): proceeds and share events without a request (app.h_prices, when a recent COTAHIST import makes brapi's bars
+    unnecessary). The caller decides how old is too old."""
+    recs = [r for r in (_record(cache_key(ticker, rng)) for rng in RANGES) if r]
+    newest = max(recs, key=lambda r: r["epoch"]) if recs else None
+    return (newest["data"], newest["epoch"]) if newest else None
 
 
 def history(ticker: str, range_: str = "max") -> dict:

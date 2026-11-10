@@ -224,9 +224,10 @@ def iv_points(ticker: str, errors: list) -> tuple[list[tuple[str, float]], str |
 
 
 def nominal_closes(ticker: str) -> dict[str, float]:
-    """{date: close as stored (brapi: split-adjusted, NOT dividend-adjusted; COTAHIST: as traded)}."""
+    """{date: close as stored (brapi: split-adjusted, NOT dividend-adjusted; COTAHIST: as traded)}. h_prices restates
+    COTAHIST bars to today's shares and keeps the as-traded close in close_raw."""
     from .app import h_prices  # lazy: app imports this module's routes
-    return {b["date"]: b["close"] for b in h_prices({}, ticker)["bars"] if b.get("close")}
+    return {b["date"]: b.get("close_raw") or b["close"] for b in h_prices({}, ticker)["bars"] if b.get("close")}
 
 
 # ------------------------------------------------------------------ engine (pure)

@@ -5,6 +5,7 @@
 // T=last chg %chg, a mountain / line / candle / OHLC-bar chart with a right-hand axis, the previous close as an orange
 // dotted line, a last-price tag, optional volume and a two-row time axis.
 import { api, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { register, withMarket } from "../command";
 import { date, num, signClass, t } from "../format";
 import { type MenuItem, openMenu } from "../menus";
@@ -201,7 +202,7 @@ const abortError = () => new DOMException("aborted", "AbortError");
 async function fetchSeries(id: string, mode: string, signal: AbortSignal): Promise<Series> {
   if (mode.startsWith("D:")) {
     const years = mode.slice(2);
-    const d = await api(`/api/prices/${encodeURIComponent(id)}${years === "all" ? "" : `?years=${years}`}`, { signal });
+    const d = await api<PricesV1>(`/api/prices/${encodeURIComponent(id)}${years === "all" ? "" : `?years=${years}`}`, { signal });
     // api() turns a body cut short by an abort into {error}: never cache that as "no prices".
     if (signal.aborted) throw abortError();
     const bars = (d.bars ?? []).filter((b: any) => b.close != null && b.date);

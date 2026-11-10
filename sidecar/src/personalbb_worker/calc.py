@@ -310,7 +310,8 @@ def h_calc(q):
         freq = s.get("freq") if s.get("freq") in RANK else infer_freq(rows)
         data[sid] = Series(obs, freq)
         inputs.append({"id": sid, "label": s.get("label"), "unit": s.get("unit"), "freq": freq, "source": s.get("source"),
-                       "ingested_at": s.get("ingested_at"), "stale": s.get("stale", False), "last": rows[-1]})
+                       "ingested_at": s.get("ingested_at"), "stale": s.get("stale", False), "error": s.get("error"),
+                       "last": rows[-1]})
     result = evaluate(tree, data)
     if isinstance(result, float):
         raise ValueError("a expressão resulta num número, não numa série")

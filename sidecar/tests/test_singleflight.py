@@ -241,7 +241,8 @@ class KvCacheTest(unittest.TestCase):
 
 class BrapiQuoteTest(unittest.TestCase):
     PAYLOAD = {"results": [{"symbol": "X", "regularMarketPrice": 10.0, "historicalDataPrice": [
-        {"date": 1767225600, "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100}]}]}
+        {"date": 1767225600, "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100}],
+        "dividendsData": {}}]}  # proceeds reported (none): brapi._ingest writes "dividends" only then
 
     def test_one_request_per_ticker_and_range(self):
         ticker = f"SFQ{next(_ids)}"

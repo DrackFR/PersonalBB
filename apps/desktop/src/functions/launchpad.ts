@@ -2,6 +2,7 @@
 // CN (security news) and NEWS (market-wide filings feed with alert rows).
 // W styles (volume bars, tick arrow, flags, grouped view) live in monitor.css.
 import { api, post, qs } from "../api";
+import type { PriceBarV1, PricesV1 } from "../contracts.gen";
 import { register, withMarket } from "../command";
 import { big, curSym, date, dateTime, num, pct, sectorName, signClass, t } from "../format";
 import { load, save, settings } from "../state";
@@ -1013,11 +1014,11 @@ register({
     loading(v, "brapi / CVM");
     try {
       const [p, sec, docs] = await Promise.all([
-        api(`/api/prices/${s}`, { signal: v.signal }),
+        api<PricesV1>(`/api/prices/${s}`, { signal: v.signal }),
         api(`/api/security/${s}`, { signal: v.signal }).catch(() => null),
         api(`/api/docs/${s}`, { signal: v.signal }).catch(() => null),
       ]);
-      const b = p.bars.filter((x: any) => x.close != null);
+      const b = p.bars.filter((x): x is PriceBarV1 & { close: number } => x.close != null);
       if (b.length < 2) return emptyState(v, `Sem preços para ${s}`, `No prices for ${s}`, ["IMPORT"]);
       const last = b[b.length - 1], prev = b[b.length - 2];
       const chg = last.close / prev.close - 1;

@@ -2,6 +2,7 @@
 // already use (no worker module of its own). "Exportar PDF" prints only the sheet (window.print on a light copy
 // of it; the system dialog saves it as PDF).
 import { api, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { register } from "../command";
 import { big, curSym, date, dateTime, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
@@ -111,7 +112,7 @@ register({
     try {
       const [sec, px, comp, pro, div, docs] = await Promise.all([
         api(`/api/security/${tk}`, { signal: v.signal }),
-        soft(api(`/api/prices/${tk}?${qs({ years: 1 })}`, { signal: v.signal })),
+        soft(api<PricesV1>(`/api/prices/${tk}?${qs({ years: 1 })}`, { signal: v.signal })),
         soft(api(`/api/comps/${tk}?${qs({ n: 1 })}`, { signal: v.signal })),
         soft(api(`/api/pro/${tk}`, { signal: v.signal })),
         soft(api(`/api/div/${tk}`, { signal: v.signal })),

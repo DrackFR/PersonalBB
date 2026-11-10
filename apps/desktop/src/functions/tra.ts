@@ -1,6 +1,6 @@
 // TRA: price return vs total return (proceeds reinvested) for up to 8 securities of any market, rebased.
 import { LineSeries, type Time } from "lightweight-charts";
-import { api, qs } from "../api";
+import { apiContract, qs } from "../api";
 import { MARKETS, register, withMarket } from "../command";
 import { num, pct, signClass, t } from "../format";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
@@ -65,8 +65,8 @@ register({
     const ids = [self, ...peers];
     loading(v, t("preços e proventos", "prices and proceeds"));
     try {
-      const d = await api(`/api/tra?${qs({ tickers: ids.join(","), period })}`, { signal: v.signal });
-      const items: any[] = d.items;
+      const d = await apiContract("tra.v1", `/api/tra?${qs({ tickers: ids.join(","), period })}`, { signal: v.signal });
+      const items = d.items;
       if (!items.length) return emptyState(v, `Sem histórico: ${Object.values(d.errors).join("; ")}`, `No history: ${Object.values(d.errors).join("; ")}`);
       const color = (tk: string) => COLORS[ids.indexOf(tk)] || cssVar("--chart-line");
       const swatch = (tk: string) => el("span", { style: { color: color(tk) } }, "■ ");
@@ -110,7 +110,7 @@ register({
         ...TABLE.map((k): Col<any> => ({ key: k, label: LONG.includes(k) ? `${k} ${t("a.a.", "p.a.")}` : k, num: true, heat: true, fmt: (x) => signed(x) })),
       ];
       const perRows = items.map((a) => ({ ticker: a.ticker,
-        ...Object.fromEntries(TABLE.map((k) => [k, a.periods[k] ? a.periods[k][LONG.includes(k) ? `${mode}_ann` : mode] : null])) }));
+        ...Object.fromEntries(TABLE.map((k) => [k, a.periods[k] ? a.periods[k]![LONG.includes(k) ? (`${mode}_ann` as const) : mode] : null])) }));
 
       const years = [...new Set(items.flatMap((a) => a.years.map((y: any) => y.year as number)))].sort((x, y) => y - x).slice(0, 10);
       const yrCols: Col<any>[] = [
@@ -121,8 +121,12 @@ register({
       const yrRows = items.map((a) => ({ ticker: a.ticker,
         ...Object.fromEntries(a.years.map((y: any) => [String(y.year), { v: y[mode], partial: y.partial }])) }));
 
-      const bases = [...new Set(items.map((a) => `${a.kind === "br" ? "B3" : a.kind === "us" ? "EUA" : a.kind === "crypto" ? "Cripto" : a.kind === "cmdty" ? "Commodity" : a.kind === "fx" ? t("Câmbio", "FX") : t("Índice", "Index")}: ${a.basis}`))];
+      const bases = [...new Set(items.map((a) => `${a.kind === "br" ? "B3" : a.kind === "us" ? "EUA" : a.kind === "crypto" ? "Cripto" : a.kind === "yf" ? "Yahoo" : a.kind === "cmdty" ? "Commodity" : a.kind === "fx" ? t("Câmbio", "FX") : t("Índice", "Index")}: ${a.basis}`))];
       const notes = items.flatMap((a) => a.notes.map((n: string) => `${a.ticker}: ${n}`));
+      // Contract tra.v1: currencies, end dates or proceeds that make the comparison partial.
+      const m = d.metadata;
+      if (m?.null_reasons.currency) notes.push(m.null_reasons.currency);
+      if (m?.partial_reason) notes.push(m.partial_reason);
       fill(v.body, chips, chartArea,
         table(sumRows, sumCols, { sortable: true }),
         el("div", { class: "sect" }, mode === "tr" ? t("Retorno total por período", "Total return by period") : t("Retorno de preço por período", "Price return by period")),
@@ -146,10 +150,10 @@ register({
       }
       chart.timeScale().fitContent();
       v.subtitle(main?.name ?? self);
-      v.setExport(() => tableExport(`retorno_${ids.join("_")}_${period}`, sumRows, sumCols));
+      if (m?.usage.export !== false) v.setExport(() => tableExport(`retorno_${ids.join("_")}_${period}`, sumRows, sumCols));
       v.status({ source: [...new Set(items.flatMap((a) => a.sources))].join(" + "),
                  base: `${mode === "tr" ? t("retorno total", "total return") : t("só preço", "price only")} · ${period}`,
-                 badge: "fresh", badgeText: t("calculado", "computed") });
+                 ...(m?.stale ? { badge: "stale" as const, badgeText: t("desatualizado", "stale") } : { badge: "fresh" as const, badgeText: t("calculado", "computed") }) });
     } catch (e) {
       showError(v, e);
     }

@@ -9,6 +9,7 @@
 // [? help] [↗ pop out] [□ maximise] [× close]. The red numbered action bar (.pact) stays in the DOM but is hidden;
 // "90 GO" etc. open those menus anchored to the gear.
 import { api } from "./api";
+import type { PriceBarV1, PricesV1 } from "./contracts.gen";
 import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
 import { big, curSym, date, dateTime, num, t } from "./format";
@@ -43,13 +44,13 @@ const quoteCache = new Map<string, { at: number; q: Promise<Quote> }>();
 function quoteFor(sec: string): Promise<Quote> {
   const hit = quoteCache.get(sec);
   if (hit && Date.now() - hit.at < 60_000) return hit.q;
-  const q = api(`/api/prices/${sec}`).then((d: any) => {
-    const bars = d.bars.filter((b: any) => b.close != null);
+  const q = api<PricesV1>(`/api/prices/${sec}`).then((d) => {
+    const bars = d.bars.filter((b): b is PriceBarV1 & { close: number } => b.close != null);
     const last = bars[bars.length - 1], prev = bars[bars.length - 2];
     if (!last) throw new Error("no bars");
     const chg = prev ? last.close - prev.close : null;
-    return { last: last.close, chg, pct: prev && chg != null ? (chg / prev.close) * 100 : null, vol: last.volume,
-             open: last.open, high: last.high, low: last.low, date: last.date,
+    return { last: last.close, chg, pct: prev && chg != null ? (chg / prev.close) * 100 : null, vol: last.volume ?? null,
+             open: last.open ?? null, high: last.high ?? null, low: last.low ?? null, date: last.date,
              spark: bars.slice(-30).map((b: any) => b.close), currency: d.security?.currency ?? null, source: last.source ?? null };
   });
   q.catch(() => quoteCache.delete(sec));

@@ -1,5 +1,6 @@
 // HP (historical price table), BETA (regression vs benchmark), CORR (correlation matrix).
 import { api, qs } from "../api";
+import type { PricesV1 } from "../contracts.gen";
 import { register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import { secLabel } from "../panels";
@@ -35,7 +36,7 @@ register({
       ...chipRow(v, HP_FREQ, freq, HP_FREQ.map((f) => f[0])));
     loading(v, "brapi / COTAHIST");
     try {
-      const d = await api(`/api/prices/${v.ctx.security}`, { signal: v.signal });
+      const d = await api<PricesV1>(`/api/prices/${v.ctx.security}`, { signal: v.signal });
       const daily = d.bars.filter((b: any) => b.date >= cutoff(period) && b.close != null);
       const bars = freq === "DAILY" ? daily : resample(daily, freq as "WEEKLY" | "MONTHLY");
       if (!bars.length) return emptyState(v, "Sem preços no período", "No prices in this period", ["IMPORT"]);
