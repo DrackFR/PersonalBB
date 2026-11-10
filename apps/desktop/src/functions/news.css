@@ -27,6 +27,7 @@
 .nws-spark { display: inline-flex; }
 .nws-aist { margin-left: auto; min-width: 0; overflow: hidden; color: #8c8c8c; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 .nws-aist.off { color: #c47a2c; }
+.nws-aist.busy { color: var(--bb-amber); }
 
 .nws-list td.nws-h { color: #fca434; }
 .nws-trl { color: #ffd60a; }

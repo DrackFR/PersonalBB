@@ -11,7 +11,7 @@ import { el, emptyState, fill, loading, showError, sparkline, table, tableExport
 import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
 import { openStory } from "./storyreader";
-import { aiState, aiWanted, arrange, headlineText, newsPrefs, rankItems, rated, relBars, relClass, saveNewsPrefs, shownTr, storyWeight, verdictOf, type NewsPrefs } from "./newsai";
+import { aiState, aiWanted, arrange, headlineText, newsPrefs, rankItems, rated, ratedNow, relBars, relClass, saveNewsPrefs, shownTr, storyWeight, verdictOf, type NewsPrefs } from "./newsai";
 import { FS_FIELDS, fsConfigured, fsForwardMemo, fsNotice, fsValues, isFsField } from "./factsetkit";
 import "./factset.css";
 import "./monitor.css";
@@ -1329,7 +1329,9 @@ register({
       aiSt.textContent = !aiWanted(prefs) ? t("IA desligada (Opções)", "AI off (Options)")
         : aiState.disabled ? t("IA: defina ANTHROPIC_API_KEY em SOURCES", "AI: set ANTHROPIC_API_KEY in SOURCES")
         : aiState.error ? `IA: ${aiState.error}`
-        : `${prefs.rate && prefs.translate ? t("Relevância e tradução", "Relevance and translation") : prefs.rate ? t("Relevância", "Relevance") : t("Tradução", "Translation")}: Claude Haiku 5.5 · ${aiState.rated} ${t("analisadas", "checked")}`;
+        : `${prefs.rate && prefs.translate ? t("Relevância e tradução", "Relevance and translation") : prefs.rate ? t("Relevância", "Relevance") : t("Tradução", "Translation")}: Claude Haiku 5.5 · ${ratedNow()} ${t("analisadas", "checked")}`
+          + (aiState.pending ? ` · ${t(`analisando ${aiState.pending}…`, `checking ${aiState.pending}…`)}` : "");
+      aiSt.classList.toggle("busy", !!aiState.pending && aiWanted(prefs));
       aiSt.title = `${t("Cada manchete é classificada uma vez por Claude Haiku 5.5 (effort médio); só as que estão em outro idioma são traduzidas; custo nesta sessão", "Each headline is rated once by Claude Haiku 5.5 (medium effort); only those in another language are translated; cost this session")} US$ ${aiState.cost.toFixed(4)}`;
     };
     v.tool.replaceChildren(
@@ -1381,8 +1383,10 @@ register({
                  badge: failed.length ? "stale" : "fresh", badgeText: t("ao vivo", "live") });
       if (first && (again === "topic" || again === "pub")) openMenu(optsBtn, again === "topic" ? topicItems() : pubItems(), { plain: true });
       if (!showSources && aiWanted(prefs)) {
-        rankItems(all.map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal,
-                  () => { paintAi(); keepScroll(draw); }).then(() => { if (!v.signal.aborted) paintAi(); });
+        // In display order, so the rows on screen are checked (and translated) first.
+        rankItems(arrange(all, (g: any) => g.key, prefs, storyWeight).map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })),
+                  v.signal, () => { paintAi(); keepScroll(draw); }, () => { if (!v.signal.aborted) paintAi(); })
+          .then(() => { if (!v.signal.aborted) paintAi(); });
       }
     };
     await paint(true);

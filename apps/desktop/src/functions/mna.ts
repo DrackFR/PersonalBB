@@ -148,7 +148,7 @@ register({
       const us = last?.us, br = last?.br;
       const bits: (string | HTMLElement)[] = [];
       if (us?.refreshing) bits.push(el("span", { class: "mna-busy" }, `${t("SEC: lendo em segundo plano", "SEC: reading in the background")}${us.phase ? ` (${us.phase})` : ""}…`));
-      if (us?.error) bits.push(el("span", { class: "mna-err" }, `SEC: ${us.error}`));
+      if (us?.error) bits.push(el("span", { class: "mna-err" }, `SEC: ${String(us.error).replace(/^SEC EDGAR: /, "")}`));
       if (br?.error) bits.push(el("span", { class: "mna-err" }, `CVM: ${br.error}`));
       if (br?.latest_delivery) bits.push(`${t("CVM IPE: entrega mais recente", "CVM IPE: latest delivery")} ${date(br.latest_delivery)}`);
       if (last?.error) bits.push(el("span", { class: "mna-err" }, last.error));

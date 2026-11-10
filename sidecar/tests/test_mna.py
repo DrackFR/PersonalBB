@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 from personalbb_worker import mna, store
+from personalbb_worker.net import SourceError
 
 TODAY = date.today()
 D = lambda n: (TODAY - timedelta(days=n)).isoformat()  # noqa: E731
@@ -341,6 +342,43 @@ class StoreAndRouteTest(unittest.TestCase):
         self.assertEqual(json.loads(rows[0]["data"])["docs"], {"ex99.htm": "EX-99.1", "t8k.htm": "8-K"})
         pend = mna.pending_docs(mna._load_filings())
         self.assertEqual([u.rsplit("/", 1)[1] for u, _ in pend], ["ex99.htm", "t8k.htm"])
+
+    def test_efts_500_is_retried_and_one_failed_query_keeps_the_rest(self):
+        page = {"hits": {"total": {"value": 1}, "hits": [
+            hit("0009-26-2", "8-K", [DealsTest.TGT], D(2), "t8k.htm", "8-K", items=["1.01"])]}}
+        empty = {"hits": {"total": {"value": 0}, "hits": []}}
+        flaky = {"n": 0}
+
+        def fake(url, source, timeout=30, headers=None):
+            if "forms=425" in url:
+                raise SourceError("SEC EDGAR", "HTTP 500", status=500)       # never recovers
+            if "merger" in url and flaky["n"] < 1:
+                flaky["n"] += 1
+                raise SourceError("SEC EDGAR", "HTTP 500", status=500)       # recovers on the retry
+            return page if "forms=8-K" in url and "merger" in url else empty
+
+        with mock.patch.object(mna, "get_json", side_effect=fake), mock.patch.object(mna.edgar, "_headers", return_value={}), \
+                mock.patch.object(mna, "GAP", 0), mock.patch.object(mna, "EFTS_BACKOFF", 0), \
+                mock.patch.object(mna, "get_bytes", return_value=b"<html></html>"):
+            with self.assertRaises(SourceError) as cm:
+                mna.scan_us(D(5), TODAY.isoformat())
+            self.assertIn("1 de", str(cm.exception))
+            self.assertEqual(cm.exception.status, 500)
+            self.assertEqual(len(mna._load_filings()), 1)                      # the merger filing was stored anyway
+            mna._run([(D(5), TODAY.isoformat())], D(5), TODAY.isoformat())
+            self.assertIsNone(mna.coverage())                                  # partial scan: retried, not covered
+            self.assertIn("HTTP 500", mna._job["error"])
+        mna._job.update(error=None, error_at=0.0)
+
+    def test_doc_5xx_left_pending(self):
+        mna.save_filings({f["key"]: f for f in [filing("d1", "SC TO-T", [DealsTest.TGT, DealsTest.ACQ], D(3),
+                                                       docs={"ex99.htm": "EX-99.1"})]})
+        pend = mna.pending_docs(mna._load_filings())
+        self.assertEqual(len(pend), 1)
+        with mock.patch.object(mna, "get_bytes", side_effect=SourceError("SEC EDGAR", "HTTP 500", status=500)), \
+                mock.patch.object(mna.edgar, "_headers", return_value={}), mock.patch.object(mna, "GAP", 0):
+            self.assertEqual(mna.analyze_pending(mna._load_filings()), 0)       # skipped, no exception
+        self.assertEqual(mna.pending_docs(mna._load_filings()), pend)          # still pending for the next round
 
     def test_route_filters(self):
         mna.save_filings({f["key"]: f for f in [

@@ -51,6 +51,9 @@ PAGE = 100                # EFTS page size
 MAX_PAGES = 8             # per query and range
 MAX_DOCS = 60            # documents fetched per background round (value / role extraction)
 DOC_MAX_CHARS = 400_000
+EFTS_RETRIES = 2          # extra tries of an EFTS page that answered 5xx
+EFTS_BACKOFF = 2.0        # seconds before the first of them (then doubled)
+DOC_FAILURES = 3          # documents the SEC fails to serve before a background round gives up
 GAP = 0.15                # extra pause between this module's SEC requests (fair access: well under 10 req/s)
 RETENTION_DAYS = 400
 CVM_FILE_TTL = 3600
@@ -428,12 +431,28 @@ def fts_url(q: str, forms: str, start: str, end: str, offset: int = 0, ciks: str
     return f"{FTS_URL}?{urllib.parse.urlencode(p)}"
 
 
+def _server_error(e: SourceError) -> bool:
+    return e.status is not None and 500 <= e.status < 600
+
+
+def _fts_get(url: str):
+    """One EFTS page. EFTS answers sporadic HTTP 500s that clear on a second try, and net.py retries only
+    429/502/503/504, so 5xx are retried here (EFTS_RETRIES times, EFTS_BACKOFF doubling)."""
+    for attempt in range(EFTS_RETRIES + 1):
+        _pace()
+        try:
+            return get_json(url, edgar.SOURCE, timeout=40, headers=edgar._headers())
+        except SourceError as e:
+            if attempt >= EFTS_RETRIES or not _server_error(e):
+                raise
+        time.sleep(EFTS_BACKOFF * 2 ** attempt)
+
+
 def fts_search(q: str, forms: str, start: str, end: str, ciks: str | None = None, max_pages: int = MAX_PAGES) -> tuple[list, int]:
     """(hits, total) of one EDGAR full-text search, paging 100 at a time up to max_pages."""
     hits, total, offset = [], 0, 0
     for _ in range(max_pages):
-        _pace()
-        d = get_json(fts_url(q, forms, start, end, offset, ciks), edgar.SOURCE, timeout=40, headers=edgar._headers())
+        d = _fts_get(fts_url(q, forms, start, end, offset, ciks))
         h = (d or {}).get("hits") or {}
         page = h.get("hits") or []
         total = int((h.get("total") or {}).get("value") or 0)
@@ -470,15 +489,29 @@ def save_filings(found: dict[str, dict]) -> int:
 
 
 def scan_us(start: str, end: str, ciks: str | None = None, max_pages: int = MAX_PAGES) -> dict:
-    """Run every deal query for [start, end] (optionally one company) and store the filings. Raises SourceError."""
+    """Run every deal query for [start, end] (optionally one company) and store the filings. A query that fails does
+    not stop the others: what came back is stored, then SourceError says how many failed (the caller retries)."""
     found: dict[str, dict] = {}
     totals = {}
+    errors: list[SourceError] = []
     for tag, q, forms in QUERIES:
-        hits, total = fts_search(q, forms, start, end, ciks, max_pages)
+        try:
+            hits, total = fts_search(q, forms, start, end, ciks, max_pages)
+        except SourceError as e:
+            if e.status is None and "SEC_USER_AGENT" in str(e):
+                raise                                   # no contact configured: every query would fail the same way
+            errors.append(e)
+            continue
         totals[f"{tag}:{forms[:20]}"] = total
         for k, f in filings_from_hits(hits, tag).items():
             found[f["key"]] = merge_filing(found.get(f["key"]), f)
     save_filings(found)
+    if errors:
+        e0 = errors[0]
+        why = f"HTTP {e0.status}" if e0.status else str(e0).split(": ", 1)[-1][:80]
+        hint = " — instabilidade da SEC; nova tentativa em 2 min" if _server_error(e0) else ""
+        raise SourceError(edgar.SOURCE, f"busca textual falhou em {len(errors)} de {len(QUERIES)} consultas ({why}){hint}",
+                          status=e0.status)
     return {"filings": len(found), "totals": totals}
 
 
@@ -508,8 +541,10 @@ def pending_docs(filings: list[dict], limit: int = MAX_DOCS) -> list[tuple[str, 
 
 
 def analyze_pending(filings: list[dict], limit: int = MAX_DOCS) -> int:
+    """Read up to `limit` pending documents. A document the SEC fails to serve (5xx, network) is left pending for the
+    next round; after DOC_FAILURES of them the round stops and the last error is raised."""
     conn = _db()
-    n = 0
+    n = failed = 0
     for url, adsh in pending_docs(filings, limit):
         try:
             _pace()
@@ -517,6 +552,11 @@ def analyze_pending(filings: list[dict], limit: int = MAX_DOCS) -> int:
         except SourceError as e:
             if e.status in (404, 410):
                 data = {"value": None, "role": None, "error": f"HTTP {e.status}"}
+            elif (e.status is None and "SEC_USER_AGENT" not in str(e)) or _server_error(e):
+                failed += 1
+                if failed >= DOC_FAILURES:
+                    raise
+                continue
             else:
                 raise
         with conn:
@@ -555,16 +595,24 @@ def plan_ranges(start: str, today: str, cov: dict | None, now: float, force: boo
 
 def _run(ranges: list[tuple[str, str]], start: str, today: str):
     try:
+        errors = []
         for a, b in ranges:
             _job["phase"] = f"busca {a} → {b}"
-            scan_us(a, b)
-        if ranges:
+            try:
+                scan_us(a, b)
+            except SourceError as e:
+                if e.status is None and "SEC_USER_AGENT" in str(e):
+                    raise
+                errors.append(e)                        # partial results are stored; coverage is not advanced
+        if ranges and not errors:
             cov = coverage()
             store.kv_set(COV_KEY, json.dumps({"from": min(start, (cov or {}).get("from") or start), "to": today,
                                               "at": time.time(), "fetched_at": now_iso()}))
         _job["phase"] = "documentos"
         window = _load_filings("WHERE market='US' AND filed >= ?", (_minus(today, MAX_DAYS),))
         _job["docs"] = analyze_pending(window, MAX_DOCS)
+        if errors:
+            raise errors[0]
         _job["error"] = None
     except SourceError as e:
         _job.update(error=str(e)[:200], error_at=time.time())

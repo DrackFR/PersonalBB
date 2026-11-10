@@ -44,8 +44,12 @@ const lang = () => (settings.lang === "en" ? "en" : "pt");
 const vkey = (id: string) => `${lang()}:${id}`;
 export const verdictOf = (id: string): Verdict | undefined => verdicts.get(vkey(id));
 
-/** Last outcome, for the status chip: how many rated, the model, the session's cost, and why AI is off if it is. */
-export const aiState = { rated: 0, cost: 0, model: "Claude Haiku 5.5", disabled: "" as string, error: "" as string };
+/** Last outcome, for the status chip: how many rated, the model, the session's cost, and why AI is off if it is.
+ *  `pending` = headlines still waiting in the run in progress (0 when idle): after a `:lang` switch every headline is
+ *  checked again in the new language, which takes a minute or so, and the chip says so instead of looking idle. */
+export const aiState = { rated: 0, pending: 0, cost: 0, model: "Claude Haiku 5.5", disabled: "" as string, error: "" as string };
+/** Headlines checked in the terminal's current language (not those of a run in the other one). */
+export const ratedNow = () => { const p = `${lang()}:`; let n = 0; for (const k of verdicts.keys()) if (k.startsWith(p)) n++; return n; };
 
 let inflight: Promise<boolean> | null = null;
 
@@ -62,9 +66,10 @@ function wireId(id: string): string {
 }
 
 /** Rate the headlines not rated yet (several requests while the worker reports more pending; `onRound` runs after
- *  each one that brought verdicts, so the list fills in as they arrive). True when any verdict arrived. One run at
- *  a time across panels. */
-export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound?: () => void): Promise<boolean> {
+ *  each one that brought verdicts, so the list fills in as they arrive; `onStart` when a run with work begins, for the
+ *  "translating…" chip). Items are sent in the order given: pass them in display order so the rows on screen come
+ *  first. True when any verdict arrived. One run at a time across panels. */
+export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound?: () => void, onStart?: () => void): Promise<boolean> {
   if (!aiWanted()) return false;
   while (inflight) await inflight.catch(() => false);  // NEWS and TOP both call: never two runs at once
   // One language for the whole run: a :lang switch meanwhile must not file verdicts under the other language.
@@ -76,6 +81,8 @@ export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound
     let got = false;
     for (let round = 0; round < 4; round++) {
       const left = todo.filter((x) => !verdicts.has(key(x.id)));
+      aiState.pending = left.length;
+      if (round === 0 && left.length) onStart?.();
       if (!left.length || signal?.aborted) break;
       const sent = new Map(left.slice(0, 160).map((x) => [wireId(x.id), x] as const));
       const d = await post("/api/ai/news/rank", { lang: lg, items: [...sent].map(([id, x]) => ({
@@ -91,6 +98,7 @@ export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound
         verdicts.set(key(id), v);
       }
       aiState.rated = [...verdicts.keys()].filter((k) => k.startsWith(`${lg}:`)).length;
+      aiState.pending = todo.filter((x) => !verdicts.has(key(x.id))).length;
       got ||= fresh;
       if (fresh && !signal?.aborted) onRound?.();
       if (d.disabled || d.error || !d.pending) break;
@@ -105,6 +113,7 @@ export async function rankItems(items: RankItem[], signal?: AbortSignal, onRound
     return false;
   } finally {
     if (inflight === run) inflight = null;
+    aiState.pending = 0;
   }
 }
 
