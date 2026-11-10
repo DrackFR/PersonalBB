@@ -227,3 +227,17 @@ date) before starting.
 | OB-3.1–3.6 | ~20 chart studies + registry, technical screen + signals, `REG` (needs packs), PAIR upgrades, factor risk | — | planned |
 | OB-4.0–4.7 | UI↔worker token, exposure allow-list, route/field catalogue, **MCP server** (stdio, read-only; decided 2026-11-09), routines + recipes, link channels, connector contract tests, matplotlib chart images (`plots` pack) | — | planned |
 | OB-5.1–5.7 | ASK: follow-up chips, feedback, `show_chart`, save-as-workflow, screen awareness, external MCP tools, PDF highlight | — | planned |
+
+## Consolidation stage 1 (C00–C06, audit `../auditoria-2026-11-09/AUDITORIA_E_PLANO.md`) — claimed 2026-11-09 (session "consolidation"; sub-agents K-C01…K-C05 own only the files listed in their brief, the lead integrates shared files)
+
+Goal: gate G1, an identified candidate with all checks green. New feature work should wait for G1 (audit §1).
+
+| Id | Item | Owner | Status |
+|---|---|---|---|
+| C00 | Baseline: work already integrated in `e15cfc8`; inventory of what is still open | consolidation | in progress |
+| C01 | Dev/test/native isolation: slot ports never 1420/18100, dev data dir under PersonalBB-Dev, worktree id from the full path, config refuses the real folder in dev/test profiles, Rust supervisor + devUrl follow the slot | K-C01 | in progress |
+| C02 | ASK exposure policy: allow-list classification (public / personal / never), unclassified = denied; DCF/PLAN/CIX cases, paper and ALGO strategies behind the consent opt-in | K-C02 | in progress |
+| C03 | Restore over a corrupt target: set the original + WAL/SHM aside, validate the backup before the swap, single runbook | K-C03 | in progress |
+| C04 | BTST test failure: spec for eligibility and minimum observations, fixed clock, boundary tests | K-C04 | in progress |
+| C05 | Boot JS back under `budget.json` without raising it | K-C05 | in progress |
+| C06 | Full check round on the candidate (Python, tsc, UI tests, build, budget, cargo check, smoke) | consolidation | planned |
