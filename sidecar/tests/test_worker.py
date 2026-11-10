@@ -9,6 +9,7 @@ _tmp = tempfile.mkdtemp(prefix="pbb-test-")
 os.environ["PERSONALBB_MODE"] = "fixtures"
 os.environ["PERSONALBB_STATE_DIR"] = os.path.join(_tmp, "state")
 os.environ["PERSONALBB_DATA_DIR"] = os.path.join(_tmp, "data")
+os.environ["PERSONALBB_PROFILE"] = "test"  # config.py refuses dirs inside the real %LOCALAPPDATA%\PersonalBB
 
 from personalbb_worker import bonds, ledger, screen, store  # noqa: E402
 from personalbb_worker.calendar_br import business_days, easter, is_business_day  # noqa: E402

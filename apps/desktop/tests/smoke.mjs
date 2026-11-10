@@ -56,7 +56,8 @@ async function servers() {
   const worker = start("python3", ["-m", "personalbb_worker"], {
     cwd: path.join(repo, "sidecar"),
     env: { ...env, PYTHONPATH: "src", PERSONALBB_MODE: "fixtures", PERSONALBB_PORT: String(WORKER_PORT),
-           PERSONALBB_STATE_DIR: path.join(tmp, "st"), PERSONALBB_DATA_DIR: path.join(tmp, "dt"), PERSONALBB_VAULT: "0" },
+           PERSONALBB_STATE_DIR: path.join(tmp, "st"), PERSONALBB_DATA_DIR: path.join(tmp, "dt"), PERSONALBB_VAULT: "0",
+           PERSONALBB_PROFILE: "test" },
   }, log);
   const vite = start(process.execPath, [path.join(desktop, "node_modules/vite/bin/vite.js"), "."], {
     cwd: desktop,

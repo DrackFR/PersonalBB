@@ -16,7 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import ai, docviewer, store
+from . import ai, ai_exposure, docviewer, store
 from .net import now_iso
 
 PROMPT_VERSION = "v1"
@@ -462,10 +462,7 @@ def nl_sql(body: dict) -> dict:
     question = (body.get("question") or "").strip()
     if not question:
         raise ValueError("escreva a pergunta")
-    sch = ql.schema(counts=False)
-    hidden = ai.OWN_TABLES | (set() if s["allow_portfolio"] else ai.PRIVATE_TABLES)
-    tables = "\n".join(f"{t['name']}({', '.join(c['name'] + ' ' + c['type'] for c in t['columns'])})"
-                       for t in sch["tables"] if not t.get("blocked") and t["name"] not in hidden)
+    tables = sql_schema_text(ql.schema(counts=False), bool(s["allow_portfolio"]))
     system = [{"type": "text", "cache_control": {"type": "ephemeral"}, "text":
                "You write one read-only SQLite SELECT (or WITH … SELECT) for the PersonalBB QL console. Use only the "
                "tables and columns listed. Dates are ISO text (YYYY-MM-DD). Prefer explicit column lists, ORDER BY "
@@ -496,3 +493,12 @@ ROUTES_POST = [
     (r"^/api/ai/news/rank$", news_rank),
     (r"^/api/ai/sql$", nl_sql),
 ]
+def sql_schema_text(sch: dict, allow_personal: bool) -> str:
+    """The schema listing sent to the model: only tables ai_exposure lets the assistant read (public; personal
+    only with the ASK portfolio opt-in). never-class, unclassified and blocked tables are not even named."""
+    return "\n".join(f"{t['name']}({', '.join(c['name'] + ' ' + c['type'] for c in t['columns'])})"
+                     for t in sch["tables"]
+                     if not t.get("blocked") and t["name"].lower() not in ai.OWN_TABLES
+                     and ai_exposure.table_allowed(t["name"], allow_personal))
+
+

@@ -12,7 +12,11 @@ export const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === 
 const installed = isTauri && !import.meta.env?.DEV;
 // A Tauri dev window (scripts/dev.ps1 desktop) is served by the slot's Vite like a browser tab: /api goes through its
 // proxy to the slot's worker, never to the installed app's fixed port.
-export const API_BASE = installed ? "http://127.0.0.1:18100" : "";
+/** Fixed port of the installed app's worker. Dev/test workers (18111-18112, 18140-18159) are reached through the Vite proxy, so the UI does not know their port. */
+export const INSTALLED_WORKER_PORT = 18100;
+export const API_BASE = installed ? `http://127.0.0.1:${INSTALLED_WORKER_PORT}` : "";
+/** "127.0.0.1:<port>" of the worker in use, or "" when unknown (dev/test windows behind the proxy). */
+export const workerAddr = (): string => (API_BASE ? new URL(API_BASE).host : "");
 
 export type ApiErrorKind = "timeout" | "offline" | "http";
 
@@ -157,7 +161,7 @@ function parse(raw: Raw): any {
 function offlineMessage(): string {
   return installed
     ? t("O serviço de dados está reiniciando… tente de novo em instantes.", "The data service is restarting… try again in a moment.")
-    : t("Worker indisponível (127.0.0.1:18100) — inicie com scripts/dev.ps1 worker", "Worker unavailable (127.0.0.1:18100) — start it with scripts/dev.ps1 worker");
+    : t("Worker indisponível — inicie com scripts/dev.ps1 worker", "Worker unavailable — start it with scripts/dev.ps1 worker");
 }
 
 function timeoutError(ms: number): ApiError {

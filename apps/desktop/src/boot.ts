@@ -1,4 +1,4 @@
-// Loading screen + connection guard for the local worker (127.0.0.1:18100).
+// Loading screen + connection guard for the local worker (installed app: 127.0.0.1:18100; dev/test: the slot's port behind the Vite proxy).
 //  * waitForWorker(): in the main window the loading screen (boot.css: logo lockup and "Loading…" on the left, world
 //    map on the right, legal note at the bottom) shows at once on every start, polls /api/health every 300 ms and stays
 //    at least MIN_MS, so a fast start does not flash it. When the worker answers it resolves, main.ts builds the app
@@ -11,7 +11,7 @@
 //    non-blocking "Reconectando…" banner and polls health every second until it answers.
 // Works the same in a plain browser (Vite dev, no __TAURI_INTERNALS__): only the shell state is missing.
 import "./boot.css";
-import { API_BASE } from "./api";
+import { API_BASE, workerAddr } from "./api";
 import { t } from "./format";
 
 interface ShellStatus {
@@ -103,9 +103,10 @@ function stateText(st: ShellStatus | null, elapsed: number): string {
       : "";
   }
   const extra = st.restarts ? t(` (reinícios: ${st.restarts})`, ` (restarts: ${st.restarts})`) : "";
+  const port = workerAddr().split(":")[1] ?? "";
   switch (st.state) {
-    case "port_in_use": return t("Porta 18100 ocupada por outro programa — feche-o para o PersonalBB iniciar o servidor.",
-                                 "Port 18100 is taken by another program — close it so PersonalBB can start its server.");
+    case "port_in_use": return t(`Porta ${port} ocupada por outro programa — feche-o para o PersonalBB iniciar o servidor.`,
+                                 `Port ${port} is taken by another program — close it so PersonalBB can start its server.`);
     case "failed": return (st.detail || t("O servidor local falhou ao iniciar.", "The local server failed to start.")) + extra;
     case "restarting": return (st.detail || t("O servidor parou — reiniciando…", "The server stopped — restarting…")) + extra;
     default: return elapsed > 8000 ? t("Primeira inicialização pode levar alguns segundos…", "First start can take a few seconds…") : "";
@@ -165,7 +166,7 @@ export async function waitForWorker(): Promise<void> {
           log.replaceChildren(t("Log: ", "Log: ") + st.log_path, copy);
         }
         // address and clock once the wait is longer than a normal start
-        meta.textContent = elapsed > 2000 ? `127.0.0.1:18100 · ${Math.floor(elapsed / 1000)} s` : "";
+        meta.textContent = elapsed > 2000 ? `${workerAddr() ? workerAddr() + " · " : ""}${Math.floor(elapsed / 1000)} s` : "";
         await sleep(POLL_MS);
       }
     })();
@@ -192,7 +193,7 @@ async function reconnect() {
   document.body.append(banner);
   while (!(await healthy(1500))) {
     const st = await shellStatus();
-    if (banner && st?.state === "port_in_use") banner.firstChild!.textContent = t("Porta 18100 ocupada por outro programa", "Port 18100 taken by another program");
+    if (banner && st?.state === "port_in_use") banner.firstChild!.textContent = t(`Porta ${workerAddr().split(":")[1] ?? ""} ocupada por outro programa`, `Port ${workerAddr().split(":")[1] ?? ""} taken by another program`);
     await sleep(1000);
   }
   banner?.remove();

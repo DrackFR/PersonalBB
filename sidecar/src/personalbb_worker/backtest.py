@@ -18,6 +18,16 @@ Target weights at each rebalance:
 An asset enters only once it has a price (and, for optimised methods, floor(0.8 × lookback × 252/365) of its own
 sessions in [rebalance day − lookback, rebalance day) — see docs/backtest-eligibility.md); eligibility is checked on
 rebalance days only; weights are renormalised over the eligible assets.
+Flat assets: an eligible asset whose SAMPLE variance in the window (before any LW shrinkage) is zero, non-finite or
+below FLAT_VAR × the median of the eligible set is a stale/suspended price; it is left out of that rebalance's solver
+input (row["dropped"], counted in the notes) — otherwise MINVAR and RP pile into it.
+Optimiser fallback: when a rebalance has no optimised answer — fewer than MIN_COMMON common returns, every asset flat,
+MAXSHARPE with no attainable return above the CDI of the window (Sharpe ≤ 0 everywhere: undefined), or the solver
+raising ArithmeticError (no convergence) — the target is equal weight of that rebalance's (non-flat) eligible set
+(data before the rebalance only, always within the weight bounds). Each such rebalance carries row["fallback"] = reason,
+the notes count them by reason, metrics.fallback_share is their share and above FALLBACK_BIAS a bias line says the
+result mixes the method with EW. Previous weights (path-dependent, hides the failure), min-variance (can fail the same
+way) and cash (market timing the strategy never asked for) were rejected — see docs/backtest-eligibility.md.
 
 Simulation (daily, close to close): holdings are units of each asset's total-return index, so proceeds are
 reinvested in the same asset. On a rebalance day the portfolio trades at the close to the target weights; cost =
@@ -33,6 +43,7 @@ JCP), long-only without borrow, no liquidity limits or market impact beyond the 
 """
 
 import math
+import statistics
 from bisect import bisect_left, bisect_right
 from datetime import date, timedelta
 
@@ -50,6 +61,16 @@ POOL = 300
 LOOKBACK = {"6M": 182, "1Y": 365, "2Y": 730, "3Y": 1095}
 MAX_FIXED, MAX_OPT = 40, 20
 MIN_COMMON = 60          # common daily returns needed to optimise at a rebalance (else equal weight)
+# Rebalances where the optimiser has no answer hold equal weights of the eligible set (reason in row["fallback"]).
+FB_FEW_COMMON = "poucos pregões em comum (pesos iguais)"
+FB_DEGENERATE = "nenhum ativo com variância na janela (pesos iguais)"
+# An asset whose SAMPLE variance in the window is below FLAT_VAR × the median of the eligible set (vol below 1% of the
+# median vol; zero or non-finite always) is a stale/suspended price, not a near-riskless asset: MINVAR/RP would pile
+# into it (LW shrinkage hides an exact zero). It is left out of that rebalance's solver input (row["dropped"]).
+FLAT_VAR = 1e-4
+FALLBACK_BIAS = 0.25     # share of fallback rebalances above which the method label gets a bias line
+FB_NO_EXCESS = "nenhuma carteira possível rende acima do CDI na janela — máximo Sharpe indefinido (pesos iguais)"
+FB_SOLVER = "otimizador falhou"
 B3_FEES_BPS = 3.0        # B3 emolumentos 0,005% + liquidação 0,025% (pessoa física, ações à vista)
 
 
@@ -171,9 +192,18 @@ def _window(obs_dates: list[str], obs: list[float], end_excl: str, since: str) -
     return dict(zip(obs_dates[a:b], obs[a:b]))
 
 
+def _sample_var(c: list[float]) -> float:
+    m = sum(c) / len(c)
+    return sum((x - m) ** 2 for x in c) / (len(c) - 1)
+
+
 def optimised_weights(method: str, data: dict[str, dict], names: list[str], day: str, lookback: int,
-                      cdi: dict[str, float], max_w: float, min_w: float, cov: str) -> tuple[dict[str, float], str | None]:
-    """Weights from the `lookback` days of total returns before `day` (exclusive). Returns (weights, fallback reason)."""
+                      cdi: dict[str, float], max_w: float, min_w: float, cov: str,
+                      info: dict | None = None) -> tuple[dict[str, float], str | None]:
+    """Weights from the `lookback` days of total returns before `day` (exclusive). Returns (weights, fallback reason);
+    info (optional, filled in): {"dropped": [tickers left out for a ~zero variance in the window]}."""
+    info = {} if info is None else info
+    info["dropped"] = []
     since = (date.fromisoformat(day) - timedelta(days=lookback)).isoformat()
     need = int(0.8 * lookback * 252 / 365)
     series = {}
@@ -188,19 +218,40 @@ def optimised_weights(method: str, data: dict[str, dict], names: list[str], day:
     ds, rets = optimiser.align(series, since)
     names = list(series)
     if len(ds) < MIN_COMMON:
-        return {t: 1 / len(names) for t in names}, "poucos pregões em comum (pesos iguais)"
+        return {t: 1 / len(names) for t in names}, FB_FEW_COMMON
+    # Solver fallback (FB_*): equal weight of this rebalance's eligible set — see the module docstring.
+    ew = {t: 1 / len(names) for t in names}
+    var = {t: _sample_var(rets[t]) for t in names}       # SAMPLE, before any shrinkage
+    finite = [v for v in var.values() if math.isfinite(v)]
+    floor = FLAT_VAR * statistics.median(finite) if finite else 0.0
+    info["dropped"] = [t for t in names if not (math.isfinite(var[t]) and var[t] > 0 and var[t] >= floor)]
+    names = [t for t in names if t not in info["dropped"]]
+    if not names:
+        return ew, FB_DEGENERATE
+    if len(names) == 1:
+        return {names[0]: 1.0}, None
+    ew = {t: 1 / len(names) for t in names}               # a solver failure below: equal weight without the flat ones
     cols = [rets[t] for t in names]
     mu, cv, _ = optimiser.estimate(cols, cov)
     n = len(names)
     lo, hi = optimiser.bounds(n, max(max_w, 1.0 / n), min(min_w, 1.0 / n))
-    if method == "MINVAR":
-        w = optimiser.min_variance(cv, lo, hi)
-    elif method == "RP":
-        w = optimiser.risk_parity(cv)
-    else:
-        r = [v for d, v in cdi.items() if since <= d < day]
-        rf = sum(r) / len(r) * 252 if r else 0.0
-        w = optimiser.max_sharpe(mu, cv, rf, lo, hi, optimiser.frontier(mu, cv, lo, hi, 8))
+    try:
+        if method == "MINVAR":
+            w = optimiser.min_variance(cv, lo, hi)
+        elif method == "RP":
+            w = optimiser.risk_parity(cv)
+        else:
+            r = [v for d, v in cdi.items() if since <= d < day]
+            rf = sum(r) / len(r) * 252 if r else 0.0
+            # Highest attainable return within the bounds ≤ rf: every portfolio has Sharpe ≤ 0 and "max Sharpe"
+            # would reward volatility — undefined, not a solution.
+            if optimiser.dot(mu, optimiser.max_return(mu, lo, hi)) <= rf:
+                return ew, FB_NO_EXCESS
+            w = optimiser.max_sharpe(mu, cv, rf, lo, hi, optimiser.frontier(mu, cv, lo, hi, 8))
+    except ArithmeticError as e:
+        if type(e) is not ArithmeticError:   # ZeroDivisionError / OverflowError are bugs here, not solver outcomes
+            raise
+        return ew, f"{FB_SOLVER}: {e} (pesos iguais)"
     return {t: x for t, x in zip(names, w) if x > 1e-9}, None
 
 
@@ -387,14 +438,19 @@ def h_btst(q):
 
     sched = schedule(cal, i0, rebal)
     targets: dict[int, dict[str, float]] = {}
-    fallbacks: list[str] = []
+    fallbacks: dict[str, str] = {}      # rebalance day -> why the optimiser's weights were not used
+    dropped: dict[str, list[str]] = {}  # rebalance day -> assets left out of the solver (variance ~0 in the window)
     for i in sched:
         day = cal[i]
         priced = [t for t in data if px[t][i] is not None]
         if method in OPTIMISED:
-            w, why = optimised_weights(method, data, [t for t in tickers if t in priced], day, lookback, cdi, max_w, min_w, cov)
+            info: dict = {}
+            w, why = optimised_weights(method, data, [t for t in tickers if t in priced], day, lookback, cdi, max_w, min_w,
+                                       cov, info)
             if why:
-                fallbacks.append(f"{day}: {why}")
+                fallbacks[day] = why
+            if info["dropped"]:
+                dropped[day] = info["dropped"]
         elif screen:
             allowed = allowed_today
             if pit_mode:
@@ -457,9 +513,25 @@ def h_btst(q):
                "tr": (px[t][-1] / px[t][sched[0]] - 1) if px[t][sched[0]] and px[t][-1] else None}
               for t in sorted(data, key=lambda t: -avg_w.get(t, 0.0)) if avg_w.get(t) or not screen]
 
-    if fallbacks:
-        notes.append(f"{len(fallbacks)} rebalanceamento(s) sem histórico para otimizar (pesos iguais ou ativos de fora); "
-                     f"primeiro: {fallbacks[0]}")
+    kept = [r["date"] for r in log if r["date"] in fallbacks]   # leading rebalances without a target were dropped
+    if kept:
+        count: dict[str, int] = {}
+        for d in kept:
+            count[fallbacks[d]] = count.get(fallbacks[d], 0) + 1
+        notes.append(f"{len(kept)} de {len(log)} rebalanceamento(s) sem a otimização {method}: "
+                     + "; ".join(f"{k}× {reason}" for reason, k in sorted(count.items(), key=lambda x: -x[1]))
+                     + f"; primeiro: {kept[0]}")
+    flat = [r["date"] for r in log if r["date"] in dropped]
+    if flat:
+        per: dict[str, int] = {}
+        for d in flat:
+            for t in dropped[d]:
+                per[t] = per.get(t, 0) + 1
+        notes.append(f"{len(flat)} rebalanceamento(s) com ativo(s) fora da otimização por variância ≈ 0 na janela "
+                     f"(preço parado ou suspenso; < {FLAT_VAR:g} × a variância mediana): "
+                     + ", ".join(f"{t} ({k}×)" for t, k in sorted(per.items(), key=lambda x: -x[1]))
+                     + f"; primeiro: {flat[0]}")
+    fallback_share = len(kept) / len(log) if method in OPTIMISED else None
     late = [t for t, s in data.items() if s["dates"][0] > dates[0]]
     if late and not screen:
         notes.append(f"entraram depois do início (sem histórico antes): {', '.join(late)}")
@@ -484,6 +556,10 @@ def h_btst(q):
             "universo). Use o universo PIT (ponto-no-tempo) para incluir empresas que saíram da bolsa.",
         ]
     biases.append("Sem impostos (IR sobre ganhos e JCP), sem aluguel, sem limite de liquidez nem impacto de mercado além dos bps.")
+    if fallback_share is not None and fallback_share > FALLBACK_BIAS:
+        biases.append(f"Rótulo {method} só em parte: em {fallback_share:.0%} dos rebalanceamentos o otimizador não teve "
+                      f"resposta e a carteira ficou em pesos iguais (ver notas e a coluna da tabela de rebalanceamentos) — "
+                      f"o resultado mistura {method} e EW.")
     if method in FUNDAMENTAL:
         biases.append("VALUE/EP ponto-no-tempo: patrimônio e lucro (12 meses) dos controladores das DFP/ITR da CVM e "
                       "ações em circulação por classe (composição do capital; antes de 2020 o Formulário de Referência, "
@@ -492,6 +568,7 @@ def h_btst(q):
     elif screen:
         biases.append("DY e momentum usam só preços e proventos com data ≤ pregão anterior.")
     rebal_rows = [{"date": r["date"], "n": r["n"], "turnover": r["turnover"], "cost": r["cost"],
+                   "fallback": fallbacks.get(r["date"]), "dropped": dropped.get(r["date"], []),
                    "top": ", ".join(f"{t} {w:.0%}" for t, w in sorted(r["weights"].items(), key=lambda x: -x[1])[:6])}
                   for r in log]
     series = {"port": values, "cdi": cdi_idx} | ({"bench": bench} if bench else {})
@@ -502,7 +579,7 @@ def h_btst(q):
         "dates": dates, "port": [v / capital for v in values], "bench": bench, "cdi": cdi_idx, "drawdown": dd,
         "metrics": {**m, "final_value": values[-1], "turnover_ann": turn_ann, "costs": costs, "costs_pct": costs / capital,
                     "cost_drag": costs / avg_value / years_span, "n_rebalances": len(log),
-                    "avg_holdings": sum(r["n"] for r in log) / len(log),
+                    "avg_holdings": sum(r["n"] for r in log) / len(log), "fallback_share": fallback_share,
                     "excess_cagr": (m["cagr"] - bm["cagr"]) if bm and m["cagr"] is not None and bm["cagr"] is not None else None},
         "bench_metrics": bm, "cdi_metrics": cm,
         "yearly": yearly(dates, series), "rebalances": rebal_rows, "assets": assets,

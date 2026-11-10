@@ -556,6 +556,14 @@ register({
       const years = [...d.yearly].reverse();
       const rbCols: Col<any>[] = [
         { key: "date", label: t("Data", "Date"), fmt: (x) => date(x) },
+        ...(d.lookback ? [{
+          key: "fallback", label: t("Otim.", "Opt."), cls: (x: any) => (x ? "down" : ""),
+          headTitle: t("Pesos iguais quando o otimizador não teve resposta; −TICKER = fora da otimização (variância ≈ 0 na janela)",
+                       "Equal weights when the optimiser had no answer; −TICKER = left out of the optimisation (variance ≈ 0 in the window)"),
+          fmt: (x: any, r: any) => [x ? t("sem otim.", "no opt.") : "", ...(r.dropped ?? []).map((k: string) => `−${k}`)].filter(Boolean).join(" ") || "—",
+          title: (r: any) => [r.fallback, r.dropped?.length ? t(`fora da otimização (variância ≈ 0): ${r.dropped.join(", ")}`,
+                                                                `left out (variance ≈ 0): ${r.dropped.join(", ")}`) : ""].filter(Boolean).join(" · ") || undefined,
+        } as Col<any>] : []),
         { key: "n", label: t("Ativos", "Assets"), num: true },
         { key: "turnover", label: t("Giro", "Turnover"), num: true, fmt: (x) => pct(x, 1), headTitle: t("½ Σ|Δpeso|, caixa incluído", "½ Σ|Δweight|, cash included") },
         { key: "cost", label: t("Custo (R$)", "Cost (R$)"), num: true, fmt: (x) => num(x, 2) },
@@ -594,7 +602,10 @@ register({
           chip(t("Giro a.a.", "Turnover p.a."), pct(m.turnover_ann, 0), "", t("Giro de mão única por ano, sem a compra inicial", "One-way turnover per year, initial purchase excluded")),
           chip(t("Custos", "Costs"), `R$ ${big(m.costs)} · ${pct(m.costs_pct, 2)}`, "", t(`Arrasto ≈ ${pct(m.cost_drag, 2)} a.a.`, `Drag ≈ ${pct(m.cost_drag, 2)} p.a.`)),
           chip(t("Final", "Final"), `R$ ${big(m.final_value)}`, "", t(`Capital inicial R$ ${big(d.capital)}`, `Initial capital R$ ${big(d.capital)}`)),
-          chip(t("Rebal.", "Rebal."), `${m.n_rebalances} · ${num(m.avg_holdings, 1)} ${t("ativos", "assets")}`)),
+          chip(t("Rebal.", "Rebal."), `${m.n_rebalances} · ${num(m.avg_holdings, 1)} ${t("ativos", "assets")}`),
+          m.fallback_share != null ? chip(t("Sem otim.", "Fallback"), pct(m.fallback_share, 0), m.fallback_share > 0.25 ? "down" : "",
+            t("Parcela dos rebalanceamentos em que o otimizador não teve resposta (pesos iguais) — ver a coluna Otim. e as notas",
+              "Share of rebalances where the optimiser had no answer (equal weights) — see the Opt. column and the notes")) : null),
         eq.area, ddc.area,
         el("div", { class: "sect" }, t("Retornos por ano (* = parcial)", "Returns by year (* = partial)")),
         table(years, yrCols),

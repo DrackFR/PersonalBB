@@ -42,6 +42,29 @@ every rebalance … with the LB window … ending on the previous session — no
    calendar days old and the first close is at least 365 calendar days before R (a calendar-span check, not a session
    count); the score uses data dated before R.
 
+6. **Flat assets (MINVAR, MAXSHARPE, RP).** An eligible asset whose **sample** variance of its returns in W(R) —
+   computed before any Ledoit–Wolf shrinkage, which would make a constant price look positive — is zero, non-finite or
+   below `FLAT_VAR = 10⁻⁴` × the median sample variance of the eligible set (volatility under 1% of the median
+   volatility) is treated as a stale or suspended price and left out of that rebalance's optimisation; the row lists it
+   in `dropped` and the notes count it. Threshold: a stock with a single ±0.1% print in a year has a variance ratio of
+   about 10⁻⁵ and is caught; a genuinely low-volatility stock (vol 1/10 of the median, ratio 10⁻²) is kept. A cash-like
+   ETF (vol ≈ 0.2% vs ≈ 30% for stocks, ratio ≈ 4 × 10⁻⁵) is also left out: in an equity back-test the CDI is the
+   benchmark, not a holding, and keeping it would turn MINVAR/RP into "hold cash".
+7. **Optimiser fallback.** When the optimiser has no answer on R the target is **equal weight** of the (non-flat)
+   eligible set: every asset flat; MAXSHARPE with no attainable return above the CDI of W(R) (the highest return
+   reachable within the weight bounds ≤ rf, so every Sharpe is ≤ 0 and "maximum Sharpe" would reward volatility —
+   undefined); or the solver raising `ArithmeticError` (non-convergence; its subclasses such as `ZeroDivisionError`
+   are bugs and propagate). The row carries `fallback` = reason, the notes count the reasons, `metrics.fallback_share`
+   is the share of the back-test's rebalances that fell back, and above 25% a bias line says the result mixes the
+   method with EW. The comparison uses the same units as PORTOPT: the assets' mean simple return per common observation
+   in W(R) × 252 against the mean CDI rate per BCB business day in W(R) × 252.
+   - *Why equal weight and not min-variance* (min-variance would be a fair choice for MAXSHARPE's no-excess case): EW
+     is one rule for every failure and every method; it needs no second solve, so it cannot fail in turn (a
+     non-convergence would fail min-variance just the same); and it is the naive-diversification baseline, so a
+     fallback period dilutes the method toward a known reference instead of switching to another optimised strategy.
+     Keeping the previous weights (path-dependent, undefined at the first rebalance, hides the failure) and holding
+     the CDI (market timing the strategy never asked for; the simulator holds no cash asset) were rejected.
+
 ## No look-ahead (invariant)
 
 For every method, changing or adding any close, proceeds, CDI rate or listing dated **after** R cannot change the

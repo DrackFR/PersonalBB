@@ -24,7 +24,8 @@ from pathlib import Path
 def _isolate() -> str:
     """Throwaway state/data before the worker package binds its paths at import."""
     tmp = tempfile.mkdtemp(prefix="pbb-canary-")
-    os.environ.update({"PERSONALBB_MODE": "live", "PERSONALBB_VAULT": "0",
+    # PERSONALBB_PROFILE=test: config.py refuses state/data dirs inside the real %LOCALAPPDATA%\PersonalBB.
+    os.environ.update({"PERSONALBB_MODE": "live", "PERSONALBB_VAULT": "0", "PERSONALBB_PROFILE": "test",
                        "PERSONALBB_STATE_DIR": os.path.join(tmp, "state"),
                        "PERSONALBB_DATA_DIR": os.path.join(tmp, "data")})
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))

@@ -248,7 +248,170 @@ class HandlerTest(unittest.TestCase):
         self.assertTrue(any(row["date"] < first_new and row["date"] >= dates[1200] for row in r["rebalances"]))
         self.assertIsNone(r["bench"])
         self.assertTrue(any("^BVSP" in n for n in r["notes"]))
+        self.assertTrue(all(row["fallback"] is None for row in r["rebalances"]))   # normal case: optimised everywhere
+        self.assertFalse(any("sem a otimização" in n for n in r["notes"]))
+        self.assertEqual(r["metrics"]["fallback_share"], 0.0)
+        self.assertTrue(all(row["dropped"] == [] for row in r["rebalances"]))
 
+    def test_maxsharpe_without_excess_return_falls_back_to_equal_weight(self):
+        # Three assets lose ~0.1%/day for the first 2.5 years, then gain ~0.25%/day; CDI 0.03%/day. With the 1Y
+        # lookback the early rebalances have no attainable return above the CDI (max Sharpe undefined): they must hold
+        # equal weights and say so; the later ones optimise normally. Before the fix this request either raised or
+        # optimised a meaningless negative Sharpe.
+        dates = _bdays(TODAY - timedelta(days=4 * 365), 1050)
+        rng = random.Random(11)
+        cut = 650
+        drift = [(-0.001 if i < cut else 0.0025) for i in range(1, len(dates))]
+        data = {t: _series(t, dates, [m + rng.gauss(0, 0.004 + 0.003 * k) for m in drift])
+                for k, t in enumerate(("AAA3", "BBB3", "CCC3"))}
+        with _clock(), mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+                mock.patch.object(quantdata, "cdi_rates", return_value={d: 0.0003 for d in dates}):
+            r = B.h_btst({"tickers": "AAA3,BBB3,CCC3", "method": "MAXSHARPE", "period": "3Y", "bench": "CDI",
+                          "rebal": "Q", "max": "100"})
+        rows = r["rebalances"]
+        fell = [row for row in rows if row["fallback"]]
+        self.assertTrue(fell)
+        self.assertTrue(any(row["fallback"] is None for row in rows))
+        self.assertTrue(all(row["fallback"] == B.FB_NO_EXCESS for row in fell))
+        self.assertTrue(all(row["date"] < dates[cut + 200] for row in fell))       # only while the window is bearish
+        for row in fell:                                                            # equal weight of the eligible set
+            self.assertEqual(row["n"], 3)
+            self.assertEqual(sorted(row["top"].split(", ")), ["AAA3 33%", "BBB3 33%", "CCC3 33%"])
+        note = next(n for n in r["notes"] if "sem a otimização MAXSHARPE" in n)
+        self.assertTrue(note.startswith(f"{len(fell)} de {len(rows)} rebalanceamento(s)"))
+        self.assertIn(f"{len(fell)}× {B.FB_NO_EXCESS}", note)
+        self.assertIn(f"primeiro: {fell[0]['date']}", note)
+        share = r["metrics"]["fallback_share"]
+        self.assertAlmostEqual(share, len(fell) / len(rows))
+        self.assertEqual(share > B.FALLBACK_BIAS, any(b.startswith("Rótulo MAXSHARPE") for b in r["biases"]))
+        self.assertTrue(any(b.startswith("Rótulo MAXSHARPE") for b in r["biases"]))   # here most quarters fell back
+
+    def test_flat_asset_flagged_per_rebalance(self):
+        dates = _bdays(TODAY - timedelta(days=4 * 365), 1050)
+        rng = random.Random(12)
+        data = {t: _series(t, dates, [rng.gauss(0.0004, 0.01 + 0.004 * k) for _ in dates[1:]])
+                for k, t in enumerate(("AAA3", "BBB3"))}
+        data["FLAT3"] = _series("FLAT3", dates, [0.0] * (len(dates) - 1))
+        with _clock(), mock.patch.object(quantdata, "load", return_value=(data, {}, [])),                 mock.patch.object(quantdata, "cdi_rates", return_value={d: 0.0003 for d in dates}):
+            r = B.h_btst({"tickers": "AAA3,BBB3,FLAT3", "method": "RP", "period": "3Y", "bench": "CDI", "rebal": "Q",
+                          "cov": "LW"})
+        rows = r["rebalances"]
+        self.assertTrue(all(row["dropped"] == ["FLAT3"] and row["fallback"] is None for row in rows))
+        self.assertTrue(all("FLAT3" not in row["top"] for row in rows))
+        self.assertEqual(r["metrics"]["fallback_share"], 0.0)
+        self.assertTrue(any(n.startswith(f"{len(rows)} rebalanceamento(s) com ativo(s) fora") and "FLAT3" in n
+                            for n in r["notes"]))
+
+
+class OptimiserFallbackTest(unittest.TestCase):
+    """optimised_weights: a rebalance without an optimised answer holds equal weight of its eligible set, flagged."""
+
+    def setUp(self):
+        rng = random.Random(3)
+        self.dates = _bdays(date(2019, 1, 1), 500)
+        self.day = self.dates[400]
+        self.data = {t: _series(t, self.dates, [rng.gauss(0.001, 0.01 + 0.004 * k) for _ in self.dates[1:]])
+                     for k, t in enumerate(("AAA3", "BBB3", "CCC3"))}
+        self.cdi = {d: 0.0002 for d in self.dates}
+
+    def run_(self, method, data=None, cdi=None):
+        return B.optimised_weights(method, data or self.data, list(data or self.data), self.day, 365,
+                                   cdi or self.cdi, 1.0, 0.0, "SAMPLE")
+
+    def assert_ew(self, w, names=("AAA3", "BBB3", "CCC3")):
+        self.assertEqual(sorted(w), sorted(names))
+        for x in w.values():
+            self.assertAlmostEqual(x, 1 / len(names), places=15)
+
+    def test_normal_case_matches_the_solver(self):
+        from personalbb_worker import optimiser as O
+        w, why = self.run_("MAXSHARPE")
+        self.assertIsNone(why)
+        since = (date.fromisoformat(self.day) - timedelta(days=365)).isoformat()
+        series = {t: B._window(s["dates"], s["tr"], self.day, since) for t, s in self.data.items()}
+        _, rets = O.align(series, since)
+        mu, cv, _ = O.estimate([rets[t] for t in series], "SAMPLE")
+        lo, hi = O.bounds(3, 1.0, 0.0)
+        ref = O.max_sharpe(mu, cv, 0.0002 * 252, lo, hi, O.frontier(mu, cv, lo, hi, 8))
+        self.assertEqual(w, {t: x for t, x in zip(series, ref) if x > 1e-9})
+        for m in ("MINVAR", "RP"):
+            self.assertIsNone(self.run_(m)[1])
+
+    def test_no_return_above_rf_is_undefined_for_maxsharpe_only(self):
+        rich = {d: 0.01 for d in self.dates}                     # CDI 1%/day: nothing beats it
+        w, why = self.run_("MAXSHARPE", cdi=rich)
+        self.assertEqual(why, B.FB_NO_EXCESS)
+        self.assert_ew(w)
+        for m in ("MINVAR", "RP"):                               # they do not use rf: still optimised
+            self.assertIsNone(self.run_(m, cdi=rich)[1])
+
+    def test_solver_arithmetic_error_falls_back_for_every_method(self):
+        from personalbb_worker import optimiser as O
+        fail = mock.Mock(side_effect=ArithmeticError("otimizador não convergiu"))
+        for m, target in (("MINVAR", "min_variance"), ("RP", "risk_parity"), ("MAXSHARPE", "frontier")):
+            with mock.patch.object(O, target, fail):
+                w, why = self.run_(m)
+            self.assertEqual(why, f"{B.FB_SOLVER}: otimizador não convergiu (pesos iguais)", m)
+            self.assert_ew(w)
+
+    def test_other_arithmetic_errors_propagate(self):
+        # Only a plain ArithmeticError is a solver outcome; its subclasses are bugs and must surface.
+        from personalbb_worker import optimiser as O
+        for m, target in (("MINVAR", "min_variance"), ("RP", "risk_parity"), ("MAXSHARPE", "frontier")):
+            with mock.patch.object(O, target, side_effect=ZeroDivisionError("bug")),                     self.assertRaises(ZeroDivisionError, msg=m):
+                self.run_(m)
+
+    def test_rf_window_has_no_look_ahead(self):
+        # Asset means ≈ 0.1%/day. A CDI of 0.01%/day before the rebalance day: max Sharpe is defined. From the day on
+        # the CDI jumps to 100%/day; including the day (d <= day) or later dates would make every asset lose to rf.
+        low_then_high = {d: (0.0001 if d < self.day else 1.0) for d in self.dates}
+        w, why = self.run_("MAXSHARPE", cdi=low_then_high)
+        self.assertIsNone(why)
+        self.assertEqual(w, self.run_("MAXSHARPE", cdi={d: 0.0001 for d in self.dates})[0])
+        # The reverse: a high CDI in the window decides, a low one afterwards does not rescue it.
+        high_then_low = {d: (0.01 if d < self.day else 0.0) for d in self.dates}
+        self.assertEqual(self.run_("MAXSHARPE", cdi=high_then_low)[1], B.FB_NO_EXCESS)
+
+    def _with(self, ticker, rets):
+        data = dict(self.data)
+        data[ticker] = _series(ticker, self.dates, rets)
+        return data
+
+    def test_zero_variance_asset_is_dropped_not_the_portfolio(self):
+        data = self._with("FLAT3", [0.0] * (len(self.dates) - 1))      # suspended: price never moves
+        for cov in ("SAMPLE", "LW"):                                     # LW shrinkage would make it look positive
+            for m in B.OPTIMISED:                                        # RP used to raise ValueError (request failed)
+                info = {}
+                w, why = B.optimised_weights(m, data, list(data), self.day, 365, self.cdi, 0.3 if m == "MINVAR" else 1.0,
+                                             0.0, cov, info)
+                ref = B.optimised_weights(m, self.data, list(self.data), self.day, 365, self.cdi,
+                                          0.3 if m == "MINVAR" else 1.0, 0.0, cov)
+                self.assertEqual(info["dropped"], ["FLAT3"], (m, cov))
+                self.assertNotIn("FLAT3", w)
+                self.assertIsNone(why)
+                self.assertEqual(w, ref[0], (m, cov))                    # = the solver on the other assets
+
+    def test_near_zero_variance_is_dropped_low_vol_is_kept(self):
+        one_move = [0.0] * (len(self.dates) - 1)
+        one_move[300] = 0.001                                            # a single ±0.1% print in the window
+        data = self._with("STALE3", one_move)
+        info = {}
+        w, why = B.optimised_weights("RP", data, list(data), self.day, 365, self.cdi, 1.0, 0.0, "SAMPLE", info)
+        self.assertEqual((info["dropped"], why), (["STALE3"], None))
+        self.assertNotIn("STALE3", w)
+        rng = random.Random(7)                                           # a genuine low-vol asset: 1/10 of the vols
+        data = self._with("LOWV3", [rng.gauss(0.0003, 0.0012) for _ in self.dates[1:]])
+        info = {}
+        w, why = B.optimised_weights("RP", data, list(data), self.day, 365, self.cdi, 1.0, 0.0, "LW", info)
+        self.assertEqual((info["dropped"], why), ([], None))
+        self.assertGreater(w["LOWV3"], max(v for t, v in w.items() if t != "LOWV3"))
+
+    def test_every_asset_flat_is_degenerate(self):
+        data = {t: _series(t, self.dates, [0.0] * (len(self.dates) - 1)) for t in ("AAA3", "BBB3")}
+        for m in B.OPTIMISED:
+            w, why = B.optimised_weights(m, data, list(data), self.day, 365, self.cdi, 1.0, 0.0, "LW")
+            self.assertEqual(why, B.FB_DEGENERATE, m)
+            self.assertEqual(w, {"AAA3": 0.5, "BBB3": 0.5})
 
 if __name__ == "__main__":
     unittest.main()

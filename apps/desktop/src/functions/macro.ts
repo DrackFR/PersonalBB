@@ -1,13 +1,14 @@
 // CROSS (cross-rate matrix + PTAX/ECB fixings), FOCUS (BCB market expectations) and ECON (economic
 // statistics by country + series browser). Every series they list opens in SERIES.
 import { LineSeries, type Time } from "lightweight-charts";
-import { api, qs } from "../api";
+import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
-import { PERIODS, cssVar, cutoff, lightInk, makeChart } from "./charts";
+import { cssVar, cutoff, lightInk, makeChart } from "./charts";
+import { CALC_PERIODS, splitCalcTails } from "./calcperiod";
 import "./curvebr.css";
 import { yieldSpreads } from "./ratesplus";
 
@@ -1108,14 +1109,12 @@ register({
   ],
   async render(v) {
     const tails = v.ctx.tails;
-    const period = PERIODS.includes(tails[tails.length - 1]) ? tails[tails.length - 1] : "10Y";
-    const expr = (PERIODS.includes(tails[tails.length - 1]) ? tails.slice(0, -1) : tails).join(" ");
+    const { expr, period } = splitCalcTails(tails);
     const input = el("input", { class: "wide", value: expr, placeholder: t("expressão, ex.: SGS:432 - SGS:13522", "expression, e.g. SGS:432 - SGS:13522") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/\s+/).filter(Boolean), period]);
     });
-    const periods = ["1Y", "2Y", "5Y", "10Y", "MAX"];
-    v.tool.replaceChildren(input, gap(), ...periods.map((p) => chip(p, p === period, () => v.retail([...(expr ? expr.split(/\s+/) : []), p]))));
+    v.tool.replaceChildren(input, gap(), ...CALC_PERIODS.map((p) => chip(p, p === period, () => v.retail([...(expr ? expr.split(/\s+/) : []), p]))));
     if (!expr) {
       fill(v.body, el("div", { class: "help" },
         el("h3", {}, t("Fórmulas prontas", "Ready-made formulas")),
@@ -1127,7 +1126,7 @@ register({
     }
     loading(v, t("séries de entrada", "input series"));
     try {
-      const d = await api(`/api/calc?${qs({ expr, years: yearsFor(period) })}`, { signal: v.signal });
+      const d = await apiContract("calc.v1", `/api/calc?${qs({ expr, years: yearsFor(period) })}`, { signal: v.signal });
       const from = period === "MAX" ? "0000" : cutoff(period);
       const obs = d.obs.filter((o: any) => o.date >= from);
       if (!obs.length) return emptyState(v, "Resultado vazio no período", "Empty result in this period");
