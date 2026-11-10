@@ -18,6 +18,9 @@
                                                    the full path, so two checkouts with the same name never share it
     %LOCALAPPDATA%\PersonalBB-Dev\slots\N\        Cargo target + Vite cache + Tauri devUrl per native slot (1 by default, 2 max)
   PERSONALBB_PROFILE=dev makes the worker refuse to start if a state/data dir points into the real folder.
+  API keys: a dev/test worker never reads the user's real keys (Credential Manager "PersonalBB/<NAME>", account vault,
+  plain env vars, setx). It reads only the target "PersonalBB-Dev/<NAME>" or the env var PERSONALBB_TEST_<NAME>;
+  without one a live check says "sem chave de teste".
 .EXAMPLE
   powershell -File scripts\dev.ps1 worker
   powershell -File scripts\dev.ps1 web

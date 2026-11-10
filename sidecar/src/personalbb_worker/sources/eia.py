@@ -13,7 +13,7 @@ import unicodedata
 import urllib.parse
 from datetime import date, timedelta
 
-from .. import config
+from .. import config, secrets
 from ..kvcache import cached
 from ..net import SourceError, get_json
 
@@ -86,7 +86,7 @@ def _num(v) -> float | None:
 def _key() -> str:
     key = config.EIA_API_KEY
     if not key:
-        raise SourceError(SOURCE, f"sem chave — cadastre {KEY} em SOURCES")
+        raise SourceError(SOURCE, secrets.no_key_text(KEY) if secrets.isolated() else f"sem chave — cadastre {KEY} em SOURCES")
     return key
 
 

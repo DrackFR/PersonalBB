@@ -241,7 +241,7 @@ def test(cid: str) -> dict:
                    f"{r['off_topic']} fora do tema" + (f" · falhas: {'; '.join(r['notes'])}" if r.get("notes") else ""))
         elif cid == "fred":
             if not config.FRED_API_KEY:
-                raise SourceError("FRED", "sem chave")
+                raise SourceError("FRED", secrets.no_key_text("FRED_API_KEY"))
             d = get_json("https://api.stlouisfed.org/fred/series/observations?" + urllib.parse.urlencode(
                 {"series_id": "DGS10", "api_key": config.FRED_API_KEY, "file_type": "json", "sort_order": "desc", "limit": 1}), "FRED")
             o = d["observations"][0]
@@ -307,7 +307,7 @@ def test(cid: str) -> dict:
             import time
             from . import vessels
             if not vessels.status()["key"]:
-                raise SourceError("AISStream", "sem chave")
+                raise SourceError("AISStream", secrets.no_key_text("AISSTREAM_API_KEY"))
             vessels.vessels({"bbox": "SANTOS"})
             time.sleep(4)
             st = vessels.status()
@@ -332,7 +332,8 @@ def test(cid: str) -> dict:
         elif c.get("module"):  # connectors ported from FinceptTerminal: sources/<module>.py has test()
             import importlib
             if c.get("required") and c["secret"] and not secrets.lookup(c["secret"])[1]:
-                raise SourceError(c["source"], f"sem chave — cadastre {c['secret']} aqui")
+                raise SourceError(c["source"], secrets.no_key_text(c["secret"]) if secrets.isolated()
+                                   else f"sem chave — cadastre {c['secret']} aqui")
             msg = importlib.import_module(f".sources.{c['module']}", __package__).test()
         else:
             msg = "sem teste"

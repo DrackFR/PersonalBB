@@ -62,7 +62,8 @@ class SyncFlowTest(unittest.TestCase):
         self.fake._new_user("maria", "Maria", "user", KEY, "key")
         self.wire = Wire(self.fake)
         self.patches = [
-            mock.patch.dict(os.environ, {"PERSONALBB_VAULT": "1"}),
+            # these simulate the installed app (real "PersonalBB/" target, account vault): not an isolated profile
+            mock.patch.dict(os.environ, {"PERSONALBB_VAULT": "1", "PERSONALBB_PROFILE": ""}),
             mock.patch.object(secrets, "_cred_read", side_effect=lambda n: self.local.get(n)),
             mock.patch.object(secrets, "_cred_write", side_effect=lambda n, v: self.local.__setitem__(n, v)),
             mock.patch.object(secrets, "_cred_delete", side_effect=lambda n: self.local.pop(n, None)),

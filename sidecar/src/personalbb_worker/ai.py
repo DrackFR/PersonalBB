@@ -195,6 +195,8 @@ def _key() -> str:
     if not k:
         raise ValueError("defina ANTHROPIC_API_KEY em SOURCES (seção Global) / set ANTHROPIC_API_KEY in SOURCES")
     return k
+        if secrets.isolated():
+            raise ValueError(secrets.no_key_text(KEY_NAME))
 
 
 def _headers(body: dict) -> dict:

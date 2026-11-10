@@ -37,9 +37,14 @@ again:
    `sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)`. If the file may be damaged or is 0 bytes, copy it
    together with its `-wal`/`-shm` and open the copy (even `mode=ro` deletes the `-wal` of an empty main file). When something looks wrong, stop and tell the
    user before acting.
-5. **Sub-agent briefs must repeat rules 1–4** (paste this section or point to this file) and name the agent's own
+5. **Sub-agent briefs must repeat rules 1–4 and 6** (paste this section or point to this file) and name the agent's own
    `PersonalBB-Dev\state\test-<agent>` dir. Agents delete their test dirs when done.
-6. Never print or log API keys, the SEC user agent or account data; never send them anywhere but their own provider.
+6. **Keys follow the same split.** With a profile set (`dev`/`test`, so also `pbb_sandbox.py` and the unit tests)
+   `secrets.py` never reads the real Credential Manager target `PersonalBB/<NAME>`, the account vault, plain
+   env vars (a `setx` key lands in every process) or HKCU\Environment. It reads only `PersonalBB-Dev/<NAME>` (what
+   `secrets.put` writes there) or `PERSONALBB_TEST_<NAME>`; no key = "sem chave de teste". To run a live check,
+   store a *test* key (free tier, not the real one) in one of those. Installed app unchanged.
+7. Never print or log API keys, the SEC user agent or account data; never send them anywhere but their own provider.
 
 ### If the real database is damaged
 Runbook: `docs/recovery.md`. Only with the user's go-ahead in this conversation and PersonalBB closed (every window):

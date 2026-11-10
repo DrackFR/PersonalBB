@@ -7,8 +7,9 @@
 Without it, importing personalbb_worker opens the REAL databases under %LOCALAPPDATA%/PersonalBB/{state,data}
 (config.py's defaults, shared with the installed app). This sets PERSONALBB_STATE_DIR / PERSONALBB_DATA_DIR to a
 fresh dir under %LOCALAPPDATA%/PersonalBB-Dev before anything is imported, puts sidecar/src on the path, checks
-the result, runs the code, and deletes the dir afterwards (unless --keep). Live network calls still happen; API keys
-are read from the usual credential store, as in the dev worker.
+the result, runs the code, and deletes the dir afterwards (unless --keep). Live network calls still happen; Real API keys
+are NOT read (profile "test"): only test keys saved under the Credential Manager target "PersonalBB-Dev/<NAME>" or
+exported as PERSONALBB_TEST_<NAME>; a live check without one says "sem chave de teste".
 """
 
 import os

@@ -9,7 +9,7 @@ import urllib.parse
 from datetime import date
 from unittest import mock
 
-from personalbb_worker import config, store
+from personalbb_worker import config, secrets, store
 from personalbb_worker.net import SourceError
 from personalbb_worker.sources import bea, bls, cftc, eia, fiscaldata
 
@@ -217,7 +217,7 @@ class BeaTest(unittest.TestCase):
     def test_missing_key(self):
         with self.assertRaises(SourceError) as cm:
             bea.series("NIPA.T10101.A191RL.Q", 5)
-        self.assertEqual(str(cm.exception), "BEA: sem chave — cadastre BEA_API_KEY em SOURCES")
+        self.assertEqual(str(cm.exception), "BEA: " + secrets.no_key_text("BEA_API_KEY"))
         with self.assertRaises(SourceError):
             bea.test()
 
@@ -301,7 +301,7 @@ class EiaTest(unittest.TestCase):
     def test_missing_key_and_bad_codes(self):
         with self.assertRaises(SourceError) as cm:
             eia.series("WTI", 5)
-        self.assertEqual(str(cm.exception), "EIA: sem chave — cadastre EIA_API_KEY em SOURCES")
+        self.assertEqual(str(cm.exception), "EIA: " + secrets.no_key_text("EIA_API_KEY"))
         with self.assertRaises(LookupError):
             eia.series("FOO", 5)  # neither an alias nor an APIv1 id
 
