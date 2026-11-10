@@ -853,6 +853,9 @@ class PreMigrationReuse(StoreOn):
 
 
 class UncPaths(StoreOn):
+    # Windows path semantics: elsewhere Path(r"\\server\share\…") is a PosixPath whose backslashes are ordinary
+    # characters (the Ubuntu CI job), so there is no UNC path to convert.
+    @unittest.skipUnless(os.name == "nt", "UNC and drive-letter paths exist only on Windows")
     def test_uri_of_a_unc_path(self):
         self.assertEqual(store.ro_uri(Path(r"\\server\share\PersonalBB\state\personalbb.sqlite")),
                          "file:////server/share/PersonalBB/state/personalbb.sqlite?mode=ro")
