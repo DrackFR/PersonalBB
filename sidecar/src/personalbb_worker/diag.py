@@ -16,7 +16,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, config, connectors, docviewer, license, net, secrets
+from . import __version__, config, connectors, docviewer, license, native, net, secrets
 
 LOG_DIR = config._local / "PersonalBB" / "logs"
 LOG_NAMES = ("worker.1.log", "worker.log")  # oldest first: the tail spans the last rotation
@@ -82,7 +82,7 @@ def log_tail(log_dir: Path = None, lines: int = TAIL_LINES) -> str:
 def versions() -> dict:
     return {"worker": __version__, "python": sys.version, "implementation": platform.python_implementation(),
             "os": platform.platform(), "machine": platform.machine(), "mode": config.MODE,
-            "executable": sys.executable,
+            "executable": sys.executable, "native_kernels": native.status(),
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 

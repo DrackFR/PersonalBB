@@ -1,6 +1,7 @@
 # Every push and pull request: the Python worker suite, the desktop UI (types, unit tests, production build, size
-# budget), the accounts SQL against a throwaway PostgreSQL 16, and on Windows the worker suite again plus the native
-# shell's Rust tests. No secrets are used: every job runs offline-safe tests only.
+# budget), the accounts SQL against a throwaway PostgreSQL 16, and on Windows the worker suite again (with the Rust
+# kernels of sidecar/native built, so their parity tests run) plus the native shell's Rust tests. No secrets are used:
+# every job runs offline-safe tests only.
 name: CI
 
 on:
@@ -101,6 +102,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      # Rust kernels (sidecar/native, PyO3): built here so test_native's exact-parity tests run against them; the
+      # Ubuntu worker job runs without them (the pure-Python fallback).
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust kernels (Rust unit tests, then the extension)
+        shell: pwsh
+        run: |
+          $env:PYO3_PYTHON = (Get-Command python).Source
+          Push-Location sidecar/native; cargo test --locked; if ($LASTEXITCODE) { exit $LASTEXITCODE }; Pop-Location
+          ./scripts/build-native.ps1
       - name: Worker unit tests
         working-directory: sidecar/tests
         env:

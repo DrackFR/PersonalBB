@@ -198,7 +198,7 @@ powershell -File scripts\package.ps1
 It downloads the official Python 3.13 embeddable package once, checks its SHA-256 and runs `tauri build`. Run the setup it produces. On first launch the app asks you to sign in or create an account (see [Accounts & security](#-accounts--security)).
 
 ### Windows: from source
-Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native window.
+Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native window and for the optional Rust kernels (`scriptsuild-native.ps1`; faster GARCH/HMM fits, same results; Python 3.12+).
 
 ```powershell
 powershell -File scripts\dev.ps1 worker    # terminal A: Python worker (stdlib only, nothing to install)
@@ -292,6 +292,7 @@ docs/                Design notes, plans, research, screenshots
   - UI tests: `npm test` in `apps/desktop`
   - type check: `tsc --noEmit -p apps/desktop`
 - **CI** (`.github/workflows/ci.yml`): Python suite, accounts SQL on Postgres 16, UI typecheck/tests/build/boot-JS budget and a Windows build. A nightly canary calls the live sources and opens an issue when one breaks.
+- **Rust kernels** (`sidecar/native`, PyO3): optional Rust twins of the GARCH likelihood and the HMM fit, bit-identical to the Python code that stays as fallback. Build with `scriptsuild-native.ps1`; `PERSONALBB_NATIVE=0` turns them off; DIAG shows whether they loaded. Details in `sidecar/native/README.md`.
 - **Tools:** `pnpm run budget` checks the boot-JS budget; `pnpm run smoke` opens every function in fixtures mode. `PERSONALBB_MODE=fixtures` runs fully offline.
 - **Disk-friendly:** no per-edit builds, shared pnpm/Cargo/Vite stores outside the repo, zero Python dependencies. `scripts\dev-storage.ps1 status` reports usage.
 

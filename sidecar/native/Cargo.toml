@@ -1,0 +1,23 @@
+[package]
+name = "pbbnative"
+version = "0.1.0"
+edition = "2021"
+description = "Optional Rust kernels for the PersonalBB worker (GARCH likelihood, HMM EM), bit-identical to the Python code"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "_pbbnative"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+# Approved by the user on 2026-11-10 (BACKLOG N01). abi3: one build serves Python 3.12 (dev) and 3.13 (embedded).
+pyo3 = { version = "=0.30.1", default-features = false, features = ["macros", "abi3-py312"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

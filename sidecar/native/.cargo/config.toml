@@ -1,0 +1,12 @@
+# Build settings for the worker's Python extension (scripts/build-native.ps1 drives this crate).
+
+[env]
+# PyO3 >= 0.26: replaces the deprecated `extension-module` feature (do not link libpython on Linux/macOS).
+PYO3_BUILD_EXTENSION_MODULE = "1"
+
+# macOS: Python symbols are resolved when the interpreter loads the module (PyO3 guide, "Manual builds").
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]
+
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]

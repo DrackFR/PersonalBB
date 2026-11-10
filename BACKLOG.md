@@ -288,3 +288,16 @@ G1 accepted by the user on 2026-11-10. Max three implementation fronts at a time
 | Score reused after `:lang`: a headline rated in the other language keeps score/language; only the title (if foreign) and the note are translated (`_reuse_verdicts`, feature `news_translate`); lines refused or left out get one full rating | backlog-check | done — live sandbox: 70 headlines pt→en, all reused, 40/40 PT translated, cost −35% (US$ 0.0037 → 0.0024); tests |
 | ~31 EN headlines kept untranslated in PT: the model sometimes skips `tr` for a whole batch | backlog-check | done — `_rank_batch` sends foreign headlines without `tr` to one translation-only call; if that call fails they stay pending (not stored untranslated); tests |
 | Review fixes (adversarial review workflow, 2026-11-10): NEWS rated with min=0 so 'relevant only' cannot hide unrated rows from the AI; MNA documents that fail cool down 10 min and are stored as unreadable after 3 tries (no new job on every poll, no head-of-line block); a 4xx stops the SEC scan at once; notes collapsed to one line in the translation prompt | backlog-check | done — tests |
+
+## Native kernels (Rust, PyO3) — claimed 2026-11-10 (session "native-kernels")
+
+Profiling round (2026-11-10, synthetic data through `pbb_sandbox.py`): RBT with HMM + GARCH vol target takes ~16 s, 62% in
+`garch.nll` and 31% in the HMM EM (`regimes.fit`); both are sequential recursions numpy cannot vectorise. The user
+approved Rust kernels for GARCH + HMM and the **PyO3** crate (MIT OR Apache-2.0; no maturin, no other crate).
+Next candidates from the same round (not claimed): FCST fits (`forecast._ets_filter` / `_css` under Nelder–Mead),
+PAIRSCAN (ADF Gram matrices + solve), the CVM informe-diário parser, PORTOPT extras.
+
+| Id | Item | Owner | Status |
+|---|---|---|---|
+| N01 | `sidecar/native` (PyO3, abi3-py312): GARCH(1,1) likelihood + HMM k-means init and Baum–Welch EM, bit-identical to the Python code (which stays as fallback and reference); loader `native.py`, parity tests, build script, package/CI wiring | native-kernels | done — `garch.fit` 116 → 7 ms, `regimes.fit` k=4 903 → 29 ms (2,520 returns); RBT (MA + HMM + GARCH vt, expanding, WF, MC) 16.1 → 1.7 s; outputs identical except `elapsed_ms`; 16 tests in `test_native` (exact parity, switches, GIL released), also run under the embedded 3.13.17; `scripts/build-native.ps1`, `package.ps1` step 2b (`-NoNative`), CI Windows job builds it; DIAG shows `native_kernels`; `docs/dependencies.md`. Not run: a full `package.ps1` installer build, CI itself |
+| N02 | Next, from the RBT profile after N01: `rulebt.monte_carlo` (0.34 s), `rulebt._forward` (0.25 s), GARCH Nelder–Mead loop in Rust (0.44 s incl. kernel) | — | open |

@@ -41,7 +41,7 @@ import time
 from datetime import date, timedelta
 from operator import mul
 
-from . import kvcache
+from . import kvcache, native
 
 K_DEFAULT = 4
 K_MIN, K_MAX = 2, 5
@@ -92,6 +92,18 @@ def kmeans_init(x: list[float], k: int, window: int = 20, rounds: int = 25) -> l
     for g in range(k):
         idx = order[g * T // k:(g + 1) * T // k] or order[-1:]
         cents.append([sum(f1[i] for i in idx) / len(idx), sum(f2[i] for i in idx) / len(idx)])
+    nat = native.module()
+    if nat is not None:
+        return nat.hmm_kmeans(f1, f2, cents, rounds)
+    return _kmeans_rounds(f1, f2, cents, rounds)
+
+
+def _kmeans_rounds(f1: list[float], f2: list[float], cents: list[list[float]], rounds: int) -> list[int]:
+    """Lloyd rounds from the given centroids (updated in place); label per observation.
+
+    Reference implementation of the Rust twin (sidecar/native, kmeans_rounds) that kmeans_init runs when the
+    extension is built (native.py). Change both together; test_native checks that they agree exactly."""
+    T, k = len(f1), len(cents)
     lab = [0] * T
     for _ in range(rounds):
         new = [min(range(k), key=lambda j: (f1[t] - cents[j][0]) ** 2 + (f2[t] - cents[j][1]) ** 2) for t in range(T)]
@@ -213,6 +225,21 @@ def fit(x: list[float], k: int = K_DEFAULT, max_iter: int = MAX_ITER, tol: float
         raise ValueError("série sem variação")
     floor = max(VAR_FLOOR * tot_v, 1e-14)
     means, vars_, A, pi = _init_params(x, k, kmeans_init(x, k, window), floor)
+    nat = native.module()
+    em = nat.hmm_em if nat is not None else _em
+    means, vars_, A, pi, gamma, ll, it, converged = em(x, mask, means, vars_, A, pi, floor, max_iter, tol)
+    return {"means": means, "vars": vars_, "A": A, "pi": pi, "gamma": gamma, "ll": ll, "iterations": it,
+            "converged": converged, "x_fit": x, "mask": mask, "n_obs": n_obs}
+
+
+def _em(x: list[float], mask: list[int], means: list[float], vars_: list[float], A: list[list[float]],
+        pi: list[float], floor: float, max_iter: int, tol: float) -> tuple:
+    """Baum–Welch from the given start, then the final E-step: (means, vars, A, pi, gamma rows, ll, iterations,
+    converged).
+
+    Reference implementation of the Rust twin (sidecar/native, em) that fit() runs when the extension is built
+    (native.py). Change both together; test_native checks that they agree exactly."""
+    T, k = len(x), len(means)
     ll_old = -math.inf
     converged = False
     it = 0
@@ -250,8 +277,7 @@ def fit(x: list[float], k: int = K_DEFAULT, max_iter: int = MAX_ITER, tol: float
     # final E-step at the returned parameters (γ and LL consistent with them)
     alpha, beta, ll, _ = _forward_backward(_emissions(x, means, vars_, mask), A, pi)
     gamma = [[a * b for a, b in zip(ar, br)] for ar, br in zip(alpha, beta)]
-    return {"means": means, "vars": vars_, "A": A, "pi": pi, "gamma": gamma, "ll": ll, "iterations": it,
-            "converged": converged, "x_fit": x, "mask": mask, "n_obs": n_obs}
+    return means, vars_, A, pi, gamma, ll, it, converged
 
 
 def viterbi(x: list[float], means, vars_, A, pi, mask=None) -> list[int]:

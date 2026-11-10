@@ -31,3 +31,8 @@ apps/desktop/src-tauri/gen/
 
 # Embedded Python bundled into the installer (downloaded by scripts/package.ps1, verified by SHA-256)
 apps/desktop/src-tauri/python/
+
+# Rust kernels built by scripts/build-native.ps1 (sources in sidecar/native; Cargo output outside the repo)
+sidecar/src/personalbb_worker/_pbbnative*.pyd
+sidecar/src/personalbb_worker/_pbbnative*.so
+sidecar/src/personalbb_worker/_pbbnative*.old-*

@@ -6,6 +6,9 @@
   1. Embedded Python: downloads python-<ver>-embed-amd64.zip from python.org once (verified by SHA-256),
      unpacks it into apps\desktop\src-tauri\python and points its ._pth at the bundled worker.
   2. Removes __pycache__ from the worker sources (only .py files are shipped).
+  2b. Builds the Rust kernels (scripts\build-native.ps1: sidecar\native → personalbb_worker\_pbbnative.pyd, shipped
+      with the worker folder), checks that they load in the embedded Python and signs them when signing is on.
+      -NoNative skips the build (the app then runs the pure-Python kernels; an existing .pyd ships as it is).
   3. tauri build (Vite production build + Rust release build) with Cargo output in the shared slot
      %LOCALAPPDATA%\PersonalBB-Dev\slots\1\cargo (the same slot dev.ps1 uses; refuses while it is busy).
   4. Optional code signing (Authenticode, signtool) of the app exe and the installer when a certificate is
@@ -19,7 +22,7 @@
 .EXAMPLE
   powershell -File scripts\package.ps1
 #>
-param([ValidateRange(1, 3)][int]$Slot = 1)
+param([ValidateRange(1, 3)][int]$Slot = 1, [switch]$NoNative)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tauri = Join-Path $repo 'apps\desktop\src-tauri'
@@ -77,6 +80,29 @@ if ($signId) {
   $json = @{ bundle = @{ windows = @{ signCommand = @{ cmd = $signTool; args = $signArgs } } } } | ConvertTo-Json -Depth 6
   [IO.File]::WriteAllText($signConfig, $json)  # UTF-8 without BOM: the Tauri CLI's JSON parser rejects a BOM
   Write-Host "Code signing on ($(if ($env:PBB_SIGN_CERT) { 'certificate file' } else { 'certificate store' }))."
+}
+
+# ---------------------------------------------------------------- Rust kernels (optional speed-up of GARCH/HMM fits)
+$workerDir = Join-Path $repo 'sidecar\src\personalbb_worker'
+$pyd = Join-Path $workerDir '_pbbnative.pyd'
+if ($NoNative) {
+  if (Test-Path $pyd) { Write-Warning "-NoNative: the existing $pyd ships as it is (delete it to ship none)." }
+} else {
+  & (Join-Path $PSScriptRoot 'build-native.ps1')
+  $check = "import importlib.util as u, sys; s = u.spec_from_file_location('_pbbnative', sys.argv[1]); " +
+           "m = u.module_from_spec(s); s.loader.exec_module(m); print(m.ABI_VERSION)"
+  $abi = & (Join-Path $pyDir 'python.exe') -I -c $check $pyd
+  if ($LASTEXITCODE) { throw "The Rust kernels do not load in the embedded Python $pyVer." }
+  Write-Host "Rust kernels load in the embedded Python $pyVer (ABI $abi)."
+}
+foreach ($old in Get-ChildItem $workerDir -Filter '_pbbnative*.old-*') {
+  try { Remove-Item $old.FullName -Force }
+  catch { throw "$($old.FullName) is held by a running worker of this checkout; stop it and retry (it would ship)." }
+}
+if ($signTool -and (Test-Path $pyd)) {
+  $pydSign = @($signArgs | Select-Object -SkipLast 1) + @($pyd)  # signArgs ends with Tauri's %1 placeholder
+  & $signTool @pydSign
+  if ($LASTEXITCODE) { throw "Signing $pyd failed." }
 }
 
 # ---------------------------------------------------------------- build

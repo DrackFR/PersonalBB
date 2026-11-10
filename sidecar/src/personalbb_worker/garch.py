@@ -35,7 +35,7 @@ import json
 import math
 from datetime import date, timedelta
 
-from . import store
+from . import native, store
 from .net import now_iso
 
 ANN = 252
@@ -52,7 +52,10 @@ Q_LO, Q_HI = 0.50, 0.85
 # ---------------------------------------------------------------- likelihood and optimiser
 
 def nll(omega: float, alpha: float, beta: float, e2: list[float], h0: float) -> float:
-    """Gaussian negative log-likelihood of the GARCH(1,1) filter (h_1 = h0)."""
+    """Gaussian negative log-likelihood of the GARCH(1,1) filter (h_1 = h0).
+
+    Reference implementation: fit() runs its bit-identical Rust twin (sidecar/native, garch_nll) when the extension
+    is built (native.py). Change both together; test_native checks that they agree exactly."""
     log = math.log
     h, s = h0, 0.0
     for x in e2:
@@ -115,6 +118,16 @@ def _unpack(theta: list[float]) -> tuple[float, float, float]:
     return omega, p * s, p * (1 - s)
 
 
+def _objective(e2: list[float], h0: float):
+    """(ω, α, β) → nll(ω, α, β, e2, h0): the Rust kernel when it is built (e2 copied once; the GIL is released during
+    each call), otherwise the Python loop."""
+    nat = native.module()
+    if nat is None:
+        return lambda w, a, b: nll(w, a, b, e2, h0)
+    series = nat.GarchSeries(e2)
+    return lambda w, a, b: series.nll(w, a, b, h0)
+
+
 def fit(returns: list[float]) -> dict:
     """GARCH(1,1) QMLE on daily log returns (decimal). Raises ValueError on short or constant series."""
     n = len(returns)
@@ -127,13 +140,14 @@ def fit(returns: list[float]) -> dict:
     if var <= 1e-12:
         raise ValueError("série sem variação (retornos nulos)")
     # Variance-targeted starts on a small grid; the best one seeds Nelder–Mead and is the fallback.
+    obj = _objective(e2, var)
     starts = []
     for p in (0.90, 0.95, 0.98, 0.995):
         for a in (0.03, 0.06, 0.10, 0.15):
             if a < p:
-                starts.append((nll(var * (1 - p), a, p - a, e2, var), var * (1 - p), a, p - a))
+                starts.append((obj(var * (1 - p), a, p - a), var * (1 - p), a, p - a))
     s0 = min(starts)
-    f = lambda th: (lambda w, a, b: nll(w, a, b, e2, var))(*_unpack(th))
+    f = lambda th: obj(*_unpack(th))
     th0 = [math.log(s0[1]), _logit((s0[2] + s0[3]) / PMAX), _logit(s0[2] / (s0[2] + s0[3]))]
     x, fx, iters = nelder_mead(f, th0)
     # A second pass from the optimum (restarted simplex) catches early collapse on flat ridges.
