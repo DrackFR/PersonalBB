@@ -133,7 +133,7 @@ register({
         table(d.scenarios, scCols),
         el("div", { class: "note" }, notes),
         ...garchSection(d));
-      v.setExport(() => tableExport(`risco_${conf}_${hz}_${window}`, d.positions, posCols));
+      v.setExport(() => tableExport(`risco_${conf}_${hz}_${window}`, d.positions, posCols), { manifests: [d.manifest] });
       v.status({ source: t("LEDGER + preços ajustados · Ibovespa: brapi", "LEDGER + adjusted prices · Ibovespa: brapi"),
                  base: `VaR ${confLabel} · ${hzLabel} · ${window}`, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {

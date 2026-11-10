@@ -154,12 +154,13 @@ def h_perf(q):
     if not days:
         return {"empty": True}
     tickers = sorted({e["ticker"] for e in entries if e["ticker"] and (e.get("currency") or "BRL") == "BRL"})
-    prices, errors = {}, {}
+    prices, errors, read = {}, {}, {}
     for t in tickers:
         try:
             # Plain closes in current share units — not dividend-adjusted: dividends and JCP already enter as cash.
             rec = totalreturn.record(t)
-            prices[t] = carry_forward(dict(zip(rec["dates"], rec["closes"])))
+            read[t] = dict(zip(rec["dates"], rec["closes"]))
+            prices[t] = carry_forward(read[t])
         except Exception as e:  # a missing price history values that holding at its last trade price
             errors[t] = str(e)
     b = book(entries, days, lambda t, d: prices[t](d) if t in prices else None)
@@ -173,8 +174,10 @@ def h_perf(q):
             x *= 1 + (cdi_rate.get(days[i - 1].isoformat()) or 0.0) / 100
         cdi.append(x)
     bench_id = (q.get("bench") or "^BVSP").upper()
+    bench_raw = None
     try:
-        bon = carry_forward(stats_api.closes(bench_id)[0])
+        bench_raw = stats_api.closes(bench_id)[0]
+        bon = carry_forward(bench_raw)
         braw = [bon(d) for d in days]
         b0 = next((v for v in braw if v), None)
         bench = [(v or b0) / b0 if b0 else None for v in braw]
@@ -182,7 +185,8 @@ def h_perf(q):
         bench, errors[bench_id] = [None] * len(days), str(e)
 
     period = (q.get("period") or "ALL").upper()
-    i0 = bisect_left([d.isoformat() for d in days], period_start(period, first, today).isoformat())
+    p_start = period_start(period, first, today)
+    i0 = bisect_left([d.isoformat() for d in days], p_start.isoformat())
     sl = slice(i0, len(days))
     rebase = lambda s: [v / s[i0] if (v is not None and s[i0]) else None for v in s[sl]] if s[i0] else [None] * (len(days) - i0)
     P, C, B = rebase(port), rebase(cdi), (rebase(bench) if bench[i0] else [None] * (len(days) - i0))
@@ -192,7 +196,7 @@ def h_perf(q):
     sb = stats(B) if all(v is not None for v in B) else {"total": None, "vol": None, "max_drawdown": None}
     pos = ledger.positions()
     series = {"port": P, "cdi": C} | ({"bench": B} if sb["total"] is not None else {})
-    return {
+    out = {
         "dates": [d.isoformat() for d in dd], "port": P, "cdi": C, "bench": B, "bench_id": bench_id,
         "bench_label": stats_api.label(bench_id), "period": period, "mode": b["mode"], "excluded": b["excluded"], "errors": errors,
         "value": b["values"][-1], "metrics": {
@@ -202,6 +206,16 @@ def h_perf(q):
             "mwr": pos.get("mwr"), "mwr_reason": pos.get("mwr_reason"), "days": len(dd), "since": dd[0].isoformat()},
         "monthly": monthly(dd, series),
     }
+    from . import manifest
+    return manifest.with_recipe(out, lambda: manifest.recipe(  # C12: what PERF read, the period resolved on today
+        "perf", "performance", params={"period": period, "period_start": p_start.isoformat(), "bench": bench_id},
+        inputs=[manifest.mapping_input(t, read[t]) for t in sorted(read)]
+        + [manifest.mapping_input("CDI", cdi_rate), manifest.mapping_input(f"bench:{bench_id}", bench_raw)],
+        not_fingerprinted=[MWR_GAP], clock=today))
+
+
+MWR_GAP = ("metrics.mwr: último preço por posição e PTAX de cada fluxo (ledger.positions) / last price per position "
+           "and PTAX of each flow (ledger.positions)")
 
 
 # ---------------------------------------------------------------- Statistics page (QuantStats / ffn tear sheet)
@@ -298,6 +312,7 @@ def h_perf_stats(q):
         "hist": hp | {"bench": histogram(brets, 40, lo, hi)["counts"] if bench_ok else None, "mean": m, "sd": sd, "n": n},
         "montecarlo": monte_carlo(rets, horizon, sims),
         "excluded": base["excluded"], "errors": base["errors"],
+        **({"manifest": base["manifest"]} if base.get("manifest") else {}),  # C12: PERF's recipe (same inputs)
         "notes": ["Sharpe/Sortino sobre o excesso ao CDI; Sharpe móvel com rf = 0",
                   "Monte Carlo: reamostragem i.i.d. (com reposição) dos retornos diários do período — ignora "
                   "autocorrelação, mudanças de regime e de carteira; não é previsão"],

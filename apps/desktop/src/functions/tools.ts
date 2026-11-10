@@ -585,16 +585,20 @@ export interface SnapshotPayload {
   title?: string;
   note?: string;
   meta?: Record<string, unknown>;
+  /** C12 execution manifest(s) the panel's exporter declared (View.setExport opts.manifests). None: the snapshot
+   *  stores a minimal manifest marked complete=false. */
+  manifests?: unknown[];
 }
 
 /** Store what a panel shows as a hashed JSON snapshot (worker: POST /api/snapshot). Toasts the result; null on failure.
  *  Wire from the panel Output menu with the panel's exporter() and its last StatusInfo. */
 export async function saveSnapshot(v: Pick<View, "ctx">, payload: SnapshotPayload): Promise<{ id: number; sha256: string } | null> {
   try {
+    const manifests = (payload.manifests ?? []).filter(Boolean);
     const r = await post("/api/snapshot", {
       fn: v.ctx.fn, security: v.ctx.security ?? null, tails: v.ctx.tails, title: payload.title ?? payload.data.name, note: payload.note ?? null,
       header: payload.data.header, rows: payload.data.rows.map((row) => row.map((c) => (c === undefined ? null : c))),
-      status: payload.status ?? {}, meta: payload.meta ?? {},
+      status: payload.status ?? {}, meta: payload.meta ?? {}, ...(manifests.length ? { manifests } : {}),
     });
     toast(t(`Snapshot #${r.id} salvo · SHA-256 ${r.sha256.slice(0, 12)} — veja em SNAP`, `Snapshot #${r.id} saved · SHA-256 ${r.sha256.slice(0, 12)} — see SNAP`));
     return { id: r.id, sha256: r.sha256 };
@@ -628,7 +632,10 @@ async function snapDetail(v: View, id: number, back: () => void) {
         ...k("SHA-256", el("code", {}, d.sha256)), ...k(t("Recalculado", "Recomputed"), el("code", {}, d.verify.recomputed)),
         ...k(t("Fonte", "Source"), st.source), ...k(t("Evento", "Event"), st.event), ...k(t("Publicado", "Published"), st.published),
         ...k(t("Ingerido", "Ingested"), st.ingested ? dateTime(st.ingested) : null), ...k(t("Base", "Basis"), st.base),
-        ...k(t("Versão", "Version"), `${doc.app_version}${doc.build ? ` · build ${doc.build.slice(0, 12)}` : ""}`), ...k(t("Nota", "Note"), doc.note),
+        ...k(t("Versão", "Version"), `${doc.app_version}${doc.build ? ` · build ${doc.build}` : ""}`), ...k(t("Nota", "Note"), doc.note),
+        ...k(t("Execução", "Execution"), ((ex: any[], vs: any[]) => ex.length ? el("code", {}, ex.map((e, i) => (e?.fingerprint ?? "").slice(0, 12)
+          + (e?.complete === false ? t(" · incompleto", " · incomplete") : "") + (vs[i] && !vs[i].ok ? t(" · NÃO CONFERE", " · MISMATCH") : "")).join(" + ")) : null)(
+          doc.executions ?? (doc.execution ? [doc.execution] : []), d.verify.executions ?? (d.verify.execution ? [d.verify.execution] : []))),
         ...k(t("Tamanho", "Size"), `${doc.rows.length} × ${doc.header.length} · ${kb(d.bytes)}`)),
       el("div", { class: "note" }, t("O SHA-256 é do arquivo JSON baixado (Get-FileHash / sha256sum reproduzem). O CSV é uma visão derivada.",
                                      "The SHA-256 is of the downloaded JSON file (Get-FileHash / sha256sum reproduce it). The CSV is a derived view.")),

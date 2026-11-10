@@ -40,3 +40,8 @@ sidecar/src/personalbb_worker/_pbbnative*.old-*
 # Embedded-Python wheelhouse for the packs (filled by scripts/build-wheelhouse.ps1; shipped only via package.ps1)
 apps/desktop/src-tauri/wheelhouse/
 apps/desktop/src-tauri/wheelhouse-pip/
+
+# C12 build stamp written by scripts/package.ps1 during a build (removed after it)
+sidecar/src/personalbb_worker/BUILD.json
+# Stray Windows cache folder that some tools create at the repo root (a literal %SystemDrive%)
+%SystemDrive%/

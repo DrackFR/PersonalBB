@@ -937,7 +937,7 @@ class Backtest:
                                           algo.universe_settings.leverage)
                     except UnsupportedData as e:
                         self.note(f"universe: {sym.value}: {e}")
-            for k in list(cur - set(want)):
+            for k in sorted(cur - set(want), key=str):  # set order varies by process (hash seed): fills must not (C12)
                 self.remove_security(k, liquidate=getattr(m, "liquidate_removed", True))
             self._universe_members[i] = set(want)
 
@@ -1124,11 +1124,15 @@ class Backtest:
         markets = [s.market for s in (list(self.series.values()) or list(self._cal_extra.values()))]
         self.primary = max(set(markets), key=markets.count) if markets else "US"
         last = self.cal[-1]
+        # C12: the end the run was given (end parameter or set_end_date), None when open-ended: bars up to it are its
+        # inputs (an open-ended run reads every bar, so a new one changes it)
+        self.end_explicit = algo._end.date().isoformat() if algo._end else None
         end = algo._end.date() if algo._end else last
         end = min(end, last)
         start = algo._start.date() if algo._start else (end - timedelta(days=365))
         if start >= end and algo._locked.get("start") and not algo._locked.get("end"):
             end = last  # a start chosen after the strategy's own end date: run to the last bar
+            self.end_explicit = None
             self.note(f"end date moved to the last bar ({last}): the strategy's own end is before the chosen start")
         if start > last:
             raise LookupError(f"start {start} is after the last bar available ({last})")

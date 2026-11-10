@@ -138,9 +138,10 @@ $packsJson = @{ bundle = @{ resources = @{ ((Split-Path -Leaf $shipDir)) = 'whee
 [IO.File]::WriteAllText($packsConfig, $packsJson, (New-Object Text.UTF8Encoding $false))
 
 # ---------------------------------------------------------------- build stamp (C12)
-# The installed worker has no .git: personalbb_worker\BUILD.json carries the commit and whether the tree was dirty
-# (manifest.py reads it; build id "<commit12>[-dirty]"). Written into the source folder the bundle copies, removed
-# again after the build (a leftover is harmless: a checkout reads .git first).
+# The installed worker has no .git: personalbb_worker\BUILD.json carries the commit and whether the shipped paths were
+# dirty (manifest.py reads it; build id "<commit12>[-dirty]", "-unknown" without git). Written into the source folder
+# the bundle copies as the first step inside the build's try, so the finally removes it on any failure or Ctrl+C
+# (a leftover is harmless in a checkout: .git is read first; .gitignore lists it).
 $stamp = Join-Path $workerDir 'BUILD.json'
 $commit = $null
 $dirty = $null
@@ -151,7 +152,8 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   try {
     $head = @(& git -C $repo rev-parse HEAD 2>$null)  # no Select-Object -First: it stops git early (exit -1)
     if (-not $LASTEXITCODE -and $head.Count -and "$($head[0])".Trim() -match '^[0-9a-f]{40}$') { $commit = "$($head[0])".Trim() }
-    $changes = @(& git -C $repo status --porcelain 2>$null)
+    # same scope as manifest.SHIPPED_PATHS; --no-optional-locks: no index refresh written
+    $changes = @(& git --no-optional-locks -C $repo status --porcelain -- sidecar/src apps/desktop/src apps/desktop/src-tauri scripts 2>$null)
     if (-not $LASTEXITCODE) { $dirty = $changes.Count -gt 0 }
   } finally { $ErrorActionPreference = $eap }
 }
@@ -159,8 +161,9 @@ $verLine = Select-String -Path (Join-Path $workerDir '__init__.py') -Pattern '^_
 $stampObj = [ordered]@{ schema = 'personalbb.build/1'; commit = $commit; dirty = $dirty
                         version = $(if ($verLine) { $verLine.Matches[0].Groups[1].Value } else { $null })
                         built_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
-[IO.File]::WriteAllText($stamp, ($stampObj | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+$stampJson = $stampObj | ConvertTo-Json
 if (-not $commit) { Write-Warning 'Build stamp without a commit (git missing or not a checkout): the app will report build "unknown".' }
+elseif ($null -eq $dirty) { Write-Warning "git status failed: the app will report build $($commit.Substring(0, 12))-unknown." }
 elseif ($dirty) { Write-Warning "Building from a DIRTY tree: the app will report build $($commit.Substring(0, 12))-dirty." }
 else { Write-Host "Build stamp: $($commit.Substring(0, 12))" }
 
@@ -180,6 +183,7 @@ $env:CARGO_TARGET_DIR = Join-Path $slotDir 'cargo'
 # PowerShell's execution policy blocks nested scripts.
 Push-Location (Join-Path $repo 'apps\desktop')
 try {
+  [IO.File]::WriteAllText($stamp, $stampJson, (New-Object Text.UTF8Encoding $false))  # removed by the finally below
   # --config may repeat (dev.ps1 does the same with tauri dev); each file is merge-patched over tauri.conf.json in order.
   $tauriArgs = @('build') + $(if ($signConfig) { @('--config', $signConfig) } else { @() }) +
     $(if ($packsConfig) { @('--config', $packsConfig) } else { @() })

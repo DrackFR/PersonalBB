@@ -62,7 +62,7 @@ register({
           vols.length ? el("span", { class: "covchip" }, `${t("Vol. médio", "Avg vol")} ${big(vols.reduce((a: number, x: number) => a + x, 0) / vols.length)}`) : null,
           el("span", { class: "covchip" }, `${bars.length} ${t("barras", "bars")}`)),
         table(rows, cols, { sortable: true }));
-      v.setExport(() => tableExport(`${v.ctx.security}_HP_${period}`, rows, cols));
+      v.setExport(() => tableExport(`${v.ctx.security}_HP_${period}`, rows, cols), { manifests: [d.manifest] });
       v.status({ source: d.sources.join(" + "), event: last.date, ingested: d.ingested_at, base: `${d.security?.currency ?? "BRL"} · ${freq}`,
                  badge: "fresh", badgeText: t("histórico", "history") });
     } catch (e) {

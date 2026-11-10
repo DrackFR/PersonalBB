@@ -61,7 +61,7 @@ register({
           d.market_value == null && d.market_value_reason
             ? ` ${t("Sem cotação PTAX para converter o valor de mercado para R$.", "No PTAX rate to convert the market value to BRL.")}` : "",
           d.metadata?.stale ? ` ${t("Há preços desatualizados.", "Some prices are stale.")}` : ""));
-      v.setExport(() => tableExport("carteira", open, cols));
+      v.setExport(() => tableExport("carteira", open, cols), { manifests: [d.manifest] });  // the ledger answer only
       v.status({ source: "ledger manual", base: "BRL", badge: "manual", badgeText: "Manual" });
     } catch (e) {
       showError(v, e);
@@ -128,7 +128,7 @@ register({
       ];
       list.replaceChildren(d.entries.length ? table(d.entries.slice().reverse(), cols)
         : el("div", { class: "empty" }, t("Nenhum lançamento ainda", "No entries yet")));
-      v.setExport(() => tableExport("ledger", d.entries, cols.slice(0, -1)));
+      v.setExport(() => tableExport("ledger", d.entries, cols.slice(0, -1)), { manifests: [d.manifest] });
       v.status({ source: "ledger manual (append-only)", badge: "manual", badgeText: "Manual" });
     } catch (e) {
       showError(v, e);

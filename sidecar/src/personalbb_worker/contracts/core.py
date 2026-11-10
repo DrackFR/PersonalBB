@@ -300,7 +300,10 @@ class Contract:
                        **body.fields,
                        "contract_violation": F(VIOLATION, required=False,
                                                doc="Present only when the installed app served a response that broke "
-                                                   "its contract (fields may be missing; NaN/Inf replaced by null).")}
+                                                   "its contract (fields may be missing; NaN/Inf replaced by null)."),
+                       "manifest": F(MANIFEST, required=False, ts_optional=True,
+                                     doc="C12 execution manifest (docs/manifests.md): added by the HTTP layer; an "
+                                         "in-process answer may carry the handler's recipe instead.")}
         body._compiled = None
         self.body = body
 
@@ -314,6 +317,26 @@ class Contract:
     def validate(self, payload) -> list[str]:
         return validate(self.body, payload)
 
+
+MANIFEST = Obj("ExecutionManifestV1", {
+    "schema": F(Str(("personalbb.manifest/1", "personalbb.manifest-recipe/1")),
+                doc="personalbb.manifest/1 (HTTP answers) or personalbb.manifest-recipe/1 (a handler's recipe)."),
+    "kind": F(Str(), required=False),
+    "flow": F(Str(), required=False),
+    "contract": F(Null(Str()), required=False),
+    "engine": F(Map(Any()), required=False, doc="module, app_version, code_sha256 (+ engine_version)."),
+    "params": F(Map(Any()), required=False, doc="Request path and query; resolved dates; clock (the day taken as today)."),
+    "seed": F(Any(), required=False),
+    "inputs": F(Arr(Map(Any())), required=False, doc="name, rows, first, last, sha256 … of each input read."),
+    "coverage": F(Map(Any()), required=False),
+    "complete": F(Bool(), required=False, doc="false: something read is listed in not_fingerprinted."),
+    "not_fingerprinted": F(Arr(Str()), required=False),
+    "result_sha256": F(Null(Str()), required=False, doc="SHA-256 of the answer without volatile / age-derived keys."),
+    "fingerprint": F(Str(), required=False, doc="SHA-256 of {schema, flow, contract, engine, params, seed, inputs}."),
+    "build": F(Map(Any()), required=False, doc="Build id and where it came from (provenance, not fingerprinted)."),
+    "computed_at": F(Str(), required=False),
+    "error": F(Str(), required=False, doc="The manifest could not be built (the answer is unaffected)."),
+}, open=True, doc="Execution manifest of a calculation (C12): what is needed to recompute it.")
 
 VIOLATION = Obj("ContractViolation", {
     "contract": F(Str(), doc="Tag the response was meant to follow."),

@@ -617,7 +617,8 @@ register({
       chart.timeScale().fitContent();
       if (d.metadata?.usage.export !== false) {
         v.setExport(() => ({ name: `${v.ctx.security}_${period || from}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
-          rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }));
+          rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }),
+          { manifests: [d.manifest] });  // C12: the main series' answer only, not the comparison
       }
       const src = d.sources.join(" + ");
       v.status({ source: src, event: last.date, ingested: d.ingested_at, base,
@@ -863,7 +864,8 @@ register({
       line.setData(obs.map((o: any) => ({ time: o.date as Time, value: o.value })));
       chart.timeScale().fitContent();
       if (s.metadata?.usage.export !== false) {
-        v.setExport(() => ({ name: id.replace(":", "_"), header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
+        v.setExport(() => ({ name: id.replace(":", "_"), header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }),
+          { manifests: [s.manifest] });
       }
       const src = s.source ?? undefined;
       v.status({ source: src, event: last.date, ingested: s.ingested_at, base: s.unit ?? undefined,

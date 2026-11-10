@@ -282,7 +282,7 @@ register({
       name: `sazonalidade_${sec}`,
       header: [t("Linha", "Line"), t("Data (mês-dia)", "Date (month-day)"), t("Var % vs fech. ano anterior", "% vs prior year-end close")],
       rows: lines.flatMap((l) => l.pts.map((x) => [l.label, x.time.slice(5), +x.value.toFixed(4)])),
-    }));
+    }), { manifests: [d.manifest] });
   },
 });
 

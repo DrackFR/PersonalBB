@@ -762,7 +762,7 @@ register({
         const pit = [["asof", p.asof ?? ""], ["mode", p.mode ?? ""], ["coverage", p.coverage ?? ""], ["missing", (p.missing ?? []).join(" ")],
           ...Object.entries(p.components ?? {}).map(([k, c]: [string, any]) => [`input.${k}`, c.value ?? "", c.date ?? "", c.basis ?? "", c.source ?? ""])];
         return { ...main, rows: [...main.rows, [], [t("Resumo", "Summary")], ...extra, ["model", d.model], ...pit, ["assumptions", JSON.stringify(toA(st))]] };
-      });
+      }, { manifests: [d.manifest] });  // set on every paint: the answer shown
     }
 
     await first();

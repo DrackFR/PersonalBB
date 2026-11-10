@@ -29,6 +29,8 @@ Every contracted response keeps all the fields it had (the change is additive) a
 - `contract`: the tag, e.g. `"prices.v1"`;
 - `metadata`: what the data is (below);
 - `contract_violation`: only on a degraded response of the installed app (below).
+- `manifest` (C12, optional, `ExecutionManifestV1`): the execution manifest the HTTP layer adds after validation
+  (an in-process answer may carry the handler's recipe instead). Rules: `docs/manifests.md`.
 
 ## Where things live
 

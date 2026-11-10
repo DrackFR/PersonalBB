@@ -23,7 +23,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
-from . import store
+from . import manifest, store
 from .ecst import infer_freq, minus_year
 
 FUNCS = {"YOY", "MOM", "DIFF", "LAG", "MA", "ACC", "ANN", "LOG", "REBASE"}
@@ -311,7 +311,9 @@ def h_calc(q):
         data[sid] = Series(obs, freq)
         inputs.append({"id": sid, "label": s.get("label"), "unit": s.get("unit"), "freq": freq, "source": s.get("source"),
                        "ingested_at": s.get("ingested_at"), "stale": s.get("stale", False), "error": s.get("error"),
-                       "last": rows[-1]})
+                       "last": rows[-1],
+                       # C12: what the formula read, for its execution manifest (manifest.py)
+                       "rows": len(rows), "first": rows[0]["date"], "sha256": manifest.digest(rows)})
     result = evaluate(tree, data)
     if isinstance(result, float):
         raise ValueError("a expressão resulta num número, não numa série")

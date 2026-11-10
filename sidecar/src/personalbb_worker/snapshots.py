@@ -3,11 +3,17 @@
 The stored document is canonical JSON (sorted keys, no spaces, UTF-8):
   {"schema": "personalbb.snapshot/1", "fn", "security", "tails", "command", "title", "note",
    "header", "rows", "status": {source, event, published, ingested, base, badge, badgeText},
-   "meta", "app_version", "build", "created_at"}
+   "meta", "app_version", "build", "build_info", "execution" | "executions", "created_at"}
 `sha256` is the SHA-256 of exactly those bytes, and the JSON download is those bytes, so
 `sha256sum snap-12-W.json` (or Get-FileHash) reproduces the fingerprint. GET …/verify recomputes it.
 The CSV download is a derived view (metadata in '# ' lines, then the table); it is not what is hashed.
-`build` is the git commit of the checkout when there is one (read from .git, no subprocess).
+`build` is manifest.build_id() (never null: git commit with "-dirty", the installed bundle's stamp, or "unknown");
+`build_info` says where it came from. Two fingerprints, kept apart (C12):
+  - document: `sha256` above, the integrity of these bytes;
+  - execution: `execution.fingerprint` (`executions[]` when the exported table comes from several answers, e.g. FIN
+    BPA + BPP), what is needed to recompute the panel's numbers (manifest.py). The panel sends the manifest(s) its
+    exporter declared (View.setExport → body.manifests, each checked against its fingerprint); without any the
+    snapshot carries a minimal manifest marked complete=false. Snapshots saved before C12 have neither key.
 """
 
 import csv
@@ -16,9 +22,8 @@ import io
 import json
 import math
 import re
-from pathlib import Path
 
-from . import __version__, store
+from . import __version__, manifest, store
 from .docviewer import Raw
 from .net import now_iso
 
@@ -31,9 +36,6 @@ MAX_SNAPSHOTS = 5000
 STATUS_KEYS = ("source", "event", "published", "ingested", "base", "badge", "badgeText")
 FN_RX = re.compile(r"^[A-Z0-9]{1,12}$")
 SEC_RX = re.compile(r"^[A-Z0-9][A-Z0-9.\-^:]{0,29}$")
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-_build: dict = {}
 
 
 def _db():
@@ -44,26 +46,55 @@ def _db():
     return conn
 
 
-def build_id() -> str | None:
-    """Git commit of the checkout (None outside a git checkout)."""
-    if "v" not in _build:
-        sha = None
-        try:
-            head = (REPO_ROOT / ".git" / "HEAD").read_text("utf-8").strip()
-            if head.startswith("ref: "):
-                ref = head[5:]
-                p = REPO_ROOT / ".git" / ref
-                if p.exists():
-                    sha = p.read_text("utf-8").strip()
-                else:
-                    packed = (REPO_ROOT / ".git" / "packed-refs").read_text("utf-8")
-                    sha = next((ln.split()[0] for ln in packed.splitlines() if ln.endswith(" " + ref)), None)
-            else:
-                sha = head
-        except OSError:
-            sha = None
-        _build["v"] = sha if sha and re.fullmatch(r"[0-9a-f]{40}", sha) else None
-    return _build["v"]
+def build_id() -> str:
+    """Build id of this worker (manifest.build_id: git commit, `-dirty` when the tree had changes; the stamp written
+    by package.ps1 in the installed app; else "unknown"). Never None."""
+    return manifest.build_id()
+
+
+MAX_MANIFESTS = 20
+
+
+def _checked(m) -> dict:
+    """One manifest a panel sent: JSON, at most 256 KB, and matching its own fingerprint (else a 400)."""
+    if not isinstance(m, dict):
+        raise ValueError("manifest deve ser um objeto / manifest must be an object")
+    try:
+        size = len(json.dumps(m, allow_nan=False))
+    except TypeError:
+        raise ValueError("manifest deve ser JSON / manifest must be JSON") from None
+    except ValueError:  # NaN / Infinity: not JSON, and the fingerprint could not be checked
+        raise ValueError("manifest com NaN ou Infinito (não é JSON) / manifest contains NaN or Infinity "
+                         "(not JSON)") from None
+    if size > 262144:
+        raise ValueError("manifest grande demais (máx. 256 KB) / manifest too large (max 256 KB)")
+    if not manifest.verify(m)["ok"]:
+        raise ValueError("manifest não confere com o fingerprint / manifest does not match its fingerprint")
+    return m
+
+
+def execution_manifests(body: dict, fn: str, security, tails, rows: int, cols: int, status: dict) -> dict:
+    """{"execution": m} or {"executions": [m, …]}: the manifest(s) the panel's exporter declared (body.manifests;
+    body.manifest is accepted for one), each checked against its fingerprint; none → a minimal manifest marked
+    complete=false (only the table is reproducible by its hash)."""
+    ms = body.get("manifests")
+    if ms is None:
+        ms = [] if body.get("manifest") is None else [body["manifest"]]
+    if not isinstance(ms, list) or len(ms) > MAX_MANIFESTS:
+        raise ValueError(f"manifests deve ser uma lista de até {MAX_MANIFESTS} / manifests must be a list of up to "
+                         f"{MAX_MANIFESTS}")
+    ms = [_checked(m) for m in ms]
+    if len(ms) > 1:
+        return {"executions": ms}
+    if ms:
+        return {"execution": ms[0]}
+    out = manifest.execution(f"snapshot:{fn}", module="ui", params={"fn": fn, "security": security, "tails": tails},
+                             inputs=[], coverage={"rows": rows, "cols": cols, **{k: status[k] for k in ("source", "ingested")
+                                                                                if k in status}})
+    out["complete"] = False
+    out["note"] = ("o painel não declarou o manifesto do cálculo: só a tabela é reprodutível pelo hash / the panel "
+                   "declared no calculation manifest: only the table is reproducible by its hash")
+    return {"execution": out}
 
 
 def canonical(doc: dict) -> bytes:
@@ -134,7 +165,8 @@ def build_doc(body) -> dict:
             "title": _text(body.get("title"), 200, "title"), "note": _text(body.get("note"), 1000, "note"),
             "header": header, "rows": clean_rows, "status": status, "meta": meta,
             "app_version": __version__, "client_version": _text(body.get("client_version"), 40, "client_version"),
-            "build": build_id()}
+            "build": build_id(), "build_info": manifest.provenance(),
+            **execution_manifests(body, fn, security, tails, len(clean_rows), len(header), status)}
 
 
 def save(body) -> dict:
@@ -176,9 +208,21 @@ def listing() -> dict:
 
 
 def verify(r: dict) -> dict:
+    """Document integrity (SHA-256 of the stored bytes) and, when the document carries one, the execution
+    manifest's own fingerprint (manifest.verify). ok = the bytes match (the manifest check is reported apart)."""
     raw = r["doc"].encode("utf-8")
     sha = hashlib.sha256(raw).hexdigest()
-    return {"id": r["id"], "sha256": r["sha256"], "recomputed": sha, "ok": sha == r["sha256"], "bytes": len(raw)}
+    out = {"id": r["id"], "sha256": r["sha256"], "recomputed": sha, "ok": sha == r["sha256"], "bytes": len(raw)}
+    try:
+        doc = json.loads(raw)
+        ex, exs = doc.get("execution"), doc.get("executions")
+    except (ValueError, AttributeError):
+        ex = exs = None
+    if ex is not None:
+        out["execution"] = manifest.verify(ex)
+    if isinstance(exs, list):
+        out["executions"] = [manifest.verify(m) for m in exs]
+    return out
 
 
 def h_list(q):

@@ -208,6 +208,36 @@ export interface ContractViolation {
   note: string;
 }
 
+/** Execution manifest of a calculation (C12): what is needed to recompute it. */
+export interface ExecutionManifestV1 {
+  /** personalbb.manifest/1 (HTTP answers) or personalbb.manifest-recipe/1 (a handler's recipe). */
+  schema: "personalbb.manifest/1" | "personalbb.manifest-recipe/1";
+  kind?: string;
+  flow?: string;
+  contract?: string | null;
+  /** module, app_version, code_sha256 (+ engine_version). */
+  engine?: Record<string, unknown>;
+  /** Request path and query; resolved dates; clock (the day taken as today). */
+  params?: Record<string, unknown>;
+  seed?: unknown;
+  /** name, rows, first, last, sha256 … of each input read. */
+  inputs?: Record<string, unknown>[];
+  coverage?: Record<string, unknown>;
+  /** false: something read is listed in not_fingerprinted. */
+  complete?: boolean;
+  not_fingerprinted?: string[];
+  /** SHA-256 of the answer without volatile / age-derived keys. */
+  result_sha256?: string | null;
+  /** SHA-256 of {schema, flow, contract, engine, params, seed, inputs}. */
+  fingerprint?: string;
+  /** Build id and where it came from (provenance, not fingerprinted). */
+  build?: Record<string, unknown>;
+  computed_at?: string;
+  /** The manifest could not be built (the answer is unaffected). */
+  error?: string;
+  [key: string]: unknown;
+}
+
 /** GET /api/prices/<id>: daily price series (CHART, W, DES, SEAS…). */
 export interface PricesV1 {
   /** Contract tag of this response (prices.v1); absent from an older worker. */
@@ -236,6 +266,8 @@ export interface PricesV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface TotalReturnMetricsV1 {
@@ -313,6 +345,8 @@ export interface TotalReturnV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface TotalReturnItemV1 {
@@ -360,6 +394,8 @@ export interface TraV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface SeriesObsV1 {
@@ -387,6 +423,8 @@ export interface SeriesV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface CalcObsV1 {
@@ -421,6 +459,8 @@ export interface CalcV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface StatementColumnFlagsV1 {
@@ -476,6 +516,8 @@ export interface FinV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface DcfHistoryV1 {
@@ -576,6 +618,8 @@ export interface DcfV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
   [key: string]: unknown;
 }
 
@@ -625,6 +669,8 @@ export interface WaccV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
   [key: string]: unknown;
 }
 
@@ -676,6 +722,8 @@ export interface DcfCasesV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface LedgerEntryV1 {
@@ -760,6 +808,8 @@ export interface LedgerV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 export interface PerfMetricsV1 {
@@ -813,6 +863,8 @@ export interface PerfV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
 }
 
 /** GET /api/perf/stats: PERF statistics page. */
@@ -841,6 +893,8 @@ export interface PerfStatsV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
   [key: string]: unknown;
 }
 
@@ -882,6 +936,8 @@ export interface RiskV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
   [key: string]: unknown;
 }
 
@@ -899,6 +955,8 @@ export interface AskSqlV1 {
   metadata?: DataMetadataV1;
   /** Present only when the installed app served a response that broke its contract (fields may be missing; NaN/Inf replaced by null). */
   contract_violation?: ContractViolation;
+  /** C12 execution manifest (docs/manifests.md): added by the HTTP layer; an in-process answer may carry the handler's recipe instead. */
+  manifest?: ExecutionManifestV1;
   [key: string]: unknown;
 }
 

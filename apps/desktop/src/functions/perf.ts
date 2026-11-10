@@ -92,7 +92,7 @@ register({
       line("#ffb000", 2).setData(toPts(d.cdi));
       if (m.bench != null) line("#4da6ff", 1).setData(toPts(d.bench));
       chart.timeScale().fitContent();
-      v.setExport(() => tableExport(`desempenho_${period}`, months, cols));
+      v.setExport(() => tableExport(`desempenho_${period}`, months, cols), { manifests: [d.manifest] });
       v.status({ source: t("LEDGER + preços · CDI: BCB SGS 12", "LEDGER + prices · CDI: BCB SGS 12"), base: `TWR · ${period}`, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {
       showError(v, e);

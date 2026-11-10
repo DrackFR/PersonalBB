@@ -23,12 +23,14 @@ Conditional VaR (section "garch"): 1-day VaR/ES 95/99 with each holding's GARCH(
 filtered historical simulation and parametric on the residual correlation (see garch_var below).
 """
 
+import json
 import math
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from statistics import NormalDist
 
+from . import manifest
 from .performance import carry_forward, stats as index_stats
 from .stats import PERIODS, regress, since_for
 
@@ -422,13 +424,30 @@ def h_risk(q):
             for t in usd:
                 errors[t] = f"sem PTAX para converter: {e}"
                 closes.pop(t, None)
-    res = analyse(holdings, closes, bench, conf, horizon, since_for(window))
+    today, since = date.today(), since_for(window)
+    res = analyse(holdings, closes, bench, conf, horizon, since)
     try:
-        res["garch"] = garch_var(res, closes, since_for(window))
+        res["garch"] = garch_var(res, closes, since)
     except Exception as e:  # noqa: BLE001 — the conditional section must not take the RISK panel down
         res["garch"] = {"error": str(e)}
-    return {**res, "window": window, "errors": errors, "excluded": excluded, "fx_note": fx_note,
-            "as_of": date.today().isoformat(), "bench_label": stats_api.label(BENCH)}
+    out = {**res, "window": window, "errors": errors, "excluded": excluded, "fx_note": fx_note,
+           "as_of": today.isoformat(), "bench_label": stats_api.label(BENCH)}
+    return manifest.with_recipe(out, lambda: _recipe(holdings, closes, bench, conf, horizon, window, since, today))
+
+
+def _recipe(holdings, closes, bench, conf, horizon, window, since, today) -> dict:
+    """C12: what RISK read — each holding's closes as used (USD already at PTAX), the benchmark, the GARCH params
+    from their kv cache, the holdings rebuilt from the ledger, and the window resolved against today."""
+    from . import store
+    inputs = [manifest.data_input("holdings", [{k: h.get(k) for k in ("ticker", "qty", "currency")}
+                                                   for h in sorted(holdings, key=lambda h: (h["ticker"], h["currency"]))])]
+    inputs += [manifest.mapping_input(t, closes[t]) for t in sorted(closes)]
+    inputs.append(manifest.mapping_input(f"bench:{BENCH}", bench))
+    for t in sorted(closes):
+        hit = store.kv_get(f"riskgarch:v{GARCH_CACHE}:{t}")
+        inputs.append({"name": f"garch:{t}", "sha256": manifest.digest(json.loads(hit) if hit else None)})
+    return manifest.recipe("risk", "risk", params={"window": window, "since": since, "conf": conf, "horizon": horizon},
+                           inputs=inputs, clock=today)
 
 
 ROUTES_GET = [(r"^/api/risk$", h_risk)]

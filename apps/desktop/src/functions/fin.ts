@@ -259,12 +259,15 @@ register({
                      view: st.filed ? "filed" : undefined };
       const get = (stmt: string): Promise<any> => apiContract("fin.v1", `/api/fin/${sec}?${qs({ ...base, stmt })}`, { signal: v.signal });
       let d: any;
+      let manifests: unknown[];  // C12: the answer(s) the exported table comes from
       if (st.tab === "BS") {
         // The balance sheet is one page: assets, then liabilities & equity (same balance dates).
         const [a, p] = await Promise.all([get("BPA"), get("BPP")]);
         d = { ...a, rows: [...a.rows, ...p.rows], columns: a.columns.length ? a.columns : p.columns };
+        manifests = [a.manifest, p.manifest];
       } else {
         d = await get(st.tab === "DFC" ? "DFC_MI" : st.tab);
+        manifests = [d.manifest];
       }
       nameEl.textContent = d.security?.name ?? "";
       noteEl.textContent = [d.restated ? t("Reapresentado", "Restated") : d.fixture ? "FIXTURE" : "",
@@ -400,7 +403,7 @@ register({
         header: [`${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}`, ...cols.map((c) => `${periodLabel(c)} ${colDate(c, cols)}`)],
         rows: grid.filter((r) => r.kind !== "sep" && r.kind !== "sec").map((r) => [label(r), ...cols.map((c) => value(r, c))]),
       });
-      v.setExport(exportData);
+      v.setExport(exportData, { manifests });
       v.status({ source: d.fixture ? "FIXTURE" : us ? `SEC EDGAR ${d.doc ?? ""}` : `CVM ${st.doc} v${d.versao ?? ""}`, event: d.dt_refer, published: d.available_at,
                  ingested: d.meta?.fetched_at, base: t(`${cur} milhões`, `${cur} millions`), ...sourceBadge(d.fixture ? "FIXTURE" : "CVM", d.meta?.fetched_at, 60 * 24 * 7) });
     } catch (e) {

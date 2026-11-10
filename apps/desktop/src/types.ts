@@ -39,7 +39,9 @@ export interface View {
   retail(tails: string[]): void;
   /** Load a security into the other panels of this panel's link group (monitor click). */
   link(security: string): void;
-  setExport(fn: () => ExportData): void;
+  /** The table Excel / CSV / SNAP export; `manifests`: the C12 execution manifest(s) of the answer(s) that table
+   *  comes from (body.manifest), sent with a SNAP snapshot (docs/manifests.md). */
+  setExport(fn: () => ExportData, opts?: { manifests?: unknown[] }): void;
   onDispose(fn: () => void): void;
   /** Menu row above the panel's tab strip ("Criar feed | Opções ▾ | Abrir busca"); hidden while empty. Panels only. */
   menu?: HTMLElement;

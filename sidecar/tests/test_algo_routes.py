@@ -141,7 +141,8 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(res["status"], "completed")
         self.assertTrue(any("DAILY" in n for n in res["notes"]))  # minute request runs on daily bars
         self.assertEqual(res["strategy"], "u:RouteAlgo")
-        again = algo.h_run({"id": "u:RouteAlgo", "start": "2022-03-01"})
+        # C12: a cache hit is served by the job thread once the inputs' hashes are checked (no longer at once)
+        again = self.wait(algo.h_run({"id": "u:RouteAlgo", "start": "2022-03-01"})["id"])
         self.assertTrue(again["cached"])
         self.assertEqual(again["status"], "done")
         sub = self.wait(algo.h_run({"id": "u:RouteAlgo", "symbols": {"SPY": "PETR4"}})["id"])

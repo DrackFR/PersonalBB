@@ -159,6 +159,11 @@ export async function apiContract<K extends ContractTag>(tag: K, path: string, i
   return checkContract(tag, await api(path, init));
 }
 
+/** C12 (docs/manifests.md): the execution manifests a panel declared with View.setExport(fn, { manifests }) — the
+ *  answer(s) its exported table comes from; SNAP sends exactly these (none: the snapshot says complete=false). */
+export const exportManifests = (o?: { manifests?: unknown[] }): unknown[] =>
+  (o?.manifests ?? []).filter((m: any) => m?.schema === "personalbb.manifest/1");
+
 const contractWarned = new Set<string>();
 
 /** The body as its contract type. Warns once per tag and issue when the worker answered another contract (an older

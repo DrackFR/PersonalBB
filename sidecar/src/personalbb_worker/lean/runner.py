@@ -147,8 +147,92 @@ def classify_error(exc: BaseException) -> str:
     return "runtime"
 
 
+def seed_of(params: dict) -> int:
+    """The run's seed (C12): params["seed"] when given, else 0, so the same inputs reproduce the same result."""
+    try:
+        return int(params.get("seed") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+@contextlib.contextmanager
+def seeded(seed: int):
+    """Seed Python's `random` and the np stand-in's generator for one run; the caller's random state is restored.
+    Random() instances a strategy creates without a seed stay unseeded (os.urandom)."""
+    import random
+    from . import mininp
+    state, np_state = random.getstate(), mininp.random._r.getstate()
+    random.seed(seed)
+    mininp.random.seed(seed)
+    try:
+        yield
+    finally:
+        random.setstate(state)
+        mininp.random._r.setstate(np_state)
+
+
+def series_input_until(name: str, s, until: str | None) -> dict:
+    """One loaded series as the run read it: bars dated up to `until` (the run's explicit end — end parameter or
+    set_end_date; None = open-ended = every bar). For a fixed-end run a bar after its end (today's bar refreshed by
+    brapi, an import that extends the series) does not change the hash; for an open-ended run it does."""
+    from ..manifest import series_input
+    n = len(s.dates) if until is None else sum(1 for d in s.dates if d.isoformat() <= until)
+    cut = lambda col: list(col[:n]) if col is not None else None  # noqa: E731 — dates are ascending
+    return series_input(name, s.dates[:n], cut(s.open), cut(s.high), cut(s.low), cut(s.close), cut(s.volume),
+                        cut(s.raw_close), currency=s.currency, until=until)
+
+
+def provider_inputs(provider, until: str | None = None) -> list[dict]:
+    """Manifest inputs of a run (C12): every price series the provider loaded (id, bars up to `until`, first/last
+    date, SHA-256 of dates, OHLC, volume and as-traded closes) and every id it failed to load (a series that loads
+    later changes the result too). Fundamentals, universes and option chains are not fingerprinted (run() lists the
+    ones the run used in not_fingerprinted)."""
+    inner = getattr(provider, "inner", provider)
+    out = [series_input_until(k, s, until) for k, s in sorted(getattr(inner, "_cache", {}).items())]
+    out += [{"name": k, "missing": True} for k in sorted(getattr(inner, "_fail", {}))]
+    return out
+
+
+def consumed_until(res: dict) -> str | None:
+    """The last session the run processed (its equity curve's last date), as YYYY-MM-DD."""
+    ds = res.get("dates") or []
+    return str(ds[-1])[:10] if ds else None
+
+
 def run(source: str, params: dict, provider, filename: str = "<strategy>", folders=(), progress=None,
         deadline_s: float | None = 600.0, capture_stdout: bool = True) -> dict:
+    seed = seed_of(params)
+    used: list[str] = []
+    info: dict = {}
+    with seeded(seed):
+        res = _run(source, params, provider, filename, folders, progress, deadline_s, capture_stdout, used, info)
+    res["consumed_until"] = consumed_until(res)
+    # inputs: bars up to the explicit end only; an open-ended run (or one that failed before resolving its end)
+    # hashes every bar, so a newly imported bar invalidates its cached result
+    res["hash_until"] = until = info.get("end_explicit")
+    try:
+        res["inputs"] = provider_inputs(provider, until)
+    except Exception as e:  # noqa: BLE001 — never lose a result over its manifest
+        res["inputs_error"] = f"{type(e).__name__}: {e}"
+    res["not_fingerprinted"] = used
+    res["seed"] = seed
+    return res
+
+
+def _data_used(bt) -> list[str]:
+    """Data the run read that its input hashes do not cover."""
+    out = []
+    if any(v is not None for v in getattr(bt, "_facts", {}).values()):
+        out.append("fundamentos (CVM/SEC) / fundamentals (CVM/SEC)")
+    if getattr(bt, "_universe_members", None):
+        out.append("composição de universos / universe membership")
+    if getattr(bt, "_options", None) is not None:
+        out.append("cadeias de opções / option chains")
+    return out
+
+
+def _run(source: str, params: dict, provider, filename, folders, progress, deadline_s, capture_stdout,
+         used: list, info: dict) -> dict:
     with strategy_imports(folders) as finder:
         bt = Backtest(None, params, provider, progress, deadline_s)
         mod_name = None
@@ -188,6 +272,8 @@ def run(source: str, params: dict, provider, filename: str = "<strategy>", folde
                 res["traceback"] = traceback.format_exc(limit=5)
             return res
         finally:
+            used.extend(_data_used(bt))
+            info["end_explicit"] = getattr(bt, "end_explicit", None)
             if mod_name:
                 sys.modules.pop(mod_name, None)
 

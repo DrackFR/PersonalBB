@@ -475,7 +475,7 @@ def h_btst(q):
     dates, values = sim["dates"], sim["values"]
     cdi_idx = quantdata.cdi_index(dates, cdi)
     m, dd = metrics(values, dates, cdi_idx)
-    bench, bench_label, bench_err = None, None, None
+    bench, bench_label, bench_err, bench_src = None, None, None, None
     if bench_id == "CDI":
         bench, bench_label = cdi_idx, "CDI"
     else:
@@ -483,6 +483,7 @@ def h_btst(q):
             b = quantdata.series(bench_id)
             if b["currency"] == "USD" and fx == "BRL":
                 b = quantdata.to_brl(b, quantdata.ptax(today.year - int(dates[0][:4]) + 1))
+            bench_src = b
             braw = on_calendar(dates, b["dates"], b["tr"])
             b0 = braw[0]
             if b0:
@@ -572,7 +573,7 @@ def h_btst(q):
                    "top": ", ".join(f"{t} {w:.0%}" for t, w in sorted(r["weights"].items(), key=lambda x: -x[1])[:6])}
                   for r in log]
     series = {"port": values, "cdi": cdi_idx} | ({"bench": bench} if bench else {})
-    return {
+    out = {
         "method": method, "rebal": rebal, "period": period, "cost_bps": bps, "capital": capital, "fx": fx,
         "lookback": lb_key if method in OPTIMISED else None, "source": source, "bench_id": bench_id,
         "bench_label": bench_label, "tickers": sorted(data), "errors": errors,
@@ -594,6 +595,31 @@ def h_btst(q):
                      f"B3 ≈ {B3_FEES_BPS:g} bps (0,030%) para pessoa física — o resto cobre corretagem/spread",
         "timing": "sinal e estimação com dados até o pregão anterior; negociação no fechamento do dia do rebalanceamento",
     }
+    from . import manifest
+    return manifest.with_recipe(out, lambda: _recipe(  # C12: what BTST read; attach() turns it into the manifest
+        today, start, tickers, source, current, data, cdi, bench_src,
+        {"method": method, "rebal": rebal, "period": period, "lookback": lb_key, "cost_bps": bps, "capital": capital,
+         "fx": fx, "bench": bench_id, "max": max_w, "min": min_w, "cov": cov, "n": top, "universe": uni_n, "umode": umode,
+         "weights": user_w}, method in FUNDAMENTAL, pit_mode))
+
+
+def _recipe(today, start, tickers, source, current, data, cdi, bench_src, params, fundamental, pit_mode) -> dict:
+    """C12: resolved parameters (today and the start it gives), the asset list asked or chosen, the LEDGER weights
+    (method CURRENT / no tickers), each asset's series as read (dates, total-return index, closes, proceeds), the CDI
+    rates and the benchmark series. CVM fundamentals and the PIT membership book are named, not hashed."""
+    from . import manifest
+    inputs = [manifest.data_input("tickers", sorted(tickers), source=source)]
+    if current:
+        inputs.append(manifest.data_input("ledger_weights", dict(sorted(current.items()))))
+    inputs += [manifest.series_input(t, s["dates"], s["tr"], s.get("close"), divs=manifest.digest(s.get("divs") or []))
+               for t, s in sorted(data.items())]
+    inputs.append(manifest.mapping_input("CDI", cdi))
+    if bench_src:
+        inputs.append(manifest.series_input(f"bench:{params['bench']}", bench_src["dates"], bench_src["tr"]))
+    missing = (["fundamentos CVM (patrimônio, lucro, ações) / CVM fundamentals (book, income, shares)"] if fundamental
+               else []) + (["universo PIT (cadastro/FCA da CVM) / PIT universe (CVM registry)"] if pit_mode else [])
+    return manifest.recipe("btst", "backtest", params={**params, "start": start}, inputs=inputs,
+                           not_fingerprinted=missing, clock=today)
 
 
 ROUTES_GET = [(r"^/api/btst$", h_btst)]

@@ -150,7 +150,7 @@ register({
       }
       chart.timeScale().fitContent();
       v.subtitle(main?.name ?? self);
-      if (m?.usage.export !== false) v.setExport(() => tableExport(`retorno_${ids.join("_")}_${period}`, sumRows, sumCols));
+      if (m?.usage.export !== false) v.setExport(() => tableExport(`retorno_${ids.join("_")}_${period}`, sumRows, sumCols), { manifests: [d.manifest] });
       v.status({ source: [...new Set(items.flatMap((a) => a.sources))].join(" + "),
                  base: `${mode === "tr" ? t("retorno total", "total return") : t("só preço", "price only")} · ${period}`,
                  ...(m?.stale ? { badge: "stale" as const, badgeText: t("desatualizado", "stale") } : { badge: "fresh" as const, badgeText: t("calculado", "computed") }) });

@@ -1159,7 +1159,8 @@ register({
       if (Math.min(...vals) < 0 && Math.max(...vals) > 0) line.createPriceLine({ price: 0, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
       chart.timeScale().fitContent();
       if (d.metadata?.usage.export !== false) {
-        v.setExport(() => ({ name: `calc_${expr.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}`, header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }));
+        v.setExport(() => ({ name: `calc_${expr.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}`, header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }),
+          { manifests: [d.manifest] });
       }
       v.status({ source: d.sources.join(" · "), event: last.date, ingested: d.ingested_at, base: t(`fórmula sobre ${d.inputs.length} série(s)`, `formula over ${d.inputs.length} series`),
                  ...sourceBadge(d.sources[0], d.ingested_at, 60 * 12, d.metadata?.stale ?? d.stale) });

@@ -396,10 +396,10 @@ function renderWacc(v: View, d: any, params: Record<string, string>, setBasis: (
         `${kc.period ?? ""}: ${kc.account ?? "—"} ${kc.interest == null ? "—" : big(Math.abs(kc.interest))} ÷ ${t("dívida média", "avg. debt")} ` +
         `${big(kc.debt_end != null && kc.debt_start != null ? (kc.debt_end + kc.debt_start) / 2 : kc.debt_end)}${kc.unit === "MIL" ? t(" (R$ mil)", " (R$ thousand)") : ""} = ${r2(kc.kd) ?? "—"}`)] : null) : null,
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
-  v.setExport(() => {
+  v.setExport(() => {  // set with the render: the table and its manifest always come from the same answer
     const main = tableExport(`${d.ticker}_wacc`, srcRows, srcCols);
     return { ...main, rows: [...main.rows, ...outRows.map((r) => [r.item, r.nominal, r.real, "", "", ""])] };
-  });
+  }, { manifests: [d.manifest] });
   v.status({ source: [inp.rf?.source, inp.beta?.source].filter(Boolean).join(" · "), published: inp.rf?.date, ingested: d.computed_at,
              base: t("CAPM · nominal e real", "CAPM · nominal and real"), badge: "fresh", badgeText: t("calculado", "computed") });
 }

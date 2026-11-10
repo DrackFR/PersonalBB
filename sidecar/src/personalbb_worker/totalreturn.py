@@ -289,7 +289,11 @@ def _period(q) -> str:
 
 
 def h_tr(q, ticker):
-    return analyse(record(ticker), _period(q), date.today())
+    from . import manifest
+    rec, period, today = record(ticker), _period(q), date.today()
+    # C12: the whole record analyse() read (not only the window it returns) and the day it took as today
+    return manifest.with_recipe(analyse(rec, period, today), lambda: manifest.recipe(
+        "total_return", "totalreturn", params={"period": period}, inputs=[manifest.tr_record_input(rec)], clock=today))
 
 
 def h_tra(q):
@@ -298,14 +302,21 @@ def h_tra(q):
         raise ValueError("informe ao menos um ticker")
     tickers, period, today = tickers[:MAX_TICKERS], _period(q), date.today()
 
+    recs = {}
+
     def one(t):
         try:
-            return t, analyse(record(t), period, today), None
+            recs[t] = record(t)
+            return t, analyse(recs[t], period, today), None
         except Exception as e:
             return t, None, str(e)
     with ThreadPoolExecutor(max_workers=4) as pool:
         out = list(pool.map(one, tickers))
-    return {"period": period, "items": [a for _, a, _ in out if a], "errors": {t: e for t, _, e in out if e}}
+    from . import manifest
+    return manifest.with_recipe(  # C12: every record read, in request order, and the day taken as today
+        {"period": period, "items": [a for _, a, _ in out if a], "errors": {t: e for t, _, e in out if e}},
+        lambda: manifest.recipe("tra", "totalreturn", params={"period": period, "tickers": tickers},
+                                inputs=[manifest.tr_record_input(recs[t]) for t in tickers if t in recs], clock=today))
 
 
 ROUTES_GET = [

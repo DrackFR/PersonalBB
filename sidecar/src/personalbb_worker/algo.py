@@ -15,8 +15,17 @@ Runs are jobs: POST /run returns at once and the strategy runs in a child proces
 limit (default 300 s, kill at +30 s); time spent downloading data (prices, fundamentals, universes, options) does not
 count against it and has its own cap (PERSONALBB_ALGO_DATA_LIMIT, default 1800 s; lean/iotime.py). While a job runs it
 reports data_seconds and loading (what is being downloaded). At most two run at a time, the rest queue. Results are cached in the kv table
-by (strategy code hash, parameters, calendar day) — the same strategy and parameters re-run on the same day reuse
-the result unless force=1 (prices are refreshed at most once a day here; the result shows each series' last bar).
+by (strategy code hash, parameters, engine version and engine code hash, calendar day) — the same strategy and
+parameters re-run on the same day reuse the result unless force=1 (prices are refreshed at most once a day here; the
+result shows each series' last bar). C12 (docs/manifests.md): a cached result is reused only after its inputs are
+checked — every price series the run loaded is loaded again through the same path and its bars up to the run's
+explicit end (end parameter or set_end_date; every bar for an open-ended run) are hashed and compared with the result's
+manifest (a same-day reimport or correction makes it run again: job.cache_invalidated says why; a bar after a fixed
+end does not, a new bar for an open-ended run does). The check runs in the job thread under a
+per-key lock and a run slot, so two requests for the same invalidated result run it once. The result carries an
+execution manifest (result.manifest): engine, parameters, seed, input hashes, coverage, fingerprint; the job record
+carries its fingerprint. The seed (parameter seed; 0 = omitted) seeds `random` and np.random; the child process runs
+with PYTHONHASHSEED=0.
 Strategy code runs with the user's own trust level (their machine), as NB notebooks do; nothing is fetched from
 the network except prices through the worker's normal sources.
 """
@@ -33,11 +42,11 @@ import uuid
 from datetime import date
 from pathlib import Path
 
-from . import config, store
+from . import config, manifest, store
 from .lean import catalogue, iotime
 from .net import now_iso
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2  # 2: engine code hash in the key, input hashes checked on a hit (C12)
 DEADLINE = float(os.environ.get("PERSONALBB_ALGO_DEADLINE", "300"))
 MAX_PARALLEL = 2
 MAX_JOBS = 30
@@ -120,6 +129,16 @@ def parse_params(body: dict) -> dict:
         if not 0 <= n <= 2000:
             raise ValueError("option_requests: 0–2000")
         p["option_requests"] = n
+    seed = body.get("seed")
+    if seed not in (None, ""):
+        try:
+            sv = int(seed)
+        except (TypeError, ValueError):
+            raise ValueError("seed: inteiro / integer") from None
+        if not 0 <= sv < 2 ** 31:
+            raise ValueError("seed: 0 – 2147483647")
+        if sv:  # 0 is the default: the same cache key as an omitted seed
+            p["seed"] = sv
     params = body.get("parameters") or {}
     if params:
         if not isinstance(params, dict) or len(params) > 50:
@@ -128,11 +147,75 @@ def parse_params(body: dict) -> dict:
     return {k: v for k, v in p.items() if v is not None}
 
 
+ENGINE_FILES = ("lean", "perfstats.py", "algo.py")
+ENGINE_SKIP = ("lean/strategies", "lean/examples")
+
+
+def engine_code() -> str:
+    """SHA-256 of the engine's code (lean/ without the strategy library, perfstats, algo): an engine change that
+    forgot to bump ENGINE_VERSION still misses the cache."""
+    return manifest.code_sha256(ENGINE_FILES, ENGINE_SKIP)
+
+
 def cache_key(source: str, params: dict) -> str:
     code = hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
     ph = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:16]
     from .lean import ENGINE_VERSION
-    return f"algo:v{CACHE_VERSION}.{ENGINE_VERSION}:{code}:{ph}:{date.today().isoformat()}"
+    return f"algo:v{CACHE_VERSION}.{ENGINE_VERSION}.{engine_code()[:12]}:{code}:{ph}:{date.today().isoformat()}"
+
+
+def _provider():
+    from .lean import feed
+    return PROVIDER() if INPROC and PROVIDER else feed.DirectProvider()
+
+
+def inputs_changed(inputs) -> str | None:
+    """Why a cached result's inputs no longer hold (None: every series loads to the same SHA-256 over the bars the
+    run consumed, up to each input's `until`). Loads each one through the run's own path — the worker's price route,
+    which may refresh a source and write its caches (the same as a rerun would do)."""
+    from .lean.runner import series_input_until
+    if not isinstance(inputs, list) or not inputs:
+        return "resultado sem manifesto de entradas / result without input hashes"
+    prov = _provider()
+    now = {}
+    for x in inputs:
+        name = str(x.get("name"))
+        try:
+            now[name] = series_input_until(name, prov.load(name), x.get("until"))
+        except LookupError:
+            now[name] = {"name": name, "missing": True}
+    for x in inputs:
+        y = now.get(str(x.get("name"))) or {}
+        if bool(x.get("missing")) != bool(y.get("missing")) or x.get("sha256") != y.get("sha256"):
+            if y.get("missing"):
+                return f"{x.get('name')}: dados indisponíveis agora / data no longer available"
+            if x.get("missing"):
+                return f"{x.get('name')}: dados disponíveis agora / data now available"
+            return (f"{x.get('name')}: dados mudaram / data changed ({x.get('rows')} → {y.get('rows')} barras / bars, "
+                    f"última / last {x.get('last')} → {y.get('last')})")
+    return None
+
+
+def result_manifest(res: dict, job: dict, request: dict) -> dict:
+    """Execution manifest of a backtest result (manifest.py)."""
+    from .lean import ENGINE_VERSION
+    metrics = {k: res.get(k) for k in ("status", "start", "end", "cash", "final", "currency", "dates", "equity",
+                                         "stats", "benchmark", "trades", "orders")}
+    sec = res.get("securities") or []
+    return manifest.execution(
+        "algo", module="lean", engine={"engine_version": ENGINE_VERSION, "cache_version": CACHE_VERSION},
+        code=engine_code(),
+        params={"strategy": job["strategy"], "code_sha256": hashlib.sha256(request["source"].encode("utf-8")).hexdigest(),
+                "params": request["params"], "consumed_until": res.get("consumed_until"),
+                "hash_until": res.get("hash_until")},
+        seed=res.get("seed"), inputs=res.get("inputs") or [],
+        coverage={"start": res.get("start"), "end": res.get("end"), "securities": len(sec),
+                  "asof": max((s.get("asof") for s in sec if s.get("asof")), default=None)},
+        not_fingerprinted=res.get("not_fingerprinted") or (), result=metrics)
+
+
+def _data_revision(inputs) -> str | None:
+    return manifest.digest(inputs) if isinstance(inputs, list) and inputs else None
 
 
 # ---------------------------------------------------------------- execution
@@ -145,6 +228,7 @@ def _child_env() -> dict:
     env["PYTHONPATH"] = os.pathsep.join([str(SRC_DIR), *[x for x in [env.get("PYTHONPATH")] if x]])
     env.pop("PERSONALBB_PORT", None)  # the child must never start a worker
     env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONHASHSEED"] = "0"  # C12: set / dict-of-set iteration order is the same in every run
     return env
 
 
@@ -226,33 +310,102 @@ def _run_inproc(job: dict, request: dict) -> dict:
                       progress=progress, deadline_s=DEADLINE, capture_stdout=False)
 
 
-def _worker(job: dict, request: dict):
-    with _slots:
-        if job.get("cancelled"):
+_key_locks: dict[str, threading.Lock] = {}
+
+
+def _key_lock(key: str) -> threading.Lock:
+    with _lock:
+        if len(_key_locks) > 200:  # drop idle locks
+            for k in [k for k, v in _key_locks.items() if not v.locked()]:
+                _key_locks.pop(k, None)
+        return _key_locks.setdefault(key, threading.Lock())
+
+
+def _cancelled(job: dict) -> bool:
+    """A cancelled job ends with a terminal status (the UI polls until done / error)."""
+    if not job.get("cancelled"):
+        return False
+    job.pop("loading", None)
+    job.update(status="error", error="cancelado / cancelled", finished_at=job.get("finished_at") or now_iso())
+    return True
+
+
+def _cached(key: str) -> dict | None:
+    hit = store.kv_get(key)
+    try:
+        return json.loads(hit) if hit else None
+    except ValueError:
+        return None
+
+
+def _from_cache(job: dict, res: dict) -> bool:
+    """Serve a cached result once its inputs are checked (C12). False when they changed (the job then runs); True
+    when served or when the job was cancelled meanwhile (terminal status set)."""
+    if _cancelled(job):
+        return True
+    job["status"] = "running"
+    job["loading"] = "conferindo os dados do resultado em cache / checking the cached result's data"
+    try:
+        why = inputs_changed((res.get("manifest") or {}).get("inputs"))
+    except Exception as e:  # noqa: BLE001 — cannot check: run again
+        why = f"conferência falhou / check failed: {type(e).__name__}"
+    finally:
+        job.pop("loading", None)
+    if _cancelled(job):
+        return True
+    if why:
+        job["cache_invalidated"] = why
+        return False
+    m = res.get("manifest") or {}
+    job.update(status="done", progress=1.0, result=res, cached=True, finished_at=now_iso(),
+               manifest={"fingerprint": m.get("fingerprint"), "result_sha256": m.get("result_sha256"),
+                         "data_revision": _data_revision(m.get("inputs"))})
+    return True
+
+
+def _worker(job: dict, request: dict, check_cache: bool = True):
+    # One job per cache key at a time: a second request for the same result waits, then finds the first one's result
+    # in the cache (checked again) instead of running it twice. The check itself takes a run slot.
+    with _key_lock(job["key"]), _slots:
+        if _cancelled(job):
             return
-        job["status"] = "running"
-        job["started_at"] = now_iso()
-        t0 = time.monotonic()
+        if check_cache:
+            res = _cached(job["key"])
+            if res is not None and _from_cache(job, res):
+                return
+        _run_job(job, request)
+
+
+def _run_job(job: dict, request: dict):
+    job["status"] = "running"
+    job["started_at"] = now_iso()
+    t0 = time.monotonic()
+    try:
+        res = (_run_inproc if INPROC else _run_child)(job, request)
+        res["computed_at"] = now_iso()
+        res["seconds"] = round(time.monotonic() - t0, 2)
+        res["params"] = request["params"]
+        res["strategy"] = job["strategy"]
         try:
-            res = (_run_inproc if INPROC else _run_child)(job, request)
-            res["computed_at"] = now_iso()
-            res["seconds"] = round(time.monotonic() - t0, 2)
-            res["params"] = request["params"]
-            res["strategy"] = job["strategy"]
-            if res.get("status") in ("completed", "quit"):
-                try:
-                    store.kv_set(job["key"], json.dumps(res, ensure_ascii=False, default=str))
-                except Exception:  # a cache write failure must not lose the result
-                    pass
-            job["result"] = res
-            job["status"] = "done" if res.get("status") != "error" else "error"
-            job["error"] = res.get("error")
-        except Exception as e:
-            job["status"] = "error"
-            job["error"] = str(e)
-        finally:
-            job["progress"] = 1.0 if job["status"] == "done" else job.get("progress", 0)
-            job["finished_at"] = now_iso()
+            m = res["manifest"] = result_manifest(res, job, request)
+            job["manifest"] = {"fingerprint": m["fingerprint"], "result_sha256": m["result_sha256"],
+                               "data_revision": _data_revision(m["inputs"])}
+        except Exception as e:  # noqa: BLE001 — a manifest failure must not lose the result (nor be cached)
+            res["manifest_error"] = f"{type(e).__name__}: {e}"
+        if res.get("status") in ("completed", "quit") and "manifest" in res:
+            try:
+                store.kv_set(job["key"], json.dumps(res, ensure_ascii=False, default=str))
+            except Exception:  # a cache write failure must not lose the result
+                pass
+        job["result"] = res
+        job["status"] = "done" if res.get("status") != "error" else "error"
+        job["error"] = res.get("error")
+    except Exception as e:
+        job["status"] = "error"
+        job["error"] = str(e)
+    finally:
+        job["progress"] = 1.0 if job["status"] == "done" else job.get("progress", 0)
+        job["finished_at"] = now_iso()
 
 
 def start(sid: str, body: dict) -> dict:
@@ -265,14 +418,6 @@ def start(sid: str, body: dict) -> dict:
     jid = uuid.uuid4().hex[:16]
     job = {"id": jid, "strategy": sid, "name": path.stem, "status": "queued", "progress": 0.0, "key": key,
            "created_at": now_iso(), "params": params, "cached": False}
-    if not body.get("force"):
-        hit = store.kv_get(key)
-        if hit:
-            try:
-                res = json.loads(hit)
-                job.update(status="done", progress=1.0, result=res, cached=True, finished_at=now_iso())
-            except ValueError:
-                pass
     with _lock:
         _jobs[jid] = job
         for old in sorted(_jobs.values(), key=lambda j: j["created_at"])[:-MAX_JOBS]:
@@ -281,7 +426,8 @@ def start(sid: str, body: dict) -> dict:
     if job["status"] == "queued":
         request = {"source": source, "filename": str(path), "folders": [str(f) for f in catalogue.folders_for(sid)],
                    "params": params}
-        threading.Thread(target=_worker, args=(job, request), daemon=True, name=f"algo-{jid}").start()
+        threading.Thread(target=_worker, args=(job, request, not body.get("force")), daemon=True,
+                         name=f"algo-{jid}").start()
     return _public(job, False)
 
 

@@ -8,7 +8,7 @@
 // functions] [function ▾ picker] [title] [state pill] … [number] [gear = Options (90 Actions · 91 Output · 92 Settings)]
 // [? help] [↗ pop out] [□ maximise] [× close]. The red numbered action bar (.pact) stays in the DOM but is hidden;
 // "90 GO" etc. open those menus anchored to the gear.
-import { api } from "./api";
+import { api, exportManifests } from "./api";
 import type { PriceBarV1, PricesV1 } from "./contracts.gen";
 import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
@@ -185,6 +185,7 @@ class Panel {
   abort: AbortController | null = null;
   disposers: (() => void)[] = [];
   exporter: (() => ExportData) | null = null;
+  exportManifests: unknown[] = [];  // C12: declared with setExport, sent by SNAP
   lastStatus: StatusInfo | null = null;
 
   actEl: HTMLElement;
@@ -724,7 +725,8 @@ class Panel {
       { label: t("Copiar tabela (TSV)", "Copy table (TSV)"), run: () => this.copyTsv() },
       { label: t("Imprimir", "Print"), run: () => window.print() },
       { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), run: () => (this.exporter && this.s.ctx
-          ? void saveSnapshot({ ctx: this.s.ctx }, { data: this.exporter(), status: this.lastStatus ?? undefined })
+          ? void saveSnapshot({ ctx: this.s.ctx }, { data: this.exporter(), status: this.lastStatus ?? undefined,
+              manifests: this.exportManifests })
           : toast(t("Nada para salvar neste painel", "Nothing to snapshot in this panel"))) },
     ];
   }
@@ -929,6 +931,7 @@ class Panel {
     this.disposers.forEach((d) => { try { d(); } catch { /* ignore */ } });
     this.disposers = [];
     this.exporter = null;
+    this.exportManifests = [];
     this.lastStatus = null;
     this.gear = null;
     this.fnMenu = null;
@@ -967,7 +970,7 @@ class Panel {
         if (this.s.group) this.mgr.broadcast(this, security);
         else toast(t("Painel sem grupo — defina um grupo (A–F) para vincular", "Panel has no group — set one (A–F) to link"));
       },
-      setExport: (fn) => { this.exporter = fn; },
+      setExport: (fn, o) => { this.exporter = fn; this.exportManifests = exportManifests(o); },
       onDispose: (fn) => { this.disposers.push(fn); },
       menu: this.menuEl,
       tabGear: (fn, title) => {

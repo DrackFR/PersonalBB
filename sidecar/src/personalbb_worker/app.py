@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from . import (__version__, ai, aircraft, alerts, backup, bonds, cachegc, config, connectors, debentures, docviewer,
                fixtures, intraday, ivhist, ledger, license, markets, newsfeed, ratios, salt, screen, store, vintages)
 from . import contracts  # C08: versioned response contracts, applied in Handler._run
+from . import manifest  # C12: execution manifests, attached in Handler._run
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
@@ -90,6 +91,7 @@ def h_health(q):
     # "login": whether this worker enforces sign-in; the installed shell never reuses one that doesn't.
     return {"ok": True, "app": "personalbb", "version": __version__, "login": license.required(), "mode": config.MODE,
             "time": now_iso(), "universe": _warm, "schema": store.compat_summary(),  # never blocks (C11)
+            "build": manifest.build_id_nowait(),  # C12: cached id, "pending" while it is computed in the background
             "keys": {c["id"]: c["key_origin"] is not None for c in connectors.status() if c["secret"]}}
 
 
@@ -921,6 +923,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_stream(out)
             if self.command == "GET":  # versioned contracts (C08, contracts/): stamp + validate the routes they cover
                 out = contracts.respond(urllib.parse.urlsplit(self.path).path, out, getattr(self, "_route_pattern", None))
+                out = manifest.attach(self.path, out)  # C12: execution manifest of contracted answers
             self._send(200, out)
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             return  # the UI cancelled the request (panel re-rendered); nothing to report
@@ -1034,6 +1037,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def _start_pollers():
     threading.Thread(target=_warm_universe, daemon=True).start()
+    manifest.warm()  # C12: build id and code hash in the background, so no request waits on them
     newsfeed.start_poller()
     alerts.start_poller()
     aircraft.start_poller()
