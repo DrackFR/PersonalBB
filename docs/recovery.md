@@ -139,6 +139,32 @@ Only if the command cannot run (e.g. no Python at all). With PersonalBB closed:
    to `personalbb.sqlite`.
 3. Open PersonalBB.
 
+## Going back to before a schema migration
+
+Before a worker changes the schema of `personalbb.sqlite` it copies it into
+`STATE_DIR\backups\pre-migration-<UTC time>\personalbb.sqlite` (same contents as a daily set, plus `pre-migration.json`
+with the source, its `user_version` and a SHA-256 of the content; never pruned). A worker that finds a database
+written by a newer schema opens it **read-only** and says so (docs/schema-compat.md); the usual fix is to update
+PersonalBB. To keep using the older version instead, put back the `pre-migration-…` copy that the read-only message
+names: the newest one that version can open. Everything written after it (by the newer version) stays only in the
+files you set aside. The restore command takes only daily sets (`YYYY-MM-DD`), so do it by hand, with PersonalBB
+closed:
+
+1. Create `STATE_DIR\backups\pre-restore-<UTC time>\` and **move** `personalbb.sqlite-journal`, `-wal`, `-shm` and then
+   `personalbb.sqlite` into it (those that exist). Do not delete any of them.
+2. Copy `STATE_DIR\backups\pre-migration-<UTC time>\personalbb.sqlite` to `STATE_DIR\personalbb.sqlite.new` (it is a
+   closed, self-contained file), check the copy (`PRAGMA quick_check` = `ok`, opened `mode=ro`) and rename it to
+   `personalbb.sqlite`.
+3. Open the older PersonalBB: it opens the copy writable and rebuilds the public data left out of it.
+
+If a migration fails, nothing needs to be restored: each step is one transaction, the database stays at its previous
+version, and the worker opens it read-only until the next start retries.
+
+If the worker reports the database as **damaged** (an empty or missing `personalbb.sqlite` next to a `-wal` or
+`-journal` that holds data, a file that is not SQLite, or a malformed one), it has not opened it at all, so nothing
+was lost by the check. Close PersonalBB and follow "Restore a backup" above; the restore moves those files aside
+unread.
+
 ## Rehearsing (developers, Claude)
 
 ```

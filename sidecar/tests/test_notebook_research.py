@@ -2,6 +2,7 @@
 
 from _isolation import TMP as _TMP  # noqa: F401  (must precede personalbb_worker imports)
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -124,6 +125,51 @@ class ResearchTest(unittest.TestCase):
         with mock.patch.dict("sys.modules", {"pandas": None}):
             with self.assertRaises(ImportError):
                 research.macro("99432", as_frame=True)
+
+
+class DamagedStoreTest(unittest.TestCase):
+    """A notebook opened while the worker reports the store "damaged" must not finish the damage: SQLite discards
+    the -wal of an empty main file even on a mode=ro open (CLAUDE.md §1.4)."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(dir=_TMP))
+        self.path = self.dir / "personalbb.sqlite"
+
+    def files(self) -> dict:
+        return {p.name: p.read_bytes() for p in self.dir.iterdir()}
+
+    def test_empty_main_file_next_to_a_wal_is_never_opened(self):
+        with contextlib.closing(sqlite3.connect(self.path)) as c:
+            c.execute("PRAGMA journal_mode=WAL")
+            c.execute("CREATE TABLE ledger_txn (id INTEGER PRIMARY KEY, ticker TEXT)")
+            c.commit()
+        c = sqlite3.connect(self.path)
+        c.execute("PRAGMA wal_autocheckpoint=0")
+        c.executemany("INSERT INTO ledger_txn(ticker) VALUES (?)", [(f"T{i}",) for i in range(500)])
+        c.commit()
+        wal_file = self.dir / "personalbb.sqlite-wal"
+        wal = wal_file.read_bytes()
+        c.close()
+        wal_file.write_bytes(wal)          # as a killed worker leaves it
+        self.path.write_bytes(b"")         # ... with an empty main file
+        before = self.files()
+        with mock.patch.object(research, "DB_PATH", self.path):
+            for call in (research.tables, research.connect):
+                with self.assertRaises(sqlite3.DatabaseError) as cm:
+                    call()
+                self.assertIn("docs/recovery.md", str(cm.exception))
+        self.assertEqual(self.files(), before)          # nothing created or removed
+        self.assertEqual(wal_file.read_bytes(), wal)    # the -wal byte for byte
+        self.assertGreater(len(wal), 10000)
+
+    def test_store_being_created_is_not_ready(self):
+        self.path.write_bytes(b"")
+        (self.dir / "personalbb.sqlite-journal").write_bytes(b"\xd9\xd5\x05\xf9\x20\xa1\x63\xd7" * 64)
+        before = self.files()
+        with mock.patch.object(research, "DB_PATH", self.path):
+            with self.assertRaises(store.DatabaseNotReady):
+                research.connect()
+        self.assertEqual(self.files(), before)
 
 
 class NotebookTest(unittest.TestCase):

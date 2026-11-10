@@ -35,12 +35,17 @@ def db_path() -> Path:
 
 
 def connect() -> sqlite3.Connection:
-    """Fresh read-only connection (sees everything committed so far)."""
+    """Fresh read-only connection (sees everything committed so far). Never opens a file SQLite would damage even
+    read-only (an empty main file next to a -wal with data: store.damaged_reason; docs/recovery.md)."""
+    from .store import damaged_reason, ro_uri  # file-system checks only; no worker connection is opened
     p = db_path()
+    reason = damaged_reason(p)  # raises store.DatabaseNotReady while another process is creating the file
+    if reason:
+        raise sqlite3.DatabaseError(f"store not opened: {reason}. See docs/recovery.md")
     if not p.exists():
         raise FileNotFoundError(f"store not found: {p} — start the worker once (scripts/dev.ps1 worker) "
                                 "or set PERSONALBB_STATE_DIR")
-    conn = sqlite3.connect(f"{p.resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+    conn = sqlite3.connect(ro_uri(p.resolve()), uri=True, timeout=30)
     conn.row_factory = sqlite3.Row
     return conn
 

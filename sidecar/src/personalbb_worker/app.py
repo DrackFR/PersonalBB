@@ -87,13 +87,14 @@ def adjusted(bars: list[dict], divs: list[dict]) -> list[dict]:
 def h_health(q):
     # "login": whether this worker enforces sign-in; the installed shell never reuses one that doesn't.
     return {"ok": True, "app": "personalbb", "version": __version__, "login": license.required(), "mode": config.MODE,
-            "time": now_iso(), "universe": _warm,
+            "time": now_iso(), "universe": _warm, "schema": store.compat_summary(),  # never blocks (C11)
             "keys": {c["id"]: c["key_origin"] is not None for c in connectors.status() if c["secret"]}}
 
 
 def h_status(q):
     return {"mode": config.MODE, "data_dir": str(config.DATA_DIR), "state_dir": str(config.STATE_DIR),
             "raw_cache": raw_cache_usage(), "universe": _warm, "schema_version": store.schema_version(),
+            "schema": store.compat(),
             "counts": {t: store.one(f"SELECT COUNT(*) AS n FROM {t}")["n"]
                        for t in ("security", "company", "fundamental_fact", "price_bar", "macro_obs", "ledger_txn")}}
 
@@ -805,6 +806,8 @@ class Handler(BaseHTTPRequestHandler):
             return  # the UI cancelled the request (panel re-rendered); nothing to report
         except SourceError as e:
             self._send(502, {"error": str(e), "source": e.source, "status": e.status})
+        except store.SchemaReadOnly as e:  # a newer schema: this worker opened the database read-only (C11)
+            self._send(409, {"error": str(e), "read_only": True, "schema": store.compat_summary()})
         except (ValueError, KeyError, LookupError) as e:
             status, payload = getattr(e, "status", None), getattr(e, "payload", None)
             if isinstance(status, int) and 400 <= status < 500 and isinstance(payload, dict):  # mcp.HttpError (403/404/429)

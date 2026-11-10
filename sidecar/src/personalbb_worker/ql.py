@@ -141,7 +141,7 @@ def check_sql(sql: str) -> str:
 
 def _db_uri() -> str:
     store.db()  # make sure the file, its tables and the WAL exist (a read-only open cannot create them)
-    return store._DB_PATH.resolve().as_uri() + "?mode=ro"
+    return store.ro_uri(store._DB_PATH.resolve())  # UNC-safe (file:////server/share/…), C11
 
 
 def _connect() -> sqlite3.Connection:

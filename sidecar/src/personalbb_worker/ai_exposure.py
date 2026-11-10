@@ -795,6 +795,7 @@ TABLES: dict[str, str] = {
     "kv": NEVER,  # QL reads it only through the filtered kv_public copy (below, and KV)
     "kv_public": PUBLIC,  # ql.py's TEMP copy of kv, filtered by key class (KV) and credential patterns
     "kv_access": NEVER,  # kvcache.py: cache access times (maintenance)
+    "schema_capability": NEVER,  # store.py: schema compatibility record (schema.py, C11)
     # the assistant's own usage log and conversations (ai.OWN_TABLES)
     "ai_usage": NEVER, "ai_conv": NEVER,
     "news_ai": PUBLIC,  # aidocs.py: cached AI briefs of public news

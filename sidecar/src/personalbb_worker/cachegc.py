@@ -204,7 +204,7 @@ def _docs_usage() -> dict:
 def _connect():
     """A connection of its own (autocommit), so the run's transaction and VACUUM never meet a caller's."""
     store.db()  # creates the schema when this is the first use of the database
-    conn = sqlite3.connect(store._DB_PATH, timeout=30, isolation_level=None)
+    conn = store.connect(timeout=30, isolation_level=None)  # read-only when the schema is newer (C11)
     try:
         kvcache.ensure_access_table(conn)
         yield conn

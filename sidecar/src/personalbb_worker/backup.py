@@ -8,7 +8,8 @@ parsed CVM statements, point-in-time shares and fund files, the search index and
 those are the bulk of it, so they are left out of the copy (DERIVED_TABLES, cache rows of kv).
 
 Retention keeps the newest set of each of the last 14 days that have one and of each of the last 8 ISO weeks that
-have one.
+have one. Before a schema migration step store takes the same kind of copy into backups/pre-migration-<UTC time>/
+(pre_migration); those folders are outside retention and never deleted (docs/schema-compat.md).
 
 Restore, with PersonalBB closed: `python -m personalbb_worker.backup restore YYYY-MM-DD [file]` (runbook:
 docs/recovery.md). It refuses while a worker answers on this state's port, checks the backup (read-only, quick_check,
@@ -20,6 +21,8 @@ backup is untouched, files already set aside are moved back when their place is 
 steps are printed. Never delete -wal / -shm by hand: they may hold the newest writes.
 """
 import errno
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -80,8 +83,10 @@ def _is_sqlite(path: Path) -> bool:
 
 
 def _snapshot(src: Path, dst: Path) -> dict:
-    """Copy src into dst without what the worker rebuilds, as one self-contained, checked file."""
-    with closing(sqlite3.connect(src, timeout=30)) as s, closing(sqlite3.connect(dst)) as d:
+    """Copy src into dst without what the worker rebuilds, as one self-contained, checked file. src is opened
+    read-only: closing a read-write connection would checkpoint and delete its -wal, which a newer worker (or one that
+    was killed) may still need as it is."""
+    with closing(_open_ro(src)) as s, closing(sqlite3.connect(dst)) as d:
         s.backup(d)
         d.execute("PRAGMA journal_mode=DELETE")  # the copy inherits WAL mode; a backup is a single file
         tables = {name for (name,) in d.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -179,6 +184,83 @@ def run(day: date | None = None) -> dict:
     return {"date": day.isoformat(), "files": files, "removed": removed}
 
 
+PRE_MIGRATION_MANIFEST = "pre-migration.json"
+
+
+def _content_sha256(path: Path) -> str:
+    """Digest of a copy's logical content: user_version, every schema object and every row of every table, in
+    storage order (the same for the same content). Read-only."""
+    h = hashlib.sha256()
+    with closing(_open_ro(path)) as c:
+        h.update(f"user_version={c.execute('PRAGMA user_version').fetchone()[0]}\n".encode())
+        objects = c.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").fetchall()
+        for row in objects:
+            h.update(repr(row).encode())
+        for kind, name, _, sql in objects:
+            if kind == "table" and not (sql or "").upper().startswith("CREATE VIRTUAL"):
+                h.update(f"\n{name}\n".encode())
+                for row in c.execute(f'SELECT * FROM "{name}"'):
+                    h.update(repr(row).encode())
+    return h.hexdigest()
+
+
+def _manifest(folder: Path) -> dict:
+    try:
+        return json.loads((folder / PRE_MIGRATION_MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def pre_migration(src: Path) -> dict:
+    """A copy of `src` taken by store right before it runs a schema migration step (or records a non-additive
+    module change): the same consistent, checked snapshot as a daily set (user data complete, what the worker
+    rebuilds left out), in <src folder>/backups/pre-migration-<UTC time>/<file>, with pre-migration.json (source,
+    user_version, sha256 of the content). Written into a .tmp- folder and renamed when complete, so a pre-migration
+    folder always holds a whole copy; such folders are never pruned by retention nor deleted by the worker. When the
+    newest one already holds exactly this content (a step that keeps failing, start after start), the new copy is
+    dropped and that folder is returned with "reused": True. Any failure removes only this call's partial copy and
+    raises: store then does not migrate."""
+    root = src.parent / "backups"
+    with _lock:
+        root.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        work = root / f".tmp-pre-migration-{stamp}-{os.getpid()}"
+        work.mkdir()
+        try:
+            info = _snapshot(src, work / src.name)
+            with closing(_open_ro(work / src.name)) as c:
+                version = c.execute("PRAGMA user_version").fetchone()[0]
+            manifest = {"source": str(src), "user_version": version, "sha256": _content_sha256(work / src.name)}
+            folders = sorted((p for p in root.iterdir() if p.is_dir() and p.name.startswith("pre-migration-")),
+                             key=lambda p: p.name, reverse=True)
+            if folders and (folders[0] / src.name).is_file() \
+                    and {k: _manifest(folders[0]).get(k) for k in manifest} == manifest:
+                shutil.rmtree(work, ignore_errors=True)  # only this call's copy, identical to that folder's
+                return {"dir": str(folders[0]), "reused": True, **info}
+            (work / PRE_MIGRATION_MANIFEST).write_text(json.dumps({**manifest, "taken_at": now_iso()}, indent=1),
+                                                       encoding="utf-8")
+            final, n = root / f"pre-migration-{stamp}", 1
+            while _exists(final):
+                n += 1
+                final = root / f"pre-migration-{stamp}-{n}"
+            work.rename(final)
+        except BaseException:
+            shutil.rmtree(work, ignore_errors=True)  # only this call's partial copy
+            raise
+    return {"dir": str(final), "reused": False, **info}
+
+
+def _pre_migration_sets(root: Path) -> list[dict]:
+    if not root.is_dir():
+        return []
+    out = []
+    for p in sorted((p for p in root.iterdir() if p.is_dir() and p.name.startswith("pre-migration-")),
+                    key=lambda p: p.name, reverse=True):
+        files = [{"name": f.name, "bytes": f.stat().st_size} for f in sorted(p.iterdir()) if f.is_file()]
+        out.append({"name": p.name, "files": files, "bytes": sum(f["bytes"] for f in files)})
+    return out
+
+
 def listing() -> dict:
     root = backups_dir()
     sets = _sets(root)
@@ -190,7 +272,8 @@ def listing() -> dict:
                       "bytes": sum(f["bytes"] for f in files)})
     return {"dir": str(root), "sets": items, "bytes": sum(i["bytes"] for i in items),
             "keep": {"daily": KEEP_DAILY, "weekly": KEEP_WEEKLY},
-            "automatic": _state["poller"], "last_run": _state["last"], "error": _state["error"]}
+            "automatic": _state["poller"], "last_run": _state["last"], "error": _state["error"],
+            "pre_migration": _pre_migration_sets(root)}
 
 
 # ---- restore -------------------------------------------------------------------------------------------------------
@@ -244,7 +327,10 @@ def worker_running() -> str | None:
 
 
 def _open_ro(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{urllib.parse.quote(path.as_posix(), safe='/:')}?mode=ro", uri=True, timeout=30)
+    p = path.as_posix()
+    if p.startswith("//"):  # UNC \\server\share\…: file:////server/share/… (file://server/… names a host SQLite refuses)
+        p = "//" + p
+    return sqlite3.connect(f"file:{urllib.parse.quote(p, safe='/:')}?mode=ro", uri=True, timeout=30)
 
 
 def _check_copy(path: Path, name: str) -> dict[str, int]:

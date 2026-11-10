@@ -424,7 +424,7 @@ class SideWriter:
             self._conn = None
         if self._conn is None:
             store.db()  # creates the schema when this is the first use of the database
-            conn = sqlite3.connect(store._DB_PATH, timeout=0, check_same_thread=False)
+            conn = store.connect(timeout=0, check_same_thread=False)  # read-only when the schema is newer (C11)
             try:
                 if self._setup:
                     conn.execute(self._setup)
