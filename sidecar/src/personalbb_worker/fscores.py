@@ -1075,6 +1075,16 @@ def _close_on(bars: list[dict], day: str) -> dict | None:
     return bars[i]
 
 
+def _pit_close(b: dict, cotahist_source: str) -> tuple[float, bool]:
+    """(close, as_traded) for pitshares.market_cap. A COTAHIST bar is the as-traded price of that day: since C08
+    app.h_prices restates COTAHIST to current shares and keeps the traded price in close_raw, so close_raw wins when
+    present (else the bar is still raw). Other bars (brapi) are in current units: as_traded False."""
+    if b.get("source") == cotahist_source:
+        raw = _num(b.get("close_raw"))
+        return (raw if raw and raw > 0 else b["close"]), True
+    return b["close"], False
+
+
 def _br_mve(data: dict) -> None:
     """Market value at each fiscal year end for the original Z: pitshares point-in-time shares (known on the DFP receipt
     date) × the class closes on or before the year end (brapi history / imported COTAHIST, as pitshares pairs them)."""
@@ -1104,7 +1114,10 @@ def _br_mve(data: dict) -> None:
             b = _close_on(bars.get(x) or [], day)
             if b:
                 used[x] = f"{x} {b['date']} ({b.get('source')})"
-            return (b["close"], events.get(x), b.get("source") == cotahist.SOURCE) if b else None
+            if not b:
+                return None
+            close, as_traded = _pit_close(b, cotahist.SOURCE)
+            return close, events.get(x), as_traded
         sig = book.signals(cd, cutoff[:10], day, price_of)
         closes = ", ".join(used[k] for k in sorted(used)) or day
         if not sig:

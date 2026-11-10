@@ -659,6 +659,15 @@ class MarketValueTest(unittest.TestCase):
         self.assertIsNone(F._close_on(self.BARS, "2024-12-01"))                     # before the first bar
         self.assertIsNone(F._close_on([], "2024-12-31"))
 
+    def test_cotahist_bar_uses_the_traded_price(self):
+        # C08: COTAHIST bars come restated to current shares (close) with the traded price in close_raw; market_cap
+        # pairs an as-traded price with the share count of that date, so close_raw must win (2-for-1 later: 20 → 10)
+        restated = {"date": "2024-12-27", "close": 10.0, "close_raw": 20.0, "source": "cotahist"}
+        self.assertEqual(F._pit_close(restated, "cotahist"), (20.0, True))
+        self.assertEqual(F._pit_close({"date": "2024-12-27", "close": 20.0, "source": "cotahist"}, "cotahist"), (20.0, True))
+        self.assertEqual(F._pit_close(dict(restated, close_raw=None), "cotahist"), (10.0, True))
+        self.assertEqual(F._pit_close({"date": "2024-12-27", "close": 10.0, "source": "brapi"}, "cotahist"), (10.0, False))
+
     def test_us_mve_cover_count_split_adjusted(self):
         from personalbb_worker import markets
         from personalbb_worker.sources import tiingo

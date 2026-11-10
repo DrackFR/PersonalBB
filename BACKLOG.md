@@ -286,7 +286,7 @@ Follow-ups from C07/C08/C11 (unclaimed):
 
 | Item | Source | Status |
 |---|---|---|
-| **fscores.py** `price_of` must return `b.get("close_raw") or b["close"]`; **football.py** `_prices` must skip `restate_bars` when `d.get("cotahist_units") == "current"` (B3 COTAHIST bars now come restated, C08) — owners: sessions W1-2 / W1-5 | C08 review | open |
+| **fscores.py** `price_of` must return `b.get("close_raw") or b["close"]`; **football.py** `_prices` must skip `restate_bars` when `d.get("cotahist_units") == "current"` (B3 COTAHIST bars now come restated, C08) — owners: sessions W1-2 / W1-5 | C08 review | done (roadmap-w1, 2026-11-10) — `fscores._pit_close`: COTAHIST bars give `close_raw` (as traded) to `pitshares.market_cap`, brapi bars unchanged; test `test_cotahist_bar_uses_the_traded_price`. FFLD already skipped re-restating when `cotahist_units == "current"` (in 15fc9f6, covered by `test_restate_h_prices_current_units_not_divided_again`) |
 | New route modules and tables must be classified in `ai_exposure` (ROUTES/TABLES/KV), catalogued in `schema.CATALOGUE` (or `OWN_DATABASE` for own SQLite files) and registered in `app.ROUTE_MODULES` — the surprise catalogue rows are in the working tree, uncommitted | C02/C11 | open |
 | Test workers still read the user's API keys from Windows Credential Manager (secrets.py step 2) even with PERSONALBB_PROFILE=test; C01 asked for separate test credentials | C08 review | open |
 | BR historical rf: a dated NTN-B/DI history source (stored DI1 covers ~1 year, older BR asof DCFs come out incomplete) | C07 | open |
