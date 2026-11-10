@@ -521,6 +521,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/factset/fh/([A-Za-z0-9.\-]+)$": NEVER,
         r"^/api/factset/consensus/([A-Za-z0-9.\-]+)$": NEVER,
         r"^/api/factset/forward$": NEVER,
+    },
     # HDSI: public SEC 13F data sets (read-only queries; the 100 MB download is POST /api/13f/build, not a GET)
     "thirteenf": {
         r"^/api/13f/status$": PUBLIC,
@@ -533,7 +534,6 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/mcp/catalogue$": NEVER,
         r"^/api/mcp/get$": NEVER,
         r"^/api/mcp/log$": NEVER,
-    },
     },
 }
 
