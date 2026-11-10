@@ -1,0 +1,35 @@
+{
+  "family": "worldbank",
+  "sources": ["worldbank"],
+  "functions": ["sources/worldbank.py:_wb", "sources/worldbank.py:parse"],
+  "origin": "synthetic, shaped like the World Bank v2 indicator answer: [page header, rows newest first]; errors come as HTTP 200 with a message list",
+  "cases": {
+    "success": {
+      "input": {"payload": [{"page": 1, "pages": 1, "per_page": 20000, "total": 4, "lastupdated": "2026-07-01"}, [
+        {"indicator": {"id": "NY.GDP.MKTP.KD.ZG", "value": "GDP growth (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2025", "value": null},
+        {"indicator": {"id": "NY.GDP.MKTP.KD.ZG", "value": "GDP growth (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2024", "value": 3.4},
+        {"indicator": {"id": "NY.GDP.MKTP.KD.ZG", "value": "GDP growth (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2023", "value": 3.2},
+        {"indicator": {"id": "NY.GDP.MKTP.KD.ZG", "value": "GDP growth (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2022", "value": null}]]},
+      "expect": {"name": "GDP growth (annual %)", "indicator": "NY.GDP.MKTP.KD.ZG", "country": "Brazil", "iso3": "BRA", "freq": "A", "obs": [["2023-12-31", 3.2], ["2024-12-31", 3.4]]}
+    },
+    "empty": {
+      "input": {"payload": [{"page": 1, "pages": 1, "per_page": 20000, "total": 0}, null]},
+      "expect": {"name": "", "indicator": null, "country": "", "iso3": null, "freq": "A", "obs": []}
+    },
+    "revision": {
+      "note": "the Bank revises a past year silently and publishes the next one: same date keys, new values, one added",
+      "first": {"payload": [{"page": 1, "total": 2}, [
+        {"indicator": {"id": "X", "value": "X (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2024", "value": 3.4},
+        {"indicator": {"id": "X", "value": "X (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2023", "value": 3.2}]]},
+      "second": {"payload": [{"page": 1, "total": 3}, [
+        {"indicator": {"id": "X", "value": "X (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2025", "value": 2.1},
+        {"indicator": {"id": "X", "value": "X (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2024", "value": 3.5},
+        {"indicator": {"id": "X", "value": "X (annual %)"}, "country": {"id": "BR", "value": "Brazil"}, "countryiso3code": "BRA", "date": "2023", "value": 3.2}]]},
+      "expect": {"changed": {"2024-12-31": [3.4, 3.5]}, "added": ["2025-12-31"], "dropped": []}
+    },
+    "error": {
+      "input": {"payload": [{"message": [{"id": "120", "key": "Invalid value", "value": "The provided parameter value is not valid"}]}]},
+      "raises": "LookupError", "match": "not valid"
+    }
+  }
+}

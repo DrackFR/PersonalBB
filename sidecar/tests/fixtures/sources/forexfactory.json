@@ -1,0 +1,32 @@
+{
+  "family": "forexfactory",
+  "sources": ["forexfactory"],
+  "functions": ["sources/forexfactory.py:parse_xml"],
+  "origin": "synthetic, shaped like the weekly XML feed (MM-DD-YYYY dates, 12-hour GMT times, forecast/previous as text)",
+  "cases": {
+    "success": {
+      "input": {"xml": "<weeklyevents><event><title>CPI m/m</title><country>USD</country><date>11-12-2026</date><time>1:30pm</time><impact>High</impact><forecast>0.3%</forecast><previous>0.4%</previous><url>https://www.forexfactory.com/calendar/1</url></event><event><title>Bank Holiday</title><country>JPY</country><date>11-13-2026</date><time>All Day</time><impact>Holiday</impact><forecast></forecast><previous></previous></event></weeklyevents>"},
+      "expect": {"events": [
+        {"at": "2026-11-12T13:30:00Z", "date": "2026-11-12", "country": "US", "title": "CPI m/m", "impact": "High", "forecast": 0.3, "previous": 0.4, "holiday": false},
+        {"at": null, "date": "2026-11-13", "country": "JP", "title": "Bank Holiday", "impact": "Holiday", "forecast": null, "previous": null, "holiday": true}]}
+    },
+    "empty": {
+      "input": {"xml": "<weeklyevents></weeklyevents>"},
+      "expect": {"events": []}
+    },
+    "revision": {
+      "note": "the provider revises 'previous' between weeks; the id (day|currency|title|time) is stable, so the same event shows a new previous",
+      "first": {"xml": "<weeklyevents><event><title>CPI m/m</title><country>USD</country><date>11-12-2026</date><time>1:30pm</time><impact>High</impact><forecast>0.3%</forecast><previous>0.4%</previous></event></weeklyevents>"},
+      "second": {"xml": "<weeklyevents><event><title>CPI m/m</title><country>USD</country><date>11-12-2026</date><time>1:30pm</time><impact>High</impact><forecast>0.3%</forecast><previous>0.5%</previous></event></weeklyevents>"},
+      "expect": {"changed": {"CPI m/m|USD|2026-11-12|previous": [0.4, 0.5]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"xml": "Request Denied"},
+      "raises": "ValueError", "match": "XML ilegível"
+    },
+    "error_format_changed": {
+      "input": {"xml": "<html><body>Too many requests</body></html>"},
+      "raises": "ValueError", "match": "formato do feed mudou"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "family": "cvm",
+  "sources": ["cvm"],
+  "functions": ["sources/cvm.py:load_facts", "sources/cvm.py:periods"],
+  "origin": "synthetic DFP zip (invented company 090001, invented amounts) with the CSV layout of dados.cvm.gov.br: an index file with DT_RECEB and one statement file (BPA); text is Latin-1, ';'-separated",
+  "cases": {
+    "success": {
+      "input": {"mode": "periods", "cd_cvm": "90001", "files": {
+        "index": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;CATEG_DOC;ID_DOC;DT_RECEB\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090001;DFP;1;2026-02-20\n",
+        "BPA": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;GRUPO_DFP;MOEDA;ESCALA_MOEDA;ORDEM_EXERC;DT_FIM_EXERC;CD_CONTA;DS_CONTA;VL_CONTA;ST_CONTA_FIXA\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090001;DF Consolidado;REAL;MIL;ÚLTIMO;2025-12-31;1;Ativo Total;1000;S\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090001;DF Consolidado;REAL;MIL;PENÚLTIMO;2024-12-31;1;Ativo Total;900;S\n"}},
+      "expect": {"columns": ["FY 2025||2025-12-31"], "versao": 1, "restated": false, "available_at": "2026-02-20", "escala": "MIL", "moeda": "REAL",
+                 "values": {"1": {"FY 2025||2025-12-31": 1000.0}}}
+    },
+    "empty": {
+      "input": {"mode": "periods", "cd_cvm": "90002", "files": {
+        "index": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;CATEG_DOC;ID_DOC;DT_RECEB\n",
+        "BPA": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;GRUPO_DFP;MOEDA;ESCALA_MOEDA;ORDEM_EXERC;DT_FIM_EXERC;CD_CONTA;DS_CONTA;VL_CONTA;ST_CONTA_FIXA\n"}},
+      "expect": {"columns": [], "versao": null, "restated": false, "available_at": null, "escala": null, "moeda": null, "values": {}}
+    },
+    "revision": {
+      "note": "the company resubmits the DFP (VERSAO 2) with a new receipt date: the highest version wins and the statement is flagged restated",
+      "first": {"mode": "periods", "cd_cvm": "90003", "files": {
+        "index": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;CATEG_DOC;ID_DOC;DT_RECEB\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090003;DFP;1;2026-02-20\n",
+        "BPA": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;GRUPO_DFP;MOEDA;ESCALA_MOEDA;ORDEM_EXERC;DT_FIM_EXERC;CD_CONTA;DS_CONTA;VL_CONTA;ST_CONTA_FIXA\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090003;DF Consolidado;REAL;MIL;ÚLTIMO;2025-12-31;1;Ativo Total;1000;S\n"}},
+      "second": {"mode": "periods", "cd_cvm": "90003", "files": {
+        "index": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;CATEG_DOC;ID_DOC;DT_RECEB\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090003;DFP;1;2026-02-20\n00.000.000/0001-00;2025-12-31;2;Cia Teste;090003;DFP;2;2026-04-15\n",
+        "BPA": "CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;GRUPO_DFP;MOEDA;ESCALA_MOEDA;ORDEM_EXERC;DT_FIM_EXERC;CD_CONTA;DS_CONTA;VL_CONTA;ST_CONTA_FIXA\n00.000.000/0001-00;2025-12-31;1;Cia Teste;090003;DF Consolidado;REAL;MIL;ÚLTIMO;2025-12-31;1;Ativo Total;1000;S\n00.000.000/0001-00;2025-12-31;2;Cia Teste;090003;DF Consolidado;REAL;MIL;ÚLTIMO;2025-12-31;1;Ativo Total;1010;S\n"}},
+      "expect": {"changed": {"1@FY 2025||2025-12-31": [1000.0, 1010.0], "versao": [1, 2], "restated": [false, true], "available_at": ["2026-02-20", "2026-04-15"]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "note": "CVM's file server is down: load_facts raises the SourceError",
+      "input": {"mode": "load", "cd_cvm": "90004", "fail": {"status": 503, "message": "HTTP 503: Service Unavailable"}},
+      "raises": "SourceError", "match": "503"
+    },
+    "error_periods_swallows": {
+      "note": "characterisation (a finding, not a design): periods() catches every load_facts failure and returns an empty statement, so a failed download looks like 'no data'",
+      "input": {"mode": "periods", "cd_cvm": "90005", "fail": {"status": 503, "message": "HTTP 503: Service Unavailable"}},
+      "expect": {"columns": [], "versao": null, "restated": false, "available_at": null, "escala": null, "moeda": null, "values": {}}
+    }
+  }
+}

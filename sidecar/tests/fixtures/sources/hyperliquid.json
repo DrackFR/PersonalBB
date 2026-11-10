@@ -1,0 +1,27 @@
+{
+  "family": "hyperliquid",
+  "sources": ["hyperliquid"],
+  "functions": ["sources/hyperliquid.py:parse_markets", "sources/hyperliquid.py:parse_candles"],
+  "origin": "synthetic, shaped like the info endpoint's metaAndAssetCtxs ([meta, contexts]) and candleSnapshot answers (numbers as strings)",
+  "cases": {
+    "success": {
+      "input": {"dex": "", "markets": [{"universe": [{"name": "BTC", "maxLeverage": 40}, {"name": "xyz:TSLA", "maxLeverage": 10, "isDelisted": true}]},
+        [{"markPx": "80000.0", "oraclePx": "80010.0", "prevDayPx": "79000.0", "midPx": "80001.0", "funding": "0.0000125", "premium": "0.0001", "openInterest": "100.5", "dayNtlVlm": "1000000"},
+         {"markPx": "250.0", "openInterest": "10"}]],
+        "candles": [{"t": 1793750400000, "c": "80500.0"}, {"t": 1793836800000, "c": "81900.0"}, {"t": 1793923200000, "c": "0"}, "junk"]},
+      "expect": {"markets": [
+        {"coin": "BTC", "symbol": "BTC", "mark": 80000.0, "funding_1h": 1.25e-05, "oi_usd": 8040000.0, "delisted": false},
+        {"coin": "xyz:TSLA", "symbol": "TSLA", "mark": 250.0, "funding_1h": null, "oi_usd": 2500.0, "delisted": true}],
+        "candles": [[1793750400000, 80500.0], [1793836800000, 81900.0]]}
+    },
+    "empty": {
+      "input": {"dex": "", "markets": [{"universe": []}, []], "candles": []},
+      "expect": {"markets": [], "candles": []}
+    },
+    "revision": {"na": "live marks and funding are overwritten on every read; delisting is flagged, not revised"},
+    "error": {
+      "input": {"dex": "xyz", "markets": "oops"},
+      "raises": "SourceError", "match": "formato inesperado"
+    }
+  }
+}

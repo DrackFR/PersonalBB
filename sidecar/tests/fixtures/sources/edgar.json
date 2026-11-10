@@ -1,0 +1,33 @@
+{
+  "family": "edgar",
+  "sources": ["edgar"],
+  "functions": ["sources/edgar.py:statement", "sources/edgar.py:_points", "sources/edgar.py:fiscal_index"],
+  "origin": "synthetic company facts (invented amounts) shaped like data.sec.gov companyfacts: one us-gaap concept, units USD, one row per filing that reported the period",
+  "cases": {
+    "success": {
+      "input": {"stmt": "DRE", "facts": {"facts": {"us-gaap": {"Revenues": {"units": {"USD": [
+        {"start": "2024-01-01", "end": "2024-12-31", "val": 1000000000, "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10"},
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 1200000000, "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-10"}]}}}}}},
+      "expect": {"columns": ["FY 2025|2025-01-01|2025-12-31", "FY 2024|2024-01-01|2024-12-31"], "restated": false,
+                 "values": {"Revenue": {"FY 2025|2025-01-01|2025-12-31": 1200.0, "FY 2024|2024-01-01|2024-12-31": 1000.0}}}
+    },
+    "empty": {
+      "input": {"stmt": "DRE", "facts": {"facts": {"us-gaap": {}}}},
+      "expect": {"columns": [], "restated": null, "values": {}}
+    },
+    "revision": {
+      "note": "a 10-K/A restates the latest fiscal year: the latest filed value wins and the statement is flagged restated",
+      "first": {"stmt": "DRE", "facts": {"facts": {"us-gaap": {"Revenues": {"units": {"USD": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 1200000000, "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-10"}]}}}}}},
+      "second": {"stmt": "DRE", "facts": {"facts": {"us-gaap": {"Revenues": {"units": {"USD": [
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 1200000000, "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-10"},
+        {"start": "2025-01-01", "end": "2025-12-31", "val": 1180000000, "fy": 2025, "fp": "FY", "form": "10-K/A", "filed": "2026-04-01"}]}}}}}},
+      "expect": {"changed": {"Revenue@FY 2025|2025-01-01|2025-12-31": [1200.0, 1180.0], "restated": [false, true]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "note": "the SEC answers 404 for a CIK without XBRL facts: the SourceError reaches the caller with its status",
+      "input": {"stmt": "DRE", "fail": {"status": 404, "message": "HTTP 404: Not Found"}},
+      "raises": "SourceError", "match": "404"
+    }
+  }
+}

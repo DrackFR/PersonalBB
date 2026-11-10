@@ -1,0 +1,38 @@
+{
+  "family": "yahoo",
+  "sources": ["yahoo"],
+  "functions": ["sources/yahoo.py:parse_chart"],
+  "origin": "synthetic, shaped like Yahoo's unofficial v8 chart answer (timestamps at 09:30 New York, gmtoffset -18000)",
+  "cases": {
+    "success": {
+      "input": {"symbol": "AAPL", "payload": {"chart": {"error": null, "result": [{
+        "meta": {"symbol": "AAPL", "currency": "USD", "exchangeName": "NMS", "gmtoffset": -18000, "regularMarketTime": 1793889000, "regularMarketPrice": 202.5, "previousClose": 200.0, "instrumentType": "EQUITY"},
+        "timestamp": [1793802600, 1793889000],
+        "events": {"dividends": {"1793889000": {"amount": 0.25, "date": 1793889000}}},
+        "indicators": {"quote": [{"open": [199.5, 200.5], "high": [201.0, 203.0], "low": [198.7, 200.1], "close": [200.0, 202.5], "volume": [1000000, 1200000]}],
+                       "adjclose": [{"adjclose": [199.9, 202.5]}]}}]}}},
+      "expect": {"bars": [["2026-11-04", 199.5, 201.0, 198.7, 200.0, 1000000, 199.9], ["2026-11-05", 200.5, 203.0, 200.1, 202.5, 1200000, 202.5]],
+                 "dividends": [["2026-11-05", 0.25]], "splits": [], "currency": "USD", "price": 202.5, "price_date": "2026-11-05"}
+    },
+    "empty": {
+      "input": {"symbol": "AAPL", "payload": {"chart": {"error": null, "result": [{
+        "meta": {"symbol": "AAPL", "currency": "USD", "gmtoffset": -18000}, "timestamp": [], "indicators": {"quote": [{}]}}]}}},
+      "expect": {"bars": [], "dividends": [], "splits": [], "currency": "USD", "price": null, "price_date": null}
+    },
+    "revision": {
+      "note": "a dividend rescales the historical adj_close, and the live bar repeated next to the session bar keeps the last row: same dates, new values",
+      "first": {"symbol": "AAPL", "payload": {"chart": {"error": null, "result": [{"meta": {"symbol": "AAPL", "currency": "USD", "gmtoffset": -18000},
+        "timestamp": [1793802600, 1793889000],
+        "indicators": {"quote": [{"open": [199.5, 200.5], "high": [201.0, 203.0], "low": [198.7, 200.1], "close": [200.0, 202.5], "volume": [1000000, 1200000]}], "adjclose": [{"adjclose": [199.9, 202.5]}]}}]}}},
+      "second": {"symbol": "AAPL", "payload": {"chart": {"error": null, "result": [{"meta": {"symbol": "AAPL", "currency": "USD", "gmtoffset": -18000},
+        "timestamp": [1793802600, 1793889000, 1793892600],
+        "indicators": {"quote": [{"open": [199.5, 200.5, 200.5], "high": [201.0, 203.0, 203.0], "low": [198.7, 200.1, 200.1], "close": [200.0, 202.5, 203.0], "volume": [1000000, 1200000, 1250000]}],
+                       "adjclose": [{"adjclose": [199.4, 202.5, 203.0]}]}}]}}},
+      "expect": {"changed": {"2026-11-04": [199.9, 199.4], "2026-11-05": [202.5, 203.0]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"symbol": "ZZZZ", "payload": {"chart": {"result": null, "error": {"code": "Not Found", "description": "No data found, symbol may be delisted"}}}},
+      "raises": "SourceError", "match": "No data found"
+    }
+  }
+}

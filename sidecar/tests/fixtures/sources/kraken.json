@@ -1,0 +1,28 @@
+{
+  "family": "kraken",
+  "sources": ["kraken"],
+  "functions": ["sources/kraken.py:_result", "sources/kraken.py:parse_ohlc"],
+  "origin": "synthetic, shaped like Kraken's public OHLC answer (rows [time, open, high, low, close, vwap, volume, count], prices as strings)",
+  "cases": {
+    "success": {
+      "input": {"payload": {"error": [], "result": {"XXBTZUSD": [
+        [1793750400, "80000.0", "81000.0", "79000.0", "80500.0", "80400.0", "123.45", 1000],
+        [1793836800, "80500.0", "82000.0", "80100.0", "81900.0", "81000.0", "98.7", 900]], "last": 1793836800}}},
+      "expect": {"candles": [["2026-11-04", 80000.0, 81000.0, 79000.0, 80500.0, 123.45], ["2026-11-05", 80500.0, 82000.0, 80100.0, 81900.0, 98.7]]}
+    },
+    "empty": {
+      "input": {"payload": {"error": [], "result": {"XXBTZUSD": [], "last": 1793836800}}},
+      "expect": {"candles": []}
+    },
+    "revision": {
+      "note": "the open day's candle is partial and is rewritten on the next fetch: same date, new close",
+      "first": {"payload": {"error": [], "result": {"XXBTZUSD": [[1793836800, "80500.0", "80900.0", "80100.0", "80650.0", "80500.0", "10.0", 100]], "last": 1793836800}}},
+      "second": {"payload": {"error": [], "result": {"XXBTZUSD": [[1793836800, "80500.0", "82000.0", "80100.0", "81900.0", "81000.0", "98.7", 900]], "last": 1793836800}}},
+      "expect": {"changed": {"2026-11-05": [80650.0, 81900.0]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"payload": {"error": ["EQuery:Unknown asset pair"], "result": {}}},
+      "raises": "SourceError", "match": "Unknown asset pair"
+    }
+  }
+}

@@ -1,0 +1,1287 @@
+"""Inventory of the data sources PersonalBB reads (audit task C09, finding A10): one machine-readable entry per source.
+
+Pure data plus small static helpers: importing this module loads neither config.py nor the store, and nothing in the
+worker imports it at run time. The tests (sidecar/tests/test_sources_inventory*.py) compare it against facts that can be
+checked without a network: connectors.CONNECTORS (a connector without an entry fails), the TTL / rate constants in the
+source modules, the ASK class of each route in ai_exposure, the FactSet display-only rule in every channel, the
+fixture files and the canary. docs/sources.md is generated from it (`python -m personalbb_worker.sources_inventory
+--markdown`); a test fails while the file is out of date.
+
+Entry fields (all required unless marked optional)
+  name, kind         what it is: market_data | macro | filings | calendar | alt | news | ai | internal
+  registered         True when the id is a connectors.CONNECTORS entry (SOURCES panel); False for a source the worker
+                     reads that has no panel row (ECB, US Treasury curve, IBGE calendar…)
+  modules            files under personalbb_worker/ that call the source (every sources/*.py must be claimed)
+  endpoints          URLs as the code writes them; each host must appear in one of the modules (or connectors.py)
+  auth               none | key_optional | key_required — must agree with the connector's secret / required flag
+  auth_note          what the credential is and where it travels
+  coverage           what the source gives and what it does not
+  delay              {kind, note, basis}: realtime | delayed | eod | scheduled | irregular | static | unverified;
+                     basis = code (stated in the module) | docs (provider documentation, not re-checked live) | unverified
+  revision           how a revised or restated value reaches the data (overwrite, version column, none…)
+  fallback           AUTOMATIC fallbacks only: [{to, route, proof: {file, needle}}], what the app itself tries on that route after
+                     this source fails (direct, never transitive; per route the graph is acyclic and follows the order of the
+                     code line in the needle). alternatives: ids of manual alternatives, never offered as a fallback.
+                     fallback_note says when and what else happens (stale cache...)
+  cache              [{where: "file.py:NAME", value: seconds, key?: dict key, what}] checked against the constant;
+                     cache_note covers TTLs the code writes inline
+  rate               {documented, min_interval: {net source name: seconds}, code: [{where, value}]}; min_interval must equal
+                     every net.MIN_INTERVAL registration for that net source, and every registration must be declared
+  policy             storage | export | ai | ai_routes | note (see below)
+  fixtures           family name of sidecar/tests/fixtures/sources/<family>.json (success, empty, revision, error);
+                     else existing_tests (partial coverage by older tests) and fixtures_gap (why there is no new fixture)
+  canary             id of a sidecar/canary.py check, else canary_gap
+  unverified         names of fields written from provider documentation or memory, not from code or a live call
+
+Policy vocabulary
+  storage  sqlite_cache (kv / macro_obs / price_bar… rebuilt by a refetch) | raw_file_cache | sqlite_and_raw_cache |
+           user_import (the user supplied the file) | live_stream (memory, trail rows) | memory_only (never persisted) |
+           none
+  export   allowed | personal_use (licence says personal use / do not redistribute: the export carries the note) |
+           forbidden (never exported) | not_applicable
+  ai       the class ai_exposure gives the source's routes: public | personal | never; ai_routes are route patterns
+           (exact ai_exposure keys) that must have that class
+  licensed True only for FactSet: every channel test in test_sources_inventory_policy.py applies to it
+"""
+
+import ast
+import re
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CHECKED_ON = "2026-11-10"
+
+PUBLIC, PERSONAL, NEVER = "public", "personal", "never"
+
+# ------------------------------------------------------------------ helpers used by the entries below
+
+
+def _c(where: str, value, what: str = "ttl", key: str | None = None) -> dict:
+    d = {"where": where, "value": value, "what": what}
+    if key is not None:
+        d["key"] = key
+    return d
+
+
+def _p(storage: str, export: str, ai: str, routes: list[str], note: str = "", **kw) -> dict:
+    return {"storage": storage, "export": export, "ai": ai, "ai_routes": routes, "note": note, **kw}
+
+
+def _d(kind: str, note: str, basis: str = "unverified") -> dict:
+    return {"kind": kind, "note": note, "basis": basis}
+
+
+def _r(documented: str | None, min_interval: dict | None = None, code: list | None = None) -> dict:
+    return {"documented": documented, "min_interval": min_interval or {}, "code": code or []}
+
+
+def _fb(to: str, route: str, file: str, needle: str) -> dict:
+    """An AUTOMATIC fallback: what the app itself tries, on `route`, after this source fails. `proof` is the code line that
+    does it (checked by the tests). Manual alternatives go in `alternatives`, never here."""
+    return {"to": to, "route": route, "proof": {"file": file, "needle": needle}}
+
+
+def _fx(**kw) -> dict:
+    return kw
+
+
+PRICES = r"^/api/prices/([A-Za-z0-9._^=\-]+)$"
+FIN = r"^/api/fin/([A-Za-z0-9._^=\-]+)$"
+SERIES = r"^/api/series/([A-Za-z0-9:%_.\-]+)$"
+MACRO = r"^/api/macro/([A-Za-z]+)$"
+QUOTES = r"^/api/quotes$"
+
+# Behaviour shared by every request that goes through net.py (checked against the constants in net.py).
+COMMON = {
+    "retry": "HTTP 429/502/503/504 are retried twice with doubled backoff; a Retry-After above 10 s is not waited for",
+    "breaker": "5 consecutive unhealthy answers open a per-source breaker for 60 s (answers 'fonte temporariamente indisponível')",
+    "stats": "net.STATS keeps last_ok / last_error_at per source name; the SOURCES panel state and the canary read it",
+    "consts": [
+        _c("net.py:MAX_RETRIES", 2, "retry"), _c("net.py:RETRY_STATUSES", frozenset({429, 502, 503, 504}), "retry"),
+        _c("net.py:RETRY_AFTER_CAP", 10.0, "retry"), _c("net.py:BREAKER_THRESHOLD", 5, "breaker"),
+        _c("net.py:BREAKER_COOLDOWN", 60.0, "breaker"),
+    ],
+}
+
+# ------------------------------------------------------------------ the entries
+
+INVENTORY: dict[str, dict] = {
+
+    # ---------------- Brazil
+    "cvm": dict(
+        name="CVM Dados Abertos", kind="filings", registered=True,
+        modules=["sources/cvm.py", "sources/cvm_funds.py", "sources/cvm_events.py", "sources/ipe_feed.py"],
+        endpoints=["https://dados.cvm.gov.br/dados/CIA_ABERTA", "https://dados.cvm.gov.br/dados"],
+        auth="none", auth_note="open data, no credential",
+        coverage="Listed companies: registry, tickers (FCA), DFP/ITR statements (CON), IPE filings, corporate-events form; "
+                 "investment funds (daily reports, portfolios)",
+        delay=_d("scheduled", "files are republished by CVM; a filing shows once CVM's next export contains it (lag not measured)", "unverified"),
+        revision="VERSAO column: every resubmission is stored as its own version; periods() uses the highest version and sets "
+                 "restated when any column's versao > 1 (code)",
+        fallback=[], fallback_note="none: CVM is the only open source for DFP/ITR; the UI reports the failure",
+        cache=[_c("sources/ipe_feed.py:TTL", 900), _c("sources/cvm_funds.py:LISTING_TTL", 43200)],
+        cache_note="yearly DFP/ITR zips: 1 day for the current and previous year, 30 days older (cvm._doc_zip, inline); "
+                   "cadastro 7 days; parsed facts live in sqlite (fundamental_fact)",
+        rate=_r(None),
+        policy=_p("sqlite_and_raw_cache", "allowed", PUBLIC, [FIN], "ODbL: cite the source (connectors licence)"),
+        fixtures="cvm", canary="cvm_cad",
+        unverified=["delay"]),
+
+    "bcb": dict(
+        name="Banco Central SGS", kind="macro", registered=True,
+        modules=["sources/bcb.py", "sources/caged.py"],
+        endpoints=["https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados", "https://www3.bcb.gov.br/sgspub/"],
+        auth="none", auth_note="open data, no credential",
+        coverage="~35 curated SGS series (Selic, IPCA, IGP, PTAX, reserves, credit, debt…) plus any series code a user types",
+        delay=_d("scheduled", "daily series after the business day, monthly ones when the institute releases; per series (not measured)"),
+        revision="refetch of the last 100 days on expiry catches late prints; rows are INSERT OR REPLACE by (series, date) (code)",
+        fallback=[], fallback_note="stale: the cached window is served with stale=True and the error text when a refresh fails",
+        cache=[_c("sources/bcb.py:TTL", 21600)],
+        cache_note="SGS limits daily series to 10-year windows per request (chunked)",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [MACRO, SERIES], "dados abertos"),
+        fixtures="bcb", canary="bcb_sgs",
+        unverified=["delay"]),
+
+    "news": dict(
+        name="Notícias Brasil", kind="news", registered=True,
+        modules=["newsfeed.py", "news_filter.py"],
+        endpoints=["https://servicodados.ibge.gov.br/api/v3/noticias/", "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/noticias",
+                   "https://www.gov.br/cvm/pt-br/", "https://g1.globo.com/rss/g1/economia/", "https://www.infomoney.com.br/feed/"],
+        auth="none", auth_note="public RSS / JSON feeds",
+        coverage="IBGE, BCB (news, press notes, Copom), CVM plus 11 outlets; title, link and a lead of at most 300 characters",
+        delay=_d("realtime", "as the outlet publishes; polled, not pushed (interval not re-verified)"),
+        revision="items are keyed by link; an edited title is not re-ingested (unverified)",
+        fallback=[], fallback_note="a feed that fails is listed in the poll notes; the others keep working",
+        cache=[], cache_note="items kept RETENTION_DAYS=60 (newsfeed.py); polling cadence unverified",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/news$"], "title, link and lead only; personal use (connectors licence)"),
+        existing_tests=["test_newsfeed.py"], fixtures_gap="11 RSS dialects; parsing covered by test_newsfeed.py, no 4-case fixture yet",
+        canary_gap="14 feeds: a single check would not say which one broke (the SOURCES test reports per-feed notes)",
+        unverified=["delay", "revision", "cache"]),
+
+    "brapi": dict(
+        name="brapi", kind="market_data", registered=True,
+        modules=["sources/brapi.py", "sources/brapi_pro.py", "sources/brapi_fii.py", "sources/brapi_funds.py",
+                 "sources/brapi_futures.py", "sources/brapi_insiders.py", "sources/brapi_options.py",
+                 "sources/brapi_options_hist.py", "sources/brapi_tesouro.py"],
+        endpoints=["https://brapi.dev/api/quote/", "https://brapi.dev/api"],
+        auth="key_optional", auth_note="BRAPI_TOKEN as the `token` query parameter only (no Bearer header); without it only 4 public test tickers and ~3 months of history",
+        coverage="B3 quotes, daily history, dividends and share events; Pro: fundamentals, FIIs, funds, futures, options, Tesouro, CVM insiders",
+        delay=_d("delayed", "quote latency not measured here; futures/options/FII data are end of day, refreshed by brapi once a night (code comments of brapi_futures / brapi_options)", "unverified"),
+        revision="dividend and share-event lists are replaced on each refetch (cache version v4); restated bars follow brapi's events",
+        fallback=[_fb('fred', 'preços WTI/BRENT', 'macroseries.py', 'rows, ing, cached_copy = _fred_csv(spec["fred"])')],
+        alternatives=["b3"],
+        fallback_note="WTI/BRENT only: FRED's public CSV (macroseries.py; not the keyed FRED API); quotes of other tickers have no substitute; "
+                      "a cached answer is served stale after a failed refresh (brapi.py stale_error); longer history: see the manual alternatives",
+        cache=[_c("sources/brapi.py:TTL", 900), _c("sources/brapi.py:LONG_TTL", 21600), _c("sources/brapi_pro.py:TTL", 43200),
+               _c("sources/brapi_pro.py:LIST_TTL", 21600), _c("sources/brapi_fii.py:TTL", 43200),
+               _c("sources/brapi_options.py:CHAIN_TTL", 3600), _c("sources/brapi_futures.py:TTL", 21600),
+               _c("sources/brapi_tesouro.py:TTL", 10800), _c("sources/brapi_insiders.py:TTL", 86400)],
+        cache_note="raw payloads are cached per request in the raw file cache as well",
+        rate=_r("monthly request quota counted per process (net.QUOTA_LIMITS['brapi'], PERSONALBB_BRAPI_QUOTA, default 500000); "
+                "Pro: up to 20 tickers per request; sandbox options host 20 requests/min (0.05 s / 3.1 s gaps below)",
+                min_interval={"brapi Pro (opções, histórico)": 0.05, "brapi sandbox (opções)": 3.1}),
+        policy=_p("sqlite_and_raw_cache", "allowed", PUBLIC, [QUOTES, PRICES], "brapi terms; Pro fields need the user's own plan"),
+        existing_tests=["test_brapi_options_hist.py", "test_comps_brapi_pro.py", "test_market_sources.py"],
+        fixtures_gap="quote/history parsing is interleaved with the cache; covered by the existing tests, no 4-case fixture yet",
+        canary="brapi",
+        unverified=["delay"]),
+
+    "b3": dict(
+        name="B3 COTAHIST (manual)", kind="market_data", registered=True,
+        modules=["sources/cotahist.py"],
+        endpoints=["https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/"],
+        auth="none", auth_note="the user downloads the file by hand; the app never fetches it (B3 forbids automatic collection)",
+        coverage="Full daily history of B3 cash-market instruments from COTAHIST_AAAA.ZIP / COTAHIST_DDDMMAAAA.ZIP",
+        delay=_d("eod", "file published after the close; imported when the user drops it into IMPORT", "docs"),
+        revision="a re-import replaces rows by (ticker, date); bars are restated to today's shares with brapi share events (docs/contracts.md)",
+        fallback=[], alternatives=["brapi"], fallback_note="no automatic fallback: the import is the data; brapi bars cover the last sessions and its events restate the raw bars",
+        cache=[], cache_note="no cache: the import is the data",
+        rate=_r("none: nothing is requested", None),
+        policy=_p("user_import", "allowed", PUBLIC, [PRICES], "B3 data may not be collected automatically: manual import only"),
+        existing_tests=["test_cotahist_screen.py"], fixtures_gap="fixed-width 245-byte records; covered by test_cotahist_screen.py",
+        canary_gap="manual source, never fetched by the app; a canary would be an automatic collection",
+        unverified=[]),
+
+    "b3bdi": dict(
+        name="B3 Boletim Diário", kind="market_data", registered=True,
+        modules=["sources/b3_bdi.py"],
+        endpoints=["https://arquivos.b3.com.br/bdi"],
+        auth="none", auth_note="public JSON tables, no login",
+        coverage="Securities lending (SI), instrument registry, fixed income (DEB/RELS), flow and liquidity tables",
+        delay=_d("eod", "GET /bdi/table/workday gives the last session with published tables", "code"),
+        revision="a past date's table is immutable once published (PAST_TTL 30 days); the current one is refreshed every 6 h",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/b3_bdi.py:RECENT_TTL", 21600), _c("sources/b3_bdi.py:PAST_TTL", 2592000)],
+        rate=_r("take above ~1000 rows answers HTTP 400 (module docstring)"),
+        policy=_p("sqlite_and_raw_cache", "personal_use", PUBLIC, [r"^/api/si$", r"^/api/deb$"], "dados públicos B3; uso pessoal"),
+        existing_tests=["test_lending.py", "test_debentures.py"], fixtures_gap="table JSON covered by test_lending.py / test_debentures.py",
+        canary="b3_bdi",
+        unverified=[]),
+
+    "anbima": dict(
+        name="ANBIMA debêntures", kind="market_data", registered=True,
+        modules=["debentures.py"],
+        endpoints=["https://www.anbima.com.br/pt_br/informar/taxas-de-debentures.htm", "https://www.anbima.com.br/informacoes/vna/vna.asp"],
+        auth="none", auth_note="public pages / files",
+        coverage="Indicative rates and PU of debentures, last 5 business days, history kept locally; VNA of federal bonds",
+        delay=_d("eod", "daily indicative values published after the close (not measured)"),
+        revision="history is kept locally; a restated indicative value for a past day is not re-fetched (unverified)",
+        fallback=[], fallback_note="none",
+        cache=[_c("tesouro.py:ANBIMA_TTL", 21600)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/deb$", r"^/api/vna$"], "dados públicos ANBIMA"),
+        existing_tests=["test_debentures.py", "test_tesouro.py"], fixtures_gap="covered by the existing tests",
+        canary_gap="no canary yet; the page layout is scraped, so it is the likeliest to break (unverified)",
+        unverified=["delay", "revision"]),
+
+    "snd": dict(
+        name="debentures.com.br (SND)", kind="market_data", registered=True,
+        modules=["debentures.py"],
+        endpoints=["https://www.debentures.com.br/"],
+        auth="none", auth_note="public site",
+        coverage="Characteristics of debenture issues",
+        delay=_d("irregular", "as issues are registered; 24 h cache"),
+        revision="issue characteristics may be amended; refetched when the 24 h cache expires",
+        fallback=[], fallback_note="none",
+        cache=[_c("debentures.py:SND_TTL", 86400)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/deb/([A-Za-z0-9]+)$"], "dados públicos SND"),
+        existing_tests=["test_debentures.py"], fixtures_gap="covered by test_debentures.py",
+        canary_gap="no canary yet",
+        unverified=["delay"]),
+
+    # ---------------- United States
+    "fred": dict(
+        name="FRED (St. Louis Fed)", kind="macro", registered=True,
+        modules=["sources/fred.py", "vintages.py"],
+        endpoints=["https://api.stlouisfed.org/fred/series/observations"],
+        auth="key_required", auth_note="FRED_API_KEY as an api_key query parameter (never logged: net redacts it)",
+        coverage="US macro and rates; curated 8 series in the MACRO US panel plus any FRED series id; ALFRED vintages in VINT",
+        delay=_d("scheduled", "per series: daily rates next business day, monthly series at the agency's release", "docs"),
+        revision="rows are INSERT OR REPLACE by (series, date), so a revised value overwrites; real-time vintages via VINT / ALFRED",
+        fallback=[], fallback_note="none: only the stale cache of the same source",
+        cache=[_c("sources/fred.py:TTL", 21600)],
+        rate=_r("120 requests/minute per key (FRED docs, vintages.py comment)", min_interval={"ALFRED": 0.5}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES, r"^/api/vint$"], "termos FRED; some series carry third-party copyright (unverified per series)"),
+        fixtures="fred", canary="fred",
+        unverified=["coverage", "policy"]),
+
+    "edgar": dict(
+        name="SEC EDGAR", kind="filings", registered=True,
+        modules=["sources/edgar.py", "sources/edgar13f.py", "sources/edgar_form4.py"],
+        endpoints=["https://data.sec.gov/api/xbrl/companyfacts/CIK{cik 010d}.json", "https://data.sec.gov/submissions/CIK{cik 010d}.json",
+                   "https://www.sec.gov/files/company_tickers.json", "https://www.sec.gov/Archives/edgar/data/"],
+        auth="key_required", auth_note="SEC_USER_AGENT (name + e-mail) as the User-Agent header, as the SEC requires",
+        coverage="US tickers, profiles, 10-K/10-Q XBRL company facts, filings index, Form 4 insiders, 13F data sets, fails-to-deliver",
+        delay=_d("scheduled", "XBRL facts appear after the filing is accepted; companyfacts is cached for a day here", "docs"),
+        revision="companyfacts keeps every filing of a period: the latest filed value wins and restated=True when values differ (code)",
+        fallback=[], fallback_note="none: SEC is the only filings source; stale file cache is served when a refresh fails",
+        cache=[_c("sources/edgar_form4.py:DOC_TTL", 315360000), _c("sources/edgar_form4.py:PAGE_TTL", 2592000), _c("sources/edgar.py:DAY", 86400, "ttl (companyfacts 1 DAY, tickers 7 DAY, inline)")],
+        rate=_r("10 requests/second (SEC fair access)", min_interval={"SEC EDGAR": 0.11}),
+        policy=_p("raw_file_cache", "allowed", PUBLIC, [FIN, r"^/api/insiders/([A-Za-z0-9.\-]+)$"], "domínio público"),
+        fixtures="edgar", canary="sec",
+        unverified=[]),
+
+    "tiingo": dict(
+        name="Tiingo", kind="market_data", registered=True,
+        modules=["sources/tiingo.py"],
+        endpoints=["https://api.tiingo.com"],
+        auth="key_required", auth_note="TIINGO_API_KEY as a Token header",
+        coverage="US daily prices (adjusted and raw), dividends and splits; IEX intraday",
+        delay=_d("eod", "end-of-day bars; the IEX feed is intraday (not measured)", "docs"),
+        revision="adj_close is restated by Tiingo on every corporate action; the refetch overwrites by (ticker, date)",
+        fallback=[_fb('polygon', 'barras diárias US', 'markets.py', 'bars, src = polygon.daily(r.symbol, since), polygon.LABEL'),
+                  _fb('yahoo', 'barras diárias US', 'markets.py', 'h = yahoo.unadjust(yahoo.history(r.symbol, since))')],
+        fallback_note="when Tiingo has no key or fails: Polygon (if keyed), then Yahoo; a 6 h stamp avoids retrying (markets._us_fallback)",
+        cache=[_c("sources/tiingo.py:TTL", 21600), _c("sources/tiingo.py:IEX_HIST_TTL", 21600), _c("markets.py:US_FALLBACK_TTL", 21600)],
+        rate=_r("free plan: 50 symbols/hour and 1000 requests/day (Tiingo docs, not re-checked)", min_interval={"Tiingo": 0.2}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [PRICES], "uso pessoal (plano gratuito)"),
+        existing_tests=["test_market_sources.py"], fixtures_gap="keyed source; refresh() writes sqlite directly (covered by test_market_sources.py)",
+        canary_gap="keyed: the canary has no Tiingo secret",
+        unverified=["rate"]),
+
+    "finnhub": dict(
+        name="Finnhub", kind="market_data", registered=True,
+        modules=["sources/finnhub.py"],
+        endpoints=["https://finnhub.io/api/v1"],
+        auth="key_required", auth_note="FINNHUB_API_KEY as a token parameter",
+        coverage="US live quote, profile, metrics, analyst recommendations, company and market news",
+        delay=_d("realtime", "free plan quotes are real time for US stocks (Finnhub docs); not re-checked", "docs"),
+        revision="none stored: live quote and consensus are re-read",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="short per-call caches inside finnhub.py (not constants)",
+        rate=_r("free plan 60 calls/minute (Finnhub docs, not re-checked)", min_interval={"Finnhub": 0.25}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/ern$"], "termos Finnhub (plano gratuito: uso pessoal)"),
+        fixtures_gap="keyed source; no pure parse function", canary_gap="keyed: the canary has no Finnhub secret",
+        unverified=["rate", "cache", "delay"]),
+
+    "polygon": dict(
+        name="Polygon.io (Massive)", kind="market_data", registered=True,
+        modules=["sources/polygon.py"],
+        endpoints=["https://api.massive.com", "https://api.polygon.io"],
+        auth="key_required", auth_note="POLYGON_API_KEY as a Bearer header",
+        coverage="US daily raw bars, dividends and splits (free plan: ~2 years of history, end of day)",
+        delay=_d("eod", "end-of-day on the free plan", "code"),
+        revision="raw (as-traded) bars only; splits and dividends come as events",
+        fallback=[_fb('yahoo', 'barras diárias US', 'markets.py', 'h = yahoo.unadjust(yahoo.history(r.symbol, since))')], fallback_note="in the US bars route Yahoo is tried when Polygon has no key, fails or returns no bars",
+        cache=[_c("sources/polygon.py:DAILY_TTL", 21600), _c("sources/polygon.py:REF_TTL", 86400)],
+        rate=_r("free plan 5 requests/minute", code=[_c("sources/polygon.py:BLOCK_UP_TO", 2.0, "rate")]),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [PRICES], "termos Massive/Polygon (plano gratuito)"),
+        fixtures="polygon", canary_gap="keyed: the canary has no Polygon secret",
+        unverified=[]),
+
+    "yahoo": dict(
+        name="Yahoo Finance (não oficial)", kind="market_data", registered=True,
+        modules=["sources/yahoo.py"],
+        endpoints=["https://query1.finance.yahoo.com"],
+        auth="none", auth_note="unofficial endpoints, browser-like headers; no key",
+        coverage="Daily prices of any exchange (<symbol>.YF), dividends and splits, intraday, symbol search; US fallback",
+        delay=_d("delayed", "exchange-dependent (typically 15 min on free quotes); not measured", "unverified"),
+        revision="a repeated date keeps the last row; adj_close shifts after each dividend (parse_chart); the refetch overwrites",
+        fallback=[], fallback_note="Yahoo is the last-resort fallback for US ids; nothing behind it",
+        cache=[_c("sources/yahoo.py:HIST_TTL", 21600), _c("sources/yahoo.py:RECENT_TTL", 900), _c("sources/yahoo.py:SEARCH_TTL", 86400)],
+        rate=_r("none documented (unofficial); 0.3 s gap in code", min_interval={"Yahoo Finance": 0.3}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [PRICES], "API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal"),
+        fixtures="yahoo", canary_gap="unofficial endpoint: a nightly automated call from CI is the use its terms restrict",
+        unverified=["delay"]),
+
+    "cboe": dict(
+        name="Cboe índices de volatilidade", kind="market_data", registered=True,
+        modules=["sources/cboe.py"],
+        endpoints=["https://cdn.cboe.com/api/global/delayed_quotes/options/{sym}.json",
+                   "https://cdn.cboe.com/data/us/futures/market_statistics/historical_data/VX/VX_{exp}.csv"],
+        auth="none", auth_note="public CDN files",
+        coverage="US delayed option chains, VIX-family history, VX futures history",
+        delay=_d("delayed", "chains are delayed quotes (Cboe's own label)", "code"),
+        revision="a settled VX contract file is immutable (VX_DONE_TTL 1 year)",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/cboe.py:CHAIN_TTL", 900), _c("sources/cboe.py:VX_LIVE_TTL", 10800), _c("sources/cboe.py:VX_DONE_TTL", 31536000)],
+        rate=_r(None),
+        policy=_p("sqlite_and_raw_cache", "personal_use", PUBLIC, [r"^/api/vxc$"], "dados públicos Cboe; uso pessoal"),
+        existing_tests=["test_optionsus.py"], fixtures_gap="covered by test_optionsus.py",
+        canary_gap="no canary yet",
+        unverified=[]),
+
+    "finra": dict(
+        name="FINRA short interest", kind="market_data", registered=True,
+        modules=["sources/finra.py"],
+        endpoints=["https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"],
+        auth="none", auth_note="public data API, no key",
+        coverage="Semi-monthly consolidated short interest of US equities",
+        delay=_d("scheduled", "published twice a month for the settlement date (FINRA calendar)", "docs"),
+        revision="FINRA may restate a settlement date; refetched when the cache expires",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/finra.py:TTL", 43200)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/si/([A-Za-z0-9.\-]+)$"], "termos FINRA (dados públicos)"),
+        existing_tests=["test_lending.py"], fixtures_gap="covered by test_lending.py",
+        canary_gap="no canary yet",
+        unverified=["delay", "revision"]),
+
+    "bls": dict(
+        name="BLS (Bureau of Labor Statistics)", kind="macro", registered=True,
+        modules=["sources/bls.py"],
+        endpoints=["https://api.bls.gov/publicAPI/v2/timeseries/data/"],
+        auth="key_optional", auth_note="BLS_API_KEY in the POST body (registrationkey); without it 25 queries/day, 10 years per query",
+        coverage="CPI/PPI, payrolls, unemployment, JOLTS, wages, productivity (SERIES BLS:<id>)",
+        delay=_d("scheduled", "at the BLS release calendar; monthly", "docs"),
+        revision="BLS sends the latest revised value for each period; annual averages (M13/Q05/S03) are dropped when sub-annual values exist",
+        fallback=[], alternatives=["fred"], fallback_note="no automatic fallback; FRED mirrors many BLS series (manual choice)",
+        cache=[_c("sources/bls.py:TTL_DEFAULT", 43200), _c("sources/bls.py:TTL", 604800, key="A")],
+        rate=_r("without key 25 queries/day; with key 500/day (module docstring)"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "domínio público (governo dos EUA)"),
+        fixtures="bls", canary_gap="shares a 25/day anonymous quota: a nightly call would eat the user's budget",
+        unverified=[]),
+
+    "bea": dict(
+        name="BEA (Bureau of Economic Analysis)", kind="macro", registered=True,
+        modules=["sources/bea.py"],
+        endpoints=["https://apps.bea.gov/api/data"],
+        auth="key_required", auth_note="BEA_API_KEY (UserID) as a query parameter",
+        coverage="NIPA national accounts: GDP, deflators, PCE and core, personal income and saving",
+        delay=_d("scheduled", "at the BEA release calendar; advance/second/third GDP estimates", "docs"),
+        revision="GDP and PCE are revised in later releases; the refetch replaces the series (cache by frequency)",
+        fallback=[], alternatives=["fred"], fallback_note="no automatic fallback",
+        cache=[_c("sources/bea.py:TTL", 43200, key="Q"), _c("sources/bea.py:TTL", 604800, key="A")],
+        rate=_r("100 requests/minute, 100 MB/minute (BEA docs, not re-checked)"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "domínio público (governo dos EUA); termos da API BEA"),
+        fixtures_gap="keyed; parse is interleaved with the NIPA table fetch", canary_gap="keyed",
+        unverified=["rate"]),
+
+    "eia": dict(
+        name="EIA (Energy Information Administration)", kind="macro", registered=True,
+        modules=["sources/eia.py"],
+        endpoints=["https://api.eia.gov/v2"],
+        auth="key_required", auth_note="EIA_API_KEY as an api_key query parameter",
+        coverage="WTI/Brent, Henry Hub, weekly stocks, retail gasoline/diesel, electricity",
+        delay=_d("scheduled", "weekly petroleum status on Wednesdays; daily spot prices with a lag", "docs"),
+        revision="duplicate periods keep the last row; EIA revises weekly and monthly data in later releases",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/eia.py:TTL", 21600, key="D"), _c("sources/eia.py:TTL", 43200, key="W")],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "domínio público (governo dos EUA)"),
+        fixtures="eia", canary_gap="keyed",
+        unverified=[]),
+
+    "fiscaldata": dict(
+        name="US Treasury FiscalData", kind="macro", registered=True,
+        modules=["sources/fiscaldata.py", "sources/treasury_auctions.py"],
+        endpoints=["https://api.fiscaldata.treasury.gov/services/api/fiscal_service", "https://www.treasurydirect.gov/TA_WS/securities"],
+        auth="none", auth_note="open API, no key",
+        coverage="Debt to the penny, TGA, average interest rates, Monthly Treasury Statement, Treasury auction results",
+        delay=_d("scheduled", "debt daily with a business-day lag; auctions list lags 3–4 weeks, merged with TreasuryDirect's recent window", "code"),
+        revision="a repeated record_date keeps the last row; MTS is restated month by month",
+        fallback=[], fallback_note="auctions: TreasuryDirect covers FiscalData's lag (RECENT_DAYS = 45)",
+        cache=[_c("sources/fiscaldata.py:TTL", 21600, key="D"), _c("sources/fiscaldata.py:TTL", 43200, key="M"),
+               _c("sources/treasury_auctions.py:TTL_RECENT", 1800), _c("sources/treasury_auctions.py:TTL_HIST", 43200)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES, r"^/api/auct/us$"], "domínio público (governo dos EUA)"),
+        fixtures="fiscaldata", canary="fiscaldata",
+        unverified=[]),
+
+    "cftc": dict(
+        name="CFTC Commitments of Traders", kind="macro", registered=True,
+        modules=["sources/cftc.py"],
+        endpoints=["https://publicreporting.cftc.gov/resource"],
+        auth="none", auth_note="Socrata public datasets, no key",
+        coverage="Weekly futures-only positions: legacy, disaggregated, TFF; curated contract universe",
+        delay=_d("scheduled", "reports dated the Tuesday, released on Friday (CFTC schedule)", "docs"),
+        revision="CFTC may re-release a report; the refetch replaces rows by report date",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/cftc.py:TTL", 43200)],
+        rate=_r("Socrata throttles anonymous clients (unverified)"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/cftc/screen$"], "domínio público (governo dos EUA)"),
+        existing_tests=["test_cotscreen.py"], fixtures_gap="covered by test_cotscreen.py", canary_gap="no canary yet",
+        unverified=["rate"]),
+
+    # ---------------- global macro (SERIES providers)
+    "worldbank": dict(
+        name="Banco Mundial (WDI)", kind="macro", registered=True,
+        modules=["sources/worldbank.py"],
+        endpoints=["https://api.worldbank.org/v2"],
+        auth="none", auth_note="open API",
+        coverage="~1 500 annual development indicators by country (SERIES WB:)",
+        delay=_d("scheduled", "annual data; the latest year lands months later", "docs"),
+        revision="past years are revised silently; the series is cached 7 days and replaced whole",
+        fallback=[], alternatives=["dbnomics"], fallback_note="no automatic fallback; DBnomics also carries World Bank data (manual)",
+        cache=[_c("sources/worldbank.py:DAY", 86400, "ttl (7 DAY, inline)")],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "CC BY 4.0"),
+        fixtures="worldbank", existing_tests=["test_wb_dbn.py"], canary="worldbank",
+        unverified=[]),
+
+    "dbnomics": dict(
+        name="DBnomics", kind="macro", registered=True,
+        modules=["sources/dbnomics.py"],
+        endpoints=["https://api.db.nomics.world/v22"],
+        auth="none", auth_note="open API",
+        coverage="Aggregator of ~90 providers (IMF, OECD, Eurostat, ECB, BIS, ILO…)",
+        delay=_d("scheduled", "the provider's own cadence plus DBnomics's crawl lag", "docs"),
+        revision="DBnomics keeps provider revisions as new versions; this client reads the latest only",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/dbnomics.py:TTL", 21600, key="D"), _c("sources/dbnomics.py:TTL", 43200, key="M")],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "licence of each original provider; cite the source"),
+        existing_tests=["test_wb_dbn.py"], fixtures_gap="id resolution is network driven; covered by test_wb_dbn.py", canary_gap="no canary yet",
+        unverified=[]),
+
+    "eurostat": dict(
+        name="Eurostat", kind="macro", registered=True,
+        modules=["sources/eurostat.py", "sources/sdmx.py"],
+        endpoints=["https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1"],
+        auth="none", auth_note="open API",
+        coverage="EU and euro-area statistics: HICP, GDP, unemployment, rates, debt (SERIES ESTAT:)",
+        delay=_d("scheduled", "Eurostat release calendar", "docs"),
+        revision="datasets are revised in place; the client reads the current vintage",
+        fallback=[], alternatives=["dbnomics"], fallback_note="no automatic fallback",
+        cache=[_c("sources/sdmx.py:TTL", 21600, key="D"), _c("sources/sdmx.py:TTL", 604800, key="A")],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "reuse with citation (Decisão 2011/833/UE)"),
+        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary_gap="no canary yet",
+        unverified=[]),
+
+    "oecd": dict(
+        name="OCDE (SDMX)", kind="macro", registered=True,
+        modules=["sources/oecd.py"],
+        endpoints=["https://sdmx.oecd.org/public/rest"],
+        auth="none", auth_note="open API",
+        coverage="Composite leading indicators, inflation, quarterly GDP, unemployment, rates, Economic Outlook (SERIES OECD:)",
+        delay=_d("scheduled", "OECD release calendar", "docs"),
+        revision="Economic Outlook and CLI are revised; the client reads the current vintage",
+        fallback=[], alternatives=["dbnomics"], fallback_note="no automatic fallback",
+        cache=[_c("sources/sdmx.py:TTL", 43200, key="M")],
+        rate=_r("about 20 queries/minute and 60/hour (OECD)", min_interval={"OECD": 3.0}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "CC BY 4.0 on most data"),
+        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary_gap="no canary yet: 20/min limit, 60/h",
+        unverified=[]),
+
+    "bis": dict(
+        name="BIS (Banco de Compensações Internacionais)", kind="macro", registered=True,
+        modules=["sources/bis.py"],
+        endpoints=["https://stats.bis.org/api/v1"],
+        auth="none", auth_note="open API (SDMX-JSON via the Accept header)",
+        coverage="Policy rates of ~40 central banks, property prices, credit gaps, total credit, effective exchange rates",
+        delay=_d("scheduled", "BIS release calendar", "docs"),
+        revision="datasets are revised in place; the client reads the current vintage",
+        fallback=[], alternatives=["dbnomics"], fallback_note="no automatic fallback",
+        cache=[_c("sources/sdmx.py:TTL", 43200, key="Q")],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "free reuse with attribution"),
+        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary_gap="no canary yet",
+        unverified=[]),
+
+    # ---------------- crypto and prediction markets
+    "coingecko": dict(
+        name="CoinGecko", kind="market_data", registered=True,
+        modules=["sources/coingecko.py"],
+        endpoints=["https://api.coingecko.com/api/v3", "https://pro-api.coingecko.com/api/v3"],
+        auth="key_optional", auth_note="COINGECKO_API_KEY: Demo keys use the public host (x-cg-demo-api-key), Pro keys the pro host",
+        coverage="Coin profiles, market caps, crypto monitor, global dominance",
+        delay=_d("delayed", "about a minute for prices (CoinGecko docs)", "docs"),
+        revision="none: live values are re-read",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="global_stats caches 300 s (argument default, not a constant)",
+        rate=_r("keyless: low limit; Demo about 30 calls/minute (CoinGecko docs, not re-checked)", min_interval={"CoinGecko": 1.0}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/crypto/markets$"], "free plan: attribution 'Data by CoinGecko'"),
+        existing_tests=["test_market_sources.py"], fixtures_gap="no pure parse function", canary_gap="keyless but shares a tiny anonymous quota",
+        unverified=["rate", "delay"]),
+
+    "coinbase": dict(
+        name="Coinbase Exchange", kind="market_data", registered=True,
+        modules=["sources/crypto.py"],
+        endpoints=["https://api.exchange.coinbase.com/products/{pair}/candles"],
+        auth="none", auth_note="public market data",
+        coverage="Daily candles for USD/EUR/GBP/USDC pairs, 300-candle windows",
+        delay=_d("realtime", "the current UTC day's candle is partial", "code"),
+        revision="the open day's candle is rewritten at every refresh (INSERT OR REPLACE on the last 3 days)",
+        fallback=[_fb('kraken', 'candles USD/EUR/GBP/USDC', 'sources/crypto.py', 'order = [("Coinbase", _coinbase), ("Kraken", kraken.candles), ("Binance", _binance)]'),
+                  _fb('binance', 'candles USD/EUR/GBP/USDC', 'sources/crypto.py', 'order = [("Coinbase", _coinbase), ("Kraken", kraken.candles), ("Binance", _binance)]')],
+        fallback_note="USD/EUR/GBP/USDC pairs: Coinbase, then Kraken, then Binance (crypto.refresh); candles only, not the SOURCES test ticker",
+        cache=[_c("sources/crypto.py:TTL", 120)],
+        rate=_r("documented public limit 10 requests/second (Coinbase docs, not re-checked)", min_interval={"Coinbase": 0.12}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [PRICES], "dados públicos de mercado; terms for storing were not reviewed (crypto.py)"),
+        fixtures="crypto_exchanges", canary="coinbase",
+        unverified=["rate"]),
+
+    "binance": dict(
+        name="Binance", kind="market_data", registered=True,
+        modules=["sources/crypto.py"],
+        endpoints=["https://api.binance.com/api/v3/klines"],
+        auth="none", auth_note="public market data",
+        coverage="Daily candles for BRL/USDT/other quotes, up to 1000 days per call",
+        delay=_d("realtime", "the current UTC day's candle is partial", "code"),
+        revision="the open day's candle is rewritten at every refresh",
+        fallback=[_fb('kraken', 'candles USDT/CAD/JPY/CHF/AUD', 'sources/crypto.py', 'order = [("Binance", _binance), ("Kraken", kraken.candles), ("Coinbase", _coinbase)]'),
+                  _fb('coinbase', 'candles USDT/CAD/JPY/CHF/AUD', 'sources/crypto.py', 'order = [("Binance", _binance), ("Kraken", kraken.candles), ("Coinbase", _coinbase)]'),
+                  _fb('coinbase', 'candles BRL e demais', 'sources/crypto.py', 'order = [("Binance", _binance), ("Coinbase", _coinbase)]')],
+        fallback_note="BRL/other quotes: Binance, then Coinbase (Kraken lists no BRL pair); USDT/CAD/JPY/CHF/AUD: Binance, Kraken, Coinbase",
+        cache=[_c("sources/crypto.py:TTL", 120)],
+        rate=_r("request weight limits per IP (Binance docs, not re-checked)", min_interval={"Binance": 0.05}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [PRICES], "dados públicos de mercado; api.binance.com may be geo-blocked in some countries (unverified)"),
+        fixtures="crypto_exchanges", canary_gap="api.binance.com answers HTTP 451 from US-hosted CI runners (unverified); Coinbase is the canary for this route",
+        unverified=["rate", "policy"]),
+
+    "kraken": dict(
+        name="Kraken", kind="market_data", registered=True,
+        modules=["sources/kraken.py"],
+        endpoints=["https://api.kraken.com/0/public"],
+        auth="none", auth_note="public REST",
+        coverage="Daily candles (last 720 days) for USD/EUR/GBP/USDT/USDC/CAD/JPY/CHF/AUD pairs, 24 h ticker",
+        delay=_d("realtime", "the current UTC day's candle is partial", "code"),
+        revision="the open day's candle is rewritten at every refresh",
+        fallback=[_fb('binance', 'candles USD/EUR/GBP/USDC', 'sources/crypto.py', 'order = [("Coinbase", _coinbase), ("Kraken", kraken.candles), ("Binance", _binance)]'),
+                  _fb('coinbase', 'candles USDT/CAD/JPY/CHF/AUD', 'sources/crypto.py', 'order = [("Binance", _binance), ("Kraken", kraken.candles), ("Coinbase", _coinbase)]')],
+        fallback_note="in the candles route only (crypto.refresh): after Kraken a USD pair tries Binance, a USDT pair tries Coinbase; the ticker has no fallback",
+        cache=[_c("sources/kraken.py:PAIRS_TTL", 604800)],
+        rate=_r("roughly one call per second (module docstring)", min_interval={"Kraken": 1.0}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [PRICES], "dados públicos de mercado"),
+        fixtures="kraken", canary="kraken",
+        unverified=[]),
+
+    "defillama": dict(
+        name="DefiLlama", kind="market_data", registered=True,
+        modules=["sources/defillama.py", "defi.py"],
+        endpoints=["https://api.llama.fi", "https://stablecoins.llama.fi", "https://yields.llama.fi"],
+        auth="none", auth_note="free public API; bridges and categories are Pro only (HTTP 402) and not used",
+        coverage="DeFi TVL (total and by chain), protocols, stablecoins, DEX volume, fees/revenue, yield pools",
+        delay=_d("realtime", "TVL is recomputed hourly or so by DefiLlama (not measured)", "unverified"),
+        revision="TVL history is recomputed by the provider; one point per day, the last of the day wins (parse_history)",
+        fallback=[], fallback_note="stale cache on failure",
+        cache=[_c("defi.py:TTL_TVL", 3600), _c("defi.py:TTL_CHAINS", 1800), _c("defi.py:TTL_PROTOCOLS", 1800), _c("defi.py:TTL_POOLS", 3600)],
+        cache_note="/protocols (~10 MB) and /pools (~11 MB) are reduced before caching, never stored raw",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/defi/tvl$", r"^/api/defi/protocols$"], "API pública gratuita (dados abertos DefiLlama)"),
+        existing_tests=["test_defi.py"], fixtures="defillama", canary="defillama",
+        unverified=["delay"]),
+
+    "altme": dict(
+        name="alternative.me Fear & Greed", kind="market_data", registered=True,
+        modules=["sources/altme.py"],
+        endpoints=["https://api.alternative.me/fng/"],
+        auth="none", auth_note="free API; attribution 'Fonte: alternative.me' next to the data",
+        coverage="Daily crypto Fear & Greed index (0–100) since 2018-02",
+        delay=_d("realtime", "one value per UTC day, the open day's value moves; time_until_update tells the next change", "code"),
+        revision="today's value is overwritten while the day is open (the parser keeps one point per day)",
+        fallback=[], fallback_note="none",
+        cache=[_c("defi.py:TTL_FNG", 3600)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/defi/fng$"], "atribuição à alternative.me"),
+        fixtures="altme", canary="altme",
+        unverified=[]),
+
+    "kalshi": dict(
+        name="Kalshi", kind="market_data", registered=True,
+        modules=["sources/kalshi.py"],
+        endpoints=["https://api.elections.kalshi.com/trade-api/v2"],
+        auth="none", auth_note="public market-data API, read only",
+        coverage="Prediction markets: Fed/FOMC, CPI, GDP, jobs, Copom, politics, crypto — probabilities, book, history",
+        delay=_d("realtime", "live quotes", "code"),
+        revision="quotes are overwritten; markets settle and drop out of the active list",
+        fallback=[], alternatives=["polymarket"], fallback_note="PRED shows both venues side by side; no automatic substitution",
+        cache=[_c("sources/kalshi.py:EVENTS_TTL", 120), _c("sources/kalshi.py:EVENT_TTL", 60), _c("sources/kalshi.py:CATALOG_TTL", 86400),
+               _c("sources/kalshi.py:HIST_TTL", 300), _c("sources/kalshi.py:BOOK_TTL", 60)],
+        rate=_r("unverified"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/pred/markets$"], "API pública de dados de mercado"),
+        existing_tests=["test_pred.py"], fixtures="kalshi", canary_gap="no canary yet",
+        unverified=["rate"]),
+
+    "polymarket": dict(
+        name="Polymarket (previsões)", kind="market_data", registered=True,
+        modules=["sources/polymarket_gamma.py"],
+        endpoints=["https://gamma-api.polymarket.com", "https://clob.polymarket.com"],
+        auth="none", auth_note="public Gamma / CLOB read APIs",
+        coverage="Prediction markets: Fed, inflation, Brazil, politics, geopolitics, crypto — probabilities, book, history",
+        delay=_d("realtime", "live quotes", "code"),
+        revision="quotes are overwritten; closed markets drop out",
+        fallback=[], alternatives=["kalshi"], fallback_note="PRED shows both venues; no automatic substitution",
+        cache=[_c("sources/polymarket_gamma.py:LIST_TTL", 120), _c("sources/polymarket_gamma.py:EVENT_TTL", 60),
+               _c("sources/polymarket_gamma.py:HIST_TTL", 300), _c("sources/polymarket_gamma.py:BOOK_TTL", 60)],
+        rate=_r("unverified"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/pred/markets$"], "API pública Gamma/CLOB (negociação restrita em algumas jurisdições)"),
+        existing_tests=["test_pred.py"], fixtures="polymarket", canary_gap="no canary yet",
+        unverified=["rate"]),
+
+    "pmperps": dict(
+        name="Polymarket Perps", kind="market_data", registered=True,
+        modules=["sources/pmperps.py"],
+        endpoints=["https://api.perpetuals.polymarket.com/v1"],
+        auth="none", auth_note="public market data",
+        coverage="Perpetuals: pre-IPO, stocks, indices, commodities, crypto — mark, oracle, funding, open interest, candles",
+        delay=_d("realtime", "ticks cached 20 s", "code"),
+        revision="quotes are overwritten",
+        fallback=[], alternatives=["hyperliquid"], fallback_note="PERP lists both venues; no automatic substitution",
+        cache=[_c("sources/pmperps.py:INSTR_TTL", 3600), _c("sources/pmperps.py:TICK_TTL", 20), _c("sources/pmperps.py:BARS_TTL", 120)],
+        rate=_r("unverified"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/perps$"], "API pública de dados de mercado"),
+        existing_tests=["test_perps.py"], fixtures_gap="covered by test_perps.py", canary_gap="no canary yet",
+        unverified=["rate"]),
+
+    "hyperliquid": dict(
+        name="Hyperliquid", kind="market_data", registered=True,
+        modules=["sources/hyperliquid.py"],
+        endpoints=["https://api.hyperliquid.xyz/info"],
+        auth="none", auth_note="public info endpoint",
+        coverage="Perpetuals on the main DEX and HIP-3 DEXes (stocks, indices, pre-IPO): mark, oracle, funding, candles",
+        delay=_d("realtime", "markets snapshot cached 40 s (the GMM payload polls every 60 s)", "code"),
+        revision="quotes are overwritten; delisted markets are flagged",
+        fallback=[], alternatives=["pmperps"], fallback_note="PERP lists both venues; a stale snapshot of the same venue is served up to STALE_MAX old",
+        cache=[_c("sources/hyperliquid.py:MARKETS_TTL", 40), _c("sources/hyperliquid.py:DEXS_TTL", 3600)],
+        rate=_r("1200 weight per minute per IP (Hyperliquid docs)", code=[_c("sources/hyperliquid.py:LIMIT_PER_MIN", 1200, "rate")]),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/perps$"], "API pública (info)"),
+        existing_tests=["test_hyperliquid.py"], fixtures="hyperliquid", canary_gap="no canary yet",
+        unverified=[]),
+
+    # ---------------- calendars
+    "forexfactory": dict(
+        name="ForexFactory (não oficial)", kind="calendar", registered=True,
+        modules=["sources/forexfactory.py", "globalcal.py"],
+        endpoints=["https://nfs.faireconomy.media/ff_calendar_{week}.{ext}", "https://www.forexfactory.com/calendar"],
+        auth="none", auth_note="unofficial weekly feed; no key",
+        coverage="Weekly economic calendar for the G10 + China: time, impact, forecast, previous (no 'actual' column in the feed)",
+        delay=_d("scheduled", "the week's file is published ahead; forecasts are updated by the provider", "docs"),
+        revision="'previous' is revised by the provider between weeks; the client keeps no history",
+        fallback=[], alternatives=["tradingview"], fallback_note="CAL GLOBAL merges both feeds (globalcal.load): when one fails its rows are missing and the other's are shown; nothing is substituted",
+        cache=[_c("globalcal.py:FF_TTL", 3600)],
+        rate=_r("hard request limit: at most once an hour, no polling (globalcal.py comment)"),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/calendar$"], "feed não oficial — uso pessoal, não distribuir"),
+        fixtures="forexfactory", canary_gap="rate-limited unofficial feed: a nightly call risks the hourly allowance",
+        unverified=[]),
+
+    "tradingview": dict(
+        name="TradingView (não oficial)", kind="calendar", registered=True,
+        modules=["sources/tradingview_calendar.py", "sources/tradingview_scanner.py"],
+        endpoints=["https://economic-calendar.tradingview.com/events", "https://scanner.tradingview.com/{market}/scan"],
+        auth="none", auth_note="unofficial endpoints with Origin/Referer headers",
+        coverage="Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS)",
+        delay=_d("realtime", "actual values appear within minutes of the release (not measured)", "unverified"),
+        revision="'previous' carries the revised prior value; the client keeps no history",
+        fallback=[], alternatives=["forexfactory"], fallback_note="CAL GLOBAL merges both feeds (globalcal.load): when one fails its rows are missing and the other's are shown; nothing is substituted",
+        cache=[], cache_note="calendar weeks cached in sqlite by globalcal.py; TTL not a constant here (unverified)",
+        rate=_r("unverified"),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/calendar$", r"^/api/geqs/meta$"], "endpoints não oficiais — uso pessoal, não distribuir"),
+        existing_tests=["test_global_calendar.py", "test_geqs.py"], fixtures="tradingview", canary_gap="unofficial endpoint",
+        unverified=["delay", "rate", "cache"]),
+
+    # ---------------- alternative data (live feeds)
+    "adsblol": dict(
+        name="adsb.lol", kind="alt", registered=True,
+        modules=["sources/adsblol.py", "aircraft.py"],
+        endpoints=["https://api.adsb.lol"],
+        auth="none", auth_note="free API; the operator warns that keys will be required in the future",
+        coverage="Aircraft from volunteer ADS-B/MLAT receivers: only where receivers are",
+        delay=_d("realtime", "live positions", "code"),
+        revision="positions are overwritten; trails kept up to AIR trail hours",
+        fallback=[], alternatives=["opensky"], fallback_note="the user selects the provider (src=); no automatic switch",
+        cache=[_c("aircraft.py:TRAIL_GAP", 600, "trail spacing")],
+        rate=_r("4/s, 60/min, 500/day (x-ratelimit headers, module docstring)"),
+        policy=_p("live_stream", "allowed", PUBLIC, [r"^/api/air/aircraft$"], "ODbL 1.0: attribution; a watched flag is dropped by REDACT"),
+        existing_tests=["test_aircraft.py"], fixtures_gap="covered by test_aircraft.py", canary_gap="no canary yet",
+        unverified=[]),
+
+    "aisstream": dict(
+        name="AISStream", kind="alt", registered=True,
+        modules=["sources/aisstream.py", "vessels.py"],
+        endpoints=["wss://stream.aisstream.io/v0/stream"],
+        auth="key_required", auth_note="AISSTREAM_API_KEY sent inside the WebSocket subscription (never to a browser)",
+        coverage="Live AIS positions from volunteer receivers: Brazilian ports; no cargo detail, gaps offshore",
+        delay=_d("realtime", "live messages, no replay of missed ones", "code"),
+        revision="positions are overwritten; trails kept",
+        fallback=[], fallback_note="none",
+        cache=[_c("vessels.py:VIEW_TTL", 120)],
+        rate=_r("3 connections per account and per IP; subscription resend at most 1/s (module docstring)", code=[_c("vessels.py:RESUB_MIN", 5, "rate")]),
+        policy=_p("live_stream", "allowed", PUBLIC, [r"^/api/ship/vessels$"], "termos AISStream (grátis, sem garantia)"),
+        existing_tests=["test_vessels.py"], fixtures_gap="covered by test_vessels.py", canary_gap="keyed",
+        unverified=[]),
+
+    "opensky": dict(
+        name="OpenSky Network", kind="alt", registered=True,
+        modules=["sources/opensky.py", "aircraft.py"],
+        endpoints=["https://opensky-network.org/api", "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"],
+        auth="key_required", auth_note="OPENSKY_PERMISSION (reference of the written agreement); OAuth client id/secret optional",
+        coverage="Aircraft states; use requires the operator's written permission",
+        delay=_d("realtime", "live states; anonymous access is rate limited", "docs"),
+        revision="positions are overwritten",
+        fallback=[], alternatives=["adsblol"], fallback_note="the user selects the provider (src=); no automatic switch",
+        cache=[], cache_note="AIR region cache in aircraft.py",
+        rate=_r("per-account credit limits (OpenSky docs, not re-checked)"),
+        policy=_p("live_stream", "personal_use", PUBLIC, [r"^/api/air/aircraft$"], "termos OpenSky"),
+        existing_tests=["test_aircraft.py"], fixtures_gap="covered by test_aircraft.py", canary_gap="keyed / permission required",
+        unverified=["rate"]),
+
+    # ---------------- licensed and AI
+    "factset": dict(
+        name="FactSet (Overview Report Builder)", kind="market_data", registered=True,
+        modules=["factset.py"],
+        endpoints=["https://api.factset.com/report/overview/v1"],
+        auth="key_required", auth_note="FACTSET_USERNAME_SERIAL + FACTSET_API_KEY as HTTP Basic; the key is tied to the user's IP allowlist and never synced into the vault",
+        coverage="Annual financial highlights (actuals + broker-majority consensus estimates) for B3 and US stocks; "
+                 "only /financial-highlights is licensed to the user (other endpoints answer 403)",
+        delay=_d("scheduled", "consensus is refreshed by FactSet; the worker caches 15 minutes in memory", "code"),
+        revision="an estimate period becomes an actual when the company reports; the next fetch shows the new column kind and value",
+        fallback=[], fallback_note="none: no FactSet-free substitute is offered for the consensus columns (they stay blank)",
+        cache=[_c("factset.py:TTL_S", 900), _c("factset.py:MAX_ENTRIES", 200, "memory entries")],
+        cache_note="process memory only; it dies with the worker (the only sqlite trace of a call is net.py's per-month request counter, kv quota:FactSet:<month>, a plain number)",
+        rate=_r("20 requests/second (factset.py docstring)", code=[_c("factset.py:MAX_TICKERS", 60, "tickers per call")]),
+        policy=_p("memory_only", "forbidden", NEVER,
+                  [r"^/api/factset/status$", r"^/api/factset/fh/([A-Za-z0-9.\-]+)$", r"^/api/factset/consensus/([A-Za-z0-9.\-]+)$", r"^/api/factset/forward$"],
+                  "display only, with the declared exceptions and gaps below: the FactSet routes never store, export or answer ASK or MCP; "
+                  "Cache-Control: no-store on every route; the UI keeps FactSet columns out of CSV and SNAP (code review, pinned by the "
+                  "list of UI files in test_sources_inventory_policy.py)",
+                  exceptions=[
+                      {"id": "dcf_consensus_seed",
+                       "what": "the DCF 'Consenso' button (valuation.ts) copies FactSet-derived drivers (revenue growth, EBIT margin, D&A and capex "
+                               "% of revenue; banks: ROE and payout) into the case's assumption cells. Once copied they are the user's own "
+                               "assumptions: they can be saved (dcf_case), exported (CSV/SNAP) and read by ASK with the portfolio consent",
+                       "rationale": "user decision 2026-11-10 (allowed; the UI toast says the values are now the user's own assumptions)"}],
+                  gaps=[
+                      {"id": "local_non_browser_clients",
+                       "what": "any local non-browser client (curl, Excel WEBSERVICE, notebooks via pbb.get) can read /api/factset/*: app.refusal "
+                               "only refuses a non-loopback Host and cross-site browser requests, so a request without Sec-Fetch-Site passes. "
+                               "The routes are still class never for ASK and excluded from the MCP bridge",
+                       "rationale": "user decision 2026-11-10 (keep open and document)"},
+                      {"id": "snapshots_no_server_filter",
+                       "what": "snapshots.save has no server-side licence filter: the UI keeping FactSet columns out of SNAP is the only guard",
+                       "rationale": "declared gap (C09); not decided yet"}],
+                  licensed=True, http_cache="no-store"),
+        existing_tests=["test_factset.py"], fixtures="factset", canary_gap="keyed and licensed: the canary never calls it",
+        unverified=[]),
+
+    "anthropic": dict(
+        name="Anthropic (Claude)", kind="ai", registered=True,
+        modules=["ai.py"],
+        endpoints=["https://api.anthropic.com/v1"],
+        auth="key_required", auth_note="ANTHROPIC_API_KEY as x-api-key; stays in the worker",
+        coverage="ASK assistant, document and news summaries, filing questions, natural-language SQL",
+        delay=_d("realtime", "streamed answers", "code"),
+        revision="not applicable",
+        fallback=[], fallback_note="none: ASK is off without the key",
+        cache=[], cache_note="conversations are stored in sqlite (class never for ASK itself)",
+        rate=_r("per-key limits of the user's plan; the worker's daily spend ceiling checks past spend only (audit A09)"),
+        policy=_p("sqlite_cache", "not_applicable", NEVER, [r"^/api/ai/status$", r"^/api/ai/conv$"],
+                  "receives the user's prompts and the tool results ai_exposure allows; never receives never-class data"),
+        existing_tests=["test_ai.py", "test_ai_exposure.py"], fixtures_gap="provider, not a data source", canary_gap="keyed, paid",
+        unverified=["rate"]),
+
+    # ---------------- read by the worker, no SOURCES panel row
+    "ecb": dict(
+        name="ECB (câmbio de referência e curva de juros)", kind="macro", registered=False,
+        modules=["sources/ecb.py"],
+        endpoints=["https://data-api.ecb.europa.eu/service/data/EXR", "https://data-api.ecb.europa.eu/service/data/YC"],
+        auth="none", auth_note="open SDMX API",
+        coverage="Euro reference rates (daily fixing) and the euro-area yield curve",
+        delay=_d("scheduled", "reference rates at about 16:00 CET on TARGET business days", "docs"),
+        revision="fixings are not revised",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="cached by the callers (curves.py, fx.py)",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/curve/([A-Za-z]{2})$"], "free reuse with citation"),
+        existing_tests=["test_curves.py", "test_fx.py"], fixtures="ecb", canary="ecb",
+        unverified=[]),
+
+    "ust": dict(
+        name="US Treasury par yield curve", kind="macro", registered=False,
+        modules=["sources/ust.py"],
+        endpoints=["https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"],
+        auth="none", auth_note="public CSV",
+        coverage="Daily par yield curve rates, nominal and real",
+        delay=_d("eod", "published each business day around 15:30 ET", "docs"),
+        revision="a published daily curve is not revised (unverified)",
+        fallback=[], alternatives=["fred"], fallback_note="no automatic fallback; FRED has DGS series",
+        cache=[], cache_note="cached by curves.py",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/curve/([A-Za-z]{2})$"], "domínio público"),
+        existing_tests=["test_curves.py"], fixtures="ust", canary="ust",
+        unverified=["revision"]),
+
+    "bcb_olinda": dict(
+        name="BCB Olinda (PTAX, Focus, leilões)", kind="macro", registered=False,
+        modules=["sources/bcb_olinda.py", "sources/selic_leiloes.py", "focus.py"],
+        endpoints=["https://olinda.bcb.gov.br/olinda/servico", "https://olinda.bcb.gov.br/olinda/servico/leiloes_selic/versao/v1/odata"],
+        auth="none", auth_note="open OData",
+        coverage="PTAX bulletins, Focus market expectations, Selic (Tesouro) auction results",
+        delay=_d("scheduled", "PTAX four daily bulletins; Focus every Monday; auction results the afternoon of the auction", "docs"),
+        revision="Focus keeps every survey date; the client reads by date. Auction results of closed years do not change",
+        fallback=[], fallback_note="none",
+        cache=[_c("focus.py:TTL", 10800), _c("sources/selic_leiloes.py:TTL_CURRENT", 7200), _c("sources/selic_leiloes.py:TTL_PAST", 604800)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/focus/summary$"], "dados abertos"),
+        existing_tests=["test_focus.py", "test_auctions.py"], fixtures_gap="covered by test_focus.py / test_auctions.py", canary="bcb_focus",
+        unverified=[]),
+
+    "bcb_site": dict(
+        name="bcb.gov.br (Copom)", kind="calendar", registered=False,
+        modules=["sources/bcb_site.py", "sources/fed.py"],
+        endpoints=["https://www.bcb.gov.br/api/servico/sitebcb/copom/comunicados", "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"],
+        auth="none", auth_note="public site APIs / page",
+        coverage="Copom calendar, statements and minutes; FOMC meeting calendar (page scrape)",
+        delay=_d("scheduled", "Copom calendar published by June of the previous year", "docs"),
+        revision="calendar comunicados can be replaced; the client reads the latest",
+        fallback=[], fallback_note="none",
+        cache=[_c("cbank.py:TTL", 21600), _c("cbank.py:DOC_TTL", 2592000)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/cenb$"], "dados públicos"),
+        existing_tests=["test_cbank.py"], fixtures_gap="covered by test_cbank.py", canary_gap="no canary yet; the FOMC page is scraped",
+        unverified=[]),
+
+    "ibge": dict(
+        name="IBGE (calendário de divulgações)", kind="calendar", registered=False,
+        modules=["sources/ibge.py"],
+        endpoints=["https://servicodados.ibge.gov.br/api/v3/calendario/"],
+        auth="none", auth_note="public API",
+        coverage="Release calendar of IBGE indicators",
+        delay=_d("scheduled", "published ahead of the release", "docs"),
+        revision="dates can be rescheduled; the client re-reads the calendar",
+        fallback=[], fallback_note="none",
+        cache=[_c("econcal.py:TTL", 43200)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/calendar$"], "dados públicos"),
+        existing_tests=["test_econcal.py"], fixtures_gap="covered by test_econcal.py", canary="ibge",
+        unverified=[]),
+
+    "ons": dict(
+        name="ONS (carga de energia)", kind="alt", registered=False,
+        modules=["sources/ons.py"],
+        endpoints=["https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/carga_energia_di/CARGA_ENERGIA_{year}.csv"],
+        auth="none", auth_note="open S3 files",
+        coverage="Daily electricity load by subsystem",
+        delay=_d("scheduled", "daily files with a lag (not measured)", "unverified"),
+        revision="current-year file is refetched; past years are cached 30 days",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/ons.py:TTL_CURRENT", 21600), _c("sources/ons.py:TTL_PAST", 2592000)],
+        rate=_r(None),
+        policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/alt/ons$"], "dados abertos ONS"),
+        existing_tests=["test_altdata.py"], fixtures_gap="covered by test_altdata.py", canary_gap="no canary yet",
+        unverified=["delay"]),
+
+    "anp": dict(
+        name="ANP (preços de combustíveis)", kind="alt", registered=False,
+        modules=["sources/anp.py"],
+        endpoints=["https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc"],
+        auth="none", auth_note="open files, no API",
+        coverage="Retail fuel prices, weekly averages by product and state",
+        delay=_d("scheduled", "weekly survey; last-4-weeks files", "docs"),
+        revision="current files are refetched daily",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/anp.py:TTL_RECENT", 86400), _c("sources/anp.py:TTL_PAST", 5184000)],
+        rate=_r(None),
+        policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/alt/anp$"], "dados abertos ANP"),
+        existing_tests=["test_altdata.py"], fixtures_gap="covered by test_altdata.py", canary_gap="no canary yet",
+        unverified=[]),
+
+    "comexstat": dict(
+        name="Comex Stat (MDIC)", kind="alt", registered=False,
+        modules=["sources/comexstat.py"],
+        endpoints=["https://api-comexstat.mdic.gov.br/general"],
+        auth="none", auth_note="open API (POST)",
+        coverage="Monthly Brazilian exports and imports by product",
+        delay=_d("scheduled", "monthly release", "docs"),
+        revision="months are revised; refetched every 12 h",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/comexstat.py:TTL", 43200)],
+        rate=_r("the host is blocked from this project's CI (comexstat.py docstring)"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/alt/comex$"], "dados abertos MDIC"),
+        existing_tests=["test_altdata.py"], fixtures_gap="response shape taken from docs, not a live sample",
+        canary_gap="host blocked from CI", unverified=[]),
+
+    "nyfed": dict(
+        name="NY Fed (ACM term premia)", kind="macro", registered=False,
+        modules=["sources/nyfed.py"],
+        endpoints=["https://www.newyorkfed.org/medialibrary/media/research/data_indicators/ACMTermPremium.xls"],
+        auth="none", auth_note="public spreadsheet",
+        coverage="Adrian-Crump-Moench term premium estimates, daily",
+        delay=_d("scheduled", "updated by the NY Fed after each business day", "docs"),
+        revision="the model is re-estimated, so history changes; the whole file is replaced",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/nyfed.py:TTL", 86400)],
+        rate=_r(None),
+        policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/termp$"], "dados públicos"),
+        existing_tests=["test_nyfed.py"], fixtures_gap="covered by test_nyfed.py", canary_gap="no canary yet",
+        unverified=[]),
+
+    "nefin": dict(
+        name="NEFIN-USP (fatores de risco)", kind="macro", registered=False,
+        modules=["sources/nefin.py"],
+        endpoints=["https://nefin.com.br/nefindata/risk-factors/nefin_factors.csv"],
+        auth="none", auth_note="public CSV",
+        coverage="Brazilian risk factors (market, size, value, momentum, illiquidity…)",
+        delay=_d("scheduled", "updated by NEFIN on its own schedule", "unverified"),
+        revision="the file is replaced whole",
+        fallback=[], fallback_note="none",
+        cache=[_c("sources/nefin.py:TTL", 86400)],
+        rate=_r(None),
+        policy=_p("raw_file_cache", "allowed", PERSONAL, [r"^/api/nefin$"], "the route is personal because ticker=PORT regresses the ledger"),
+        existing_tests=["test_nefin.py"], fixtures_gap="covered by test_nefin.py", canary_gap="no canary yet",
+        unverified=["delay"]),
+
+    "jgb_boe": dict(
+        name="MoF Japan e Bank of England (curvas)", kind="macro", registered=False,
+        modules=["sources/jgb_boe.py"],
+        endpoints=["https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv",
+                   "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"],
+        auth="none", auth_note="public CSV / CSV export",
+        coverage="JGB yield curve; UK gilt curve",
+        delay=_d("eod", "daily files", "unverified"),
+        revision="unverified",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="cached by curves.py / gmm.py",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/curve/([A-Za-z]{2})$"], "dados públicos"),
+        existing_tests=["test_curves.py"], fixtures_gap="covered by test_curves.py", canary_gap="no canary yet",
+        unverified=["delay", "revision"]),
+
+    "tesouro_transparente": dict(
+        name="Tesouro Transparente (Tesouro Direto)", kind="market_data", registered=False,
+        modules=["sources/tesouro_transparente.py"],
+        endpoints=["https://www.tesourotransparente.gov.br/ckan/dataset/"],
+        auth="none", auth_note="open CKAD files",
+        coverage="Tesouro Direto bond rates and prices, history",
+        delay=_d("eod", "daily file", "unverified"),
+        revision="the file is replaced whole",
+        fallback=[], alternatives=["brapi"], fallback_note="no automatic fallback; TD history can also come from brapi Pro Tesouro",
+        cache=[_c("sources/tesouro_transparente.py:TTL", 43200), _c("tesouro.py:DATA_TTL", 43200)],
+        rate=_r(None),
+        policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/td/history$", r"^/api/tesouro$"], "dados abertos"),
+        existing_tests=["test_tesouro.py", "test_altdata.py"], fixtures_gap="covered by test_tesouro.py", canary_gap="no canary yet",
+        unverified=["delay"]),
+
+    "cix": dict(
+        name="CIX (índices personalizados)", kind="internal", registered=False,
+        modules=["sources/cix.py"],
+        endpoints=[],
+        auth="none", auth_note="computed locally from the members' own prices",
+        coverage="Saved custom indices (CIX:<NAME>)",
+        delay=_d("static", "as fresh as the members' prices", "code"),
+        revision="recomputed from the saved definition",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="levels cached 6 h per definition version (customindex.py)",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "not_applicable", PERSONAL, [r"^/api/cix/saved$"], "the user's own definition: personal for ASK"),
+        existing_tests=["test_plan_cix.py"], fixtures_gap="no network", canary_gap="no network",
+        unverified=[]),
+
+    # ---------------- hosts read outside sources/ that have no module of their own (coverage is by file, mostly unverified)
+    "b3_listed": dict(
+        name="B3 sistemaswebb3 e arquivos (composições, fluxo, liquidez)", kind="market_data", registered=False,
+        modules=["members.py", "attribution.py", "flow.py", "liquidity.py"],
+        endpoints=["https://sistemaswebb3-listados.b3.com.br", "https://arquivos.b3.com.br"],
+        auth="none", auth_note="public B3 pages / JSON",
+        coverage="Index compositions, foreign flow, liquidity tables",
+        delay=_d("eod", "end of day", "unverified"),
+        revision="unverified",
+        fallback=[], fallback_note="none",
+        cache=[_c("flow.py:RECENT_TTL", 21600), _c("flow.py:PAST_TTL", 5184000), _c("liquidity.py:MARKET_TTL", 21600)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/members$", r"^/api/flow$"], "dados públicos B3; uso pessoal"),
+        existing_tests=["test_members.py", "test_liquidity_flow.py"], fixtures_gap="covered by the existing tests",
+        canary_gap="no canary yet", unverified=["delay", "revision", "rate"]),
+
+    "ibge_sidra": dict(
+        name="IBGE SIDRA", kind="macro", registered=False,
+        modules=["inflation.py", "tesouro.py"],
+        endpoints=["https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/2266/p/all"],
+        auth="none", auth_note="open API",
+        coverage="IPCA index (table 1737) for break-even inflation and VNA",
+        delay=_d("scheduled", "IBGE release calendar", "docs"),
+        revision="IPCA is not revised",
+        fallback=[], alternatives=["bcb"], fallback_note="no automatic fallback; SGS carries IPCA too",
+        cache=[], cache_note="unverified",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/infl$"], "dados públicos"),
+        existing_tests=["test_cycles_inflation.py"], fixtures_gap="covered by test_cycles_inflation.py", canary_gap="no canary yet",
+        unverified=["cache"]),
+
+    "ipea_imf": dict(
+        name="IPEADATA e IMF (ECON)", kind="macro", registered=False,
+        modules=["ecst.py"],
+        endpoints=["http://www.ipeadata.gov.br", "https://www.imf.org"],
+        auth="none", auth_note="open APIs",
+        coverage="IPEA series and IMF WEO projections for the ECON panels",
+        delay=_d("scheduled", "IMF WEO twice a year", "docs"),
+        revision="WEO is re-issued; projections dated in the future are noted, not used as asof (contracts.md)",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="unverified",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/econ$"], "dados abertos; cite the source"),
+        existing_tests=["test_ecst.py"], fixtures_gap="covered by test_ecst.py", canary_gap="no canary yet",
+        unverified=["cache", "rate"]),
+
+    "sec_search": dict(
+        name="SEC full-text search e feeds (M&A, alertas, eventos)", kind="filings", registered=False,
+        modules=["mna.py", "events.py", "alerts.py"],
+        endpoints=["https://efts.sec.gov", "https://www.sec.gov"],
+        auth="none", auth_note="same SEC User-Agent as the EDGAR entry (shares its pacing row: net source 'SEC EDGAR')",
+        coverage="8-K / merger filings full-text search for MNA, EVTS and the alert scanner",
+        delay=_d("realtime", "as filings are accepted", "docs"),
+        revision="amendments (8-K/A) are separate filings",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="unverified",
+        rate=_r("10 requests/second shared with the EDGAR entry (SEC fair access)"),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/mna$"], "domínio público"),
+        existing_tests=["test_events.py"], fixtures_gap="covered by the existing tests", canary_gap="no canary yet",
+        unverified=["cache"]),
+
+    "krns_misc": dict(
+        name="KRNS (logística, notícias, tendências)", kind="news", registered=False,
+        modules=["krns.py"],
+        endpoints=["https://news.google.com", "https://www.bing.com", "https://portwatch.imf.org", "https://services9.arcgis.com"],
+        auth="none", auth_note="public pages / feeds / ArcGIS services",
+        coverage="Port and chokepoint logistics (IMF PortWatch), news and trend feeds for the KRNS screens",
+        delay=_d("unverified", "unverified"),
+        revision="unverified",
+        fallback=[], fallback_note="none",
+        cache=[], cache_note="unverified",
+        rate=_r("unverified"),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/krns/news$", r"^/api/krns/logistics$"], "pages of third parties scraped for personal use (unverified terms)"),
+        existing_tests=[], fixtures_gap="not read for this inventory", canary_gap="not read for this inventory",
+        unverified=["coverage", "delay", "revision", "cache", "rate", "policy"]),
+}
+
+# Hosts the worker talks to that are not data sources and so have no entry: the account backend (license.py,
+# settingsync.py), listed so a reader does not look for them here.
+NOT_DATA_SOURCES = ["license.py: Supabase project of the account backend (auth, licence, vault sync) — see docs/auth-v2.md"]
+
+# Sources the canary reaches, mapped to the inventory entry that explains a failure (canary check id -> entry id).
+CANARY_TO_ENTRY = {
+    "cvm_cad": "cvm", "cvm_ipe": "cvm", "bcb_sgs": "bcb", "bcb_ptax": "bcb_olinda", "bcb_focus": "bcb_olinda",
+    "ibge": "ibge", "b3_bdi": "b3bdi", "ust": "ust", "ecb": "ecb", "brapi": "brapi", "fred": "fred", "sec": "edgar",
+    "coinbase": "coinbase", "kraken": "kraken", "defillama": "defillama", "altme": "altme", "worldbank": "worldbank",
+    "fiscaldata": "fiscaldata",
+}
+
+
+# ------------------------------------------------------------------ static facts (used by the tests, the doc generator
+# and the canary's alert text; stdlib only, nothing is imported from the worker)
+
+def _file(rel: str) -> Path:
+    return HERE / rel
+
+
+def _eval(node, env: dict):
+    """Evaluate the small constant expressions the TTL constants use: numbers, strings, + - * / //, tuples, dicts,
+    sets, frozenset(...), int(...), and names bound earlier in the same file."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        return env[node.id]
+    if isinstance(node, ast.BinOp):
+        a, b = _eval(node.left, env), _eval(node.right, env)
+        ops = {ast.Add: lambda: a + b, ast.Sub: lambda: a - b, ast.Mult: lambda: a * b, ast.Div: lambda: a / b,
+               ast.FloorDiv: lambda: a // b}
+        return ops[type(node.op)]()
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return -_eval(node.operand, env)
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return tuple(_eval(e, env) for e in node.elts)
+    if isinstance(node, ast.Set):
+        return {_eval(e, env) for e in node.elts}
+    if isinstance(node, ast.Dict):
+        return {_eval(k, env): _eval(v, env) for k, v in zip(node.keys, node.values)}
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("frozenset", "int", "float") and len(node.args) == 1:
+        arg = _eval(node.args[0], env)
+        return {"frozenset": frozenset, "int": int, "float": float}[node.func.id](arg)
+    raise ValueError(f"not a constant expression: {ast.dump(node)[:80]}")
+
+
+_CONST_CACHE: dict[str, dict] = {}
+
+
+def module_constants(rel: str) -> dict:
+    """Module-level NAME = <constant expression> assignments of a source file, evaluated without importing it."""
+    if rel in _CONST_CACHE:
+        return _CONST_CACHE[rel]
+    tree = ast.parse(_file(rel).read_text("utf-8"))
+    env: dict = {}
+    for node in tree.body:
+        targets = []
+        if isinstance(node, ast.Assign):
+            targets, value = [t for t in node.targets if isinstance(t, ast.Name)], node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        try:
+            v = _eval(value, env)
+        except (ValueError, KeyError, TypeError, ZeroDivisionError):
+            continue
+        for t in targets:
+            env[t.id] = v
+    _CONST_CACHE[rel] = env
+    return env
+
+
+def const_value(where: str, key=None):
+    """`file.py:NAME` (optionally [key]) -> the constant's value, or raises KeyError."""
+    rel, _, name = where.partition(":")
+    v = module_constants(rel)[name]
+    return v[key] if key is not None else v
+
+
+def min_interval_registrations() -> dict[str, float]:
+    """Every pacing gap the worker registers in net.MIN_INTERVAL: net.py's own table plus the `MIN_INTERVAL.setdefault`
+    calls of the source modules, keyed by the net source name."""
+    out = dict(module_constants("net.py").get("MIN_INTERVAL", {}))
+    for path in sorted(HERE.rglob("*.py")):
+        rel = path.relative_to(HERE).as_posix()
+        if rel.startswith(("contracts/", "lean/")) or "__pycache__" in rel:
+            continue
+        text = path.read_text("utf-8")
+        if "MIN_INTERVAL.setdefault" not in text:
+            continue
+        env = module_constants(rel)
+        for node in ast.walk(ast.parse(text)):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "setdefault"
+                    and (getattr(node.func.value, "attr", None) == "MIN_INTERVAL" or getattr(node.func.value, "id", None) == "MIN_INTERVAL")
+                    and len(node.args) == 2):
+                try:
+                    out[_eval(node.args[0], env)] = _eval(node.args[1], env)
+                except (ValueError, KeyError):
+                    pass
+    return out
+
+
+def declared_min_intervals() -> dict[str, float]:
+    out: dict[str, float] = {}
+    for e in INVENTORY.values():
+        out.update(e["rate"]["min_interval"])
+    return out
+
+
+def automatic_fallbacks(entry_id: str) -> list[dict]:
+    """What the app itself tries after this source fails: the entry's own `fallback` edges, never followed further."""
+    return list(INVENTORY.get(entry_id, {}).get("fallback", []))
+
+
+def alternatives(entry_id: str) -> list[str]:
+    """Other sources a user could pick by hand; never presented as a fallback."""
+    return list(INVENTORY.get(entry_id, {}).get("alternatives", []))
+
+
+# ------------------------------------------------------------------ doc generation
+
+def _ttl(seconds) -> str:
+    if not isinstance(seconds, (int, float)):
+        return str(seconds)
+    s = int(seconds)
+    for unit, n in (("d", 86400), ("h", 3600), ("min", 60)):
+        if s >= n and s % n == 0:
+            return f"{s // n}{unit}"
+    return f"{s}s"
+
+
+def render_markdown() -> str:
+    """docs/sources.md: generated, never edited by hand (a test compares it with this output)."""
+    L = ["# Data sources (inventory)", "",
+         f"Generated from `sidecar/src/personalbb_worker/sources_inventory.py` (task C09, checked {CHECKED_ON}); do not edit by hand:",
+         "`python sidecar/src/personalbb_worker/sources_inventory.py --markdown > docs/sources.md`. `test_sources_inventory*.py` fails when a connector",
+         "has no entry, when an entry contradicts a constant in the code, when a route's ASK class differs from the entry,",
+         "when the FactSet display-only rule is broken in any channel, or when this file is out of date.", "",
+         "Fields marked *unverified* were written from provider documentation or memory, not from the code or a live call.",
+         "`basis` of a delay: code = stated in the module, docs = provider documentation not re-checked, unverified = not known.", "",
+         "## Common behaviour (net.py)", "",
+         f"- Retry: {COMMON['retry']}.", f"- Breaker: {COMMON['breaker']}.", f"- Stats: {COMMON['stats']}.", "",
+         "## Summary", "",
+         "| id | source | auth | export | ASK | storage | fixtures | canary |", "|---|---|---|---|---|---|---|---|"]
+    for sid, e in INVENTORY.items():
+        p = e["policy"]
+        fx = e.get("fixtures") or ("tests: " + ", ".join(e["existing_tests"]) if e.get("existing_tests") else "gap")
+        cn = e.get("canary") or "gap"
+        L.append(f"| `{sid}` | {e['name']}{'' if e['registered'] else ' *(no panel row)*'} | {e['auth']} | {p['export']} | {p['ai']} | {p['storage']} | {fx} | {cn} |")
+    L.append("")
+    for sid, e in INVENTORY.items():
+        p, r = e["policy"], e["rate"]
+        L += [f"## {e['name']} (`{sid}`)", "",
+              f"- **Kind**: {e['kind']}; {'SOURCES panel connector' if e['registered'] else 'read by the worker, no SOURCES panel row'}",
+              f"- **Endpoints**: " + (", ".join(f"`{u}`" for u in e["endpoints"]) or "none (local)"),
+              f"- **Auth**: {e['auth']} — {e['auth_note']}",
+              f"- **Coverage**: {e['coverage']}",
+              f"- **Delay**: {e['delay']['kind']} — {e['delay']['note']} (basis: {e['delay']['basis']})",
+              f"- **Revisions**: {e['revision']}",
+              "- **Automatic fallback**: " + ("; ".join(f"`{f['to']}` ({f['route']})" for f in e["fallback"]) if e["fallback"] else "none")
+              + f" — {e['fallback_note']}",
+              "- **Manual alternatives**: " + (", ".join(f"`{a}`" for a in e.get("alternatives", [])) or "none"),
+              "- **Cache**: " + ("; ".join(f"{_ttl(c['value'])} `{c['where']}`" + (f"[{c['key']}]" if "key" in c else "") + f" ({c['what']})" for c in e["cache"]) or "none declared")
+              + (f"; {e['cache_note']}" if e.get("cache_note") else ""),
+              f"- **Rate limits**: {r['documented'] or 'none documented'}"
+              + ("; code gaps " + ", ".join(f"`{k}` {v}s" for k, v in r["min_interval"].items()) if r["min_interval"] else ""),
+              f"- **Storage / export / ASK**: {p['storage']} / {p['export']} / {p['ai']}" + (f" — {p['note']}" if p.get("note") else ""),
+              "- **Declared exceptions**: " + ("; ".join(f"`{x['id']}`: {x['what']} — {x['rationale']}" for x in p.get("exceptions", [])) or "none"),
+              "- **Declared gaps**: " + ("; ".join(f"`{x['id']}`: {x['what']} — {x['rationale']}" for x in p.get("gaps", [])) or "none"),
+              "- **Routes checked against ai_exposure**: " + (", ".join(f"`{x}`" for x in p["ai_routes"]) or "none"),
+              "- **Fixtures**: " + (f"`{e['fixtures']}` (success, empty, revision, error)" if e.get("fixtures") else "none")
+              + (f"; older tests: {', '.join(e['existing_tests'])}" if e.get("existing_tests") else "")
+              + (f"; gap: {e['fixtures_gap']}" if e.get("fixtures_gap") else ""),
+              "- **Canary**: " + (f"`{e['canary']}`" if e.get("canary") else f"none — {e.get('canary_gap', '')}"),
+              "- **Unverified**: " + (", ".join(e["unverified"]) or "nothing flagged"), ""]
+    L += ["## Not data sources", ""] + [f"- {x}" for x in NOT_DATA_SOURCES] + [""]
+    return "\n".join(L)
+
+
+if __name__ == "__main__":
+    import sys
+    if "--markdown" in sys.argv:
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+        sys.stdout.write(render_markdown())
+    else:
+        print(f"{len(INVENTORY)} sources inventoried; use --markdown to render docs/sources.md")

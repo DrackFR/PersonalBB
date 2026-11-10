@@ -1,0 +1,27 @@
+{
+  "family": "eia",
+  "sources": ["eia"],
+  "functions": ["sources/eia.py:_response", "sources/eia.py:parse"],
+  "origin": "synthetic, shaped like an EIA API v2 /data answer (periods as strings, values as strings)",
+  "cases": {
+    "success": {
+      "input": {"code": "WTI", "column": "value", "freq": "W", "payload": {"response": {"frequency": "weekly", "data": [
+        {"period": "2026-11-02", "value": "61.52", "units": "$/BBL"}, {"period": "2026-10-26", "value": "60.9"}, {"period": "2026-10-19", "value": "not a number"}]}}},
+      "expect": {"freq": "W", "obs": [{"date": "2026-10-19", "value": null}, {"date": "2026-10-26", "value": 60.9}, {"date": "2026-11-02", "value": 61.52}]}
+    },
+    "empty": {
+      "input": {"code": "WTI", "column": "value", "freq": "W", "payload": {"response": {"frequency": "weekly", "data": []}}},
+      "expect": {"freq": "W", "obs": []}
+    },
+    "revision": {
+      "note": "EIA revises a weekly figure in a later release: same period, new value",
+      "first": {"code": "WTI", "column": "value", "freq": "W", "payload": {"response": {"frequency": "weekly", "data": [{"period": "2026-11-02", "value": "61.52"}, {"period": "2026-10-26", "value": "60.9"}]}}},
+      "second": {"code": "WTI", "column": "value", "freq": "W", "payload": {"response": {"frequency": "weekly", "data": [{"period": "2026-11-02", "value": "61.80"}, {"period": "2026-10-26", "value": "60.9"}]}}},
+      "expect": {"changed": {"2026-11-02": [61.52, 61.8]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"code": "WTI", "column": "value", "freq": "W", "payload": {"error": {"message": "Invalid api_key provided"}}},
+      "raises": "SourceError", "match": "EIA_API_KEY inválida"
+    }
+  }
+}

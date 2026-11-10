@@ -1,0 +1,29 @@
+{
+  "family": "polygon",
+  "sources": ["polygon"],
+  "functions": ["sources/polygon.py:_get", "sources/polygon.py:parse_aggs"],
+  "origin": "synthetic, shaped like Polygon/Massive /v2/aggs answers (t in ms UTC) and its {status: ERROR} body",
+  "cases": {
+    "success": {
+      "input": {"mode": "aggs", "payload": {"status": "OK", "resultsCount": 3, "results": [
+        {"t": 1793750400000, "o": 80.0, "h": 81.0, "l": 79.0, "c": 80.5, "v": 1000},
+        {"t": 1793836800000, "o": 80.5, "h": 82.0, "l": 80.1, "c": 81.9, "v": 900},
+        {"t": 1793923200000, "o": 81.9}]}},
+      "expect": {"bars": [["2026-11-04", 80.0, 81.0, 79.0, 80.5, 1000], ["2026-11-05", 80.5, 82.0, 80.1, 81.9, 900]]}
+    },
+    "empty": {
+      "input": {"mode": "aggs", "payload": {"status": "OK", "resultsCount": 0, "queryCount": 0}},
+      "expect": {"bars": []}
+    },
+    "revision": {
+      "note": "an after-hours correction changes a day's close once the day is final: same date, new close",
+      "first": {"mode": "aggs", "payload": {"status": "OK", "results": [{"t": 1793836800000, "o": 80.5, "h": 82.0, "l": 80.1, "c": 81.9, "v": 900}]}},
+      "second": {"mode": "aggs", "payload": {"status": "OK", "results": [{"t": 1793836800000, "o": 80.5, "h": 82.1, "l": 80.1, "c": 82.0, "v": 950}]}},
+      "expect": {"changed": {"2026-11-05": [81.9, 82.0]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"mode": "get", "payload": {"status": "ERROR", "error": "Unknown API Key"}},
+      "raises": "SourceError", "match": "Unknown API Key"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "family": "fiscaldata",
+  "sources": ["fiscaldata"],
+  "functions": ["sources/fiscaldata.py:_rows", "sources/fiscaldata.py:parse_debt"],
+  "origin": "synthetic, shaped like Fiscal Data's debt-to-the-penny rows (amounts in US$ as strings) and its error body",
+  "cases": {
+    "success": {
+      "input": {"mode": "debt", "column": "tot_pub_debt_out_amt", "rows": [
+        {"record_date": "2026-11-05", "tot_pub_debt_out_amt": "39000000000000.00"},
+        {"record_date": "2026-11-04", "tot_pub_debt_out_amt": "38900000000000.00"},
+        {"record_date": "2026-11-03", "tot_pub_debt_out_amt": "null"}]},
+      "expect": {"obs": [{"date": "2026-11-03", "value": null}, {"date": "2026-11-04", "value": 38900.0}, {"date": "2026-11-05", "value": 39000.0}]}
+    },
+    "empty": {
+      "input": {"mode": "debt", "column": "tot_pub_debt_out_amt", "rows": []},
+      "expect": {"obs": []}
+    },
+    "revision": {
+      "note": "a record_date that appears twice (a re-posted record) keeps the last row",
+      "first": {"mode": "debt", "column": "tot_pub_debt_out_amt", "rows": [{"record_date": "2026-11-05", "tot_pub_debt_out_amt": "39000000000000.00"}]},
+      "second": {"mode": "debt", "column": "tot_pub_debt_out_amt", "rows": [{"record_date": "2026-11-05", "tot_pub_debt_out_amt": "39000000000000.00"}, {"record_date": "2026-11-05", "tot_pub_debt_out_amt": "39100000000000.00"}]},
+      "expect": {"changed": {"2026-11-05": [39000.0, 39100.0]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"mode": "rows", "payload": {"error": "Invalid Query Param", "message": "Invalid query parameter 'sort' with value 'x'"}},
+      "raises": "SourceError", "match": "Invalid query parameter"
+    }
+  }
+}

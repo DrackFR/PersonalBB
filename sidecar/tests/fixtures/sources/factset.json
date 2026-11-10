@@ -1,0 +1,53 @@
+{
+  "family": "factset",
+  "sources": ["factset"],
+  "functions": ["factset.py:parse_highlights", "factset.py:_explain"],
+  "origin": "synthetic (invented numbers, no FactSet data): the STACH row-package layout documented in factset.py; the real answer is licensed and is never stored in this repository",
+  "cases": {
+    "success": {
+      "input": {"mode": "parse", "body": {
+        "meta": {"fsymId": "TEST-R", "entityType": "Company", "noCoverage": false},
+        "data": {"tables": {"main": {"data": {
+          "tableMetadata": {"currencyCode": {"value": "BRL"}, "periodicity": {"value": "ANNUAL"}},
+          "columnMetadata": {"1": {"items": {"category": {"value": "ESTIMATE"}}}, "2": {"items": {"category": {"value": "ACTUAL"}}}, "3": {"items": {"category": {"value": "ACTUAL"}}}},
+          "rows": [
+            {"rowType": "Header", "cells": ["", "Dec '26", "Dec '25", "Dec '24"]},
+            {"rowType": "Data", "cells": ["Sales", 1050, 1020, 980]},
+            {"rowType": "Data", "cells": ["EPS (Diluted)", 2.1, 2.0, 1.8]},
+            {"rowType": "Data", "cells": ["EBITDA Margin (%)", 31.0, 30.5, 30.0]},
+            {"rowType": "Data", "cells": ["Current Ratio", 1.4, 1.5, null]},
+            {"rowType": "Data", "cells": ["Sales", 1, 1, 1]}]}}}}}},
+      "expect": {"currency": "BRL", "no_coverage": false,
+        "periods": [{"label": "Dec '24", "fy": 2024, "kind": "actual"}, {"label": "Dec '25", "fy": 2025, "kind": "actual"}, {"label": "Dec '26", "fy": 2026, "kind": "estimate"}],
+        "rows": [{"key": "sales", "unit": "money", "values": [980000000.0, 1020000000.0, 1050000000.0]},
+                 {"key": "eps_diluted", "unit": "per_share", "values": [1.8, 2.0, 2.1]},
+                 {"key": "ebitda_margin_pct", "unit": "pct", "values": [0.3, 0.305, 0.31]},
+                 {"key": "current_ratio", "unit": "x", "values": [null, 1.5, 1.4]}]}
+    },
+    "empty": {
+      "input": {"mode": "parse", "body": {"meta": {"noCoverage": true, "message": "No coverage for this entity"}}},
+      "expect": {"currency": null, "no_coverage": true, "periods": [], "rows": []}
+    },
+    "revision": {
+      "note": "after the company reports, the same fiscal year turns from ESTIMATE into ACTUAL with a new value",
+      "first": {"mode": "parse", "body": {"meta": {}, "data": {"tables": {"main": {"data": {
+        "tableMetadata": {"currencyCode": {"value": "BRL"}},
+        "columnMetadata": {"1": {"items": {"category": {"value": "ESTIMATE"}}}},
+        "rows": [{"rowType": "Header", "cells": ["", "Dec '26"]}, {"rowType": "Data", "cells": ["Sales", 1050]}]}}}}}},
+      "second": {"mode": "parse", "body": {"meta": {}, "data": {"tables": {"main": {"data": {
+        "tableMetadata": {"currencyCode": {"value": "BRL"}},
+        "columnMetadata": {"1": {"items": {"category": {"value": "ACTUAL"}}}},
+        "rows": [{"rowType": "Header", "cells": ["", "Dec '26"]}, {"rowType": "Data", "cells": ["Sales", 1068]}]}}}}}},
+      "expect": {"changed": {"sales@Dec '26": [1050000000.0, 1068000000.0], "Dec '26|kind": ["estimate", "actual"]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "note": "HTTP 401 from FactSet is explained for the user (key or IP allowlist), not shown raw",
+      "input": {"mode": "explain", "status": 401},
+      "raises": "SourceError", "match": "chave ou IP não autorizados"
+    },
+    "error_not_licensed": {
+      "input": {"mode": "explain", "status": 403},
+      "raises": "SourceError", "match": "endpoint não licenciado"
+    }
+  }
+}

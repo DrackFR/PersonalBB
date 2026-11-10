@@ -1,0 +1,34 @@
+{
+  "family": "crypto_exchanges",
+  "sources": ["coinbase", "binance"],
+  "functions": ["sources/crypto.py:_coinbase", "sources/crypto.py:_binance", "sources/crypto.py:refresh"],
+  "origin": "synthetic, shaped like Coinbase Exchange candles ([time, low, high, open, close, volume], newest first) and Binance klines ([open time ms, open, high, low, close, volume, ...])",
+  "cases": {
+    "success": {
+      "input": {"mode": "fetch", "venue": "coinbase", "pair": "BTC-USD", "rows": [
+        [1793836800, 80100.0, 82000.0, 80500.0, 81900.0, 98.7],
+        [1793750400, 79000.0, 81000.0, 80000.0, 80500.0, 123.45]]},
+      "expect": {"candles": [["2026-11-05", 80500.0, 82000.0, 80100.0, 81900.0, 98.7], ["2026-11-04", 80000.0, 81000.0, 79000.0, 80500.0, 123.45]]}
+    },
+    "empty": {
+      "input": {"mode": "fetch", "venue": "coinbase", "pair": "BTC-USD", "rows": []},
+      "expect": {"candles": []}
+    },
+    "revision": {
+      "note": "Binance: the open UTC day's kline is partial and is rewritten on the next fetch: same date, new close",
+      "first": {"mode": "fetch", "venue": "binance", "pair": "BTC-USDT", "rows": [[1793836800000, "80500.0", "80900.0", "80100.0", "80650.0", "10.0", 1793923199999, "0", 10, "0", "0", "0"]]},
+      "second": {"mode": "fetch", "venue": "binance", "pair": "BTC-USDT", "rows": [[1793836800000, "80500.0", "82000.0", "80100.0", "81900.0", "98.7", 1793923199999, "0", 900, "0", "0", "0"]]},
+      "expect": {"changed": {"2026-11-05": [80650.0, 81900.0]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "note": "the fallback chain for a USD pair is Coinbase, Kraken, Binance: Coinbase answers 503, Kraken serves, and the bars are stored under Kraken",
+      "input": {"mode": "refresh", "pair": "BTC-USD", "fail": {"Coinbase": "HTTP 503"}, "serve": {"Kraken": [["2026-11-04", 80000.0, 81000.0, 79000.0, 80500.0, 123.45]]}},
+      "expect": {"venue": "Kraken", "stored": [["2026-11-04", 80500.0, "Kraken"]]}
+    },
+    "error_all_fail": {
+      "note": "every venue fails or has no data: SourceError naming each cause, nothing stored",
+      "input": {"mode": "refresh", "pair": "BTC-USD", "fail": {"Coinbase": "HTTP 503", "Kraken": "HTTP 429"}, "serve": {"Binance": []}},
+      "raises": "SourceError", "match": "par BTC-USD sem dados"
+    }
+  }
+}

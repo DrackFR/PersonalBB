@@ -1,0 +1,35 @@
+{
+  "family": "bls",
+  "sources": ["bls"],
+  "functions": ["sources/bls.py:_check", "sources/bls.py:parse"],
+  "origin": "synthetic, shaped like the BLS API v2 answer documented in sources/bls.py (series data newest first, '-' for a missing value, M13 = annual average)",
+  "cases": {
+    "success": {
+      "input": {"code": "CUUR0000SA0", "response": {"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": [{"seriesID": "CUUR0000SA0", "data": [
+        {"year": "2026", "period": "M09", "periodName": "September", "value": "322.5"},
+        {"year": "2026", "period": "M08", "periodName": "August", "value": "321.1"},
+        {"year": "2026", "period": "M07", "periodName": "July", "value": "-"},
+        {"year": "2025", "period": "M12", "periodName": "December", "value": "318.2"},
+        {"year": "2025", "period": "M13", "periodName": "Annual", "value": "317.0"}]}]}}},
+      "expect": {"freq": "M", "obs": [
+        {"date": "2025-12-01", "value": 318.2}, {"date": "2026-07-01", "value": null},
+        {"date": "2026-08-01", "value": 321.1}, {"date": "2026-09-01", "value": 322.5}]}
+    },
+    "empty": {
+      "input": {"code": "CUUR0000SA0", "response": {"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": [{"seriesID": "CUUR0000SA0", "data": []}]}}},
+      "expect": {"freq": "M", "obs": []}
+    },
+    "revision": {
+      "note": "the next release revises September and fills July: same period keys, new values",
+      "first": {"code": "CUUR0000SA0", "response": {"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": [{"seriesID": "CUUR0000SA0", "data": [
+        {"year": "2026", "period": "M09", "value": "322.5"}, {"year": "2026", "period": "M08", "value": "321.1"}, {"year": "2026", "period": "M07", "value": "-"}]}]}}},
+      "second": {"code": "CUUR0000SA0", "response": {"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": [{"seriesID": "CUUR0000SA0", "data": [
+        {"year": "2026", "period": "M09", "value": "322.9"}, {"year": "2026", "period": "M08", "value": "321.1"}, {"year": "2026", "period": "M07", "value": "320.4"}]}]}}},
+      "expect": {"changed": {"2026-07-01": [null, 320.4], "2026-09-01": [322.5, 322.9]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"code": "CUUR0000SA0", "response": {"status": "REQUEST_NOT_PROCESSED", "message": ["Request could not be serviced, as the daily threshold for total number of requests allocated to the user has been reached."], "Results": {}}},
+      "raises": "SourceError", "match": "limite diário"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 # Nightly live check of the public data sources (sidecar/canary.py). On failure it opens an issue labelled
 # "canary", or comments on the one already open; when every source passes again it closes that issue. API keys are
-# optional repository secrets: without FRED_API_KEY / SEC_USER_AGENT those checks are skipped, and BRAPI_TOKEN only
-# raises brapi's limits. canary.py redacts every secret value from its output.
+# optional repository secrets, handed to the isolated worker as PERSONALBB_TEST_<NAME> (the only variables a test-profile
+# worker reads): without FRED / SEC those checks are skipped, and BRAPI only raises brapi's limits. canary.py redacts every secret value from its output.
 name: Canary
 
 on:
@@ -32,9 +32,9 @@ jobs:
           python-version: "3.13"
       - name: Live sources
         env:
-          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-          BRAPI_TOKEN: ${{ secrets.BRAPI_TOKEN }}
+          PERSONALBB_TEST_FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          PERSONALBB_TEST_SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          PERSONALBB_TEST_BRAPI_TOKEN: ${{ secrets.BRAPI_TOKEN }}
         run: python sidecar/canary.py --markdown canary.md
       - name: Job summary
         if: always()

@@ -1,0 +1,28 @@
+{
+  "family": "kalshi",
+  "sources": ["kalshi"],
+  "functions": ["sources/kalshi.py:market", "sources/kalshi.py:event", "sources/kalshi.py:_price"],
+  "origin": "synthetic, shaped like Kalshi trade-api v2 events with nested markets (prices as dollar strings)",
+  "cases": {
+    "success": {
+      "input": {"event": {"event_ticker": "KXFEDDECISION-26DEC", "series_ticker": "KXFEDDECISION", "title": "Fed decision in December?", "category": "Economics", "mutually_exclusive": true, "markets": [
+        {"ticker": "KXFEDDECISION-26DEC-H0", "yes_sub_title": "Hold", "title": "Will the Fed hold?", "status": "active", "yes_bid_dollars": "0.60", "yes_ask_dollars": "0.64", "last_price_dollars": "0.62", "previous_price_dollars": "0.58", "volume_fp": "1000", "volume_24h_fp": "100", "open_interest_fp": "500", "close_time": "2026-12-10T19:00:00Z"},
+        {"ticker": "KXFEDDECISION-26DEC-C25", "yes_sub_title": "Cut 25bp", "title": "Will the Fed cut 25bp?", "status": "active", "yes_bid_dollars": "0.30", "yes_ask_dollars": "0.36", "last_price_dollars": "0.33", "previous_price_dollars": "0.40", "volume_fp": "400", "close_time": "2026-12-10T19:00:00Z"}]}},
+      "expect": {"question": "Fed decision in December?", "series": "KXFEDDECISION", "kind": "exclusive", "volume": 1400.0, "outcomes": [
+        {"id": "KXFEDDECISION-26DEC-H0", "name": "Hold", "price": 0.62, "bid": 0.6, "ask": 0.64, "last": 0.62, "change24": 0.04},
+        {"id": "KXFEDDECISION-26DEC-C25", "name": "Cut 25bp", "price": 0.33, "bid": 0.3, "ask": 0.36, "last": 0.33, "change24": -0.07}]}
+    },
+    "empty": {
+      "input": {"event": {"event_ticker": "KXEMPTY-26", "series_ticker": "KXEMPTY", "title": "No open markets", "markets": []}},
+      "expect": {"question": "No open markets", "series": "KXEMPTY", "kind": "binary", "volume": null, "outcomes": []}
+    },
+    "revision": {"na": "live quotes are overwritten on every read and a settled market leaves the active list; nothing is revised"},
+    "error": {
+      "note": "a market with no YES offers (ask 0, bid 0): the ask becomes null and the price falls back to the last trade, never to 0",
+      "input": {"event": {"event_ticker": "KXONE-26", "series_ticker": "KXONE", "title": "One market", "markets": [
+        {"ticker": "KXONE-26-A", "title": "Will it?", "status": "active", "yes_bid_dollars": "0.00", "yes_ask_dollars": "0.00", "last_price_dollars": "0.35"}]}},
+      "expect": {"question": "One market", "series": "KXONE", "kind": "binary", "volume": null, "outcomes": [
+        {"id": "KXONE-26-A", "name": "Will it?", "price": 0.35, "bid": 0.0, "ask": null, "last": 0.35, "change24": null}]}
+    }
+  }
+}

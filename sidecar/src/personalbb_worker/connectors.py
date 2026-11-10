@@ -153,7 +153,8 @@ CONNECTORS = [
     {"id": "factset", "name": "FactSet (Overview Report Builder)", "region": "GLOBAL",
      "kinds": "destaques financeiros anuais (realizado + consenso de estimativas) B3 e EUA: FH, colunas futuras do COMP, consenso no EST, semente do DCF",
      "source": "FactSet", "secret": "FACTSET_API_KEY", "required": True,
-     "licence": "licença FactSet do usuário (uso pessoal); dados nunca gravados, fora da IA e das exportações",
+     "licence": "licença FactSet do usuário (uso pessoal); dados nunca gravados, fora da IA e das exportações — "
+                "exceção decidida pelo usuário: o 'Consenso' semeado no DCF vira premissa do usuário (docs/sources.md)",
      "url": "https://developer.factset.com/authentication", "hint": "chave da API (developer.factset.com → API Authentication)",
      "extra": [{"secret": "FACTSET_USERNAME_SERIAL", "plain": True, "hint": "usuário-serial, ex.: EMPRESA-123456"}]},
     {"id": "anthropic", "name": "Anthropic (Claude)", "region": "GLOBAL", "kinds": "IA: ASK, resumos de documentos e notícias, perguntas a filings, SQL em linguagem natural",

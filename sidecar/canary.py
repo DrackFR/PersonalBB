@@ -3,11 +3,18 @@ shape. Catches a provider that changed its format or URL before a user meets a b
 
     python sidecar/canary.py [--only cvm_cad,bcb_sgs] [--markdown summary.md]
 
-FRED runs only when FRED_API_KEY is set and SEC EDGAR only when SEC_USER_AGENT is set (both read from the process
-environment); every other check needs no key. A brapi BRAPI_TOKEN, when present, is used by the adapter as usual.
+FRED runs only when PERSONALBB_TEST_FRED_API_KEY is set and SEC EDGAR only when PERSONALBB_TEST_SEC_USER_AGENT is set;
+every other check needs no key. The worker runs here with PERSONALBB_PROFILE=test, which reads only PERSONALBB_TEST_<NAME>
+(secrets.py), never the user's own keys. This file copies nothing: the CI workflow exports the repository secrets under
+those names (PERSONALBB_TEST_FRED_API_KEY, PERSONALBB_TEST_SEC_USER_AGENT, PERSONALBB_TEST_BRAPI_TOKEN), and a plain
+FRED_API_KEY in the environment never reaches a run. Without the test variables the keyed checks are skipped.
 State and downloads go to a throwaway directory, so nothing is served from a cache and the user's data is untouched.
 Exit status: 0 when every check that ran passed, 1 otherwise. Error texts go through diag.redact with the value of
 every configured secret, so the output is safe to publish in a CI log or an issue.
+
+Every failure also carries an alert (C09): what failed, the likely cause (classify()), the fallback the app uses for that
+source and what it means for the user, taken from sources_inventory (docs/sources.md). The table keeps its columns; the
+alerts follow it, and the Markdown summary gains an "Alertas" section.
 """
 
 import argparse
@@ -149,6 +156,60 @@ def sec():
     return "AAPL → CIK 320193"
 
 
+def coinbase():
+    from datetime import datetime, timezone
+    from personalbb_worker.sources import crypto
+    rows = crypto._coinbase("BTC-USD", datetime.now(timezone.utc) - timedelta(days=3))
+    _require(len(rows) > 0, "Coinbase sem candles de BTC-USD em 3 dias")
+    day, _o, _h, _l, close, _v = rows[0]
+    _require(isinstance(close, (int, float)) and close > 0, f"candle: {rows[0]}")
+    return f"BTC-USD {close} em {day}"
+
+
+def kraken():
+    from datetime import datetime, timezone
+    from personalbb_worker.sources import kraken as src
+    rows = src.candles("BTC-USD", datetime.now(timezone.utc) - timedelta(days=3))  # the route the fallback chain protects
+    _require(len(rows) > 0, "Kraken sem candles de BTC-USD em 3 dias")
+    day, _o, _h, _l, close, _v = rows[-1]
+    _require(isinstance(close, (int, float)) and close > 0, f"candle: {rows[-1]}")
+    return f"BTC-USD {close} em {day}"
+
+
+def defillama():
+    from personalbb_worker.sources import defillama as src
+    hist = src.parse_history(src.fetch_total_history())
+    _require(len(hist) > 365, f"histórico de TVL com só {len(hist)} pontos")
+    day, tvl = hist[-1]
+    _require(tvl > 0 and date.fromisoformat(day) >= date.today() - timedelta(days=4), f"último ponto: {day} {tvl}")
+    return f"TVL US$ {tvl / 1e9:.1f} bi em {day}"
+
+
+def altme():
+    from personalbb_worker.sources import altme as src
+    hist = src.parse(src.fetch(3))["history"]
+    _require(len(hist) > 0, "índice Medo & Ganância sem pontos")
+    day, value = hist[-1]
+    _require(0 <= value <= 100 and date.fromisoformat(day) >= date.today() - timedelta(days=4), f"último ponto: {day} {value}")
+    return f"Medo & Ganância {value} em {day}"
+
+
+def worldbank():
+    from personalbb_worker.sources import worldbank as src
+    out = _fresh(src.series("NY.GDP.MKTP.KD.ZG.BRA", 10), "WDI PIB Brasil")
+    obs = [o for o in out["obs"] if o["value"] is not None]
+    _require(len(obs) > 5, f"PIB do Brasil com só {len(obs)} anos")
+    return f"PIB Brasil {obs[-1]['value']:.1f}% em {obs[-1]['date'][:4]}"
+
+
+def fiscaldata():
+    from personalbb_worker.sources import fiscaldata as src
+    out = _fresh(src.series("DEBT", 1), "FiscalData DEBT")
+    obs = [o for o in out["obs"] if o["value"] is not None]
+    _require(len(obs) > 0 and obs[-1]["value"] > 1000, "dívida pública sem observações plausíveis (US$ bi)")
+    return f"dívida US$ {obs[-1]['value']:.0f} bi em {obs[-1]['date']}"
+
+
 CHECKS = [  # (id, label, environment variable that must be set, function)
     ("cvm_cad", "CVM cadastro", None, cvm_cadastro),
     ("cvm_ipe", "CVM IPE", None, cvm_ipe),
@@ -162,29 +223,106 @@ CHECKS = [  # (id, label, environment variable that must be set, function)
     ("brapi", "brapi (PETR4)", None, brapi),
     ("fred", "FRED", "FRED_API_KEY", fred),
     ("sec", "SEC EDGAR", "SEC_USER_AGENT", sec),
+    ("coinbase", "Coinbase (BTC-USD)", None, coinbase),
+    ("kraken", "Kraken (BTC-USD)", None, kraken),
+    ("defillama", "DefiLlama TVL", None, defillama),
+    ("altme", "alternative.me Medo & Ganância", None, altme),
+    ("worldbank", "Banco Mundial (PIB Brasil)", None, worldbank),
+    ("fiscaldata", "US Treasury FiscalData", None, fiscaldata),
 ]
 
 
-def run(only: set[str] | None = None) -> list[dict]:
+# ------------------------------------------------------------------ interpretable alerts
+
+def classify(exc: BaseException) -> tuple[str, str]:
+    """(category, likely cause) of a failed check, from the exception alone. SourceError carries the provider and, when
+    it came from an HTTP answer, the status; an AssertionError is one of this file's shape checks (the call worked, the
+    data did not look as expected); other parse errors mean the provider changed its format."""
+    status = getattr(exc, "status", None)
+    text = str(exc).lower()
+    if isinstance(exc, AssertionError):
+        if "stale" in text or "servindo cache" in text or "dados em cache" in text:
+            return "stale", "a fonte respondeu com erro e o adaptador serviu cópia antiga (ou os dados pararam de ser atualizados)"
+        return "shape", "a fonte respondeu, mas sem os dados esperados: série vazia, valor fora do intervalo ou publicação atrasada"
+    if status in (401, 403) or "chave" in text and ("inválid" in text or "ausente" in text) or "unauthorized" in text:
+        return "auth", "credencial ausente, inválida, sem permissão ou IP não autorizado"
+    if status == 429 or "limite" in text or "too many requests" in text or "rate limit" in text:
+        return "rate_limit", "limite de requisições do provedor atingido (ou breaker de 60 s aberto no cliente)"
+    if status == 451 or "restricted location" in text:
+        return "blocked", "bloqueio por região ou IP do runner de CI"
+    if status in (404, 410):
+        return "moved", "endereço mudou ou o recurso foi retirado do ar"
+    if isinstance(status, int) and status >= 500:
+        return "provider_down", "fonte fora do ar ou em manutenção (erro 5xx)"
+    if "temporariamente indisponível" in text:
+        return "provider_down", "breaker do cliente aberto depois de falhas seguidas da fonte"
+    if "network error" in text or "timed out" in text or "timeout" in text or "certificate" in text or "ssl" in text:
+        return "network", "falha de rede, DNS, certificado ou tempo esgotado até a fonte"
+    if _is_source_error(exc):  # the provider answered (status < 500, no status) with something the adapter refused
+        return "format", "a fonte respondeu, mas o adaptador recusou o conteúdo (formato mudou ou resposta de erro com HTTP 200)"
+    if isinstance(exc, (KeyError, IndexError, TypeError, ValueError, AttributeError, ZeroDivisionError)):
+        return "format", "o formato da resposta mudou (campo ausente ou de outro tipo)"
+    return "unknown", "causa não classificada: veja o detalhe"
+
+
+def _is_source_error(exc: BaseException) -> bool:
+    """isinstance(exc, net.SourceError), imported late: the worker package is only importable after _isolate()."""
+    from personalbb_worker.net import SourceError
+    return isinstance(exc, SourceError)
+
+
+def alert(check_id: str, label: str, detail: str, exc: BaseException) -> dict:
+    """What failed, the likely cause, which fallback the app uses for that source and what that means for the user."""
+    from personalbb_worker import sources_inventory as inv
+    category, cause = classify(exc)
+    sid = inv.CANARY_TO_ENTRY.get(check_id)
+    entry = inv.INVENTORY.get(sid) if sid else None
+    if entry:
+        by_route: dict[str, list[str]] = {}
+        for f in inv.automatic_fallbacks(sid):  # direct edges only: what the app itself tries after this source
+            by_route.setdefault(f["route"], []).append(inv.INVENTORY[f["to"]]["name"])
+        if by_route:
+            fallback = ("contorno automático: " + "; ".join(f"{route}: {' → '.join(names)}" for route, names in by_route.items())
+                        + f" ({entry['fallback_note']})")
+        else:
+            fallback = f"sem contorno automático ({entry['fallback_note']})"
+        alts = [inv.INVENTORY[a]["name"] for a in inv.alternatives(sid)]
+        if alts:
+            fallback += " | alternativas manuais (não automáticas): " + ", ".join(alts)
+        where = f"docs/sources.md, entrada '{sid}'"
+    else:
+        fallback, where = "sem entrada no inventário (sources_inventory.CANARY_TO_ENTRY)", "docs/sources.md"
+    return {"source": sid, "category": category, "what": detail, "cause": cause, "fallback": fallback, "where": where,
+            "text": f"{label}: FALHOU — {detail} | causa provável: {cause} | {fallback} | ver {where}"}
+
+
+def run(only: set[str] | None = None, checks: list | None = None) -> list[dict]:
     from personalbb_worker import diag
     known = diag.secret_values()
     results = []
-    for cid, label, needs, fn in CHECKS:
+    for cid, label, needs, fn in (CHECKS if checks is None else checks):
         if only and cid not in only:
             continue
-        if needs and not os.environ.get(needs):
-            results.append({"id": cid, "label": label, "status": "SKIP", "ms": 0, "detail": f"{needs} não definido"})
+        if needs and not os.environ.get(f"PERSONALBB_TEST_{needs}"):
+            results.append({"id": cid, "label": label, "status": "SKIP", "ms": 0,
+                            "detail": f"PERSONALBB_TEST_{needs} não definido"})
             continue
         t0 = time.monotonic()
+        exc = None
         try:
             status, detail = "OK", fn()
         except Exception as e:  # any failure is a finding, reported with its type, never with a secret
+            exc = e
             status, detail = "FAIL", f"{type(e).__name__}: {e}"
             if not isinstance(e, AssertionError):
                 tb = traceback.extract_tb(e.__traceback__)[-1]
                 detail += f" ({Path(tb.filename).name}:{tb.lineno})"
-        results.append({"id": cid, "label": label, "status": status, "ms": round((time.monotonic() - t0) * 1000),
-                        "detail": diag.redact(str(detail), known)[:300]})
+        res = {"id": cid, "label": label, "status": status, "ms": round((time.monotonic() - t0) * 1000),
+               "detail": diag.redact(str(detail), known)[:300]}
+        if exc is not None:
+            a = alert(cid, label, res["detail"], exc)
+            res["alert"] = {**a, "text": diag.redact(a["text"], known)}
+        results.append(res)
     return results
 
 
@@ -195,9 +333,19 @@ def table(results: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def alerts_text(results: list[dict]) -> str:
+    return "\n".join(f"ALERTA {r['alert']['text']}" for r in results if r.get("alert"))
+
+
 def markdown(results: list[dict]) -> str:
     rows = [f"| {r['label']} | {r['status']} | {r['ms']} | {r['detail'].replace('|', '/')} |" for r in results]
-    return "\n".join(["| fonte | status | ms | detalhe |", "|---|---|---:|---|", *rows]) + "\n"
+    out = "\n".join(["| fonte | status | ms | detalhe |", "|---|---|---:|---|", *rows]) + "\n"
+    alerts = [r for r in results if r.get("alert")]
+    if alerts:
+        out += "\n## Alertas\n\n" + "".join(
+            f"- **{r['label']}** — {r['alert']['what']}\n  - causa provável: {r['alert']['cause']}\n"
+            f"  - {r['alert']['fallback']}\n  - ver {r['alert']['where']}\n" for r in alerts)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -205,6 +353,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", help="comma-separated check ids: " + ",".join(c[0] for c in CHECKS))
     ap.add_argument("--markdown", help="also write the summary as a Markdown table to this file")
     args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a cp1252 console must not crash on "→" in an alert
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     only = {s.strip() for s in args.only.split(",")} if args.only else None
     tmp = _isolate()
     try:
@@ -215,6 +368,8 @@ def main(argv: list[str] | None = None) -> int:
         print("nenhuma verificação selecionada", file=sys.stderr)
         return 2
     print(table(results))
+    if any(r.get("alert") for r in results):
+        print("\n" + alerts_text(results))
     if args.markdown:
         Path(args.markdown).write_text(markdown(results), "utf-8")
     failed = [r["id"] for r in results if r["status"] == "FAIL"]

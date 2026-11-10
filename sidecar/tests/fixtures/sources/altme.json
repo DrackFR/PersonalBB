@@ -1,0 +1,28 @@
+{
+  "family": "altme",
+  "sources": ["altme"],
+  "functions": ["sources/altme.py:parse"],
+  "origin": "synthetic, shaped like alternative.me /fng/ (values and timestamps as strings, newest first, metadata.error)",
+  "cases": {
+    "success": {
+      "input": {"raw": {"name": "Fear and Greed Index", "data": [
+        {"value": "72", "value_classification": "Greed", "timestamp": "1793836800", "time_until_update": "3600"},
+        {"value": "65", "value_classification": "Greed", "timestamp": "1793750400"}], "metadata": {"error": null}}},
+      "expect": {"history": [["2026-11-04", 65], ["2026-11-05", 72]], "next_update_s": 3600}
+    },
+    "empty": {
+      "input": {"raw": {"name": "Fear and Greed Index", "data": [], "metadata": {"error": null}}},
+      "expect": {"history": [], "next_update_s": null}
+    },
+    "revision": {
+      "note": "the open day's value moves during the day: same date, new value",
+      "first": {"raw": {"data": [{"value": "72", "timestamp": "1793836800", "time_until_update": "3600"}, {"value": "65", "timestamp": "1793750400"}], "metadata": {"error": null}}},
+      "second": {"raw": {"data": [{"value": "70", "timestamp": "1793836800", "time_until_update": "1800"}, {"value": "65", "timestamp": "1793750400"}], "metadata": {"error": null}}},
+      "expect": {"changed": {"2026-11-05": [72, 70]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "input": {"raw": {"name": "Fear and Greed Index", "data": [], "metadata": {"error": "Limit exceeded"}}},
+      "raises": "SourceError", "match": "Limit exceeded"
+    }
+  }
+}

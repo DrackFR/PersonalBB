@@ -1,0 +1,27 @@
+{
+  "family": "bcb",
+  "sources": ["bcb"],
+  "functions": ["sources/bcb.py:series", "sources/bcb.py:_fetch"],
+  "origin": "synthetic, shaped like the SGS answer ([{data: DD/MM/YYYY, valor: text}]); runs bcb.series() against the test sqlite with the HTTP call replaced",
+  "cases": {
+    "success": {
+      "input": {"series": "99991", "responses": [[{"data": "03/11/2026", "valor": "14.75"}, {"data": "04/11/2026", "valor": ""}, {"data": "05/11/2026", "valor": "14.50"}]]},
+      "expect": {"obs": [{"date": "2026-11-03", "value": 14.75}, {"date": "2026-11-04", "value": null}, {"date": "2026-11-05", "value": 14.5}], "stale": false, "error": null}
+    },
+    "empty": {
+      "input": {"series": "99992", "responses": [[]]},
+      "expect": {"obs": [], "stale": false, "error": null}
+    },
+    "revision": {
+      "note": "after the cache expires only the last 100 days are refetched (late prints and revisions): the stored row is replaced",
+      "first": {"series": "99993", "responses": [[{"data": "04/11/2026", "valor": "0.40"}, {"data": "05/11/2026", "valor": "0.50"}]]},
+      "second": {"series": "99993", "responses": [[{"data": "05/11/2026", "valor": "0.56"}, {"data": "06/11/2026", "valor": "0.30"}]]},
+      "expect": {"changed": {"2026-11-05": [0.5, 0.56]}, "added": ["2026-11-06"], "dropped": []}
+    },
+    "error": {
+      "note": "the provider is down: nothing cached, so an empty series flagged stale with the cause, not an exception",
+      "input": {"series": "99994", "responses": [], "fail": {"status": 503, "message": "HTTP 503: Service Unavailable"}},
+      "expect": {"obs": [], "stale": true, "error": "BCB SGS: HTTP 503: Service Unavailable"}
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "family": "ust",
+  "sources": ["ust"],
+  "functions": ["sources/ust.py:parse"],
+  "origin": "synthetic, shaped like the Treasury daily par-yield CSV (MM/DD/YYYY, one column per tenor, empty cell = tenor not offered that day)",
+  "cases": {
+    "success": {
+      "input": {"text": "Date,1 Mo,2 Yr,10 Yr\n11/05/2026,4.20,3.95,4.10\n11/06/2026,4.18,,4.12\n"},
+      "expect": {"tenors": [["1 Mo", 0.083333], ["2 Yr", 2.0], ["10 Yr", 10.0]], "rows": {"2026-11-05": [4.2, 3.95, 4.1], "2026-11-06": [4.18, null, 4.12]}}
+    },
+    "empty": {
+      "input": {"text": "Date,1 Mo,2 Yr,10 Yr\n"},
+      "expect": {"tenors": [["1 Mo", 0.083333], ["2 Yr", 2.0], ["10 Yr", 10.0]], "rows": {}}
+    },
+    "revision": {"na": "a published daily par curve is not revised (docs, unverified here)"},
+    "error": {
+      "input": {"text": "Date,1 Mo\nNot a date,4.2\n"},
+      "raises": "ValueError", "match": "unpack",
+      "note": "characterisation: an HTML error page or a row with a free-text date raises ValueError instead of SourceError"
+    }
+  }
+}

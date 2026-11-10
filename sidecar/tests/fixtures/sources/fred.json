@@ -1,0 +1,28 @@
+{
+  "family": "fred",
+  "sources": ["fred"],
+  "functions": ["sources/fred.py:series"],
+  "origin": "synthetic, shaped like FRED series/observations ('.' = no value); runs fred.series() against the test sqlite with the HTTP call replaced",
+  "cases": {
+    "success": {
+      "input": {"series": "FIXTURE1", "responses": [{"observations": [
+        {"date": "2026-11-03", "value": "4.10"}, {"date": "2026-11-04", "value": "."}, {"date": "2026-11-05", "value": "4.15"}]}]},
+      "expect": {"obs": [{"date": "2026-11-03", "value": 4.1}, {"date": "2026-11-04", "value": null}, {"date": "2026-11-05", "value": 4.15}], "stale": false, "error": null}
+    },
+    "empty": {
+      "input": {"series": "FIXTURE2", "responses": [{"observations": []}]},
+      "expect": {"obs": [], "stale": false, "error": null}
+    },
+    "revision": {
+      "note": "a later fetch carries a revised value for an existing date and a new date: the stored row is replaced, not duplicated",
+      "first": {"series": "FIXTURE3", "responses": [{"observations": [{"date": "2026-11-04", "value": "4.10"}, {"date": "2026-11-05", "value": "4.15"}]}]},
+      "second": {"series": "FIXTURE3", "responses": [{"observations": [{"date": "2026-11-04", "value": "4.10"}, {"date": "2026-11-05", "value": "4.20"}, {"date": "2026-11-06", "value": "4.22"}]}]},
+      "expect": {"changed": {"2026-11-05": [4.15, 4.2]}, "added": ["2026-11-06"], "dropped": []}
+    },
+    "error": {
+      "note": "the provider throttles: with nothing cached the panel gets an empty series flagged stale with the cause, not an exception",
+      "input": {"series": "FIXTURE4", "responses": [], "fail": {"status": 429, "message": "HTTP 429: Too Many Requests"}},
+      "expect": {"obs": [], "stale": true, "error": "FRED: HTTP 429: Too Many Requests"}
+    }
+  }
+}

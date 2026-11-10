@@ -1,0 +1,27 @@
+{
+  "family": "defillama",
+  "sources": ["defillama"],
+  "functions": ["sources/defillama.py:parse_history"],
+  "origin": "synthetic, shaped like DefiLlama's v2/historicalChainTvl rows ({date: unix seconds, tvl: US$})",
+  "cases": {
+    "success": {
+      "input": {"raw": [{"date": 1793750400, "tvl": 100000000000.0}, {"date": 1793836800, "tvl": 110000000000.0}]},
+      "expect": {"history": [["2026-11-04", 100000000000.0], ["2026-11-05", 110000000000.0]]}
+    },
+    "empty": {
+      "input": {"raw": []},
+      "expect": {"history": []}
+    },
+    "revision": {
+      "note": "two points on the same UTC day: the last one wins, so a later fetch that carries a later point changes the day's value",
+      "first": {"raw": [{"date": 1793836800, "tvl": 110000000000.0}]},
+      "second": {"raw": [{"date": 1793836800, "tvl": 110000000000.0}, {"date": 1793840400, "tvl": 112000000000.0}]},
+      "expect": {"changed": {"2026-11-05": [110000000000.0, 112000000000.0]}, "added": [], "dropped": []}
+    },
+    "error": {
+      "note": "malformed points (null or text TVL, no date) are dropped, never turned into 0",
+      "input": {"raw": [{"date": 1793750400, "tvl": null}, {"date": 1793836800, "tvl": "n/a"}, {"date": 1793923200, "tvl": 2000000000.0}, {"tvl": 3000000000.0}]},
+      "expect": {"history": [["2026-11-06", 2000000000.0]]}
+    }
+  }
+}

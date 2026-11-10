@@ -1,0 +1,28 @@
+{
+  "family": "polymarket",
+  "sources": ["polymarket"],
+  "functions": ["sources/polymarket_gamma.py:event", "sources/polymarket_gamma.py:_outcomes"],
+  "origin": "synthetic, shaped like a Gamma API event with nested markets (list-in-a-string fields: outcomes, outcomePrices, clobTokenIds)",
+  "cases": {
+    "success": {
+      "input": {"event": {"id": "123", "slug": "fed-dec", "title": "Fed decision in December?", "negRisk": true, "volume": "5000", "markets": [
+        {"id": "m1", "question": "Will the Fed hold?", "outcomes": "[\"Yes\", \"No\"]", "outcomePrices": "[\"0.62\", \"0.38\"]", "clobTokenIds": "[\"t1\", \"t2\"]", "groupItemTitle": "Hold", "bestBid": 0.61, "bestAsk": 0.63, "lastTradePrice": 0.62, "endDate": "2026-12-10T19:00:00Z", "active": true, "closed": false},
+        {"id": "m2", "question": "Will the Fed cut 25bp?", "outcomes": "[\"Yes\", \"No\"]", "outcomePrices": "[\"0.33\", \"0.67\"]", "clobTokenIds": "[\"t3\", \"t4\"]", "groupItemTitle": "Cut 25bp", "endDate": "2026-12-10T19:00:00Z", "active": true, "closed": false}]}},
+      "expect": {"question": "Fed decision in December?", "kind": "exclusive", "volume": 5000.0, "outcomes": [
+        {"id": "m1", "name": "Hold", "price": 0.62, "bid": 0.61, "ask": 0.63, "token": "t1"},
+        {"id": "m2", "name": "Cut 25bp", "price": 0.33, "bid": null, "ask": null, "token": "t3"}]}
+    },
+    "empty": {
+      "input": {"event": {"id": "1", "title": "Event without markets", "markets": []}},
+      "expect": {"question": "Event without markets", "kind": "set", "volume": null, "outcomes": []}
+    },
+    "revision": {"na": "live quotes are overwritten on every read and a resolved market leaves the active list; nothing is revised"},
+    "error": {
+      "note": "a market whose list-in-a-string field is not JSON, and a closed market, give no outcome: absence, never a 0 price",
+      "input": {"event": {"id": "2", "title": "Broken markets", "markets": [
+        {"id": "m1", "question": "Broken?", "outcomes": "[\"Yes\", \"No\"]", "outcomePrices": "not json", "active": true, "closed": false},
+        {"id": "m2", "question": "Closed?", "outcomes": "[\"Yes\", \"No\"]", "outcomePrices": "[\"0.5\", \"0.5\"]", "active": true, "closed": true}]}},
+      "expect": {"question": "Broken markets", "kind": "binary", "volume": null, "outcomes": []}
+    }
+  }
+}
