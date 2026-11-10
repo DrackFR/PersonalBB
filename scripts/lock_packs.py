@@ -47,7 +47,21 @@ def pypi(name: str, version: str) -> dict:
         return json.load(r)
 
 
+# SPDX expressions checked by hand against each wheel's own licence files (docs/dependencies.md), for the
+# distributions whose PyPI metadata carries only a classifier or free text.
+LICENCE_SPDX = {
+    "scipy": "BSD-3-Clause",
+    "patsy": "BSD-2-Clause AND PSF-2.0",
+    "matplotlib": "LicenseRef-Matplotlib (PSF-based)",
+    "cycler": "BSD-3-Clause",
+    "kiwisolver": "BSD-3-Clause",
+}
+
+
 def licence(info: dict) -> str:
+    name = (info.get("name") or "").lower().replace("_", "-")
+    if name in LICENCE_SPDX:
+        return LICENCE_SPDX[name]
     lic = (info.get("license_expression") or "").strip()
     if lic:
         return lic
@@ -119,7 +133,9 @@ def main() -> int:
                     if files.get(w.name) != h:
                         raise SystemExit(f"{n}=={v}: sha256 of {w.name} ({h}) does not match PyPI ({files.get(w.name)})")
                     with zipfile.ZipFile(w) as z:
-                        disk = sum(i.file_size for i in z.infolist())
+                        # unpacked files + the .pyc pip compiles at install time (≈ the size of the .py sources)
+                        disk = sum(i.file_size for i in z.infolist()) + \
+                            sum(i.file_size for i in z.infolist() if i.filename.endswith(".py"))
                     meta[(n, v)] = {"license": licence(j["info"]), "sha256": h, "size": w.stat().st_size, "disk": disk, "file": w.name}
                 entries.append((n, v, h))
                 print(f"  {pid}: {w.name} ok", file=sys.stderr)

@@ -9,9 +9,9 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![macOS](https://img.shields.io/badge/macOS-browser%20mode-555555?logo=apple&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20only-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-142-ff9800)
-![Tests](https://img.shields.io/badge/tests-1700%2B-2ea44f)
+![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
+![Functions](https://img.shields.io/badge/functions-162-ff9800)
+![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
 <br>
@@ -67,7 +67,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-142 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+162 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -123,10 +123,11 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `GARCH` · `VOLS` · `VCON` · `HIVG` · `IVS` | GARCH volatility, Vol State regimes, volatility cones, implied vs realised vol, implied-vol surface |
 | `REGM` · `RMAP` · `RRG` · `CORR` · `CORM` · `BETA` | HMM regimes, multi-asset regime map, relative rotation graph, correlation (pair and clustered matrix), beta |
 | `FACT` · `FCTR` · `NEFIN` · `EVTS` · `HYPO` | Factor research, Brazil factor exposures, NEFIN-USP factors, event studies, a hypothesis tester you can write in plain language |
-| `BTST` · `RBT` · `PAIR` · `PORTOPT` | Portfolio back-test, rule back-test per security (in/out of sample, Monte Carlo), pairs and cointegration, optimiser (also HRP, Black–Litterman with views, min semivariance, CVaR/CDaR, lot allocation) |
+| `BTST` · `RBT` · `PAIR` · `PORTOPT` | Portfolio back-test, rule back-test per security (in/out of sample, Monte Carlo), pairs and cointegration (Engle–Granger; Johansen, Granger and MacKinnon with the `analysis` pack), optimiser (also HRP, Black–Litterman with views, min semivariance, CVaR/CDaR, lot allocation) |
 | `ALGO` · `LEAN` | Run QuantConnect LEAN Python algorithms (126 from the Fincept catalogue + your own in STATE/algos) on PersonalBB daily data: symbol substitution, fills, fees, QuantStats-style results |
 | `OPT` · `OBT` · `SI` | B3 options chains and Greeks, option-strategy back-test, short interest and securities lending |
 | `ANOM` · `DRAW` | Abnormal moves; a drawdown (stress) signal with its history |
+| `REG` · `SDIAG` | Regression workbench on any securities, SERIES ids or CALC expressions (OLS/GLSAR, robust and HAC errors, DW/BG/BP/White/JB/VIF, rolling betas; needs the `analysis` pack); series diagnostics: distribution, normality, tails, memory (+ Shapiro–Wilk, Lilliefors, Anderson–Darling and distribution fits with the pack) |
 
 </details>
 
@@ -196,13 +197,13 @@ Build the per-user installer (no admin rights needed):
 powershell -File scripts\package.ps1
 ```
 
-It downloads the official Python 3.13 embeddable package once, checks its SHA-256 and runs `tauri build`. Run the setup it produces. On first launch the app asks you to sign in or create an account (see [Accounts & security](#-accounts--security)).
+It downloads the official Python 3.13 embeddable package once, checks its SHA-256, builds the hash-locked wheelhouse of the optional packs (`scripts\build-wheelhouse.ps1`, ≈ 93 MB; `-NoPacks` leaves it out) and runs `tauri build`. The installer is ≈ 114 MB. Run the setup it produces. On first launch the app asks you to sign in or create an account (see [Accounts & security](#-accounts--security)).
 
 ### Windows: from source
-Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native window and for the optional Rust kernels (`scriptsuild-native.ps1`; faster GARCH/HMM fits, same results; Python 3.12+).
+Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native window and for the optional Rust kernels (`scripts\build-native.ps1`; faster GARCH/HMM fits, same results; Python 3.12+).
 
 ```powershell
-powershell -File scripts\dev.ps1 worker    # terminal A: Python worker (stdlib only, nothing to install)
+powershell -File scripts\dev.ps1 worker    # terminal A: Python worker (stdlib core, nothing to install; optional packs: dev.ps1 packs status)
 powershell -File scripts\dev.ps1 web       # terminal B: UI with hot reload at http://127.0.0.1:1431 (worker 18111; -Slot 2: 1432 / 18112)
 powershell -File scripts\dev.ps1 desktop   # or: the native window
 powershell -File scripts\dev.ps1 test      # Python tests + TypeScript check
@@ -244,7 +245,7 @@ flowchart LR
     UI["Web UI<br/>TypeScript · Vite<br/>panels, search, themes"]
     SUP["Worker supervisor<br/>health · respawn · sign-in"]
   end
-  W["Python worker<br/>127.0.0.1:18100<br/>stdlib only · SQLite cache"]
+  W["Python worker<br/>127.0.0.1:18100<br/>stdlib core · optional packs · SQLite cache"]
   SRC[("Data sources<br/>CVM · B3 · BCB · brapi · SEC<br/>Tiingo · FRED · ECB · IMF …")]
   AI[("Anthropic API<br/>ASK")]
   SB[("Supabase<br/>accounts · encrypted vault<br/>settings sync")]
@@ -256,6 +257,7 @@ flowchart LR
 ```
 
 - **UI** (`apps/desktop/src`): one module per function, lazy-loaded. The panel manager handles windows, snapping, workspaces and link groups. The shell provides the top bar, search, function gallery and themes.
+- **Optional packs** (`packs.py`, [docs/packs.md](docs/packs.md)): numpy/pandas/scipy/statsmodels (`analysis`), matplotlib (`plots`) and pydantic (`schema`) ship as hash-locked wheels in the installer and are installed per user only after a confirmation; a function that needs one shows an install card, and everything else runs without them.
 - **Worker** (`sidecar/src/personalbb_worker`): routes registered per module. It has a bounded HTTP pool, single-flight fetches with retries, per-source circuit breakers, a raw cache with a size limit, daily SQLite backups and a cross-site request guard.
 - **Shell** (`apps/desktop/src-tauri`): starts and supervises the worker, replaces stale or dev workers, and requires sign-in in installed builds.
 
@@ -293,7 +295,7 @@ docs/                Design notes, plans, research, screenshots
   - UI tests: `npm test` in `apps/desktop`
   - type check: `tsc --noEmit -p apps/desktop`
 - **CI** (`.github/workflows/ci.yml`): Python suite, accounts SQL on Postgres 16, UI typecheck/tests/build/boot-JS budget and a Windows build. A nightly canary calls the live sources and opens an issue when one breaks.
-- **Rust kernels** (`sidecar/native`, PyO3): optional Rust twins of the GARCH likelihood and the HMM fit, bit-identical to the Python code that stays as fallback. Build with `scriptsuild-native.ps1`; `PERSONALBB_NATIVE=0` turns them off; DIAG shows whether they loaded. Details in `sidecar/native/README.md`.
+- **Rust kernels** (`sidecar/native`, PyO3): optional Rust twins of the GARCH likelihood and the HMM fit, bit-identical to the Python code that stays as fallback. Build with `scripts\build-native.ps1`; `PERSONALBB_NATIVE=0` turns them off; DIAG shows whether they loaded. Details in `sidecar/native/README.md`.
 - **Tools:** `pnpm run budget` checks the boot-JS budget; `pnpm run smoke` opens every function in fixtures mode. `PERSONALBB_MODE=fixtures` runs fully offline.
 - **Disk-friendly:** no per-edit builds, shared pnpm/Cargo/Vite stores outside the repo, zero Python dependencies. `scripts\dev-storage.ps1 status` reports usage.
 

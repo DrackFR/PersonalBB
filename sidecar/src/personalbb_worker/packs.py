@@ -719,7 +719,9 @@ def remove(pack: str, confirm: bool = False) -> dict:
             shutil.rmtree(trash, ignore_errors=True)
             _jobs.pop(pack, None)
             _disk_cache.clear()
-            return {"removed": True}
+            # Loaded DLLs (numpy/scipy imported in this process) keep the renamed folder on disk: the pack is gone
+            # from sys.path and status, and activate() deletes the leftover at the next start.
+            return {"removed": True, "cleanup_pending": trash.exists()}
         finally:
             _release(lockf)
 

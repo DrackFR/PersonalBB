@@ -6,9 +6,9 @@ missing, the UI shows an install card instead of the panel. Rule and approvals: 
 
 | Pack | Libraries | Enables | Download / disk |
 |---|---|---|---|
-| `schema` | pydantic | strict validation of external data | 2.8 / 8 MB |
-| `analysis` | numpy, pandas, scipy, statsmodels | REG, PAIR (Johansen/Granger), SDIAG | 72.8 / 234 MB |
-| `plots` (needs `analysis`) | matplotlib | statistical charts rendered in the worker | 19.6 / 52 MB |
+| `schema` | pydantic | strict validation of external data | 2.8 / 11 MB |
+| `analysis` | numpy, pandas, scipy, statsmodels | REG, PAIR (Johansen/Granger), SDIAG | 72.8 / ≈ 310–330 MB |
+| `plots` (needs `analysis`) | matplotlib | statistical charts rendered in the worker | 19.6 / 66 MB |
 
 ## Where they live
 - Installed app: `%LOCALAPPDATA%\PersonalBB\packs\cp313-win_amd64\<pack>\` (one pip `--target` folder per pack, with a
@@ -59,4 +59,4 @@ uses it (`_isolation.py` otherwise pins a fresh empty packs dir).
   (it removes and refetches wrong files); if PyPI itself changed a file, stop and report.
 - **DLL load failure on import (Windows):** reinstall the pack; a half-removed folder is finished at the next worker start.
 - **matplotlib slow on the first import:** it builds its font cache in `<packs>\cp313-win_amd64\_mplcache` once.
-- **Disk space:** `analysis` needs about 234 MB; removing a pack frees it.
+- **Disk space:** `analysis` needs about 310–330 MB (unpacked files plus the `.pyc` pip compiles); removing a pack frees it. When its libraries are loaded in the running worker (Windows keeps the DLLs open), the folder is renamed aside and deleted at the next start; SOURCES says so.

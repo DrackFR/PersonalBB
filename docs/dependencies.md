@@ -21,7 +21,7 @@ resolved closure of the approved libraries (pydantic, numpy, pandas, scipy, stat
 installer tool; the SPDX identifiers were checked against the licence file each wheel ships (`THIRD-PARTY-LICENSES.txt`
 is generated from those files), not only against PyPI classifiers (several still say just "BSD License").
 
-**`schema`** (2.8 MB download, 8 MB on disk): strict validation of external data in the functions that use it.
+**`schema`** (2.8 MB download, ≈ 11 MB on disk): strict validation of external data in the functions that use it.
 
 | Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ is generated from those files), not only against PyPI classifiers (several still
 | typing-extensions | 4.16.0 | PSF-2.0 | 0.05 / 0.2 | pydantic, typing-inspection (also in `analysis`) |
 | typing-inspection | 0.4.5 | MIT | 0.01 / 0.1 | pydantic |
 
-**`analysis`** (72.8 MB download, 234 MB on disk): `REG`, `PAIR` (Johansen, Granger, MacKinnon values), `SDIAG`
+**`analysis`** (72.8 MB download, ≈ 310–330 MB on disk incl. compiled bytecode): `REG`, `PAIR` (Johansen, Granger, MacKinnon values), `SDIAG`
 (Shapiro-Wilk, distribution fits). stdlib could not do these: Johansen, regression diagnostics and the exact
 distribution tests are a large numerical code base, and a hand-written version would be unverified.
 
@@ -54,7 +54,7 @@ distribution tests are a large numerical code base, and a hand-written version w
 statsmodels 0.15 added `formulaic`, which pulls `interface-meta`, `narwhals` and `wrapt`: they are part of its resolved
 closure, not separate choices (2026-11-09 approval covers statsmodels and what it requires).
 
-**`plots`** (requires `analysis`; 19.6 MB download, 52 MB on disk; installs only its own wheels, numpy is not duplicated):
+**`plots`** (requires `analysis`; 19.6 MB download, ≈ 66 MB on disk; installs only its own wheels, numpy is not duplicated):
 statistical charts rendered in the worker (matplotlib `Agg`: regression diagnostics, residual panels). stdlib has no
 charting; the SVG the UI draws by hand cannot render these panels.
 

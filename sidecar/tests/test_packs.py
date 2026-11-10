@@ -258,7 +258,7 @@ class InstallTest(FakePacks):
                          [], "no temp/old leftovers")
         self.install("fakea")  # over an existing folder
         self.assertEqual(self.st("fakea")["status"], "installed")
-        self.assertEqual(packs.remove("fakea", True), {"removed": True})
+        self.assertEqual(packs.remove("fakea", True), {"removed": True, "cleanup_pending": False})
         self.assertEqual(self.st("fakea")["status"], "missing")
         self.assertFalse((self.root / "fakea").exists())
 

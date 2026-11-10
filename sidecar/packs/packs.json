@@ -17,7 +17,7 @@
    },
    "size_mb": {
     "download": 2.8,
-    "disk": 8
+    "disk": 11
    },
    "dists": [
     {
@@ -66,7 +66,7 @@
    },
    "size_mb": {
     "download": 72.8,
-    "disk": 234
+    "disk": 310
    },
    "dists": [
     {
@@ -82,7 +82,7 @@
     {
      "name": "scipy",
      "version": "1.18.1",
-     "license": "BSD License"
+     "license": "BSD-3-Clause"
     },
     {
      "name": "statsmodels",
@@ -92,7 +92,7 @@
     {
      "name": "patsy",
      "version": "1.0.3",
-     "license": "2-clause BSD"
+     "license": "BSD-2-Clause AND PSF-2.0"
     },
     {
      "name": "python-dateutil",
@@ -153,13 +153,13 @@
    },
    "size_mb": {
     "download": 19.6,
-    "disk": 52
+    "disk": 66
    },
    "dists": [
     {
      "name": "matplotlib",
      "version": "3.11.2",
-     "license": "Python Software Foundation License"
+     "license": "LicenseRef-Matplotlib (PSF-based)"
     },
     {
      "name": "contourpy",
@@ -169,7 +169,7 @@
     {
      "name": "cycler",
      "version": "0.12.1",
-     "license": "BSD License"
+     "license": "BSD-3-Clause"
     },
     {
      "name": "fonttools",
@@ -179,7 +179,7 @@
     {
      "name": "kiwisolver",
      "version": "1.5.1",
-     "license": "BSD License"
+     "license": "BSD-3-Clause"
     },
     {
      "name": "pillow",

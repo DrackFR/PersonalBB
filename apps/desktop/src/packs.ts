@@ -198,11 +198,14 @@ export async function packsSection(onChange: () => void, signal?: AbortSignal): 
         el("button", { class: "btn", onclick: reset }, t("Cancelar", "Cancel")));
       const remove = async () => {
         try {
-          const r = await post<{ removed: boolean; pending_restart?: boolean }>("/api/packs/remove", { pack: p.id, confirm: true });
+          const r = await post<{ removed: boolean; pending_restart?: boolean; cleanup_pending?: boolean }>("/api/packs/remove", { pack: p.id, confirm: true });
           invalidatePacks();
           toast(r.pending_restart
             ? t("Remoção pendente: termina ao reiniciar o serviço de dados", "Removal pending: completes when the data service restarts")
-            : t("Pacote removido", "Pack removed"));
+            : r.cleanup_pending
+              ? t("Pacote removido; o espaço em disco é liberado ao reiniciar o serviço de dados (arquivos em uso)",
+                  "Pack removed; the disk space is freed when the data service restarts (files in use)")
+              : t("Pacote removido", "Pack removed"));
           onChange();
         } catch (e) {
           own.replaceChildren(el("span", { class: "pk-err" }, String((e as Error).message)));
