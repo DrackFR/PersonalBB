@@ -94,6 +94,16 @@ STATIC = [
     ("FILING_ALERT", "Alertas de fatos relevantes / 8-K", "Material fact / 8-K alerts", "Mercado", "evento", "evento", f"{BR} · {US}",
      "CVM IPE · SEC EDGAR", "fonte", "ALRT", "Novos documentos dos tickers das suas listas W (CVM com dias de atraso).",
      "New filings for the tickers in your W lists (CVM data lags by days)."),
+    ("INSIDER_TX", "Negociações de insiders", "Insider transactions", "Propriedade", "ações / moeda", "evento",
+     f"{BR} · {US}", "brapi Pro (CVM, Res. 44) · SEC EDGAR Form 4", "fonte", "INS",
+     "B3: movimentações mensais por cargo (sem nomes); EUA: cada Form 4/4A por pessoa, códigos P/S contam como "
+     "compra/venda. Saldo mensal, por cargo e razão compra/venda calculados aqui.",
+     "B3: monthly movements by role (no names); US: each Form 4/4A per person, codes P/S count as buy/sell. "
+     "Monthly net, per-role summary and buy/sell ratio computed in-house."),
+    ("INST_HOLDERS_13F", "Detentores institucionais (13F)", "Institutional holders (13F)", "Propriedade", "US$ / ações",
+     "trimestral (até 45 dias)", US, "SEC Form 13F data sets", "fonte", "HDSI",
+     "Gestoras com mais de US$100 mi: ações e valor declarados, % do total declarado, variação no trimestre; opções à parte.",
+     "Managers over US$100M: reported shares and value, % of the reported total, quarter-over-quarter change; options apart."),
 ]
 
 UNIT_EN = {"pct": "%", "money": "money", "multiple": "×", "x": "×", "price": "money", "count": "count", "text": "text", "pp": "p.p."}

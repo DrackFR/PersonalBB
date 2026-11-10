@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config, store
+from .redaction import redact_url
 
 USER_AGENT = "PersonalBB/0.1 (private single-user research terminal)"
 
@@ -132,9 +133,11 @@ class SingleFlight:
 # call, however many tries it took ("retries" counts the extra tries); "short_circuited" counts the requests
 # refused while the circuit was open (they never reach the network, so they are not calls).
 STATS: dict[str, dict] = {}
-# Minimum seconds between requests per provider (politeness / documented limits).
-MIN_INTERVAL = {"SEC EDGAR": 0.12, "Tiingo": 0.2, "Coinbase": 0.12, "Binance": 0.05, "Finnhub": 0.25, "CoinGecko": 1.0}
-_last_call: dict[str, float] = {}
+# Minimum seconds between requests per provider (politeness / documented limits). The limit is per process: every
+# thread of this worker shares one schedule per source, but two workers (the installed app and a dev worker) each
+# keep their own. SEC EDGAR: 0.11 s is ~9 requests/s, under the SEC fair-access limit of 10/s.
+MIN_INTERVAL = {"SEC EDGAR": 0.11, "Tiingo": 0.2, "Coinbase": 0.12, "Binance": 0.05, "Finnhub": 0.25, "CoinGecko": 1.0}
+_last_call: dict[str, float] = {}  # source -> _monotonic() time of its last reserved slot
 _lock = threading.Lock()
 
 RETRY_STATUSES = frozenset({429, 502, 503, 504})
@@ -169,14 +172,23 @@ def _stat(source: str, ok: bool, error: str | None = None) -> None:
 
 
 def _throttle(source: str) -> None:
+    """Wait for this source's next free slot (MIN_INTERVAL seconds after the previous one), per process.
+
+    The slot is reserved under the lock before sleeping, so concurrent callers queue at exact gap-spaced slots: no
+    burst (an idle source gets one immediate slot, never a backlog of credit) and no drift (slots chain from the
+    reserved time, not from when a sleeper woke up). Uses the patchable _monotonic/_sleep (a wall-clock jump can
+    neither stall nor unleash requests)."""
     gap = MIN_INTERVAL.get(source)
     if not gap:
         return
     with _lock:
-        wait = _last_call.get(source, 0) + gap - time.time()
-        _last_call[source] = time.time() + max(0.0, wait)
+        now = _monotonic()
+        last = _last_call.get(source)
+        slot = now if last is None else max(now, last + gap)
+        _last_call[source] = slot
+    wait = slot - now
     if wait > 0:
-        time.sleep(wait)
+        _sleep(wait)
 
 
 def _breaker_enter(source: str) -> None:
@@ -303,15 +315,17 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
     try:
         for attempt in range(MAX_RETRIES + 1):
             healthy = None
+            invalid_url = False
             _throttle(source)
             try:
                 resp = urllib.request.urlopen(req, timeout=timeout, context=_SSL)
             except urllib.error.HTTPError as e:
                 _count_request(source)
                 err, transient, healthy = _http_error(source, e), e.code in RETRY_STATUSES, not _unhealthy_status(e.code)
-            except (http.client.InvalidURL, ValueError) as e:
-                # Its text quotes the path and query string (which may carry a token): never copied.
-                raise _fatal(source, "URL inválida") from e
+            except (http.client.InvalidURL, ValueError):
+                # Its text quotes the path and query string (which may carry a token): never copied, nor chained
+                # (raised below, outside this handler, so neither __cause__ nor __context__ holds it).
+                invalid_url = True
             except _NETWORK_ERRORS as e:
                 if _is_cert_error(e):
                     raise _fatal(source, "certificado TLS inválido") from e
@@ -325,6 +339,8 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
                 else:
                     healthy = True
                     return out
+            if invalid_url:
+                raise _fatal(source, "URL inválida") from None
             delay = _retry_delay(attempt, err.retry_after, started) if retry and transient else None
             if delay is None:
                 _stat(source, False, "network error" if err.status is None else f"HTTP {err.status}")
@@ -334,6 +350,17 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
             _sleep(delay)
     finally:
         _breaker_exit(source, healthy)
+
+
+def _request(source: str, url: str, **kw) -> urllib.request.Request:
+    """urllib.request.Request, whose ValueError for a malformed URL ("unknown url type: '…'") quotes the whole URL,
+    query string and token included: replaced by a SourceError without it, raised outside the handler so neither
+    __cause__ nor __context__ keeps the original."""
+    try:
+        return urllib.request.Request(url, **kw)
+    except ValueError:
+        pass
+    raise _fatal(source, "URL inválida") from None
 
 
 def _read_all(resp) -> tuple[bytes, dict]:
@@ -481,7 +508,7 @@ def quota_usage(month: str | None = None) -> dict:
 
 def get_bytes(url: str, source: str, timeout: float = 60, headers: dict | None = None) -> bytes:
     """GET with provider stats, retries and the circuit breaker. Error messages never include the URL."""
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
+    req = _request(source, url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
     data, _ = _send(req, source, timeout, True, _read_all)
     _stat(source, True)
     return _gunzip(data)
@@ -507,7 +534,7 @@ def request_json(url: str, source: str, headers: dict | None = None, data: dict 
         hdrs.setdefault("Content-Type", "application/json")
     elif data is not None:
         body = urllib.parse.urlencode(data).encode()
-    req = urllib.request.Request(url, data=body, headers=hdrs)
+    req = _request(source, url, data=body, headers=hdrs)
     raw, out_h = _send(req, source, timeout, body is None if idempotent is None else idempotent, _read_all)
     raw = _gunzip(raw)
     try:
@@ -528,7 +555,7 @@ def open_stream(url: str, source: str, headers: dict | None = None, json_body: o
     if json_body is not None:
         body = json.dumps(json_body).encode("utf-8")
         hdrs.setdefault("Content-Type", "application/json")
-    req = urllib.request.Request(url, data=body, headers=hdrs)
+    req = _request(source, url, data=body, headers=hdrs)
     return _send(req, source, timeout, False, lambda resp: resp)
 
 
@@ -567,7 +594,11 @@ def read_meta(meta_path: Path) -> dict | None:
         meta = json.loads(meta_path.read_text("utf-8"))
     except (OSError, ValueError):
         return None
-    return meta if isinstance(meta, dict) and isinstance(meta.get("fetched_epoch"), (int, float)) else None
+    if not (isinstance(meta, dict) and isinstance(meta.get("fetched_epoch"), (int, float))):
+        return None
+    if isinstance(meta.get("url"), str):  # files written before the url was redacted on write
+        meta["url"] = redact_url(meta["url"])
+    return meta
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
@@ -631,8 +662,8 @@ def _refresh_file(url: str, source: str, path: Path, ttl_seconds: float, headers
         raise
     _atomic_write(path, data)
     # ttl is recorded so cachegc never evicts a file its caller still considers fresh.
-    meta = {"url": url, "source": source, "fetched_at": now_iso(), "fetched_epoch": time.time(), "bytes": len(data),
-            "ttl": ttl_seconds}
+    meta = {"url": redact_url(url), "source": source, "fetched_at": now_iso(), "fetched_epoch": time.time(),
+            "bytes": len(data), "ttl": ttl_seconds}
     _atomic_write(meta_path, json.dumps(meta).encode("utf-8"))
     return path, meta
 
