@@ -2,7 +2,7 @@
 // throw uncaught errors or leave their panel empty. Run: pnpm run smoke (Playwright must be installed).
 //
 // Starts a fixtures worker and the Vite dev server on PERSONALBB_SMOKE_WORKER_PORT / PERSONALBB_SMOKE_UI_PORT
-// (defaults 18206 / 1436), or reuses running ones given PERSONALBB_SMOKE_UI_URL (the UI must already proxy /api to a
+// (defaults 18159 / 1459; must stay inside 1440-1459 / 18140-18159), or reuses running ones given PERSONALBB_SMOKE_UI_URL (the UI must already proxy /api to a
 // fixtures worker). Options (env): PERSONALBB_SMOKE_ONLY=CHART,DES (subset), PERSONALBB_SMOKE_REPORT=<file.json>
 // (default: smoke-report.json in the OS temp dir), PERSONALBB_SMOKE_LANES=<parallel pages> (default 4).
 // Exit code: 0 when every function passed, 1 otherwise.
@@ -18,8 +18,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.resolve(here, "..");
 const repo = path.resolve(desktop, "../..");
 const env = process.env;
-const WORKER_PORT = Number(env.PERSONALBB_SMOKE_WORKER_PORT ?? 18206);
-const UI_PORT = Number(env.PERSONALBB_SMOKE_UI_PORT ?? 1436);
+const WORKER_PORT = Number(env.PERSONALBB_SMOKE_WORKER_PORT ?? 18159);
+const UI_PORT = Number(env.PERSONALBB_SMOKE_UI_PORT ?? 1459);
+// Agent/test range only (repo/CLAUDE.md section 1.3): never the installed app's 1420 / 18100, and never outside 1440-1459 / 18140-18159.
+if (!env.PERSONALBB_SMOKE_UI_URL
+    && !(UI_PORT >= 1440 && UI_PORT <= 1459 && WORKER_PORT >= 18140 && WORKER_PORT <= 18159)) {
+  console.error(`smoke: refusing ports ${UI_PORT}/${WORKER_PORT}; use UI 1440-1459 and worker 18140-18159 (never 1420 / 18100)`);
+  process.exit(2);
+}
 const LANES = Number(env.PERSONALBB_SMOKE_LANES ?? 4);
 const REPORT = env.PERSONALBB_SMOKE_REPORT ?? path.join(tmpdir(), "smoke-report.json");
 /** How long a panel may take to settle (skeleton gone), and how long late errors are awaited after that. */

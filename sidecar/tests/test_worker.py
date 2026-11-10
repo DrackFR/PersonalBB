@@ -1,15 +1,12 @@
 """Stdlib unittest suite. Run: python -m unittest discover -s sidecar/tests (with PYTHONPATH=sidecar/src)."""
 
+from _isolation import TMP as _TMP  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import os
-import tempfile
 import unittest
 from datetime import date
 
-_tmp = tempfile.mkdtemp(prefix="pbb-test-")
-os.environ["PERSONALBB_MODE"] = "fixtures"
-os.environ["PERSONALBB_STATE_DIR"] = os.path.join(_tmp, "state")
-os.environ["PERSONALBB_DATA_DIR"] = os.path.join(_tmp, "data")
-os.environ["PERSONALBB_PROFILE"] = "test"  # config.py refuses dirs inside the real %LOCALAPPDATA%\PersonalBB
+os.environ["PERSONALBB_MODE"] = "fixtures"  # this suite runs in fixtures mode (_isolation defaults to live)
 
 from personalbb_worker import bonds, ledger, screen, store  # noqa: E402
 from personalbb_worker.calendar_br import business_days, easter, is_business_day  # noqa: E402

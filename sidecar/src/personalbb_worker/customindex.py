@@ -17,6 +17,8 @@ Weighting at each rebalance (information up to the session BEFORE the rebalance 
   LOWVOL   factor score: lowest σ over `lookback`; the `top` lowest, weights ∝ rank.
   FIXED    typed weights (renormalised over the members priced on the day).
   `max` < 100% caps every method's weights the same way (MINVAR inside the optimiser).
+  RP/MINVAR without an answer at a rebalance (short or flat window, solver not converging — ArithmeticError) use equal
+  weight of that rebalance's eligible members, BTST's fallback; each such rebalance adds a note "<day>: <reason>".
 Level: basis TR (default: total return, proceeds reinvested — quantdata series) or PR (price return: plain closes);
 USD members converted at PTAX when fx=BRL. Base value (default 1000) on the base date — the first rebalance on or after
 `start`; the initial purchase is not charged (an index starts at its base), every later rebalance pays `cost` bps on

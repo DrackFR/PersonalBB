@@ -16,7 +16,8 @@ Solvers (stdlib, exact up to rounding for n ≤ 40):
     neighbours (the Sharpe ratio is quasi-concave along the efficient frontier);
   - risk parity (equal risk contribution): Spinu's convex problem min ½y'Σy − Σ b_i ln y_i by cyclical coordinate
     descent (Griveau-Billion, Richard & Roncalli 2013), w = y / Σy. Long-only; the cap is not imposed (it would break
-    the equal contributions) — a breach is reported.
+    the equal contributions) — a breach is reported. Converged = every Euler risk share within RP_ACCEPT of its
+    budget; otherwise ArithmeticError, and PORTOPT leaves the RP row out with rp_error and a note (no stand-in).
 Risk contributions are the Euler split of σ_p: w_i (Σw)_i / w'Σw (they add up to 100%).
 Caveats: historical μ is a noisy estimate of expected return and maximum-Sharpe weights are very sensitive to it;
 past covariance is not future covariance; no transaction costs or taxes.
@@ -227,22 +228,59 @@ def target_return(cov: list[list[float]], mu: list[float], m: float, lo: list[fl
     return qp(_ridge(cov), [0.0] * n, [[1.0] * n, list(mu)], [1.0, m], lo, hi, start)
 
 
+RP_MAX_ITER = 20000     # coordinate sweeps (typical inputs: < 20; ill-conditioned ones a few hundred — see risk_parity)
+RP_ACCEPT = 1e-9        # largest |risk share − budget share| accepted as converged when the sweeps run out
+
+
 def risk_parity(cov: list[list[float]], budgets: list[float] | None = None, tol: float = 1e-12) -> list[float]:
-    """Equal (or budgeted) risk contributions, long-only, fully invested."""
+    """Equal (or budgeted) risk contributions, long-only, fully invested.
+
+    Cyclic coordinate descent on y_i (Σy)_i = b_i (Griveau-Billion, Richard & Roncalli 2013), b normalised to Σb = 1,
+    w = y / Σy. After every sweep y is rescaled by √(Σb / y'Σy) — the exact minimiser of the convex objective
+    ½y'Σy − Σ b_i ln y_i along the scale direction, so it only lowers it; without it near-singular but well-posed Σ
+    (a nearly opposite pair, n equicorrelated near ρ = −1/(n−1)) crawls along that direction for > 20 000 sweeps.
+    Sweeps stop once max_i |y_i (Σy)_i − b_i| < tol (y'Σy = Σb = 1, so this is in risk-share units). Convergence is
+    then checked on the result itself: the Euler risk shares w_i (Σw)_i / w'Σw must be within max(tol, RP_ACCEPT) of
+    the budget shares b_i. Otherwise — sweeps exhausted far from the fixed point, a non-finite iterate, w'Σw ≤ 0 (e.g.
+    a pair with ρ = −1 exactly: a zero-variance mix, risk shares 0/0, no answer) — it raises a plain ArithmeticError
+    (BTST/CIX fall back to equal weight, flagged; PORTOPT/ERA report RP as unavailable). RP_ACCEPT sits well above the
+    float floor of the y-residual (≈ 1e-13…1e-12 up to 250 assets), so a run that only missed tol by rounding is not
+    reported as a failure."""
     n = len(cov)
     b = budgets or [1.0 / n] * n
+    tb = sum(b)
+    if any(x < 0 for x in b) or not tb > 0:
+        raise ValueError("paridade de risco: orçamentos de risco devem ser ≥ 0 e somar mais que zero")
+    b = [x / tb for x in b]          # the tolerances below are in risk-share units
     if any(cov[i][i] <= 0 for i in range(n)):
         raise ValueError("paridade de risco: ativo sem variância")
     y = [1.0 / math.sqrt(cov[i][i]) for i in range(n)]
-    for _ in range(20000):
+    sweeps = 0
+    for sweeps in range(1, RP_MAX_ITER + 1):
         for i in range(n):
             s = sum(cov[i][j] * y[j] for j in range(n) if j != i)
             y[i] = (-s + math.sqrt(s * s + 4 * cov[i][i] * b[i])) / (2 * cov[i][i])
         sy = mat_vec(cov, y)
+        q = dot(y, sy)
+        if q > 0 and math.isfinite(q):           # optimal scale: y'Σy = Σb = 1
+            c = 1.0 / math.sqrt(q)
+            y = [c * x for x in y]
+            sy = [c * x for x in sy]
         if max(abs(y[i] * sy[i] - b[i]) for i in range(n)) < tol:
             break
     t = sum(y)
-    return [x / t for x in y]
+    w = [x / t for x in y]
+    sw = mat_vec(cov, w)
+    var = dot(w, sw)
+    # Precision note: the shares divide by w'Σw, so as the portfolio variance → 0 (a nearly opposite pair: σ_p² ∝ 1 + ρ)
+    # their rounding error can grow like ε / (1 + ρ), so a near-degenerate input may be reported as not converged once
+    # that bound nears RP_ACCEPT (1 + ρ ≲ 1e-7; the 2-asset case is exact by symmetry). That is the honest side to err on.
+    spread = max(abs(w[i] * sw[i] / var - b[i]) for i in range(n)) if var > 0 else math.nan
+    if not spread <= max(tol, RP_ACCEPT):        # also catches NaN (non-finite iterate, w'Σw ≤ 0)
+        raise ArithmeticError(
+            f"paridade de risco não convergiu ({sweeps} iterações; maior desvio das contribuições de risco {spread:.1e}) / "
+            f"risk parity did not converge ({sweeps} sweeps; largest risk-contribution deviation {spread:.1e})")
+    return w
 
 
 def stats(w: list[float], mu: list[float], cov: list[list[float]], rf: float) -> dict:
@@ -343,27 +381,37 @@ def optimise(names: list[str], cols: list[list[float]], rf: float, max_w: float,
     weights = {
         "MINVAR": front[0][1],
         "MAXSHARPE": max_sharpe(mu, cov, rf, lo, hi, front),
-        "RP": risk_parity(cov),
         "EW": [1.0 / n] * n,
     }
+    # Risk parity that does not converge has no answer: its row is left out and rp_error says why (h_portopt adds a
+    # note). Not the last iterate (it does not have equal contributions) and not EW (that would be mislabelled).
+    rp_error = None
+    try:
+        weights["RP"] = risk_parity(cov)
+    except ArithmeticError as e:
+        if type(e) is not ArithmeticError:       # ZeroDivisionError / OverflowError are bugs, not solver outcomes
+            raise
+        rp_error = str(e)
     more: dict = {}
     if extras is not None:
         more = _extra_methods(names, cols, mu, cov, rf, lo, hi, weights, extras)
     rows = []
     for mid, pt, en in METHODS + (EXTRA_METHODS if extras is not None else []) \
             + ([("CURRENT", "Carteira atual", "Current portfolio")] if current else []):
+        if mid not in weights and mid != "CURRENT":
+            continue
         w = weights[mid] if mid != "CURRENT" else [current.get(x, 0.0) for x in names]
         s = stats(w, mu, cov, rf)
         rows.append({"id": mid, "pt": pt, "en": en, "ret": s["ret"], "vol": s["vol"], "sharpe": s["sharpe"],
                      "weights": {x: _clean(v) for x, v in zip(names, w)},
                      "rc": {x: _clean(v) for x, v in zip(names, s["rc"])}}
                     | (downside_stats(cols, w, extras.get("beta", 0.95)) if extras is not None else {}))
-    rp_max = max(weights["RP"])
+    rp_max = max(weights["RP"]) if "RP" in weights else 0.0
     vols = [math.sqrt(cov[i][i]) for i in range(n)]
     corr = [[cov[i][j] / (vols[i] * vols[j]) if vols[i] and vols[j] else None for j in range(n)] for i in range(n)]
     return {
         "methods": rows, "mu": mu, "vol": vols, "corr": corr, "shrinkage": delta, "max_weight_effective": eff_max,
-        "rp_breach": rp_max > eff_max + 1e-9,
+        "rp_breach": rp_max > eff_max + 1e-9, "rp_error": rp_error,
         "frontier": [{"ret": m, "vol": stats(w, mu, cov, rf)["vol"], "sharpe": stats(w, mu, cov, rf)["sharpe"],
                       "weights": {x: _clean(v) for x, v in zip(names, w)}} for m, w in front],
     } | more
@@ -919,6 +967,8 @@ def h_portopt(q):
                      "para os pesos somarem 100%")
     if res["rp_breach"]:
         notes.append("paridade de risco não respeita o teto por ativo (impor o teto quebraria a igualdade das contribuições)")
+    if res["rp_error"]:
+        notes.append(f"paridade de risco omitida: {res['rp_error']}")
     if current and source == "ledger":
         notes.append("carteira atual = posições do LEDGER a preço de mercado (USD pela PTAX), só os ativos modelados, sem caixa")
     assets = [{"ticker": t, "mu": res["mu"][i], "vol": res["vol"][i],
@@ -929,6 +979,7 @@ def h_portopt(q):
         "rf": rf, "rf_source": "CDI (BCB SGS 12): média diária da janela × 252",
         "cov": cov_method, "shrinkage": res["shrinkage"], "max_weight": max_w, "min_weight": min_w,
         "max_weight_effective": res["max_weight_effective"], "assets": assets, "methods": res["methods"],
+        "rp_error": res["rp_error"],
         "frontier": res["frontier"], "corr": res["corr"], "excluded": excluded, "notes": notes,
         "basis": "retornos diários de retorno total (proventos reinvestidos; USD em BRL pela PTAX), μ aritmético × 252",
         "as_of": date.today().isoformat(),

@@ -356,7 +356,8 @@ register({
     const side = el("div", { class: "tl-side" }, el("div", { class: "muted", style: { padding: "6px" } }, t("carregando esquema…", "loading schema…")));
     const msg = el("div", { class: "note", style: { margin: "4px 0" } }, t("Ctrl+Enter executa · somente leitura", "Ctrl+Enter runs · read-only"));
     const res = el("div", { class: "tl-res" });
-    v.body.replaceChildren(el("div", { class: "tl-split" }, side, el("div", { class: "tl-main" }, ta, msg, res)));
+    const outsideNote = el("div", { class: "note", style: { margin: "4px 0", borderLeftColor: "var(--stale)", display: "none" } });
+    v.body.replaceChildren(el("div", { class: "tl-split" }, side, el("div", { class: "tl-main" }, outsideNote, ta, msg, res)));
 
     const insert = (text: string) => {
       const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
@@ -415,13 +416,21 @@ register({
     // Plain-language question → SQL written by the AI into the editor (shown, not run: Run executes it read-only).
     const askIn = el("input", { placeholder: t("✦ pergunte em português (IA escreve o SQL)", "✦ ask in plain language (AI writes the SQL)"),
                                 style: { width: "280px" } }) as HTMLInputElement;
+    ta.addEventListener("input", () => { outsideNote.style.display = "none"; });
     askIn.addEventListener("keydown", async (e) => {
       if (e.key !== "Enter" || !askIn.value.trim()) return;
       e.stopPropagation();
       askIn.disabled = true;
+      outsideNote.style.display = "none";
       try {
         const r = await nlSql(askIn.value);
         ta.value = r.sql;
+        const out = r.outside_schema ?? [];
+        const cls: Record<string, string> = { personal: t("pessoal", "personal"), never: t("restrita", "restricted"), unclassified: t("sem classe", "unclassified") };
+        outsideNote.style.display = out.length ? "" : "none";
+        outsideNote.textContent = out.length
+          ? t("Lê tabelas fora do que a IA pode ver: ", "Reads tables outside what the AI can see: ") + out.map((o) => `${o.table} (${cls[o.class] ?? o.class})`).join(", ")
+          : "";
         toast(`${r.explanation}${r.invalid ? ` — ${r.invalid}` : ""} · US$ ${num(r.cost, 4)}`, 8000);
       } catch (err) {
         toast(String((err as Error).message));

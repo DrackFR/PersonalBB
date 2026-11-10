@@ -3,6 +3,7 @@ look-ahead, it rotates with the cycle) and the assembled payload with the source
 
 import _isolation  # noqa: F401  (throwaway state dir before importing the worker)
 
+import contextlib
 import unittest
 from datetime import date
 from unittest import mock
@@ -43,6 +44,28 @@ class Era(unittest.TestCase):
             if k != "RP":
                 self.assertLessEqual(max(w.values()), 0.4 + 1e-6)
 
+    def test_portfolios_risk_parity_not_converging_is_omitted(self):
+        import random
+        from personalbb_worker import optimiser as O
+        rnd = random.Random(1)
+        cols = [[rnd.gauss(0.01 * (i + 1), 0.04) + 0.02 * (i % 2) * rnd.gauss(0, 1) for _ in range(60)] for i in range(4)]
+        ok = E.portfolios(["A", "B", "C", "D"], cols, 0.05, 0.4)
+        notes: list[str] = []
+        with mock.patch.object(O, "RP_MAX_ITER", 1):
+            bad = E.portfolios(["A", "B", "C", "D"], cols, 0.05, 0.4, "LW", notes, "fase expansion")
+        self.assertEqual(list(bad), ["MAXSHARPE", "MINVAR", "RP", "EW"])
+        self.assertIsNone(bad["RP"]["weights"])                       # no stand-in under the RP name
+        self.assertIsNone(bad["RP"]["sharpe"])
+        self.assertIn("risk parity did not converge", bad["RP"]["error"])
+        self.assertEqual(len(notes), 1)
+        self.assertTrue(notes[0].startswith("fase expansion: paridade de risco omitida — paridade de risco não convergiu"))
+        for k in ("MAXSHARPE", "MINVAR", "EW"):
+            self.assertEqual(bad[k], ok[k])
+        self.assertNotIn("error", ok["RP"])
+        with mock.patch.object(O, "risk_parity", side_effect=ZeroDivisionError("bug")):
+            with self.assertRaises(ZeroDivisionError):
+                E.portfolios(["A", "B", "C", "D"], cols, 0.05, 0.4)
+
     def _world(self, n=96):
         months = mlist("2017-01", n)
         phases = {}
@@ -67,7 +90,7 @@ class Era(unittest.TestCase):
         bt2 = E.walk_forward(months, R2, cdi, phases, ["EQ", "GOLD"], 1.0, "SAMPLE", cost_bps=0)
         self.assertEqual(bt["curves"]["era"][:-1], bt2["curves"]["era"][:-1])
 
-    def test_h_era_payload(self):
+    def _h_era(self, *patches):
         months, phases, R, _ = self._world(110)
         # daily-ish series: one point on the 28th of each month, plus the current (partial) month
         def series(t):
@@ -78,10 +101,13 @@ class Era(unittest.TestCase):
             return {"dates": ds + [date.today().isoformat()], "tr": tr + [v * 1.5], "name": t}
         data = {t: series(t) for t in ("BOVA11", "GOLD.CMD")}
         rates = {f"{m}-15": 0.0004 for m in mlist("2016-11", 140)}
-        with passthrough, mock.patch.object(E, "cycle_history", return_value=(phases, {"series": "FRED:X", "source": "s"})), \
-                mock.patch("personalbb_worker.quantdata.load", return_value=(data, {"SHORT3": "sem dados"}, [])), \
-                mock.patch("personalbb_worker.quantdata.cdi_rates", return_value=rates):
-            d = E.h_era({"tickers": "BOVA11,GOLD.CMD,SHORT3", "max": "100", "cov": "SAMPLE"})
+        with passthrough, mock.patch.object(E, "cycle_history", return_value=(phases, {"series": "FRED:X", "source": "s"})),                 mock.patch("personalbb_worker.quantdata.load", return_value=(data, {"SHORT3": "sem dados"}, [])),                 mock.patch("personalbb_worker.quantdata.cdi_rates", return_value=rates), contextlib.ExitStack() as st:
+            for p in patches:
+                st.enter_context(p)
+            return E.h_era({"tickers": "BOVA11,GOLD.CMD,SHORT3", "max": "100", "cov": "SAMPLE"})
+
+    def test_h_era_payload(self):
+        d = self._h_era()
         self.assertEqual([a["ticker"] for a in d["assets"]], ["BOVA11", "GOLD.CMD"])
         self.assertIn("SHORT3", d["excluded"])
         self.assertLess(d["until"], date.today().isoformat()[:7])        # the month in progress is left out
@@ -89,6 +115,24 @@ class Era(unittest.TestCase):
         self.assertEqual(set(d["by_phase"]), set(E.PHASE_ORDER))
         self.assertIsNone(d["by_phase"]["recovery"]["portfolios"])       # a phase never seen: no portfolio, not zeros
         self.assertEqual(d["by_phase"]["recovery"]["n"], 0)
+        self.assertFalse(any("paridade de risco" in n for n in d["notes"]))
+
+    def test_h_era_risk_parity_not_converging(self):
+        # RP is a display column in ERA: the payload still builds, RP carries the reason, the notes say where.
+        ok = self._h_era()
+        fail = ArithmeticError("paridade de risco não convergiu (1 iterações) / risk parity did not converge (1 sweeps)")
+        d = self._h_era(mock.patch("personalbb_worker.optimiser.risk_parity", side_effect=fail))
+        seen = [ph for ph in E.PHASE_ORDER if d["by_phase"][ph]["portfolios"]]
+        self.assertTrue(seen)
+        for ph in seen:
+            self.assertIsNone(d["by_phase"][ph]["portfolios"]["RP"]["weights"])
+            self.assertEqual(d["by_phase"][ph]["portfolios"]["RP"]["error"], str(fail))
+            self.assertIn(f"fase {ph}: paridade de risco omitida — {fail}", d["notes"])
+            self.assertEqual(d["by_phase"][ph]["portfolios"]["MAXSHARPE"], ok["by_phase"][ph]["portfolios"]["MAXSHARPE"])
+        self.assertIn(f"todos os meses: paridade de risco omitida — {fail}", d["notes"])
+        self.assertIsNone(d["all_months"]["RP"]["weights"])
+        self.assertEqual(d["recommended"], ok["recommended"])
+        self.assertEqual(d["backtest"], ok["backtest"])
 
     def test_h_era_validation(self):
         with self.assertRaises(ValueError):

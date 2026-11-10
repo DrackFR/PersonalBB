@@ -89,16 +89,31 @@ def _annual(cols: list[list[float]], cov_method: str) -> tuple[list[float], list
     return [m * 12 for m in mu], [[x * 12 for x in row] for row in cov]
 
 
-def portfolios(names: list[str], cols: list[list[float]], rf: float, max_w: float, cov_method: str = "LW") -> dict:
-    """Max Sharpe, min variance, risk parity and equal weight on monthly return columns (annualised ×12)."""
+def portfolios(names: list[str], cols: list[list[float]], rf: float, max_w: float, cov_method: str = "LW",
+               notes: list[str] | None = None, label: str = "") -> dict:
+    """Max Sharpe, min variance, risk parity and equal weight on monthly return columns (annualised ×12).
+    Risk parity that does not converge (optimiser.risk_parity raises ArithmeticError) has no answer: RP is
+    {"weights": None, …, "error": reason} and a note "<label>: …" goes to notes — never the last iterate or EW under
+    the RP name (it is a display column, not a held portfolio: nothing needs a stand-in)."""
     from . import optimiser as O
     n = len(names)
     mu, cov = _annual(cols, cov_method)
     lo, hi = O.bounds(n, max(max_w, 1.0 / n))
     front = O.frontier(mu, cov, lo, hi)
-    ws = {"MAXSHARPE": O.max_sharpe(mu, cov, rf, lo, hi, front), "MINVAR": front[0][1], "RP": O.risk_parity(cov), "EW": [1.0 / n] * n}
+    try:
+        rp, rp_error = O.risk_parity(cov), None
+    except ArithmeticError as e:
+        if type(e) is not ArithmeticError:       # ZeroDivisionError / OverflowError are bugs, not solver outcomes
+            raise
+        rp, rp_error = None, str(e)
+        if notes is not None:
+            notes.append(f"{label + ': ' if label else ''}paridade de risco omitida — {e}")
+    ws = {"MAXSHARPE": O.max_sharpe(mu, cov, rf, lo, hi, front), "MINVAR": front[0][1], "RP": rp, "EW": [1.0 / n] * n}
     out = {}
     for k, w in ws.items():
+        if w is None:
+            out[k] = {"weights": None, "ret": None, "vol": None, "sharpe": None, "error": rp_error}
+            continue
         s = O.stats(w, mu, cov, rf)
         out[k] = {"weights": {x: round(v, 6) if abs(v) > 1e-9 else 0.0 for x, v in zip(names, w)},
                   "ret": s["ret"], "vol": s["vol"], "sharpe": s["sharpe"]}
@@ -226,7 +241,7 @@ def build_era(names: list[str], country: str, max_w: float, cov_method: str, cos
         row["assets"] = {t: s for t, s in zip(names, asset_stats(cols, [cdi[i] for i in idx]))} if idx else {}
         row["cdi"] = sum(cdi[i] for i in idx) / len(idx) * 12 if idx else None
         if len(idx) >= ERA_MIN_PHASE:
-            row["portfolios"] = portfolios(names, cols, row["cdi"], max_w, cov_method)
+            row["portfolios"] = portfolios(names, cols, row["cdi"], max_w, cov_method, notes, f"fase {ph}")
         else:
             row["portfolios"] = None
         by_phase[ph] = row
@@ -237,11 +252,12 @@ def build_era(names: list[str], country: str, max_w: float, cov_method: str, cos
     while phases.get(m) == now_phase:
         run += 1
         m = _next_month(m, -1)
+    all_months = portfolios(names, [R[t] for t in names], rf_all, max_w, cov_method, notes, "todos os meses")
     rec_row = by_phase.get(now_phase) or {}
     if rec_row.get("portfolios"):
         rec, basis = rec_row["portfolios"]["MAXSHARPE"], "phase"
     else:
-        rec, basis = portfolios(names, [R[t] for t in names], rf_all, max_w, cov_method)["MAXSHARPE"], "all"
+        rec, basis = all_months["MAXSHARPE"], "all"
     bt = walk_forward(months, R, cdi, phases, names, max_w, cov_method, cost_bps)
     if excluded:
         notes.append("fora: " + "; ".join(f"{k} ({v})" for k, v in excluded.items()))
@@ -251,7 +267,7 @@ def build_era(names: list[str], country: str, max_w: float, cov_method: str, cos
         "assets": [{"ticker": t, "name": data[t].get("name") or ERA_NAMES.get(t)} for t in names],
         "since": months[0], "until": months[-1], "n_months": len(months), "rf": rf_all,
         "by_phase": by_phase, "recommended": {**rec, "phase": now_phase, "basis": basis, "method": "MAXSHARPE"},
-        "all_months": portfolios(names, [R[t] for t in names], rf_all, max_w, cov_method),
+        "all_months": all_months,
         "backtest": bt, "excluded": excluded, "notes": notes, "max_weight": max(max_w, 1.0 / len(names)), "cov": cov_method,
         "method": ["Retornos mensais de retorno total (proventos reinvestidos; USD em R$ pela PTAX). Cada mês recebe a fase do "
                    f"OECD CLI de {ERA_LAG} meses antes (a que já estava publicada). Carteira = máximo Sharpe (μ e Σ anualizados ×12, "

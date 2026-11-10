@@ -88,6 +88,47 @@ class NlSqlSchemaTest(unittest.TestCase):
         finally:
             ai.save_settings({"allow_portfolio": False})
 
+    def _ask(self, sql: str, allow: bool) -> dict:
+        ai.save_settings({"allow_portfolio": allow})
+        text = json.dumps({"sql": sql, "explanation": "x"})
+        fake = lambda kind, req: {"content": [{"type": "text", "text": text}], "_cost": 0.0, "model": "m"}  # noqa: E731
+        try:
+            with mock.patch.object(ai, "call", fake), mock.patch.object(ai, "text_of", lambda m: m["content"][0]["text"]):
+                return aidocs.nl_sql({"question": "q"})
+        finally:
+            ai.save_settings({"allow_portfolio": False})
+
+    def test_outside_schema_warning(self):
+        pub = next(n for n in sorted(self.names) if X.table_class(n) == X.PUBLIC)
+        never = next(n for n in sorted(self.names) if X.table_class(n) == X.NEVER and n not in ai.OWN_TABLES)
+        r = self._ask("SELECT * FROM ledger_txn", False)
+        self.assertEqual(r["outside_schema"], [{"table": "ledger_txn", "class": "personal"}])
+        self.assertTrue(r["sql"])  # warning only: the SQL is still returned
+        self.assertEqual(self._ask("SELECT * FROM ledger_txn", True)["outside_schema"], [])
+        self.assertEqual(self._ask(f"SELECT * FROM {pub}", False)["outside_schema"], [])
+        got = self._ask(f"SELECT * FROM {never}", True)["outside_schema"]
+        self.assertEqual(got, [{"table": never, "class": "never"}])
+        got = self._ask("SELECT * FROM zz_unclassified", False)["outside_schema"]
+        self.assertEqual(got, [{"table": "zz_unclassified", "class": "unclassified"}])
+        # subquery / CTE reads count too
+        got = self._ask("WITH a AS (SELECT * FROM ledger_txn) SELECT * FROM a", False)["outside_schema"]
+        self.assertEqual([o["table"] for o in got], ["ledger_txn"])
+
+    def test_outside_schema_kv_ownTables_and_functions(self):
+        pub = next(n for n in sorted(self.names) if X.table_class(n) == X.PUBLIC)
+        got = self._ask("SELECT * FROM kv_public, ledger_txn", False)["outside_schema"]
+        self.assertEqual([o["table"] for o in got], ["ledger_txn"])
+        for t in ("ai_conv", "ai_usage"):
+            self.assertEqual(self._ask(f"SELECT * FROM {t}", True)["outside_schema"], [{"table": t, "class": "never"}])
+        got = self._ask(f"SELECT * FROM {pub}, json_each('[1]')", False)["outside_schema"]
+        self.assertEqual(got, [])
+
+    def test_outside_schema_invalid_sql(self):
+        r = self._ask("DELETE FROM ledger_txn", False)
+        self.assertTrue(r["invalid"])
+        self.assertEqual(r["outside_schema"], [])
+        self.assertEqual(self._ask("SELECT * FROM no_such_table_xyz", False)["outside_schema"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

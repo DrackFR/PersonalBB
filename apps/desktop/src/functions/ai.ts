@@ -1365,6 +1365,6 @@ export async function newsBrief(v: View, ticker?: string, refresh = false, q?: s
   }
 }
 
-export async function nlSql(question: string): Promise<{ sql: string; explanation: string; invalid: string | null; cost: number }> {
+export async function nlSql(question: string): Promise<{ sql: string; explanation: string; invalid: string | null; outside_schema?: { table: string; class: string }[]; cost: number }> {
   return post("/api/ai/sql", { question });
 }

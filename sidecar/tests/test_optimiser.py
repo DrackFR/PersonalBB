@@ -144,6 +144,98 @@ class RiskParityTest(unittest.TestCase):
             self.assertAlmostEqual(x, 1 / 7, places=8)
 
 
+def _rp_before(cov, budgets=None, tol=1e-12):
+    """risk_parity as it was before the convergence check (stopped silently after 20000 sweeps)."""
+    n = len(cov)
+    b = budgets or [1.0 / n] * n
+    y = [1.0 / math.sqrt(cov[i][i]) for i in range(n)]
+    for _ in range(20000):
+        for i in range(n):
+            s = sum(cov[i][j] * y[j] for j in range(n) if j != i)
+            y[i] = (-s + math.sqrt(s * s + 4 * cov[i][i] * b[i])) / (2 * cov[i][i])
+        sy = O.mat_vec(cov, y)
+        if max(abs(y[i] * sy[i] - b[i]) for i in range(n)) < tol:
+            break
+    t = sum(y)
+    return [x / t for x in y]
+
+
+class RiskParityConvergenceTest(unittest.TestCase):
+    """Non-convergence is an ArithmeticError (plain, so BTST/CIX fall back and PORTOPT/ERA omit RP), never silent."""
+
+    def setUp(self):
+        _, self.cov, _ = O.estimate(_cols(random.Random(11), 7))
+
+    def test_converged_weights_unchanged(self):
+        # Same fixed point as before; the per-sweep rescale changes the path, hence the last bits (1e-10, not 1e-12).
+        rng = random.Random(29)
+        for n in (2, 3, 7, 15, 30):
+            _, cov, _ = O.estimate(_cols(rng, n))
+            for a, b in zip(O.risk_parity(cov), _rp_before(cov)):
+                self.assertAlmostEqual(a, b, delta=1e-10)
+        budgets = [0.5, 0.3, 0.1, 0.05, 0.03, 0.01, 0.01]
+        for a, b in zip(O.risk_parity(self.cov, budgets), _rp_before(self.cov, budgets)):
+            self.assertAlmostEqual(a, b, delta=1e-10)
+
+    def test_budgets_are_normalised(self):
+        # Budgets not summing to 1 used to break the tolerance units (b = [1e-5, 2e-5] raised after 4 sweeps).
+        for raw in ([1e-5, 2e-5], [1.0, 2.0], [100.0, 200.0]):
+            w = O.risk_parity([[0.01, 0.002], [0.002, 0.04]], raw)
+            ref = O.risk_parity([[0.01, 0.002], [0.002, 0.04]], [1 / 3, 2 / 3])
+            for a, b in zip(w, ref):
+                self.assertAlmostEqual(a, b, delta=1e-12)
+        b7 = [5.0, 3.0, 1.0, 0.5, 0.3, 0.1, 0.1]
+        for a, b in zip(O.risk_parity(self.cov, b7), O.risk_parity(self.cov, [x / sum(b7) for x in b7])):
+            self.assertAlmostEqual(a, b, delta=1e-12)
+        for bad in ([0.0, 0.0], [1.0, -0.5]):
+            with self.assertRaises(ValueError):
+                O.risk_parity([[0.01, 0.002], [0.002, 0.04]], bad)
+
+    def test_near_singular_but_well_posed(self):
+        # Two assets: risk parity = inverse vol for any ρ > −1. Near ρ = −1 the sweeps used to crawl along the scale
+        # direction for > 20 000 sweeps; the per-sweep rescale converges in a handful.
+        s1, s2 = 0.1, 0.2
+        for gap in (1e-4, 1e-6):
+            c = (gap - 1) * s1 * s2
+            w = O.risk_parity([[s1 * s1, c], [c, s2 * s2]])
+            self.assertAlmostEqual(w[0], 2 / 3, delta=1e-9)
+            self.assertAlmostEqual(w[1], 1 / 3, delta=1e-9)
+        # n = 50 equicorrelated just above the PSD limit −1/49: equal vols ⇒ equal weights.
+        n, rho = 50, -1 / 49 + 1e-6
+        w = O.risk_parity([[0.04 if i == j else rho * 0.04 for j in range(n)] for i in range(n)])
+        for x in w:
+            self.assertAlmostEqual(x, 1 / n, delta=1e-9)
+        # three assets, one near-opposite pair
+        v, r = [0.1, 0.2, 0.15], [[1, -0.9999, 0.3], [-0.9999, 1, -0.3], [0.3, -0.3, 1]]
+        cov = [[r[i][j] * v[i] * v[j] for j in range(3)] for i in range(3)]
+        rc = O.stats(O.risk_parity(cov), [0] * 3, cov, 0)["rc"]
+        for x in rc:
+            self.assertAlmostEqual(x, 1 / 3, delta=1e-8)
+
+    def test_sweeps_exhausted_raises_plain_arithmetic_error(self):
+        with mock.patch.object(O, "RP_MAX_ITER", 1), self.assertRaises(ArithmeticError) as cm:
+            O.risk_parity(self.cov)
+        self.assertIs(type(cm.exception), ArithmeticError)
+        self.assertIn("paridade de risco não convergiu (1 iterações", str(cm.exception))
+        self.assertIn("risk parity did not converge", str(cm.exception))
+
+    def test_non_finite_input_raises(self):
+        nan = float("nan")
+        with self.assertRaises(ArithmeticError) as cm:
+            O.risk_parity([[0.04, nan, 0.0], [nan, 0.09, 0.0], [0.0, 0.0, 0.01]])
+        self.assertIs(type(cm.exception), ArithmeticError)
+
+    def test_criterion_is_the_risk_spread_not_the_cap(self):
+        # An unreachable sweep tolerance with few sweeps: the loop runs out, but the risk shares are equal to well within
+        # RP_ACCEPT, so the result stands (the float floor of the residual is not a failure).
+        with mock.patch.object(O, "RP_MAX_ITER", 60):
+            w = O.risk_parity(self.cov, tol=1e-30)
+        rc = O.stats(w, [0] * 7, self.cov, 0)["rc"]
+        self.assertLess(max(abs(x - 1 / 7) for x in rc), O.RP_ACCEPT)
+        for a, b in zip(w, _rp_before(self.cov)):
+            self.assertAlmostEqual(a, b, delta=1e-10)
+
+
 class LedoitWolfTest(unittest.TestCase):
     def test_matches_paper_formula(self):
         rng = random.Random(5)
@@ -227,6 +319,33 @@ class HandlerTest(unittest.TestCase):
         self.assertIn("EUR1", r["excluded"])
         with mock.patch.object(quantdata, "ledger_weights", return_value={"weights": {}, "excluded": []}):
             self.assertTrue(O.h_portopt({})["empty"])
+
+    def test_risk_parity_not_converging_is_left_out_with_the_reason(self):
+        rng = random.Random(21)
+        dates = _bdays(date.today() - timedelta(days=700), 480)
+        cols = _cols(rng, 5, T=len(dates) - 1)
+        data = {f"T{i}3": _series(f"T{i}3", dates, c) for i, c in enumerate(cols)}
+        q = {"tickers": ",".join(data), "window": "2Y", "max": "35"}
+
+        def run(cap=O.RP_MAX_ITER):
+            with mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+                    mock.patch.object(quantdata, "cdi_annual_mean", return_value=0.10), \
+                    mock.patch.object(O, "RP_MAX_ITER", cap):
+                return O.h_portopt(q)
+        ok, bad = run(), run(cap=1)
+        self.assertIsNone(ok["rp_error"])
+        self.assertIn("RP", [m["id"] for m in ok["methods"]])
+        self.assertNotIn("RP", [m["id"] for m in bad["methods"]])          # no stand-in under the RP name
+        self.assertNotIn("RP", bad["allocation"])
+        self.assertIn("risk parity did not converge", bad["rp_error"])
+        self.assertTrue(any(n.startswith("paridade de risco omitida: paridade de risco não convergiu") for n in bad["notes"]))
+        # every other method is untouched
+        strip = lambda r: [m for m in r["methods"] if m["id"] != "RP"]
+        self.assertEqual(strip(ok), bad["methods"])
+        # a subclass is a bug, not a solver outcome: it surfaces
+        with mock.patch.object(O, "risk_parity", side_effect=ZeroDivisionError("bug")):
+            with self.assertRaises(ZeroDivisionError):
+                run()
 
 
 if __name__ == "__main__":

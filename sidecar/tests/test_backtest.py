@@ -354,6 +354,18 @@ class OptimiserFallbackTest(unittest.TestCase):
             self.assertEqual(why, f"{B.FB_SOLVER}: otimizador não convergiu (pesos iguais)", m)
             self.assert_ew(w)
 
+    def test_risk_parity_not_converging_falls_back_flagged(self):
+        # The real solver, not a mock: one coordinate sweep leaves the risk shares unequal → ArithmeticError → EW.
+        from personalbb_worker import optimiser as O
+        w0, why0 = self.run_("RP")
+        self.assertIsNone(why0)
+        with mock.patch.object(O, "RP_MAX_ITER", 1):
+            w, why = self.run_("RP")
+        self.assertTrue(why.startswith(f"{B.FB_SOLVER}: paridade de risco não convergiu (1 iterações"), why)
+        self.assertTrue(why.endswith("(pesos iguais)"))
+        self.assert_ew(w)
+        self.assertNotEqual(w, w0)
+
     def test_other_arithmetic_errors_propagate(self):
         # Only a plain ArithmeticError is a solver outcome; its subclasses are bugs and must surface.
         from personalbb_worker import optimiser as O

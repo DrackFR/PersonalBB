@@ -551,6 +551,62 @@ SQL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sql
               "properties": {"sql": {"type": "string"}, "explanation": {"type": "string"}}}
 
 
+def sql_schema_text(sch: dict, allow_personal: bool) -> str:
+    """The schema listing sent to the model: only tables ai_exposure lets the assistant read (public; personal
+    only with the ASK portfolio opt-in). never-class, unclassified and blocked tables are not even named."""
+    return "\n".join(f"{t['name']}({', '.join(c['name'] + ' ' + c['type'] for c in t['columns'])})"
+                     for t in sch["tables"]
+                     if not t.get("blocked") and t["name"].lower() not in ai.OWN_TABLES
+                     and ai_exposure.table_allowed(t["name"], allow_personal))
+
+
+def sql_tables_read(stmt: str) -> list[str]:
+    """Tables a SELECT reads, found with SQLite's authorizer while the statement is only PREPARED (EXPLAIN: no
+    row is read). Uses a read-only QL connection; CTE/subquery/view underlying tables count. [] when it does not
+    prepare (invalid SQL, kv_public view not built) - the caller already reports invalid SQL."""
+    import sqlite3
+    from . import ql
+    seen: list[str] = []
+
+    def auth(action, a1, a2, dbn, src):
+        if action == sqlite3.SQLITE_READ and a1 and dbn != "temp" and a1.lower() not in seen:
+            seen.append(a1.lower())
+        return sqlite3.SQLITE_OK
+
+    conn = None
+    try:
+        conn = ql._connect()
+        conn.execute(f"CREATE TEMP TABLE {ql.KV_VIEW} (k TEXT, v TEXT, bytes INTEGER)")
+        conn.execute("PRAGMA query_only=ON")
+        real = {r[0].lower() for r in conn.execute("SELECT name FROM main.sqlite_master WHERE type IN ('table','view')")}
+        # QL builds kv_public only when it runs; an empty stand-in lets the statement prepare (temp reads are skipped)
+        conn.set_authorizer(auth)
+        conn.execute("EXPLAIN " + stmt).fetchall()
+    except (sqlite3.Error, ValueError, OSError):
+        return []
+    finally:
+        if conn is not None:
+            conn.close()
+    seen = [n for n in seen if n in real]  # table-valued functions (json_each, pragma_*) are not tables
+    return seen
+
+
+def outside_schema(sql: str, allow_personal: bool) -> list[dict]:
+    """Tables the SQL reads that were not in the schema sent to the model: [{table, class}], class in
+    personal / never / unclassified. Warning only; QL still runs the SQL for the user."""
+    from . import ql
+    try:
+        stmt = ql.check_sql(sql or "")
+    except ValueError:
+        return []
+    out = []
+    for name in sql_tables_read(stmt):
+        if name.startswith("sqlite_") or ai_exposure.table_allowed(name, allow_personal):
+            continue
+        out.append({"table": name, "class": ai_exposure.table_class(name) or "unclassified"})
+    return out
+
+
 def nl_sql(body: dict) -> dict:
     """POST /api/ai/sql {question} → {sql, explanation}. The SQL is shown to the user, not run; QL runs it
     read-only when the user presses Run."""
@@ -578,7 +634,9 @@ def nl_sql(body: dict) -> dict:
         valid = None
     except ValueError as e:
         valid = str(e)
-    return {"sql": d.get("sql"), "explanation": d.get("explanation"), "invalid": valid, "model": msg.get("model"),
+    outside = [] if valid else outside_schema(d.get("sql"), bool(s["allow_portfolio"]))
+    return {"sql": d.get("sql"), "explanation": d.get("explanation"), "invalid": valid, "outside_schema": outside,
+            "model": msg.get("model"),
             "cost": round(msg["_cost"], 4), "note": ai.NOTE_AI}
 
 
@@ -590,12 +648,3 @@ ROUTES_POST = [
     (r"^/api/ai/news/rank$", news_rank),
     (r"^/api/ai/sql$", nl_sql),
 ]
-def sql_schema_text(sch: dict, allow_personal: bool) -> str:
-    """The schema listing sent to the model: only tables ai_exposure lets the assistant read (public; personal
-    only with the ASK portfolio opt-in). never-class, unclassified and blocked tables are not even named."""
-    return "\n".join(f"{t['name']}({', '.join(c['name'] + ' ' + c['type'] for c in t['columns'])})"
-                     for t in sch["tables"]
-                     if not t.get("blocked") and t["name"].lower() not in ai.OWN_TABLES
-                     and ai_exposure.table_allowed(t["name"], allow_personal))
-
-

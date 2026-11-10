@@ -289,11 +289,44 @@ class CixIndex(unittest.TestCase):
 
     def test_inverse_vol_and_risk_parity(self):
         A, B = _series(_alt(0.01)), _series(_alt(0.02, phase=1))
-        for m in ("INVVOL", "RP"):
-            r = cix.compute(_def(method=m), {"A": A, "B": B}, CDI)
-            w = r["weights_history"][0]["weights"]
-            self.assertAlmostEqual(w["A"], 2 / 3, places=2, msg=m)
-            self.assertAlmostEqual(w["B"], 1 / 3, places=2, msg=m)
+        r = cix.compute(_def(method="INVVOL"), {"A": A, "B": B}, CDI)
+        w = r["weights_history"][0]["weights"]
+        self.assertAlmostEqual(w["A"], 2 / 3, places=2)
+        self.assertAlmostEqual(w["B"], 1 / 3, places=2)
+        # Two assets: risk parity = inverse volatility whatever the correlation (here zero: ++-- against +-+-).
+        B0 = _series(lambda i: 0.02 if i % 4 in (0, 1) else -0.02)
+        r = cix.compute(_def(method="RP"), {"A": A, "B": B0}, CDI)
+        w = r["weights_history"][0]["weights"]
+        self.assertAlmostEqual(w["A"], 2 / 3, places=2)
+        self.assertAlmostEqual(w["B"], 1 / 3, places=2)
+        self.assertFalse(any("não convergiu" in n for n in r["notes"]))
+
+    def test_risk_parity_undefined_on_a_zero_variance_mix(self):
+        # A and B perfectly anti-correlated: ⅔A + ⅓B has zero variance, risk shares are 0/0 and the iteration diverges
+        # (it used to stop silently after 20 000 sweeps near inverse vol). Each rebalance is equal weight, with a note.
+        A, B = _series(_alt(0.01)), _series(_alt(0.02, phase=1))
+        r = cix.compute(_def(method="RP", rebal="A"), {"A": A, "B": B}, CDI)
+        for h in r["weights_history"]:
+            self.assertEqual(h["weights"], {"A": 0.5, "B": 0.5})
+        flagged = [n for n in r["notes"] if "paridade de risco não convergiu" in n and n.endswith("(pesos iguais)")]
+        self.assertEqual(len(flagged), len(r["weights_history"]))
+
+    def test_risk_parity_not_converging_is_equal_weight_with_a_note(self):
+        from personalbb_worker import optimiser as O
+        data = {"A": _series(_alt(0.01)), "B": _series(lambda i: 0.02 if i % 4 in (0, 1) else -0.02),
+                "C": _series(lambda i: 0.015 * ((i % 3) - 1) + 0.004 * ((i % 7) - 3))}
+        d = _def(members=["A", "B", "C"], method="RP")
+        ok = cix.compute(d, data, CDI)
+        self.assertFalse(any("não convergiu" in n for n in ok["notes"]))
+        self.assertNotAlmostEqual(ok["weights_history"][0]["weights"]["A"], 1 / 3, places=3)
+        with mock.patch.object(O, "RP_MAX_ITER", 1):
+            bad = cix.compute(d, data, CDI)
+        for h in bad["weights_history"]:
+            for x in h["weights"].values():
+                self.assertAlmostEqual(x, 1 / 3, places=12)
+        flagged = [n for n in bad["notes"] if "paridade de risco não convergiu" in n]
+        self.assertTrue(flagged)
+        self.assertTrue(all(n.endswith("(pesos iguais)") for n in flagged))
 
     def test_min_variance(self):
         # perfectly anti-correlated: zero variance at w_A = σ_B / (σ_A + σ_B) = 2/3

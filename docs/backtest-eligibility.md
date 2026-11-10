@@ -54,7 +54,10 @@ every rebalance … with the LB window … ending on the previous session — no
    eligible set: every asset flat; MAXSHARPE with no attainable return above the CDI of W(R) (the highest return
    reachable within the weight bounds ≤ rf, so every Sharpe is ≤ 0 and "maximum Sharpe" would reward volatility —
    undefined); or the solver raising `ArithmeticError` (non-convergence; its subclasses such as `ZeroDivisionError`
-   are bugs and propagate). The row carries `fallback` = reason, the notes count the reasons, `metrics.fallback_share`
+   are bugs and propagate). RP counts as not converged when, after its coordinate sweeps stop, some Euler risk share
+   w_i(Σw)_i / w'Σw is more than `RP_ACCEPT = 10⁻⁹` from its budget (or the iterate is non-finite) — not merely when
+   the iteration cap is hit. CIX's RP/MINVAR baskets use the same fallback and note; PORTOPT and ERA, which show a
+   portfolio rather than hold one, leave RP out with the reason (`rp_error` / `RP.error` and a note). The row carries `fallback` = reason, the notes count the reasons, `metrics.fallback_share`
    is the share of the back-test's rebalances that fell back, and above 25% a bias line says the result mixes the
    method with EW. The comparison uses the same units as PORTOPT: the assets' mean simple return per common observation
    in W(R) × 252 against the mean CDI rate per BCB business day in W(R) × 252.
