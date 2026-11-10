@@ -58,8 +58,9 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
 - `BACKLOG.md` is the shared plan: claim an item (owner + date) before starting; other sessions edit the same files,
   so re-read shared files (app.py ROUTE_MODULES, connectors.py, command.ts, styles.css, README) right before editing
   and append rather than rewrite.
-- Worker: the core stays Python **stdlib only**; third-party libraries (pydantic, numpy, pandas, scipy, statsmodels…)
-  are **allowed** since 2026-11-09 (user decision) under the rules in section 3. UI: TypeScript; functions
+- Worker: Python stdlib is the **default, not a rigid rule**; third-party libraries (pydantic, numpy, pandas, scipy,
+  statsmodels…) are **allowed** since 2026-11-09 (user decision) under the rules in section 3 — but **always ask the
+  user before adding any new dependency** (see section 3). UI: TypeScript; functions
   auto-register from `apps/desktop/src/functions/*.ts`; design for the two themes with `--bb-*` tokens.
 - ASK exposure policy (`sidecar/src/personalbb_worker/ai_exposure.py`): the assistant reads only routes, tables and
   kv namespaces classified there — `public` (always), `personal` (only with the ASK → Ajustes opt-in), `never`
@@ -75,8 +76,17 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
 
 The user allows external libraries in the worker (pydantic, numpy, pandas, scipy, statsmodels, matplotlib and similar;
 wheels are bundled in the installer, decision D1). Plan and
-mechanics: `docs/openbb-implementation-plan.md` §1. **Until Phase 0 of that plan has landed (`personalbb_worker/packs.py`
-exists), the worker is still stdlib-only: do not import a third-party module anywhere.** After it lands:
+mechanics: `docs/openbb-implementation-plan.md` §1.
+
+> **Warning (user, 2026-11-10): stdlib-only does not need to be applied stiffly, but the user must ALWAYS be asked
+> before a new dependency is included.** When a library is clearly the better tool (it saves a large or risky rewrite),
+> propose it with a one-line justification, its size and license, and wait for an explicit yes in the conversation.
+> This applies to every new dependency — Python wheels, npm packages, Rust crates, dev/test tools — and to an earlier
+> approval only for the library it named. Never add one silently or on your own judgment; a sub-agent that needs one
+> stops and reports it to the lead, who asks the user.
+
+Mechanically, a Python library can only ship once Phase 0 of that plan has landed (`personalbb_worker/packs.py`
+exists); until then an approved library waits for packs (or the approval includes doing Phase 0 first). After it lands:
 
 1. **Every dependency ships with the product.** It must be listed, pinned with hashes, in the packs lock file and its
    wheel must go into the installer's wheelhouse (`scripts/package.ps1`). No library that only works on a developer's PC.
@@ -91,6 +101,7 @@ exists), the worker is still stdlib-only: do not import a third-party module any
    guard: every route module imports) and one with them. Test and sandbox runs set `PERSONALBB_PACKS_DIR` to a
    throwaway dir like the state dirs (section 1), and the packs installer never touches the real folder from Claude.
 5. **Supply chain:** versions pinned and hash-checked (`--require-hashes`, wheels only, PyPI only); license listed in
-   `docs/dependencies.md`; adding a dependency is a BACKLOG item with a one-line justification (what stdlib could not do).
+   `docs/dependencies.md`; adding a dependency is a BACKLOG item with a one-line justification (what stdlib could not do), created only after the
+   user approved it.
 6. Prefer stdlib when the formula is short (the existing ADF, GARCH, optimiser stay as they are); use a library where
    rewriting it would cost more than the dependency (regression diagnostics, Johansen, schema validation).
