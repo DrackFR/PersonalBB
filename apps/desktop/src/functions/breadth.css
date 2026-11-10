@@ -1,0 +1,40 @@
+/* BRDTH (market breadth): header strip of readings and signal flags, a pane chooser, one chart of stacked panes with a
+   title line per pane, the member grid and the definitions page. One set of rules for both terminal themes, through
+   the --bb-* tokens (theme-classic.css / theme-alt.css). */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-hdr { padding: 1px 0 2px; border-bottom: 1px solid var(--c-line, #333); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-hdr .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-hdr .scr-k { color: var(--bb-amber); }
+
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px;
+  padding: 1px 4px; font: 12px/18px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-k { color: var(--bb-amber); margin-right: 2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-flag { padding: 0 5px; border-left: 3px solid var(--text-muted); color: var(--text-primary); white-space: nowrap; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-flag.bull { border-left-color: var(--up); color: var(--up); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-flag.bear { border-left-color: var(--down); color: var(--down); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-flag.info { border-left-color: var(--bb-cyan); color: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-none { color: var(--text-muted); }
+
+/* chart page */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-cpage { display: flex; flex-direction: column; min-height: 100%; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-panes { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px 4px;
+  font: 11.5px/1 var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-chip { height: 18px; padding: 0 7px; border: 0; background: var(--c-btn, #3a3a3a); color: #d2d2d2;
+  font: 11.5px/18px var(--sans); cursor: pointer; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-chip:hover { background: var(--c-btn-hover, #4a4a4a); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-chip.on { background: var(--c-btn-on, #2f6cd6); color: #fff; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-chartwrap { position: relative; flex: 1 0 auto; min-height: 360px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-chart { position: absolute; inset: 0; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-labels { position: absolute; left: 0; right: 70px; top: 0; bottom: 0; pointer-events: none; z-index: 3; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-lab { position: absolute; left: 6px; display: flex; gap: 6px; align-items: baseline; max-width: 100%;
+  overflow: hidden; white-space: nowrap; font: 11px/14px var(--sans); padding: 0 4px;
+  background: color-mix(in srgb, var(--bg-panel) 78%, transparent); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-lt { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-ln { color: var(--text-muted); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-lab b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* members and definitions */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-mpage .brd-name { color: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-defs { padding: 6px 10px; max-width: 980px; font: 12.5px/1.45 var(--sans); color: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-defs p { margin: 0 0 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .brd-err { color: var(--down); }

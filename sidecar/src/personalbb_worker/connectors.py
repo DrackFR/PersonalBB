@@ -57,6 +57,31 @@ CONNECTORS = [
      "source": "Polygon", "secret": "POLYGON_API_KEY", "required": True,
      "licence": "termos Massive/Polygon (plano gratuito: 5 req/min, ~2 anos de histórico, fim do dia)",
      "url": "https://massive.com/dashboard/api-keys", "hint": "chave da API Massive (antigo Polygon.io)"},
+    {"id": "defillama", "name": "DefiLlama", "region": "CRYPTO",
+     "kinds": "DeFi: TVL total e por rede, protocolos, stablecoins (lastro, BRL), volume de DEX, taxas/receita, pools de rendimento",
+     "source": "DefiLlama", "secret": None, "licence": "API pública gratuita (dados abertos DefiLlama); pontes e categorias só no plano Pro",
+     "url": "https://api-docs.defillama.com/"},
+    {"id": "altme", "name": "alternative.me Fear & Greed", "region": "CRYPTO",
+     "kinds": "índice Medo & Ganância cripto (diário, desde 2018)", "source": "alternative.me", "secret": None,
+     "licence": "API gratuita; atribuição à alternative.me junto aos dados", "url": "https://alternative.me/crypto/fear-and-greed-index/"},
+    {"id": "kalshi", "name": "Kalshi", "region": "US",
+     "kinds": "mercados de previsão: Fed/FOMC, CPI, PIB, emprego, Copom, política, cripto — probabilidades, livro, histórico (PRED, somente leitura)",
+     "source": "Kalshi", "secret": None, "licence": "API pública de dados de mercado (negociação só para residentes dos EUA)",
+     "url": "https://docs.kalshi.com/api-reference"},
+    {"id": "polymarket", "name": "Polymarket (previsões)", "region": "GLOBAL",
+     "kinds": "mercados de previsão: Fed, inflação, Brasil, política, geopolítica, cripto — probabilidades, livro, histórico (PRED, somente leitura)",
+     "source": "Polymarket", "secret": None, "licence": "API pública Gamma/CLOB (negociação restrita em algumas jurisdições)",
+     "url": "https://docs.polymarket.com/"},
+    {"id": "forexfactory", "name": "ForexFactory (não oficial)", "region": "GLOBAL",
+     "kinds": "calendário econômico semanal (G10 + China): horário, impacto, projeção e anterior — conferência e reserva do CAL GLOBAL",
+     "source": "ForexFactory", "secret": None,
+     "licence": "feed não oficial (nfs.faireconomy.media) — uso pessoal, não distribuir; limite rígido de requisições (cache de 1 h, sem polling)",
+     "url": "https://www.forexfactory.com/calendar"},
+    {"id": "tradingview", "name": "TradingView (não oficial)", "region": "GLOBAL",
+     "kinds": "calendário econômico de ~27 países (atual, projeção, anterior) no CAL; screener de ações de ~40 mercados (GEQS)",
+     "source": "TradingView", "secret": None,
+     "licence": "endpoints não oficiais (economic-calendar / scanner.tradingview.com) — uso pessoal, não distribuir",
+     "url": "https://www.tradingview.com/screener/"},
     {"id": "pmperps", "name": "Polymarket Perps", "region": "GLOBAL", "kinds": "perpétuos: pré-IPO (Anthropic), ações, índices, commodities, cripto — mark, oráculo, funding, contratos em aberto, candles",
      "source": "Polymarket Perps", "secret": None, "licence": "API pública de dados de mercado (negociação restrita em algumas regiões)",
      "url": "https://polymarket.com/perps"},
@@ -241,6 +266,30 @@ def test(cid: str) -> dict:
         elif cid == "binance":
             d = get_json("https://api.binance.com/api/v3/ticker/price?symbol=BTCBRL", "Binance")
             msg = f"BTC-BRL {d.get('price')}"
+        elif cid == "defillama":
+            from .sources import defillama
+            h = defillama.parse_history(defillama.fetch_total_history())
+            msg = f"TVL DeFi US$ {h[-1][1] / 1e9:.1f} bi em {h[-1][0]}"
+        elif cid == "altme":
+            from .sources import altme
+            d = altme.parse(altme.fetch(1))["history"][-1]
+            msg = f"Medo & Ganância {d[1]} em {d[0]}"
+        elif cid == "kalshi":
+            from .sources import kalshi
+            ev = kalshi.series_events("KXFEDDECISION")[0]
+            msg = f"{len(ev)} eventos abertos na série KXFEDDECISION (FOMC)"
+        elif cid == "polymarket":
+            from .sources import polymarket_gamma
+            ev = polymarket_gamma.top_events("fed-rates", 5)[0]
+            msg = f"{len(ev)} eventos em fed-rates"
+        elif cid == "forexfactory":
+            from .sources import forexfactory
+            msg = f"{len(forexfactory.week())} eventos nesta semana"
+        elif cid == "tradingview":
+            from datetime import date as _d, timedelta as _td
+            from .sources import tradingview_calendar
+            ev = tradingview_calendar.events(_d.today(), _d.today() + _td(days=7), ["US", "EU", "BR"])
+            msg = f"{len(ev)} eventos (EUA, zona do euro, Brasil) nos próximos 7 dias"
         elif cid == "kraken":
             from .sources import kraken
             msg = kraken.test()

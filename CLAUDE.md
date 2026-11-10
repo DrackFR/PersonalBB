@@ -1,0 +1,76 @@
+# PersonalBB — rules for Claude sessions and sub-agents
+
+## 1. Never touch the user's real data (read this first)
+
+The user's own databases live in **`%LOCALAPPDATA%\PersonalBB\state`** (`personalbb.sqlite`: ledger, theses,
+decisions, drawings, DCF cases, alerts, ASK threads…) and **`%LOCALAPPDATA%\PersonalBB\data`**. They are the
+**defaults** in `sidecar/src/personalbb_worker/config.py`, shared with the installed app. Any Python that imports
+`personalbb_worker` without overriding them opens the real database.
+
+On 2026-11-09 a one-off `python -c "…connectors.test(…)"` run without the override opened the real database (it
+turned out to be already corrupt and was restored from the daily backup). These rules exist so that never happens
+again:
+
+1. **Every** script, one-liner, REPL or live check that imports `personalbb_worker` runs through the sandbox helper:
+   ```
+   python scripts/pbb_sandbox.py -c "from personalbb_worker import connectors; print(connectors.test('bcb'))"
+   python scripts/pbb_sandbox.py path/to/check.py
+   ```
+   It points `PERSONALBB_STATE_DIR` / `PERSONALBB_DATA_DIR` at a throwaway dir under `%LOCALAPPDATA%\PersonalBB-Dev`,
+   refuses to run if they resolve into the real folder, and deletes the dir afterwards (`--keep NAME` to reuse one).
+   If you can't use it, set both variables to a `PersonalBB-Dev` path **before the import** and assert
+   `"PersonalBB-Dev" in str(config.STATE_DIR)` right after it.
+2. Unit tests are already safe: `python -m unittest discover -s sidecar/tests -t sidecar/tests` (PYTHONPATH=sidecar/src)
+   — every test module imports `_isolation` first, which pins temp dirs. Keep that first import in new test files.
+3. Dev servers only through `scripts/dev.ps1` or the `*-test-*` entries of `.claude/launch.json`. A test worker sets
+   **both** `PERSONALBB_STATE_DIR` and `PERSONALBB_DATA_DIR` to `PersonalBB-Dev` dirs (`dev.ps1` shares the data
+   dir — a re-downloadable cache — on purpose; Claude's isolated test workers don't). Never start a worker or UI on
+   the user's ports **1420 / 18100**, and never script the user's browser tab there (see the memory notes on test ports).
+4. The real folders are **read-only for Claude**: no writes, no deletes, no `VACUUM`, no restore — unless the user
+   asks in this conversation. When the user asks for an inspection, open SQLite with
+   `sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)`. When something looks wrong, stop and tell the
+   user before acting.
+5. **Sub-agent briefs must repeat rules 1–4** (paste this section or point to this file) and name the agent's own
+   `PersonalBB-Dev\state\test-<agent>` dir. Agents delete their test dirs when done.
+6. Never print or log API keys, the SEC user agent or account data; never send them anywhere but their own provider.
+
+### If the real database is damaged
+`python -m personalbb_worker.backup restore YYYY-MM-DD` cannot run on a malformed file (it reads it first to set it
+aside). With PersonalBB closed and the user's go-ahead: move `personalbb.sqlite`, `-wal`, `-shm` into
+`state\backups\pre-restore-<time>\` (moved, never deleted), copy the newest healthy `state\backups\<date>\personalbb.sqlite`
+back with SQLite's backup API, and confirm `PRAGMA quick_check` = `ok`. The worker rebuilds cached public data itself.
+
+## 2. Working in this repo
+
+- `BACKLOG.md` is the shared plan: claim an item (owner + date) before starting; other sessions edit the same files,
+  so re-read shared files (app.py ROUTE_MODULES, connectors.py, command.ts, styles.css, README) right before editing
+  and append rather than rewrite.
+- Worker: the core stays Python **stdlib only**; third-party libraries (pydantic, numpy, pandas, scipy, statsmodels…)
+  are **allowed** since 2026-11-09 (user decision) under the rules in section 3. UI: TypeScript; functions
+  auto-register from `apps/desktop/src/functions/*.ts`; design for the two themes with `--bb-*` tokens.
+- Commit only when the user asks; every commit message starts with `[skip ci]` unless the user asks for CI. Commit
+  only your own hunks when another session has uncommitted work in the same files.
+
+## 3. Third-party Python libraries (decision of 2026-11-09)
+
+The user allows external libraries in the worker (pydantic, numpy, pandas, scipy, statsmodels, matplotlib and similar;
+wheels are bundled in the installer, decision D1). Plan and
+mechanics: `docs/openbb-implementation-plan.md` §1. **Until Phase 0 of that plan has landed (`personalbb_worker/packs.py`
+exists), the worker is still stdlib-only: do not import a third-party module anywhere.** After it lands:
+
+1. **Every dependency ships with the product.** It must be listed, pinned with hashes, in the packs lock file and its
+   wheel must go into the installer's wheelhouse (`scripts/package.ps1`). No library that only works on a developer's PC.
+2. **Detect, then prompt.** The worker checks whether the library is importable (system Python in a source checkout,
+   the per-user packs folder when installed). If it is missing the user is asked to install it; **nothing is downloaded
+   or installed silently.** The installer prompt is shown by the UI, never by a worker thread blocking on input.
+3. **Lazy and optional.** Import third-party modules only inside the function that needs them, through
+   `packs.require("<pack>")`; never at module top level (a missing pack must not stop the worker from booting, and the
+   existing stdlib functions must keep working). The UI shows "needs <pack> (≈ N MB) — Install" for the functions that
+   need it.
+4. **Tests:** a test that needs a pack uses `skipUnless(packs.available(...))`; CI has one job without packs (the boot
+   guard: every route module imports) and one with them. Test and sandbox runs set `PERSONALBB_PACKS_DIR` to a
+   throwaway dir like the state dirs (section 1), and the packs installer never touches the real folder from Claude.
+5. **Supply chain:** versions pinned and hash-checked (`--require-hashes`, wheels only, PyPI only); license listed in
+   `docs/dependencies.md`; adding a dependency is a BACKLOG item with a one-line justification (what stdlib could not do).
+6. Prefer stdlib when the formula is short (the existing ADF, GARCH, optimiser stay as they are); use a library where
+   rewriting it would cost more than the dependency (regression diagnostics, Johansen, schema validation).

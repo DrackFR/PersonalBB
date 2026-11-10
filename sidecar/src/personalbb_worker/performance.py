@@ -15,6 +15,7 @@ Only BRL entries are included (foreign-currency entries need FX conversion and a
 """
 
 import math
+import random
 from bisect import bisect_left, bisect_right
 from datetime import date, timedelta
 
@@ -203,4 +204,104 @@ def h_perf(q):
     }
 
 
-ROUTES_GET = [(r"^/api/perf$", h_perf)]
+# ---------------------------------------------------------------- Statistics page (QuantStats / ffn tear sheet)
+
+def histogram(x: list[float], bins: int = 40, lo: float | None = None, hi: float | None = None) -> dict:
+    """Counts on equal bins over [lo, hi] (default the 0.5–99.5 % range, tails folded into the end bins)."""
+    if not x:
+        return {"edges": [], "counts": []}
+    s = sorted(x)
+    q = lambda p: s[min(len(s) - 1, max(0, int(round(p * (len(s) - 1)))))]
+    lo = q(0.005) if lo is None else lo
+    hi = q(0.995) if hi is None else hi
+    if hi <= lo:
+        lo, hi = lo - 1e-4, hi + 1e-4
+    w = (hi - lo) / bins
+    counts = [0] * bins
+    for v in x:
+        counts[min(bins - 1, max(0, int((v - lo) / w)))] += 1
+    return {"edges": [lo + i * w for i in range(bins + 1)], "counts": counts}
+
+
+def monte_carlo(rets: list[float], horizon: int = 252, sims: int = 1000, seed: int = 7, points: int = 60) -> dict:
+    """Bootstrap of future paths (QuantStats' montecarlo idea, i.i.d. resampling with replacement of the daily
+    returns): percentile bands of the cumulative return at `points` steps, the terminal distribution, the probability
+    of a loss and the distribution of each path's maximum drawdown."""
+    if len(rets) < 20:
+        return {"error": "poucos retornos para simular"}
+    rng = random.Random(seed)
+    n = len(rets)
+    marks = sorted({max(1, round(horizon * k / points)) for k in range(1, points + 1)})
+    at = {m: [] for m in marks}
+    finals, mdds = [], []
+    for _ in range(sims):
+        v, peak, mdd = 1.0, 1.0, 0.0
+        for step in range(1, horizon + 1):
+            v *= 1 + rets[rng.randrange(n)]
+            if v > peak:
+                peak = v
+            elif v / peak - 1 < mdd:
+                mdd = v / peak - 1
+            if step in at:
+                at[step].append(v - 1)
+        finals.append(v - 1)
+        mdds.append(mdd)
+    pct = lambda xs, p: sorted(xs)[min(len(xs) - 1, max(0, int(round(p * (len(xs) - 1)))))]
+    bands = {f"p{int(p * 100):02d}": [pct(at[m], p) for m in marks] for p in (0.05, 0.25, 0.5, 0.75, 0.95)}
+    return {"horizon": horizon, "sims": sims, "steps": marks, **bands,
+            "terminal": {f"p{int(p * 100):02d}": pct(finals, p) for p in (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)}
+            | {"mean": sum(finals) / sims},
+            "prob_loss": sum(1 for f in finals if f < 0) / sims,
+            "max_drawdown": {"p50": pct(mdds, 0.5), "p05": pct(mdds, 0.05), "p01": pct(mdds, 0.01)},
+            "hist": histogram(finals, 30)}
+
+
+def h_perf_stats(q):
+    """PERF Statistics page: perfstats' full metric set on the TWR curve of /api/perf (same period and benchmark),
+    benchmark column, worst drawdowns, monthly table, rolling Sharpe / vol / beta, daily return histograms and a
+    bootstrap Monte Carlo of the next `horizon` business days."""
+    from . import perfstats
+    base = h_perf(q)
+    if base.get("empty"):
+        return base
+    dates, P, B, C = base["dates"], base["port"], base["bench"], base["cdi"]
+    if len(dates) < 3:
+        return {"short": True, "dates": dates, "bench_label": base["bench_label"]}
+    bench_ok = base["metrics"]["bench"] is not None and all(v is not None for v in B)
+    Bv = B if bench_ok else None
+    rets = [b / a - 1 for a, b in zip(P, P[1:]) if a]
+    brets = [b / a - 1 for a, b in zip(B, B[1:]) if a and b] if bench_ok else []
+    n = len(rets)
+    window = int(q["window"]) if (q.get("window") or "").isdigit() else (126 if n >= 300 else 63 if n >= 130 else max(10, n // 3))
+    window = max(5, min(window, max(5, n - 1)))
+    horizon = int(q["horizon"]) if (q.get("horizon") or "").isdigit() else 252
+    horizon = max(5, min(horizon, 1260))
+    sims = int(q["sims"]) if (q.get("sims") or "").isdigit() else 1000
+    sims = max(100, min(sims, 5000))
+    both = rets + brets
+    s = sorted(both)
+    lo, hi = (s[int(0.005 * (len(s) - 1))], s[int(0.995 * (len(s) - 1))]) if s else (None, None)
+    hp = histogram(rets, 40, lo, hi)
+    m = sum(rets) / n if n else 0.0
+    sd = math.sqrt(sum((r - m) ** 2 for r in rets) / (n - 1)) if n > 2 else 0.0
+    return {
+        "dates": dates, "port": P, "bench": B if bench_ok else None, "cdi": C, "bench_id": base["bench_id"],
+        "bench_label": base["bench_label"], "period": base["period"], "mode": base["mode"],
+        "summary": {"port": perfstats.summary(dates, P, rf_index=C, bench=Bv),
+                    "bench": perfstats.summary(dates, B, rf_index=C) if bench_ok else None,
+                    "cdi": perfstats.summary(dates, C)},
+        "drawdowns": perfstats.drawdowns(dates, P, top=10),
+        "drawdowns_bench": perfstats.drawdowns(dates, B, top=5) if bench_ok else [],
+        "monthly": perfstats.monthly(dates, P), "monthly_bench": perfstats.monthly(dates, B) if bench_ok else [],
+        "rolling": perfstats.rolling(dates, P, window, bench=Bv) | {"window": window},
+        "rolling_bench": perfstats.rolling(dates, B, window) if bench_ok else None,
+        "hist": hp | {"bench": histogram(brets, 40, lo, hi)["counts"] if bench_ok else None, "mean": m, "sd": sd, "n": n},
+        "montecarlo": monte_carlo(rets, horizon, sims),
+        "excluded": base["excluded"], "errors": base["errors"],
+        "notes": ["Sharpe/Sortino sobre o excesso ao CDI; Sharpe móvel com rf = 0",
+                  "Monte Carlo: reamostragem i.i.d. (com reposição) dos retornos diários do período — ignora "
+                  "autocorrelação, mudanças de regime e de carteira; não é previsão"],
+    }
+
+
+ROUTES_GET = [(r"^/api/perf$", h_perf), (r"^/api/perf/stats$", h_perf_stats)]

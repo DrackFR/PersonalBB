@@ -1,0 +1,34 @@
+/* GEQS — global equity screener: criteria rows (field · operator · value) over the results table */
+.gq-line { gap: 4px; }
+.gq-line .fa-lbl { margin-left: 10px; }
+.gq-mkt .fa-fld { min-width: 120px; }
+.gq-chk { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+.gq-chk input { margin: 0; }
+.gq-count { padding-right: 6px; color: var(--text-muted); font-size: 12px; }
+
+.gq-crit { padding: 2px 0 4px; }
+.gq-base { padding: 3px 6px; font-size: 11.5px; }
+.gq-row { display: flex; align-items: center; gap: 6px; min-height: 21px; padding: 0 6px; }
+.gq-n { width: 22px; color: var(--text-muted); font-size: 12px; text-align: right; }
+.gq-field .fa-fld { min-width: 170px; }
+.gq-op .fa-fld { min-width: 74px; }
+.gq-in { height: 17px; padding: 0 4px; border: 1px solid var(--border); background: var(--field-bg); color: var(--field-text); font: inherit; font-size: 12.5px; }
+.gq-val { width: 130px; font-variant-numeric: tabular-nums; }
+.gq-name { width: 150px; }
+.gq-x { width: 18px; height: 17px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 14px; cursor: pointer; }
+.gq-x:hover { color: var(--text-primary); }
+.gq-foot { display: flex; align-items: center; gap: 8px; padding: 4px 6px 2px 34px; }
+.gq-add, .gq-go { height: 19px; padding: 0 10px; border: 0; background: var(--btn); color: var(--text-primary); font: inherit; font-size: 12.5px; cursor: pointer; }
+.gq-add:hover, .gq-go:hover { filter: brightness(1.2); }
+.gq-go { background: var(--btn-on); color: #fff; }
+.gq-wait { padding: 8px; }
+.gq-tk { font-weight: 600; }
+.gq-nm { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The Terminal / Alternative Terminal: amber value boxes like the screen kit's fields, criteria on black */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .gq-in { border: 0; background: var(--bb-field); color: var(--bb-field-text); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .gq-in::placeholder { color: var(--bb-field-ph); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .gq-n { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .gq-base { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .gq-go { background: var(--bb-red); color: var(--bb-red-text); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .gq-nm { color: var(--bb-cyan); }

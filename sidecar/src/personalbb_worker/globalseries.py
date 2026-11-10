@@ -29,6 +29,7 @@ from .net import SourceError
 PROVIDERS = {
     "WB": "worldbank", "DBN": "dbnomics", "ESTAT": "eurostat", "OECD": "oecd", "BIS": "bis",
     "BLS": "bls", "BEA": "bea", "EIA": "eia", "FISCAL": "fiscaldata", "CFTC": "cftc", "YF": "yahoo",
+    "CIX": "cix",  # custom indices saved in CIX
 }
 SEARCH_TIMEOUT = 20  # seconds per provider inside one ECON search
 

@@ -9,13 +9,18 @@ Values come from the series the panel already uses (SGS/FRED): for an IBGE relea
 picks the actual and the prior; for a US release the most recent past occurrence gets the latest
 observation as "actual" and upcoming ones show it as "prior". Consensus = Focus median (IPCA month,
 Selic per Copom meeting) — the only free survey.
+
+Market feeds (globalcal: TradingView, ForexFactory as fallback/cross-check; unofficial, personal use): with
+feeds=1 (the UI's default) they fill the consensus — and prior/actual where no series exists — of the official
+rows and add the releases the official sources do not list; region=GLOBAL (optionally countries=EU,JP,…) adds
+every other country. Official rows stay authoritative.
 """
 
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
-from . import config, fixtures, store
+from . import config, fixtures, globalcal, store
 from .calendar_br import is_business_day
 from .kvcache import cached
 from .net import SourceError, get_json
@@ -333,15 +338,19 @@ def h_calendar(q):
     if end < start or (end - start).days > 200:
         raise ValueError("período inválido (máx. 200 dias)")
     region = (q.get("region") or "ALL").upper()
-    if region not in ("ALL", "BR", "US"):
-        raise ValueError("region must be ALL, BR or US")
+    if region not in ("ALL", "BR", "US", "GLOBAL"):
+        raise ValueError("region must be ALL, BR, US or GLOBAL")
+    countries = globalcal.countries_for(region, q.get("countries") if region == "GLOBAL" else None)
+    feeds = region == "GLOBAL" or str(q.get("feeds") or "0") in ("1", "true")
+    official = "ALL" if {"BR", "US"} <= set(countries) else "BR" if "BR" in countries else "US" if "US" in countries else None
     if config.MODE == "fixtures":
-        events = [e for e in _fixture_events(start, end) if region in ("ALL", e["country"])]
-        return {"from": start.isoformat(), "to": end.isoformat(), "region": region, "events": events, "today": today.isoformat(),
-                "sources": {fixtures.SOURCE: {"ingested_at": None, "stale": False, "error": None}}, "fixture": True}
-    events, status = _load(region)
+        events = [e for e in _fixture_events(start, end) if e["country"] in countries]
+        return {"from": start.isoformat(), "to": end.isoformat(), "region": region, "countries": list(countries), "events": events,
+                "today": today.isoformat(), "sources": {fixtures.SOURCE: {"ingested_at": None, "stale": False, "error": None}},
+                "fixture": True}
+    events, status = _load(official) if official else ([], {})
     lo, hi = _window()
-    if start < lo or end > hi:
+    if official and (start < lo or end > hi):
         status["janela"] = {"ingested_at": None, "stale": False,
                             "error": f"eventos só entre {lo:%d/%m/%Y} e {hi:%d/%m/%Y} (janela buscada nas fontes)"}
     events = [e for e in events if start.isoformat() <= e["date"] <= end.isoformat()]
@@ -359,7 +368,7 @@ def h_calendar(q):
     with ThreadPoolExecutor(max_workers=4) as pool:
         series = dict(pool.map(fetch, ids))
     attach_values(events, series, today)
-    if region in ("ALL", "BR") and any(e["date"] >= today.isoformat() and e["key"] in ("IPCA", "COPOM") for e in events):
+    if official in ("ALL", "BR") and any(e["date"] >= today.isoformat() and e["key"] in ("IPCA", "COPOM") for e in events):
         from . import focus
         try:
             monthly = focus.h_monthly({"ind": "IPCA"})
@@ -370,12 +379,15 @@ def h_calendar(q):
         except Exception:
             copom = None
         attach_consensus(events, monthly, copom, today)
+    if feeds:
+        events, market_status = globalcal.enrich(events, countries, start, end, today)
+        status.update(market_status)
     events.sort(key=lambda e: (e["date"], e["at"] or e["date"] + "T23:59:59Z", -e["importance"]))
     for e in events:
         e.pop("transform", None)
         e.pop("focus", None)
-    return {"from": start.isoformat(), "to": end.isoformat(), "region": region, "events": events, "today": today.isoformat(),
-            "sources": status, "fixture": False}
+    return {"from": start.isoformat(), "to": end.isoformat(), "region": region, "countries": list(countries), "events": events,
+            "today": today.isoformat(), "sources": status, "fixture": False}
 
 
 ROUTES_GET = [

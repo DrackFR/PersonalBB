@@ -226,7 +226,10 @@ def record(ticker: str) -> dict:
     t = ticker.upper()
     if t.startswith("^"):
         rec = _index(t)
-    elif (r := markets.route(t)) is not None:
+    elif (r := markets.route(t)) is not None and r.market == "CIX":
+        from . import customindex
+        rec = customindex.record(r.symbol)
+    elif r is not None:
         rec = _us(r) if r.market == "US" else _macro(r) if markets.is_macro(r) else _crypto(r)
     else:
         rec = _brazil(t)

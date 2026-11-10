@@ -100,7 +100,7 @@ class ContractTest(unittest.TestCase):
                 if key:
                     self.assertIn(key, config.SECRET_NAMES)
                 self.assertTrue(m.EXAMPLES)
-                for ex in m.EXAMPLES:
+                for ex in ([] if getattr(m, "USER_DEFINED", False) else m.EXAMPLES):
                     self.assertTrue(ROUTE_ID.match(ex[0].upper()), ex[0])
                     self.assertTrue(ex[0].upper().startswith(prefix + ":"), ex[0])
 

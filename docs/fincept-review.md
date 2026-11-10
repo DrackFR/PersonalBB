@@ -67,6 +67,8 @@ Sizes: S ≈ a day, M = a few days, L = a week or more. Every gap was checked by
 
 ## 3. New functions worth adding
 
+**Status 2026-11-09:** all six built (`PRED`, `DEFI`, `BRDTH`, `PLAN`, `MNA`, `CIX` — `INDX` is a B3 index ticker), plus `GEQS` (TradingView scanner), `CAL GLOBAL` (TradingView + ForexFactory), `ALGO` (LEAN engine, 126 runnable algorithms), `FCST`, PORTOPT HRP/BL/CVaR and `PERF STATS` from the skip list's library wrappers (ported to stdlib).
+
 | # | Proposal | Fincept source | Size |
 |---|---|---|---|
 | 20 | `PRED`: read-only prediction-markets monitor (Kalshi, Polymarket): economics/Fed/Brazil categories, probability history, order book; feeds #10 | `src/screens/polymarket/`, `src/services/prediction/` | M |

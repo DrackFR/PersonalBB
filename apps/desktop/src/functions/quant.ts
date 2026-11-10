@@ -10,6 +10,7 @@ import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
 import { boxHead, pageTabs } from "../screen";
 import { cssVar, lightInk, makeChart } from "./charts";
+import "./portopt.css";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const chip = (label: string, val: string, cls = "", title?: string) => el("span", { class: `covchip ${cls}`, title }, `${label} `, el("b", {}, val));
@@ -161,9 +162,158 @@ function frontierChart(d: any, colorOf: (id: string) => string): SVGSVGElement {
   }
   for (const m of d.methods) {
     add("rect", { x: X(m.vol) - 4, y: Y(m.ret) - 4, width: 8, height: 8, fill: colorOf(m.id), stroke: "#000", "stroke-width": 0.5 })
-      .append(Object.assign(document.createElementNS(ns, "title"), { textContent: `${methodName(m.id)}: ${pct(m.ret, 1)} · ${pct(m.vol, 1)}` }));
+      .append(Object.assign(document.createElementNS(ns, "title"), { textContent: `${poName(m.id)}: ${pct(m.ret, 1)} · ${pct(m.vol, 1)}` }));
   }
   return svg;
+}
+
+// PORTOPT additions (worker optimiser.py): HRP, Black–Litterman with a views editor, minimum semivariance / CVaR /
+// CDaR and the discrete allocation in lots. Options live in the tails so a command reproduces the screen:
+// WARD (linkage), BLMCAP (prior), V:<view> (one per view), CASH<n>, FRAC, M:<method> (allocation's method).
+const PO_FLAGS = ["WARD", "SINGLE", "BLMCAP", "BLEQ", "FRAC"];
+const PO_MORE_COLORS = ["#ffd166", "#06d6a0", "#ef476f", "#118ab2", "#b388ff", "#8d99ae"];
+const BTST_OK = ["MINVAR", "MAXSHARPE", "RP", "EW", "CURRENT"];
+const PO_NAMES: Record<string, [string, string]> = {
+  HRP: ["Paridade hierárquica (HRP)", "Hierarchical risk parity"], BL: ["Black–Litterman", "Black–Litterman"],
+  SEMIV: ["Mín. semivariância", "Min semivariance"], CVAR: ["Mín. CVaR 95%", "Min CVaR 95%"], CDAR: ["Mín. CDaR 95%", "Min CDaR 95%"],
+};
+const poName = (id: string) => (PO_NAMES[id] ? t(...PO_NAMES[id]) : methodName(id));
+
+interface PoOpts { linkage: "SINGLE" | "WARD"; prior: "EQ" | "MCAP"; views: string[]; cash?: string; frac: boolean; focus?: string }
+interface PoView { kind: "abs" | "rel"; a: string; b: string; q: string; conf: string }
+
+function poOptions(tails: string[]): PoOpts {
+  return {
+    linkage: tails.includes("WARD") ? "WARD" : "SINGLE",
+    prior: tails.includes("BLMCAP") ? "MCAP" : "EQ",
+    views: tails.filter((x) => x.startsWith("V:")).map((x) => x.slice(2)),
+    cash: tails.map((x) => /^CASH(\d+(?:[.,]\d+)?)$/.exec(x)?.[1]).find(Boolean)?.replace(",", "."),
+    frac: tails.includes("FRAC"),
+    focus: tails.find((x) => x.startsWith("M:"))?.slice(2),
+  };
+}
+
+function poTails(o: PoOpts): string[] {
+  return [...(o.linkage === "WARD" ? ["WARD"] : []), ...(o.prior === "MCAP" ? ["BLMCAP"] : []), ...o.views.map((x) => `V:${x}`),
+          ...(o.cash ? [`CASH${o.cash}`] : []), ...(o.frac ? ["FRAC"] : []), ...(o.focus ? [`M:${o.focus}`] : [])];
+}
+
+const parseView = (s: string): PoView => {
+  const m = /^([^=]+)=([-\d.]+)(?:@([\d.]+))?$/.exec(s) ?? [];
+  const lhs = m[1] ?? "";
+  const rel = /[<>]/.exec(lhs);
+  const [a, b] = rel ? lhs.split(rel[0]) : [lhs, ""];
+  return rel && rel[0] === "<" ? { kind: "rel", a: b, b: a, q: m[2] ?? "", conf: m[3] ?? "50" }
+    : { kind: rel ? "rel" : "abs", a, b, q: m[2] ?? "", conf: m[3] ?? "50" };
+};
+const viewToken = (v: PoView) => `${v.a}${v.kind === "rel" ? `>${v.b}` : ""}=${v.q}@${v.conf}`;
+
+/** Views editor: one line per view (absolute / relative, assets, return % p.a., confidence %), applied to the tails. */
+function viewsEditor(tickers: string[], views: string[], apply: (tokens: string[]) => void): HTMLElement {
+  const rows: PoView[] = views.map(parseView);
+  const host = el("div", { class: "po-views" });
+  const sel = (opts: [string, string][], val: string, on: (x: string) => void) => {
+    const s = el("select", { class: "po-sel", onchange: (e: Event) => on((e.target as HTMLSelectElement).value) },
+      ...opts.map(([k, label]) => el("option", { value: k, selected: k === val }, label))) as HTMLSelectElement;
+    return s;
+  };
+  const inp = (val: string, ph: string, on: (x: string) => void, title: string) => {
+    const i = el("input", { class: "quant-num po-in", value: val, placeholder: ph, title }) as HTMLInputElement;
+    i.addEventListener("input", () => on(i.value.trim().replace(",", ".")));
+    return i;
+  };
+  const assets = tickers.map((x): [string, string] => [x, x.replace(/\.(US|CRYPTO)$/, "")]);
+  const draw = () => {
+    host.replaceChildren(
+      ...rows.map((r, i) => el("div", { class: "po-view" },
+        sel([["abs", t("absoluta", "absolute")], ["rel", t("relativa", "relative")]], r.kind, (x) => { r.kind = x as PoView["kind"]; if (r.kind === "rel" && !r.b) r.b = tickers.find((k) => k !== r.a) ?? ""; draw(); }),
+        sel(assets, r.a, (x) => { r.a = x; }),
+        r.kind === "rel" ? el("span", { class: "po-lbl" }, t("supera", "beats")) : el("span", { class: "po-lbl" }, t("rende", "returns")),
+        r.kind === "rel" ? sel(assets, r.b, (x) => { r.b = x; }) : null,
+        r.kind === "rel" ? el("span", { class: "po-lbl" }, t("por", "by")) : null,
+        inp(r.q, "%", (x) => { r.q = x; }, t("Retorno anual (%)", "Annual return (%)")), el("span", { class: "po-lbl" }, t("% a.a., confiança", "% p.a., confidence")),
+        inp(r.conf, "50", (x) => { r.conf = x; }, t("Confiança (1–100%)", "Confidence (1–100%)")), el("span", { class: "po-lbl" }, "%"),
+        el("button", { class: "chip", title: t("Remover", "Remove"), onclick: () => { rows.splice(i, 1); draw(); } }, "✕"))),
+      el("div", { class: "po-view" },
+        el("button", { class: "chip", onclick: () => { rows.push({ kind: "abs", a: tickers[0], b: "", q: "", conf: "50" }); draw(); } }, t("+ visão", "+ view")),
+        el("button", { class: "chip on", onclick: () => apply(rows.filter((r) => r.a && r.q !== "" && !isNaN(Number(r.q)) && (r.kind === "abs" || (r.b && r.b !== r.a))).map(viewToken)) },
+          t("Aplicar visões", "Apply views"))));
+  };
+  draw();
+  return host;
+}
+
+function portoptExtras(d: any, po: PoOpts, colorOf: (id: string) => string, go: (o: Partial<PoOpts>) => void): HTMLElement[] {
+  const swatch = (id: string) => el("span", {}, el("span", { style: { color: colorOf(id) } }, "■ "), poName(id));
+  const dn = d.downside;
+  // ---- tail risk of every method
+  const tCols: Col<any>[] = [
+    { key: "id", label: t("Método", "Method"), fmt: (x) => swatch(x), raw: (r) => r.id },
+    { key: "cvar", label: `CVaR ${pct(dn.beta, 0)} ${t("diário", "daily")}`, num: true, fmt: (x) => pct(x, 2),
+      headTitle: t("Perda média nos piores (1−β) dias da janela", "Mean loss on the worst (1−β) days of the window") },
+    { key: "cdar", label: `CDaR ${pct(dn.beta, 0)}`, num: true, fmt: (x) => pct(x, 1),
+      headTitle: t("Média das maiores (1−β) quedas desde o pico (retorno acumulado simples)", "Mean of the largest (1−β) drawdowns from peak (simple cumulative return)") },
+    { key: "mdd", label: t("Queda máx.", "Max DD"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "semidev", label: t("Semidesvio a.a.", "Semidev p.a."), num: true, fmt: (x) => pct(x, 1), headTitle: t("√(média de min(r, 0)²) × √252", "√(mean min(r, 0)²) × √252") },
+    { key: "vol", label: t("Vol. a.a.", "Vol p.a."), num: true, fmt: (x) => pct(x, 1) },
+  ];
+  // ---- Black–Litterman
+  const bl = d.bl;
+  const blRows = d.tickers.map((tk: string) => ({ ticker: tk, prior_w: bl.prior_w[tk], hist: d.assets.find((a: any) => a.ticker === tk)?.mu,
+    pi: bl.pi[tk], post: bl.post[tk], w: d.methods.find((m: any) => m.id === "BL")?.weights[tk] }));
+  const blCols: Col<any>[] = [
+    { key: "ticker", label: "Ticker" },
+    { key: "prior_w", label: t("Peso prior", "Prior weight"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "hist", label: t("Histórico a.a.", "Historical p.a."), num: true, fmt: (x) => pct(x, 1), cls: (x) => signClass(x) },
+    { key: "pi", label: t("Implícito (prior)", "Implied (prior)"), num: true, fmt: (x) => pct(x, 1), headTitle: "rf + δΣw" },
+    { key: "post", label: t("A posteriori", "Posterior"), num: true, fmt: (x) => pct(x, 1), cls: (x) => signClass(x) },
+    { key: "w", label: t("Peso BL", "BL weight"), num: true, fmt: (x) => (x == null ? "—" : x < 0.0005 ? "·" : pct(x, 1)) },
+  ];
+  const vCols: Col<any>[] = [
+    { key: "text", label: t("Visão", "View") },
+    { key: "conf", label: t("Confiança", "Confidence"), num: true, fmt: (x) => pct(x, 0) },
+    { key: "q", label: t("Visão a.a.", "View p.a."), num: true, fmt: (x) => pct(x, 1) },
+    { key: "implied_prior", label: t("Prior", "Prior"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "posterior", label: t("A posteriori", "Posterior"), num: true, fmt: (x) => pct(x, 1) },
+  ];
+  // ---- discrete allocation
+  const focus = d.allocation[po.focus ?? ""] ? po.focus! : (d.allocation.MAXSHARPE ? "MAXSHARPE" : Object.keys(d.allocation)[0]);
+  const al = d.allocation[focus];
+  const aCols: Col<any>[] = [
+    { key: "ticker", label: "Ticker" },
+    { key: "target", label: t("Alvo", "Target"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "price", label: t("Preço R$", "Price R$"), num: true, fmt: (x) => num(x, 2), title: (r) => d.price_dates?.[r.ticker] },
+    { key: "lot", label: t("Lote", "Lot"), num: true, fmt: (x) => num(x, x < 1 ? 4 : 0) },
+    { key: "lots", label: t("Lotes", "Lots"), num: true, fmt: (x) => num(x, 0) },
+    { key: "shares", label: t("Quantidade", "Quantity"), num: true, fmt: (x) => num(x, x % 1 ? 4 : 0) },
+    { key: "value", label: t("Valor R$", "Value R$"), num: true, fmt: (x) => num(x, 2) },
+    { key: "weight", label: t("Peso obtido", "Weight achieved"), num: true, fmt: (x) => pct(x, 1) },
+    { key: "diff", label: t("Dif. (p.p.)", "Diff (pp)"), num: true, raw: (r) => r.weight - r.target,
+      fmt: (_, r) => `${r.weight - r.target > 0 ? "+" : ""}${num((r.weight - r.target) * 100, 2)}`, cls: (_, r) => signClass(r.weight - r.target) },
+  ];
+  const gapTxt = (x: any) => `${pct(x.value, 3)} (${t("folga", "gap")} ${x.gap.toExponential(1)}, ${x.iterations} ${t("cortes", "cuts")})`;
+  return [
+    el("div", { class: "sect" }, t("Risco de cauda por método (cenários diários históricos)", "Tail risk by method (historical daily scenarios)")),
+    table(d.methods, tCols, { sortable: true }),
+    el("div", { class: "note" }, t(
+      `Ótimos: CVaR ${gapTxt(dn.cvar)}; CDaR ${gapTxt(dn.cdar)}; semivariância ${dn.semivariance_converged ? "exata (ponto fixo de Estrada)" : "melhor iterado (ciclo)"}. A folga é o valor ótimo menos o limite inferior do LP de cortes: a precisão do resultado.`,
+      `Optima: CVaR ${gapTxt(dn.cvar)}; CDaR ${gapTxt(dn.cdar)}; semivariance ${dn.semivariance_converged ? "exact (Estrada fixed point)" : "best iterate (cycle)"}. The gap is the optimum minus the cutting-plane LP lower bound: the result's accuracy.`)),
+    el("div", { class: "sect" }, t(`Black–Litterman (prior ${bl.prior === "MCAP" ? "valor de mercado" : "pesos iguais"}, δ = ${num(bl.delta, 1)}, τ = ${num(bl.tau, 2)})`,
+                                   `Black–Litterman (${bl.prior === "MCAP" ? "market-cap" : "equal-weight"} prior, δ = ${num(bl.delta, 1)}, τ = ${num(bl.tau, 2)})`)),
+    viewsEditor(d.tickers, po.views, (views) => go({ views })),
+    bl.views.length ? table(bl.views, vCols) : el("div", { class: "note" }, t("Sem visões: a posteriori = retornos implícitos do prior.", "No views: posterior = the prior's implied returns.")),
+    d.view_errors?.length ? el("div", { class: "note" }, `${t("Ignoradas", "Ignored")}: ${d.view_errors.join("; ")}`) : null,
+    table(blRows, blCols),
+    el("div", { class: "sect" }, t(`HRP — ordem quase-diagonal (ligação ${d.hrp.linkage === "ward" ? "Ward" : "simples"})`, `HRP — quasi-diagonal order (${d.hrp.linkage} linkage)`)),
+    el("div", { class: "po-order" }, ...d.hrp.order.map((x: string, i: number) => el("span", {}, `${i ? "→ " : ""}${x.replace(/\.(US|CRYPTO)$/, "")}`))),
+    el("div", { class: "sect" }, t(`Alocação discreta — R$ ${num(d.cash, 0)}${d.frac ? " (fracionário)" : ""}`, `Discrete allocation — R$ ${num(d.cash, 0)}${d.frac ? " (fractional)" : ""}`)),
+    el("div", { class: "chips", style: { padding: "2px 6px" } },
+      ...Object.keys(d.allocation).map((id) => el("button", { class: `chip ${id === focus ? "on" : ""}`, onclick: () => go({ focus: id }) }, poName(id)))),
+    table(al.rows.filter((r: any) => r.target > 0.0005 || r.lots > 0), aCols, { sortable: true }),
+    el("div", { class: "note" }, t(
+      `Investido R$ ${num(al.invested, 2)}, sobra R$ ${num(al.leftover, 2)}, erro de peso (RMSE) ${num((al.rmse ?? 0) * 100, 2)} p.p. Lotes: 100 na B3 (FRAC = 1), 1 nos EUA; preço = último fechamento (USD pela PTAX). Guloso: piso de cada alvo e depois um lote por vez no ativo mais abaixo do alvo que caiba no caixa.`,
+      `Invested R$ ${num(al.invested, 2)}, left R$ ${num(al.leftover, 2)}, weight error (RMSE) ${num((al.rmse ?? 0) * 100, 2)} pp. Lots: 100 on B3 (FRAC = 1), 1 in the US; price = last close (USD at PTAX). Greedy: floor of each target, then one lot at a time of the asset furthest below target that the cash affords.`)),
+  ].filter(Boolean) as HTMLElement[];
 }
 
 register({
@@ -171,23 +321,25 @@ register({
   aliases: ["OPTM"],
   title: ["Otimização de carteira", "Portfolio optimisation"],
   tails: [...WINDOWS, "LW", "SAMPLE"],
-  usage: "PORTOPT [TICKER …] [1Y|2Y|3Y|5Y] [LW] [MAX<teto%>] [MIN<piso%>]   (sem tickers: posições do LEDGER)",
+  usage: "PORTOPT [TICKER …] [1Y|2Y|3Y|5Y] [LW] [MAX<teto%>] [MIN<piso%>] [WARD] [BLMCAP] [V:<visão>…] [CASH<n>] [FRAC] [M:<método>]   (sem tickers: posições do LEDGER)",
   help: [
-    "Otimização de carteira só compra (long-only) sobre uma lista de ativos — sem tickers, as posições atuais do LEDGER (com a carteira atual para comparação). Usa retornos diários de retorno total (proventos reinvestidos; ativos em USD convertidos pela PTAX) nas datas em que todos negociaram dentro da janela. Métodos: mínima variância, máximo Sharpe (taxa livre de risco = CDI médio da janela, SGS 12), paridade de risco (contribuições de risco iguais) e pesos iguais. Restrições: teto por ativo (padrão 30%, MAX<n>; elevado para 1/n se necessário) e piso opcional (MIN<n>). Covariância amostral ou com encolhimento de Ledoit–Wolf (LW, forma fechada; intensidade δ mostrada). Mostra pesos, retorno e volatilidade esperados, Sharpe, contribuições de risco (Euler) e a fronteira eficiente (20 pontos) com a linha do CDI ao portfólio de máximo Sharpe. Retorno esperado = média histórica: estimativa ruidosa — o máximo Sharpe é muito sensível a ela. Clique num método para fazer o back-test (BTST).",
-    "Long-only portfolio optimisation over a list of securities — without tickers, the current LEDGER holdings (with the current portfolio for comparison). Uses daily total returns (proceeds reinvested; USD assets converted at PTAX) on the dates every asset traded inside the window. Methods: minimum variance, maximum Sharpe (risk-free = the window's average CDI, SGS 12), risk parity (equal risk contributions) and equal weight. Constraints: cap per asset (default 30%, MAX<n>; raised to 1/n when needed) and an optional floor (MIN<n>). Sample covariance or Ledoit–Wolf shrinkage (LW, closed form; intensity δ shown). Shows weights, expected return and volatility, Sharpe, risk contributions (Euler) and the efficient frontier (20 points) with the line from the CDI to the maximum-Sharpe portfolio. Expected return = historical mean: a noisy estimate — maximum Sharpe is very sensitive to it. Click a method to back-test it (BTST).",
+    "Otimização de carteira só compra (long-only) sobre uma lista de ativos — sem tickers, as posições atuais do LEDGER (com a carteira atual para comparação). Usa retornos diários de retorno total (proventos reinvestidos; ativos em USD convertidos pela PTAX) nas datas em que todos negociaram dentro da janela. Métodos: mínima variância, máximo Sharpe (taxa livre de risco = CDI médio da janela, SGS 12), paridade de risco (contribuições de risco iguais) e pesos iguais. Restrições: teto por ativo (padrão 30%, MAX<n>; elevado para 1/n se necessário) e piso opcional (MIN<n>). Covariância amostral ou com encolhimento de Ledoit–Wolf (LW, forma fechada; intensidade δ mostrada). Mostra pesos, retorno e volatilidade esperados, Sharpe, contribuições de risco (Euler) e a fronteira eficiente (20 pontos) com a linha do CDI ao portfólio de máximo Sharpe. Retorno esperado = média histórica: estimativa ruidosa — o máximo Sharpe é muito sensível a ela. Clique num método para fazer o back-test (BTST). Também: paridade de risco hierárquica (HRP, López de Prado: distância √(½(1−ρ)), ligação simples ou Ward — WARD —, ordem quase-diagonal e bissecção recursiva), Black–Litterman (prior de pesos iguais ou por valor de mercado — BLMCAP —, δ = 2,5, τ = 0,05; visões absolutas V:PETR4=15@60 = PETR4 rende 15% a.a. com 60% de confiança, ou relativas V:VALE3>ITUB4=3@50; confiança à la Idzorek; carteira = máximo Sharpe com os retornos a posteriori), mínima semivariância (exata: ponto fixo de Estrada), mínimo CVaR 95% e mínimo CDaR 95% (planos de corte de Kelley com simplex dual; a folga de otimalidade é mostrada) e a alocação discreta em lotes de 100 (FRAC: fracionário, 1 ação; EUA: 1) para um valor em caixa (CASH<n>, padrão R$ 100 mil) — escolha o método da alocação (M:<método>).",
+    "Long-only portfolio optimisation over a list of securities — without tickers, the current LEDGER holdings (with the current portfolio for comparison). Uses daily total returns (proceeds reinvested; USD assets converted at PTAX) on the dates every asset traded inside the window. Methods: minimum variance, maximum Sharpe (risk-free = the window's average CDI, SGS 12), risk parity (equal risk contributions) and equal weight. Constraints: cap per asset (default 30%, MAX<n>; raised to 1/n when needed) and an optional floor (MIN<n>). Sample covariance or Ledoit–Wolf shrinkage (LW, closed form; intensity δ shown). Shows weights, expected return and volatility, Sharpe, risk contributions (Euler) and the efficient frontier (20 points) with the line from the CDI to the maximum-Sharpe portfolio. Expected return = historical mean: a noisy estimate — maximum Sharpe is very sensitive to it. Click a method to back-test it (BTST). Also: hierarchical risk parity (HRP, López de Prado: distance √(½(1−ρ)), single or Ward linkage — WARD —, quasi-diagonal order and recursive bisection), Black–Litterman (equal-weight or market-cap prior — BLMCAP —, δ = 2.5, τ = 0.05; absolute views V:PETR4=15@60 = PETR4 returns 15% p.a. with 60% confidence, or relative V:VALE3>ITUB4=3@50; Idzorek-style confidence; portfolio = maximum Sharpe on the posterior returns), minimum semivariance (exact: Estrada's fixed point), minimum CVaR 95% and minimum CDaR 95% (Kelley cutting planes with a dual simplex; the optimality gap is shown) and the discrete allocation in lots of 100 (FRAC: fractional, 1 share; US: 1) for a cash amount (CASH<n>, default R$ 100k) — pick the allocation's method (M:<method>).",
   ],
   async render(v) {
     ensureStyle();
     const tails = v.ctx.tails;
-    const isOpt = (x: string) => WINDOWS.includes(x) || x === "LW" || x === "SAMPLE" || /^(MAX|MIN)\d/.test(x);
+    const isOpt = (x: string) => WINDOWS.includes(x) || x === "LW" || x === "SAMPLE" || /^(MAX|MIN)\d/.test(x) || PO_FLAGS.includes(x)
+      || /^(CASH\d|V:|M:)/.test(x);
     const tickers = tickersIn(tails, isOpt);
     const window = tails.find((x) => WINDOWS.includes(x)) ?? "3Y";
     const cov = tails.includes("LW") ? "LW" : "SAMPLE";
     const maxW = numTail(tails, "MAX"), minW = numTail(tails, "MIN");
-    const go = (o: { tickers?: string[]; window?: string; cov?: string; max?: string; min?: string }) => {
+    const po = poOptions(tails);
+    const go = (o: { tickers?: string[]; window?: string; cov?: string; max?: string; min?: string } & Partial<PoOpts>) => {
       const mx = o.max ?? maxW, mn = o.min ?? minW;
       v.retail([...(o.tickers ?? tickers), o.window ?? window, ...((o.cov ?? cov) === "LW" ? ["LW"] : []),
-                ...(mx ? [`MAX${mx}`] : []), ...(mn && mn !== "0" ? [`MIN${mn}`] : [])]);
+                ...(mx ? [`MAX${mx}`] : []), ...(mn && mn !== "0" ? [`MIN${mn}`] : []), ...poTails({ ...po, ...o })]);
     };
     const input = el("input", { class: "wide", value: tickers.join(" "), placeholder: t("tickers (vazio = posições do LEDGER)", "tickers (empty = LEDGER holdings)") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
@@ -202,16 +354,26 @@ register({
       t("piso %", "floor %"), numInput(minW, "0", t("Peso mínimo por ativo (%)", "Minimum weight per asset (%)"), (x) => go({ min: x })),
       input,
       el("button", { class: "chip", onclick: () => v.run(`BTST MINVAR ${tickers.join(" ")}`.trim()) }, "BTST"),
-      el("button", { class: "chip", onclick: () => v.run("RISK") }, "RISK"));
+      el("button", { class: "chip", onclick: () => v.run("RISK") }, "RISK"),
+      gap(), el("span", { class: "po-lbl" }, "HRP"),
+      ...(["SINGLE", "WARD"] as const).map((k) => el("button", { class: `chip ${po.linkage === k ? "on" : ""}`, onclick: () => go({ linkage: k }),
+        title: t("Ligação do agrupamento hierárquico", "Hierarchical clustering linkage") }, k === "SINGLE" ? t("simples", "single") : "Ward")),
+      el("span", { class: "po-lbl" }, "BL"),
+      el("button", { class: `chip ${po.prior === "EQ" ? "on" : ""}`, onclick: () => go({ prior: "EQ" }), title: t("Prior: pesos iguais", "Prior: equal weights") }, t("prior igual", "equal prior")),
+      el("button", { class: `chip ${po.prior === "MCAP" ? "on" : ""}`, onclick: () => go({ prior: "MCAP" }), title: t("Prior: valor de mercado (lista B3)", "Prior: market cap (B3 list)") }, t("valor de mercado", "market cap")),
+      el("span", { class: "po-lbl" }, t("caixa R$", "cash R$")),
+      numInput(po.cash, "100000", t("Caixa para a alocação em lotes", "Cash for the lot allocation"), (x) => go({ cash: x })),
+      el("button", { class: `chip ${po.frac ? "on" : ""}`, onclick: () => go({ frac: !po.frac }), title: t("Mercado fracionário (lote 1)", "Fractional market (lot 1)") }, "FRAC"));
     loading(v, t("históricos de retorno total, CDI e PTAX", "total-return histories, CDI and PTAX"));
     try {
-      const d = await api(`/api/portopt?${qs({ tickers: tickers.join(","), window, cov, max: maxW, min: minW })}`, { signal: v.signal });
+      const d = await api(`/api/portopt?${qs({ tickers: tickers.join(","), window, cov, max: maxW, min: minW, linkage: po.linkage.toLowerCase(),
+                                               prior: po.prior, views: po.views.join(";") || undefined, cash: po.cash, frac: po.frac ? "1" : undefined })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem posições — informe tickers ou registre operações em LEDGER", "No holdings — type tickers or record trades in LEDGER", ["PORTOPT PETR4 VALE3 ITUB4 WEGE3 BOVA11", "LEDGER"]);
       const ids: string[] = d.methods.map((m: any) => m.id);
-      const colorOf = (id: string) => (id === "CURRENT" ? lightInk() : COLORS[ids.indexOf(id)] ?? "#888");
+      const colorOf = (id: string) => (id === "CURRENT" ? lightInk() : [...COLORS, ...PO_MORE_COLORS][ids.indexOf(id)] ?? "#888");
       const best = d.methods.reduce((a: any, m: any) => (m.id !== "CURRENT" && (m.sharpe ?? -1e9) > (a?.sharpe ?? -1e9) ? m : a), null);
       const sumCols: Col<any>[] = [
-        { key: "id", label: t("Método", "Method"), fmt: (x) => el("span", {}, el("span", { style: { color: colorOf(x) } }, "■ "), methodName(x)), raw: (r) => r.id },
+        { key: "id", label: t("Método", "Method"), fmt: (x) => el("span", {}, el("span", { style: { color: colorOf(x) } }, "■ "), poName(x)), raw: (r) => r.id },
         { key: "ret", label: t("Retorno a.a.", "Return p.a."), num: true, fmt: (x) => pct(x, 1), cls: (x) => signClass(x),
           headTitle: t("Média histórica dos retornos diários × 252 (aritmética)", "Historical mean daily return × 252 (arithmetic)") },
         { key: "vol", label: t("Vol. a.a.", "Vol p.a."), num: true, fmt: (x) => pct(x, 1) },
@@ -226,14 +388,14 @@ register({
         ...Object.fromEntries(d.methods.map((m: any) => [`rc_${m.id}`, m.rc[a.ticker]])) }));
       const wCols: Col<any>[] = [
         { key: "ticker", label: "Ticker" },
-        ...d.methods.map((m: any): Col<any> => ({ key: m.id, label: methodName(m.id), num: true, fmt: (x) => (x == null ? "—" : x < 0.0005 ? "·" : pct(x, 1)) })),
+        ...d.methods.map((m: any): Col<any> => ({ key: m.id, label: poName(m.id), num: true, fmt: (x) => (x == null ? "—" : x < 0.0005 ? "·" : pct(x, 1)) })),
         { key: "mu", label: t("Retorno a.a.", "Return p.a."), num: true, fmt: (x) => pct(x, 1), cls: (x) => signClass(x) },
         { key: "vol", label: t("Vol. a.a.", "Vol p.a."), num: true, fmt: (x) => pct(x, 1) },
         { key: "sharpe", label: "Sharpe", num: true, fmt: (x) => num(x, 2) },
       ];
       const rcCols: Col<any>[] = [
         { key: "ticker", label: "Ticker" },
-        ...d.methods.map((m: any): Col<any> => ({ key: `rc_${m.id}`, label: methodName(m.id), num: true, fmt: (x) => (x == null ? "—" : Math.abs(x) < 0.0005 ? "·" : pct(x, 1)) })),
+        ...d.methods.map((m: any): Col<any> => ({ key: `rc_${m.id}`, label: poName(m.id), num: true, fmt: (x) => (x == null ? "—" : Math.abs(x) < 0.0005 ? "·" : pct(x, 1)) })),
       ];
       const corrRows = d.tickers.map((tk: string, i: number) => ({ ticker: tk, ...Object.fromEntries(d.tickers.map((u: string, j: number) => [u, d.corr[i][j]])) }));
       const corrCols: Col<any>[] = [{ key: "ticker", label: "" },
@@ -254,7 +416,7 @@ register({
         el("span", {}, el("span", { style: { color: cssVar("--chart-line") } }, "━ "), t("fronteira eficiente", "efficient frontier")),
         el("span", {}, "╌ ", t("CDI → máx. Sharpe", "CDI → max Sharpe")),
         el("span", {}, "● ", t("ativos", "assets")),
-        ...d.methods.map((m: any) => el("span", {}, el("span", { style: { color: colorOf(m.id) } }, "■ "), methodName(m.id))));
+        ...d.methods.map((m: any) => el("span", {}, el("span", { style: { color: colorOf(m.id) } }, "■ "), poName(m.id))));
       fill(v.body,
         el("div", { class: "chips", style: { padding: "4px 6px" } },
           chip(t("Ativos", "Assets"), String(d.tickers.length), "", d.source === "ledger" ? t("Posições do LEDGER", "LEDGER holdings") : undefined),
@@ -262,9 +424,11 @@ register({
           chip("CDI", pct(d.rf, 2)),
           chip(t("Teto", "Cap"), pct(d.max_weight_effective, 0)), d.min_weight ? chip(t("Piso", "Floor"), pct(d.min_weight, 0)) : null,
           chip(t("Cov.", "Cov."), d.cov === "LW" ? `LW δ=${num(d.shrinkage, 2)}` : t("amostral", "sample")),
-          best ? chip(t("Melhor Sharpe", "Best Sharpe"), `${methodName(best.id)} ${num(best.sharpe, 2)}`) : null),
+          best ? chip(t("Melhor Sharpe", "Best Sharpe"), `${poName(best.id)} ${num(best.sharpe, 2)}`) : null),
         table(d.methods, sumCols, { rowClass: (r) => (r.id === best?.id ? "quant-best" : ""),
-                                   onRow: (r) => v.run(`BTST ${r.id === "CURRENT" ? "CURRENT" : r.id} ${d.source === "ledger" ? "" : d.tickers.join(" ")}`.trim()) }),
+                                   onRow: (r) => (BTST_OK.includes(r.id)
+                                     ? v.run(`BTST ${r.id === "CURRENT" ? "CURRENT" : r.id} ${d.source === "ledger" ? "" : d.tickers.join(" ")}`.trim())
+                                     : go({ focus: r.id })) }),
         el("div", { class: "sect" }, t("Fronteira eficiente (risco × retorno anual)", "Efficient frontier (annual risk × return)")),
         legend, frontierChart(d, colorOf),
         el("div", { class: "sect" }, t("Pesos por método", "Weights by method")),
@@ -273,6 +437,7 @@ register({
         table(wRows, rcCols, { sortable: true }),
         el("div", { class: "sect" }, t("Correlações dos retornos diários", "Daily return correlations")),
         table(corrRows, corrCols),
+        ...(d.allocation ? portoptExtras(d, po, colorOf, (o) => go(o)) : []),
         el("div", { class: "note" }, notes));
       v.setExport(() => tableExport(`portopt_${d.window}`, wRows, wCols));
       v.status({ source: t("retorno total (TRA) · CDI: BCB SGS 12 · PTAX", "total return (TRA) · CDI: BCB SGS 12 · PTAX"),

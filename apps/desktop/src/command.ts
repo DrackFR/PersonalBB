@@ -69,7 +69,7 @@ export function yahooId(s: string): string | undefined {
 }
 
 export const looksLikeTicker = (s: string) =>
-  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR|PERP)$/.test(s) || /^[A-Z0-9^=_.-]+\.YF$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
+  /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s) || /^[A-Z]{1,5}$/.test(s) || /^[A-Z0-9-]+\.(US|CRYPTO|CR|PERP)$/.test(s) || /^[A-Z0-9^=_.-]+\.YF$/.test(s) || /^[A-Z0-9_-]+\.CIX$/.test(s) || /^[A-Z0-9]{2,6}-[A-Z]{3,4}$/.test(s)
   || macroId(s) !== undefined || yahooId(s) !== undefined;
 
 /** Market qualifiers typed after a ticker: "AAPL US" -> AAPL.US, "BTC CRYPTO" -> BTC-USD.CRYPTO,
@@ -80,7 +80,7 @@ export const MARKETS: Record<string, string> = { US: "US", CRYPTO: "CRYPTO", CR:
 /** Fold an optional market token into the security id; returns [id, tokensConsumed]. */
 export function withMarket(ticker: string, next?: string): [string, number] {
   const m = next ? MARKETS[next] : undefined;
-  if (/\.(US|CRYPTO|CR|IDX|CMD|FX|PERP|YF)$/.test(ticker)) return [ticker, 0];
+  if (/\.(US|CRYPTO|CR|IDX|CMD|FX|PERP|YF|CIX)$/.test(ticker)) return [ticker, 0];
   if (m === "YF") return [yahooId(ticker) ?? yahooEsc(ticker), 1];  // "^N225 YF"; "SAP.DE YF" also works (YF optional)
   const yf = macroId(ticker) === undefined ? yahooId(ticker) : undefined;
   if (yf) return [yf, 0];  // "SAP.DE", "7203.T", "EURUSD=X" → Yahoo; "PETR4.SA" → PETR4 (B3)
@@ -123,6 +123,7 @@ export const secLabel = (sec: string) => {
   if (m) return `${m[1]} ${MACRO_KEY[m[2]]}`;
   // Yahoo ids carry ^ and = escaped (IDX_N225.YF = ^N225, EURUSD_X.YF = EURUSD=X): show them as Yahoo writes them.
   // No "YF" in the label: the symbol already names the exchange ("SAP.DE Equity", "^N225 Index", "EURUSD=X Curncy").
+  if (sec.endsWith(".CIX")) return `${sec.slice(0, -4)} Index`;  // custom index (CIX)
   if (sec.endsWith(".YF")) {
     const sym = sec.slice(0, -3).replace(/^IDX_/, "^").replace(/_/g, "=");
     return `${sym} ${sym.startsWith("^") ? "Index" : sym.endsWith("=X") ? "Curncy" : sym.endsWith("=F") ? "Comdty" : "Equity"}`;

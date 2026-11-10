@@ -42,6 +42,8 @@ def route(raw: str) -> Route | None:
     if s.endswith(".YF") and len(s) > 3:
         sym = yahoo.unescape(s[:-3])  # SAP.DE.YF -> SAP.DE; ^N225.YF / IDX_N225.YF -> ^N225
         return Route("YF", sym, f"{yahoo.escape(sym)}.YF")
+    if s.endswith(".CIX") and len(s) > 4:  # custom index saved in CIX (customindex.py)
+        return Route("CIX", s[:-4], s)
     if s.endswith(".CRYPTO") or s.endswith(".CR"):
         pair = crypto.normalize(s.rsplit(".", 1)[0])
         return Route("CRYPTO", pair, f"{pair}.CRYPTO")
@@ -59,7 +61,7 @@ def is_macro(r: "Route | None") -> bool:
 
 def not_applicable(r: Route, fn: str) -> LookupError:
     """Refusal for equity-only functions on INDEX/CMDTY/FX ids."""
-    kind = {"INDEX": "índices", "CMDTY": "commodities", "FX": "câmbio"}[r.market]
+    kind = {"INDEX": "índices", "CMDTY": "commodities", "FX": "câmbio", "CIX": "índices customizados"}[r.market]
     return LookupError(f"{fn} não se aplica a {kind} ({r.id}) — use CHART, DES, CORR, BETA ou TRA")
 
 
@@ -81,6 +83,9 @@ def _yf_security(r: Route) -> dict:
 
 
 def security(r: Route) -> dict:
+    if r.market == "CIX":
+        from . import customindex
+        return customindex.security(r.symbol)
     if is_macro(r):
         return macroseries.security(r.id)
     if r.market == "PERP":
@@ -176,6 +181,9 @@ def _yf_prices(r: Route, years: int | None, errors: list) -> tuple[list, list]:
 
 
 def prices(r: Route, years: int | None = None) -> dict:
+    if r.market == "CIX":
+        from . import customindex
+        return customindex.prices(r.symbol, years)
     if is_macro(r):
         return macroseries.prices(r.id, years)
     sec = security(r)
@@ -297,7 +305,7 @@ def security_view(r: Route) -> dict:
 
 def fin(r: Route, q: dict) -> dict:
     sec = security(r)
-    if is_macro(r):
+    if is_macro(r) or r.market == "CIX":
         raise not_applicable(r, "FIN")
     if r.market == "YF":
         raise LookupError(f"FIN não disponível para {r.id} (Yahoo Finance: só preços e proventos)")
@@ -324,7 +332,7 @@ def fin(r: Route, q: dict) -> dict:
 
 
 def docs(r: Route) -> dict:
-    if is_macro(r):
+    if is_macro(r) or r.market == "CIX":
         raise not_applicable(r, "DOCS/CN")
     sec = security(r)
     if r.market != "US" or not sec.get("cik"):
@@ -342,7 +350,7 @@ def docs(r: Route) -> dict:
 
 
 def div(r: Route) -> dict:
-    if is_macro(r):
+    if is_macro(r) or r.market == "CIX":
         raise not_applicable(r, "DIV")
     p = prices(r)
     if r.market == "US":

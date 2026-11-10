@@ -194,3 +194,36 @@ return 403). Licence rule: FactSet data is never persisted — no kv/sqlite/file
 | NEWS "Rel." sort works without translation | bugfix-4 | done — sort always available: AI score when rating is on, then alerts / outlets / tickers (`storyWeight`), then time |
 | CHART volume bars render dim/grey | bugfix-4 | done — `volumePoints`: per-bar `--chart-volume-up/-down` (vs previous close), daily + intraday |
 | Non-US (`.AX` etc.) chart history sent to Tiingo → HTTP 404 | bugfix-4 | done — intraday: YF market → `yahoo.intraday`; US Tiingo → Yahoo on failure; `tests/test_intraday_routing.py` |
+
+
+## Fincept round 2 — claimed 2026-11-09 (session "fincept-port"; sub-agents G-sub1…8 own only new files unless listed)
+
+| Item | Owner | Status |
+|---|---|---|
+| `PRED` prediction markets (Kalshi + Polymarket, read-only) | G-sub1 | done — `predmkt.py`, `/api/pred/fomc|copom|cpi` ready for WIRP/CAL |
+| `DEFI` DeFiLlama TVL/stablecoins/yields/fees + crypto Fear & Greed | G-sub2 | done — bridges/categories are DefiLlama Pro (402), not shown; `/api/defi/fng` for CRYPTO/GMM |
+| `BRDTH` B3 market breadth from our own prices | G-sub3 | done — 4 brapi requests per refresh (IBOV); survivorship (today's members) stated |
+| `PLAN` goal/retirement Monte Carlo on the LEDGER; `CIX` custom basket indices | G-sub4 | done — `NAME.CIX` security ids + `CIX:` series (markets/totalreturn/globalseries wired) |
+| `MNA` M&A deal scanner (EDGAR full-text + 8-K items, CVM IPE keywords) | G-sub5 | done — US values parsed incrementally; US status can mis-group repeat sellers |
+| CAL + ForexFactory and TradingView calendars (edits econcal.py and CAL in macro.ts); `GEQS` TradingView global screener | G-sub6 | done — `CAL GLOBAL|EU|JP…`, `OFICIAL` turns feeds off |
+| `ALGO` LEAN-compatible strategy engine (port of Fincept's engine) + strategy catalogue | G-sub7 | done — own daily engine (Fincept's was mostly stubs); 126 of 417 algorithms run; child-process jobs |
+| Library-wrapper ports, stdlib: `FCST` forecasting; PORTOPT HRP / Black–Litterman / CVaR; PERF statistics tab (edits optimiser.py, quant.ts PORTOPT, perf.ts, performance.py) | G-sub8 | done |
+| Shared `perfstats.py` (QuantStats metric set) + wiring | fincept-port | done — all 11 screens checked on the isolated 1425/18105 instance |
+| ALGO data hook-up: fundamentals (CVM/SEC), coarse/fine universes (MEMB + PIT universe), B3 options (brapi Pro chains) → re-classify the catalogue | G-sub7 (2026-11-09) | in progress |
+
+
+## OpenBB port — planned 2026-11-09 (unclaimed; plan in `docs/openbb-implementation-plan.md`, evidence in `docs/openbb-review.md`)
+
+Decision 2026-11-09 (user): third-party Python libraries are allowed (pydantic, numpy, pandas, scipy, statsmodels,
+matplotlib), bundled in the installer's wheelhouse, detected at run time and installed only after a prompt (CLAUDE.md §3). Until OB-0.2 lands the worker is still stdlib-only. Claim an item (owner +
+date) before starting.
+
+| Id | Item | Owner | Status |
+|---|---|---|---|
+| OB-0.1 | Spike: pip-from-wheel + numpy/pandas/pydantic under the embedded Python 3.13, real sizes (sandbox dirs only) | — | planned |
+| OB-0.2–0.7 | Packs: `packs.py`, routes + install card + SOURCES section, wheelhouse in the installer, CI/sandbox/guards, `docs/dependencies.md` | — | planned (after OB-0.1) |
+| OB-1.1–1.8 | COT screen, Fama-French, NY Fed markets, auctions, range-based vol, Hurst + normality, Cboe chains/VX, EIA/USDA/nowcast/FINRA ATS | — | planned |
+| OB-2.1–2.4 | SEC pack: rate limiter, Form 4, 13F (fix the "13F not free" notes), N-PORT | — | planned |
+| OB-3.1–3.6 | ~20 chart studies + registry, technical screen + signals, `REG` (needs packs), PAIR upgrades, factor risk | — | planned |
+| OB-4.0–4.7 | UI↔worker token, exposure allow-list, route/field catalogue, **MCP server** (stdio, read-only; decided 2026-11-09), routines + recipes, link channels, connector contract tests, matplotlib chart images (`plots` pack) | — | planned |
+| OB-5.1–5.7 | ASK: follow-up chips, feedback, `show_chart`, save-as-workflow, screen awareness, external MCP tools, PDF highlight | — | planned |

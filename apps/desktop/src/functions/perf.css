@@ -1,0 +1,17 @@
+/* PERF Statistics page (perf.ts) — one set of rules for both terminal themes through the --bb-* tokens. */
+.pf-stats { display: flex; flex-direction: column; gap: 8px; }
+.pf-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; align-items: start; }
+@media (max-width: 900px) { .pf-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.pf-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pf-roll { position: relative; }
+.pf-svg { display: block; width: 100%; max-width: 860px; height: auto; margin: 2px 0; }
+
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-grid { stroke: var(--c-line); stroke-width: 1; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-zero { stroke: var(--text-muted); stroke-width: 1; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-ax { fill: var(--text-muted); font: 10px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-bar { fill: var(--bb-amber); opacity: .85; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-bench { fill: none; stroke: var(--bb-cyan); stroke-width: 1.2; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-normal { fill: none; stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 3 2; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-band95 { fill: var(--bb-amber); opacity: .18; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-band50 { fill: var(--bb-amber); opacity: .35; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pf-median { fill: none; stroke: var(--bb-amber); stroke-width: 2; }

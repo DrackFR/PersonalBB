@@ -505,34 +505,49 @@ const calVal = (x: any) => {
   if (!x || x.value == null) return "—";
   const a = Math.abs(x.value);
   const n = x.unit?.startsWith("Δ") ? signed(x.value, a >= 100 ? 0 : 1) : num(x.value, a >= 1000 ? 0 : 2);
-  return `${n}${x.unit?.startsWith("%") ? "%" : ""}`;
+  return `${n}${x.unit?.startsWith("%") ? "%" : x.scale ?? ""}`;
 };
 const calTip = (x: any, label: string) =>
-  (x ? `${label}: ${x.unit ?? ""}${x.period ? ` · ${t("referência", "reference")} ${date(x.period)}` : ""}${x.source ? ` · ${x.source} (${x.resp} resp., ${date(x.date)})` : ""}` : undefined);
+  (x ? `${label}: ${x.unit ?? ""}${x.scale ? ` ${x.scale}` : ""}${x.period ? ` · ${t("referência", "reference")} ${date(x.period)}` : ""}${x.source ? ` · ${x.source}${x.resp ? ` (${x.resp} resp., ${date(x.date)})` : ""}` : ""}` : undefined);
 const openEvent = (v: View, e: any) => (e.cmd ? v.run(e.cmd) : e.url ? window.open(e.url, "_blank", "noopener") : undefined);
+/** Countries typed after CAL (worker: globalcal.countries_for): GLOBAL rows from TradingView, ForexFactory as fallback. */
+const CAL_COUNTRIES = ["EU", "UK", "JP", "CN", "CA", "AU", "MX", "DE", "FR", "IT", "ES", "NL", "GB", "CH", "SE", "NO", "IN", "KR", "HK",
+                       "SG", "NZ", "ZA", "TR", "AR", "CL", "CO"];
+const CAL_CHIPS: [code: string, pt: string, en: string][] = [["EU", "Zona do euro", "Euro area"], ["UK", "Reino Unido", "UK"], ["JP", "Japão", "Japan"],
+  ["CN", "China", "China"], ["CA", "Canadá", "Canada"], ["AU", "Austrália", "Australia"], ["MX", "México", "Mexico"]];
 
 register({
   name: "CAL",
   title: ["Calendário econômico", "Economic calendar"],
   aliases: ["WECO"],
-  usage: "CAL [BR|US] [SEMANA|2SEM|MES|PASSADO] [ALTA|MEDIA|TODOS]",
+  usage: "CAL [BR|US|GLOBAL|EU|UK|JP|CN|CA|AU|MX|…] [SEMANA|2SEM|MES|PASSADO] [ALTA|MEDIA|TODOS] [OFICIAL]",
+  examples: ["CAL GLOBAL", "CAL EU SEMANA", "CAL ALTA", "CAL US OFICIAL"],
   help: [
-    "Agenda de divulgações e decisões, no fuso do terminal (:tz): Brasil — IBGE (calendário oficial: IPCA, IPCA-15, PIB, PNAD, PIM, PMC, PMS…), Copom (datas do comunicado anual do BCB; decisão a partir de 18h30, ata na terça seguinte às 8h) e Relatório Focus (1º dia útil da semana; horário não divulgado); EUA — BLS/BEA/Census/Fed pelas datas do FRED (chave gratuita) no horário padrão de cada órgão, e decisões do FOMC (14h ET). Anterior e atual vêm das séries SGS/FRED (pelo mês de referência no IBGE); consenso = mediana Focus (IPCA do mês, Selic da reunião). Clique num evento para o gráfico ou a função relacionada.",
-    "Releases and decisions in the terminal time zone (:tz): Brazil — IBGE (official calendar: IPCA, IPCA-15, GDP, PNAD, industry, retail, services…), Copom (dates from the BCB's yearly Comunicado; decision from 18:30, minutes the following Tuesday at 08:00) and the Focus report (first business day of the week; time not published); US — BLS/BEA/Census/Fed via FRED release dates (free key) at each agency's standard time, and FOMC decisions (14:00 ET). Prior and actual come from the SGS/FRED series (by reference month for IBGE); consensus = Focus median (IPCA of the month, Selic at the meeting). Click an event for its chart or related function.",
+    "Agenda de divulgações e decisões, no fuso do terminal (:tz): Brasil — IBGE (calendário oficial: IPCA, IPCA-15, PIB, PNAD, PIM, PMC, PMS…), Copom (datas do comunicado anual do BCB; decisão a partir de 18h30, ata na terça seguinte às 8h) e Relatório Focus (1º dia útil da semana; horário não divulgado); EUA — BLS/BEA/Census/Fed pelas datas do FRED (chave gratuita) no horário padrão de cada órgão, e decisões do FOMC (14h ET). Anterior e atual vêm das séries SGS/FRED (pelo mês de referência no IBGE); consenso = mediana Focus (IPCA do mês, Selic da reunião) e, onde falta, a projeção do TradingView (calendário não oficial; ForexFactory como conferência e reserva — uso pessoal). As linhas oficiais prevalecem; o TradingView acrescenta as divulgações que as fontes oficiais não listam (ISM, núcleo do CPI…). CAL GLOBAL soma os demais países (zona do euro, Reino Unido, Japão, China…); CAL EU, CAL JP, CAL UK etc. filtram um país; OFICIAL desliga os calendários de mercado. A coluna Fonte diz de onde veio cada linha. Clique num evento para o gráfico, a função relacionada ou a página da fonte.",
+    "Releases and decisions in the terminal time zone (:tz): Brazil — IBGE (official calendar: IPCA, IPCA-15, GDP, PNAD, industry, retail, services…), Copom (dates from the BCB's yearly Comunicado; decision from 18:30, minutes the following Tuesday at 08:00) and the Focus report (first business day of the week; time not published); US — BLS/BEA/Census/Fed via FRED release dates (free key) at each agency's standard time, and FOMC decisions (14:00 ET). Prior and actual come from the SGS/FRED series (by reference month for IBGE); consensus = Focus median (IPCA of the month, Selic at the meeting) and, where missing, TradingView's forecast (unofficial calendar; ForexFactory as cross-check and fallback — personal use). Official rows prevail; TradingView adds the releases the official sources do not list (ISM, core CPI…). CAL GLOBAL adds every other country (euro area, UK, Japan, China…); CAL EU, CAL JP, CAL UK etc. pick one; OFICIAL turns the market calendars off. The Source column says where each row came from. Click an event for its chart, related function or source page.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
-    const region = tails.includes("BR") ? "BR" : tails.includes("US") ? "US" : "ALL";
+    const picked = tails.filter((x) => CAL_COUNTRIES.includes(x));
+    const region = picked.length || tails.includes("GLOBAL") ? "GLOBAL" : tails.includes("BR") ? "BR" : tails.includes("US") ? "US" : "ALL";
+    const official = tails.includes("OFICIAL") && region !== "GLOBAL";  // GLOBAL is the market calendars
+    const countries = picked.length ? [...picked, ...tails.filter((x) => x === "BR" || x === "US")] : [];
     const range = CAL_RANGES.find((r) => tails.includes(r[0])) ?? CAL_RANGES[1];
     const imp = CAL_IMP.find((r) => tails.includes(r[0])) ?? CAL_IMP[1];
-    const regions: [string, string, string][] = [["ALL", "Todos", "All"], ["BR", "Brasil", "Brazil"], ["US", "EUA", "US"]];
+    const regions: [string, string, string][] = [["ALL", "Brasil + EUA", "Brazil + US"], ["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["GLOBAL", "Global", "Global"]];
+    const placeGroup = ["BR", "US", "GLOBAL", ...CAL_COUNTRIES];
     v.tool.replaceChildren(
-      ...regions.map(([k, pt, en]) => chip(t(pt, en), region === k, () => swap(v, ["BR", "US"], k === "ALL" ? [] : [k]))),
+      ...regions.map(([k, pt, en]) => chip(t(pt, en), region === k && !picked.length, () => swap(v, placeGroup, k === "ALL" ? [] : [k]))),
+      ...CAL_CHIPS.map(([k, pt, en]) => chip(k, picked.length === 1 && picked[0] === k, () => swap(v, placeGroup, [k]), t(pt, en))),
       gap(), ...CAL_RANGES.map((r) => chip(t(r[1], r[2]), r === range, () => swap(v, CAL_RANGES.map((x) => x[0]), [r[0]]))),
-      gap(), ...CAL_IMP.map((r) => chip(t(r[1], r[2]), r === imp, () => swap(v, CAL_IMP.map((x) => x[0]), [r[0]]), t("importância mínima", "minimum importance"))));
-    loading(v, "IBGE / BCB / FRED / Fed");
+      gap(), ...CAL_IMP.map((r) => chip(t(r[1], r[2]), r === imp, () => swap(v, CAL_IMP.map((x) => x[0]), [r[0]]), t("importância mínima", "minimum importance"))),
+      ...(region === "GLOBAL" ? [] : [gap(), chip(t("Só oficiais", "Official only"), official, () => swap(v, ["OFICIAL"], official ? [] : ["OFICIAL"]),
+        t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]));
+    loading(v, region === "GLOBAL" && picked.length && !countries.some((c) => c === "BR" || c === "US") ? "TradingView / ForexFactory"
+      : official ? "IBGE / BCB / FRED / Fed" : "IBGE / BCB / FRED / Fed / TradingView / ForexFactory");
     try {
-      const d = await api(`/api/calendar?${qs({ from: shiftDays(-range[3]), to: shiftDays(range[4]), region: region === "ALL" ? undefined : region })}`, { signal: v.signal });
+      const d = await api(`/api/calendar?${qs({ from: shiftDays(-range[3]), to: shiftDays(range[4]), region: region === "ALL" ? undefined : region,
+                                                countries: countries.join(",") || undefined, feeds: official ? undefined : "1" })}`, { signal: v.signal });
       const events = d.events.filter((e: any) => e.importance >= imp[3]);
       const now = Date.now();
       const nextId = events.find((e: any) => e.at && new Date(e.at).getTime() >= now)?.id;
@@ -560,7 +575,8 @@ register({
           el("td", { class: "muted" }, e.ref ?? ""),
           el("td", { class: "imp", title: `${e.importance}/3` }, "●".repeat(e.importance)),
           el("td", { class: "n", title: calTip(e.prior, t("anterior", "prior")) }, calVal(e.prior)),
-          el("td", { class: "n", title: calTip(e.consensus, t("consenso", "consensus")) }, calVal(e.consensus)),
+          el("td", { class: "n", title: [calTip(e.consensus, t("consenso", "consensus")), e.xcheck ? `ForexFactory: ${calVal(e.xcheck)}` : null].filter(Boolean).join(" · ") || undefined },
+            calVal(e.consensus)),
           el("td", { class: `n ${signClass(surprise)}`, title: calTip(e.actual, t("atual", "actual")) }, calVal(e.actual)),
           el("td", { class: "muted" }, e.source));
         trs.push(tr);
@@ -572,8 +588,11 @@ register({
       fill(v.body,
         events.length ? tbl : el("div", { class: "empty" }, t("Nenhum evento no período", "No events in this period")),
         errs.length ? el("div", { class: "note" }, errs.map(([n, s]) => `${n}: ${s.error}`).join(" · ")) : null,
-        el("div", { class: "note" }, t(`Horários no fuso ${settings.tz}. ● importância. Anterior/atual: séries SGS/FRED; consenso: mediana Focus. Cor do "atual" = acima/abaixo do consenso.`,
-                                       `Times in ${settings.tz}. ● importance. Prior/actual: SGS/FRED series; consensus: Focus median. "Actual" colour = above/below consensus.`)));
+        el("div", { class: "note" }, official
+          ? t(`Horários no fuso ${settings.tz}. ● importância. Anterior/atual: séries SGS/FRED; consenso: mediana Focus. Cor do "atual" = acima/abaixo do consenso.`,
+              `Times in ${settings.tz}. ● importance. Prior/actual: SGS/FRED series; consensus: Focus median. "Actual" colour = above/below consensus.`)
+          : t(`Horários no fuso ${settings.tz}. ● importância. Linhas oficiais: séries SGS/FRED e mediana Focus; "+ TradingView" = consenso (ou valor) completado pelo calendário do TradingView. Demais linhas: TradingView, conferido com o ForexFactory (passe o mouse no consenso). Calendários de mercado não oficiais — uso pessoal. Cor do "atual" = acima/abaixo do consenso.`,
+              `Times in ${settings.tz}. ● importance. Official rows: SGS/FRED series and Focus median; "+ TradingView" = consensus (or value) filled from TradingView's calendar. Other rows: TradingView, cross-checked with ForexFactory (hover the consensus). Unofficial market calendars — personal use. "Actual" colour = above/below consensus.`)));
       // Open on today: put its day row right under the sticky header (earlier days stay one scroll up).
       const todayRow = tbl.querySelector<HTMLElement>("tr.cal-today");
       if (todayRow) v.body.scrollTop = tbl.offsetTop + todayRow.offsetTop - head.offsetHeight;

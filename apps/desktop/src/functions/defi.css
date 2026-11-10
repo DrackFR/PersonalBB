@@ -1,0 +1,58 @@
+/* DEFI (defi.ts): DeFi monitor in the screen kit (screen.css: scr-split / scr-main / scr-side, kvStrip, boxes).
+   Written once for both themes with the --bb-* tokens (The Terminal: amber/cyan; Alternative Terminal: its blues). */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-pg { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0;
+  font: 13px/1.25 var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-host { position: relative; flex: 1; min-height: 0; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-scroll { overflow: auto; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) :is(.defi-pg, .defi-col) > .defi-scroll { position: relative; flex: 1; min-height: 0; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-pad { padding: 2px 4px 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-split > .scr-main.defi-main,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-split > .scr-main.defi-scroll { overflow: auto; gap: 6px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-wait { padding: 10px 8px; color: var(--text-muted); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-strip { flex: none; min-height: 19px; }
+
+/* field line: amber pickers and the grey/blue toggles */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-line { flex: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-pick .fa-fld { min-width: 92px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-tg { height: 16px; padding: 0 9px; border: 0; background: var(--c-btn); color: #fff;
+  font: 12px/16px var(--sans); cursor: pointer; white-space: nowrap; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-tg:hover { background: var(--c-btn-hover); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-tg.on { background: var(--c-btn-on); }
+
+/* charts: the GP mountain in a fixed-height box */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-chart { position: relative; height: 270px; flex: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-chart .chart-legend { color: var(--bb-amber); font-size: 12px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-tbl { flex: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-spark { padding: 3px 2px 0; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-spark svg { width: 100%; display: block; }
+
+/* text colours */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-name { color: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-amber { color: var(--bb-amber); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-brl { color: var(--bb-amber); font-weight: 700; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-dim { color: var(--text-muted); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-note div + div { margin-top: 2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-errs { color: var(--stale); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-desc { font-size: 12px; color: var(--text-secondary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-click { cursor: pointer; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-click:hover .scr-k { text-decoration: underline; }
+
+/* Fear & Greed dial: five bands from fear (down colour) to greed (up colour) */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-gwrap { display: flex; flex-direction: column; align-items: center; padding: 4px 0 2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-gauge { width: 220px; height: auto; display: block; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-g0 { stroke: var(--down); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-g1 { stroke: color-mix(in srgb, var(--down) 50%, var(--bg-panel)); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-g2 { stroke: var(--text-muted); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-g3 { stroke: color-mix(in srgb, var(--up) 50%, var(--bg-panel)); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-g4 { stroke: var(--up); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-gt { fill: var(--text-muted); font: 9.5px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-needle { stroke: var(--text-primary); stroke-width: 2.5; stroke-linecap: square; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-hub { fill: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-gv { fill: var(--text-primary); font: 700 30px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-glabel { font-size: 14px; font-weight: 700; margin-top: -2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) :is(.defi-c0, .defi-c1) .defi-glabel,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-v:is(.defi-c0, .defi-c1) { color: var(--down); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .defi-c2 .defi-glabel,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-v.defi-c2 { color: var(--text-secondary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) :is(.defi-c3, .defi-c4) .defi-glabel,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-v:is(.defi-c3, .defi-c4) { color: var(--up); }

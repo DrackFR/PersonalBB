@@ -1,0 +1,62 @@
+/* PRED (prediction markets): one set of rules for both terminal themes through the --bb-* tokens. The list is the
+   shared grid; the event page is the screen kit's split (chart + outcomes on the left, book / distribution / rules on
+   the right); the odds pages use scr-tbl. */
+html:root:is([data-theme="classic"], [data-theme="dark"]) {
+  --pred-prob: var(--bb-amber);
+  --pred-hi: color-mix(in srgb, var(--bb-amber) 22%, transparent);
+}
+
+/* list header: venue sub-tabs and the amber search field on the same band */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-subs { gap: 2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-qwrap { margin-left: auto; display: inline-flex; align-items: center; padding-right: 2px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-q { width: 300px; max-width: 40vw; height: 15px; padding: 0 4px; outline: 0;
+  background: var(--bb-field); color: var(--bb-field-text); font: 12.5px/15px var(--sans); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-q::placeholder { color: var(--bb-field-ph); }
+
+/* list grid */
+html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid tr.pred-row { cursor: pointer; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid td.pred-prob,
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-v.pred-prob { color: var(--pred-prob); font-weight: 700; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-q-cell { color: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-tag { display: inline-block; margin-left: 6px; padding: 0 3px; font-size: 10px; line-height: 12px;
+  color: var(--bb-red-text); background: var(--bb-red); vertical-align: 1px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid td.up { color: var(--up); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid td.down { color: var(--down); }
+
+/* event page */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-title { display: inline-block; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+  vertical-align: bottom; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-main { gap: 4px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-main > .scr-box:first-child { flex: 1 1 55%; min-height: 180px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-chart { position: relative; flex: 1; min-height: 160px; display: flex; flex-direction: column; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-chart-box { position: relative; flex: 1; min-height: 0; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-legend { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 1px 4px; font-size: 12.5px; line-height: 17px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-legend .on { font-weight: 700; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-outs { flex: 0 1 45%; min-height: 80px; overflow: auto; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-outs table.grid tr { cursor: pointer; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-outs table.grid tr.pred-sel td { background: var(--pred-hi); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-side { width: 340px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-rules { padding: 3px 4px; font-size: 12.5px; line-height: 1.4; color: var(--text-primary);
+  white-space: pre-wrap; max-height: 260px; overflow: auto; }
+
+/* order book: size bars grow from the price column outwards */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-book td { position: relative; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-tbl.pred-book td:first-child { color: var(--text-primary); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-depth { position: absolute; top: 2px; bottom: 2px; z-index: 0; opacity: .28; pointer-events: none; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-depth.bid { right: 0; background: var(--up); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-depth.ask { left: 0; background: var(--down); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-asz { text-align: left !important; }
+
+/* implied distribution bars */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-dist td.pred-dbar { width: 55%; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-dbar span { display: block; height: 11px; background: var(--bb-amber); opacity: .75; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-dist tr.on td { font-weight: 700; }
+
+/* odds pages */
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-odds { max-width: 1100px; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-odds td.pred-best { color: var(--pred-prob); font-weight: 700; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-odds tr.pred-blend td { border-bottom: 1px solid var(--c-line); color: var(--text-muted); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-odds tr.pred-blend td.pred-best { color: var(--pred-prob); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-odds a { color: var(--bb-cyan); }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-cpi { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; align-items: start; }
+html:root:is([data-theme="classic"], [data-theme="dark"]) .pred-cpi > .scr-note { grid-column: 1 / -1; }

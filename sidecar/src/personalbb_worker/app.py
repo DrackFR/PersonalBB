@@ -574,6 +574,14 @@ ROUTE_MODULES = (
     "era",  # ERA: portfolios by the economic-cycle phase (KRNS family)
     "perps",  # PERP monitor: Polymarket Perps + Hyperliquid (ids <SYM>.PERP route through markets.py)
     "globalseries",  # SERIES prefixes ported from FinceptTerminal: WB, DBN, ESTAT, OECD, BIS, BLS, BEA, EIA, FISCAL, CFTC, YF
+    "breadth",  # BRDTH market breadth (Fincept round 2)
+    "defi",  # DEFI: DefiLlama TVL/protocols/stablecoins/DEX/fees/yields, crypto Fear & Greed
+    "predmkt",  # PRED: Kalshi + Polymarket prediction markets (read-only)
+    "geqs",  # GEQS: global equity screener (TradingView scanner, unofficial)
+    "plan", "customindex",  # PLAN goals/retirement Monte Carlo, CIX custom indices
+    "mna",  # MNA: M&A deal scanner (SEC EDGAR full-text search + CVM IPE)
+    "forecast",  # FCST forecasting (stdlib ETS/ARIMA/Theta)
+    "algo",  # ALGO/LEAN: LEAN-compatible strategy engine + Fincept catalogue
     "factset",  # FH + consensus for COMP/EST/DCF: FactSet financial highlights, memory only (never persisted)
 )
 

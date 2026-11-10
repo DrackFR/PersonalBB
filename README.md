@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20only-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-125-ff9800)
+![Functions](https://img.shields.io/badge/functions-141-ff9800)
 ![Tests](https://img.shields.io/badge/tests-1700%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -67,7 +67,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-125 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+141 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -80,6 +80,9 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `COT` · `HP` · `MOST` · `MMAP` | Quote table, historical prices, movers, intraday market map (sunburst by sector or region) |
 | `WEI` · `GMM` · `GLCO` · `CROSS` · `CRYPTO` · `USD` | World indices, global macro movers, commodities, cross rates and fixings, crypto, dollar monitor |
 | `CGRID` · `SEAS` · `TRA` · `CLOCK` | Chart grid, seasonality, total return, world clock with weather |
+| `BRDTH` | B3 market breadth: A/D line, McClellan, % above 20/50/200-day averages, new highs/lows, TRIN, Zweig thrust — IBOV/IBrA/SMLL, a sector or a W list |
+| `PRED` | Prediction markets (Kalshi, Polymarket; read-only): categories, search, probability chart, order book, rules; FOMC / Copom / CPI odds |
+| `DEFI` | DeFi monitor (DefiLlama): TVL by chain and protocol, stablecoins (BRL-pegged flagged), DEX volume, fees, yield pools; crypto Fear & Greed |
 
 </details>
 
@@ -92,6 +95,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `COMP` · `DCF` · `WACC` · `EST` · `ERN` | Peers, valuation (FCFF or residual income for banks), cost of capital, estimates and surprises, earnings calendar |
 | `DIV` · `DVDCAL` · `HDS` · `INS` · `MEMB` · `RELS` | Dividends, dividend calendar, shareholders, insider trades, index members, share classes / ADRs / BDRs / debt |
 | `SCREEN` · `SETOR` | Screen ~440 companies with formulas (`roe > 15% and dl_ebit < 2`); sector panel |
+| `GEQS` | Global equity screener on TradingView's scanner (~40 markets, presets, editable criteria; rows open SAP.DE / 7203.T / AAPL.US) — unofficial, personal use |
+| `MNA` | M&A deal scanner: SEC deal filings (S-4, merger proxies, tender offers, 13E-3, 425, 8-K, activist 13D) and CVM material facts (incorporação, fusão, OPA…), grouped into deals; keyword-based |
 | `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
 
 </details>
@@ -102,7 +107,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | Function | What it does |
 |---|---|
 | `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series, plus World Bank `WB:`, DBnomics `DBN:`, Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:`, BLS `BLS:`, BEA `BEA:`, EIA `EIA:`, US Treasury `FISCAL:`, CFTC COT `CFTC:` and Yahoo `YF:`; country statistics; a formula workbench over series; vintages and revisions |
-| `CAL` · `FOCUS` · `NOWC` · `CENB` | Economic calendar, Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
+| `CAL` · `FOCUS` · `NOWC` · `CENB` | Economic calendar (official BR/US + global via TradingView/ForexFactory: `CAL GLOBAL`, `CAL EU`…), Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
+| `FCST` | Forecast any series or security: ETS / Holt-Winters, auto-ARIMA, Theta, ensemble, 80/95 % bands, rolling-origin back-test (`FCST SGS:433 12`, `FCST PETR4 20`) |
 | `CURVE` · `YIELDS` · `WIRP` · `SWAP` · `TERMP` | Yield curves (DI1, Tesouro, UST, ECB…), sovereign yields, implied Copom/FOMC path, swaps, term premium and Taylor rule |
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
 | `BOND` · `TD` · `DEB` · `FUT` | DU/252 bond pricing, Tesouro Direto, debentures and CRI/CRA, B3 futures (DI1, DOL, WIN…) |
@@ -117,7 +123,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `GARCH` · `VOLS` · `VCON` · `HIVG` · `IVS` | GARCH volatility, Vol State regimes, volatility cones, implied vs realised vol, implied-vol surface |
 | `REGM` · `RMAP` · `RRG` · `CORR` · `CORM` · `BETA` | HMM regimes, multi-asset regime map, relative rotation graph, correlation (pair and clustered matrix), beta |
 | `FACT` · `FCTR` · `NEFIN` · `EVTS` · `HYPO` | Factor research, Brazil factor exposures, NEFIN-USP factors, event studies, a hypothesis tester you can write in plain language |
-| `BTST` · `RBT` · `PAIR` · `PORTOPT` | Portfolio back-test, rule back-test per security (in/out of sample, Monte Carlo), pairs and cointegration, optimiser |
+| `BTST` · `RBT` · `PAIR` · `PORTOPT` | Portfolio back-test, rule back-test per security (in/out of sample, Monte Carlo), pairs and cointegration, optimiser (also HRP, Black–Litterman with views, min semivariance, CVaR/CDaR, lot allocation) |
+| `ALGO` · `LEAN` | Run QuantConnect LEAN Python algorithms (126 from the Fincept catalogue + your own in STATE/algos) on PersonalBB daily data: symbol substitution, fills, fees, QuantStats-style results |
 | `OPT` · `OBT` · `SI` | B3 options chains and Greeks, option-strategy back-test, short interest and securities lending |
 | `ANOM` · `DRAW` | Abnormal moves; a drawdown (stress) signal with its history |
 
@@ -128,7 +135,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 | Function | What it does |
 |---|---|
-| `LEDGER` · `PORT` · `PERF` | Append-only ledger, positions with average cost and realised P&L, TWR/MWR against benchmarks |
+| `LEDGER` · `PORT` · `PERF` | Append-only ledger, positions with average cost and realised P&L, TWR/MWR against benchmarks; `PERF STATS` QuantStats-style tear sheet |
+| `PLAN` · `CIX` | Goals and retirement Monte Carlo (fan, success, safe withdrawal, required contribution); custom basket indices (10 weighting methods, saved, usable as `NAME.CIX`) |
 | `RISK` · `ATTR` · `EXPO` · `SCEN` · `VTGT` | VaR/ES and stress, Brinson attribution, exposure by sector/currency/factor, scenario shocks, vol targeting and position sizing |
 | `TESE` · `DECI` | Investment theses (target and invalidation become alerts) and a decision journal with reviews and hit-rate stats |
 | `SALT` | Price and news alerts |
@@ -224,7 +232,7 @@ Every key is optional; each one unlocks more data. Save them in `SOURCES`, which
 | `BLS_API_KEY` (optional) · `BEA_API_KEY` · `EIA_API_KEY` | US labour/prices (more quota and series names) · US national accounts · US energy |
 | `POLYGON_API_KEY` | US daily prices when Tiingo is missing or fails (else Yahoo) |
 
-Keyless and always on: World Bank, DBnomics, Eurostat, OECD, BIS, US Treasury FiscalData, CFTC, Kraken and Yahoo Finance (unofficial, personal use).
+Keyless and always on: World Bank, DBnomics, Eurostat, OECD, BIS, US Treasury FiscalData, CFTC, Kraken, Kalshi, Polymarket, DefiLlama, alternative.me, and Yahoo Finance, TradingView and ForexFactory (unofficial, personal use).
 
 ## 🏗️ Architecture
 

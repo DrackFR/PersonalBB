@@ -3,8 +3,9 @@ name = "personalbb-worker"
 version = "0.1.0"
 description = "Local data/analytics worker for the PersonalBB research terminal"
 requires-python = ">=3.11"
-# Intentionally zero third-party runtime dependencies: stdlib http.server,
-# sqlite3, urllib, zipfile, csv. Nothing to install per worktree.
+# The core has zero third-party runtime dependencies: stdlib http.server, sqlite3, urllib, zipfile, csv.
+# Optional libraries (pydantic, numpy, pandas, scipy, statsmodels…) are allowed since 2026-11-09 but are NOT listed
+# here: they are "packs" installed per user (see CLAUDE.md section 3 and docs/openbb-implementation-plan.md).
 dependencies = []
 
 [tool.uv]
