@@ -1,0 +1,225 @@
+"""Ready-made ASK workflows (W5-3): fixed research scripts shipped with the terminal, listed next to the user's own
+workflows (aiworkflows.py) and run the same way — parameters ($TICKER…) filled in, then the steps sent in order as
+questions of one ASK conversation.
+
+They are product text, not user data: never stored in ai_workflow, never synced, not editable in place (the UI's
+"Editar" opens a copy in the editor, saved as a new workflow of the user's). Each one exists in Portuguese and
+English; both go through aiworkflows.clean_workflow, so a broken definition fails the tests, not a run.
+
+The steps name the routes they need (/api/…), so the assistant goes straight to the right data, and repeat the
+terminal's rules where they matter: missing data is not zero, options analytics state liquidity, quote age and the
+GEX dealer-sign assumption, a DCF without a number says why.
+"""
+
+PREFIX = "builtin-"
+
+_ROUTE_TOOLS = ["api_get", "show_chart", "show_table"]
+
+# id -> {"pt": spec, "en": spec}; a spec as aiworkflows.clean_workflow takes it.
+BUILTIN: dict[str, dict[str, dict]] = {
+    "builtin-company": {
+        "pt": {
+            "title": "Analisar empresa",
+            "description": "Perfil, scores fundamentalistas, valuation (football field e DCF Monte Carlo), sinais de "
+                           "notícias e opções de um ativo, com uma síntese no fim.",
+            "params": [{"name": "TICKER", "type": "ticker", "label": "Ativo", "default": "WEGE3"}],
+            "steps": [
+                {"prompt": "Perfil de $TICKER: o que a empresa faz, setor, preço atual e desempenho em 1 ano, e os "
+                           "múltiplos principais (use /api/security/$TICKER e /api/prices/$TICKER?years=1). Mostre o "
+                           "preço de 1 ano num gráfico.", "tools": _ROUTE_TOOLS},
+                {"prompt": "Scores fundamentalistas de $TICKER (SCORE, /api/fscore/$TICKER): Piotroski F, Altman Z e "
+                           "Beneish M do último exercício e a tendência dos anteriores, explicando os componentes que "
+                           "mais pesaram. Liste os campos faltantes (dado ausente não é zero) e diga quando um score não "
+                           "se aplica ao setor.", "tools": ["api_get", "show_table"]},
+                {"prompt": "Valuation de $TICKER: football field (/api/ffld/$TICKER) e a distribuição do valor por ação "
+                           "do DCF por Monte Carlo (/api/dcfmc/$TICKER): faixas, mediana, P(valor > preço) e as premissas "
+                           "que mais pesam no tornado. Se o DCF não tiver número, diga por quê.", "tools": _ROUTE_TOOLS},
+                {"prompt": "Notícias de $TICKER (NSIG, /api/nsig/$TICKER): a cobertura está acelerando contra os 28 dias "
+                           "anteriores? Quais eventos tiveram várias fontes e como preço e volume reagiram?",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Opções de $TICKER (OPTA, /api/opta/$TICKER): put/call, OI por strike, max pain e GEX, sempre "
+                           "com a liquidez, a idade das cotações e a hipótese de sinal dos dealers (o OI sozinho não "
+                           "revela o posicionamento). Se não houver opções líquidas, diga isso e siga.",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Síntese de $TICKER a partir das etapas anteriores: pontos fortes, riscos, o que o valuation "
+                           "implica contra o preço e o que acompanhar daqui para frente. Abra os painéis SCORE e FFLD "
+                           "de $TICKER.", "tools": ["open_panel", "show_table"]},
+            ],
+        },
+        "en": {
+            "title": "Analyse a company",
+            "description": "Profile, fundamental scores, valuation (football field and DCF Monte Carlo), news signals "
+                           "and options of one security, with a synthesis at the end.",
+            "params": [{"name": "TICKER", "type": "ticker", "label": "Security", "default": "WEGE3"}],
+            "steps": [
+                {"prompt": "Profile of $TICKER: what the company does, sector, current price and 1-year performance, "
+                           "and the main multiples (use /api/security/$TICKER and /api/prices/$TICKER?years=1). Show "
+                           "the 1-year price in a chart.", "tools": _ROUTE_TOOLS},
+                {"prompt": "Fundamental scores of $TICKER (SCORE, /api/fscore/$TICKER): Piotroski F, Altman Z and "
+                           "Beneish M for the latest fiscal year and the trend of the earlier ones, explaining the "
+                           "components that weighed most. List missing fields (missing data is not zero) and say when a "
+                           "score does not apply to the sector.", "tools": ["api_get", "show_table"]},
+                {"prompt": "Valuation of $TICKER: football field (/api/ffld/$TICKER) and the Monte Carlo distribution of "
+                           "the DCF value per share (/api/dcfmc/$TICKER): ranges, median, P(value > price) and the "
+                           "assumptions that weigh most in the tornado. If the DCF has no number, say why.",
+                 "tools": _ROUTE_TOOLS},
+                {"prompt": "News on $TICKER (NSIG, /api/nsig/$TICKER): is coverage accelerating against the previous 28 "
+                           "days? Which events had several sources, and how did price and volume react?",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Options on $TICKER (OPTA, /api/opta/$TICKER): put/call, OI by strike, max pain and GEX, "
+                           "always with liquidity, quote age and the dealer-sign assumption (open interest alone does "
+                           "not reveal positioning). If there are no liquid options, say so and move on.",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Synthesis for $TICKER from the previous steps: strengths, risks, what the valuation implies "
+                           "against the price and what to watch next. Open the SCORE and FFLD panels for $TICKER.",
+                 "tools": ["open_panel", "show_table"]},
+            ],
+        },
+    },
+    "builtin-earnings-options": {
+        "pt": {
+            "title": "Resultado e opções",
+            "description": "Movimento implícito para o próximo resultado contra os movimentos passados, posicionamento "
+                           "em opções e uma estrutura de exemplo.",
+            "params": [{"name": "TICKER", "type": "ticker", "label": "Ativo", "default": "PETR4"}],
+            "steps": [
+                {"prompt": "Movimento implícito de $TICKER para o próximo resultado (ERNM, /api/ernm/$TICKER): straddle "
+                           "do vencimento mais próximo depois da data contra os movimentos pós-resultado passados. Diga "
+                           "a data usada e a idade das cotações.", "tools": _ROUTE_TOOLS},
+                {"prompt": "Posicionamento em opções de $TICKER (OPTA, /api/opta/$TICKER): put/call, OI por strike, max "
+                           "pain e GEX com a hipótese de sinal dos dealers, a liquidez e a idade das cotações.",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Monte uma estrutura de exemplo para $TICKER no OSTR (/api/ostr/$TICKER?template=straddle e "
+                           "?template=iron_condor): prêmio, perdas e ganhos máximos, pontos de equilíbrio e a probabilidade de "
+                           "lucro com as premissas declaradas. Compare com o movimento implícito e o histórico. É "
+                           "análise, não recomendação.", "tools": _ROUTE_TOOLS},
+            ],
+        },
+        "en": {
+            "title": "Earnings and options",
+            "description": "Implied move into the next release against past moves, options positioning and an example "
+                           "structure.",
+            "params": [{"name": "TICKER", "type": "ticker", "label": "Security", "default": "PETR4"}],
+            "steps": [
+                {"prompt": "Implied move of $TICKER into the next release (ERNM, /api/ernm/$TICKER): the straddle of the "
+                           "first expiry after the date against past post-earnings moves. State the date used and the "
+                           "quote age.", "tools": _ROUTE_TOOLS},
+                {"prompt": "Options positioning on $TICKER (OPTA, /api/opta/$TICKER): put/call, OI by strike, max pain and "
+                           "GEX with the dealer-sign assumption, liquidity and quote age.",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Build an example structure for $TICKER in OSTR (/api/ostr/$TICKER?template=straddle and "
+                           "?template=iron_condor): premium, maximum loss and gain, break-evens and the probability of profit "
+                           "under the stated assumptions. Compare with the implied and historical moves. This is "
+                           "analysis, not a recommendation.", "tools": _ROUTE_TOOLS},
+            ],
+        },
+    },
+    "builtin-macro-positioning": {
+        "pt": {
+            "title": "Macro: surpresas, posicionamento e leilões",
+            "description": "Surpresas macro recentes e a reação dos ativos, extremos de posicionamento na CFTC e os "
+                           "últimos leilões do Tesouro (EUA e Brasil).",
+            "params": [],
+            "steps": [
+                {"prompt": "Surpresas macro dos últimos 30 dias (SURP, /api/surprise/overview): quais indicadores vieram "
+                           "acima ou abaixo do consenso capturado antes da divulgação, o z de cada surpresa e como os "
+                           "ativos reagiram.", "tools": _ROUTE_TOOLS},
+                {"prompt": "Posicionamento na CFTC (/api/cftc/screen): quais contratos estão em extremos de especuladores "
+                           "e de gestores contra a própria história, e as maiores variações da semana. Diga a data do "
+                           "relatório.", "tools": ["api_get", "show_table"]},
+                {"prompt": "Leilões do Tesouro: EUA (/api/auct/us) com bid-to-cover, máxima contra mediana e divisão dos "
+                           "compradores, e Brasil (/api/auct/br) com ofertado × aceito e taxas. O que sugerem sobre a "
+                           "demanda por títulos?", "tools": _ROUTE_TOOLS},
+            ],
+        },
+        "en": {
+            "title": "Macro: surprises, positioning and auctions",
+            "description": "Recent macro surprises and the market reaction, CFTC positioning extremes and the latest "
+                           "Treasury auctions (US and Brazil).",
+            "params": [],
+            "steps": [
+                {"prompt": "Macro surprises of the last 30 days (SURP, /api/surprise/overview): which indicators came in "
+                           "above or below the consensus captured before the release, each surprise's z and how assets "
+                           "reacted.", "tools": _ROUTE_TOOLS},
+                {"prompt": "CFTC positioning (/api/cftc/screen): which contracts are at speculator and asset-manager "
+                           "extremes against their own history, and the week's largest changes. State the report "
+                           "date.", "tools": ["api_get", "show_table"]},
+                {"prompt": "Treasury auctions: US (/api/auct/us) with bid-to-cover, high vs median and the bidder split, "
+                           "and Brazil (/api/auct/br) with offered vs accepted and rates. What do they suggest about "
+                           "demand for government bonds?", "tools": _ROUTE_TOOLS},
+            ],
+        },
+    },
+    "builtin-tech-screen": {
+        "pt": {
+            "title": "Triagem técnica",
+            "description": "Triagem técnica de um índice ou lista (médias, máximas, IFR, volume) e um olhar nos "
+                           "primeiros resultados.",
+            "params": [{"name": "UNIVERSE", "type": "text", "label": "Índice (IBOV, IBRA, SMLL…)", "default": "IBOV"}],
+            "steps": [
+                {"prompt": "Leia as condições disponíveis em /api/tscr/conditions e rode a triagem técnica em /api/tscr "
+                           "com universe=$UNIVERSE, conds= (os códigos das condições) e logic=or para: rompimento de "
+                           "máxima de 52 semanas, preço que cruzou a média de 200 dias e volume anormal. Mostre os "
+                           "resultados numa tabela com a data de referência e qual condição cada ativo atendeu.",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "Para os 3 primeiros da triagem, mostre a vol (/api/vols/<ticker>) e o desempenho em 1 ano, e "
+                           "sugira abrir o CHART de cada um.", "tools": ["api_get", "show_table", "suggest_command"]},
+            ],
+        },
+        "en": {
+            "title": "Technical screen",
+            "description": "Technical screen of an index or list (moving averages, highs, RSI, volume) and a look at "
+                           "the top results.",
+            "params": [{"name": "UNIVERSE", "type": "text", "label": "Index (IBOV, IBRA, SMLL…)", "default": "IBOV"}],
+            "steps": [
+                {"prompt": "Read the available conditions at /api/tscr/conditions and run the technical screen at "
+                           "/api/tscr with universe=$UNIVERSE, conds= (the condition codes) and logic=or for: 52-week "
+                           "high breakout, price crossing the 200-day average and abnormal volume. Show the results "
+                           "in a table with the as-of date and which condition each name met.",
+                 "tools": ["api_get", "show_table"]},
+                {"prompt": "For the top 3 of the screen, show the vol (/api/vols/<ticker>) and the 1-year performance, "
+                           "and suggest opening each one's CHART.", "tools": ["api_get", "show_table", "suggest_command"]},
+            ],
+        },
+    },
+    "builtin-us-fundamental-screen": {
+        "pt": {
+            "title": "Triagem fundamentalista EUA (XBRL)",
+            "description": "Empresas americanas por dados XBRL da SEC num período: receita, margens, ROE e crescimento.",
+            "params": [{"name": "PERIOD", "type": "text", "label": "Período (CY2025, CY2025Q2…)", "default": "CY2025"}],
+            "steps": [
+                {"prompt": "Leia as métricas em /api/xscr/concepts e rode a triagem /api/xscr para o período $PERIOD: "
+                           "receita acima de 10 bilhões de dólares e margem líquida acima de 20%, ordenada por ROE. "
+                           "Mostre uma tabela e diga quantas empresas ficaram de fora por falta de dado (não contam "
+                           "como zero) e a ressalva de calendário × exercício fiscal.", "tools": ["api_get", "show_table"]},
+            ],
+        },
+        "en": {
+            "title": "US fundamental screen (XBRL)",
+            "description": "US companies by SEC XBRL data for one period: revenue, margins, ROE and growth.",
+            "params": [{"name": "PERIOD", "type": "text", "label": "Period (CY2025, CY2025Q2…)", "default": "CY2025"}],
+            "steps": [
+                {"prompt": "Read the metrics at /api/xscr/concepts and run the screen /api/xscr for period $PERIOD: "
+                           "revenue above 10 billion dollars and net margin above 20%, sorted by ROE. Show a table and "
+                           "say how many companies were left out for missing data (they do not count as zero) and the "
+                           "calendar vs fiscal-year caveat.", "tools": ["api_get", "show_table"]},
+            ],
+        },
+    },
+}
+
+
+def _lang(lang) -> str:
+    return "en" if str(lang or "").lower().startswith("en") else "pt"
+
+
+def spec(wid: str, lang=None) -> dict | None:
+    """The ready-made workflow `wid` in the language asked (Portuguese by default), or None."""
+    b = BUILTIN.get(str(wid or ""))
+    return b[_lang(lang)] if b else None
+
+
+def listing(lang=None) -> list[dict]:
+    """[{id, builtin: True, title, description, params, steps}] in the language asked, validated."""
+    from .aiworkflows import clean_workflow
+    return [{"id": wid, "builtin": True, **clean_workflow(b[_lang(lang)])} for wid, b in BUILTIN.items()]

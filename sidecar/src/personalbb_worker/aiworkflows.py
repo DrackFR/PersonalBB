@@ -207,9 +207,12 @@ def _item(r: dict) -> dict:
 
 def listing(q: dict | None = None) -> dict:
     """GET /api/ai/workflows → {items: [{id, mtime, updated, title, description, params, steps}], deleted: {id: ms},
-    max, param_types, periods, tools}."""
+    max, param_types, periods, tools, builtin: {pt: [...], en: [...]}} — builtin = the ready-made workflows
+    (askflows.py, W5-3) in both languages; they are product text, not stored or synced."""
+    from . import askflows
     return {"items": [_item(r) for r in _rows()], "deleted": _tombs(), "max": MAX_WORKFLOWS,
-            "param_types": list(PARAM_TYPES), "periods": list(PERIODS), "tools": sorted(ai.TOOL_NAMES)}
+            "param_types": list(PARAM_TYPES), "periods": list(PERIODS), "tools": sorted(ai.TOOL_NAMES),
+            "builtin": {"pt": askflows.listing("pt"), "en": askflows.listing("en")}}
 
 
 def _upsert(wid: str, spec: dict, mtime: int, conn) -> None:
@@ -346,10 +349,16 @@ def sync(body: dict) -> dict:
 
 
 def run(body: dict) -> dict:
-    """POST /api/ai/workflows/render {id | workflow, values} → {title, steps: [{prompt, tools}]}: what the UI sends,
-    step by step, as questions of one ASK conversation."""
+    """POST /api/ai/workflows/render {id | workflow, values[, lang]} → {title, steps: [{prompt, tools}]}: what the UI
+    sends, step by step, as questions of one ASK conversation. A ready-made workflow's id (askflows.PREFIX) renders
+    in `lang` (pt by default)."""
+    from . import askflows
     body = body or {}
-    if body.get("id"):
+    if str(body.get("id") or "").startswith(askflows.PREFIX):
+        spec = askflows.spec(body["id"], body.get("lang"))
+        if spec is None:
+            raise LookupError("workflow não encontrado")
+    elif body.get("id"):
         r = _db().execute("SELECT id, spec, created, updated, mtime FROM ai_workflow WHERE id=?", (str(body["id"]),)).fetchone()
         if not r:
             raise LookupError("workflow não encontrado")

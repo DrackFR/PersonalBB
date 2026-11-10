@@ -467,4 +467,96 @@ ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
         "RISK: LEDGER portfolio VaR and ES (historical, parametric and conditional GARCH), stresses and correlations",
         {"conf": "confiança 50–99,9 (padrão 95) / confidence 50–99.9 (default 95)",
          "horizon": "pregões 1–250 (padrão 1) / sessions 1–250 (default 1)", "window": "6M | 1Y (padrão / default) | 2Y | 3Y | 5Y"}),
+    # Roadmap waves 1–2 routes without a docstring (W5-3: ASK route catalogue and MCP descriptions)
+    "GET /api/cftc/screen": (
+        "CFTC: posicionamento COT de um universo fixo de futuros — líquido, % do OI, variação semanal, índice COT e "
+        "percentil contra a própria história por classe (especuladores, gestores, hedgers) / CFTC: COT positioning of a "
+        "fixed futures universe — net, % of OI, weekly change, COT index and percentile vs its own history per class "
+        "(speculators, asset managers, hedgers)",
+        {"window": "1Y | 3Y (padrão / default) | 5Y", "cls": "SPEC (padrão / default) | AM | HEDGE | NONCOMM | COMM | "
+         "NONREPT | MM | PM | SWAP | LEV | DEALER | OTHER", "lo": "extremo inferior, 0 ≤ lo < 50 (padrão 15) / low extreme, 0 ≤ lo < 50 (default 15)",
+         "hi": "extremo superior, 50 < hi ≤ 100 (padrão 85) / high extreme, 50 < hi ≤ 100 (default 85)",
+         "rank": "pctile (padrão / default) | index", "basis": "net (padrão / default) | pct_oi (% do OI / % of OI)"}),
+    "GET /api/cftc/contract/{code}": (
+        "CFTC: histórico semanal de um contrato por classe de operador (líquido, % do OI, índice COT rolante) / CFTC: "
+        "weekly history of one contract per trader class (net, % of OI, rolling COT index)", {}),
+    "GET /api/fscore/{ticker}/summary": (
+        "SCORE resumido: Piotroski F, Altman Z e Beneish M do último exercício, com status (ok, faltando, n/a) / SCORE "
+        "summary: latest fiscal year's Piotroski F, Altman Z and Beneish M with their status (ok, missing, n/a)", {}),
+    "GET /api/fscore/{ticker}": (
+        "SCORE: Piotroski F, Altman Z (variante pelo setor; n/a para bancos e seguradoras) e Beneish M por exercício, "
+        "cada componente com os dados usados e os campos faltantes (dado ausente nunca vira zero) / SCORE: Piotroski F, "
+        "Altman Z (variant by sector; n/a for banks and insurers) and Beneish M per fiscal year, each component with "
+        "its inputs and missing fields (missing data never becomes zero)",
+        {"variant": "auto (padrão / default) | z | zp | zpp | ems", "years": "exercícios 1–10 / fiscal years 1–10",
+         "refresh": _REFRESH}),
+    "GET /api/ffld/{ticker}": (
+        "FFLD: football field de valuation — faixas do DCF, múltiplos dos pares, mínima/máxima de 52 semanas e "
+        "histórica, estimativas / FFLD: valuation football field — DCF ranges, peer multiples, 52-week and historical "
+        "price ranges, estimates",
+        {"n": "pares 3–30 (padrão 8) / peers 3–30 (default 8)", "peers": "lista de pares / peer list",
+         "cases": "1 inclui os casos DCF salvos (dado pessoal) / 1 adds the saved DCF cases (personal data)",
+         "refresh": _REFRESH}),
+    "GET /api/nsig": (
+        "NSIG: ranking de aceleração de notícias por ativo (z contra 28 dias), eventos com várias fontes e temas "
+        "repetidos / NSIG: news-coverage acceleration ranking per security (z vs 28 days), multi-source events and "
+        "repeated themes",
+        {"window": "6 | 12 | 24 (padrão) horas / hours (default 24)", "min_sources": "fontes por evento 2–10 / outlets per event 2–10",
+         "hours": "janela de eventos 6–336 h (padrão 72) / events window 6–336 h (default 72)", "prices": "0 omite preço e volume / 0 skips "
+         "price and volume", "tickers": "restringe a uma lista (dado pessoal) / restricts to a list (personal data)"}),
+    "GET /api/nsig/{ticker}": (
+        "NSIG de um ativo: cobertura em 3 janelas, contagens diárias e horárias, notícias × retorno × volume relativo / "
+        "NSIG for one security: coverage in 3 windows, daily and hourly counts, news × return × relative volume",
+        {"days": "dias de histórico 7–60 (padrão 60) / days of history 7–60 (default 60)", "min_sources": "fontes por evento 2–10 / outlets per event",
+         "prices": "0 omite preço e volume / 0 skips price and volume"}),
+    "GET /api/surprise/overview": (
+        "SURP: surpresas macro recentes — realizado contra o consenso conhecido antes da divulgação (Focus, CAL), z da "
+        "surpresa / SURP: recent macro surprises — actual vs the consensus known before the release (Focus, CAL), "
+        "surprise z", {"days": "dias para trás 1–400 (padrão 30) / days back 1–400 (default 30)"}),
+    "GET /api/surprise/history": (
+        "SURP: histórico de realizado × consenso de um indicador / SURP: actual vs consensus history of one indicator",
+        {"ind": "indicador, ex.: BR:IPCA / indicator, e.g. BR:IPCA"}),
+    "GET /api/surprise/reaction": (
+        "SURP: reação dos ativos em torno das divulgações de um indicador (d0/d1 e intradiário) contra a surpresa / "
+        "SURP: asset reaction around an indicator's releases (d0/d1 and intraday) vs the surprise",
+        {"ind": "indicador / indicator", "assets": "até 8 ativos separados por vírgula / up to 8 comma-separated assets",
+         "intraday": "0 omite +30/+60 min / 0 skips +30/+60 min"}),
+    # W5-1 / W5-2 routes and a TSCR parameter the docstring parser misses (W5-3 review)
+    "GET /api/dcfmc/{ticker}": (
+        "DCFMC: Monte Carlo do DCF — distribuição do valor por ação (P5–P95, P(valor > preço)) variando crescimento, "
+        "margem, capex, WACC e g, com tornado; sorteios rejeitados contados; sem valor no DCF = sem distribuição / "
+        "DCFMC: DCF Monte Carlo — per-share value distribution (P5–P95, P(value > price)) varying growth, margin, capex, "
+        "WACC and g, with a tornado; rejected draws counted; no DCF value = no distribution",
+        {"n": "sorteios 100–20000 (padrão 2000) / draws 100–20000 (default 2000)",
+         "seed": "semente (padrão 7) / seed (default 7)",
+         "sd_growth": "σ do crescimento em pp (padrão: histórico ou 3) / growth σ in pp (default: history or 3)",
+         "sd_margin": "σ da margem EBIT em pp (histórico ou 2) / EBIT margin σ in pp (history or 2)",
+         "sd_capex": "σ log do capex/receita (histórico ou 0,25) / log σ of capex/revenue (history or 0.25)",
+         "sd_wacc": "σ do WACC em pp (padrão 1) / WACC σ in pp (default 1)",
+         "sd_g": "σ do g terminal em pp (padrão 0,5) / terminal g σ in pp (default 0.5)",
+         "a": "premissas do DCF em JSON, como em /api/dcf/{ticker}/calc / DCF assumptions as JSON, as in "
+              "/api/dcf/{ticker}/calc",
+         "refresh": _REFRESH}),
+    "GET /api/xscr": (
+        "XSCR: triagem de empresas americanas por frames XBRL da SEC num período-calendário (receita, margens, ROE, "
+        "ROA, dívida/PL, FCF, crescimento); empresa sem o fato fica fora e é contada, nunca vira zero / XSCR: screen "
+        "of US filers by SEC XBRL frames for one calendar period (revenue, margins, ROE, ROA, debt/equity, FCF, "
+        "growth); a company without the fact is left out and counted, never zero",
+        {"period": "CY2024 (ano) ou CY2024Q3 (trimestre) / CY2024 (year) or CY2024Q3 (quarter)",
+         "where": "até 8 condições métrica>valor separadas por ; (ex.: revenue>10e9;net_margin>0.2 — razões em "
+                  "decimal) / up to 8 metric>value conditions separated by ; (e.g. revenue>10e9;net_margin>0.2 — "
+                  "ratios as decimals)",
+         "sort": "métrica de ordenação (lista em /api/xscr/concepts) / sort metric (list at /api/xscr/concepts)",
+         "dir": "desc (padrão / default) | asc", "limit": "linhas 1–500 (padrão 100) / rows 1–500 (default 100)",
+         "show": "métricas extras nas colunas, separadas por vírgula / extra metric columns, comma separated",
+         "tickers": "restringe a uma lista (dado pessoal) / restricts to a list (personal data)",
+         "refresh": "1 baixa os frames de novo / 1 downloads the frames again"}),
+    "GET /api/xscr/concepts": (
+        "XSCR: catálogo de métricas (conceitos us-gaap por prioridade, unidade, duração ou instante, derivadas e suas "
+        "fórmulas) / XSCR: metric catalogue (us-gaap concepts by priority, unit, duration or instant, derived metrics "
+        "and their formulas)", {}),
+    "GET /api/tscr": (
+        "TSCR: triagem por condições técnicas / TSCR: technical-condition screen",
+        {"universe": "código de índice da B3 (IBOV, IBRA, SMLL…) quando não há tickers= / B3 index code (IBOV, "
+                     "IBRA, SMLL…) when tickers= is not given"}),
 }

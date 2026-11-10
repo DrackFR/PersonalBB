@@ -382,8 +382,10 @@ const PRESETS_GEN: [string, string, string][] = [
 ];
 
 /** Changes listed under "What's New"; bump NEWS_ID when adding one so the orange dot comes back. */
-const NEWS_ID = "2026-11-10";
+const NEWS_ID = "2026-11-10b";
 const WHATS_NEW: [string, string, string][] = [
+  ["2026-11-10", "Workflows prontos (Analisar empresa com $TICKER, Resultado e opções, Macro, Triagem técnica, Triagem EUA por XBRL) e o ASK conhece as funções novas: SCORE, FFLD, DCFMC (Monte Carlo do DCF), XSCR, CFTC, TSCR, OPTA, OSTR, ERNM, NSIG, SURP, AUCT, SDIAG.",
+   "Ready-made workflows (Analyse a company with $TICKER, Earnings and options, Macro, Technical screen, US XBRL screen), and ASK knows the new functions: SCORE, FFLD, DCFMC (DCF Monte Carlo), XSCR, CFTC, TSCR, OPTA, OSTR, ERNM, NSIG, SURP, AUCT, SDIAG."],
   ["2026-11-10", "Gráficos e tabelas na resposta (com Exportar CSV e Abrir como painel), perguntas sugeridas para continuar, e o ASK enxerga os painéis abertos: “compare estes dois gráficos” lê os dados de cada painel (os pessoais só com a carteira permitida).",
    "Charts and tables in the answer (with Export CSV and Open as panel), suggested follow-up questions, and ASK sees the open panels: “compare these two charts” reads each panel's data (personal ones only with portfolio access allowed)."],
   ["2026-11-10", "Workflows seus: roteiros com parâmetros ($TICKER, $PERIOD…) e etapas, criados à mão ou com Salvar conversa (a IA resume a conversa; você revisa). Importar/exportar em JSON.",
@@ -825,16 +827,19 @@ register({
       const item = (pt: string, en: string, q: string) =>
         el("button", { class: "ai-pop-i", title: q, onclick: () => { closePops(); send(q); } }, t(pt, en), el("small", {}, q));
       const mine: any[] = userWf?.items ?? [];
+      const ready = builtinWf();
       const act = (label: string, title: string, run: () => void) =>
         el("button", { class: "ai-act-b", title, onclick: () => { closePops(); run(); } }, label);
+      const wfRow = (w: any) => el("div", { class: "ai-pop-i aio-wf-i", role: "button", tabindex: "0", title: w.description || w.title,
+                                            onclick: () => { closePops(); runSheet(w); },
+                                            onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") { closePops(); runSheet(w); } } },
+        el("span", { class: "aio-wf-t" }, w.title,
+          el("small", {}, `${w.steps.length} ${t("etapas", "steps")}${w.params.length ? ` · ${w.params.map((x: any) => `$${x.name}`).join(" ")}` : ""}`)),
+        el("button", { class: "aio-wf-ed", title: w.builtin ? t("Editar uma cópia", "Edit a copy") : t("Editar", "Edit"),
+                       onclick: (e: Event) => { e.stopPropagation(); closePops(); editor(w.builtin ? copyOf(w) : w); } }, "✎"));
       openPop(anchor, place,
         el("div", { class: "ai-pop-h" }, t("Meus workflows", "My workflows")),
-        ...mine.map((w) => el("div", { class: "ai-pop-i aio-wf-i", role: "button", tabindex: "0", title: w.description || w.title,
-                                       onclick: () => { closePops(); runSheet(w); },
-                                       onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") { closePops(); runSheet(w); } } },
-          el("span", { class: "aio-wf-t" }, w.title,
-            el("small", {}, `${w.steps.length} ${t("etapas", "steps")}${w.params.length ? ` · ${w.params.map((x: any) => `$${x.name}`).join(" ")}` : ""}`)),
-          el("button", { class: "aio-wf-ed", title: t("Editar", "Edit"), onclick: (e: Event) => { e.stopPropagation(); closePops(); editor(w); } }, "✎"))),
+        ...mine.map(wfRow),
         ...(mine.length ? [] : [el("div", { class: "ai-pop-note" }, t("Crie um roteiro seu (com parâmetros como $TICKER) ou salve uma conversa como workflow.",
                                                                         "Create your own script (with parameters such as $TICKER) or save a thread as a workflow."))]),
         el("div", { class: "aio-wf-acts" },
@@ -842,6 +847,7 @@ register({
           ...(convId ? [act(t("Salvar conversa", "Save thread"), t("A IA resume esta conversa num workflow; você revisa antes de salvar", "AI distils this thread into a workflow; you review before saving"), () => distillConv())] : []),
           act(t("Importar", "Import"), t("Importar workflows de um arquivo JSON", "Import workflows from a JSON file"), () => importWf()),
           ...(mine.length ? [act(t("Exportar", "Export"), t("Salvar seus workflows num arquivo JSON", "Save your workflows to a JSON file"), () => exportWf())] : [])),
+        ...(ready.length ? [el("div", { class: "ai-pop-h" }, t("Workflows prontos", "Ready-made workflows")), ...ready.map(wfRow)] : []),
         ...(sec ? [el("div", { class: "ai-pop-h" }, sec), ...PRESETS_SEC.map(([pt, en, f]) => item(pt, en, f(sec!)))] : []),
         el("div", { class: "ai-pop-h" }, t("Mercado", "Market")),
         ...PRESETS_GEN.map(([pt, en, q]) => item(pt, en, q)),
@@ -851,6 +857,12 @@ register({
     }
     // ---- user workflows (OB-5.4): stored by the worker (ai_workflow), mirrored in WF_MIRROR for the account sync
     let userWf: any = null;
+    // Ready-made workflows (W5-3, the worker's askflows.py) in the UI language: run like the user's, edited as a copy.
+    const builtinWf = (): any[] => userWf?.builtin?.[appSettings.lang === "en" ? "en" : "pt"] ?? [];
+    const copyOf = (w: any) => {
+      const { id: _id, builtin: _b, ...x } = JSON.parse(JSON.stringify(w));
+      return { ...x, title: `${x.title} ${t("(cópia)", "(copy)")}`.slice(0, 80) };
+    };
     // Capped so one big workflow set can never exceed the account-sync item limit (settingsync.MAX_BLOB, 256 KB
     // encrypted) and block the sync of every other preference: the newest edits are kept up to WF_MIRROR_MAX
     // characters; the rest stay only in this computer's worker (a missing item is not a deletion for the merge).
@@ -999,7 +1011,8 @@ register({
       const err = el("div", { class: "down" });
       const go = async () => {
         try {
-          const d = await post("/api/ai/workflows/render", { id: w.id, values: Object.fromEntries([...inputs].map(([k, x]) => [k, x.value])) });
+          const d = await post("/api/ai/workflows/render", { id: w.id, lang: appSettings.lang === "en" ? "en" : "pt",
+                                                             values: Object.fromEntries([...inputs].map(([k, x]) => [k, x.value])) });
           sh.remove();
           runSteps(d.title, d.steps);
         } catch (e) { err.textContent = String((e as Error).message); }
@@ -1008,7 +1021,8 @@ register({
         el("ol", { class: "aio-wf-prev" }, ...w.steps.map((x: any) => el("li", {}, x.prompt, x.tools?.length ? el("small", {}, ` [${x.tools.join(", ")}]`) : null))),
         err,
         el("div", { class: "aio-wf-acts" }, el("button", { class: "btn primary", onclick: go }, t("Executar", "Run")),
-          el("button", { class: "ai-act-b", onclick: () => { sh.remove(); editor(w); } }, t("Editar", "Edit"))));
+          el("button", { class: "ai-act-b", onclick: () => { sh.remove(); editor(w.builtin ? copyOf(w) : w); } },
+            w.builtin ? t("Editar uma cópia", "Edit a copy") : t("Editar", "Edit"))));
       for (const x of inputs.values()) x.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
       [...inputs.values()][0]?.focus();
     }

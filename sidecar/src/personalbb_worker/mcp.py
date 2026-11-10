@@ -6,7 +6,7 @@ client of these routes:
   GET /api/mcp/catalogue  the routes a client may call: every GET route ASK lists without the user's permission
                           (ai_exposure.listed(pattern, False)) minus FactSet (licence: never leaves the app), the MCP
                           routes themselves, binary/streaming routes (/api/xl/*, /api/krns/img) and the API's own
-                          meta routes; grouped in categories, with ~20 pinned tool names for the most useful ones.
+                          meta routes; grouped in categories, with ~35 pinned tool names for the most useful ones.
   GET /api/mcp/get        runs one catalogued route through ai.api_get(path, allow_portfolio=False) — the same
                           normalisation, first-match resolution, class check (personal / never / side-effect queries /
                           CIX custom indices refused) and redaction ASK applies — and returns the size-capped JSON
@@ -123,6 +123,11 @@ _MODULE_CATEGORY = {
     "seasstats": "quant", "nefin": "quant", "era": "quant", "forecast": "quant", "algo": "quant",
     "aircraft": "alt", "vessels": "alt", "altdata": "alt", "krns": "alt", "predmkt": "alt", "weather": "alt",
     "fields": "reference", "monitorfields": "reference", "markethours": "reference", "calc": "reference",
+    # Roadmap waves 1–5 (W5-3)
+    "cotscreen": "derivatives", "optagg": "derivatives", "optionsus": "derivatives", "optstrat": "derivatives",
+    "earnmove": "derivatives", "fscores": "fundamentals", "football": "fundamentals", "dcfmc": "fundamentals",
+    "xbrlscreen": "fundamentals", "techscreen": "equities", "techind": "reference", "newssignals": "news",
+    "surprise": "macro", "auctions": "rates", "memorystats": "quant",
 }
 _PATH_CATEGORY = {
     "/api/search": "reference", "/api/security/{ticker}": "equities", "/api/fin/{ticker}": "fundamentals",
@@ -157,6 +162,22 @@ PINNED = [
     ("options_chain", "/api/opt/{ticker}"),
     ("vol_state", "/api/vols/{ticker}"),
     ("fields_search", "/api/fields"),
+    # Roadmap waves 1–5 (W5-3). FFLD, the NSIG ranking and XSCR are personal when given the user's cases / list, so
+    # they stay reachable through get_data (public form only) but are not pinned.
+    ("fundamental_scores", "/api/fscore/{ticker}/summary"),
+    ("dcf_monte_carlo", "/api/dcfmc/{ticker}"),
+    ("cftc_positioning", "/api/cftc/screen"),
+    ("technical_screen", "/api/tscr"),
+    ("options_analytics", "/api/opta/{ticker}"),
+    ("option_strategy", "/api/ostr/{ticker}"),
+    ("earnings_implied_move", "/api/ernm/{ticker}"),
+    ("us_options_chain", "/api/optus/{sym}"),
+    ("vix_futures_curve", "/api/vxc"),
+    ("news_signals", "/api/nsig/{ticker}"),
+    ("macro_surprise", "/api/surprise/overview"),
+    ("treasury_auctions", "/api/auct/us"),
+    ("series_diagnostics", "/api/mstats"),
+    ("chart_studies", "/api/studies"),
 ]
 
 

@@ -965,9 +965,12 @@ SYSTEM_FNS = frozenset({"SOURCES", "USERS", "STATUS", "MCP", "NB", "XL", "FONTS"
 _PERIOD_YEARS = {"1D": 1, "5D": 1, "1M": 1, "3M": 1, "6M": 1, "YTD": 1, "1Y": 1, "2Y": 2, "5Y": 5, "MAX": None}
 _SEC_ROUTES = {"GARCH": "/api/garch/{}", "VOLS": "/api/vols/{}", "FIN": "/api/fin/{}", "DIV": "/api/div/{}",
                "COMP": "/api/comps/{}", "EST": "/api/estimates/{}", "DESC": "/api/security/{}", "GD": "/api/security/{}",
-               "CN": "/api/news?ticker={}&hours=720"}
+               "CN": "/api/news?ticker={}&hours=720",
+               # roadmap waves 1–3 (W5-3): the panel's default view; options/tabs the panel was given are not mirrored
+               "SCORE": "/api/fscore/{}", "OPTA": "/api/opta/{}", "ERNM": "/api/ernm/{}"}
 _PLAIN_ROUTES = {"FOCUS": "/api/focus/summary", "NEWS": "/api/news?limit=60", "LEDGER": "/api/ledger",
-                 "PORT": "/api/ledger", "PERF": "/api/perf", "RISK": "/api/risk", "EXPO": "/api/expo"}
+                 "PORT": "/api/ledger", "PERF": "/api/perf", "RISK": "/api/risk", "EXPO": "/api/expo",
+                 "CFTC": "/api/cftc/screen", "SURP": "/api/surprise/overview", "VXC": "/api/vxc"}
 
 
 def panel_routes(fn: str, sec: str | None, tails: list[str]) -> list[str]:
@@ -985,6 +988,10 @@ def panel_routes(fn: str, sec: str | None, tails: list[str]) -> list[str]:
         return [_SEC_ROUTES[fn].format(enc(sec))] if sec else []
     if fn in _PLAIN_ROUTES:
         return [_PLAIN_ROUTES[fn]]
+    if fn == "NSIG":  # with a security: its detail (public); the ranking may be the user's W list → not derived
+        return [f"/api/nsig/{enc(sec)}"] if sec else []
+    if fn == "AUCT":
+        return ["/api/auct/br" if "BR" in tails else "/api/auct/us/maturities" if "MAT" in tails else "/api/auct/us"]
     if fn == "SERIES" and tails:
         return [f"/api/series/{enc(tails[0])}"]
     if fn == "CURVE":
@@ -1152,6 +1159,40 @@ PLATFORM_TIPS: list[tuple[str, str]] = [
              "Welch/bootstrap p, in/out-of-sample); '<TICKER> RBT MA=50/200 [REGM] [VT=15]' rule back-test with "
              "Monte Carlo; 'PAIR <A> <B>' / 'PAIR SCAN <list>' cointegration; '<TICKER> IVS' implied-vol surface (B3); "
              "FCTR Brazil factor returns and a ticker's loadings; SEAS has a 'Signif.' strip (Holm-adjusted)."),
+    # Roadmap waves 1–5 (W5-3)
+    ("SCORE", "SCORE: '<TICKER> SCORE [AUTO|Z|ZP|ZPP|EMS]' — Piotroski F, Altman Z (variant by sector; n/a for banks "
+              "and insurers) and Beneish M per fiscal year, B3 (CVM) and US (SEC); every component lists its inputs and "
+              "missing fields — a missing input leaves the score partial, never zero (/api/fscore/<T>, /summary)."),
+    ("FFLD", "FFLD: 'FFLD <TICKER> [CASES]' — valuation football field: DCF ranges, peer multiples, 52-week and "
+             "historical price ranges, estimates (CASES adds the user's saved DCF cases: personal data)."),
+    ("DCFMC", "DCFMC: '<TICKER> DCFMC' — Monte Carlo on the DCF: per-share value distribution varying growth, margin, "
+              "investment, WACC and terminal growth; percentiles, P(value > price), tornado of the drivers; rejected "
+              "draws are counted, not clamped (/api/dcfmc/<T>)."),
+    ("XSCR", "XSCR: cross-sectional screen of US filers by SEC XBRL frames (one calendar period, e.g. CY2024 or "
+             "CY2024Q3): revenue, margins, ROE, debt/equity, FCF, growth; companies without a fact are counted as missing, "
+             "never as zero (/api/xscr, metric list /api/xscr/concepts)."),
+    ("CFTC", "CFTC: 'CFTC [SPEC|AM|HEDGE|…] [1Y|3Y|5Y]' — COT positioning screen: net and % of OI per trader class, "
+             "weekly change, COT index and percentile vs its own history, extremes (/api/cftc/screen, one contract "
+             "/api/cftc/contract/<code>)."),
+    ("TSCR", "TSCR: 'TSCR [IBOV|@<W list>|<tickers…>] [MA200|BRK52|RSI|VOLX|GOLDEN…] [AND|OR] [date]' — technical "
+             "screen (SMA crosses, N-day highs, RSI leaving oversold, abnormal volume) as of a date; results → W list "
+             "or alert (/api/tscr, conditions /api/tscr/conditions)."),
+    ("OPTA", "Options (waves 1–3): '<TICKER> OPTA' aggregates a B3 chain — put/call ratios, OI by strike, max pain and a "
+             "GEX estimate whose dealer sign is an assumption (open interest alone does not reveal dealer positioning; "
+             "always state it), with liquidity and quote age; 'OPTUS <SYM>' US chains (Cboe, delayed); VXC VIX futures "
+             "curve; '<TICKER> OSTR [IC|STRD|BULLC…]' strategy builder (P&L at several dates, probability of profit "
+             "under stated assumptions); '<TICKER> ERNM' earnings implied move vs past post-earnings moves."),
+    ("NSIG", "NSIG: 'NSIG [TICKER|@LIST] [6H|12H|24H]' — news signals: coverage acceleration (z vs 28 days), "
+             "multi-source events and repeated themes, linked to price and volume (/api/nsig/<T> for one security)."),
+    ("SURP", "SURP: 'SURP [BR:IPCA|US:CPI…]' — macro surprise monitor: actual vs the consensus captured before each "
+             "release (Focus, CAL), surprise z, and asset reaction d0/d1 and +30/+60 min (/api/surprise/…)."),
+    ("AUCT", "AUCT: 'AUCT [US|MAT|BR]' — US Treasury auctions (bid-to-cover, high vs median, bidder split; no "
+             "when-issued data, so no tail), the US maturity wall, and Tesouro auctions from BCB Selic (no bid quantity: "
+             "accepted ÷ offered instead of bid-to-cover)."),
+    ("SDIAG", "SDIAG: 'SDIAG <SECURITY|SERIES|EXPRESSION>' — statistical diagnostics: moments, normality tests, tails "
+              "(Hill), VaR/ES empirical vs Gaussian, autocorrelation, Hurst/DFA, variance ratio, ADF/KPSS; '<TICKER> VCON "
+              "[CC|PARK|GK|RS|YZ] [HT]' picks the realised-vol estimator. CHART has 34 studies (Keltner, Donchian, Supertrend, PSAR, CCI, "
+              "MFI, Aroon, KAMA, pivots…; list at /api/studies)."),
 ]
 
 
