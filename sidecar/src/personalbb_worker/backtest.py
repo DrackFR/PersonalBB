@@ -15,8 +15,9 @@ Target weights at each rebalance:
     Universe (umode): TODAY = today's most liquid stocks (look-ahead in the list); PIT = at each rebalance the
     companies listed on that date per CVM (delisted ones included) ranked by their traded value over the previous
     92 days, top `universe` — prices from brapi for today's listings and imported COTAHIST for the rest (price only).
-An asset enters only once it has a price (and, for optimised methods, 80% of the lookback); weights are renormalised
-over the eligible assets.
+An asset enters only once it has a price (and, for optimised methods, floor(0.8 × lookback × 252/365) of its own
+sessions in [rebalance day − lookback, rebalance day) — see docs/backtest-eligibility.md); eligibility is checked on
+rebalance days only; weights are renormalised over the eligible assets.
 
 Simulation (daily, close to close): holdings are units of each asset's total-return index, so proceeds are
 reinvested in the same asset. On a rebalance day the portfolio trades at the close to the target weights; cost =

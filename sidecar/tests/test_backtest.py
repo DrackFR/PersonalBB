@@ -11,6 +11,17 @@ from unittest import mock
 from personalbb_worker import backtest as B
 from personalbb_worker import pitshares, quantdata
 
+TODAY = date(2026, 11, 9)   # the handler's clock in these tests (h_btst dates the period from date.today())
+
+
+def _clock(today: date = TODAY):
+    """Pin backtest.date.today() so the handler tests do not depend on the day they run."""
+    class _Date(date):
+        @classmethod
+        def today(cls):
+            return cls(today.year, today.month, today.day)
+    return mock.patch.object(B, "date", _Date)
+
 
 def _bdays(start: date, n: int) -> list[str]:
     out, d = [], start
@@ -168,18 +179,18 @@ class FundamentalScreenTest(unittest.TestCase):
 
     def test_value_handler(self):
         uni = [{"ticker": t, "traded": 1e7, "market_cap": 1e9} for t in self.data]
-        dates = _bdays(date.today() - timedelta(days=3 * 365), 760)
+        dates = _bdays(TODAY - timedelta(days=3 * 365), 760)
         rng = random.Random(5)
         data = {t: _series(t, dates, [rng.gauss(0.0003, 0.01) for _ in dates[1:]]) for t in self.data}
         for cd, t, bk in (("11", "AAA3", 2e6), ("12", "BBB3", 6e6), ("13", "CCC3", 9e6), ("14", "DDD3", 4e6)):
-            _pit_company(cd, t, 1e6, bk, 1e6, (date.today() - timedelta(days=3 * 365)).isoformat(),
-                         dt_refer=(date.today() - timedelta(days=3 * 365 + 60)).isoformat())
-        for y in range(date.today().year - 3, date.today().year + 1):
+            _pit_company(cd, t, 1e6, bk, 1e6, (TODAY - timedelta(days=3 * 365)).isoformat(),
+                         dt_refer=(TODAY - timedelta(days=3 * 365 + 60)).isoformat())
+        for y in range(TODAY.year - 3, TODAY.year + 1):
             for cd, t in (("11", "AAA3"), ("12", "BBB3"), ("13", "CCC3"), ("14", "DDD3")):
                 _pit_company(cd, t, 1e6, 5e6, 1e6, f"{y}-03-01", dt_refer=f"{y - 1}-12-31")
         pitshares.db().commit()
         pitshares._bump()
-        with mock.patch.object(quantdata, "universe", return_value=uni), \
+        with _clock(), mock.patch.object(quantdata, "universe", return_value=uni), \
                 mock.patch.object(quantdata, "class_tickers", return_value=[]), \
                 mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
                 mock.patch.object(quantdata, "cdi_rates", return_value={d: 0.0003 for d in dates}), \
@@ -195,12 +206,12 @@ class FundamentalScreenTest(unittest.TestCase):
 
 class HandlerTest(unittest.TestCase):
     def test_equal_weight_vs_cdi_with_costs(self):
-        dates = _bdays(date.today() - timedelta(days=4 * 365), 1000)
+        dates = _bdays(TODAY - timedelta(days=4 * 365), 1000)
         rng = random.Random(8)
         data = {"AAA3": _series("AAA3", dates, [rng.gauss(0.0005, 0.012) for _ in dates[1:]]),
                 "BBB3": _series("BBB3", dates[100:], [rng.gauss(0.0003, 0.015) for _ in dates[101:]])}
         cdi = {d: 0.0004 for d in dates}
-        with mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+        with _clock(), mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
                 mock.patch.object(quantdata, "cdi_rates", return_value=cdi):
             r = B.h_btst({"tickers": "AAA3,BBB3", "method": "EW", "period": "3Y", "bench": "CDI", "cost": "10", "rebal": "Q"})
         self.assertEqual(r["bench_label"], "CDI")
@@ -213,17 +224,28 @@ class HandlerTest(unittest.TestCase):
         self.assertTrue(any("sobrevivência" in b for b in r["biases"]))
 
     def test_late_listing_enters_later_and_minvar(self):
-        dates = _bdays(date.today() - timedelta(days=6 * 365), 1500)
+        # docs/backtest-eligibility.md: with the 1Y lookback an optimised method needs floor(0.8 × 365 × 252/365) = 201
+        # sessions of the asset dated before the rebalance day, so a late listing enters at the first scheduled
+        # rebalance strictly after its 201st session — a count of sessions, not of calendar days. On this weekday-only
+        # calendar the 201st session is 280 calendar days after the listing and the entry month end 281–313 days after
+        # it, so the old "more than 290 calendar days" bound held or failed depending on date.today().
+        dates = _bdays(TODAY - timedelta(days=6 * 365), 1500)
         rng = random.Random(9)
         data = {"AAA3": _series("AAA3", dates, [rng.gauss(0.0005, 0.012) for _ in dates[1:]]),
                 "BBB3": _series("BBB3", dates, [rng.gauss(0.0003, 0.02) for _ in dates[1:]]),
                 "NEW3": _series("NEW3", dates[1200:], [rng.gauss(0.0003, 0.01) for _ in dates[1201:]])}
-        with mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
+        with _clock(), mock.patch.object(quantdata, "load", return_value=(data, {}, [])), \
                 mock.patch.object(quantdata, "cdi_rates", return_value={d: 0.0003 for d in dates}), \
                 mock.patch.object(quantdata, "series", side_effect=LookupError("offline")):
             r = B.h_btst({"tickers": "AAA3,BBB3,NEW3", "method": "MINVAR", "period": "5Y", "max": "100"})
         first_new = next(row["date"] for row in r["rebalances"] if "NEW3" in row["top"])
-        self.assertGreater(first_new, (date.fromisoformat(dates[1200]) + timedelta(days=290)).isoformat())
+        nth = dates[1200 + 201 - 1]                                        # NEW3's 201st session: 2026-03-24
+        month_ends = [d for d, nxt in zip(dates, dates[1:]) if d[:7] != nxt[:7]]
+        self.assertEqual(nth, "2026-03-24")
+        self.assertEqual(first_new, next(d for d in month_ends if d > nth))
+        self.assertEqual(first_new, "2026-03-31")
+        self.assertGreaterEqual(dates.index(first_new) - 1200, 201)       # sessions of NEW3 before its entry
+        self.assertTrue(any(row["date"] < first_new and row["date"] >= dates[1200] for row in r["rebalances"]))
         self.assertIsNone(r["bench"])
         self.assertTrue(any("^BVSP" in n for n in r["notes"]))
 
