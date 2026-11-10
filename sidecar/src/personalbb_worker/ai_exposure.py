@@ -609,6 +609,11 @@ ROUTES: dict[str, dict[str, str]] = {
     "earnmove": {
         r"^/api/ernm/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
+    # DCFMC (W5-1): Monte Carlo over dcf.calc with the query's typed assumptions (never the saved cases); refresh=1
+    # forces the DCF/WACC rebuild (SIDE_EFFECT_WHEN)
+    "dcfmc": {
+        r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
     # Packs (OB-0.2, W5-4): install state of the optional libraries on this computer (paths, jobs) — not data
     "packs": {
         r"^/api/packs$": NEVER,
@@ -689,6 +694,8 @@ SIDE_EFFECT_WHEN = {
     # OSTR/ERNM (W3-2): refresh=1 skips brapi's caches through optagg.load (paid requests)
     r"^/api/ostr/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     r"^/api/ernm/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # DCFMC (W5-1): refresh=1 is passed to dcf.calc (DCF/WACC rebuild past the caches)
+    r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
 }
 
 # Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or

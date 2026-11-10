@@ -284,6 +284,24 @@ STATIC = [
      "Keltner, Donchian, Supertrend, parabolic SAR, KAMA, classic/Fibonacci pivots, CCI, Williams %R, MFI, CMF, A/D, "
      "Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO and the original 13; each by its original definition, with "
      "parameters, bounds and warm-up in the registry. Warm-up, zero range or missing volume = empty, never zero."),
+    # W5-1: DCF Monte Carlo (DCFMC)
+    ("DCF_MC_DIST", "Valor DCF por ação: distribuição Monte Carlo (P5–P95, mediana)",
+     "DCF per-share value: Monte Carlo distribution (P5–P95, median)", "Valuation", "moeda por ação", "sob demanda",
+     f"{BR} · {US}", "calculado sobre o DCF (dcf.calc)", "calculado", "DCFMC",
+     "n sorteios do FCFF do DCF com crescimento, margem EBIT, capex/receita, WACC e g incertos (independentes; σ do "
+     "histórico da empresa ou padrão declarado); sorteios com WACC ≤ g + 0,5 pp ou valor não finito são rejeitados e "
+     "contados. Sem valor no DCF (ações ou WACC ausentes, cobertura na data incompleta) = sem distribuição, nunca "
+     "zero; sem preço = distribuição sem a probabilidade.",
+     "n draws of the DCF's FCFF with uncertain growth, EBIT margin, capex/revenue, WACC and g (independent; σ from the "
+     "company's history or a stated default); draws with WACC ≤ g + 0.5 pp or a non-finite value are rejected and "
+     "counted. No DCF value (missing shares or WACC, incomplete as-of coverage) = no distribution, never zero; no "
+     "price = a distribution without the probability."),
+    ("DCF_MC_PROB", "Probabilidade de valor DCF > preço", "P(DCF value > price)", "Valuation", "%", "sob demanda",
+     f"{BR} · {US}", "calculado sobre o DCF (dcf.calc)", "calculado", "DCFMC",
+     "Fração dos sorteios válidos do DCFMC com valor por ação acima do preço usado pelo DCF; tornado = valor com cada "
+     "premissa no seu P10 e P90, as demais no caso base.",
+     "Share of DCFMC's valid draws with a per-share value above the price the DCF used; tornado = value with each "
+     "driver at its P10 and P90, the others at base."),
 ]
 
 UNIT_EN = {"pct": "%", "money": "money", "multiple": "×", "x": "×", "price": "money", "count": "count", "text": "text", "pp": "p.p."}

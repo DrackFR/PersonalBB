@@ -4,6 +4,7 @@ import { api, post, qs } from "../api";
 import { register } from "../command";
 import { big, date, dateTime, num, pct, signClass, t } from "../format";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { setDcfContext } from "./dcfmc";
 import { fsConfigured, fsHighlights, fsSupported, type FsHighlights } from "./factsetkit";
 
 /** Projection label ("2026E" = year ending in December, "09/27E" = ending September 2027) -> "year-month" of its end,
@@ -320,7 +321,10 @@ register({
       el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh")),
       el("button", { class: "btn", onclick: () => v.run(`${sec} FFLD`),
                      title: t("Football field: faixas de valor por ação do DCF, múltiplos de pares, P/L próprio, analistas e preço (FFLD)",
-                              "Football field: value-per-share ranges from DCF, peer multiples, own P/E, analysts and price (FFLD)") }, "FFLD")));
+                              "Football field: value-per-share ranges from DCF, peer multiples, own P/E, analysts and price (FFLD)") }, "FFLD"),
+      el("button", { class: "btn", onclick: () => { setDcfContext(sec, JSON.stringify(toA(st))); v.run(`${sec} DCFMC`); },
+                     title: t("Monte Carlo do DCF: distribuição do valor por ação e tornado das premissas (DCFMC)",
+                              "DCF Monte Carlo: per-share value distribution and tornado of the drivers (DCFMC)") }, "DCFMC")));
     paintScen();
 
     // ---------------------------------------------------------------- recompute (debounced, stateless calc route)
