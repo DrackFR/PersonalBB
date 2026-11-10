@@ -1,4 +1,5 @@
-// INS: insider trades (CVM "negociações de administradores e pessoas vinculadas") via brapi Pro.
+// INS: insider trades — B3 (CVM "negociações de administradores e pessoas vinculadas", via brapi Pro) and
+// US ids "<TICKER>.US" (SEC EDGAR Form 4 / 4/A, one row per transaction with the insider's name).
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
@@ -9,6 +10,7 @@ import { barChart } from "./fii";
 const PERIODS: Record<string, number> = { "6M": 6, "12M": 12, "24M": 24, "36M": 36, "60M": 60, MAX: 96 };
 const KIND: Record<string, [string, string]> = { buy: ["Compra", "Buy"], sell: ["Venda", "Sell"], other: ["Outra", "Other"] };
 const signed = (x: number | null | undefined, f: (n: number) => string) => (x == null ? null : (x > 0 ? "+" : "") + f(x));
+const isUS = (sec: string) => /\.US$/i.test(sec);
 
 register({
   name: "INS",
@@ -16,15 +18,20 @@ register({
   needsSecurity: true,
   tails: Object.keys(PERIODS),
   aliases: ["PHDC"],
-  usage: "<TICKER> INS [6M|12M|24M|36M|60M|MAX]",
+  usage: "<TICKER> INS [6M|12M|24M|36M|60M|MAX]  (PETR4 INS · AAPL.US INS)",
   help: [
-    "Negociações de administradores, controladores e pessoas vinculadas informadas mensalmente à CVM (desde dez/2018), via brapi Pro (requer BRAPI_TOKEN). A CVM agrupa as pessoas por cargo (controlador, conselho, diretoria, conselho fiscal, órgão estatutário), sem identificar indivíduos. Compras e vendas vêm do tipo de movimentação (Compra…/Venda…); posse, saída do cargo, transferências etc. aparecem como 'outra' e não entram nas somas. Calculado aqui: saldo mensal (ações e R$ compradas − vendidas), resumo por cargo e razão compra/venda em valor e em número de negociações. Data = negociação; entrega = arquivamento na CVM. Dados ausentes ficam em branco, nunca zero.",
-    "Trades by officers, directors, controlling shareholders and related persons, reported monthly to CVM (since Dec 2018), via brapi Pro (needs BRAPI_TOKEN). CVM groups people by role (controller, board, executive officers, fiscal council, statutory body) and never names individuals. Buys and sells come from the movement type (Compra…/Venda…); grants of office, departures, transfers etc. show as 'other' and are not summed. Computed in-house: monthly net (shares and R$ bought − sold), per-role summary and buy/sell ratio by value and by trade count. Date = trade date; filed = CVM filing date. Missing data is blank, never zero.",
+    "B3 (ex.: PETR4 INS): negociações de administradores, controladores e pessoas vinculadas informadas mensalmente à CVM (desde dez/2018), via brapi Pro (requer BRAPI_TOKEN). A CVM agrupa as pessoas por cargo (controlador, conselho, diretoria, conselho fiscal, órgão estatutário), sem identificar indivíduos. Compras e vendas vêm do tipo de movimentação (Compra…/Venda…); posse, saída do cargo, transferências etc. aparecem como 'outra' e não entram nas somas. "
+      + "EUA (ex.: AAPL.US INS): cada Form 4 / 4/A arquivado na SEC EDGAR (requer SEC_USER_AGENT em SOURCES), com o nome de quem negociou, cargo (officer, conselheiro, acionista com 10%+, outro), ações após a operação, posse direta/indireta e plano 10b5-1. Só os códigos P (compra) e S (venda) de ações contam como negociação; A (concessão), M (exercício), F (imposto), G (doação), derivativos etc. aparecem como 'outra' com o significado do código. Um Form 4/A substitui as linhas do formulário que corrige; filings conjuntos contam uma vez. Até 120 formulários por consulta, os mais recentes (o aviso diz quando truncou). "
+      + "Calculado aqui: saldo mensal (ações e R$/US$ comprados − vendidos), resumo por cargo e razão compra/venda em valor e em número de negociações. Data = negociação; entrega = arquivamento na CVM ou na SEC. Dados ausentes (ex.: preço só em nota de rodapé) ficam em branco, nunca zero.",
+    "B3 (e.g. PETR4 INS): trades by officers, directors, controlling shareholders and related persons, reported monthly to CVM (since Dec 2018), via brapi Pro (needs BRAPI_TOKEN). CVM groups people by role (controller, board, executive officers, fiscal council, statutory body) and never names individuals. Buys and sells come from the movement type (Compra…/Venda…); grants of office, departures, transfers etc. show as 'other' and are not summed. "
+      + "US (e.g. AAPL.US INS): every Form 4 / 4/A filed on SEC EDGAR (needs SEC_USER_AGENT in SOURCES), with the insider's name, role (officer, director, 10% owner, other), shares owned after the transaction, direct/indirect ownership and the 10b5-1 plan flag. Only codes P (purchase) and S (sale) of shares count as trades; A (award), M (exercise), F (tax withholding), G (gift), derivatives etc. show as 'other' with the code's meaning. A Form 4/A replaces the rows of the filing it amends; joint filings count once. Up to 120 filings per query, newest first (a note says when the list was cut). "
+      + "Computed in-house: monthly net (shares and R$/US$ bought − sold), per-role summary and buy/sell ratio by value and by trade count. Date = trade date; filed = CVM or SEC filing date. Missing data (e.g. a price given only in a footnote) is blank, never zero.",
   ],
   async render(v) {
     const per = v.ctx.tails.find((x) => x in PERIODS) ?? "12M";
+    const us = isUS(v.ctx.security ?? "");
     const load = async (refresh = false) => {
-      loading(v, "brapi Pro (CVM)");
+      loading(v, us ? "SEC EDGAR (Form 4)" : "brapi Pro (CVM)");
       try {
         const d = await api(`/api/insiders/${v.ctx.security}?${qs({ months: PERIODS[per], refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
         renderIns(v, d);
@@ -35,30 +42,35 @@ register({
     v.tool.replaceChildren(
       ...Object.keys(PERIODS).map((k) => el("button", { class: `chip ${k === per ? "on" : ""}`, onclick: () => v.retail([...v.ctx.tails.filter((x) => !(x in PERIODS)), k]) }, k)),
       el("span", { style: { width: "8px" } }),
-      el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
+      el("button", { class: "btn", onclick: () => load(true), title: us ? t("Reler a lista de filings da SEC", "Re-read the SEC filing list") : t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
     await load();
   },
 });
 
 function renderIns(v: View, d: any) {
   v.subtitle(d.company ?? d.symbol);
+  const us = d.market === "US";
+  const cur = d.currency === "USD" ? "US$" : "R$";
+  const filedLabel = us ? t("Entrega SEC", "SEC filed") : t("Entrega CVM", "Filed");
   const s = d.summary ?? {};
   const rows: any[] = d.transactions ?? [];
   const head = [
     el("div", { class: "chips", style: { padding: "6px 8px" } },
       el("span", { class: "covchip" }, `${date(d.start)} – ${date(d.end)}`),
-      el("span", { class: "covchip" }, `${rows.length} ${t("movimentações", "movements")}` + (d.total != null && d.total !== rows.length ? ` / ${d.total}` : "")),
-      el("span", { class: "covchip up" }, `${t("Compras", "Buys")}: ${s.buys ?? 0} · R$ ${big(s.buy_value)}`),
-      el("span", { class: "covchip down" }, `${t("Vendas", "Sells")}: ${s.sells ?? 0} · R$ ${big(s.sell_value)}`),
+      el("span", { class: "covchip" }, us ? `${rows.length} ${t("movimentações", "movements")} · ${d.documents ?? 0} Form 4`
+        : `${rows.length} ${t("movimentações", "movements")}` + (d.total != null && d.total !== rows.length ? ` / ${d.total}` : "")),
+      el("span", { class: "covchip up" }, `${t("Compras", "Buys")}: ${s.buys ?? 0} · ${cur} ${big(s.buy_value)}`),
+      el("span", { class: "covchip down" }, `${t("Vendas", "Sells")}: ${s.sells ?? 0} · ${cur} ${big(s.sell_value)}`),
       el("span", { class: `covchip ${signClass(s.net_value)}`, style: { fontStyle: "italic" }, title: t("Calculado: compras − vendas", "Computed: buys − sells") },
-        `${t("Saldo", "Net")}: ${signed(s.net_qty, (x) => big(x)) ?? "—"} ${t("ações", "shares")} · R$ ${signed(s.net_value, (x) => big(x)) ?? "—"}`),
+        `${t("Saldo", "Net")}: ${signed(s.net_qty, (x) => big(x)) ?? "—"} ${t("ações", "shares")} · ${cur} ${signed(s.net_value, (x) => big(x)) ?? "—"}`),
       el("span", { class: "covchip", style: { fontStyle: "italic" }, title: t("Calculado: valor comprado ÷ valor vendido (nulo sem vendas)", "Computed: value bought ÷ value sold (null without sells)") },
-        `${t("Compra/venda (R$)", "Buy/sell (R$)")}: ${s.buy_sell_value_ratio != null ? num(s.buy_sell_value_ratio, 2) + "x" : "—"}`),
+        `${t("Compra/venda", "Buy/sell")} (${cur}): ${s.buy_sell_value_ratio != null ? num(s.buy_sell_value_ratio, 2) + "x" : "—"}`),
       el("span", { class: "covchip", style: { fontStyle: "italic" } },
         `${t("Compra/venda (nº)", "Buy/sell (#)")}: ${s.buy_sell_count_ratio != null ? num(s.buy_sell_count_ratio, 2) + "x" : "—"}`),
-      s.others ? el("span", { class: "covchip", title: t("Posse, saída, transferências etc. — fora das somas", "Grants, departures, transfers etc. — not summed") },
+      s.others ? el("span", { class: "covchip", title: us ? t("Códigos A, M, F, G, derivativos etc. — fora das somas", "Codes A, M, F, G, derivatives etc. — not summed")
+        : t("Posse, saída, transferências etc. — fora das somas", "Grants, departures, transfers etc. — not summed") },
         `${s.others} ${t("outras", "other")}`) : null,
-      d.latest_filing ? el("span", { class: "covchip" }, `${t("Última entrega CVM", "Latest CVM filing")}: ${date(d.latest_filing)}`) : null,
+      d.latest_filing ? el("span", { class: "covchip" }, `${us ? t("Último Form 4 na SEC", "Latest SEC Form 4") : t("Última entrega CVM", "Latest CVM filing")}: ${date(d.latest_filing)}`) : null,
       ...(d.notes ?? []).map((n: string) => el("span", { class: "covchip down" }, n))),
     d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
   ];
@@ -72,12 +84,12 @@ function renderIns(v: View, d: any) {
   // Monthly net value (R$): green = net buying, red = net selling; months without trades are not drawn.
   const months: any[] = d.by_month ?? [];
   const chart = months.length ? el("div", { style: { padding: "2px 8px" } },
-    el("div", { style: { color: "var(--label)", fontSize: "11px", padding: "4px 0" } }, t("Saldo mensal (R$ comprado − vendido)", "Monthly net (R$ bought − sold)")),
+    el("div", { style: { color: "var(--label)", fontSize: "11px", padding: "4px 0" } }, t(`Saldo mensal (${cur} comprado − vendido)`, `Monthly net (${cur} bought − sold)`)),
     (() => {
       const svg = barChart(months.map((m) => ({
         label: `${m.month.slice(5, 7)}/${m.month.slice(2, 4)}`, value: m.net_value,
-        title: `${m.month}: ${t("compras", "buys")} ${m.buys} (R$ ${big(m.buy_value)}) · ${t("vendas", "sells")} ${m.sells} (R$ ${big(m.sell_value)})`
-          + ` · ${t("saldo", "net")} R$ ${signed(m.net_value, (x) => big(x)) ?? "—"} · ${signed(m.net_qty, (x) => big(x)) ?? "—"} ${t("ações", "shares")}`,
+        title: `${m.month}: ${t("compras", "buys")} ${m.buys} (${cur} ${big(m.buy_value)}) · ${t("vendas", "sells")} ${m.sells} (${cur} ${big(m.sell_value)})`
+          + ` · ${t("saldo", "net")} ${cur} ${signed(m.net_value, (x) => big(x)) ?? "—"} · ${signed(m.net_qty, (x) => big(x)) ?? "—"} ${t("ações", "shares")}`,
       })), (x) => big(x), { color: "var(--up)", neg: "var(--down)" });
       svg.style.width = "100%";
       svg.style.maxWidth = "900px";
@@ -95,25 +107,36 @@ function renderIns(v: View, d: any) {
     moneyCol("buy_qty", t("Ações compradas", "Shares bought")),
     moneyCol("sell_qty", t("Ações vendidas", "Shares sold")),
     moneyCol("net_qty", t("Saldo ações", "Net shares"), true),
-    moneyCol("buy_value", t("R$ comprado", "R$ bought")),
-    moneyCol("sell_value", t("R$ vendido", "R$ sold")),
-    moneyCol("net_value", t("Saldo R$", "Net R$"), true),
+    moneyCol("buy_value", t(`${cur} comprado`, `${cur} bought`)),
+    moneyCol("sell_value", t(`${cur} vendido`, `${cur} sold`)),
+    moneyCol("net_value", t(`Saldo ${cur}`, `Net ${cur}`), true),
   ];
 
   const kindSel = el("select", { title: t("Tipo", "Type") },
     el("option", { value: "" }, t("todas", "all")), ...Object.entries(KIND).map(([k, l]) => el("option", { value: k }, t(...l)))) as HTMLSelectElement;
+  const usCols: Col<any>[] = [
+    { key: "shares_after", label: t("Ações após", "Shares after"), num: true, fmt: (x) => (x == null ? null : num(x, 0)) },
+    { key: "direct", label: t("Posse", "Own."), fmt: (x) => (x === "D" ? t("Direta", "Direct") : x === "I" ? t("Indireta", "Indirect") : x), title: (r) => r.nature ?? undefined },
+    { key: "plan_10b5_1", label: "10b5-1", fmt: (x) => (x == null ? null : x ? t("sim", "yes") : t("não", "no")),
+      headTitle: t("Operação sob plano 10b5-1 (campo aff10b5One do Form 4)", "Trade under a 10b5-1 plan (Form 4 aff10b5One flag)") },
+    { key: "link", label: "SEC", raw: (r) => r.accession ?? null,
+      fmt: (x, r) => (x ? el("a", { href: x, target: "_blank", rel: "noopener noreferrer", title: `${r.accession ?? ""}${r.amendment ? " · 4/A" : ""}` }, r.amendment ? "4/A ↗" : "4 ↗") : null) },
+  ];
   const txCols: Col<any>[] = [
     { key: "date", label: t("Data", "Date"), fmt: date },
-    { key: "filing_date", label: t("Entrega CVM", "Filed"), fmt: date },
+    { key: "filing_date", label: filedLabel, fmt: date },
+    ...(us ? [{ key: "name", label: t("Insider", "Insider"), title: (r: any) => (r.owner_cik ? `CIK ${r.owner_cik}` : undefined) }] : []),
     { key: "role", label: t("Cargo", "Role") },
     { key: "kind", label: t("Tipo", "Type"), fmt: (x) => (KIND[x] ? t(...KIND[x]) : x), cls: (x) => (x === "buy" ? "up" : x === "sell" ? "down" : "") },
-    { key: "movement", label: t("Movimentação", "Movement") },
-    { key: "security_class", label: t("Classe", "Class"), fmt: (x, r) => [r.security_type, x].filter(Boolean).join(" ") || null },
+    { key: "movement", label: t("Movimentação", "Movement"), fmt: (x, r) => (r.movement_en ? t(x, r.movement_en) : x) },
+    { key: "security_class", label: us ? t("Título", "Security") : t("Classe", "Class"), fmt: (x, r) => [r.security_type, x].filter(Boolean).join(" ") || null },
     { key: "qty", label: t("Qtde", "Qty"), num: true, fmt: (x) => (x == null ? null : num(x, 0)) },
     { key: "price", label: t("Preço", "Price"), num: true, fmt: (x) => (x == null ? null : num(x, 2)) },
-    { key: "value", label: t("Valor (R$)", "Value (R$)"), num: true, fmt: (x) => (x == null ? null : big(x)) },
-    { key: "intermediary", label: t("Intermediário", "Broker") },
-    { key: "company_relation", label: t("Emissor", "Issuer"), fmt: (x) => (x === "company" ? null : x), title: (r) => r.security_company ?? undefined },
+    { key: "value", label: t(`Valor (${cur})`, `Value (${cur})`), num: true, fmt: (x) => (x == null ? null : big(x)) },
+    ...(us ? usCols : [
+      { key: "intermediary", label: t("Intermediário", "Broker") },
+      { key: "company_relation", label: t("Emissor", "Issuer"), fmt: (x: any) => (x === "company" ? null : x), title: (r: any) => r.security_company ?? undefined },
+    ]),
   ];
   const txHolder = el("div");
   const paintTx = () => txHolder.replaceChildren(table(rows.filter((r) => !kindSel.value || r.kind === kindSel.value), txCols, { sortable: true }));
@@ -134,6 +157,7 @@ function renderIns(v: View, d: any) {
 
 function status(v: View, d: any) {
   v.status({ source: d.source, ingested: d.ingested_at, published: d.latest_filing, event: d.latest_report,
-             base: t("CVM agrupa por cargo; somas só de compras/vendas", "CVM groups by role; sums of buys/sells only"),
+             base: d.market === "US" ? t("SEC Form 4; somas só dos códigos P/S", "SEC Form 4; sums of codes P/S only")
+               : t("CVM agrupa por cargo; somas só de compras/vendas", "CVM groups by role; sums of buys/sells only"),
              ...sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale) });
 }

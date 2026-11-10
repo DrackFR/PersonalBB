@@ -89,7 +89,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/funds-list$": PUBLIC,
     },
     "insiders": {
-        r"^/api/insiders/([A-Za-z0-9.]+)$": PUBLIC,
+        r"^/api/insiders/([A-Za-z0-9.\-]+)$": PUBLIC,  # B3 (CVM via brapi) and .US (SEC Form 4)
     },
     "tesouro": {
         r"^/api/tesouro$": PUBLIC,
@@ -510,6 +510,9 @@ ROUTES: dict[str, dict[str, str]] = {
     "forecast": {
         r"^/api/fcst$": PUBLIC,
     },
+    "memorystats": {
+        r"^/api/mstats$": PUBLIC,  # SDIAG: statistics of a public security / SERIES id / CALC expression (W2-3)
+    },
     "algo": {
         r"^/api/algo/catalogue$": PERSONAL,
         r"^/api/algo/strategy$": PERSONAL,
@@ -521,6 +524,42 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/factset/fh/([A-Za-z0-9.\-]+)$": NEVER,
         r"^/api/factset/consensus/([A-Za-z0-9.\-]+)$": NEVER,
         r"^/api/factset/forward$": NEVER,
+    },
+    # HDSI: public SEC 13F data sets (read-only queries; the 100 MB download is POST /api/13f/build, not a GET)
+    "thirteenf": {
+        r"^/api/13f/status$": PUBLIC,
+        r"^/api/13f/holders/([A-Za-z0-9.\- ]{1,16})$": PUBLIC,
+        r"^/api/13f/manager/(\d{1,10})$": PUBLIC,
+        r"^/api/13f/managers$": PUBLIC,
+    },
+    # The MCP bridge's own endpoints: they run this policy for an external client; the assistant never calls them
+    "mcp": {
+        r"^/api/mcp/catalogue$": NEVER,
+        r"^/api/mcp/get$": NEVER,
+        r"^/api/mcp/log$": NEVER,
+    },
+    # NSIG: built on the public NEWS feed; the ranking restricted to `tickers` (the UI sends a W list) is personal,
+    # the whole-feed ranking and a ticker's detail are public (PUBLIC_WHEN)
+    "newssignals": {
+        r"^/api/nsig$": PERSONAL,
+        r"^/api/nsig/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    # SURP: consensus snapshots of public calendars, official actuals and public prices around each release
+    "surprise": {
+        r"^/api/surprise/overview$": PUBLIC,
+        r"^/api/surprise/history$": PUBLIC,
+        r"^/api/surprise/reaction$": PUBLIC,
+    },
+    # AUCT: public auction results (FiscalData, TreasuryDirect, BCB Selic) and the MSPD maturity wall
+    "auctions": {
+        r"^/api/auct/us$": PUBLIC,
+        r"^/api/auct/us/maturities$": PUBLIC,
+        r"^/api/auct/br$": PUBLIC,
+    },
+    # OPTUS / VXC: Cboe public delayed option chains and CFE VX settlements (no watch list, no user data)
+    "optionsus": {
+        r"^/api/optus/([A-Za-z0-9._^\-]+)$": PUBLIC,
+        r"^/api/vxc$": PUBLIC,
     },
 }
 
@@ -555,10 +594,13 @@ PUBLIC_WHEN = {
     r"^/api/algo/strategy$": lambda q, g: str(q.get("id") or "").startswith("b:"),
     r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _not_b3_watch,
     r"^/api/obt/([A-Za-z0-9.\-]+)$": _obt_not_b3_iv,
+    r"^/api/nsig$": lambda q, g: not str(q.get("tickers") or "").strip(),
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
 PUBLIC_WHEN_REASON = {
+    r"^/api/nsig$": ("NSIG com 'tickers' restringe o ranking a uma lista do W do usuário (dados pessoais, desativado em "
+                     "ASK → Ajustes): use /api/nsig sem tickers (feed inteiro) ou /api/nsig/<TICKER>"),
     r"^/api/obt/([A-Za-z0-9.\-]+)$": ("vol=iv num ativo da B3 usa as séries de IV gravadas pelo HIVG (dados pessoais do "
                                       "usuário, desativado em ASK → Ajustes): use vol=hv, ou TICKER.US nos EUA"),
 }
@@ -782,6 +824,7 @@ TABLES: dict[str, str] = {
     "kv": NEVER,  # QL reads it only through the filtered kv_public copy (below, and KV)
     "kv_public": PUBLIC,  # ql.py's TEMP copy of kv, filtered by key class (KV) and credential patterns
     "kv_access": NEVER,  # kvcache.py: cache access times (maintenance)
+    "schema_capability": NEVER,  # store.py: schema compatibility record (schema.py, C11)
     # the assistant's own usage log and conversations (ai.OWN_TABLES)
     "ai_usage": NEVER, "ai_conv": NEVER,
     "news_ai": PUBLIC,  # aidocs.py: cached AI briefs of public news
@@ -807,6 +850,7 @@ TABLES: dict[str, str] = {
     "nse_fts_config": PUBLIC,
     "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
     "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
+    "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
     # SQLite's own: the schema is public, counters and statistics are not needed
     "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
     "sqlite_sequence": NEVER, "sqlite_stat1": NEVER, "sqlite_stat2": NEVER, "sqlite_stat3": NEVER,

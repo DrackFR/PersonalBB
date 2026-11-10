@@ -37,8 +37,8 @@ register({
   tails: ["ALL"],
   usage: "<TICKER> HDS [ALL] [ano]",
   help: [
-    "Brasil: estrutura acionária do Formulário de Referência (FRE, item 15) nos dados abertos da CVM — controladores e titulares de 5% ou mais de uma espécie, com quantidade e % de ON, PN e total, marcação de controlador e de acordo de acionistas, data da última alteração de cada acionista; ALL mostra a cadeia completa (acionistas dos acionistas). Mostra também ações em circulação (free float) por espécie, número de acionistas PF/PJ/institucionais e capital integralizado. Ponto no tempo: ano de referência, versão do FRE e data de recebimento pela CVM; um ano na linha (ex.: 2024) mostra o FRE daquele ano. Os dados abertos trazem só a versão mais recente de cada ano. EUA (ex.: AAPL US): beneficiários com mais de 5% pelos Schedule 13D/13G estruturados da SEC (desde dez/2024), último documento de cada declarante nos últimos 3 anos — não é a lista completa de institucionais (13F).",
-    "Brazil: shareholder structure from the Reference Form (FRE, item 15) in CVM open data — controllers and holders of 5% or more of a class, with ON, PN and total quantity and %, controller and shareholder-agreement flags and each holder's last-change date; ALL shows the full chain (holders of holders). Also shows shares in free float by class, number of individual/corporate/institutional holders and paid-in capital. Point in time: reference year, FRE version and CVM receipt date; a year on the line (e.g. 2024) shows that year's FRE. Open data carries only the latest version of each year. US (e.g. AAPL US): beneficial owners above 5% from SEC structured Schedule 13D/13G filings (since Dec 2024), latest filing per reporting person over 3 years — not the full institutional (13F) list.",
+    "Brasil: estrutura acionária do Formulário de Referência (FRE, item 15) nos dados abertos da CVM — controladores e titulares de 5% ou mais de uma espécie, com quantidade e % de ON, PN e total, marcação de controlador e de acordo de acionistas, data da última alteração de cada acionista; ALL mostra a cadeia completa (acionistas dos acionistas). Mostra também ações em circulação (free float) por espécie, número de acionistas PF/PJ/institucionais e capital integralizado. Ponto no tempo: ano de referência, versão do FRE e data de recebimento pela CVM; um ano na linha (ex.: 2024) mostra o FRE daquele ano. Os dados abertos trazem só a versão mais recente de cada ano. EUA (ex.: AAPL US): beneficiários com mais de 5% pelos Schedule 13D/13G estruturados da SEC (desde dez/2024), último documento de cada declarante nos últimos 3 anos; a lista completa de institucionais (13F) está em HDSI.",
+    "Brazil: shareholder structure from the Reference Form (FRE, item 15) in CVM open data — controllers and holders of 5% or more of a class, with ON, PN and total quantity and %, controller and shareholder-agreement flags and each holder's last-change date; ALL shows the full chain (holders of holders). Also shows shares in free float by class, number of individual/corporate/institutional holders and paid-in capital. Point in time: reference year, FRE version and CVM receipt date; a year on the line (e.g. 2024) shows that year's FRE. Open data carries only the latest version of each year. US (e.g. AAPL US): beneficial owners above 5% from SEC structured Schedule 13D/13G filings (since Dec 2024), latest filing per reporting person over 3 years; the full institutional (13F) list is in HDSI.",
   ],
   async render(v) {
     ensureStyle();
@@ -237,6 +237,12 @@ function renderMembers(v: View, d: any, bySector: boolean) {
 // ------------------------------------------------------------------ WACC
 
 interface Field { key: string; pt: string; en: string; scale?: number; digits: number }
+/** Today's date in the user's time zone (toISOString is UTC: after 21:00 in Brazil it is already tomorrow). */
+const localDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+const WBASIS: Record<string, [string, string]> = {
+  historical: ["histórico", "historical"], current: ["atual", "current"], convention: ["convenção", "convention"],
+  user: ["premissa sua", "your assumption"], missing: ["sem dado", "no data"],
+};
 const FIELDS: Field[] = [
   { key: "rf", pt: "rf (% a.a.)", en: "rf (% p.a.)", digits: 2 },
   { key: "beta", pt: "Beta", en: "Beta", digits: 2 },
@@ -262,16 +268,25 @@ register({
     ensureStyle();
     const params: Record<string, string> = {};
     let basis = "net";
+    // As of a past date every default is the value of that day (no data after it); hybrid fills gaps with today's, marked.
+    const asofIn = el("input", { type: "date", max: localDay(), style: { width: "118px" },
+      title: t("Data-base: insumos como eram nesse dia. Vazio = hoje.", "As of: inputs as they were that day. Empty = today.") }) as HTMLInputElement;
+    const hybridIn = el("input", { type: "checkbox", disabled: true,
+      title: t("Híbrido: insumo sem dado na data usa o valor atual, marcado", "Hybrid: an input with no data on the date uses today's value, marked") }) as HTMLInputElement;
     const run = async (refresh = false) => {
       if (!v.body.querySelector(".own-form")) loading(v, t("curvas, BETA, FIN e cotação", "curves, BETA, FIN and quote"));
       try {
-        const d = await api(`/api/wacc/${v.ctx.security}?${qs({ ...params, debt: basis, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
+        const d = await api(`/api/wacc/${v.ctx.security}?${qs({ ...params, debt: basis, refresh: refresh ? 1 : undefined,
+          asof: asofIn.value || undefined, mode: asofIn.value && hybridIn.checked ? "hybrid" : undefined })}`, { signal: v.signal });
         renderWacc(v, d, params, (b) => { basis = b; void run(); }, () => void run());
       } catch (e) {
         showError(v, e);
       }
     };
+    asofIn.addEventListener("change", () => { hybridIn.disabled = !asofIn.value; void run(); });
+    hybridIn.addEventListener("change", () => void run());
     v.tool.replaceChildren(
+      el("label", {}, t("Data-base", "As of"), asofIn), el("label", {}, t("Híbrido", "Hybrid"), hybridIn),
       el("button", { class: "btn", onclick: () => { for (const k of Object.keys(params)) delete params[k]; basis = "net"; void run(); } },
         t("Restaurar padrões", "Reset defaults")),
       el("button", { class: "btn", onclick: () => void run(true), title: t("Recalcular os padrões (curvas, beta, balanço)", "Recompute defaults (curves, beta, balance sheet)") },
@@ -346,6 +361,8 @@ function renderWacc(v: View, d: any, params: Record<string, string>, setBasis: (
     { key: "default", label: t("Padrão", "Default"), num: true, width: "100px", fmt: fmtIn },
     { key: "source", label: t("Fonte do padrão", "Default source") },
     { key: "date", label: t("Data", "Date"), width: "84px", fmt: (x) => (x ? date(x) : null) },
+    { key: "basis", label: t("Base", "Basis"), width: "90px", cls: (_, r) => (r.hybrid || r.basis === "missing" ? "down" : ""),
+      fmt: (x, r) => (x == null ? null : `${WBASIS[x] ? t(WBASIS[x][0], WBASIS[x][1]) : x}${r.hybrid ? t(" · HÍBRIDO", " · HYBRID") : ""}`) },
     { key: "note", label: t("Obs.", "Note") },
   ];
   const kc = d.extra?.kd_calc;
@@ -360,6 +377,11 @@ function renderWacc(v: View, d: any, params: Record<string, string>, setBasis: (
         `${t("rf real", "real rf")} ${r2(rfReal.value)}`) : null,
       inp.beta?.beta_adj != null ? el("span", { class: "covchip", title: inp.beta.note ?? undefined }, `${t("β ajustado", "adj. β")} ${num(inp.beta.beta_adj, 2)}`) : null,
       d.financial ? el("span", { class: "covchip" }, t("financeira: D = 0", "financial: D = 0")) : null,
+      d.asof ? el("span", { class: `covchip${d.mode === "hybrid" ? " down" : ""}`,
+        title: d.mode === "hybrid" ? t(`Dados atuais em: ${d.coverage?.hybrid?.join(", ")}`, `Current data in: ${d.coverage?.hybrid?.join(", ")}`) : undefined },
+        `${d.mode === "hybrid" ? t("HÍBRIDO", "HYBRID") : t("Histórico", "Historical")} @ ${date(d.asof)}`) : null,
+      d.coverage?.status === "incomplete" ? el("span", { class: "covchip down" },
+        `${t("Cobertura incompleta", "Incomplete coverage")}: ${d.coverage.missing.join(", ")}`) : null,
       d.missing?.length ? el("span", { class: "covchip down" }, `${t("Faltam", "Missing")}: ${d.missing.join(", ")}`) : null,
       ...errs.map(([k, e]) => el("span", { class: "covchip down", title: String(e) }, `${k}: ${t("falhou", "failed")}`))),
     form, formulas,

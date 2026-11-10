@@ -323,8 +323,10 @@ class InsiderAggTest(unittest.TestCase):
         self.assertEqual((empty["buys"], empty["buy_value"]), (0, 0))
 
     def test_rejects_foreign_tickers(self):
-        with self.assertRaises(ValueError):
-            insiders.insiders("AAPL.US")
+        # B3 and US (".US", SEC Form 4) are covered; any other market is refused before any fetch
+        for sym in ("SAP.DE", "BTC-USD.CRYPTO", "CDI", "ABC"):
+            with self.assertRaises(ValueError):
+                insiders.insiders(sym)
 
 
 # ------------------------------------------------------------------ sources (mocked network)
@@ -484,7 +486,8 @@ class FixtureRoutesTest(unittest.TestCase):
         pats = dict(fii.ROUTES_GET + insiders.ROUTES_GET)
         self.assertIn(r"^/api/fii/([A-Za-z0-9]+)$", pats)
         self.assertIn(r"^/api/fii-list$", pats)
-        self.assertIn(r"^/api/insiders/([A-Za-z0-9.]+)$", pats)
+        self.assertIn(r"^/api/insiders/([A-Za-z0-9.\-]+)$", pats)
+        self.assertTrue(re.match(r"^/api/insiders/([A-Za-z0-9.\-]+)$", "/api/insiders/BRK-B.US"))
         self.assertIsNone(re.match(r"^/api/fii/([A-Za-z0-9]+)$", "/api/fii-list"))
 
 

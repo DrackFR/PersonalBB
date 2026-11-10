@@ -57,7 +57,8 @@ print(json.dumps({"tables": sorted(r[0] for r in rows), "errors": errors}))
 """
 
 # Tables named in DDL that never land in the state database.
-_NOT_STATE_TABLES = {"t"}  # nse.fts_available(): an FTS5 probe on an in-memory database
+# Tables outside the state database: nse.fts_available()'s in-memory FTS5 probe and the 13F cache file (thirteenf)
+_NOT_STATE_TABLES = {"t"} | {f"f13_{n}" for n in ("meta", "dataset", "submission", "holding", "issuer", "ftd", "agg")}
 
 
 def _source_tables() -> set[str]:

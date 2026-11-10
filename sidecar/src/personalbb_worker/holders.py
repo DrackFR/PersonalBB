@@ -17,8 +17,8 @@ brapi was not used: none of its documented quote modules carries a shareholder b
 United States — SEC EDGAR Schedule 13D / 13G (beneficial owners of more than 5% of a class).
 Since Dec 2024 these are filed as structured XML (primary_doc.xml) and listed in the issuer's
 own submissions; the latest filing of each reporting person is shown with its percent of class,
-shares and event date. This is NOT the full institutional (13F) list: 13F is filed per manager,
-not per issuer, and Finnhub's ownership endpoints need a paid plan (HTTP 403 on the free key).
+shares and event date. These are only the 5%+ owners; the full institutional list (every manager over
+US$100M, from the SEC's free quarterly Form 13F data sets) is HDSI (thirteenf.py, /api/13f/holders).
 Older free-text 13D/G filings are listed as links only (not parsed).
 
 Routes are exposed via ROUTES_GET for app.py to mount.
@@ -320,7 +320,7 @@ def us_holders(r) -> dict:
             errors.append(f"{f['accession']}: {e}")
     rows = latest_by_person(parsed)
     notes = ["SEC Schedule 13D/13G: só beneficiários com mais de 5% de uma classe (13D = ativista/controle; 13G = passivo). "
-             "Não é a lista completa de institucionais (formulário 13F, por gestora).",
+             "A lista completa de institucionais (formulário 13F, trimestral) está na função HDSI.",
              "Cada linha é o último 13D/13G do declarante nos últimos 3 anos; % e ações na data do evento, não hoje. "
              "Declarações conjuntas repetem as mesmas ações em cada pessoa — não some as linhas."]
     if len(structured) > MAX_DOCS:

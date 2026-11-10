@@ -108,6 +108,21 @@ const WACC_IN: [string, string, string][] = [
   ["kd", "Kd antes IR %", "Pre-tax Kd %"], ["tax", "IR (WACC) %", "Tax (WACC) %"], ["e", "E (bi)", "E (bn)"], ["d", "D (bi)", "D (bn)"],
 ];
 const SCEN: [string, string, string][] = [["bear", "Pessimista", "Bear"], ["base", "Base", "Base"], ["bull", "Otimista", "Bull"]];
+// Basis of an input as of the valuation date (worker: dcf.point_in_time / wacc basis).
+const BASIS: Record<string, Pair> = {
+  historical: ["histórico", "historical"], current: ["atual", "current"], convention: ["convenção", "convention"],
+  user: ["premissa sua", "your assumption"], missing: ["sem dado", "no data"], derived: ["calculado", "derived"],
+};
+const PIT_LBL: Record<string, Pair> = {
+  filings: ["Demonstrações", "Filings"], net_debt: ["Dívida líquida", "Net debt"], equity: ["PL controladores", "Book equity"],
+  shares: ["Ações", "Shares"], price: ["Preço", "Price"], wacc: ["WACC", "WACC"], ke: ["Ke", "Ke"], rf: ["rf", "rf"], beta: ["Beta", "Beta"],
+  erp: ["ERP", "ERP"], crp: ["CRP", "CRP"], kd: ["Kd", "Kd"], tax: ["IR (WACC)", "Tax (WACC)"], e: ["E", "E"], d: ["D", "D"],
+  infl: ["Inflação implícita", "Implied inflation"], g: ["g perpetuidade %", "Terminal g %"], exit: ["Múltiplo de saída (x)", "Exit multiple (x)"],
+};
+/** Today's date in the user's time zone (toISOString is UTC: after 21:00 in Brazil it is already tomorrow). */
+const localDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+const basisText = (b: string | null | undefined, hybrid?: boolean) =>
+  `${b ? tr(BASIS[b] ?? b) : "—"}${hybrid ? t(" · HÍBRIDO", " · HYBRID") : ""}`;
 const SHIFT_KEYS: Record<string, string[]> = { fcff: ["growth", "margin", "capex", "nwc", "g", "wacc", "exit"], rim: ["roe", "payout", "g", "ke"] };
 const SHIFT_LBL: Record<string, Pair> = {
   growth: ["Cresc.", "Growth"], margin: ["Margem", "Margin"], capex: ["Capex", "Capex"], nwc: ["Giro", "NWC"], g: ["g", "g"],
@@ -126,7 +141,7 @@ const SCALAR_KEYS = ["g", "exit", "wacc", "ke", "net_debt", "minorities", "nonop
 /** The assumptions object the worker reads (a= / saved cases): only what the user set. */
 function toA(st: St): Record<string, any> {
   const a: Record<string, any> = { scenario: st.scenario };
-  for (const k of ["years", "base", "tv", "mid", "model", ...SCALAR_KEYS]) if (st[k] !== undefined && st[k] !== null) a[k] = st[k];
+  for (const k of ["years", "base", "tv", "mid", "model", "asof", "mode", ...SCALAR_KEYS]) if (st[k] !== undefined && st[k] !== null) a[k] = st[k];
   const drivers: Record<string, any> = {};
   for (const [k, s] of Object.entries(st.drivers)) {
     const o: DrvSpec = {};
@@ -164,8 +179,8 @@ register({
   usage: "<TICKER> DCF [BEAR|BASE|BULL] [EXIT|GORDON] [FY|LTM]",
   examples: ["PETR4 DCF", "WEGE3 DCF", "ITUB4 DCF", "AAPL US DCF"],
   help: [
-    "Modelo de avaliação por fluxo de caixa descontado. Empresas: FCFF = EBIT × (1 − t) + D&A − capex − Δ capital de giro, projetado por 5 a 10 anos a partir dos 12 meses mais recentes (ITR/10-Q; FY usa o último exercício) e descontado ao WACC (padrão do WACC, cada componente editável). Histórico de até 8 exercícios das demonstrações da CVM (DFP/ITR, convertidas pela ESCALA_MOEDA, com a data de recebimento DT_RECEB de cada uma) ou da SEC (XBRL). Premissas por ano ou em transição (de → até): crescimento, margem EBIT, D&A, capex e capital de giro em % da receita e alíquota; o padrão é a mediana dos últimos 5 anos, mostrada ao lado do histórico, com o crescimento convergindo para o g da perpetuidade. Valor terminal por Gordon (g padrão = inflação implícita, crescimento real zero) ou múltiplo de saída EV/EBITDA (padrão = múltiplo atual); convenção de meio do ano opcional. EV − dívida líquida (com arrendamentos) − minoritários + aplicações de longo prazo = patrimônio ÷ ações = valor por ação, potencial vs preço, múltiplos implícitos e peso da perpetuidade (alerta acima de 75%). Bancos e seguradoras usam lucro residual (ROE − Ke sobre o patrimônio) e DDM de Gordon, porque dívida é matéria-prima. Cenários pessimista/base/otimista como choques editáveis nas premissas; grades de sensibilidade WACC × g e WACC × múltiplo; DCF reverso (crescimento ou margem — ROE nos bancos — implícitos no preço). Casos salvos por ticker com versão; nada é sobrescrito.",
-    "Discounted cash flow valuation. Companies: FCFF = EBIT × (1 − t) + D&A − capex − Δ working capital, projected 5 to 10 years from the latest twelve months (ITR/10-Q; FY uses the last fiscal year) and discounted at the WACC (WACC defaults, every component editable). Up to 8 fiscal years of history from CVM filings (DFP/ITR, converted by ESCALA_MOEDA, each with its CVM receipt date DT_RECEB) or SEC XBRL. Drivers per year or as a fade (from → to): growth, EBIT margin, D&A, capex and working capital as % of revenue, tax rate; defaults are the last 5 years' medians, shown next to the history, with growth converging to the terminal g. Terminal value by Gordon (default g = implied inflation, zero real growth) or an exit EV/EBITDA multiple (default = current multiple); optional mid-year convention. EV − net debt (incl. leases) − minorities + long-term investments = equity ÷ shares = value per share, upside vs price, implied multiples and the terminal value's weight (warning above 75%). Banks and insurers use residual income (ROE − Ke on book equity) and a Gordon DDM, since debt is raw material. Bear/base/bull scenarios as editable driver shifts; WACC × g and WACC × multiple sensitivity grids; reverse DCF (growth or margin — ROE for banks — implied by the price). Cases saved per ticker with versions; nothing is overwritten.",
+    "Modelo de avaliação por fluxo de caixa descontado. Empresas: FCFF = EBIT × (1 − t) + D&A − capex − Δ capital de giro, projetado por 5 a 10 anos a partir dos 12 meses mais recentes (ITR/10-Q; FY usa o último exercício) e descontado ao WACC (padrão do WACC, cada componente editável). Histórico de até 8 exercícios das demonstrações da CVM (DFP/ITR, convertidas pela ESCALA_MOEDA, com a data de recebimento DT_RECEB de cada uma) ou da SEC (XBRL). Premissas por ano ou em transição (de → até): crescimento, margem EBIT, D&A, capex e capital de giro em % da receita e alíquota; o padrão é a mediana dos últimos 5 anos, mostrada ao lado do histórico, com o crescimento convergindo para o g da perpetuidade. Valor terminal por Gordon (g padrão = inflação implícita, crescimento real zero) ou múltiplo de saída EV/EBITDA (padrão = múltiplo atual); convenção de meio do ano opcional. EV − dívida líquida (com arrendamentos) − minoritários + aplicações de longo prazo = patrimônio ÷ ações = valor por ação, potencial vs preço, múltiplos implícitos e peso da perpetuidade (alerta acima de 75%). Bancos e seguradoras usam lucro residual (ROE − Ke sobre o patrimônio) e DDM de Gordon, porque dívida é matéria-prima. Cenários pessimista/base/otimista como choques editáveis nas premissas; grades de sensibilidade WACC × g e WACC × múltiplo; DCF reverso (crescimento ou margem — ROE nos bancos — implícitos no preço). Casos salvos por ticker com versão; nada é sobrescrito. Data-base (asof): avaliação histórica integral — demonstrações recebidas até a data, fechamento, curva, beta, estrutura de capital e Kd daquele dia; cada entrada mostra valor, data, fonte e base (histórico, convenção, premissa sua). Sem dado na data: cobertura incompleta (sem número) até você informar a premissa; Híbrido usa o valor atual nas lacunas, marcado. O caso salvo guarda a data-base, o modo e as datas das entradas.",
+    "Discounted cash flow valuation. Companies: FCFF = EBIT × (1 − t) + D&A − capex − Δ working capital, projected 5 to 10 years from the latest twelve months (ITR/10-Q; FY uses the last fiscal year) and discounted at the WACC (WACC defaults, every component editable). Up to 8 fiscal years of history from CVM filings (DFP/ITR, converted by ESCALA_MOEDA, each with its CVM receipt date DT_RECEB) or SEC XBRL. Drivers per year or as a fade (from → to): growth, EBIT margin, D&A, capex and working capital as % of revenue, tax rate; defaults are the last 5 years' medians, shown next to the history, with growth converging to the terminal g. Terminal value by Gordon (default g = implied inflation, zero real growth) or an exit EV/EBITDA multiple (default = current multiple); optional mid-year convention. EV − net debt (incl. leases) − minorities + long-term investments = equity ÷ shares = value per share, upside vs price, implied multiples and the terminal value's weight (warning above 75%). Banks and insurers use residual income (ROE − Ke on book equity) and a Gordon DDM, since debt is raw material. Bear/base/bull scenarios as editable driver shifts; WACC × g and WACC × multiple sensitivity grids; reverse DCF (growth or margin — ROE for banks — implied by the price). Cases saved per ticker with versions; nothing is overwritten. As of (asof): fully historical valuation — filings received by that date, the close, curve, beta, capital structure and Kd of that day; every input shows value, date, source and basis (historical, convention, your assumption). No data on the date: incomplete coverage (no number) until you enter the assumption; Hybrid fills the gaps with current values, marked. A saved case keeps the as-of date, the mode and the input dates.",
   ],
   async render(v) {
     ensureStyle();
@@ -197,7 +212,9 @@ register({
         const r = await api(`/api/dcf/${sec}/cases`, { signal: v.signal });
         caseSel.replaceChildren(el("option", { value: "" }, t(`Casos (${r.cases.length})`, `Cases (${r.cases.length})`)),
           ...r.cases.map((c: any) => el("option", { value: String(c.id) },
-            `${c.name} v${c.version} · ${dateTime(c.created_at)}${c.summary?.per_share != null ? ` · ${num(c.summary.per_share, 2)}` : ""}`)));
+            `${c.name} v${c.version} · ${dateTime(c.created_at)}${c.summary?.per_share != null ? ` · ${num(c.summary.per_share, 2)}` : ""}` +
+            `${c.summary?.asof ? ` · @${date(c.summary.asof)}${c.summary.mode === "hybrid" ? t(" híbrido", " hybrid") : ""}` : ""}` +
+            `${c.summary?.coverage === "incomplete" ? t(" · incompleto", " · incomplete") : ""}`)));
       } catch { /* list is optional */ }
     };
     caseSel.addEventListener("change", async () => {
@@ -208,8 +225,18 @@ register({
         loaded = { name: r.case.name, version: r.case.version };
         caseName.value = r.case.name;
         paintScen();
+        paintAsof();
         shape = "";
-        toast(t(`Caso carregado: ${r.case.name} v${r.case.version}`, `Case loaded: ${r.case.name} v${r.case.version}`));
+        const s = r.case.summary ?? {};
+        // A case saved without a date was valued on that day's data: reopening it recomputes on today's data; setting
+        // the date to the one it was saved on (summary.restore.asof) only approximates it (point-in-time data of that
+        // day, not the live quote it used). Older cases have no restore record: only their computed_at is known.
+        const was = st.asof ? "" : s.restore?.asof
+          ? t(` — valorado com dados de ${date(s.restore.asof)}; recalculado com dados de hoje (Data-base = ${date(s.restore.asof)} aproxima aquele dia)`,
+              ` — valued on ${date(s.restore.asof)} data; recomputed on today's data (As of = ${date(s.restore.asof)} approximates that day)`)
+          : t(` — caso antigo, sem data-base: recalculado com dados de hoje (calculado originalmente em ${s.computed_at ? dateTime(s.computed_at) : "data desconhecida"})`,
+              ` — older case without an as-of date: recomputed on today's data (originally computed ${s.computed_at ? dateTime(s.computed_at) : "on an unknown date"})`);
+        toast(t(`Caso carregado: ${r.case.name} v${r.case.version}${was}`, `Case loaded: ${r.case.name} v${r.case.version}${was}`), was ? 9000 : undefined);
         schedule(0);
       } catch (e) { toast(String((e as Error).message)); }
     });
@@ -270,12 +297,25 @@ register({
         }
       } }, t("Consenso ᶠ", "Consensus ᶠ")) as HTMLButtonElement;
     if (fsSupported(sec)) void fsConfigured().then((ok) => { seedBtn.hidden = !ok; });
+    // Valuation date: empty = today's data; a past date = every input as of that day (historical), hybrid only when ticked.
+    const asofIn = el("input", { type: "date", max: localDay(), style: { width: "118px" },
+      title: t("Data-base: todas as entradas como eram nesse dia (demonstrações recebidas, fechamento, curva, beta, estrutura de capital). Vazio = dados de hoje.",
+               "Valuation date: every input as it was that day (filings received, close, curve, beta, capital structure). Empty = today's data.") }) as HTMLInputElement;
+    const hybridIn = el("input", { type: "checkbox",
+      title: t("Híbrido: o que não tiver dado na data usa o valor atual, marcado. Desligado = só dados históricos (lacunas ficam como cobertura incompleta).",
+               "Hybrid: inputs with no data on the date use today's value, marked. Off = historical data only (gaps show as incomplete coverage).") }) as HTMLInputElement;
+    const paintAsof = () => { asofIn.value = st.asof ?? ""; hybridIn.checked = st.mode === "hybrid"; hybridIn.disabled = !st.asof; };
+    asofIn.addEventListener("change", () => { st.asof = asofIn.value || undefined; if (!st.asof) st.mode = undefined; paintAsof(); shape = ""; schedule(0); });
+    hybridIn.addEventListener("change", () => { st.mode = hybridIn.checked ? "hybrid" : undefined; schedule(0); });
+    paintAsof();
     v.tool.replaceChildren(el("span", { class: "chips dcf-tool" },
       ...scenBtns,
+      el("label", { style: { marginLeft: "8px" } }, t("Data-base", "As of"), asofIn),
+      el("label", {}, t("Híbrido", "Hybrid"), hybridIn),
       el("label", { style: { marginLeft: "8px" } }, t("Caso", "Case"), caseName),
       el("button", { class: "btn", onclick: save, title: t("Grava uma nova versão (nunca sobrescreve)", "Saves a new version (never overwrites)") }, t("Salvar", "Save")),
       caseSel,
-      el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
+      el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); paintAsof(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
       seedBtn,
       el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh"))));
     paintScen();
@@ -406,7 +446,8 @@ register({
       const w = d.wacc?.inputs ?? {};
       const wbox = el("div", { class: "form" }, ...WACC_IN.filter(([k]) => !rim || ["rf", "beta", "erp", "crp"].includes(k)).map(([k, pt, en]) => {
         const scale = k === "e" || k === "d" ? 1e9 : 1;
-        return el("label", { title: [w[k]?.source, w[k]?.note].filter(Boolean).join(" · ") || undefined }, t(pt, en),
+        const wt = w[k] ? [w[k].source, w[k].date ? date(w[k].date) : null, basisText(w[k].basis, w[k].hybrid), w[k].note] : [];
+        return el("label", { title: wt.filter(Boolean).join(" · ") || undefined, class: w[k]?.hybrid ? "down" : undefined }, t(pt, en),
           box(st.wacc_inputs[k] != null ? st.wacc_inputs[k] / scale : null, () => fmtIn(w[k]?.default, scale, 2),
             (x) => { if (x == null) delete st.wacc_inputs[k]; else st.wacc_inputs[k] = x * scale; }, undefined, "70px"));
       }));
@@ -432,6 +473,21 @@ register({
 
     // ---------------------------------------------------------------- results
     const cur = () => (d.currency === "USD" ? "US$" : "R$");
+    /** Historical (as of a date), HYBRID (current data filled in, marked) or current-data valuation. */
+    function pitChip(): HTMLElement | null {
+      const p = d.pit;
+      if (!p) return null;
+      if (p.mode === "current") {
+        return el("span", { class: "covchip", title: t("Sem data-base: entradas atuais, cada uma com sua data (detalhes em Base de dados)", "No as-of date: current inputs, each with its date (details under Data basis)") },
+          `${t("Dados atuais", "Current data")} · ${date(p.valuation_date)}`);
+      }
+      if (p.mode === "hybrid") {
+        return el("span", { class: "covchip down", title: t(`Dados atuais em: ${p.hybrid.join(", ")}`, `Current data in: ${p.hybrid.join(", ")}`) },
+          `${t("HÍBRIDO", "HYBRID")} @ ${date(p.asof)} · ${t("atuais", "current")}: ${p.hybrid.join(", ")}`);
+      }
+      return el("span", { class: "covchip", title: t("Todas as entradas como eram na data-base", "Every input as it was on the as-of date") },
+        `${t("Histórico", "Historical")} @ ${date(p.asof)}`);
+    }
     function buildHead(): (Node | null)[] {
       const val = d.valuation;
       const scen = SCEN.find((s) => s[0] === d.settings.scenario);
@@ -443,6 +499,10 @@ register({
         val?.upside != null ? el("span", { class: `covchip ${signClass(val.upside)}` }, `${t("Potencial", "Upside")} ${sgn(val.upside)}`) : null,
         val?.tv_pct != null ? el("span", { class: `covchip ${val.tv_pct > 75 ? "down" : ""}` }, `${t("Perpetuidade", "Terminal")} ${p1(val.tv_pct, 0)} ${d.model === "rim" ? t("do valor", "of value") : t("do EV", "of EV")}`) : null,
         scen ? el("span", { class: "covchip" }, `${t("Cenário", "Scenario")}: ${t(scen[1], scen[2])}`) : null,
+        pitChip(),
+        d.pit?.coverage === "incomplete" ? el("span", { class: "covchip down", role: "status",
+          title: t("Sem dado em ou antes da data-base; informe como premissa (fica marcada como sua) ou marque Híbrido", "No data on or before the as-of date; enter it as an assumption (labelled yours) or tick Hybrid") },
+          `${t("Cobertura incompleta", "Incomplete coverage")}: ${d.pit.missing.join(", ")}`) : null,
         d.missing?.length ? el("span", { class: "covchip down" }, `${t("Faltam", "Missing")}: ${d.missing.join(", ")}`) : null,
         ...Object.entries(d.errors ?? {}).map(([k, e]) => el("span", { class: "covchip down", title: String(e) }, `${k}: ${t("falhou", "failed")}`)));
       return [chips, el("div", { class: "note" }, tr(d.model_reason))];
@@ -645,7 +705,31 @@ register({
       const sh = b.shares ?? {};
       const px = b.price ?? {};
       const notes = [...(d.notes ?? []).map(tr), tr(b.units)];
+      const p = d.pit ?? {};
+      const scale = (k: string) => (["net_debt", "equity", "e", "d"].includes(k) ? "m" : ["shares"].includes(k) ? "n" : "r");
+      const pitRows = Object.entries(p.components ?? {}).map(([k, c]: [string, any]) => ({
+        key: k, item: PIT_LBL[k] ? t(PIT_LBL[k][0], PIT_LBL[k][1]) : k, value: c.value, date: c.date,
+        // share events the as-traded conversion used (date, type, factor): a suspicious brapi event shows here
+        source: [c.source, ...(c.events ?? []).map((e: any) => `${t("evento", "event")} ${date(e.date)} ${e.type ?? ""} ×${num(e.factor, 4)}`)].filter(Boolean).join(" · "),
+        basis: basisText(c.basis, c.hybrid), hybrid: c.hybrid, missing: c.basis === "missing",
+      }));
+      const pitCols: Col<any>[] = [
+        { key: "item", label: t("Entrada", "Input"), width: "150px" },
+        { key: "value", label: t("Valor", "Value"), num: true,
+          fmt: (x, r) => (x == null ? null : typeof x === "string" ? x : scale(r.key) === "m" ? `${cur()} ${big(x)}` : scale(r.key) === "n" ? big(x) : num(x, 2)) },
+        { key: "date", label: t("Data", "Date"), width: "84px", fmt: (x) => (x ? date(x) : null) },
+        { key: "basis", label: t("Base", "Basis"), cls: (_, r) => (r.hybrid || r.missing ? "down" : "") },
+        { key: "source", label: t("Fonte", "Source") },
+      ];
+      const pitHead = p.mode === "current"
+        ? t(`Entradas: dados atuais (${date(p.valuation_date)}), data e fonte de cada uma`, `Inputs: current data (${date(p.valuation_date)}), date and source of each`)
+        : t(`Entradas em ${date(p.asof)} (${p.mode === "hybrid" ? "HÍBRIDO" : "histórico"}; cobertura ${p.coverage === "complete" ? "completa" : "incompleta"})`,
+            `Inputs as of ${date(p.asof)} (${p.mode === "hybrid" ? "HYBRID" : "historical"}; coverage ${p.coverage})`);
       return [
+        pitRows.length ? el("details", { class: "dcf-more", open: p.mode === "hybrid" || p.coverage === "incomplete" },
+          el("summary", {}, pitHead), table(pitRows, pitCols, { fit: true }),
+          p.future_refused?.length ? el("div", { class: "note" }, t(`Recusados por terem data posterior à data-base: ${p.future_refused.join(", ")}`,
+                                                                    `Refused for being dated after the as-of date: ${p.future_refused.join(", ")}`)) : null) : null,
         el("details", { class: "dcf-more", open: false },
           el("summary", {}, t(`Base de dados: ${b.filings?.length ?? 0} demonstrações, unidades e fontes`, `Data basis: ${b.filings?.length ?? 0} filings, units and sources`)),
           table(b.filings ?? [], fcols),
@@ -667,7 +751,10 @@ register({
         const main = tableExport(`${d.ticker}_dcf_${d.settings.scenario}`, rows, cols);
         const val = d.valuation;
         const extra = Object.entries(val).filter(([, x]) => typeof x === "number" || typeof x === "string").map(([k, x]) => [k, x as any]);
-        return { ...main, rows: [...main.rows, [], [t("Resumo", "Summary")], ...extra, ["model", d.model], ["assumptions", JSON.stringify(toA(st))]] };
+        const p = d.pit ?? {};
+        const pit = [["asof", p.asof ?? ""], ["mode", p.mode ?? ""], ["coverage", p.coverage ?? ""], ["missing", (p.missing ?? []).join(" ")],
+          ...Object.entries(p.components ?? {}).map(([k, c]: [string, any]) => [`input.${k}`, c.value ?? "", c.date ?? "", c.basis ?? "", c.source ?? ""])];
+        return { ...main, rows: [...main.rows, [], [t("Resumo", "Summary")], ...extra, ["model", d.model], ...pit, ["assumptions", JSON.stringify(toA(st))]] };
       });
     }
 

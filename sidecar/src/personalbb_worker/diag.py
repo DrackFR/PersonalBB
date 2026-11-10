@@ -2,42 +2,28 @@
 
 Contents: the tail of the worker log written by the desktop shell (main.rs: %LOCALAPPDATA%\\PersonalBB\\logs\\
 worker.log, rotated to worker.1.log … worker.5.log), /api/status, connector status, provider call statistics
-(net.STATS), versions and OS. Everything goes through redact() before it is zipped: the value of every configured
-secret, the account session token and the accounts API key are replaced, and so is anything that looks like a
-credential (bearer tokens, JWTs, sb_publishable_/sb_secret_ keys, long hex or base64 runs, key=… query parameters).
+(net.STATS), versions and OS. Everything goes through redaction.redact() before it is zipped: the value of every
+configured secret, the account session token and the accounts API key are replaced, and so is anything that looks
+like a credential (bearer tokens, JWTs, sb_publishable_/sb_secret_ keys, long hex or base64 runs, key=… query
+parameters).
 """
 
 import io
 import json
 import platform
-import re
 import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__, config, connectors, docviewer, license, native, net, secrets
+from .redaction import _PATTERNS, MASK, redact  # noqa: F401  (re-exported: diag.MASK / diag.redact)
 
 LOG_DIR = config._local / "PersonalBB" / "logs"
 LOG_NAMES = ("worker.1.log", "worker.log")  # oldest first: the tail spans the last rotation
 TAIL_LINES = 2000
 TAIL_BYTES = 4 * 1024 * 1024  # enough for 2000 long lines without reading a whole 5 MB log twice
-MASK = "‹redacted›"
 _MIN_SECRET_LEN = 6  # shorter values ("1", "yes") would mask ordinary text
-
-# (pattern, replacement): a group 1 is the label kept in front of the mask, so the reader sees what was removed.
-_PATTERNS = [(re.compile(p), r) for p, r in [
-    (r"(?i)\b((?:bearer|basic)\s+)[A-Za-z0-9._~+/=\-]{8,}", rf"\1{MASK}"),
-    (r"(?i)\b((?:authorization|apikey|api-key|x-api-key|cookie)\s*[:=]\s*)[^\s,;\"']+", rf"\1{MASK}"),
-    (r"(?i)([?&;]\s*(?:token|apikey|api_key|key|access_token|refresh_token|password|secret|sig)=)[^&\s\"'#]+",
-     rf"\1{MASK}"),
-    (r"(?i)(\"(?:token|apikey|api_key|access_token|refresh_token|password|secret|key|value)\"\s*:\s*\")[^\"]+",
-     rf"\1{MASK}"),
-    (r"\bsb_(?:publishable|secret)_[A-Za-z0-9_\-]+", MASK),
-    (r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*", MASK),  # JWT
-    (r"\b[0-9a-fA-F]{24,}\b", MASK),
-    (r"(?<![A-Za-z0-9_\-/\\.])[A-Za-z0-9_\-+/]{40,}={0,2}", MASK),  # long opaque token, not a path segment
-]]
 
 
 def secret_values() -> list[str]:
@@ -52,14 +38,6 @@ def secret_values() -> list[str]:
         except Exception:  # a broken credential store must not stop the bundle
             continue
     return sorted((v for v in values if v and len(v) >= _MIN_SECRET_LEN), key=len, reverse=True)
-
-
-def redact(text: str, known: list[str]) -> str:
-    for v in known:
-        text = text.replace(v, MASK)
-    for pattern, repl in _PATTERNS:
-        text = pattern.sub(repl, text)
-    return text
 
 
 def log_tail(log_dir: Path = None, lines: int = TAIL_LINES) -> str:

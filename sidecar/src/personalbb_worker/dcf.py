@@ -25,6 +25,13 @@ Model (FCFF)
   The first forecast year is a stub: only the fraction still ahead of the valuation date (today or asof) counts.
   EV → equity = EV − net debt − minorities + non-operating cash-like assets → ÷ shares → upside vs price.
   WACC default from wacc.py (every input overridable: w_rf, w_beta, w_erp, w_crp, w_kd, w_tax, w_e, w_d, or wacc=).
+Point in time (asof=YYYY-MM-DD, docs/dcf-point-in-time.md): fully historical by default — filings available by asof,
+  the close on or before it, shares from filings received by then, and the WACC as of asof (wacc.defaults_asof: rf,
+  beta, E, D, Kd, tax of that date). A required input with no value on or before asof is never replaced by today's:
+  the result says coverage "incomplete" (and no value is computed while the discount rate lacks a component) unless
+  the user types it (basis "user"). mode=hybrid is the explicit opt-in to fall back to current values, each marked,
+  the result flagged "hybrid". Output "pit": asof, mode, coverage, missing, and value/date/source/basis per input;
+  saved cases keep the same record in summary_json (case_record) so a reopened case can be recomputed as of its date.
 Model (banks / insurers, detected from the CVM sector or the bank statement layout; SIC 6000–6499 in the US)
   Debt is raw material, not capital structure, and capex/working capital cannot be split from operations, so FCFF
   and WACC do not apply. Residual income: value = BV0 + Σ (ROE_t − Ke)·BV_{t−1}/(1+Ke)^t + RI_{N+1}/(Ke − g)
@@ -57,7 +64,6 @@ MED_YEARS = 5           # medians for the default drivers
 DEFAULT_YEARS = 5
 YEARS_RANGE = (5, 10)
 TV_WARN = 0.75
-STATUTORY_TAX = {"BR": 34.0, "US": 21.0}
 FALLBACK_G = {"BR": 4.0, "US": 2.5}
 FALLBACK_EXIT = 8.0
 GROWTH_CLAMP = (-10.0, 25.0)
@@ -85,7 +91,12 @@ DIV_EXC = ("nao controlador", "minoritari", "recebid")
 BUYBACK_INC = ("recompra", "acoes em tesouraria", "acoes proprias")
 BUYBACK_EXC = ("alienac", "venda", "liquidac", "recebiment", "nao controlador")
 NONOP_INC = ("aplicacoes financeiras", "aplicacao financeira", "titulos e valores mobiliarios")
-FLOW_FIELDS = ("revenue", "ebit", "ebt", "tax_exp", "ni", "ni_total", "da", "capex", "dividends", "buybacks")
+FLOW_FIELDS = ("revenue", "ebit", "ebt", "tax_exp", "ni", "ni_total", "da", "capex", "dividends", "buybacks", "fin_exp")
+PIT_MODES = ("historical", "hybrid")
+RAW_PRICE_MAX = 500.0   # R$: a brapi close × known share events above this hides an event brapi does not list (pitshares)
+MAX_AGE_DAYS = 31       # as of a date, a price older than this is no price (wacc.MAX_AGE_DAYS for rf and E)
+PB_RANGE = (0.05, 50.0)  # plausible price-to-book: outside it a CVM share count is checked for thousands (×1000)
+PB_SCALED = (0.2, 20.0)  # … and ×1000 is accepted only when it lands well inside (a real P/B of 0.03 must not pass)
 
 
 # ------------------------------------------------------------------ small helpers
@@ -396,10 +407,23 @@ def _matching(st: dict, prefix: str, inc, exc=(), sign: int = 0) -> float | None
     return total if picked else None
 
 
+def br_fin_expense(dre: dict) -> tuple[float | None, str | None]:
+    """Financial expenses of one column (positive), as wacc.br_interest picks them: the 'despesas financeiras'/'juros'
+    sub-account of 3.06.02 when the company splits FX variation out, else 3.06.02 itself."""
+    for code in sorted(dre, key=_code_key):
+        if code.startswith("3.06.02.") and code.count(".") == 3:
+            v, label = dre[code]
+            if v and ("despesas financeiras" in _norm(label) or "juros" in _norm(label)):
+                return abs(v), f"{code} {label}"
+    x = dre.get("3.06.02")
+    return (abs(x[0]), f"3.06.02 {x[1]}") if x and x[0] is not None else (None, None)
+
+
 def br_fields(s: dict) -> dict:
     """Valuation fields of one CVM column (currency units; expenses/outflows as positive numbers)."""
     dre, bpa, bpp, dfc = (s.get(k) or {} for k in ("DRE", "BPA", "BPP", "DFC_MI"))
     f: dict = {"revenue": (dre.get("3.01") or (None,))[0]}
+    f["fin_exp"], f["fin_exp_account"] = br_fin_expense(dre)
     f["ebit"] = _by_label(dre, 2, "antes do resultado financeiro")[1]
     f["ebt"] = _by_label(dre, 2, "antes dos tributos sobre o lucro")[1]
     tax = _by_label(dre, 2, "imposto de renda e contribuicao social sobre o lucro")[1]
@@ -429,6 +453,7 @@ def br_fields(s: dict) -> dict:
     f["cash"] = _sum(cash, stfi)
     f["nwc"] = (ca - (cash or 0) - (stfi or 0)) - (cl - (std or 0) - (lease_c or 0)) if ca is not None and cl is not None else None
     gross = (std or 0) + (ltd or 0) + (f["leases"] or 0) if (std is not None or ltd is not None) else None
+    f["loans"] = (std or 0) + (ltd or 0) if (std is not None or ltd is not None) else None  # WACC's D (no leases)
     f["gross_debt"] = gross
     f["net_debt"] = gross - (f["cash"] or 0) if gross is not None else None
     f["bank_layout"] = "intermediacao financeira" in _norm((dre.get("3.01") or (0, ""))[1])
@@ -484,13 +509,19 @@ def share_scale(shares: float | None, market_cap: float | None, price: float | N
 
 # ------------------------------------------------------------------ data layer (Brazil)
 
-def _br_shares(cnpj: str | None) -> dict | None:
-    """Shares outstanding = total − treasury from the newest CVM 'composicao_capital' (ITR/DFP zips in the raw cache)."""
+def _br_shares(cnpj: str | None, asof: str | None = None, cd: str | None = None) -> dict | None:
+    """Shares outstanding = total − treasury from the newest CVM 'composicao_capital' (ITR/DFP zips in the raw cache).
+    With asof: the newest one of a filing (doc, period, version) the CVM had received by then."""
     from .sources import cvm
     if not cnpj:
         return None
     best = None
-    y = date.today().year
+    y = date.fromisoformat(asof).year if asof else date.today().year
+    allowed = None
+    if asof:
+        allowed = {(r["doc"], r["dt_refer"], int(r["versao"])) for r in store.rows(
+            "SELECT DISTINCT doc, dt_refer, versao FROM fundamental_fact WHERE cd_cvm=? AND available_at IS NOT NULL "
+            "AND available_at <= ?", (cd, asof))} if cd else set()
     for doc, yr in (("ITR", y), ("DFP", y - 1), ("ITR", y - 1), ("DFP", y)):
         try:
             path, _ = cvm._doc_zip(doc, yr)
@@ -503,6 +534,8 @@ def _br_shares(cnpj: str | None) -> dict | None:
                         if (r.get("CNPJ_CIA") or "").strip() != cnpj:
                             continue
                         key = (r.get("DT_REFER") or "", int(r.get("VERSAO") or 1))
+                        if allowed is not None and (doc, key[0], key[1]) not in allowed:
+                            continue  # not yet received by the CVM on asof
                         if best is None or key > best["key"]:
                             tot, tes = _num(r.get("QT_ACAO_TOTAL_CAP_INTEGR")), _num(r.get("QT_ACAO_TOTAL_TESOURO")) or 0.0
                             best = {"key": key, "total": tot, "treasury": tes, "doc": doc, "dt_refer": key[0], "versao": key[1],
@@ -528,14 +561,34 @@ def _meta(rows: list[dict], ordem: str = "ÚLTIMO") -> dict:
             "escala": next((r["escala"] for r in rows if r.get("escala")), None)}
 
 
-def br_periods(cd: str, asof: str | None = None) -> tuple[list[dict], dict | None, list[str]]:
-    """Fiscal years (oldest first) and the LTM column from the facts cvm.load_facts stored."""
+def _pit_versions(cd: str, doc: str, asof: str | None, excluded: list | None) -> list[dict]:
+    """(dt_refer, versao) per period, oldest first: the highest version. With asof (point in time): only periods
+    ended on or before asof, and the highest version the CVM had received by then (available_at <= asof, i.e. known
+    by the end of that day). A version without a receipt date is never used as of a date: listed in `excluded`."""
+    if not asof:
+        return store.rows(f"SELECT dt_refer, MAX(versao) AS versao FROM fundamental_fact WHERE cd_cvm=? AND doc='{doc}' "
+                          "GROUP BY dt_refer ORDER BY dt_refer", (cd,))
+    rows = store.rows(f"SELECT dt_refer, versao, MAX(available_at) AS av, COUNT(available_at) AS dated, COUNT(*) AS n "
+                      f"FROM fundamental_fact WHERE cd_cvm=? AND doc='{doc}' AND dt_refer <= ? GROUP BY dt_refer, versao "
+                      "ORDER BY dt_refer, versao", (cd, asof))
+    best: dict[str, int] = {}
+    for r in rows:
+        if r["dated"] < r["n"] or not r["av"]:   # some or all rows of this version have no DT_RECEB
+            if excluded is not None:
+                excluded.append(f"{doc} {r['dt_refer']} v{r['versao']}")
+            continue
+        if r["av"][:10] <= asof:
+            best[r["dt_refer"]] = max(best.get(r["dt_refer"], 0), int(r["versao"]))
+    return [{"dt_refer": d, "versao": v} for d, v in sorted(best.items())]
+
+
+def br_periods(cd: str, asof: str | None = None, excluded: list | None = None) -> tuple[list[dict], dict | None, list[str]]:
+    """Fiscal years (oldest first) and the LTM column from the facts cvm.load_facts stored (point in time with asof;
+    undated versions go to `excluded`)."""
     from .sources import cvm
-    cond, args = ("", (cd,)) if not asof else (" AND (available_at IS NULL OR available_at <= ?)", (cd, asof))
     notes = []
     annual = []
-    for d in store.rows("SELECT dt_refer, MAX(versao) AS versao FROM fundamental_fact WHERE cd_cvm=? AND doc='DFP'"
-                        + cond + " GROUP BY dt_refer ORDER BY dt_refer", args):
+    for d in _pit_versions(cd, "DFP", asof, excluded):
         rows = _br_rows(cd, "DFP", d["dt_refer"], d["versao"])
         f = br_fields(fact_set(rows, "ÚLTIMO"))
         if f.get("revenue") is None and f.get("ni") is None:
@@ -543,8 +596,8 @@ def br_periods(cd: str, asof: str | None = None) -> tuple[list[dict], dict | Non
         annual.append({"label": f"FY {d['dt_refer'][:4]}", "kind": "FY", "doc": "DFP", "end": d["dt_refer"],
                        "versao": d["versao"], **_meta(rows), **f})
     ltm = None
-    itr = store.one("SELECT dt_refer, MAX(versao) AS versao FROM fundamental_fact WHERE cd_cvm=? AND doc='ITR'"
-                    + cond + " GROUP BY dt_refer ORDER BY dt_refer DESC LIMIT 1", args)
+    itrs = _pit_versions(cd, "ITR", asof, excluded)
+    itr = itrs[-1] if itrs else None
     if itr and annual and itr["dt_refer"] > annual[-1]["end"]:
         rows = _br_rows(cd, "ITR", itr["dt_refer"], itr["versao"])
         prior_end = max((r["dt_fim"] for r in rows if r["ordem"] == "PENÚLTIMO" and r["statement"] == "DRE" and r.get("dt_fim")), default=None)
@@ -580,13 +633,14 @@ def _br_base(t: str, hist: int, asof: str | None) -> dict:
             cvm.load_facts(cd, "ITR", y)
         except Exception as e:
             errors[f"ITR {y}"] = str(e)
-    annual, ltm, notes = br_periods(cd, asof)
+    undated: list[str] = []
+    annual, ltm, notes = br_periods(cd, asof, undated)
     annual = annual[-hist:]
     co = cvm.company(cd) or {}
     sector = co.get("sector")
     bank = bool(annual and annual[-1].get("bank_layout"))
     fin_sector = any(k in _norm(sector) for k in _FIN_SECTORS)
-    shares = _br_shares(sec.get("cnpj") or co.get("cnpj"))
+    shares = _br_shares(sec.get("cnpj") or co.get("cnpj"), asof, cd)
     filings = [{"label": p["label"], "doc": p["doc"], "dt_refer": p["end"], "versao": p["versao"],
                 "available_at": p.get("available_at"), "escala": p.get("escala")} for p in annual + ([ltm] if ltm else [])]
     return {"ticker": t, "market": "BR", "name": sec.get("name") or co.get("trade_name") or co.get("name"),
@@ -597,7 +651,7 @@ def _br_base(t: str, hist: int, asof: str | None) -> dict:
             "units": msg("Valores em R$: cada conta da CVM convertida pela sua ESCALA_MOEDA (MIL → ×1.000; UNIDADE → ×1).",
                          "Values in R$: each CVM account converted by its ESCALA_MOEDA (MIL → ×1,000; UNIDADE → ×1)."),
             "sources": ["CVM DFP/ITR (dados.cvm.gov.br)", "CVM composição do capital"],
-            "notes": notes, "errors": errors}
+            "notes": notes, "errors": errors, "undated_excluded": undated}
 
 
 # ------------------------------------------------------------------ data layer (United States)
@@ -678,9 +732,9 @@ def _us_base(t: str, r, hist: int, asof: str | None) -> dict:
     cik = int(row["cik"])
     facts, meta = edgar.companyfacts(cik)
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
-    if asof:  # point in time: only what had been filed by then
-        gaap = {c: {**v, "units": {u: [f for f in pts if f.get("filed", "") <= asof] for u, pts in (v.get("units") or {}).items()}}
-                for c, v in gaap.items()}
+    if asof:  # point in time: only what had been filed by then (a fact without a filing date is not used)
+        from .wacc import filed_by
+        gaap = filed_by(gaap, asof)
     idx = edgar.fiscal_index(gaap)
     flows = {k: edgar._points(gaap, c, "USD", edgar.ANNUAL_FORMS, 350, 380, idx)[0] for k, c in US_FLOW.items()}
     inst = {k: edgar._points(gaap, c, "USD", edgar.ANNUAL_FORMS + edgar.QUARTER_FORMS, 0, 0, idx)[0] for k, c in US_INST.items()}
@@ -708,7 +762,7 @@ def _us_base(t: str, r, hist: int, asof: str | None) -> dict:
                    "bridge": f"10-Q {end} (acumulado no ano fiscal) + {annual[-1]['label']} − mesmo período do ano anterior"}
     dei = (((facts.get("facts") or {}).get("dei") or {}).get("EntityCommonStockSharesOutstanding") or {}).get("units", {}).get("shares") or []
     if asof:
-        dei = [p for p in dei if p.get("filed", "") <= asof]
+        dei = [p for p in dei if p.get("filed") and p["filed"][:10] <= asof]
     shares = None
     if dei:
         p = max(dei, key=lambda x: (x.get("end") or "", x.get("filed") or ""))
@@ -740,7 +794,7 @@ def build_base(ticker: str, hist: int = HIST_YEARS, asof: str | None = None) -> 
     base = _us_base(t, r, hist, asof) if r else _br_base(t, hist, asof)
     derive(base["annual"], base.get("ltm"))
     last = base["ltm"] or (base["annual"][-1] if base["annual"] else None)
-    keys = ("gross_debt", "cash", "leases", "net_debt", "minorities", "nonop", "equity", "nwc")
+    keys = ("gross_debt", "cash", "leases", "net_debt", "minorities", "nonop", "equity", "nwc", "loans")
     base["balance"] = {"label": last["label"], "date": last["end"], "available_at": last.get("available_at"),
                        **{k: last.get(k) for k in keys}} if last else {}
     base.update(asof=asof, hist=hist, built_at=now_iso())
@@ -748,7 +802,7 @@ def build_base(ticker: str, hist: int = HIST_YEARS, asof: str | None = None) -> 
 
 
 def _cached_base(ticker: str, hist: int, asof: str | None, force: bool) -> dict:
-    key = f"dcf:base:v2:{ticker.upper()}:{hist}:{asof or ''}"
+    key = f"dcf:base:v3:{ticker.upper()}:{hist}:{asof or ''}"  # v3: loans + financial expenses (WACC as of a date)
     hit = store.kv_get(key)
     if hit and not force:
         c = json.loads(hit)
@@ -759,11 +813,54 @@ def _cached_base(ticker: str, hist: int, asof: str | None, force: bool) -> dict:
     return data
 
 
+def event_factor(events: list[tuple[str, float]], since: str, until: str | None = None) -> float:
+    """Product of share-event factors (new shares per old) with last cum date >= since (and < until)."""
+    return float(math.prod(k for d, k in events or [] if d >= since and (until is None or d < until) and k))
+
+
+def as_traded(close: float, day: str, source: str | None, events: list[tuple[str, float]] | None) -> tuple[float | None, float, str | None]:
+    """brapi restates every close to current-share units; as of a date the price must be the one traded that day,
+    in the units of the share count filed then: close × the factors of the events whose last cum date is on or after
+    the bar (pitshares' rule). Raw COTAHIST closes stay. A restated close × factors above RAW_PRICE_MAX means brapi
+    adjusted for an event its list lacks: no usable price. Returns (price, factor, problem)."""
+    from .sources import cotahist
+    if source == cotahist.SOURCE:
+        return close, 1.0, None
+    if events is None:
+        return None, 1.0, "eventos de ações (desdobramentos/grupamentos) indisponíveis: unidade do preço não verificável"
+    f = event_factor(events, day)
+    if close * f > RAW_PRICE_MAX:
+        return None, f, f"preço {close:.2f} × eventos {f:g} acima de R$ {RAW_PRICE_MAX:.0f}: ajuste da brapi com evento não listado"
+    return close * f, f, None
+
+
+def _share_events(ticker: str) -> tuple[list[tuple[str, float]] | None, list[dict]]:
+    """Splits, reverse splits and bonus shares of a Brazilian ticker (brapi, cached 12 h): (last cum date, factor)
+    pairs — None when unavailable — and the same events as {date, type, factor} for display."""
+    from . import stats_api
+    from .sources import brapi
+    try:
+        items = stats_api.h_events({}, ticker)["items"]
+        evs = brapi.share_events(items)
+    except Exception:
+        return None, []
+    keep = set(evs)
+    detail = [{"date": e["date"], "type": e.get("label"), "factor": float(e["factor"])} for e in items
+              if e.get("date") and e.get("factor") and (e["date"], float(e["factor"])) in keep]
+    return evs, sorted(detail, key=lambda x: x["date"])
+
+
+def events_between(detail: list[dict], since: str, until: str | None = None) -> list[dict]:
+    """The displayed events event_factor multiplies: last cum date >= since (and < until)."""
+    return [e for e in detail or [] if e["date"] >= since and (until is None or e["date"] < until)]
+
+
 def _price(ticker: str, asof: str | None) -> dict:
-    """Last price (and market cap when the quote has one); with asof, the close on or before that day."""
+    """Last price (and market cap when the quote has one); with asof, the close on or before that day, in the units
+    it traded at (Brazil: brapi's restated close × later share events; see as_traded)."""
     from . import app, markets
     t = ticker.upper()
-    key = f"dcf:px:{t}:{asof or ''}"
+    key = f"dcf:px:v3:{t}:{asof or ''}"
     hit = store.kv_get(key)
     if hit:
         c = json.loads(hit)
@@ -777,6 +874,18 @@ def _price(ticker: str, asof: str | None) -> dict:
             raise LookupError("sem preço")
         b = bars[-1]
         data = {"price": b["close"], "date": b["date"], "source": b.get("source"), "market_cap": None}
+        if asof and not r:  # Brazil as of a date: back to as-traded units
+            events, detail = _share_events(t)
+            # COTAHIST bars restated to current shares (app.h_prices, cotahist_units "current") keep the as-traded
+            # close in close_raw; older payloads and brapi bars carry only close.
+            raw = b.get("close_raw")
+            price, f, problem = as_traded(raw if raw is not None else b["close"], b["date"], b.get("source"), events)
+            if problem:
+                raise LookupError(problem)
+            # events / events_detail stay internal (calc pops them): they convert the share count;
+            # events_used are the ones this price was multiplied by (shown in pit.components.price)
+            data.update(price=price, events=events, events_detail=detail, as_traded=True, units=f"como negociado em {b['date']}",
+                        events_used=[] if raw is not None or f == 1 else events_between(detail, b["date"]))
     else:
         q = (app.h_security({}, t).get("quote") or {})
         if q.get("price") is None:
@@ -819,7 +928,7 @@ def parse_assumptions(q: dict) -> dict:
         for k in SHIFT_KEYS["fcff"] + SHIFT_KEYS["rim"]:
             if q.get(f"{s}_{k}") not in (None, ""):
                 out["shifts"].setdefault(s, {})[k] = q[f"{s}_{k}"]
-    for k in ("tv", "scenario", "base", "model", "mid", "asof"):
+    for k in ("tv", "scenario", "base", "model", "mid", "asof", "mode"):
         if q.get(k) not in (None, ""):
             out[k] = q[k]
     # validate early (400 instead of a half-built answer)
@@ -837,6 +946,8 @@ def parse_assumptions(q: dict) -> dict:
         raise ValueError("model deve ser fcff ou rim")
     if out.get("asof"):
         date.fromisoformat(str(out["asof"]))
+    if (out.get("mode") or "historical") not in PIT_MODES:
+        raise ValueError("mode deve ser historical ou hybrid")
     return out
 
 
@@ -883,8 +994,10 @@ def _wacc_summary(wres: dict | None) -> dict | None:
         return None
     res, inp = wres.get("result") or {}, wres.get("inputs") or {}
     return {**{k: res.get(k) for k in ("wacc", "ke", "kd_after_tax", "we", "wd", "wacc_real", "ke_real")},
-            "inputs": {k: {x: inp[k].get(x) for x in ("value", "default", "source", "edited", "date", "note")} for k in inp},
-            "missing": wres.get("missing") or [], "financial": wres.get("financial"), "debt_basis": wres.get("debt_basis")}
+            "inputs": {k: {x: inp[k].get(x) for x in ("value", "default", "source", "edited", "date", "note", "basis", "hybrid")}
+                       for k in inp},
+            "missing": wres.get("missing") or [], "financial": wres.get("financial"), "debt_basis": wres.get("debt_basis"),
+            "asof": wres.get("asof"), "mode": wres.get("mode"), "coverage": wres.get("coverage")}
 
 
 # ------------------------------------------------------------------ evaluation (offline: base + WACC + price in)
@@ -949,6 +1062,12 @@ def _g_default(base: dict, wres: dict | None) -> tuple[float, str]:
     return FALLBACK_G[base["market"]], "convencional (inflação implícita indisponível)"
 
 
+def _statutory(market: str, day: date) -> tuple[float, str, str | None]:
+    """Statutory tax as known on the valuation date (US: 35% before the TCJA's enactment) — wacc.statutory_tax."""
+    from . import wacc
+    return wacc.statutory_tax(market, day.isoformat())
+
+
 def _grid_steps(center: float, step: float, k: int = 2) -> list[float]:
     return [center + step * i for i in range(-k, k + 1)]
 
@@ -993,7 +1112,7 @@ def _eval_fcff(base: dict, A: dict, wres: dict | None, px: dict | None, today: d
     defaults["nwc"] = (([med_pct["nwc"]] * n, f"mediana de {k_years} anos") if med_pct["nwc"] is not None
                        else ([0.0] * n, "capital de giro indisponível: 0"))
     defaults["tax"] = (([med_pct["tax"]] * n, f"alíquota efetiva, mediana de {k_years} anos") if med_pct["tax"] is not None
-                       else ([STATUTORY_TAX[market]] * n, "alíquota nominal (efetiva indisponível)"))
+                       else ([_statutory(market, today)[0]] * n, f"alíquota nominal (efetiva indisponível): {_statutory(market, today)[1]}"))
     drivers = {}
     for k in DRIVERS:
         d, src = defaults[k]
@@ -1012,7 +1131,8 @@ def _eval_fcff(base: dict, A: dict, wres: dict | None, px: dict | None, today: d
     ev_mkt = mcap + nd + (mino or 0) - (nonop or 0) if mcap is not None and nd is not None else None
     mkt_ev_ebitda = _div(ev_mkt, ref.get("ebitda")) if (ref.get("ebitda") or 0) > 0 else None
     if mkt_ev_ebitda is not None and 2 <= mkt_ev_ebitda <= 30:
-        x_def, x_src = mkt_ev_ebitda, f"EV/EBITDA atual ({ref['label']}) pelo preço de mercado"
+        x_def, x_src = mkt_ev_ebitda, (f"EV/EBITDA em {A['asof']} ({ref['label']}) pelo preço dessa data" if A.get("asof")
+                                       else f"EV/EBITDA atual ({ref['label']}) pelo preço de mercado")
     else:
         x_def, x_src = FALLBACK_EXIT, "convencional (múltiplo atual indisponível ou fora de 2–30x)"
     x_in = _scalar(A, "exit", x_def, x_src)
@@ -1266,25 +1386,241 @@ def _eval_rim(base: dict, A: dict, wres: dict | None, px: dict | None, today: da
 
 # ------------------------------------------------------------------ assemble (I/O)
 
+def _comp(value, when, source, basis, **extra) -> dict:
+    return {"value": value, "date": when, "source": source, "basis": basis, **extra}
+
+
+def point_in_time(out: dict, base: dict, A: dict, wres: dict | None, asof: str | None, mode: str,
+                  future: list | None = None, too_old: list | None = None) -> dict:
+    """Value, date, source and basis (historical | current | convention | user | missing) of every input of the
+    valuation, the mode actually used and the coverage. No I/O (docs/dcf-point-in-time.md)."""
+    own = "historical" if asof else "current"
+    rim = out.get("model") == "rim"
+    sc = out.get("inputs") or {}
+    comps: dict[str, dict] = {}
+    fl = (base.get("filings") or [{}])[-1] if base.get("filings") else {}
+    comps["filings"] = _comp(fl.get("label"), fl.get("available_at"), " · ".join(base.get("sources") or []) or None,
+                             own if fl else "missing", period_end=fl.get("dt_refer"), doc=fl.get("doc"))
+    bal = base.get("balance") or {}
+    sh = base.get("shares") or {}
+    px = (out.get("basis") or {}).get("price") or {}
+    origin = {"net_debt": (bal.get("date"), False), "equity": (bal.get("date"), False),
+              "shares": (sh.get("dt_refer"), bool(sh.get("hybrid"))), "price": (px.get("date"), bool(px.get("hybrid")))}
+    scalars = ("equity", "shares", "price") if rim else ("net_debt", "shares", "price")
+    for k in scalars:
+        x = sc.get(k) or {}
+        when, hyb = origin[k]
+        basis = "user" if x.get("edited") else ("missing" if x.get("value") is None else ("current" if hyb else own))
+        comps[k] = _comp(x.get("value"), None if x.get("edited") else when, "premissa do usuário" if x.get("edited") else x.get("source"),
+                         basis, hybrid=hyb and not x.get("edited"),
+                         available_at=bal.get("available_at") if k in ("net_debt", "equity") else None)
+    # Share events (date, type, factor) the as-traded conversion multiplied by: the price by those after its bar, the
+    # filed count by those between its period end and the price's day — a suspicious brapi event shows here.
+    comps["shares"]["events"] = list(sh.get("events_used") or [])
+    comps["price"]["events"] = list(px.get("events_used") or [])
+    rate = "ke" if rim else "wacc"
+    r = sc.get(rate) or {}
+    w_inputs = (wres or {}).get("inputs") or {}
+    parts = ("rf", "beta", "erp", "crp") if rim else ("rf", "beta", "erp", "crp", "kd", "tax", "e", "d", "infl")
+    for k in parts:
+        x = w_inputs.get(k)
+        if x is not None:
+            comps[k] = _comp(x.get("value"), x.get("date"), "premissa do usuário" if x.get("edited") else x.get("source"),
+                             x.get("basis") or ("missing" if x.get("value") is None else own), hybrid=bool(x.get("hybrid")))
+    comps[rate] = _comp(r.get("value"), None, "premissa do usuário" if r.get("edited") else r.get("source"),
+                        "user" if r.get("edited") else ("missing" if r.get("value") is None else "derived"))
+    # Terminal assumptions: g (implied inflation of the date, or a convention) and the exit multiple (EV/EBITDA at the
+    # date's price, or a convention).
+    g = sc.get("g") or {}
+    infl = w_inputs.get("infl") or {}
+    if g.get("edited"):
+        comps["g"] = _comp(g.get("value"), None, "premissa do usuário", "user")
+    elif str(g.get("source") or "").startswith("inflação implícita") and infl.get("value") is not None:
+        comps["g"] = _comp(g.get("value"), infl.get("date"), g.get("source"), infl.get("basis") or own, hybrid=bool(infl.get("hybrid")))
+    elif g:
+        comps["g"] = _comp(g.get("value"), None, g.get("source"), "convention")
+    x = sc.get("exit") or {}
+    if x and not rim:
+        if x.get("edited"):
+            comps["exit"] = _comp(x.get("value"), None, "premissa do usuário", "user")
+        elif "EV/EBITDA" in str(x.get("source") or ""):
+            comps["exit"] = _comp(x.get("value"), px.get("date"), x.get("source"), "current" if px.get("hybrid") else own,
+                                  hybrid=bool(px.get("hybrid")))
+        else:
+            comps["exit"] = _comp(x.get("value"), None, x.get("source"), "convention")
+    missing = [k for k in scalars if comps[k]["value"] is None]
+    unverified = []
+    if sh.get("scale_status") == "unverified" and comps["shares"]["basis"] not in ("user", "missing"):
+        unverified.append("shares")  # the count's unit (units or thousands) could not be checked against book equity
+        missing.append("shares")
+    if not r.get("edited"):  # the rate is built from its components: each required one must be covered
+        if wres is None:
+            missing.append(rate)
+        else:
+            missing += [k for k in ((wres.get("coverage") or {}).get("missing") or []) if k in parts]
+    wcov = (wres or {}).get("coverage") or {}
+    stale = [] if r.get("edited") else list(wcov.get("stale") or [])
+    if asof and px.get("date") and not px.get("hybrid") and (date.fromisoformat(asof) - date.fromisoformat(px["date"][:10])).days > 10:
+        stale.append("price")
+    hybrid = [k for k, x in comps.items() if x.get("hybrid")]
+    return {"asof": asof, "mode": ("hybrid" if hybrid else "historical") if asof else "current",
+            "mode_requested": mode if asof else None, "valuation_date": (out.get("basis") or {}).get("valuation_date"),
+            "coverage": "incomplete" if missing else "complete", "missing": list(dict.fromkeys(missing)), "hybrid": hybrid,
+            "user": [k for k, x in comps.items() if x.get("basis") == "user"],
+            "future_refused": list(future or []) + list(wcov.get("future_refused") or []),
+            "too_old": list(too_old or []) + ([] if r.get("edited") else [k for k in wcov.get("too_old") or [] if k in parts]),
+            "stale": stale, "unverified": unverified, "share_scale": sh.get("scale_status"),
+            "unverified_reason": sh.get("unverified_reason") if unverified else None,
+            "undated_excluded": list(base.get("undated_excluded") or []) if asof else [], "components": comps}
+
+
+def _pit_warnings(pit: dict) -> list[list[str]]:
+    out = []
+    if pit["mode"] == "hybrid":
+        out.append(msg(f"Avaliação HÍBRIDA: {', '.join(pit['hybrid'])} com dados atuais, não de {pit['asof']} (cada um mostra a própria data).",
+                       f"HYBRID valuation: {', '.join(pit['hybrid'])} use current data, not {pit['asof']} (each shows its own date)."))
+    if pit["coverage"] == "incomplete":
+        when = f"em {pit['asof']}" if pit["asof"] else "hoje"
+        out.append(msg(f"Cobertura incompleta {when}: sem dado para {', '.join(pit['missing'])}"
+                       + (" em ou antes da data — informe como premissa (fica marcada como sua) ou use o modo híbrido." if pit["asof"] else "."),
+                       f"Incomplete coverage {'on ' + pit['asof'] if pit['asof'] else 'today'}: no data for {', '.join(pit['missing'])}"
+                       + (" on or before that date — enter it as an assumption (labelled yours) or use hybrid mode." if pit["asof"] else ".")))
+    if pit["too_old"]:
+        out.append(msg(f"Sem valor recente em {pit['asof']}: {', '.join(pit['too_old'])} (último dado mais de {MAX_AGE_DAYS} dias antes).",
+                       f"No recent value on {pit['asof']}: {', '.join(pit['too_old'])} (last data more than {MAX_AGE_DAYS} days before)."))
+    if pit["unverified"] and pit.get("unverified_reason") == "price_missing":
+        out.append(msg(f"Ações: sem preço em {pit['asof']}, a contagem da CVM não pôde ser posta nas unidades do preço nem conferida "
+                       "(um preço atual no modo híbrido não serve para isso).",
+                       f"Shares: no price on {pit['asof']}, so the CVM count could not be put in the price's units nor checked "
+                       "(a current hybrid price cannot do that)."))
+    elif pit["unverified"]:
+        out.append(msg("Ações: a unidade da contagem da CVM (unidades ou milhares) não pôde ser conferida com o patrimônio na data.",
+                       "Shares: the unit of the CVM count (units or thousands) could not be checked against book equity on the date."))
+    if pit["share_scale"] == "scaled":
+        out.append(msg("Ações: contagem da CVM em milhares (preço × ações ÷ patrimônio implausível): ajustada ×1.000.",
+                       "Shares: CVM count reported in thousands (price × shares ÷ book equity implausible): scaled ×1,000."))
+    if pit["undated_excluded"]:
+        out.append(msg(f"Demonstrações sem data de recebimento (DT_RECEB) excluídas em {pit['asof']}: {', '.join(pit['undated_excluded'])}.",
+                       f"Filings without a receipt date (DT_RECEB) excluded on {pit['asof']}: {', '.join(pit['undated_excluded'])}."))
+    if pit["stale"]:
+        out.append(msg(f"Dados de mercado com mais de 10 dias antes de {pit['asof']}: {', '.join(pit['stale'])}.",
+                       f"Market data more than 10 days before {pit['asof']}: {', '.join(pit['stale'])}."))
+    return out
+
+
+def _guard_base(base: dict, asof: str) -> tuple[dict, list[str]]:
+    """Defence in depth (the data layer already filters by availability): a filing without a receipt date, received
+    after asof or for a period ending after it is refused; a balance sheet or share count dated after asof is dropped
+    (missing, listed in future_refused). No filing left: refused with the reason (coverage incomplete)."""
+    bad = [f["label"] for f in base.get("filings") or []
+           if not f.get("available_at") or str(f["available_at"])[:10] > asof or str(f.get("dt_refer") or "")[:10] > asof]
+    if bad:
+        raise LookupError(f"demonstrações sem data ou posteriores a {asof} na base ({', '.join(bad)}) — recusado")
+    if not base.get("annual"):
+        ex = base.get("undated_excluded") or []
+        raise LookupError(f"cobertura incompleta: nenhuma demonstração recebida até {asof}"
+                          + (f" ({len(ex)} sem data de recebimento excluídas: {', '.join(ex[:6])})" if ex else ""))
+    future = []
+    bal = base.get("balance") or {}
+    if bal and (str(bal.get("date") or "")[:10] > asof or not bal.get("available_at") or str(bal["available_at"])[:10] > asof):
+        keep = ("label", "date", "available_at")
+        base, future = {**base, "balance": {k: (v if k in keep else None) for k, v in bal.items()}}, future + ["balance"]
+    sh = base.get("shares") or {}
+    if sh.get("dt_refer") and str(sh["dt_refer"])[:10] > asof:
+        base, future = {**base, "shares": None}, future + ["shares"]
+    return base, future
+
+
+def verify_share_scale(shares: float | None, price: float | None, equity: float | None) -> tuple[float, str, float | None]:
+    """CVM capital composition has no unit column and many filers report thousands. As of a date there is no vendor
+    market cap to compare with (share_scale), so price × shares ÷ book equity must be plausible (PB_RANGE): below it
+    and ×1000 well inside PB_SCALED → thousands (scaled); plausible → ok; anything else (or no positive equity) →
+    unverified.
+    Returns (factor, status, P/B as checked)."""
+    if not shares or not price or not equity or equity <= 0:
+        return 1.0, "unverified", None
+    pb = price * shares / equity
+    lo, hi = PB_RANGE
+    if lo <= pb <= hi:
+        return 1.0, "ok", pb
+    if pb < lo and PB_SCALED[0] <= pb * 1000 <= PB_SCALED[1]:
+        return 1000.0, "scaled", pb * 1000
+    return 1.0, "unverified", pb
+
+
+def _br_shares_asof(base: dict, px: dict | None) -> dict:
+    """Brazil as of a date: the filed share count in the units of the as-traded price — × the share events between
+    the count's period end and the price's day — then its unit checked against book equity (verify_share_scale)."""
+    sh = base.get("shares") or {}
+    if not sh.get("shares"):
+        return base
+    if not px or px.get("price") is None:  # nothing to put the count in units of, nor to check it with
+        return {**base, "shares": {**sh, "scale_status": "unverified", "unverified_reason": "price_missing"}}
+    k_ev = event_factor(px.get("events") or [], str(sh.get("dt_refer") or ""), px["date"]) if sh.get("dt_refer") else 1.0
+    n = sh["shares"] * k_ev
+    k, status, pb = verify_share_scale(n, px["price"], (base.get("balance") or {}).get("equity"))
+    src = sh.get("source") or "CVM composição do capital"
+    if k_ev != 1:
+        src += f" × {k_ev:g} (desdobramentos/grupamentos entre {sh.get('dt_refer')} e {px['date']})"
+    if k != 1:
+        src += " × 1.000 (informada em milhares: P/VP implausível em unidades)"
+    used = events_between(px.get("events_detail") or [], str(sh.get("dt_refer") or ""), px["date"]) if k_ev != 1 else []
+    return {**base, "shares": {**sh, "shares": n * k, "shares_filed": sh["shares"], "share_factor": k_ev, "scale": k,
+                               "scale_status": status, "pb_check": pb, "source": src, "events_used": used,
+                               **({"unverified_reason": "unit"} if status == "unverified" else {})}}
+
+
 def calc(ticker: str, q: dict | None = None, assumptions: bool = True) -> dict:
-    """Defaults + history + valuation; with assumptions=False the query only steers refresh/hist/asof."""
+    """Defaults + history + valuation; with assumptions=False the query only steers refresh/hist/asof/mode.
+    asof: every input as of that date (historical); mode=hybrid lets missing ones fall back to today's, marked."""
+    from . import wacc
     q = q or {}
-    A = parse_assumptions(q) if assumptions else {k: q[k] for k in ("asof",) if q.get(k)}
+    A = parse_assumptions(q) if assumptions else {k: q[k] for k in ("asof", "mode") if q.get(k)}
     hist = int(_num(q.get("hist")) or HIST_YEARS)
     if not 3 <= hist <= 12:
         raise ValueError("hist deve estar entre 3 e 12 anos")
-    asof = A.get("asof")
-    base = _cached_base(ticker, hist, asof, q.get("refresh") == "1")
+    asof = wacc.check_asof(A.get("asof"))
+    mode = wacc.check_mode(A.get("mode"))
+    if asof:
+        A["asof"] = asof
+    force = q.get("refresh") == "1"
+    base = _cached_base(ticker, hist, asof, force)
+    future, too_old = [], []
     errors = {}
+    if asof:
+        base, future = _guard_base(base, asof)
     try:
         px = _price(ticker, asof)
     except Exception as e:
         px, errors["price"] = None, str(e)
+    if asof and px and px.get("date") and (date.fromisoformat(asof) - date.fromisoformat(px["date"][:10])).days > MAX_AGE_DAYS:
+        errors["price"] = f"último fechamento em {px['date']}, mais de {MAX_AGE_DAYS} dias antes de {asof} — sem preço na data"
+        px, too_old = None, too_old + ["price"]
+    if asof and base["market"] == "BR":
+        base = _br_shares_asof(base, px)
+    if px and ("events" in px or "events_detail" in px):
+        px = {k: v for k, v in px.items() if k not in ("events", "events_detail")}
+    base_hist, px_hist = base, px
+    if asof and mode == "hybrid":  # explicit opt-in: today's price / share count where the date has none, marked
+        if px is None:
+            try:
+                px = {**_price(ticker, None), "hybrid": True}
+                errors.pop("price", None)
+            except Exception:
+                pass
+        if not (base.get("shares") or {}).get("shares"):
+            try:
+                cur_sh = _cached_base(ticker, hist, None, False).get("shares") or {}
+                if cur_sh.get("shares"):
+                    base = {**base, "shares": {**cur_sh, "hybrid": True}}
+            except Exception:
+                pass
     wres = None
     try:
-        from . import wacc
         wq = {k: str(v) for k, v in (A.get("wacc_inputs") or {}).items() if _num(v) is not None}
-        wres = wacc.wacc(ticker, wq)
+        if force:
+            wq["refresh"] = "1"
+        wres = wacc.wacc(ticker, wq, asof=asof, mode=mode, ctx={"base": base_hist, "px": px_hist} if asof else None)
         if wres.get("errors"):
             errors.update({f"wacc.{k}": v for k, v in wres["errors"].items()})
     except Exception as e:
@@ -1293,6 +1629,8 @@ def calc(ticker: str, q: dict | None = None, assumptions: bool = True) -> dict:
     out = evaluate(base, A, wres, px)
     if out["model"] == "rim":  # banks only need Ke: the debt side of the WACC is irrelevant
         out["errors"] = {k: v for k, v in out["errors"].items() if k not in ("wacc.d", "wacc.kd")}
+    out["pit"] = point_in_time(out, base, A, wres, asof, mode, future, too_old)
+    out["warnings"][:0] = _pit_warnings(out["pit"])
     return out
 
 
@@ -1379,6 +1717,21 @@ def h_cases(q, ticker):
     return list_cases(ticker, q)
 
 
+def case_record(d: dict) -> dict:
+    """What a saved case keeps besides its assumptions (additive keys of summary_json): the date it was valued as of,
+    the mode, the coverage and each input's value/date/source/basis, plus the filings it read. A case without asof
+    was valued on current data on valuation_date; reopening it with asof=valuation_date reproduces the inputs
+    available that day (restorable valuation), reopening it as saved recomputes on today's data."""
+    pit = d.get("pit") or {}
+    b = d.get("basis") or {}
+    return {"asof": pit.get("asof"), "mode": pit.get("mode"), "valuation_date": b.get("valuation_date"),
+            "coverage": pit.get("coverage"), "missing": pit.get("missing") or [], "hybrid": pit.get("hybrid") or [],
+            "inputs": {k: {x: c.get(x) for x in ("value", "date", "source", "basis")} for k, c in (pit.get("components") or {}).items()},
+            "price_date": (b.get("price") or {}).get("date"),
+            "filings": [{x: f.get(x) for x in ("label", "doc", "dt_refer", "versao", "available_at")} for f in b.get("filings") or []],
+            "restore": {"asof": pit.get("asof") or b.get("valuation_date"), "mode": pit.get("mode_requested") or "historical"}}
+
+
 def h_save_case(body, ticker):
     summary = None
     try:
@@ -1386,7 +1739,7 @@ def h_save_case(body, ticker):
         d = calc(ticker, {"a": json.dumps(a)})
         v = d.get("valuation") or {}
         summary = {"model": d["model"], "per_share": v.get("per_share"), "upside": v.get("upside"), "price": v.get("price"),
-                   "scenario": d["settings"]["scenario"], "computed_at": d["computed_at"]}
+                   "scenario": d["settings"]["scenario"], "computed_at": d["computed_at"], **case_record(d)}
     except Exception as e:  # the case is the user's input; it is kept even when it cannot be valued right now
         summary = {"error": str(e)}
     return save_case(ticker, body, summary)

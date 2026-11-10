@@ -7,6 +7,7 @@ import queue
 import re
 import tempfile
 import threading
+import time
 import traceback
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 
 from . import (__version__, ai, aircraft, alerts, backup, bonds, cachegc, config, connectors, debentures, docviewer,
                fixtures, intraday, ivhist, ledger, license, markets, newsfeed, ratios, salt, screen, store, vintages)
+from . import contracts  # C08: versioned response contracts, applied in Handler._run
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
@@ -87,13 +89,14 @@ def adjusted(bars: list[dict], divs: list[dict]) -> list[dict]:
 def h_health(q):
     # "login": whether this worker enforces sign-in; the installed shell never reuses one that doesn't.
     return {"ok": True, "app": "personalbb", "version": __version__, "login": license.required(), "mode": config.MODE,
-            "time": now_iso(), "universe": _warm,
+            "time": now_iso(), "universe": _warm, "schema": store.compat_summary(),  # never blocks (C11)
             "keys": {c["id"]: c["key_origin"] is not None for c in connectors.status() if c["secret"]}}
 
 
 def h_status(q):
     return {"mode": config.MODE, "data_dir": str(config.DATA_DIR), "state_dir": str(config.STATE_DIR),
             "raw_cache": raw_cache_usage(), "universe": _warm, "schema_version": store.schema_version(),
+            "schema": store.compat(),
             "counts": {t: store.one(f"SELECT COUNT(*) AS n FROM {t}")["n"]
                        for t in ("security", "company", "fundamental_fact", "price_bar", "macro_obs", "ledger_txn")}}
 
@@ -277,6 +280,13 @@ def _last_years(d: dict, years: int | None) -> dict:
             "ingested_at": max((b["ingested_at"] for b in bars if b.get("ingested_at")), default=None)}
 
 
+def _brapi_stale(quote: dict) -> str | None:
+    """brapi.quote answered from its cache after a failed refresh: the bars were not refreshed either."""
+    if not quote.get("stale"):
+        return None
+    return f"brapi: falha ao atualizar ({quote.get('stale_error') or 'erro'}); cache de {quote.get('ingested_at') or '?'}"
+
+
 def h_prices(q, ticker):
     years = int(q["years"]) if (q.get("years") or "").isdigit() and int(q["years"]) > 0 else None
     if r := markets.route(ticker):
@@ -289,27 +299,102 @@ def h_prices(q, ticker):
     if sec.get("source") == fixtures.SOURCE:
         bars = fixtures.bars()
         divs = fixtures.dividends()
-        return {"security": sec, "bars": adjusted(bars, divs), "sources": [fixtures.SOURCE], "dividends": divs}
+        return {"security": sec, "bars": adjusted(bars, divs), "sources": [fixtures.SOURCE], "dividends": divs,
+                "dividends_status": "fetched"}
     errors = []
     divs = []
+    bq = None  # brapi's answer: proceeds (current-share units) and share events
+    # Contract prices.v1: whether brapi's proceeds (adj_close) and share events were read, and a cached answer.
+    extra = {"dividends_status": "not_fetched", "dividends_note": None, "stale_reason": None, "notes": []}
     manual = store.one("SELECT MAX(date) AS d FROM price_bar WHERE ticker=? AND source=?", (t, cotahist.SOURCE))
-    if config.MODE != "fixtures" and (not manual["d"] or manual["d"] < (date.today() - timedelta(days=4)).isoformat()):
+    fresh_cotahist = bool(manual["d"]) and manual["d"] >= (date.today() - timedelta(days=4)).isoformat()
+    if config.MODE == "fixtures":
+        extra["dividends_note"] = "modo fixtures: a brapi não é chamada"
+    elif fresh_cotahist:
+        # A recent COTAHIST import makes brapi's bars unnecessary, but not its proceeds and share events: a cached
+        # answer under EVENTS_MAX_AGE serves; an older one is refreshed (quote has its own TTL) and is used only when
+        # that fails, with a note — a split brapi learned about since would otherwise leave earlier prices off.
+        hit = brapi.cached_quote(t)
+        if hit and time.time() - hit[1] < EVENTS_MAX_AGE:
+            bq = hit[0]
+        else:
+            try:
+                bq = brapi.quote(t, None)
+            except Exception as e:
+                errors.append(str(e))
+                if hit:
+                    bq = hit[0]
+                    extra["notes"].append(f"eventos do cache de {str(bq.get('ingested_at') or '?')[:10]}")
+                else:
+                    extra.update(dividends_status="failed", dividends_note=f"falha na brapi: {e}")
+        if bq is not None and hit is not None and bq is hit[0] and "dividends" in bq:
+            extra["notes"].append(f"proventos do cache de {bq.get('ingested_at') or '?'}")
+    else:
         try:
             # Paid token: full daily history once (cached 6 h by brapi.quote); free: last 3 months.
-            divs = brapi.quote(t, "max" if config.BRAPI_TOKEN else None).get("dividends", [])
+            bq = brapi.quote(t, "max" if config.BRAPI_TOKEN else None)
+            extra["stale_reason"] = _brapi_stale(bq)
             if config.BRAPI_TOKEN:
-                brapi.quote(t, "5d")  # the 6-hour history cache would freeze today's bar; recent bars refresh every 15 min
+                # the 6-hour history cache would freeze today's bar; recent bars refresh every 15 min
+                extra["stale_reason"] = _brapi_stale(brapi.quote(t, "5d"))
         except Exception as e:
             errors.append(str(e))
+            if bq is None:  # the "5d" refresh failing keeps the proceeds already read
+                extra.update(dividends_status="failed", dividends_note=f"falha na brapi: {e}")
+    if bq is not None:
+        divs = bq.get("dividends", [])
+        extra.update(dividends_status="fetched" if "dividends" in bq else "unavailable",
+                     dividends_note=None if "dividends" in bq else "a resposta da brapi não trouxe proventos")
+        if "share_events" in bq:
+            extra["share_events"] = [{"date": d, "factor": f} for d, f in brapi.share_events(bq["share_events"])]
     rows = store.rows("SELECT date, open, high, low, close, volume, source, ingested_at FROM price_bar WHERE ticker=? "
                       "ORDER BY date, CASE WHEN source=? THEN 0 ELSE 1 END", (t, cotahist.SOURCE))
     merged = {}
     for r in rows:
         merged.setdefault(r["date"], r)  # COTAHIST wins on overlapping dates
-    bars = [merged[d] for d in sorted(merged)]
-    return _last_years({"security": sec, "bars": adjusted(bars, divs), "sources": sorted({b["source"] for b in bars}),
-                        "dividends": divs, "errors": errors,
+    brapi_close = {r["date"]: r["close"] for r in rows if r["source"] == brapi.SOURCE and r["close"]}
+    bars, divs_adj = _current_units([merged[d] for d in sorted(merged)], divs, bq, extra, brapi_close)
+    return _last_years({"security": sec, "bars": adjusted(bars, divs_adj), "sources": sorted({b["source"] for b in bars}),
+                        "dividends": divs, **extra, "errors": errors,
                         "ingested_at": max((b["ingested_at"] for b in bars), default=None)}, years)
+
+
+EVENTS_MAX_AGE = 7 * 86400  # a cached brapi answer older than this is refreshed before its share events are trusted
+UNITS_TOLERANCE = 0.01  # restated COTAHIST close vs brapi's close on the same date
+
+
+def _current_units(bars: list[dict], divs: list[dict], bq: dict | None, extra: dict,
+                   brapi_close: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """COTAHIST bars are raw (as traded); brapi's bars and proceeds are in today's shares. With brapi's share events the
+    raw bars are restated the way TRA does it (totalreturn.current_unit_factors): prices ÷ factor, the as-traded close
+    kept in close_raw (no split_adj: on US bars that field means the opposite, close / split_adj = today's shares).
+    Where brapi also has a bar for a COTAHIST date the two must agree within UNITS_TOLERANCE, else an event is
+    missing from brapi's list: cotahist_check says so and the contract marks the basis mixed. Without the events the
+    bars stay raw (cotahist_units "raw") and the proceeds going ex on them use their declared, as-traded amount, so
+    adjusted() never divides a current-share dividend by a raw price."""
+    raw = [b["source"] == cotahist.SOURCE for b in bars]
+    if not any(raw):
+        return bars, divs
+    if bq is not None and "share_events" in bq:
+        from .totalreturn import current_unit_factors
+        out = []
+        for b, k in zip(bars, current_unit_factors([b["date"] for b in bars], raw, bq["share_events"])):
+            if k and k != 1.0:
+                b = {**b, **{f: b[f] / k for f in ("open", "high", "low", "close") if b.get(f) is not None},
+                     "close_raw": b["close"]}
+            out.append(b)
+        extra["cotahist_units"] = "current"
+        for b, r in zip(out, raw):
+            other = (brapi_close or {}).get(b["date"])
+            if r and other and b.get("close") and abs(b["close"] / other - 1) > UNITS_TOLERANCE:
+                extra["cotahist_check"] = (f"{b['date']}: COTAHIST convertido {b['close']:.2f} × brapi {other:.2f} — "
+                                           "evento de ações ausente da lista da brapi?")
+                break
+        return out, divs
+    extra["cotahist_units"] = "raw"
+    raw_dates = {b["date"] for b, r in zip(bars, raw) if r}
+    return bars, [{**d, "rate": d["rate_declared"]} if d.get("ex_date") in raw_dates and d.get("rate_declared") else d
+                  for d in divs]
 
 
 def _monitor_row(ticker: str) -> dict:
@@ -585,6 +670,13 @@ ROUTE_MODULES = (
     "forecast",  # FCST forecasting (stdlib ETS/ARIMA/Theta)
     "algo",  # ALGO/LEAN: LEAN-compatible strategy engine + Fincept catalogue
     "factset",  # FH + consensus for COMP/EST/DCF: FactSet financial highlights, memory only (never persisted)
+    "thirteenf",  # HDSI: 13F institutional holders + manager portfolios (SEC data sets, own sqlite in DATA_DIR)
+    "mcp",  # /api/mcp/*: the stdio MCP bridge (mcp_server.py) reads through ASK's public policy; never for ASK
+    "newssignals",  # NSIG: news coverage acceleration, themes, multi-source events vs price/volume (NEWS feed)
+    "surprise",  # SURP/ECSU: point-in-time consensus capture, macro surprises, asset reaction
+    "memorystats",  # SDIAG: distribution, normality, tails, dependence and memory of any series (W2-3)
+    "auctions",  # AUCT: US Treasury (FiscalData + TreasuryDirect) and Tesouro Nacional (BCB Selic) auctions (W2-4)
+    "optionsus",  # OPTUS + VXC: Cboe delayed US option chains and VIX futures curve (W2-4)
 )
 
 
@@ -626,22 +718,27 @@ class RouteTable:
 
     def match(self, path: str) -> tuple | None:
         """(handler, groups) of the first matching route, or None."""
+        hit = self.match_route(path)
+        return hit[:2] if hit else None
+
+    def match_route(self, path: str) -> tuple | None:
+        """(handler, groups, pattern) of the first matching route, or None."""
         # '$' also matches before one trailing newline (a decoded %0A), so that newline is not part of the segment.
         seg = path[5:].split("/", 1)[0].removesuffix("\n") if path.startswith("/api/") else None
         for rx, fn in self._groups.get(seg, self._unpinned):
             if m := rx.match(path):
-                return fn, m.groups()
+                return fn, m.groups(), rx.pattern
         return None
 
 
 _tables: dict[str, RouteTable] = {}
 
 
-def _match(method: str, routes: list, path: str) -> tuple | None:
+def _match(method: str, routes: list, path: str, with_pattern: bool = False) -> tuple | None:
     table = _tables.get(method)
     if table is None or table.routes is not routes or table.size != len(routes):
         table = _tables[method] = RouteTable(routes)  # first request, or the list was patched / extended
-    return table.match(path)
+    return table.match_route(path) if with_pattern else table.match(path)
 
 
 # ------------------------------------------------------------------ request guard
@@ -736,7 +833,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):  # quieter console; the shell probes /api/health every 3 s (worker.log)
         if config.MODE != "fixtures" and not getattr(self, "path", "").startswith("/api/health"):
-            super().log_message(fmt, *args)
+            # The request line (and send_error messages quoting it) may carry ?token=…/api_key=…: masked first.
+            from .redaction import redact_url
+            super().log_message(fmt, *(redact_url(a) if isinstance(a, str) else a for a in args))
 
     def _cors(self):
         origin = self.headers.get("Origin")
@@ -796,12 +895,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_raw(out)
             if isinstance(out, ai.Stream):
                 return self._send_stream(out)
+            if self.command == "GET":  # versioned contracts (C08, contracts/): stamp + validate the routes they cover
+                out = contracts.respond(urllib.parse.urlsplit(self.path).path, out, getattr(self, "_route_pattern", None))
             self._send(200, out)
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             return  # the UI cancelled the request (panel re-rendered); nothing to report
         except SourceError as e:
             self._send(502, {"error": str(e), "source": e.source, "status": e.status})
+        except store.SchemaReadOnly as e:  # a newer schema: this worker opened the database read-only (C11)
+            self._send(409, {"error": str(e), "read_only": True, "schema": store.compat_summary()})
         except (ValueError, KeyError, LookupError) as e:
+            status, payload = getattr(e, "status", None), getattr(e, "payload", None)
+            if isinstance(status, int) and 400 <= status < 500 and isinstance(payload, dict):  # mcp.HttpError (403/404/429)
+                return self._send(status, payload)
             self._send(400, {"error": str(e)})
         except Exception as e:
             traceback.print_exc()
@@ -827,13 +933,13 @@ class Handler(BaseHTTPRequestHandler):
         if not license.allowed(url.path):
             return self._send(401, {"error": "entre com seu usuário e chave / sign in first", "login": True})
         q = dict(urllib.parse.parse_qsl(url.query))
-        hit = _match("GET", ROUTES_GET, url.path)
+        hit = _match("GET", ROUTES_GET, url.path, with_pattern=True)
         # encodeURIComponent turns '^BVSP' into '%5EBVSP', which no [...^] ticker class matches: retry decoded.
         if hit is None and (dec := urllib.parse.unquote(url.path)) != url.path:
-            hit = _match("GET", ROUTES_GET, dec)
+            hit = _match("GET", ROUTES_GET, dec, with_pattern=True)
         if hit is None:
             return self._send(404, {"error": f"no route {url.path}"})
-        fn, groups = hit
+        fn, groups, self._route_pattern = hit  # the pattern picks the response contract (C08)
         self._run(fn, q, *groups)
 
     def _content_length(self) -> int:
@@ -912,6 +1018,8 @@ def _start_pollers():
     salt.start_poller()
     backup.start_poller()  # daily copy of the state databases
     cachegc.start_poller()  # raw download / kv cache size limit
+    from . import surprise
+    surprise.start_poller()  # SURP: CAL consensus snapshots before each release (every 15 min)
 
 
 def main():

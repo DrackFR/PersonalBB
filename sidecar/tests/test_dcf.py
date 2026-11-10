@@ -335,6 +335,8 @@ class CvmFieldsTest(unittest.TestCase):
         self.assertEqual(f["ni"], 120_000.0)
         self.assertEqual(f["leases"], 40_000.0)
         self.assertEqual(f["gross_debt"], 320_000.0)  # 80 + 200 + leases 40
+        self.assertEqual(f["loans"], 280_000.0)       # WACC's D as of a date: loans/debentures only, no leases
+        self.assertIsNone(f["fin_exp"])               # no 3.06.02 in this filing: no implied Kd (never a zero)
         self.assertEqual(f["net_debt"], 170_000.0)    # − cash 100 − short-term investments 50
         self.assertEqual(f["nonop"], 20_000.0)
         self.assertEqual(f["minorities"], 40_000.0)
