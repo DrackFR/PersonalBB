@@ -181,8 +181,8 @@ def restate_bars(bars: list[dict], cotahist_source: str | None = None,
                  cotahist_units: str | None = None) -> tuple[list[dict], list]:
     """Bars in current-share units. Returns (bars, notes).
     - COTAHIST bars (cotahist_source): app.h_prices already divides them by brapi's share events when it has them
-      (cotahist_units "current", or a bar carrying close_raw): used as they are — their split_adj only records that
-      factor. Otherwise they are as traded: ÷ the factors of the share events whose last cum date is on or after the
+      (cotahist_units "current", or a bar carrying close_raw = the as-traded close): used as they are (B3 bars carry
+      no split_adj since C08 round 2; an older shape that still has one is not divided either). Otherwise they are as traded: ÷ the factors of the share events whose last cum date is on or after the
       bar (dcf.event_factor's rule), or flagged unverified when `events` is None.
     - Other bars with split_adj (US: raw close, split_adj = product of the later splits): close ÷ split_adj.
     - brapi bars are already in current units."""
