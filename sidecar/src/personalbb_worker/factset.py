@@ -6,7 +6,7 @@ only; key-stats, profile, current-cap, peer-list and transactions answer 403, so
 Licence rule: FactSet data is NEVER persisted.
   * Nothing goes to store.kv, sqlite, cached_file or any file. A small process-memory cache (TTL_S, MAX_ENTRIES)
     only avoids repeat calls while panels redraw; it dies with the worker.
-  * Routes live under /api/factset/ (ai._NEVER: the ASK assistant cannot call them, so nothing reaches a model) and
+  * Routes live under /api/factset/ (class 'never' in ai_exposure.ROUTES: the ASK assistant cannot call them, so nothing reaches a model) and
     answer with Cache-Control: no-store (the WebView keeps no HTTP cache copy).
   * Other modules' routes (comps, estimates, dcf) stay FactSet-free; the UI merges FactSet values in the browser
     and leaves them out of exports. Values derived from consensus that the user chooses to keep (DCF drivers in a

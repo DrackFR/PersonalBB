@@ -41,9 +41,9 @@ class WiringTest(unittest.TestCase):
 
     def test_portfolio_routes_private(self):
         for p in ("/api/expo", "/api/scen", "/api/liq/holdings", "/api/risk"):
-            self.assertTrue(ai._PRIVATE.match(p), p)
+            self.assertIsNotNone(ai.route_allowed(p, {}, False), p)
         for p in ("/api/liq/market", "/api/liq/stock/PETR4", "/api/cycl", "/api/rmap"):
-            self.assertFalse(ai._PRIVATE.match(p), p)
+            self.assertIsNone(ai.route_allowed(p, {}, False), p)
 
 
 class EncodedPathTest(unittest.TestCase):

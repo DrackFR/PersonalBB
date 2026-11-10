@@ -160,8 +160,17 @@ def _kv_filter_sql() -> str:
     return f"NOT ({keys}) AND NOT ({vals})"
 
 
-def _build_kv_public(conn: sqlite3.Connection) -> None:
-    conn.execute(f"CREATE TEMP TABLE {KV_VIEW} AS SELECT k, v, length(v) AS bytes FROM main.kv WHERE {_kv_filter_sql()}")
+def _build_kv_public(conn: sqlite3.Connection, kv_key=None) -> None:
+    """kv_key: optional predicate on (key, value); rows it rejects stay out too (the AI assistant's key classes)."""
+    if kv_key is None:
+        conn.execute(f"CREATE TEMP TABLE {KV_VIEW} AS SELECT k, v, length(v) AS bytes FROM main.kv WHERE {_kv_filter_sql()}")
+        return
+    conn.create_function("pbb_kv_key_ok", 2, lambda k, v: 1 if kv_key(k, v) else 0)
+    try:
+        conn.execute(f"CREATE TEMP TABLE {KV_VIEW} AS SELECT k, v, length(v) AS bytes FROM main.kv "
+                     f"WHERE {_kv_filter_sql()} AND pbb_kv_key_ok(k, v)")
+    finally:
+        conn.create_function("pbb_kv_key_ok", 2, None)  # gone before the caller's statement runs
 
 
 def _authorizer(action, arg1, arg2, dbname, source):
@@ -204,9 +213,12 @@ def _cell(v, secrets_: list[str]):
 
 # ------------------------------------------------------------------ query
 
-def run(sql: str, limit: int = DEFAULT_ROWS, deny_tables: set[str] | None = None) -> dict:
-    """deny_tables: extra tables this caller may not read (the AI assistant passes the private ones —
-    ledger, snapshots, its own conversations — unless the user allowed portfolio access)."""
+def run(sql: str, limit: int = DEFAULT_ROWS, deny_tables: set[str] | None = None, allow_table=None,
+        kv_key=None) -> dict:
+    """deny_tables: extra tables this caller may not read. allow_table: a predicate on every table the statement
+    reads (checked by the authorizer, so subqueries, CTEs and FTS shadow tables count too); False denies.
+    kv_key: a predicate on kv rows (key, value); kv_public keeps only the rows it accepts. The AI assistant passes
+    the last two (ai_exposure.py): unclassified, personal-without-permission and never-readable data stay out."""
     stmt = check_sql(sql)
     limit = max(1, min(int(limit or DEFAULT_ROWS), MAX_ROWS))
     conn = _connect()
@@ -214,14 +226,18 @@ def run(sql: str, limit: int = DEFAULT_ROWS, deny_tables: set[str] | None = None
     try:
         uses_kv = any(kind in ("word", "ident") and text.lower() == KV_VIEW for kind, text, _ in _tokens(stmt))
         if uses_kv:
-            _build_kv_public(conn)
+            _build_kv_public(conn, kv_key)
         conn.execute("PRAGMA query_only=ON")
         deadline = time.monotonic() + TIMEOUT_S
         conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 2000)
         extra = {t.lower() for t in deny_tables or ()}
-        conn.set_authorizer(_authorizer if not extra else lambda action, a1, a2, dbn, src: (
-            sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and (a1 or "").lower() in extra
-            else _authorizer(action, a1, a2, dbn, src)))
+
+        def authorizer(action, a1, a2, dbn, src):
+            if action == sqlite3.SQLITE_READ and ((a1 or "").lower() in extra
+                                                  or (allow_table is not None and not allow_table(a1 or ""))):
+                return sqlite3.SQLITE_DENY
+            return _authorizer(action, a1, a2, dbn, src)
+        conn.set_authorizer(authorizer if extra or allow_table is not None else _authorizer)
         try:
             cur = conn.execute(stmt)
             columns = [d[0] for d in cur.description or []]

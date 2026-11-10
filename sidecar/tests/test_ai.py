@@ -77,7 +77,7 @@ class AiTest(unittest.TestCase):
         store.db().execute("CREATE TABLE IF NOT EXISTS ledger_txn_probe (x)")
         out = ql.run("SELECT 1 AS one", deny_tables={"ledger_txn"})
         self.assertEqual(out["rows"], [[1]])
-        with self.assertRaises(ValueError):
+        with self.assertRaises(PermissionError):  # refused by ai_exposure's table class, with the reason
             ai.run_sql("SELECT * FROM ledger_txn", 10, False)
 
     def test_compact_keeps_head_and_tail(self):

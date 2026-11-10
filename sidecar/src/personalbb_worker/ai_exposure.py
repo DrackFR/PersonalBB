@@ -1,0 +1,879 @@
+"""What the ASK assistant may read: every GET route and every sqlite table of the worker, classified.
+
+Classes:
+  public   — market and other public data (quotes, filings, macro series, caches of them): always available;
+  personal — data the user created or that is derived from it (ledger, portfolio analytics, theses, decisions,
+             drawings, alerts and watch lists, snapshots, saved DCF / PLAN / CIX cases, paper orders, ALGO strategies
+             and jobs…): available only when the user turned on "allow_portfolio" in ASK → Ajustes;
+  never    — secrets, account and licence data, settings, diagnostics, backups, cache maintenance, side-effect jobs,
+             licensed data and the assistant's own logs: never, whatever the setting.
+
+The policy is an allow-list, so it fails closed: a route or table missing from ROUTES / TABLES (and a kv key outside
+KV) is refused with a reason, and test_ai_exposure fails until it is classified. When you add a GET route or a
+CREATE TABLE, add it here.
+
+Routes are classified by the pattern of the handler that would run: api_get normalises the path once (percent-
+decoding, '//' and trailing '/' collapsed, '.' / '..' segments and leftover escapes refused), finds the handler with
+the same first-match rule as the HTTP dispatcher, and checks that handler's class (PUBLIC_WHEN narrows a personal
+route by its query, SIDE_EFFECT_WHEN refuses queries that start paid or writing jobs). Without the user's permission
+a request naming a CIX custom index (NAME.CIX, CIX:NAME) is refused on any route, and redact() drops the personal
+marks a public result may carry (REDACT: watch-list flags, IV read from HIVG's B3 snapshots) and rows naming a
+custom index.
+
+Tables are checked by SQLite's authorizer on every table the statement reads (subqueries, CTEs, views, FTS shadow
+tables included), so no SQL spelling can reach a table without its class being checked; kv_public also drops rows
+whose key or value names a custom index.
+"""
+
+import re
+import urllib.parse
+
+PUBLIC, PERSONAL, NEVER = "public", "personal", "never"
+CLASSES = (PUBLIC, PERSONAL, NEVER)
+
+# ------------------------------------------------------------------ routes
+
+# Every registered GET route, by the app.ROUTE_MODULES entry that registers it, keyed by its exact pattern.
+ROUTES: dict[str, dict[str, str]] = {
+    "app:GET": {
+        r"^/api/health$": NEVER,
+        r"^/api/status$": NEVER,
+        r"^/api/search$": PUBLIC,
+        r"^/api/security/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/fin/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/prices/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/div/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/docs/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/series/([A-Za-z0-9:%_.\-]+)$": PUBLIC,
+        r"^/api/macro/([A-Za-z]+)$": PUBLIC,
+        r"^/api/bond$": PUBLIC,
+        r"^/api/screen$": PUBLIC,
+        r"^/api/ledger$": PERSONAL,
+        r"^/api/monitor$": PUBLIC,
+        r"^/api/news$": PUBLIC,
+        r"^/api/connectors$": NEVER,
+        r"^/api/crypto/markets$": PUBLIC,
+        r"^/api/bars/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+    },
+    "comps": {
+        r"^/api/comps/([A-Za-z0-9.]+)$": PUBLIC,
+        r"^/api/pro/([A-Za-z0-9.]+)$": PUBLIC,
+        r"^/api/pro-list$": PUBLIC,
+    },
+    "estimates": {
+        r"^/api/estimates/([A-Za-z0-9.]+)$": PUBLIC,
+        r"^/api/estimates/([A-Za-z0-9.]+)/history$": PUBLIC,
+    },
+    "notebook": {
+        r"^/api/nb$": NEVER,
+    },
+    "options": {
+        r"^/api/opt/([A-Za-z0-9.]+)$": PUBLIC,
+        r"^/api/opt/([A-Za-z0-9.]+)/history$": PUBLIC,
+        r"^/api/opt-strategy$": PUBLIC,
+    },
+    "futures": {
+        r"^/api/fut/([A-Za-z0-9]+)$": PUBLIC,
+        r"^/api/fut/([A-Za-z0-9]+)/history$": PUBLIC,
+        r"^/api/fut/([A-Za-z0-9]+)/specs$": PUBLIC,
+    },
+    "fii": {
+        r"^/api/fii/([A-Za-z0-9]+)$": PUBLIC,
+        r"^/api/fii/([A-Za-z0-9]+)/history$": PUBLIC,
+        r"^/api/fii/([A-Za-z0-9]+)/portfolio$": PUBLIC,
+        r"^/api/fii/([A-Za-z0-9]+)/reports$": PUBLIC,
+        r"^/api/fii-list$": PUBLIC,
+    },
+    "funds": {
+        r"^/api/fund/([A-Za-z0-9]+)$": PUBLIC,
+        r"^/api/funds-list$": PUBLIC,
+    },
+    "insiders": {
+        r"^/api/insiders/([A-Za-z0-9.]+)$": PUBLIC,
+    },
+    "tesouro": {
+        r"^/api/tesouro$": PUBLIC,
+        r"^/api/tesouro/history$": PUBLIC,
+        r"^/api/vna$": PUBLIC,
+    },
+    "stats_api": {
+        r"^/api/beta/([A-Za-z0-9.\-^]+)$": PUBLIC,
+        r"^/api/corr$": PUBLIC,
+        r"^/api/corr/pair$": PUBLIC,
+        r"^/api/events/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "drawings": {
+        r"^/api/drawings/([A-Za-z0-9.\-^]+)$": PERSONAL,
+    },
+    "performance": {
+        r"^/api/perf$": PERSONAL,
+        r"^/api/perf/stats$": PERSONAL,
+    },
+    "fx": {
+        r"^/api/fx/cross$": PUBLIC,
+    },
+    "focus": {
+        r"^/api/focus/summary$": PUBLIC,
+        r"^/api/focus/copom$": PUBLIC,
+        r"^/api/focus/monthly$": PUBLIC,
+        r"^/api/focus/history/([A-Za-z]+)$": PUBLIC,
+        r"^/api/focus/indicators$": PUBLIC,
+    },
+    "ecst": {
+        r"^/api/econ$": PUBLIC,
+        r"^/api/econ/weo/([A-Za-z0-9]{2,10})$": PUBLIC,
+    },
+    "econcal": {
+        r"^/api/calendar$": PUBLIC,
+    },
+    "curves": {
+        r"^/api/curve/([A-Za-z]{2})$": PUBLIC,
+        r"^/api/yields$": PUBLIC,
+        r"^/api/yields/spreads$": PUBLIC,
+    },
+    "calc": {
+        r"^/api/calc$": PUBLIC,
+    },
+    "curveanalytics": {
+        r"^/api/curve/br/analytics$": PUBLIC,
+    },
+    "totalreturn": {
+        r"^/api/tr/([A-Za-z0-9.\-^]+)$": PUBLIC,
+        r"^/api/tra$": PUBLIC,
+    },
+    "fields": {
+        r"^/api/fields$": PUBLIC,
+    },
+    "docviewer": {
+        r"^/api/doc$": PUBLIC,
+        r"^/api/doc/raw/([0-9a-f]{64})\.([a-z]+)$": NEVER,
+    },
+    "movers": {
+        r"^/api/movers$": PUBLIC,
+    },
+    "worldmarkets": {
+        r"^/api/wei$": PUBLIC,
+    },
+    "monitorfields": {
+        r"^/api/monitor/fields$": PUBLIC,
+    },
+    "risk": {
+        r"^/api/risk$": PERSONAL,
+    },
+    "attribution": {
+        r"^/api/attr$": PERSONAL,
+    },
+    "alerts": {
+        r"^/api/alerts$": PERSONAL,
+    },
+    "holders": {
+        r"^/api/holders/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "members": {
+        r"^/api/members$": PUBLIC,
+        r"^/api/members/([A-Za-z0-9^\-]+)$": PUBLIC,
+    },
+    "wacc": {
+        r"^/api/wacc/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "gmm": {
+        r"^/api/gmm$": PUBLIC,
+    },
+    "marketmap": {
+        r"^/api/mmap$": PUBLIC,
+    },
+    "weather": {
+        r"^/api/weather/cities$": PUBLIC,
+        r"^/api/weather$": PUBLIC,
+    },
+    "markethours": {
+        r"^/api/markets/hours$": PUBLIC,
+    },
+    "salt": {
+        r"^/api/salt$": PERSONAL,
+    },
+    "ql": {
+        r"^/api/ql$": NEVER,
+        r"^/api/ql/schema$": NEVER,
+    },
+    "nse": {
+        r"^/api/nse$": PUBLIC,
+        r"^/api/nse/stats$": PUBLIC,
+    },
+    "snapshots": {
+        r"^/api/snapshots$": PERSONAL,
+        r"^/api/snapshots/(\d+)$": PERSONAL,
+        r"^/api/snapshots/(\d+)/verify$": PERSONAL,
+        r"^/api/snapshots/(\d+)\.(json|csv)$": PERSONAL,
+    },
+    "apidoc": {
+        r"^/api/_routes$": NEVER,
+    },
+    "commodities": {
+        r"^/api/glco$": PUBLIC,
+    },
+    "ratepath": {
+        r"^/api/wirp/([A-Za-z]{2})$": PUBLIC,
+    },
+    "swaps": {
+        r"^/api/swap$": PUBLIC,
+    },
+    "cbank": {
+        r"^/api/cenb$": PUBLIC,
+        r"^/api/cenb/copom/(comunicado|ata)/(\d{1,4})$": PUBLIC,
+    },
+    "aircraft": {
+        r"^/api/air/aircraft$": PUBLIC,  # each aircraft's "watched" flag (air_watch) is dropped by REDACT
+        r"^/api/air/watch$": PERSONAL,
+        r"^/api/air/trail/([0-9A-Fa-f]{6})$": PERSONAL,
+        r"^/api/air/status$": NEVER,
+    },
+    "vessels": {
+        r"^/api/ship/vessels$": PUBLIC,
+        r"^/api/ship/vessel/(\d{9})$": PUBLIC,
+        r"^/api/ship/status$": NEVER,
+    },
+    "optimiser": {
+        r"^/api/portopt$": PERSONAL,
+    },
+    "backtest": {
+        r"^/api/btst$": PERSONAL,
+    },
+    "factors": {
+        r"^/api/fact$": PERSONAL,
+    },
+    "optbacktest": {
+        # vol=iv on a B3 name reads HIVG's local snapshots (ivhist.b3_points: only watched underlyings have them),
+        # so it is personal; PUBLIC_WHEN lets vol=hv and the Cboe path (TICKER.US) through
+        r"^/api/obt/([A-Za-z0-9.\-]+)$": PERSONAL,
+    },
+    "ivhist": {
+        r"^/api/hivg$": PUBLIC,
+        # B3 names add the ticker to the watch list (ivhist_watch) and return it: personal; PUBLIC_WHEN lets the
+        # other markets (Cboe-index path, no watch list) through; snapshot=1 (a paid brapi call) is in SIDE_EFFECT_WHEN
+        r"^/api/hivg/([A-Za-z0-9.\-^]+)$": PERSONAL,
+        r"^/api/hivg/([A-Za-z0-9.\-^]+)/backfill$": NEVER,
+    },
+    "lending": {
+        r"^/api/si$": PUBLIC,
+        r"^/api/si/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "relsec": {
+        r"^/api/rels/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "debentures": {
+        r"^/api/deb$": PUBLIC,
+        r"^/api/deb/([A-Za-z0-9]+)$": PUBLIC,
+    },
+    "vintages": {
+        r"^/api/vint$": PUBLIC,
+        r"^/api/vint/([A-Za-z0-9:%_.\-]+)/asof$": PUBLIC,
+        r"^/api/vint/([A-Za-z0-9:%_.\-]+)/compare$": PUBLIC,
+        r"^/api/vint/([A-Za-z0-9:%_.\-]+)$": PUBLIC,
+    },
+    "xl": {
+        r"^/api/xl/bdp$": PUBLIC,
+        r"^/api/xl/bdh$": PUBLIC,
+        r"^/api/xl/bds$": PUBLIC,
+        r"^/api/xl/flds$": PUBLIC,
+        r"^/api/xl/addin\.bas$": NEVER,
+    },
+    "events": {
+        r"^/api/ern$": PUBLIC,
+        r"^/api/ern/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/evts$": PUBLIC,
+    },
+    "dcf": {
+        r"^/api/dcf/([A-Za-z0-9.\-]+)/calc$": PUBLIC,
+        r"^/api/dcf/([A-Za-z0-9.\-]+)/cases$": PERSONAL,
+        r"^/api/dcf/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "pitshares": {
+        r"^/api/pitshares/([A-Za-z0-9]+)$": PUBLIC,
+        r"^/api/pitu$": PUBLIC,
+    },
+    "license": {
+        r"^/api/license/status$": NEVER,
+        r"^/api/license/users$": NEVER,
+        r"^/api/license/keys$": NEVER,
+        r"^/api/license/events$": NEVER,
+        r"^/api/app/info$": NEVER,
+    },
+    "vault": {
+        r"^/api/vault/status$": NEVER,
+    },
+    "ai": {
+        r"^/api/ai/status$": NEVER,
+        r"^/api/ai/conv$": NEVER,
+        r"^/api/ai/conv/([0-9a-f]{16})$": NEVER,
+        r"^/api/ai/doc/estimate$": NEVER,
+    },
+    "paper": {
+        r"^/api/paper$": PERSONAL,
+    },
+    "garch": {
+        r"^/api/garch/([A-Za-z0-9.\-^]+)$": PUBLIC,
+        r"^/api/vols/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "regimes": {
+        r"^/api/regm/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "quotes": {
+        r"^/api/quotes$": PUBLIC,
+    },
+    "cycles": {
+        r"^/api/cycl$": PUBLIC,
+    },
+    "inflation": {
+        r"^/api/infl$": PUBLIC,
+        r"^/api/infl/bei$": PUBLIC,
+    },
+    "credit": {
+        r"^/api/credit$": PUBLIC,
+    },
+    "usdmon": {
+        r"^/api/usdmon$": PUBLIC,
+    },
+    "liquidity": {
+        r"^/api/liq/holdings$": PERSONAL,
+        r"^/api/liq/market$": PUBLIC,
+        r"^/api/liq/global$": PUBLIC,
+        r"^/api/liq/stock/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "flow": {
+        r"^/api/flow$": PUBLIC,
+    },
+    "volcones": {
+        r"^/api/vcon/([A-Za-z0-9.\-^]+)$": PUBLIC,  # B3 IV point from HIVG's local snapshots: dropped by REDACT
+    },
+    "regimemap": {
+        r"^/api/rmap$": PUBLIC,
+    },
+    "exposure": {
+        r"^/api/expo$": PERSONAL,
+    },
+    "scenarios": {
+        r"^/api/scen$": PERSONAL,
+    },
+    "rrg": {
+        r"^/api/rrg$": PUBLIC,
+    },
+    "corrmap": {
+        r"^/api/corm$": PUBLIC,
+    },
+    "anomalies": {
+        r"^/api/anom$": PUBLIC,
+    },
+    "drawsignal": {
+        r"^/api/draw$": PUBLIC,
+        r"^/api/draw/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "thesis": {
+        r"^/api/tese$": PERSONAL,
+        r"^/api/tese/(\d+)$": PERSONAL,
+    },
+    "decisions": {
+        r"^/api/deci$": PERSONAL,
+        r"^/api/deci/stats$": PERSONAL,
+        r"^/api/deci/ledger$": PERSONAL,
+        r"^/api/deci/(\d+)$": PERSONAL,
+    },
+    "hypo": {
+        r"^/api/hypo$": PUBLIC,
+        r"^/api/hypo/grammar$": PUBLIC,
+    },
+    "rulebt": {
+        r"^/api/rbt/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "vtgt": {
+        r"^/api/vtgt$": PERSONAL,
+    },
+    "pairs": {
+        r"^/api/pair$": PUBLIC,
+        r"^/api/pair/scan$": PUBLIC,
+    },
+    "brfactors": {
+        r"^/api/fctr$": PUBLIC,
+    },
+    "seasstats": {
+        r"^/api/seas/sig/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "volsurface": {
+        r"^/api/ivs/([A-Za-z0-9.]+)$": PUBLIC,
+    },
+    "backup": {
+        r"^/api/backup$": NEVER,
+    },
+    "cachegc": {
+        r"^/api/cache/gc$": NEVER,
+    },
+    "diag": {
+        r"^/api/diag$": NEVER,
+    },
+    "settingsync": {
+        r"^/api/settings/sync$": NEVER,
+    },
+    "dvdcal": {
+        r"^/api/dvdcal$": PERSONAL,
+    },
+    "sectorpanel": {
+        r"^/api/sectorpanel$": PUBLIC,
+    },
+    "cvmfunds": {
+        r"^/api/fhld/([A-Za-z0-9]{4,12})$": PUBLIC,
+        r"^/api/fflow$": PUBLIC,
+        r"^/api/fflow/fund/(\d{14})$": PUBLIC,
+        r"^/api/fiim$": PUBLIC,
+        r"^/api/fiim/([A-Za-z0-9]{4,14})$": PUBLIC,
+    },
+    "iperatings": {
+        r"^/api/ratg/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/trns/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "nefin": {
+        r"^/api/nefin$": PERSONAL,
+    },
+    "altdata": {
+        r"^/api/alt/comex$": PUBLIC,
+        r"^/api/alt/ons$": PUBLIC,
+        r"^/api/alt/anp$": PUBLIC,
+        r"^/api/alt/caged$": PUBLIC,
+        r"^/api/td/history$": PUBLIC,
+        r"^/api/td/curve$": PUBLIC,
+    },
+    "nowcast": {
+        r"^/api/nowcast$": PUBLIC,
+    },
+    "termprem": {
+        r"^/api/termp$": PUBLIC,
+    },
+    "krns": {
+        r"^/api/krns/logistics$": PUBLIC,
+        r"^/api/krns/ports$": PUBLIC,
+        r"^/api/krns/routes$": PUBLIC,
+        r"^/api/krns/listener$": PUBLIC,
+        r"^/api/krns/news$": PUBLIC,
+        r"^/api/krns/img$": PUBLIC,
+        r"^/api/krns/trends$": PUBLIC,
+    },
+    "era": {
+        r"^/api/era$": PUBLIC,
+    },
+    "perps": {
+        r"^/api/perps$": PUBLIC,
+    },
+    "globalseries": {
+        r"^/api/series-catalogue$": PUBLIC,
+    },
+    "breadth": {
+        r"^/api/breadth$": PUBLIC,
+    },
+    "defi": {
+        r"^/api/defi/overview$": PUBLIC,
+        r"^/api/defi/tvl$": PUBLIC,
+        r"^/api/defi/chains$": PUBLIC,
+        r"^/api/defi/chain/([^/]+)$": PUBLIC,
+        r"^/api/defi/protocols$": PUBLIC,
+        r"^/api/defi/protocol/([A-Za-z0-9._%\-]+)$": PUBLIC,
+        r"^/api/defi/stablecoins$": PUBLIC,
+        r"^/api/defi/stablecoin/([A-Za-z0-9._%\-]+)$": PUBLIC,
+        r"^/api/defi/dexs$": PUBLIC,
+        r"^/api/defi/fees$": PUBLIC,
+        r"^/api/defi/yields$": PUBLIC,
+        r"^/api/defi/fng$": PUBLIC,
+        r"^/api/defi/detail/([^/]+)$": PUBLIC,
+    },
+    "predmkt": {
+        r"^/api/pred/markets$": PUBLIC,
+        r"^/api/pred/event/(kalshi|polymarket)/([A-Za-z0-9._\-]+)$": PUBLIC,
+        r"^/api/pred/history$": PUBLIC,
+        r"^/api/pred/book$": PUBLIC,
+        r"^/api/pred/fomc$": PUBLIC,
+        r"^/api/pred/copom$": PUBLIC,
+        r"^/api/pred/cpi$": PUBLIC,
+    },
+    "geqs": {
+        r"^/api/geqs/meta$": PUBLIC,
+        r"^/api/geqs/saved$": PERSONAL,
+    },
+    "plan": {
+        r"^/api/plan/saved$": PERSONAL,
+    },
+    "customindex": {
+        r"^/api/cix/saved$": PERSONAL,
+        r"^/api/cix/calc/([A-Za-z0-9_\-]+)$": PERSONAL,
+        r"^/api/cix/levels/([A-Za-z0-9_\-]+)$": PERSONAL,
+    },
+    "mna": {
+        r"^/api/mna$": PUBLIC,
+    },
+    "forecast": {
+        r"^/api/fcst$": PUBLIC,
+    },
+    "algo": {
+        r"^/api/algo/catalogue$": PERSONAL,
+        r"^/api/algo/strategy$": PERSONAL,
+        r"^/api/algo/job/([a-f0-9]{8,32})$": PERSONAL,
+        r"^/api/algo/jobs$": PERSONAL,
+    },
+    "factset": {
+        r"^/api/factset/status$": NEVER,
+        r"^/api/factset/fh/([A-Za-z0-9.\-]+)$": NEVER,
+        r"^/api/factset/consensus/([A-Za-z0-9.\-]+)$": NEVER,
+        r"^/api/factset/forward$": NEVER,
+    },
+}
+
+# Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
+# Without explicit tickers PORTOPT / BTST / VTGT use the LEDGER portfolio; NEFIN regresses it for ticker=PORT;
+# ALGO's strategy route returns the user's own code for "u:" ids, the built-in catalogue's for "b:" ids; HIVG
+# touches the B3 watch list only for tickers markets.route() does not know (the B3 path of ivhist.security_view);
+# OBT reads HIVG's B3 snapshots (which exist only for watched names) only with vol=iv on that same B3 path.
+
+def _explicit_tickers(q: dict, g: tuple = ()) -> bool:
+    toks = [t for t in re.split(r"[\s,;]+", str(q.get("tickers") or "")) if t]
+    vals = " ".join(str(v) for v in q.values()).upper()
+    return bool(toks) and not any(w in vals for w in ("LEDGER", "CURRENT"))
+
+
+def _not_b3_watch(q: dict, g: tuple) -> bool:
+    from . import markets  # the same call ivhist.security_view makes to pick its path
+    return bool(g) and markets.route(str(g[0])) is not None
+
+
+def _obt_not_b3_iv(q: dict, g: tuple) -> bool:
+    """OBT reads HIVG's B3 snapshots only with vol=iv on a name markets.route() does not know (optbacktest.iv_points;
+    the same parsing as h_obt)."""
+    return (q.get("vol") or "hv").lower() != "iv" or _not_b3_watch(q, g)
+
+
+PUBLIC_WHEN = {
+    r"^/api/portopt$": _explicit_tickers,
+    r"^/api/btst$": _explicit_tickers,
+    r"^/api/vtgt$": _explicit_tickers,
+    r"^/api/nefin$": lambda q, g: str(q.get("ticker") or "").strip().upper() not in ("PORT", "LEDGER"),
+    r"^/api/algo/strategy$": lambda q, g: str(q.get("id") or "").startswith("b:"),
+    r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _not_b3_watch,
+    r"^/api/obt/([A-Za-z0-9.\-]+)$": _obt_not_b3_iv,
+}
+
+# Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
+PUBLIC_WHEN_REASON = {
+    r"^/api/obt/([A-Za-z0-9.\-]+)$": ("vol=iv num ativo da B3 usa as séries de IV gravadas pelo HIVG (dados pessoais do "
+                                      "usuário, desativado em ASK → Ajustes): use vol=hv, ou TICKER.US nos EUA"),
+}
+
+# Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
+SIDE_EFFECT_WHEN = {
+    r"^/api/hivg/([A-Za-z0-9.\-^]+)$": lambda q, g: str(q.get("snapshot") or "").strip() not in ("", "0"),
+    # mode=market prices every roll with real B3 premiums: up to ~500 paid brapi Pro calls per run (mode=model is free)
+    r"^/api/obt/([A-Za-z0-9.\-]+)$": lambda q, g: (q.get("mode") or "model").lower() == "market",
+}
+
+# Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or
+# CIX:NAME (SERIES, sources/cix.py). Without the user's permission a request naming one is refused, whatever the
+# route, and results are cleaned of rows that name one (e.g. ECON search lists the saved indices).
+_CIX_REF = re.compile(r"\.CIX(?![A-Z0-9])|(?<![A-Z0-9])CIX\s*:")  # on upper-cased text, as markets.route reads it
+_CIX_ID = re.compile(r"[A-Z0-9_\-]\.CIX(?![A-Z0-9])|(?<![A-Z0-9])CIX\s*:\s*[A-Z0-9_\-]", re.I)  # a concrete id
+
+
+def references_custom_index(*values) -> bool:
+    """True when any value names a CIX custom index, also after up to two more rounds of percent-decoding (some
+    handlers decode their argument again)."""
+    for v in values:
+        s = str(v if v is not None else "")
+        for _ in range(3):
+            if _CIX_REF.search(s.upper()):
+                return True
+            u = urllib.parse.unquote(s)
+            if u == s:
+                break
+            s = u
+    return False
+
+
+def mentions_custom_index(text) -> bool:
+    """True when stored or returned text carries a concrete CIX id (NAME.CIX, CIX:NAME; not the CIX:<NOME> hint)."""
+    return bool(_CIX_ID.search(str(text or "")))
+
+
+_CIX_REASON = "índices customizados (CIX) são dados pessoais do usuário: desativado em ASK → Ajustes"
+
+_ROUTE_CLASS: dict[str, str] = {p: c for routes in ROUTES.values() for p, c in routes.items()}
+
+
+def route_class(pattern: str) -> str | None:
+    """The class of a registered GET pattern, or None when it is not classified."""
+    return _ROUTE_CLASS.get(pattern)
+
+
+_PERSONAL_REASON = ("dados pessoais do usuário (carteira, casos salvos, estratégias, alertas…): "
+                    "desativado em ASK → Ajustes")
+
+
+def route_reason(pattern: str, q: dict, allow_personal: bool, groups: tuple = ()) -> str | None:
+    """None when ASK may call the route with this query and these path groups, else the reason it may not."""
+    cls = _ROUTE_CLASS.get(pattern)
+    if cls is None:
+        return "rota sem classificação de privacidade: bloqueada para a IA (ai_exposure.ROUTES)"
+    if cls == NEVER:
+        return "rota não disponível para a IA"
+    if pattern in SIDE_EFFECT_WHEN and SIDE_EFFECT_WHEN[pattern](q, groups):
+        return ("esta consulta dispara uma tarefa com efeito colateral (chamada paga ou gravação): "
+                "não disponível para a IA")
+    if not allow_personal and references_custom_index(*groups, *q.keys(), *q.values()):
+        return _CIX_REASON
+    if cls == PERSONAL and not allow_personal:
+        if pattern in PUBLIC_WHEN and PUBLIC_WHEN[pattern](q, groups):
+            return None
+        if pattern in PUBLIC_WHEN_REASON:
+            return PUBLIC_WHEN_REASON[pattern]
+        if pattern in PUBLIC_WHEN:
+            return ("com estes parâmetros (ex.: sem 'tickers' explícitos; no HIVG, um ativo da B3, que entra na "
+                    "lista de acompanhamento — EUA: use TICKER.US) esta rota usa dados pessoais do usuário "
+                    "(desativado em ASK → Ajustes)")
+        return _PERSONAL_REASON
+    return None
+
+
+def listed(pattern: str, allow_personal: bool) -> bool:
+    """Whether the route goes into the API catalogue shown to the model."""
+    cls = _ROUTE_CLASS.get(pattern)
+    return cls == PUBLIC or (cls == PERSONAL and (allow_personal or pattern in PUBLIC_WHEN))
+
+
+# Public routes whose result carries a personal mark: {pattern: fn(result, path groups) -> result without it}, applied
+# when the user has not allowed personal data.
+
+def _drop_watched_flag(out, g=()):
+    """AIR: each aircraft says whether it is on the user's watch list (air_watch)."""
+    if isinstance(out, dict) and isinstance(out.get("aircraft"), list):
+        out = {**out, "aircraft": [{k: v for k, v in a.items() if k != "watched"} if isinstance(a, dict) else a
+                                   for a in out["aircraft"]]}
+    return out
+
+
+def _drop_watch_list(out, g=()):
+    """HIVG: the B3 poller state lists the watched underlyings (ivhist_watch)."""
+    if isinstance(out, dict) and isinstance(out.get("poller"), dict):
+        out = {**out, "poller": {k: v for k, v in out["poller"].items() if k != "watched"}}
+    return out
+
+
+_VCON_B3_NOTE = ("IV da B3 (séries gravadas pelo HIVG) omitida: dados pessoais do usuário, desativado em "
+                 "ASK → Ajustes")
+
+
+def _drop_b3_iv(out, g=()):
+    """VCON: on the B3 path (volcones.implied_points: markets.route() is None, no '^') the implied point and its notes
+    come from HIVG's local snapshots, which exist only for watched underlyings — a watched and an unwatched name must
+    look alike. Only the public Cboe points are kept (allow-list: a new source is dropped too), the notes and IV
+    errors are replaced by one fixed note."""
+    if not isinstance(out, dict):
+        return out
+    from . import markets
+    t = str(g[0] if g else out.get("ticker") or "").upper()
+    if markets.route(t) is not None or t.startswith("^"):
+        return out
+    implied = out.get("implied") if isinstance(out.get("implied"), list) else []
+    return {**out, "implied": [p for p in implied if isinstance(p, dict) and p.get("source") == "Cboe"],
+            "implied_notes": [_VCON_B3_NOTE],
+            "errors": [e for e in (out.get("errors") or []) if not str(e).startswith("IV")]}
+
+
+def _drop_local_path(out, groups=()):
+    """A strategy's absolute file path names the Windows user folder: the model gets the code, not where it lives."""
+    return {k: v for k, v in out.items() if k != "path"} if isinstance(out, dict) else out
+
+
+REDACT = {
+    r"^/api/air/aircraft$": _drop_watched_flag,
+    r"^/api/algo/strategy$": _drop_local_path,
+    r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _drop_watch_list,
+    r"^/api/vcon/([A-Za-z0-9.\-^]+)$": _drop_b3_iv,
+}
+
+
+def _json(x) -> str:
+    import json
+    return json.dumps(x, ensure_ascii=False, default=str)
+
+
+def _drop_custom_index_rows(x):
+    if isinstance(x, list):
+        return [_drop_custom_index_rows(v) for v in x if not mentions_custom_index(_json(v))]
+    if isinstance(x, dict):
+        return {k: _drop_custom_index_rows(v) for k, v in x.items()}
+    return x
+
+
+def redact(pattern: str, out, allow_personal: bool, groups: tuple = ()):
+    """The handler's result as the model may see it. Without the user's permission: the route's REDACT step (given
+    the path groups the handler got), then list rows naming a CIX custom index are dropped; a CIX id still left
+    anywhere refuses the whole result."""
+    if allow_personal:
+        return out
+    if pattern in REDACT:
+        out = REDACT[pattern](out, groups)
+    if mentions_custom_index(_json(out)):
+        out = _drop_custom_index_rows(out)
+        if mentions_custom_index(_json(out)):
+            raise PermissionError(_CIX_REASON)
+    return out
+
+
+_PCT_LEFT = re.compile(r"%[0-9A-Fa-f]{2}")
+_BAD_CHARS = re.compile(r"[\x00-\x20\x7f\\?#]")
+
+
+def normalize(raw: str) -> tuple[str, dict]:
+    """(path, query) of a local API path the model asked for, decoded and canonical, or ValueError.
+
+    The path is percent-decoded once; an escape still left after that (double encoding), whitespace, control
+    characters, backslashes, '?' or '#' inside the path and '.' / '..' segments are refused; empty segments ('//',
+    a trailing '/') are dropped. The query string is parsed separately and never becomes part of the path."""
+    s = str(raw or "").strip()
+    u = urllib.parse.urlsplit(s)
+    if u.scheme or u.netloc or not u.path.startswith("/"):
+        raise ValueError("use um caminho local começando com /api/")
+    try:
+        path = urllib.parse.unquote(u.path, errors="strict")
+    except UnicodeDecodeError:
+        raise ValueError("caminho com codificação inválida") from None
+    if _PCT_LEFT.search(path):
+        raise ValueError("caminho com codificação dupla não é aceito")
+    if _BAD_CHARS.search(path):
+        raise ValueError("caminho com caracteres não aceitos (espaço, controle, '\\', '?' ou '#')")
+    parts = [x for x in path.split("/") if x]
+    if any(x in (".", "..") for x in parts):
+        raise ValueError("segmentos '.' e '..' não são aceitos no caminho")
+    path = "/" + "/".join(parts)
+    if not path.lower().startswith("/api/"):  # '/API/…' is refused later by the class of what it would match
+        raise ValueError("use um caminho local começando com /api/")
+    return path, dict(urllib.parse.parse_qsl(u.query))
+
+
+def resolve(path: str, routes: list) -> tuple[str, object, tuple] | None:
+    """(pattern, handler, groups) of the route the HTTP dispatcher would run for a normalised path: the first
+    pattern in ROUTES_GET order that matches."""
+    for pattern, fn in routes:
+        m = re.match(pattern, path)
+        if m:
+            return pattern, fn, m.groups()
+    return None
+
+
+def resolve_any_case(path: str, routes: list) -> str | None:
+    """The first pattern that matches the path ignoring case: used only to refuse, never to run."""
+    for pattern, _ in routes:
+        if re.match(pattern, path, re.IGNORECASE):
+            return pattern
+    return None
+
+
+# ------------------------------------------------------------------ sqlite tables
+
+# Every table a worker module creates in the state database (plus SQLite's own), by class.
+TABLES: dict[str, str] = {
+    # store.py — public market data and the user's ledger
+    "security": PUBLIC, "company": PUBLIC, "fundamental_fact": PUBLIC, "fact_loaded": PUBLIC, "price_bar": PUBLIC,
+    "macro_obs": PUBLIC, "screen_metric": PUBLIC,
+    "ledger_txn": PERSONAL,
+    "kv": NEVER,  # QL reads it only through the filtered kv_public copy (below, and KV)
+    "kv_public": PUBLIC,  # ql.py's TEMP copy of kv, filtered by key class (KV) and credential patterns
+    "kv_access": NEVER,  # kvcache.py: cache access times (maintenance)
+    # the assistant's own usage log and conversations (ai.OWN_TABLES)
+    "ai_usage": NEVER, "ai_conv": NEVER,
+    "news_ai": PUBLIC,  # aidocs.py: cached AI briefs of public news
+    # user-authored or derived from the user's data
+    "snapshot": PERSONAL, "salt_rule": PERSONAL, "salt_trigger": PERSONAL, "alert_watch": PERSONAL,
+    "alert_item": PERSONAL, "air_watch": PERSONAL, "air_track": PERSONAL, "chart_drawing": PERSONAL,
+    "thesis": PERSONAL, "decision": PERSONAL, "dcf_case": PERSONAL, "plan_case": PERSONAL, "cix_def": PERSONAL,
+    "paper_order": PERSONAL, "ivhist_watch": PERSONAL, "news_source_state": PERSONAL,
+    "ivhist_b3": PERSONAL,  # B3 IV snapshots exist only for the watched underlyings: its tickers are the watch list
+    # public data caches
+    "algo_cvm_fact": PUBLIC, "algo_cvm_loaded": PUBLIC, "anbima_deb": PUBLIC, "bdi_raw": PUBLIC,
+    "brapi_fii_data": PUBLIC, "brapi_fii_list": PUBLIC, "brapi_fund_data": PUBLIC, "brapi_fund_list": PUBLIC,
+    "brapi_fut_bar": PUBLIC, "brapi_fut_snapshot": PUBLIC, "brapi_insider": PUBLIC, "brapi_opt_capture": PUBLIC,
+    "brapi_opt_hist": PUBLIC, "brapi_opt_raw": PUBLIC, "brapi_pro_list": PUBLIC, "brapi_pro_quote": PUBLIC,
+    "brapi_td_fetch": PUBLIC, "brapi_td_price": PUBLIC, "brapi_td_title": PUBLIC,
+    "brapi_opt_hist_usage": NEVER,  # request budget bookkeeping
+    "cvmf_cda_agg": PUBLIC, "cvmf_cda_fund": PUBLIC, "cvmf_cda_pos": PUBLIC, "cvmf_fii": PUBLIC, "cvmf_flow": PUBLIC,
+    "cvmf_loaded": PUBLIC, "cvmf_reg": PUBLIC,
+    "estimate": PUBLIC, "lending_open": PUBLIC, "lending_rate": PUBLIC,
+    "mna_doc": PUBLIC, "mna_filing": PUBLIC, "news_item": PUBLIC,
+    "nse_doc": PUBLIC, "nse_state": PUBLIC, "nse_fts": PUBLIC,
+    "nse_fts_data": PUBLIC, "nse_fts_idx": PUBLIC, "nse_fts_content": PUBLIC, "nse_fts_docsize": PUBLIC,
+    "nse_fts_config": PUBLIC,
+    "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
+    "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
+    # SQLite's own: the schema is public, counters and statistics are not needed
+    "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
+    "sqlite_sequence": NEVER, "sqlite_stat1": NEVER, "sqlite_stat2": NEVER, "sqlite_stat3": NEVER,
+    "sqlite_stat4": NEVER,
+}
+
+
+def table_class(name: str) -> str | None:
+    return TABLES.get((name or "").lower())
+
+
+def table_allowed(name: str, allow_personal: bool) -> bool:
+    cls = table_class(name)
+    return cls == PUBLIC or (cls == PERSONAL and allow_personal)
+
+
+def table_reason(name: str) -> str:
+    cls = table_class(name)
+    if cls is None:
+        return f"tabela {name}: sem classificação de privacidade, bloqueada para a IA (ai_exposure.TABLES)"
+    if cls == NEVER:
+        return f"tabela {name}: não disponível para a IA"
+    return f"tabela {name}: dados pessoais do usuário — desativado em ASK → Ajustes"
+
+
+# ------------------------------------------------------------------ kv keys (kv_public)
+
+# kv namespaces (the key up to its first ':'; a longer entry such as "geqs:saved" wins over "geqs"). A key in no
+# listed namespace stays out of kv_public for the assistant.
+KV: dict[str, str] = {
+    # user's data, or results derived from the ledger / saved definitions
+    "alerts": PERSONAL, "algo": PERSONAL, "cix": PERSONAL, "geqs:saved": PERSONAL, "riskgarch": PERSONAL,
+    "scen": PERSONAL, "vtgt": PERSONAL,
+    # analytics caches keyed (or signed) by a user-chosen universe, by default the W list: anomalies, RRG, ERA,
+    # pair scans. The key alone would tell the model which names the user follows.
+    "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,
+    # settings, account, licence, the assistant's own data, provider budgets and maintenance
+    "ai": NEVER, "air": NEVER, "cachegc": NEVER, "license": NEVER, "vault": NEVER, "session": NEVER,
+    "settings": NEVER, "sync": NEVER,
+    # public data caches and their freshness stamps
+    **{ns: PUBLIC for ns in (
+        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "brdth", "cal", "cenb", "cftc",
+        "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
+        "defi", "doc", "draw", "dvdcal", "ecb", "edgar", "eia", "ern", "estat", "events", "fact", "finnhub",
+        "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fxh", "garch", "geqs", "glco", "gmm", "hds", "hl",
+        "hypo", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
+        "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "rbt", "regm",
+        "screen", "seas", "sgs", "sgs-title", "swap", "termprem", "tesouro", "tiingo", "usfb", "vcon", "wacc", "wb",
+        "weather", "wei", "wirp", "yf")},
+}
+
+
+def kv_class(key: str) -> str | None:
+    k = str(key or "")
+    best = None
+    for ns in KV:
+        if (k == ns or k.startswith(ns + ":")) and (best is None or len(ns) > len(best)):
+            best = ns
+    return KV[best] if best else None
+
+
+def kv_allowed(key: str, allow_personal: bool, value=None) -> bool:
+    """Whether a kv row goes into kv_public for the model. Without permission a public-namespace row whose key or
+    value names a CIX custom index (an analytics cache of NAME.CIX, say) stays out too."""
+    cls = kv_class(key)
+    if allow_personal:
+        return cls in (PUBLIC, PERSONAL)
+    if cls != PUBLIC or references_custom_index(key):
+        return False
+    return value is None or not mentions_custom_index(value if isinstance(value, str) else str(value))

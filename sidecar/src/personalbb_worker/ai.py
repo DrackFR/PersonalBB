@@ -10,8 +10,10 @@ Windows Credential Manager (ANTHROPIC_API_KEY, set in SOURCES) and never reaches
 
 Safeguards:
   * read-only tools; POST routes are never reachable from the model;
-  * the user's ledger, portfolio analytics, snapshots and alert rules stay out unless allowed in settings
-    (the API routes are refused and QL cannot read those tables);
+  * an allow-list (ai_exposure.py) classifies every GET route, sqlite table and kv namespace as public, personal
+    or never: the user's data (ledger, portfolio analytics, snapshots, alerts, theses, decisions, saved DCF / PLAN /
+    CIX cases, paper orders, ALGO strategies and jobs…) stays out unless allowed in settings, and anything
+    unclassified is refused (the API routes are refused and QL's authorizer cannot read those tables);
   * tool results are wrapped as data and the system prompt tells the model to ignore instructions inside them;
   * a daily spend ceiling (US$, estimated from the token usage the API reports) stops new calls when reached;
   * every call's tokens and estimated cost are recorded in ai_usage.
@@ -21,12 +23,11 @@ import json
 import re
 import threading
 import time
-import urllib.parse
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import config, secrets, store
+from . import ai_exposure, config, secrets, store
 from .net import SourceError, now_iso, open_stream, record_ok, request_json
 
 SOURCE = "Anthropic"
@@ -382,28 +383,40 @@ def text_of(msg: dict) -> str:
 
 # ------------------------------------------------------------------ ASK tools
 
-# Accounts, the key vault, synced settings, notebook servers (their URLs carry a token), diagnostics, backups and
-# cache maintenance never reach the model, whatever the portfolio setting.
-# factset: licensed data shown to the user only — never sent to a model (factset.py)
-_NEVER = re.compile(r"^/api/(ai|connectors|doc/raw|xl/addin|status|_routes|health|license|vault|settings|nb|diag|backup|cache|factset)(/|$)")
-_PRIVATE = re.compile(r"^/api/(ledger|port|perf|risk|attr|snapshots?|snapshot|salt|alerts|fact|expo|scen|liq/holdings|tese|deci)(/|$)")
-PRIVATE_TABLES = {"ledger_txn", "snapshot", "salt_rule", "salt_trigger", "alert_watch", "air_watch", "chart_drawing",
-                  "thesis", "decision"}
+# What the model may read is an allow-list in ai_exposure.py: every GET route and sqlite table is public (always),
+# personal (only with allow_portfolio) or never (accounts, the key vault, settings, notebook servers, diagnostics,
+# backups, cache maintenance, licensed FactSet data, this module's own logs…); anything unclassified is refused.
+# Table sets kept for aidocs.nl_sql, which hides them from the schema it sends.
+PRIVATE_TABLES = {t for t, c in ai_exposure.TABLES.items() if c == ai_exposure.PERSONAL}
 OWN_TABLES = {"ai_usage", "ai_conv"}
 
 
+def _resolve_route(path: str, q: dict, allow_portfolio: bool):
+    """(pattern, handler, groups) the model may call for a path already normalised by ai_exposure.normalize, or
+    PermissionError / LookupError. The handler is found as the HTTP dispatcher finds it, and its pattern is what
+    gets classified, so the class always belongs to the code that runs."""
+    from . import app
+    hit = ai_exposure.resolve(path, app.ROUTES_GET)
+    if hit is None:
+        other = ai_exposure.resolve_any_case(path, app.ROUTES_GET)
+        why = other and ai_exposure.route_reason(other, q, allow_portfolio)
+        if why:
+            raise PermissionError(why)
+        raise LookupError(f"rota inexistente: {path}")
+    pattern, fn, groups = hit
+    why = ai_exposure.route_reason(pattern, q, allow_portfolio, groups)
+    if why:
+        raise PermissionError(why)
+    return pattern, fn, groups
+
+
 def route_allowed(path: str, q: dict, allow_portfolio: bool) -> str | None:
-    """None when the model may call this GET route, else the reason it may not."""
-    if _NEVER.match(path):
-        return "rota não disponível para a IA"
-    if allow_portfolio:
-        return None
-    if _PRIVATE.match(path):
-        return "dados da carteira/alertas do usuário: desativado em ASK → Ajustes"
-    if path in ("/api/portopt", "/api/btst", "/api/vtgt"):
-        vals = " ".join(str(v) for v in q.values()).upper()
-        if not q.get("tickers") or "LEDGER" in vals or "CURRENT" in vals:
-            return "sem 'tickers' explícitos esta rota usa a carteira do usuário (desativado em Ajustes)"
+    """None when the model may call this GET route, else the reason it may not (unknown routes included)."""
+    try:
+        norm, q2 = ai_exposure.normalize(path)
+        _resolve_route(norm, {**q2, **(q or {})}, allow_portfolio)
+    except (ValueError, LookupError, PermissionError) as e:
+        return str(e)
     return None
 
 
@@ -431,28 +444,34 @@ def compact(obj) -> str:
 
 
 def api_get(path: str, allow_portfolio: bool):
-    from . import app, docviewer
-    u = urllib.parse.urlsplit(path.strip())
-    if not u.path.startswith("/api/") or u.scheme or u.netloc:
-        raise ValueError("use um caminho local começando com /api/")
-    q = dict(urllib.parse.parse_qsl(u.query))
-    why = route_allowed(u.path, q, allow_portfolio)
-    if why:
-        raise PermissionError(why)
-    for pattern, fn in app.ROUTES_GET:
-        m = re.match(pattern, u.path)
-        if m:
-            out = fn(q, *m.groups())
-            if isinstance(out, (docviewer.Raw, Stream)):
-                raise ValueError("resposta binária — use o visualizador")
-            return out
-    raise LookupError(f"rota inexistente: {u.path}")
+    from . import docviewer
+    norm, q = ai_exposure.normalize(path)
+    pattern, fn, groups = _resolve_route(norm, q, allow_portfolio)
+    out = fn(q, *groups)
+    if isinstance(out, (docviewer.Raw, Stream)):
+        raise ValueError("resposta binária — use o visualizador")
+    return ai_exposure.redact(pattern, out, allow_portfolio, groups)  # personal marks in public results (watch flags, CIX)
 
 
 def run_sql(sql: str, limit: int, allow_portfolio: bool):
+    """QL for the model: SQLite's authorizer checks the class of every table the statement reads, and kv_public
+    keeps only the kv namespaces the model may see (ai_exposure.KV)."""
     from . import ql
-    deny = OWN_TABLES | (set() if allow_portfolio else PRIVATE_TABLES)
-    return ql.run(sql, min(max(int(limit or 100), 1), 300), deny_tables=deny)
+    refused: list[str] = []
+
+    def allow_table(name: str) -> bool:
+        if ai_exposure.table_allowed(name, allow_portfolio) and name.lower() not in OWN_TABLES:
+            return True
+        refused.append(name)
+        return False
+
+    try:
+        return ql.run(sql, min(max(int(limit or 100), 1), 300), allow_table=allow_table,
+                      kv_key=lambda k, v: ai_exposure.kv_allowed(k, allow_portfolio, v))
+    except ValueError:
+        if refused:
+            raise PermissionError(ai_exposure.table_reason(refused[0])) from None
+        raise
 
 
 TOOLS = [
@@ -633,7 +652,7 @@ def _catalogue(allow_portfolio: bool) -> str:
     from . import apidoc
     lines = []
     for r in sorted(apidoc.routes()["routes"], key=lambda r: r["path"]):
-        if r["method"] != "GET" or _NEVER.match(r["path"]) or (not allow_portfolio and _PRIVATE.match(r["path"])):
+        if r["method"] != "GET" or not ai_exposure.listed(r["pattern"], allow_portfolio):
             continue
         extra = f" ?{'&'.join(r['query'][:8])}" if r.get("query") else ""
         lines.append(f"- {r['path']}{extra} — {(r.get('summary') or r['module'])[:160]}")
@@ -675,9 +694,11 @@ to buy or sell.
 
 def _system(allow_portfolio: bool, allow_web: bool, catalogue: str) -> list[dict]:
     parts = [SYSTEM,
-             ("The user allowed access to their ledger, portfolio analytics and alert rules."
+             ("The user allowed access to their personal data: ledger, portfolio analytics, alerts, theses, "
+              "decisions and saved cases."
               if allow_portfolio else
-              "The user's ledger, portfolio analytics, snapshots and alert rules are private and not available to "
+              "The user's personal data (ledger, portfolio analytics, snapshots, alerts, theses, decisions, saved "
+              "DCF/PLAN/CIX cases, paper trades, ALGO strategies and jobs, drawings) is private and not available to "
               "you; if asked, say this is disabled in ASK → Ajustes."),
              ("You may use web_search for recent news or facts the terminal lacks; say when a fact came from the web "
               "and cite the page." if allow_web else "Web search is off: use only the terminal's data."),

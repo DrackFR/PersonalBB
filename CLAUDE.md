@@ -61,6 +61,13 @@ back with SQLite's backup API, and confirm `PRAGMA quick_check` = `ok`. The work
 
 The user allows external libraries in the worker (pydantic, numpy, pandas, scipy, statsmodels, matplotlib and similar;
 wheels are bundled in the installer, decision D1). Plan and
+- ASK exposure policy (`sidecar/src/personalbb_worker/ai_exposure.py`): the assistant reads only routes, tables and
+  kv namespaces classified there — `public` (always), `personal` (only with the ASK → Ajustes opt-in), `never`
+  (secrets, account, settings, diagnostics, side-effect jobs). **Unclassified = refused**, and `test_ai_exposure`
+  fails until every registered GET route and every table of a fresh database has a class. When you add a GET route,
+  add its pattern to `ROUTES` (plus `PUBLIC_WHEN` / `SIDE_EFFECT_WHEN` / `REDACT` when parameters or marks in the
+  result change the class); a new table goes into `TABLES`, a kv namespace the model may read into `KV`. Anything
+  the user wrote, or derived from the ledger, a watch list, a user-chosen universe or a saved definition, is personal.
 mechanics: `docs/openbb-implementation-plan.md` §1. **Until Phase 0 of that plan has landed (`personalbb_worker/packs.py`
 exists), the worker is still stdlib-only: do not import a third-party module anywhere.** After it lands:
 
