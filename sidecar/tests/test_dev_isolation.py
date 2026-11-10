@@ -278,7 +278,11 @@ class DevScriptTest(unittest.TestCase):
                 self.assertNotIn(got["PERSONALBB_PORT"], ("1420", "18100"))
                 self.assertEqual(got["PERSONALBB_WORKER_URL"], f"http://127.0.0.1:{worker}")
                 self.assertEqual(got["TAURI_DEV_URL"], f"http://127.0.0.1:{ui}")
-                digest = hashlib.sha256(str(co).rstrip("\\/").lower().encode("utf-8")).hexdigest()[:8]
+                # dev.ps1 hashes the full path as PowerShell resolves it (GetFullPath of $PSScriptRoot), which can be
+                # spelled differently from the temp path Python holds (CI runners: 8.3 short names, symlinked temp):
+                # take the REPO it reports, check it is this checkout, and hash that.
+                self.assertTrue(os.path.samefile(got["REPO"], co), (got["REPO"], co))
+                digest = hashlib.sha256(got["REPO"].rstrip("\\/").lower().encode("utf-8")).hexdigest()[:8]
                 self.assertEqual(got["WORKTREE_ID"], f"repo-{digest}")
                 state = Path(got["PERSONALBB_STATE_DIR"])
                 self.assertEqual(state, dev / "state" / f"repo-{digest}-slot{slot}")
