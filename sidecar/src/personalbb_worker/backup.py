@@ -10,18 +10,27 @@ those are the bulk of it, so they are left out of the copy (DERIVED_TABLES, cach
 Retention keeps the newest set of each of the last 14 days that have one and of each of the last 8 ISO weeks that
 have one.
 
-Restore, with PersonalBB closed: `python -m personalbb_worker.backup restore YYYY-MM-DD [file]`. It sets the current
-file aside under backups/pre-restore-<time>/ and writes the backup over it through SQLite, so the -wal file a killed
-worker leaves behind is consumed instead of being replayed over the restored data. By hand: delete
-personalbb.sqlite-wal and personalbb.sqlite-shm, then copy the backup over STATE_DIR/personalbb.sqlite.
+Restore, with PersonalBB closed: `python -m personalbb_worker.backup restore YYYY-MM-DD [file]` (runbook:
+docs/recovery.md). It refuses while a worker answers on this state's port, checks the backup (read-only, quick_check,
+expected tables) and copies it into a temp file in STATE_DIR through SQLite's backup API, checked and flushed, before
+it touches the current file. Only then are the current file and its -wal / -shm / -journal companions MOVED, never read,
+deleted or vacuumed, into backups/pre-restore-<UTC time>/ (so a malformed or missing file restores like a healthy one,
+and a stale -wal cannot be replayed over the restored data), and the copy is renamed into place. On any failure the
+backup is untouched, files already set aside are moved back when their place is still free, and the exact recovery
+steps are printed. Never delete -wal / -shm by hand: they may hold the newest writes.
 """
+import errno
+import os
 import re
 import shutil
+import socket
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 import traceback
+import urllib.parse
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -56,8 +65,10 @@ def backups_dir() -> Path:
 
 
 def databases() -> list[Path]:
-    """SQLite files directly in STATE_DIR (their -wal / -shm companions are not databases)."""
-    return sorted(p for p in config.STATE_DIR.iterdir() if p.is_file() and _is_sqlite(p))
+    """SQLite files directly in STATE_DIR (their -wal / -shm companions are not databases, and a dot file such as
+    the temp copy of an interrupted restore is not one of the user's)."""
+    return sorted(p for p in config.STATE_DIR.iterdir()
+                  if p.is_file() and not p.name.startswith(".") and _is_sqlite(p))
 
 
 def _is_sqlite(path: Path) -> bool:
@@ -182,25 +193,250 @@ def listing() -> dict:
             "automatic": _state["poller"], "last_run": _state["last"], "error": _state["error"]}
 
 
+# ---- restore -------------------------------------------------------------------------------------------------------
+
+# Files SQLite keeps next to a database. Set aside with it: a -wal or hot -journal left in place would be replayed over
+# the restored file. Moved before the database itself, so a hard kill midway leaves the database without its
+# companions (consistent as of its last checkpoint) rather than a stale -wal waiting for a new, empty database.
+COMPANIONS = ("-journal", "-wal", "-shm")
+# Tables every backup of that file has (store.SCHEMA since the first release): a file without them is not one.
+EXPECTED_TABLES = {"personalbb.sqlite": ("ledger_txn", "kv")}
+_TMP_PREFIX = ".restore-"
+
+
+class RestoreError(RuntimeError):
+    """A restore that did not happen; the message says what was left where and how to recover."""
+
+
+class WorkerRunning(RestoreError):
+    """A worker may have the state open: restoring under it would be undone or corrupted by its next write."""
+
+
+def _shell_lock_path() -> Path:
+    # The desktop shell's "I own the worker" lock (main.rs try_lock): std::env::temp_dir() is TMP/TEMP, like here.
+    return Path(tempfile.gettempdir()) / f"personalbb-worker-{config.PORT}.lock"
+
+
+def worker_running() -> str | None:
+    """Why a worker may be using STATE_DIR right now, or None. The worker writes no pid or lock file into STATE_DIR,
+    so it is found the way the desktop shell finds it: something accepting connections on config.HOST:config.PORT
+    (18100 for the installed app, PERSONALBB_PORT otherwise), or the shell's lock file held open (Windows: opened
+    share-exclusive while the shell supervises its worker). Conservative: any listener on that port counts, and a
+    probe that cannot run (sockets blocked) counts too."""
+    host = "127.0.0.1" if config.HOST in ("", "0.0.0.0", "::") else config.HOST
+    try:
+        with socket.create_connection((host, config.PORT), timeout=1):
+            return f"a program is listening on {host}:{config.PORT}, the PersonalBB worker's port"
+    except (ConnectionRefusedError, TimeoutError):
+        pass  # nothing listening
+    except OSError as e:
+        return f"could not check whether a worker listens on {host}:{config.PORT} ({e})"
+    lock = _shell_lock_path()
+    if os.name == "nt" and lock.is_file():
+        try:
+            with open(lock, "rb"):
+                pass
+        except PermissionError:
+            return f"the PersonalBB window holds {lock} (it supervises a worker and restarts it when it stops)"
+        except OSError:
+            pass
+    return None
+
+
+def _open_ro(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{urllib.parse.quote(path.as_posix(), safe='/:')}?mode=ro", uri=True, timeout=30)
+
+
+def _check_copy(path: Path, name: str) -> dict[str, int]:
+    """Row count of each table in `path`, after checking it is a sound SQLite file holding what `name` should hold.
+    Opened read-only: used on the chosen backup and on the temp copy, never on the file being replaced."""
+    if not _is_sqlite(path):
+        raise RestoreError(f"{path} is not a SQLite database")
+    try:
+        with closing(_open_ro(path)) as c:
+            check = c.execute("PRAGMA quick_check").fetchone()[0]
+            if check != "ok":
+                raise RestoreError(f"{path} failed its integrity check: {check}")
+            tables = [t for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE "
+                                              "'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name")]
+            missing = [t for t in EXPECTED_TABLES.get(name, ()) if t not in tables]
+            if not tables or missing:
+                raise RestoreError(f"{path} is not a backup of {name}: "
+                                   + (f"tables {', '.join(missing)} missing" if missing else "it has no tables"))
+            return {t: c.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
+    except sqlite3.DatabaseError as e:
+        raise RestoreError(f"{path} cannot be read ({e}); pick the set of another day") from e
+
+
+def _copy_into(source: Path, tmp: Path) -> None:
+    """The backup into `tmp` through SQLite's backup API (a page-exact, self-contained copy)."""
+    with closing(_open_ro(source)) as src, closing(sqlite3.connect(tmp)) as dst:
+        src.backup(dst)
+        dst.execute("PRAGMA journal_mode=DELETE")
+
+
+def _fsync(path: Path) -> None:
+    with open(path, "rb+") as f:
+        os.fsync(f.fileno())
+
+
+def _move(src: Path, dst: Path) -> None:
+    os.replace(src, dst)  # a rename: same volume (backups/ is inside STATE_DIR), never a copy-and-delete
+
+
+def _exists(p: Path) -> bool:
+    return p.exists() or p.is_symlink()
+
+
+def _remove_temp(tmp: Path) -> list[str]:
+    """Delete a temp copy (only ever a copy of a backup set); the names that could not be deleted."""
+    left = []
+    for p in (tmp, *(tmp.with_name(tmp.name + s) for s in COMPANIONS)):
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            left.append(str(p))
+    return left
+
+
+def _aside_dir() -> Path:
+    base = backups_dir() / f"pre-restore-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+    d, n = base, 1
+    while True:
+        try:
+            d.mkdir(parents=True)
+            return d
+        except FileExistsError:
+            n += 1
+            d = base.with_name(f"{base.name}-{n}")
+
+
+def _failure_report(exc: BaseException, day: date, name: str, source: Path, still_aside: list, aside: Path | None,
+                    back: list[str], temp_left: list[str], swapped: bool = False) -> str:
+    state = config.STATE_DIR
+    why = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        why += " (the disk is full: free space on the drive holding the state folder)"
+    elif isinstance(exc, PermissionError):
+        why += " (a program still has the file open: close PersonalBB, every window, and any SQLite viewer)"
+    if swapped:  # the interrupt landed after the rename that completes the restore
+        files = ", ".join(dst.name for _, dst in still_aside)
+        lines = [f"restore of {name} from {day.isoformat()} completed just before it was interrupted ({why}).",
+                 f"{state / name} now holds the backup {source} (not changed)."]
+        if still_aside:
+            lines.append(f"Your previous files ({files}) are in {aside}. They were moved, not read or changed.")
+        lines.append("To undo the restore, see \"Undo a restore\" in docs/recovery.md.")
+        if temp_left:
+            lines.append(f"Leftover temp files (safe to delete): {', '.join(temp_left)}.")
+        return "\n".join(lines)
+    lines = [f"restore of {name} from {day.isoformat()} did not complete: {why}",
+             f"The backup {source} was not changed."]
+    if not still_aside:
+        lines.append(f"The files set aside were moved back into {state}: the state is as it was before the restore."
+                     if back else f"Nothing was moved: {state / name} and its -wal/-shm files are as they were.")
+    else:
+        files = ", ".join(dst.name for _, dst in still_aside)
+        lines.append(f"Your previous files ({files}) are in {aside}. They were moved, not read or changed.")
+        if back:
+            lines.append(f"Already moved back into {state}: {', '.join(back)}. Do not start PersonalBB before step 2: "
+                         f"{name} and its -wal/-shm must be together (SQLite discards a -wal it cannot match).")
+            lines += ["To put them back together, with PersonalBB closed:",
+                      f"  1. move any {name}, {name}-wal, {name}-shm or {name}-journal now in {state}, other than "
+                      f"the ones just listed as moved back, into a new folder (do not delete them);"]
+        else:
+            lines += ["To go back to them, with PersonalBB closed:",
+                      f"  1. move any other {name}, {name}-wal, {name}-shm or {name}-journal now in {state} into a "
+                      f"new folder (do not delete them);"]
+        lines.append(f"  2. move every file from {aside} back into {state}.")
+    if temp_left:
+        lines.append(f"A temp copy of the backup could not be removed: {', '.join(temp_left)} (safe to delete: it is "
+                     f"only a copy of {source}).")
+    lines.append(f"To try again: close PersonalBB, fix the cause above, then run "
+                 f"`python -m personalbb_worker.backup restore {day.isoformat()}"
+                 f"{'' if name == 'personalbb.sqlite' else ' ' + name}`. Runbook: docs/recovery.md.")
+    return "\n".join(lines)
+
+
 def restore(day: date, name: str = "personalbb.sqlite") -> dict:
-    """Write the backup of `name` from `day`'s set over STATE_DIR/name. Only with the worker stopped: its open
-    connections and per-process schema checks would not see the swap. The current file is kept first."""
+    """Put the backup of `name` from `day`'s set in place of STATE_DIR/name, with the worker stopped (its open
+    connections and per-process schema checks would not see the swap; refused while one answers on config.PORT).
+
+    1. the backup is checked read-only (quick_check, expected tables) and copied into a temp file in STATE_DIR with
+       SQLite's backup API; the copy is checked again (same row counts) and flushed to disk;
+    2. the current file and its companions, whatever their state (healthy, malformed, empty, missing), are moved
+       unread into backups/pre-restore-<UTC time>/;
+    3. the copy is renamed into place.
+    A failure in 1 moves nothing; a failure in 2 or 3 moves the set-aside files back if their place is still free
+    (what was moved is read from the disk, so an interrupt landing right after a rename is accounted for; one landing
+    right after the swap in 3 is reported as a completed restore). Either way the backup is untouched and
+    RestoreError carries the recovery steps (an interrupt prints them to stderr and propagates)."""
+    if not name or Path(name).name != name or name.startswith(".") or name.endswith(COMPANIONS):
+        raise ValueError(f"not a state database name: {name!r}")
     source = backups_dir() / day.isoformat() / name
     if not source.is_file():
         raise FileNotFoundError(f"no backup of {name} on {day.isoformat()}")
     target = config.STATE_DIR / name
-    kept = None
-    with _lock, closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(target, timeout=30)) as dst:
-        if dst.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]:
-            kept = backups_dir() / f"pre-restore-{time.strftime('%Y%m%d-%H%M%S')}"
-            kept.mkdir(parents=True, exist_ok=True)
-            with closing(sqlite3.connect(kept / name)) as aside:
-                dst.backup(aside)
-        src.backup(dst)
-        check = dst.execute("PRAGMA quick_check").fetchone()[0]
-    if check != "ok":
-        raise RuntimeError(f"restored {name} failed its integrity check: {check}")
-    return {"restored": str(target), "from": str(source), "previous": str(kept / name) if kept else None}
+    with _lock:
+        busy = worker_running()
+        if busy:
+            raise WorkerRunning(f"restore refused: {busy}. Close PersonalBB (every window) and run it again; nothing "
+                                f"was changed.")
+        for old in config.STATE_DIR.glob(f"{_TMP_PREFIX}{name}-*"):  # a copy left by an interrupted restore
+            _remove_temp(old)
+        counts = _check_copy(source, name)
+        tmp = config.STATE_DIR / f"{_TMP_PREFIX}{name}-{os.getpid()}-{time.time_ns()}.tmp"
+        moved: list[tuple[Path, Path]] = []  # every set-aside rename, recorded BEFORE it runs
+        aside = None
+        swapping = False
+        try:
+            _copy_into(source, tmp)
+            copied = _check_copy(tmp, name)
+            if copied != counts:
+                raise RestoreError(f"the copy of {source} does not match it (row counts differ)")
+            _fsync(tmp)
+            busy = worker_running()  # again: a window may have restarted its worker meanwhile
+            if busy:
+                raise WorkerRunning(f"restore refused: {busy}. Close PersonalBB (every window) and run it again")
+            # Companions first, the main file last: cut short, the main file stays in place without its -wal (sound
+            # as of its last checkpoint) rather than a -wal without the file it belongs to.
+            present = [p for p in (*(target.with_name(name + s) for s in COMPANIONS), target) if _exists(p)]
+            if present:
+                aside = _aside_dir()
+                for p in present:
+                    moved.append((p, aside / p.name))
+                    _move(p, aside / p.name)
+            swapping = True
+            _move(tmp, target)
+        except BaseException as exc:
+            # What was moved is read from the disk, not from how far the code got: a Ctrl+C can land right after a
+            # rename returns. `aside` was created empty for this restore, so a file there was moved there by it.
+            done = [(p, dst) for p, dst in moved if _exists(dst)]
+            swapped = swapping and not _exists(tmp) and _exists(target)
+            # Put the set-aside files back only where nothing has appeared since (a worker restarted by an open window
+            # would have created a new, empty database there; after a completed swap the restored file is there).
+            # Main file first: cut short, a -wal is never back in the state folder without its main file.
+            if done and not swapped and not any(_exists(p) for p, _ in done):
+                for p, dst in reversed(done):
+                    try:
+                        _move(dst, p)
+                    except BaseException:  # stop; the report says which file is where
+                        break
+            back = [p.name for p, dst in done if not _exists(dst) and _exists(p)]
+            still_aside = [(p, dst) for p, dst in done if _exists(dst)]
+            if aside is not None and not still_aside:
+                try:
+                    aside.rmdir()  # empty: never removes a file
+                except OSError:
+                    pass
+            temp_left = _remove_temp(tmp)
+            report = _failure_report(exc, day, name, source, still_aside, aside, back, temp_left, swapped)
+            if not isinstance(exc, Exception):  # KeyboardInterrupt / SystemExit: keep it, but say what was left
+                print(report, file=sys.stderr, flush=True)
+                raise
+            raise (type(exc) if isinstance(exc, RestoreError) else RestoreError)(report) from exc
+    return {"restored": str(target), "from": str(source),
+            "previous": str(aside / name) if any(p == target for p, _ in moved) else None,
+            "set_aside": str(aside) if aside else None, "moved": [dst.name for _, dst in moved], "tables": counts}
 
 
 def _tick() -> bool:
@@ -249,9 +485,14 @@ def main(argv: list[str]) -> int:
         print("usage: python -m personalbb_worker.backup restore YYYY-MM-DD [file]  (with PersonalBB closed)",
               file=sys.stderr)
         return 2
-    out = restore(date.fromisoformat(argv[1]), *argv[2:])
-    print(f"restored {out['restored']} from {out['from']}" + (f"; previous file kept at {out['previous']}"
-                                                              if out["previous"] else ""))
+    try:
+        out = restore(date.fromisoformat(argv[1]), *argv[2:])
+    except (RestoreError, OSError, ValueError) as e:  # RestoreError's message holds the recovery steps
+        print(str(e), file=sys.stderr)
+        return 1
+    print(f"restored {out['restored']} from {out['from']}"
+          + (f"; previous files ({', '.join(out['moved'])}) moved to {out['set_aside']}" if out["moved"] else
+             "; there was no previous file"))
     return 0
 
 

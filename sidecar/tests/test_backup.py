@@ -140,6 +140,14 @@ class SnapshotTest(StateCase):
 
 
 class RestoreTest(StateCase):
+    def setUp(self):
+        super().setUp()
+        # The probe would look at config.PORT (18100: the user's own worker may well be running); test_backup_restore
+        # covers it on a port of its own.
+        patch = mock.patch.object(backup, "worker_running", return_value=None)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def kill_worker(self):
         """What child.kill() leaves: the -wal file with every change since the last checkpoint."""
         wal = self.state / "personalbb.sqlite-wal"

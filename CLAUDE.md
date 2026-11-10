@@ -34,17 +34,24 @@ again:
    user's browser tab there.
 4. The real folders are **read-only for Claude**: no writes, no deletes, no `VACUUM`, no restore — unless the user
    asks in this conversation. When the user asks for an inspection, open SQLite with
-   `sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)`. When something looks wrong, stop and tell the
+   `sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)`. If the file may be damaged or is 0 bytes, copy it
+   together with its `-wal`/`-shm` and open the copy (even `mode=ro` deletes the `-wal` of an empty main file). When something looks wrong, stop and tell the
    user before acting.
 5. **Sub-agent briefs must repeat rules 1–4** (paste this section or point to this file) and name the agent's own
    `PersonalBB-Dev\state\test-<agent>` dir. Agents delete their test dirs when done.
 6. Never print or log API keys, the SEC user agent or account data; never send them anywhere but their own provider.
 
 ### If the real database is damaged
-`python -m personalbb_worker.backup restore YYYY-MM-DD` cannot run on a malformed file (it reads it first to set it
-aside). With PersonalBB closed and the user's go-ahead: move `personalbb.sqlite`, `-wal`, `-shm` into
-`state\backups\pre-restore-<time>\` (moved, never deleted), copy the newest healthy `state\backups\<date>\personalbb.sqlite`
-back with SQLite's backup API, and confirm `PRAGMA quick_check` = `ok`. The worker rebuilds cached public data itself.
+Runbook: `docs/recovery.md`. Only with the user's go-ahead in this conversation and PersonalBB closed (every window):
+`python -m personalbb_worker.backup restore YYYY-MM-DD` (installed app: its bundled `python\python.exe`). It works
+whether `personalbb.sqlite` is healthy, malformed, empty or missing, and refuses while anything listens on the worker
+port (or the window holds its worker lock). It checks the backup read-only (quick_check, expected tables), copies it
+to a checked, fsynced temp file in `state\`, then **moves** `personalbb.sqlite`, `-wal`, `-shm` and `-journal` unread
+into `state\backups\pre-restore-<UTC time>\` (never deleted, never vacuumed) and renames the copy into place. Any
+failure, Ctrl+C included, leaves the backup and the previous files intact and prints which file is where and the
+recovery steps (exit 1). To undo a restore, see "Undo a restore" in the runbook. Never open the damaged original with
+SQLite in place (closing a connection to a malformed file deletes its `-wal`/`-shm`): copy the `pre-restore-…`
+folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached public data itself.
 
 ## 2. Working in this repo
 
@@ -54,13 +61,6 @@ back with SQLite's backup API, and confirm `PRAGMA quick_check` = `ok`. The work
 - Worker: the core stays Python **stdlib only**; third-party libraries (pydantic, numpy, pandas, scipy, statsmodels…)
   are **allowed** since 2026-11-09 (user decision) under the rules in section 3. UI: TypeScript; functions
   auto-register from `apps/desktop/src/functions/*.ts`; design for the two themes with `--bb-*` tokens.
-- Commit only when the user asks; every commit message starts with `[skip ci]` unless the user asks for CI. Commit
-  only your own hunks when another session has uncommitted work in the same files.
-
-## 3. Third-party Python libraries (decision of 2026-11-09)
-
-The user allows external libraries in the worker (pydantic, numpy, pandas, scipy, statsmodels, matplotlib and similar;
-wheels are bundled in the installer, decision D1). Plan and
 - ASK exposure policy (`sidecar/src/personalbb_worker/ai_exposure.py`): the assistant reads only routes, tables and
   kv namespaces classified there — `public` (always), `personal` (only with the ASK → Ajustes opt-in), `never`
   (secrets, account, settings, diagnostics, side-effect jobs). **Unclassified = refused**, and `test_ai_exposure`
@@ -68,6 +68,13 @@ wheels are bundled in the installer, decision D1). Plan and
   add its pattern to `ROUTES` (plus `PUBLIC_WHEN` / `SIDE_EFFECT_WHEN` / `REDACT` when parameters or marks in the
   result change the class); a new table goes into `TABLES`, a kv namespace the model may read into `KV`. Anything
   the user wrote, or derived from the ledger, a watch list, a user-chosen universe or a saved definition, is personal.
+- Commit only when the user asks; every commit message starts with `[skip ci]` unless the user asks for CI. Commit
+  only your own hunks when another session has uncommitted work in the same files.
+
+## 3. Third-party Python libraries (decision of 2026-11-09)
+
+The user allows external libraries in the worker (pydantic, numpy, pandas, scipy, statsmodels, matplotlib and similar;
+wheels are bundled in the installer, decision D1). Plan and
 mechanics: `docs/openbb-implementation-plan.md` §1. **Until Phase 0 of that plan has landed (`personalbb_worker/packs.py`
 exists), the worker is still stdlib-only: do not import a third-party module anywhere.** After it lands:
 
