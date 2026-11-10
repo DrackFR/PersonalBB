@@ -4,7 +4,7 @@
 // deterministically from the function name (no images, no randomness), dark like the widget ring reference.
 // Recipes (panels.ts RECIPES: ready workspaces of linked panels for a common task) lead the browsing view when the host
 // can open workspaces, and follow the function matches when filtering.
-import { registry } from "../command";
+import { hasFullHelp, loadHelp, registry } from "../command";
 import { t } from "../format";
 import { RECIPES, type Recipe } from "../panels";
 import type { FnDef } from "../types";
@@ -684,4 +684,6 @@ export function openGallery(host: GalleryHost): void {
   document.body.append(root);
   paint();
   input.focus();
+  // The filter also searches the help texts: the full ones once loaded (the boot registry has only first sentences).
+  if (!hasFullHelp()) loadHelp().then(() => { if (open?.root === root && input.value.trim()) paint(); }, () => {});
 }

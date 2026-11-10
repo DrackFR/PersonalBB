@@ -8,7 +8,12 @@
 //   export default { defs: [...], deps: [...], load: () => import("./x.ts") };
 //
 // defs is the metadata (every property but render) in call order; deps the sibling modules it imports (they register
-// first, as with static imports); load brings in the implementation on first use. Two kinds of module are imported
+// first, as with static imports); load brings in the implementation on first use. The help texts are most of that
+// metadata, and the boot needs only their first sentence (autocomplete, gallery cards, ASK's catalogue): defs carry
+// that summary, and <module>.ts?fnhelp serves the full texts ({ NAME: [pt, en] }, only those that differ), which the
+// build puts in one lazy chunk that loadHelp() (command.ts) fetches for HELP <FN>, the picker and the gallery filter.
+// Modules imported at boot keep only their names in defs (for the order): their own register() calls carry the rest.
+// Two kinds of module are imported
 // statically instead (eager): those the shell already imports at boot (functions/tools via panels.ts…, and the
 // siblings they import), and those whose metadata cannot be read this way — it needs browser state, the current
 // date, a register() outside a top-level call… (the build prints why). A module that does not import register is a
@@ -19,6 +24,7 @@ import vm from "node:vm";
 import ts from "typescript";
 
 export const QUERY = "?fnmeta";
+export const HELP_QUERY = "?fnhelp";
 
 /** Thrown for metadata the build cannot evaluate; the module then loads at boot. */
 class Unreadable extends Error {}
@@ -380,14 +386,40 @@ function countUses(sf, name) {
   return n;
 }
 
+/** The part of a help text the boot needs: through the end of its first sentence, as the shell cuts it
+ *  (gallery/search: /^.*?[.!?](\s|$)/; ASK and SEAR catalogues: up to /[.;:](\s|$)/), whichever ends later, so every
+ *  one of those cuts gives the same result on the summary as on the full text. A text either cut cannot find (no
+ *  sentence end on the first line) stays whole. */
+export function helpSummary(s) {
+  const sentence = /^.*?[.!?](\s|$)/.exec(s);
+  const clause = /[.;:](\s|$)/.exec(s);
+  if (!sentence || !clause) return s;
+  return s.slice(0, Math.max(sentence.index + sentence[0].length, clause.index + clause[0].length)).trimEnd();
+}
+
+const summarised = (d) => (Array.isArray(d.help) ? { ...d, help: d.help.map((h) => (typeof h === "string" ? helpSummary(h) : h)) } : d);
+
 /** The ?fnmeta module for an analysed file. */
 export function moduleCode(file, m) {
   const self = JSON.stringify(`./${path.basename(file)}`);
   const lines = m.sideEffects.map((s) => `import ${JSON.stringify(s)};`);
   if (m.eager) lines.push(`import ${self};`);
-  const load = m.defs?.length && !m.eager ? `, load: () => import(${self})` : "";
-  lines.push(`export default { defs: ${JSON.stringify(m.defs)}, deps: ${JSON.stringify(m.deps)}${load} };`);
+  const lazy = m.defs?.length && !m.eager;
+  const load = lazy ? `, load: () => import(${self})` : "";
+  // Loaded at boot: the module's register() calls carry the metadata, index.ts needs only the names (order).
+  const defs = m.defs && (m.eager ? m.defs.map((d) => ({ name: d.name })) : m.defs.map(summarised));
+  lines.push(`export default { defs: ${JSON.stringify(defs)}, deps: ${JSON.stringify(m.deps)}${load} };`);
   return lines.join("\n");
+}
+
+/** The ?fnhelp module: the full help texts the ?fnmeta summaries cut ({ NAME: [pt, en] }; empty for boot modules,
+ *  which register their full texts themselves). */
+export function helpCode(m) {
+  const out = {};
+  if (m.defs?.length && !m.eager) {
+    for (const d of m.defs) if (JSON.stringify(summarised(d).help) !== JSON.stringify(d.help)) out[d.name] = d.help;
+  }
+  return `export default ${JSON.stringify(out)};`;
 }
 
 /** Function modules the rest of src imports statically, plus the siblings those import: they load at boot anyway,
@@ -421,22 +453,34 @@ function cachedSource(file) {
   return src;
 }
 
-/** Vite plugin serving <functions dir>/<module>.ts?fnmeta. */
+/** Vite plugin serving <functions dir>/<module>.ts?fnmeta and ?fnhelp. */
 export function fnMeta({ dir }) {
   const fnDir = path.resolve(dir);
   const srcRoot = path.dirname(fnDir);
+  /** file -> { m, boot, stamps } — ?fnmeta and ?fnhelp share one analysis while none of the files it read changed. */
+  const memo = new Map();
+  const stamp = (f) => { try { const st = statSync(f); return `${st.mtimeMs}:${st.size}`; } catch { return ""; } };
+  const analysed = (file) => {
+    const boot = bootModules(fnDir, srcRoot).has(file);
+    const hit = memo.get(file);
+    if (hit && hit.boot === boot && hit.stamps.every(([f, s]) => stamp(f) === s)) return hit.m;
+    const m = analyze(file, { srcRoot, boot });
+    memo.set(file, { m, boot, stamps: m.files.map((f) => [f, stamp(f)]) });
+    return m;
+  };
   return {
     name: "pbb-fn-meta",
     enforce: "pre",
     load(id) {
-      if (!id.endsWith(QUERY)) return null;
+      const query = id.endsWith(QUERY) ? QUERY : id.endsWith(HELP_QUERY) ? HELP_QUERY : null;
+      if (!query) return null;
       // Vite ids use forward slashes on Windows too (D:/…); path.resolve gives the native form fnDir uses.
-      const file = path.resolve(id.slice(0, -QUERY.length));
+      const file = path.resolve(id.slice(0, -query.length));
       if (path.dirname(file) !== fnDir) return null;
-      const m = analyze(file, { srcRoot, boot: bootModules(fnDir, srcRoot).has(file) });
+      const m = analysed(file);
       for (const f of m.files) this.addWatchFile(f);
-      if (m.reason) this.warn(`${path.basename(file)} loads at boot: ${m.reason}`);
-      return moduleCode(file, m);
+      if (m.reason && query === QUERY) this.warn(`${path.basename(file)} loads at boot: ${m.reason}`);
+      return query === QUERY ? moduleCode(file, m) : helpCode(m);
     },
   };
 }

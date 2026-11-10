@@ -1,6 +1,6 @@
 // HELP, LAST, IMPORT (manual COTAHIST drop), STATUS.
 import { api, post } from "../api";
-import { lookup, registry } from "../command";
+import { loadHelp, lookup, registry } from "../command";
 import { big, date, t } from "../format";
 import { history, settings } from "../state";
 import { el, loading, showError, table, toast } from "../ui";
@@ -17,9 +17,14 @@ register({
   title: ["Ajuda", "Help"],
   usage: "HELP [FUNÇÃO]",
   help: ["Catálogo de funções ou ajuda detalhada de uma função.", "Function catalogue or detailed help for one function."],
-  render(v) {
-    const target = v.ctx.tails[0] && lookup(v.ctx.tails[0]);
+  async render(v) {
+    let target = v.ctx.tails[0] && lookup(v.ctx.tails[0]);
     if (target) {
+      // The boot registry has only the first sentence of the help of functions not loaded yet: fetch the full texts
+      // (one small chunk, once); if that fails the first sentence is shown.
+      await loadHelp().catch((e: unknown) => console.warn(e));
+      if (v.signal.aborted) return;
+      target = lookup(target.name) ?? target;
       v.subtitle(target.name);
       v.body.replaceChildren(el("div", { class: "help" },
         el("h3", {}, `${target.name} — ${t(...target.title)}`),

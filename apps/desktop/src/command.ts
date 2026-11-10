@@ -13,6 +13,37 @@ export function register(def: FnDef) {
   registry.set(def.name, def);
 }
 
+// Full help texts. The boot registry gives the functions not loaded yet only the first sentence of their help (the
+// build moves the rest to a lazy chunk, scripts/fn-meta.mjs); loadHelp() puts the full texts in. functions/index.ts
+// installs the loader.
+type HelpTexts = Record<string, [pt: string, en: string]>;
+let helpLoader: (() => Promise<HelpTexts>) | undefined;
+let helpDone: Promise<void> | undefined;
+let helpFull = false;
+
+export function setHelpLoader(load: () => Promise<HelpTexts>) {
+  helpLoader = load;
+}
+
+/** True once every registered function carries its full help. */
+export const hasFullHelp = () => helpFull;
+
+/** Resolves once every registered function carries its full help (at once after the first time). A failed load can
+ *  be retried by the next call; meanwhile the first sentences stay. */
+export function loadHelp(): Promise<void> {
+  helpDone ??= (helpLoader ? helpLoader() : Promise.resolve({} as HelpTexts)).then((texts) => {
+    for (const def of registry.values()) {
+      const full = texts[def.name];
+      if (full) def.help = full;
+    }
+    helpFull = true;
+  }, (e: unknown) => {
+    helpDone = undefined;
+    throw e;
+  });
+  return helpDone;
+}
+
 export function lookup(token: string): FnDef | undefined {
   const up = token.toUpperCase();
   const direct = registry.get(up);

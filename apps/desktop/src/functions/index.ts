@@ -1,11 +1,12 @@
 // Registers every terminal function: each ./<module>.ts here is picked up automatically.
 //
 // The build reads each module's register({...}) calls (scripts/fn-meta.mjs, query ?fnmeta) and ships only their
-// metadata — name, aliases, title, help, usage, tails, examples — in the boot bundle, so HELP, autocomplete, the
-// gallery and the function picker see every function; the implementation loads the first time a panel shows one.
+// metadata — name, aliases, title, usage, tails, examples and the first sentence of the help — in the boot bundle, so
+// HELP, autocomplete, the gallery and the function picker see every function; the implementation loads the first time
+// a panel shows one, the full help texts (query ?fnhelp, one lazy chunk) when loadHelp() asks for them.
 // Modules whose metadata cannot be read at build time load at boot (the build prints why); modules that do not
 // import register are helpers and register nothing.
-import { register, registry } from "../command";
+import { register, registry, setHelpLoader } from "../command";
 import { t } from "../format";
 import type { FnDef, View } from "../types";
 import { el } from "../ui";
@@ -13,7 +14,8 @@ import { el } from "../ui";
 type FnMeta = Omit<FnDef, "render">;
 
 interface FnModule {
-  /** register({...}) metadata in call order; null when the build could not read it (the module then loads at boot). */
+  /** register({...}) metadata in call order, help cut to its first sentence; only the names for modules loaded at
+   *  boot (their register() calls carry the rest); null when the build could not read it (it then loads at boot). */
   defs: FnMeta[] | null;
   /** Sibling modules it imports ("./charts.ts"): they register first, as with static imports. */
   deps: string[];
@@ -22,6 +24,9 @@ interface FnModule {
 }
 
 const modules = import.meta.glob<FnModule>(["./*.ts", "!./index.ts"], { query: "?fnmeta", import: "default", eager: true });
+/** Full help texts the summaries in defs cut ({ NAME: [pt, en] }); the build puts them all in one chunk. */
+const helpTexts = import.meta.glob<Record<string, [string, string]>>(["./*.ts", "!./index.ts"], { query: "?fnhelp", import: "default" });
+setHelpLoader(async () => Object.assign({}, ...(await Promise.all(Object.values(helpTexts).map((load) => load())))));
 
 /** HELP lists functions in registration order: these modules keep the order they had as static imports. Any other
  *  module follows alphabetically. */

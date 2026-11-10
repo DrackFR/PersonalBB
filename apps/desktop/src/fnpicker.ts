@@ -1,6 +1,6 @@
 // Function picker: a searchable list of every registered function, opened from a panel's title,
 // so a panel's content can be chosen by hand instead of typed on the command line.
-import { registry } from "./command";
+import { hasFullHelp, loadHelp, registry } from "./command";
 import { t } from "./format";
 import type { FnDef } from "./types";
 import { el } from "./ui";
@@ -51,4 +51,6 @@ export function pickFunction(anchor: HTMLElement, current: string | undefined, o
   open = { root, off: () => document.removeEventListener("mousedown", outside) };
   paint();
   input.focus();
+  // The tooltips show the help text: the full one once loaded (the boot registry has only first sentences).
+  if (!hasFullHelp()) loadHelp().then(() => { if (open?.root === root) paint(); }, () => {});
 }

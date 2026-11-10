@@ -63,6 +63,7 @@ export interface FnDef {
   /** Recognised tail tokens, so "CHART PETR4 5Y" can tell security from tail. */
   tails?: string[];
   usage: string;
+  /** For a function whose module has not loaded yet, only the first sentence until loadHelp() (command.ts) resolves. */
   help: [pt: string, en: string];
   /** Muscle-memory aliases, active only with ":alias on". */
   aliases?: string[];

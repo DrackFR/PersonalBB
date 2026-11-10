@@ -11,12 +11,13 @@ const worker = process.env.PERSONALBB_WORKER_URL ?? "http://127.0.0.1:18100";
 
 /** Chunks: everything the entry imports statically stays in one boot chunk (Rollup would otherwise split out the
  *  modules lazy chunks share with it, and their CSS would then load ahead of the global styles and themes); the
- *  libraries only lazily loaded functions use get their own cacheable chunks. */
+ *  libraries only lazily loaded functions use get their own cacheable chunks, and so do the full help texts. */
 function chunking(): Rollup.GetManualChunk {
   let boot: Set<string> | null = null;
   return (id, { getModuleIds, getModuleInfo }) => {
     if (/\/node_modules\/(lightweight-charts|fancy-canvas)\/.*\.m?js$/.test(id)) return "vendor-charts";
     if (/\/node_modules\/leaflet\/.*\.m?js$/.test(id)) return "vendor-leaflet";
+    if (id.endsWith("?fnhelp")) return "fn-help"; // full help texts (scripts/fn-meta.mjs): one lazy chunk, not one per module
     boot ??= staticClosure([...getModuleIds()].filter((m) => getModuleInfo(m)?.isEntry), getModuleInfo);
     return boot.has(id) ? "index" : undefined;
   };

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 // @ts-expect-error plain JS module without types
-import { analyze, bootModules, moduleCode } from "../scripts/fn-meta.mjs";
+import { analyze, bootModules, helpCode, helpSummary, moduleCode } from "../scripts/fn-meta.mjs";
 
 const root = mkdtempSync(path.join(tmpdir(), "fnmeta-"));
 const src = path.join(root, "src"), fn = path.join(src, "functions");
@@ -41,6 +41,52 @@ try {
     const code = moduleCode(file, m);
     assert.match(code, /^import "\.\/alpha\.css";/);
     assert.match(code, /load: \(\) => import\("\.\/alpha\.ts"\)/);
+  });
+
+  ok("boot metadata carries the first sentence of the help; ?fnhelp the full texts that differ", () => {
+    const file = write("functions/helped.ts", `
+      import { register } from "../command";
+      register({ name: "LONG", title: ["L", "L"], usage: "LONG", help: ["Primeira frase. Segunda frase longa.", "First sentence. Second, long one."], render() {} });
+      register({ name: "SHORT", title: ["S", "S"], usage: "SHORT", help: ["Só uma.", "Just one."], render() {} });
+    `);
+    const m = analyze(file, { srcRoot: src });
+    const defs = JSON.parse(/defs: (\[.*\]), deps:/.exec(moduleCode(file, m))![1]);
+    assert.deepEqual(defs.map((d: any) => d.help), [["Primeira frase.", "First sentence."], ["Só uma.", "Just one."]]);
+    assert.deepEqual(defs[0].title, ["L", "L"]);
+    const full = JSON.parse(/^export default (.*);$/.exec(helpCode(m))![1]);
+    assert.deepEqual(full, { LONG: ["Primeira frase. Segunda frase longa.", "First sentence. Second, long one."] });
+  });
+
+  ok("the help summary gives every shell cut of the full text (gallery, search, ASK and SEAR catalogues)", () => {
+    const gallery = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim().slice(0, 240);
+    const search = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim();
+    const ask = (s: string) => { const m = /[.;:](\s|$)/.exec(s); const y = m ? s.slice(0, m.index) : s; return y.length > 110 ? `${y.slice(0, 109)}…` : y; };
+    const sear = (s: string) => s.split(/[.;:](\s|$)/)[0].slice(0, 120);
+    const texts = [
+      "Curva de juros: DI1 e NTN-B. Mais texto depois; e mais.",
+      "Who holds it? Owners above 5%; then the rest. More.",
+      "Sem ponto final nenhum",
+      "Primeira linha sem fim\nsegunda linha. Fim.",
+      "Abre o painel (ex.: PETR4 DES) com o resumo. Depois: detalhes.",
+      "Valor 1.5 e 2.0 sem quebra. Fim do texto.",
+    ];
+    for (const s of texts) {
+      const sum = helpSummary(s);
+      assert.ok(s.startsWith(sum), s);
+      for (const cut of [gallery, search, ask, sear]) assert.equal(cut(sum), cut(s), `${cut.name}: ${s}`);
+    }
+    assert.equal(helpSummary("Curva de juros: DI1 e NTN-B. Mais texto depois; e mais."), "Curva de juros: DI1 e NTN-B.");
+    assert.equal(helpSummary("Sem ponto final nenhum"), "Sem ponto final nenhum");
+  });
+
+  ok("a module loaded at boot keeps only its names in ?fnmeta (its register() carries the rest), no ?fnhelp texts", () => {
+    const file = path.join(fn, "helped.ts");
+    const m = analyze(file, { srcRoot: src, boot: true });
+    assert.equal(m.eager, true);
+    const code = moduleCode(file, m);
+    assert.match(code, /import "\.\/helped\.ts";/);
+    assert.match(code, /defs: \[\{"name":"LONG"\},\{"name":"SHORT"\}\]/);
+    assert.equal(helpCode(m), "export default {};");
   });
 
   ok("a module without register is a helper: no defs, no loader", () => {
