@@ -242,6 +242,11 @@ Goal: gate G1, an identified candidate with all checks green. New feature work s
 | C05 | Boot JS under budget | K-C05 | done (`8589078`) — 454.8 KB / 170.5 KB gz vs limit 553.6 / 207.0, budget.json unchanged, builds reproducible |
 | C06 | Full check round on the candidate | consolidation | done — Python 3.12 and embedded 3.13.17: 2259 tests OK (1 skip: pandas pack); tsc, 6 UI entries, build, budget, cargo check/test/clippy pass; 5 critical flows smoked on 1442/18142 — **G1 reached, awaiting the user's acceptance** |
 
+User decisions at G1 (2026-11-10):
+- C07 (DCF with asof): **fully historical by default** — every input (rates, beta, capital structure, price, statements) as of the asof date; a missing one asks for an assumption or returns incomplete coverage. A hybrid mode exists only as an explicit opt-in, marked in the result with the date and source of each non-historical input; a current value never enters a historical valuation silently.
+- ASK: keep the default-deny policy of C02; personal data (portfolio, watch-list derived IV, saved cases…) is read once the user turns on "Permitir acesso à carteira" in ASK → Ajustes. OBT mode=market stays refused for the assistant (paid calls).
+- dev download cache stays separate from the installed app (C01); boot JS budget re-baselined (f83bdc8); BTST eligibility rules kept, unification is an open item.
+
 Follow-ups found during stage 1 (unclaimed; stage 2 items are C07–C12 of the audit plan):
 
 | Item | Source | Status |
@@ -254,3 +259,4 @@ Follow-ups found during stage 1 (unclaimed; stage 2 items are C07–C12 of the a
 | BTST: MAXSHARPE `ArithmeticError` from the optimiser fails the whole request instead of falling back to EW | C04 review | open |
 | ASK: `json_each`/`json_tree` refused by the authorizer (fail closed; usability); `/api/news` shows news_source_state flags; geqs ad-hoc scan rows sit in a public kv row | C02/C06 review | open, low |
 | `aidocs.nl_sql` schema prompt still lists never-class table names | C02 review | open, low |
+| MNA "SEC: SEC EDGAR: HTTP 500": EFTS full-text search answers intermittent 500s (not retried by net.py); one failure dropped the whole background scan | user screenshot 2026-11-10 | done (backlog-check session, 2026-11-10) — `mna._fts_get` retries EFTS 5xx twice (2 s, 4 s); a failed query no longer drops the others (stored; coverage not advanced, retried after 2 min; message says "falhou em N de 8 consultas"); a document the SEC fails to serve stays pending (round stops after 3); UI drops the doubled "SEC EDGAR:"; 2 tests; live 90-day scan in the sandbox OK. Not run: the installed app (needs a rebuild) |
