@@ -33,6 +33,21 @@ fall below 0.05 on the raw minimum), so the scan's `pvalue` is Bonferroni-adjust
 min(1, 2 p_min) (≤ 5% false positives per pair again); the one-direction p is `pvalue_raw` (the PAIR view of that
 direction shows it). Ranked by p-value, then half-life. With many pairs some low p-values are still luck (≈ 5% of
 unrelated pairs), so the scan reports how many pairs were tested.
+
+Extras (only with the `analysis` pack; without it `extras` is None and `needs_pack` is "analysis"; the stdlib numbers
+above are unchanged either way), all on the in-sample window:
+  * Johansen (1991) trace and max-eigenvalue tests of ln A, ln B (statsmodels `coint_johansen`), deterministic term
+    det_order = 0 (unrestricted constant: the series may drift, the cointegrating relation has no trend), lag order
+    k_ar_diff = p − 1 with p the VAR(levels) order picked by AIC (cap JO_CAP, `ic` selectable). Critical values are
+    statsmodels' (MacKinnon–Haug–Michelis 1999 response surfaces, 90/95/99%). Rank by the sequential trace test at 5%;
+    the first eigenvector scaled to 1 on ln A gives the Johansen hedge ratio, next to the Engle–Granger β.
+  * Granger causality in both directions on LOG RETURNS (stationary; levels would give spurious F), F-test of
+    "the p lags of the other series add nothing", lags p = 1…GR_CAP by AIC of the unrestricted regression (constant +
+    p own lags + p lags of the other), computed with the stdlib OLS here, p-value from the F distribution (scipy).
+    Returns-only Granger ignores the error-correction term, so for a cointegrated pair it can miss the leading leg.
+  * MacKinnon p-values and critical values from statsmodels (`mackinnonp`, `mackinnoncrit`, regression "c") next to the
+    stdlib ones. The p-value surface is MacKinnon (1994) in both (the 2010 paper only re-estimates the critical values
+    and adds finite-sample terms), so the two p-values agree to rounding; both are reported, with the difference.
 """
 
 import hashlib
@@ -42,7 +57,7 @@ from datetime import date, timedelta
 from operator import mul
 from statistics import NormalDist
 
-from . import store
+from . import packs, store
 from .net import now_iso
 
 ANN = 252
@@ -55,12 +70,17 @@ WINDOW_DEFAULT = 120
 MIN_OBS = 120
 SCAN_MAX = 15
 SCAN_CACHE = 2
+JO_CAP = 8        # max VAR order tried for the Johansen lag choice
+GR_CAP = 10       # max lags tried for Granger causality
+JO_DET = 0        # Johansen deterministic term: unrestricted constant
 _N = NormalDist()
 
-# MacKinnon (2010), Table 2 (constant): [τ∞, β₁, β₂] for 1%, 5%, 10%; N = number of variables.
+# MacKinnon (2010), "Critical Values for Cointegration Tests", Queen's Economics WP 1227, Table 2 (constant, "τc"):
+# [τ∞, β₁, β₂, β₃] for 1%, 5%, 10%; c(T) = τ∞ + β₁/T + β₂/T² + β₃/T³; N = number of variables (β₃ = 0 where the paper
+# gives none). Same numbers as statsmodels' tau_c_2010 (test_pairs_packs compares them).
 CRIT_C = {
-    1: ((-3.43035, -6.5393, -16.786), (-2.86154, -2.8903, -4.234), (-2.56677, -1.5384, -2.809)),
-    2: ((-3.89644, -10.9519, -22.527), (-3.33613, -6.1101, -6.823), (-3.04445, -4.2412, -2.720)),
+    1: ((-3.43035, -6.5393, -16.786, -79.433), (-2.86154, -2.8903, -4.234, -40.040), (-2.56677, -1.5384, -2.809, 0.0)),
+    2: ((-3.89644, -10.9519, -33.527, 0.0), (-3.33613, -6.1101, -6.823, 0.0), (-3.04445, -4.2412, -2.720, 0.0)),
 }
 # MacKinnon (1994) p-value surface (constant): τ*, τ_min, τ_max, small-p and large-p polynomial coefficients.
 P_C = {
@@ -159,7 +179,8 @@ def rolling_beta(x: list[float], y: list[float], window: int) -> list[float | No
 # ---------------------------------------------------------------- ADF / Engle–Granger
 
 def mackinnon_crit(N: int, nobs: int) -> dict:
-    return {lab: t0 + b1 / nobs + b2 / nobs ** 2 for lab, (t0, b1, b2) in zip(("1%", "5%", "10%"), CRIT_C[N])}
+    return {lab: t0 + b1 / nobs + b2 / nobs ** 2 + b3 / nobs ** 3
+            for lab, (t0, b1, b2, b3) in zip(("1%", "5%", "10%"), CRIT_C[N])}
 
 
 def mackinnon_p(stat: float, N: int) -> float:
@@ -241,6 +262,179 @@ def half_life(s: list[float]) -> dict:
     return {"b": b, "half_life": None, "theta": None}
 
 
+# ---------------------------------------------------------------- extras (analysis pack)
+
+def granger_f(y: list[float], x: list[float], p: int, start: int | None = None) -> dict:
+    """F-test that p lags of x add nothing to y_t = c + Σ a_i y_{t−i} + Σ b_i x_{t−i} + u (stdlib OLS).
+    Rows t = start…n−1 (default p). F = ((SSR_r − SSR_u)/p) / (SSR_u/(n_obs − 2p − 1)), df = (p, n_obs − 2p − 1)."""
+    n = len(y)
+    start = p if start is None else start
+    rows = list(range(start, n))
+    yy = [y[t] for t in rows]
+    one = [1.0] * len(rows)
+    own = [[y[t - i] for t in rows] for i in range(1, p + 1)]
+    oth = [[x[t - i] for t in rows] for i in range(1, p + 1)]
+    ru = ols_cols(yy, [one] + own + oth)
+    rr = ols_cols(yy, [one] + own)
+    df2 = len(rows) - 2 * p - 1
+    if df2 < 1 or ru["ssr"] <= 0:
+        raise ValueError("Granger: amostra curta")
+    f = ((rr["ssr"] - ru["ssr"]) / p) / (ru["ssr"] / df2)
+    return {"lags": p, "F": f, "df1": p, "df2": df2, "nobs": len(rows), "ssr_r": rr["ssr"], "ssr_u": ru["ssr"]}
+
+
+def granger_lag(y: list[float], x: list[float], cap: int, ic: str = "aic") -> int:
+    """Lag p in 1…cap minimising AIC (or BIC) of the unrestricted regression, all candidates on a common sample."""
+    n = len(y)
+    cap = max(1, min(cap, (n - 5) // 4))
+    rows = list(range(cap, n))
+    yy = [y[t] for t in rows]
+    best = None
+    for p in range(1, cap + 1):
+        cols = [[1.0] * len(rows)] + [[y[t - i] for t in rows] for i in range(1, p + 1)] + [[x[t - i] for t in rows] for i in range(1, p + 1)]
+        r = ols_cols(yy, cols)
+        k = 2 * p + 1
+        val = aic(r["ssr"], r["n"], k) if ic == "aic" else r["n"] * math.log(r["ssr"] / r["n"]) + k * math.log(r["n"])
+        if best is None or val < best[0]:
+            best = (val, p)
+    return best[1]
+
+
+def granger(ra: list[float], rb: list[float], cap: int = GR_CAP, ic: str = "aic", lags: int | None = None) -> dict:
+    """Both directions on stationary series (log returns). `a_to_b`: does A help predict B?"""
+    packs.require("analysis")
+    from scipy.stats import f as fdist
+    out = {}
+    for key, (y, x) in (("a_to_b", (rb, ra)), ("b_to_a", (ra, rb))):
+        p = lags or granger_lag(y, x, cap, ic)
+        g = granger_f(y, x, p)
+        g["pvalue"] = float(fdist.sf(g["F"], g["df1"], g["df2"]))
+        g["reject_5"] = g["pvalue"] < 0.05
+        out[key] = g
+    return out | {"ic": ic, "cap": cap, "series": "log returns"}
+
+
+def _johansen_k0(data, det_order: int):
+    """Johansen trace / max-eig for a VAR(1) in levels (no lagged differences), numpy. R0 = Δy_t, R1 = y_{t−1}, both
+    demeaned when det_order = 0 (unrestricted constant); S_ij = R_i'R_j / T; λ = eigenvalues of S11⁻¹ S10 S00⁻¹ S01;
+    trace_r = −T Σ_{i>r} ln(1 − λ_i), maxeig_r = −T ln(1 − λ_{r+1}); eigenvectors scaled to v'S11 v = 1. Critical
+    values: the same statsmodels tables (MacKinnon–Haug–Michelis 1999) as for k ≥ 1."""
+    import numpy as np
+    from types import SimpleNamespace
+    from statsmodels.tsa.coint_tables import c_sja, c_sjt
+    x = np.asarray(data, dtype=float)
+    r0, r1 = np.diff(x, axis=0), x[:-1]
+    if det_order == 0:
+        r0, r1 = r0 - r0.mean(0), r1 - r1.mean(0)
+    T, p = r0.shape
+    s00, s11, s01 = r0.T @ r0 / T, r1.T @ r1 / T, r0.T @ r1 / T
+    lam, vec = np.linalg.eig(np.linalg.solve(s11, s01.T @ np.linalg.solve(s00, s01)))
+    order = np.argsort(-lam.real)
+    lam, vec = lam.real[order], vec.real[:, order]
+    vec = vec / np.sqrt(np.einsum("ij,jk,ki->i", vec.T, s11, vec))
+    lr1 = np.array([-T * np.log(1 - lam[i:]).sum() for i in range(p)])
+    lr2 = -T * np.log(1 - lam)
+    cvm = np.array([c_sja(p - i, det_order) for i in range(p)])
+    cvt = np.array([c_sjt(p - i, det_order) for i in range(p)])
+    return SimpleNamespace(eig=lam, evec=vec, lr1=lr1, lr2=lr2, cvt=cvt, cvm=cvm)
+
+
+def johansen(la: list[float], lb: list[float], det_order: int = JO_DET, k_ar_diff: int | None = None,
+             maxlags: int = JO_CAP, ic: str = "aic") -> dict:
+    """Johansen trace / max-eigenvalue tests for (ln A, ln B). Lag order by VAR(levels) `ic` up to `maxlags`."""
+    packs.require("analysis")
+    import warnings
+    import numpy as np
+    from statsmodels.tsa.api import VAR
+    from statsmodels.tsa.vector_ar.vecm import coint_johansen
+    data = np.column_stack([la, lb])
+    n = len(la)
+    chosen = None
+    if k_ar_diff is None:
+        top = max(1, min(maxlags, (n - 1) // 10))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            chosen = int(VAR(data).select_order(maxlags=top).selected_orders[ic])
+        k_ar_diff = max(chosen - 1, 0)
+    # statsmodels 0.15 `coint_johansen` with k_ar_diff = 0 pairs Δy_t with the level y_t instead of y_{t−1} (lx =
+    # endog[:n][1:]), which gives a wrong statistic; for k_ar_diff ≥ 1 the pairing is y_{t−k} and correct (checked by
+    # hand in test_pairs_packs). So k_ar_diff = 0 is computed here (_johansen_k0), k ≥ 1 by statsmodels.
+    if k_ar_diff == 0 and det_order in (-1, 0):
+        res = _johansen_k0(data, det_order)
+    else:
+        if k_ar_diff == 0:
+            k_ar_diff = 1
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", np.exceptions.ComplexWarning)
+            res = coint_johansen(data, det_order, k_ar_diff)
+    if abs(np.imag(res.eig)).max() > 1e-10 or abs(np.imag(res.evec)).max() > 1e-10:
+        raise ValueError("Johansen: autovalores complexos")
+    eig, evec = np.real(res.eig), np.real(res.evec)
+    lr1, lr2, cvt, cvm = (np.asarray(v, dtype=float) for v in (res.lr1, res.lr2, res.cvt, res.cvm))
+    rank = 0
+    while rank < 2 and lr1[rank] > cvt[rank, 1]:
+        rank += 1
+    rank_max = 0
+    while rank_max < 2 and lr2[rank_max] > cvm[rank_max, 1]:
+        rank_max += 1
+    v = evec[:, 0] / evec[0, 0]
+    rows = [{"h0": f"r ≤ {r}" if r else "r = 0", "eig": float(eig[r]), "trace": float(lr1[r]), "trace_cv": [float(c) for c in cvt[r]],
+             "trace_reject_5": bool(lr1[r] > cvt[r, 1]), "maxeig": float(lr2[r]), "maxeig_cv": [float(c) for c in cvm[r]],
+             "maxeig_reject_5": bool(lr2[r] > cvm[r, 1])} for r in range(2)]
+    return {"det_order": det_order, "k_ar_diff": k_ar_diff, "var_order": chosen, "ic": ic, "maxlags": maxlags,
+            "nobs": n - k_ar_diff - 1, "levels": [90, 95, 99], "rows": rows, "rank": rank, "rank_maxeig": rank_max, "vector_identified": rank >= 1,
+            "vector": [float(v[0]), float(v[1])], "beta": float(-v[1])}
+
+
+def mackinnon_compare(stat: float, N_total: int, nobs: int) -> dict:
+    """Engle–Granger/ADF statistic against statsmodels' MacKinnon p and critical values (regression "c").
+    `N_total` = variables in the regression (2 = pair, 1 = plain ADF), statsmodels' own N."""
+    packs.require("analysis")
+    from statsmodels.tsa.adfvalues import mackinnoncrit, mackinnonp
+    p_sm = float(mackinnonp(stat, regression="c", N=N_total))
+    crit = mackinnoncrit(N=N_total, regression="c", nobs=nobs)
+    p_own = mackinnon_p(stat, N_total)
+    own = mackinnon_crit(N_total, nobs)
+    return {"stat": stat, "N": N_total, "nobs": nobs, "p_statsmodels": p_sm, "p_stdlib": p_own,
+            "p_diff": p_sm - p_own, "differ": abs(p_sm - p_own) > 5e-4,
+            "crit_statsmodels": {k: float(c) for k, c in zip(("1%", "5%", "10%"), crit)}, "crit_stdlib": own}
+
+
+def extras_block(la: list[float], lb: list[float], eg: dict, oos_stat: float | None, n_oos: int) -> dict:
+    """Everything the analysis pack adds, on the in-sample window (la, lb already cut). Each part fails alone."""
+    out: dict = {"window": "in-sample", "n": len(la)}
+    try:
+        j = johansen(la, lb)
+        j["beta_eg"] = eg["beta"]
+        j["beta_diff"] = j["beta"] - eg["beta"]
+        out["johansen"] = j
+    except Exception as e:  # noqa: BLE001 - a failed part must not hide the others
+        out["johansen"] = {"error": str(e)}
+    try:
+        ra = [b - a for a, b in zip(la, la[1:])]
+        rb = [b - a for a, b in zip(lb, lb[1:])]
+        out["granger"] = granger(ra, rb)
+        out["granger"]["caveat"] = [
+            "F homocedástico: com retornos de volatilidade agrupada (GARCH) rejeita H0 demais (≈10% no nível nominal de 5%); leia p-valores próximos de 5% com cautela.",
+            "Homoskedastic F: with volatility-clustered (GARCH) returns it over-rejects (≈10% at a nominal 5%); read p-values near 5% with caution."]
+        jr = out["johansen"].get("rank") if isinstance(out.get("johansen"), dict) else None
+        out["granger"]["ecm_hint"] = bool(jr and jr >= 1)
+        if out["granger"]["ecm_hint"]:
+            out["granger"]["ecm_note"] = [
+                "Johansen achou cointegração: o Granger só em retornos omite o termo de correção de erro; o modelo adequado seria um VECM.",
+                "Johansen found cointegration: returns-only Granger omits the error-correction term; a VECM would be the right model."]
+    except Exception as e:  # noqa: BLE001
+        out["granger"] = {"error": str(e)}
+    try:
+        mk = {"eg": mackinnon_compare(eg["stat"], 2, eg["nobs"] - 1)}
+        if oos_stat is not None:
+            mk["oos"] = mackinnon_compare(oos_stat, 1, n_oos - 1)
+        out["mackinnon"] = mk
+    except Exception as e:  # noqa: BLE001
+        out["mackinnon"] = {"error": str(e)}
+    return out
+
+
 # ---------------------------------------------------------------- back-test
 
 def simulate(dates: list[str], z: list[float], ra: list[float], rb: list[float], beta: float, entry: float,
@@ -310,7 +504,7 @@ def align(a: dict[str, float], b: dict[str, float], since: str) -> tuple[list[st
 
 
 def analyse(dates: list[str], pa: list[float], pb: list[float], split: float = SPLIT_DEFAULT, entry: float = ENTRY_DEFAULT,
-            exit_: float = EXIT_DEFAULT, cost_bps: float = COST_DEFAULT, window: int = WINDOW_DEFAULT) -> dict:
+            exit_: float = EXIT_DEFAULT, cost_bps: float = COST_DEFAULT, window: int = WINDOW_DEFAULT, extras_on: bool = True) -> dict:
     n = len(dates)
     if n < MIN_OBS:
         raise ValueError(f"poucos pregões em comum: {n} (mínimo {MIN_OBS})")
@@ -333,6 +527,9 @@ def analyse(dates: list[str], pa: list[float], pb: list[float], split: float = S
                    "pvalue": mackinnon_p(o["stat"], 1)}
         except ValueError:
             oos = None
+    extras = None
+    if extras_on and packs.available("analysis"):
+        extras = extras_block(la[:k], lb[:k], eg, oos["stat"] if oos else None, n - k)
     ra = [0.0] + [b / a - 1 for a, b in zip(pa, pa[1:])]
     rb = [0.0] + [b / a - 1 for a, b in zip(pb, pb[1:])]
     sims = {}
@@ -360,7 +557,8 @@ def analyse(dates: list[str], pa: list[float], pb: list[float], split: float = S
             "alpha": alpha, "beta": beta, "r2": eg["r2"],
             "eg": {"stat": eg["stat"], "lag": eg["lag"], "maxlag": eg["maxlag"], "nobs": eg["nobs"], "crit": eg["crit"],
                    "pvalue": eg["pvalue"], "cointegrated_5": eg["pvalue"] < 0.05},
-            "oos_adf": oos, "half_life": hl["half_life"], "ar_b": hl["b"], "theta": hl["theta"],
+            "oos_adf": oos, "extras": extras, "needs_pack": None if extras is not None or not extras_on else "analysis",
+            "half_life": hl["half_life"], "ar_b": hl["b"], "theta": hl["theta"],
             "sd": sd, "z_now": zn, "signal": state, "corr_returns": rho,
             "dates": dates, "z": [round(x, 4) for x in z], "spread": [round(x, 6) for x in spread],
             "rolling_beta": [None if x is None else round(x, 5) for x in rbeta], "window": window,

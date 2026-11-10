@@ -613,6 +613,11 @@ ROUTES: dict[str, dict[str, str]] = {
     "packs": {
         r"^/api/packs$": NEVER,
     },
+    # REG (OB-3.4, W5-4): y and x go through memorystats.load (public prices, SERIES ids, CALC expressions) — same
+    # class as /api/mstats; no ledger or portfolio id is accepted
+    "regression": {
+        r"^/api/reg$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.

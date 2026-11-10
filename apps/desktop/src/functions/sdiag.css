@@ -23,3 +23,5 @@
 .sd-bar.sd-out { fill: var(--down); }
 .sd-line { stroke: var(--bb-cyan); stroke-width: 1.8; fill: none; }
 .sd-dot { fill: var(--bb-amber); }
+.sd-pack { line-height: 1.5; }
+.sd-packlink { color: var(--bb-cyan); text-decoration: underline; cursor: pointer; }

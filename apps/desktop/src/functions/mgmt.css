@@ -86,3 +86,4 @@
 .mg-corr { border-collapse: collapse; font-size: 11px; font-family: var(--stack-num); }
 .mg-corr th { font-weight: 500; color: var(--text-muted); padding: 2px 6px; font-size: 10.5px; white-space: nowrap; }
 .mg-corr td { padding: 3px 6px; text-align: right; color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.mg-packlink { color: var(--bb-cyan); text-decoration: underline; cursor: pointer; }

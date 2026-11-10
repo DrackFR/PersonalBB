@@ -1,0 +1,10 @@
+/* REG (reg.ts) — extends sdiag.css (shared .sd-* chart and note classes); tokens only, both terminal themes. */
+.rg-x { width: 300px; }
+.rg-fit { stroke: var(--bb-amber); stroke-width: 1.6; fill: none; }
+.rg-leg { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); padding: 2px 4px; }
+.rg-leg i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--bb-cyan); margin-right: 4px; vertical-align: middle; }
+.rg-leg i.rg-b { border-top-color: var(--bb-amber); }
+.rg-sub { font-size: 11px; color: var(--text-muted); padding: 2px 4px 0; }
+.rg-info { color: var(--text-muted); }
+.rg-help { font-size: 11.5px; line-height: 1.45; padding: 4px 4px 6px; }
+.rg-help b { color: var(--bb-amber); font-weight: 600; }

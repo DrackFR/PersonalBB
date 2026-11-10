@@ -697,6 +697,7 @@ ROUTE_MODULES = (
     "optstrat",  # OSTR: option strategy builder - templates, auto leg selection, P&L curves, PoP (W3-2)
     "earnmove",  # ERNM: earnings implied move - straddle vs past post-results moves (W3-2)
     "packs",  # OB-0.2: optional-library packs (status / install / remove), W5-4
+    "regression",  # REG: regression workbench on securities / SERIES / CALC ids — analysis pack (OB-3.4, W5-4)
 )
 
 

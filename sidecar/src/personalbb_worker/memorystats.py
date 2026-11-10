@@ -1,5 +1,6 @@
 """SDIAG: statistical diagnostics of one series — distribution, normality, tails, dependence and memory (W2-3 / OB-1.6,
-the stdlib part; Shapiro–Wilk, Lilliefors and distribution fits wait for the scipy pack, OB-3.7).
+the stdlib part; Shapiro–Wilk, Lilliefors, Anderson–Darling and distribution fits are the `extras` block, which
+needs the `analysis` pack, OB-3.7).
 
 Input (GET /api/mstats): ?id= a security (PETR4, SPY.US, ^BVSP, BTC-USD.CRYPTO: adjusted closes, the CHART / BETA path)
 or a SERIES id (SGS:433, FRED:DGS10 …: app._series), or ?expr= a CALC expression (calc.h_calc). ?years= 1–40 (default 5
@@ -44,6 +45,24 @@ Variance ratio (Lo & MacKinlay 1988, overlapping, bias-corrected) for q = 2, 4, 
 mean reversion. Only meaningful when x are increments (returns / differences).
 
 Stationarity context: ADF and KPSS on x (forecast.py).
+
+Extras (`extras`, only with the `analysis` pack — scipy / statsmodels, imported lazily; without it `extras` is null and
+`needs_pack` = "analysis", everything above is unchanged; no stdlib port of Shapiro–Wilk / Lilliefors, decision of
+2026-11-10). H0 of every test: "x is drawn from a normal distribution" (sample size n; no degrees of freedom).
+  Shapiro–Wilk W and p (scipy.stats.shapiro, Royston 1992 / AS R94); the algorithm is calibrated for 3 <= n <= 5000, and
+  the series is already capped at MAX_OBS = 5000 most recent values, so it runs on all of them (if a caller ever passes
+  more, every ceil(n/5000)-th value is used and `subsampled` says so).
+  Lilliefors D = sup |F_n − Φ((x − x̄)/s)| (KS with estimated mean and s.d., statsmodels.stats.diagnostic.lilliefors);
+  p by pvalmethod="approx" (Dallal & Wilkinson 1986 formula; the Lilliefors 1967 table above p = 0.1); the "table"
+  p (interpolated Lilliefors table, clipped to [0.001, 0.2]) is returned too as `p_table`.
+  Anderson–Darling A² for the normal with estimated parameters (scipy.stats.anderson, critical values 15/10/5/2.5/1 %
+  of Stephens 1974) and p from the D'Agostino–Stephens (1986) formula on A*² = A²(1 + 0.75/n + 2.25/n²).
+  Fits by maximum likelihood on x (fitted on the standardised series for numerical stability, parameters mapped back):
+  normal, Student-t (df, loc, scale; best of several starting dfs), skew-normal, Laplace — log-likelihood, AIC = 2k − 2LL,
+  BIC = k ln n − 2LL, the KS distance to the fitted cdf (descriptive: its p is invalid with estimated parameters),
+  ranked by AIC; the implied VaR/ES (1 % / 5 %, both tails, per period, losses = −quantile) of every fit next to the
+  empirical ones. Normal-inverse-Gaussian / generalized hyperbolic are left out: scipy's numerical fits of them often
+  stop on a ridge of the likelihood (parameters not identified), so ranking them by AIC would mislead.
 Results are cached in memory per input and last observation.
 """
 
@@ -434,6 +453,169 @@ def variance_ratio(x: list[float], qs=VR_QS) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- extras (analysis pack: scipy / statsmodels)
+
+SW_MAX = 5000
+FIT_NAMES = ("norm", "t", "skewnorm", "laplace")
+FIT_K = {"norm": 2, "t": 3, "skewnorm": 3, "laplace": 2}
+FIT_PARAMS = {"norm": ("loc", "scale"), "t": ("df", "loc", "scale"), "skewnorm": ("a", "loc", "scale"),
+              "laplace": ("loc", "scale")}
+H0 = ["H0: a série é normal (média e desvio estimados)", "H0: the series is normal (mean and s.d. estimated)"]
+
+
+def ad_pvalue(a2: float, n: int) -> float:
+    """p of the Anderson–Darling normality test, case 4 (mean and variance estimated): D'Agostino & Stephens (1986,
+    table 4.9) on A*² = A²(1 + 0.75/n + 2.25/n²)."""
+    a = a2 * (1 + 0.75 / n + 2.25 / (n * n))
+    if a >= 0.6:
+        return math.exp(1.2937 - 5.709 * a + 0.0186 * a * a)
+    if a >= 0.34:
+        return math.exp(0.9177 - 4.279 * a - 1.38 * a * a)
+    if a >= 0.2:
+        return 1 - math.exp(-8.318 + 42.796 * a - 59.938 * a * a)
+    return 1 - math.exp(-13.436 + 101.14 * a - 223.73 * a * a)
+
+
+def shapiro_wilk(x: list[float]) -> dict:
+    from . import packs
+    packs.require("analysis")
+    from scipy import stats
+    n = len(x)
+    step = -(-n // SW_MAX)                       # ceil: deterministic thinning only above the algorithm's n limit
+    xs = x[::step] if step > 1 else x
+    w, p = stats.shapiro(xs)
+    return {"stat": float(w), "p": float(p), "n": len(xs), "subsampled": step > 1, "step": step,
+            "reject_5": bool(p < 0.05), "h0": H0}
+
+
+def lilliefors_test(x: list[float]) -> dict:
+    from . import packs
+    packs.require("analysis")
+    from statsmodels.stats.diagnostic import lilliefors
+    d, p = lilliefors(x, dist="norm", pvalmethod="approx")
+    _, pt = lilliefors(x, dist="norm", pvalmethod="table")
+    return {"stat": float(d), "p": float(p), "p_table": float(pt), "pvalmethod": "approx", "n": len(x),
+            "reject_5": bool(p < 0.05), "h0": H0}
+
+
+def anderson_darling(x: list[float]) -> dict:
+    from . import packs
+    packs.require("analysis")
+    import warnings
+    from scipy import stats
+    with warnings.catch_warnings():              # scipy >= 1.17 asks for `method`; the tabulated critical values are wanted
+        warnings.simplefilter("ignore", FutureWarning)
+        r = stats.anderson(x, dist="norm")
+    n = len(x)
+    crit = [{"level": float(l) / 100, "value": float(c)} for l, c in zip(r.significance_level, r.critical_values)]
+    c5 = next(c["value"] for c in crit if abs(c["level"] - 0.05) < 1e-9)
+    return {"stat": float(r.statistic), "p": ad_pvalue(float(r.statistic), n), "critical": crit, "n": n,
+            "reject_5": bool(r.statistic > c5), "h0": H0}
+
+
+def _fit_one(name: str, z: list[float]):
+    """MLE of one family on the standardised data z -> (scipy parameter tuple, loglik); best of several starts."""
+    import numpy as np
+    from scipy import stats
+    d = getattr(stats, name)
+    arr = np.asarray(z)
+    starts: list = [()]
+    if name == "t":
+        starts = [(df,) for df in (3.0, 6.0, 12.0, 30.0)]
+    elif name == "skewnorm":
+        starts = [(a,) for a in (0.0, -2.0, 2.0)]
+    best = None
+    for s in starts:
+        try:
+            par = d.fit(arr, *s)
+        except Exception:        # noqa: BLE001 — a start that does not converge is dropped, the others decide
+            continue
+        ll = float(np.sum(d.logpdf(arr, *par)))
+        if math.isfinite(ll) and (best is None or ll > best[1]):
+            best = (par, ll)
+    return best
+
+
+def _implied(d, par, qs=(0.01, 0.05), mean_exists: bool = True) -> list[dict]:
+    """VaR (loss = -quantile) and ES of both tails of the fitted distribution, per period. ES is None (infinite) when
+    the mean does not exist (Student-t with df <= 1)."""
+    import warnings
+    from scipy import integrate
+    out = []
+    for q in qs:
+        vl, vr = -float(d.ppf(q, *par)), float(d.ppf(1 - q, *par))
+        if mean_exists:
+            with warnings.catch_warnings():     # a heavy t (df just above 1) makes quad complain; the value is still used
+                warnings.simplefilter("ignore")
+                es_l = -integrate.quad(lambda u: d.ppf(u, *par), 0, q, limit=100)[0] / q
+                es_r = integrate.quad(lambda u: d.ppf(u, *par), 1 - q, 1, limit=100)[0] / q
+        else:
+            es_l = es_r = None
+        out.append({"q": q, "var_left": vl, "es_left": es_l, "var_right": vr, "es_right": es_r})
+    return out
+
+
+def fit_distributions(x: list[float]) -> dict:
+    """MLE fits ranked by AIC with the KS distance and the implied VaR/ES (parameters in the units of x)."""
+    from . import packs
+    packs.require("analysis")
+    import numpy as np
+    from scipy import stats
+    n = len(x)
+    m = math.fsum(x) / n
+    sd = statistics.pstdev(x)
+    z = [(v - m) / sd for v in x]
+    fits, errors = [], []
+    for name in FIT_NAMES:
+        try:
+            r = _fit_one(name, z)
+        except Exception as e:      # noqa: BLE001 — one failing family never takes the others down
+            errors.append({"name": name, "error": f"{type(e).__name__}: {e}"})
+            continue
+        if r is None:
+            errors.append({"name": name, "error": "no convergence"})
+            continue
+        par_z, ll_z = r
+        par = list(par_z)                          # location and scale are the last two parameters of every family
+        par[-2] = m + sd * par_z[-2]
+        par[-1] = sd * par_z[-1]
+        d = getattr(stats, name)
+        ll = ll_z - n * math.log(sd)
+        k = FIT_K[name]
+        try:
+            ks = float(stats.kstest(np.asarray(x), lambda v, d=d, p=tuple(par): d.cdf(v, *p)).statistic)
+        except Exception:           # noqa: BLE001
+            ks = None
+        try:
+            implied = _implied(d, tuple(par), mean_exists=not (name == "t" and par[0] <= 1))
+        except Exception as e:      # noqa: BLE001
+            implied = {"error": f"{type(e).__name__}: {e}"}
+        fits.append({"name": name, "k": k, "params": dict(zip(FIT_PARAMS[name], map(float, par))), "loglik": ll,
+                     "aic": 2 * k - 2 * ll, "bic": k * math.log(n) - 2 * ll, "ks": ks, "implied": implied})
+    fits.sort(key=lambda f: f["aic"])
+    for i, f in enumerate(fits):
+        f["rank"] = i + 1
+        f["delta_aic"] = f["aic"] - fits[0]["aic"]
+    return {"fits": fits, "errors": errors, "best": fits[0]["name"] if fits else None, "n": n,
+            "ks_note": ["a distância KS é descritiva: o p-valor é inválido com parâmetros estimados",
+                        "the KS distance is descriptive: its p-value is invalid with estimated parameters"]}
+
+
+def extras(x: list[float]) -> dict:
+    """Everything that needs the analysis pack (call only when packs.available("analysis"))."""
+    from . import packs
+    out = {}
+    for key, fn in (("shapiro", shapiro_wilk), ("lilliefors", lilliefors_test), ("anderson", anderson_darling),
+                    ("fit", fit_distributions)):
+        try:
+            out[key] = fn(x)
+        except packs.PackMissing:
+            raise
+        except Exception as e:      # noqa: BLE001 — one failing part never 500s SDIAG; the UI shows the error
+            out[key] = {"error": f"{type(e).__name__}: {e}"}
+    return out
+
+
 # ---------------------------------------------------------------- the whole diagnosis
 
 def detect_freq(dates: list[str]) -> str:
@@ -496,7 +678,10 @@ def diagnose(dates: list[str], values: list[float], tr: str = "RET", per_year: i
         if h and h["alpha"] and h["alpha"] <= 4:
             warnings.append("kurtosis_may_not_exist")
             break
+    from . import packs
+    ex = extras(x) if packs.available("analysis") else None
     return {"tr": tr, "auto": auto, "freq": freq, "n": n, "first": xd[0], "last": xd[-1],
+            "extras": ex, "needs_pack": None if ex else "analysis",
             "x_dates": xd[-1500:], "x": x[-1500:],
             "moments": mom, "jarque_bera": jarque_bera(x), "dagostino": dagostino(x),
             "hist": histogram(x, mom["mean"], mom["sd"]), "qq": qq(x),
@@ -545,7 +730,9 @@ def h_mstats(q):
     k = int(q["k"]) if (q.get("k") or "").isdigit() and int(q["k"]) >= 5 else None
     if not src["dates"]:
         raise LookupError("sem observações")
-    key = (src["kind"], src["id"], tr, src["years"], k, src["dates"][-1], len(src["dates"]), src["values"][-1])
+    from . import packs
+    key = (src["kind"], src["id"], tr, src["years"], k, src["dates"][-1], len(src["dates"]), src["values"][-1],
+           packs.available("analysis"))
     with _lock:
         hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:

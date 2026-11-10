@@ -3,7 +3,9 @@
 // normal, Q–Q, moments with normal-theory and bootstrap standard errors, Jarque–Bera / D'Agostino K²), 2) tails
 // (empirical vs Gaussian VaR/ES at 1 % and 5 %, Hill tail index with its plot), 3) dependence (ACF of x and x²,
 // Ljung–Box / McLeod–Li), 4) memory (Hurst by R/S with the small-sample bias and DFA against a shuffle null, the
-// Lo–MacKinlay variance ratio, ADF/KPSS). Every statistic carries its reading and its limits in pt/en.
+// Lo–MacKinlay variance ratio, ADF/KPSS). Every statistic carries its reading and its limits in pt/en. With the
+// `analysis` pack the worker adds `extras` (Shapiro–Wilk, Lilliefors, Anderson–Darling, MLE fits ranked by AIC with the
+// implied VaR/ES, OB-3.7); without it `needs_pack` shows a non-blocking install hint (packs.ts).
 import "./sdiag.css";
 import { api, qs } from "../api";
 import { MARKETS, register, withMarket } from "../command";
@@ -46,8 +48,8 @@ register({
   usage: "SDIAG <ATIVO|SÉRIE|EXPRESSÃO> [RET|PCT|DIFF|LEVEL|AUTO] [<n>Y] [K<n>]",
   examples: ["SDIAG PETR4", "SDIAG SPY US 10Y", "SDIAG SGS:433", "SDIAG FRED:DGS10 DIFF", "SDIAG ACC(SGS:433,12)"],
   help: [
-    "Diagnóstico estatístico de qualquer série: retornos de um ativo (preços ajustados por proventos), um id do SERIES (SGS:, FRED:, WB:, …) ou uma expressão do CALC. Transformação: RET log-retornos (padrão para ativos), PCT retornos simples, DIFF primeira diferença, LEVEL o nível, AUTO (padrão para séries) nível se o KPSS não rejeitar estacionariedade, senão a diferença. 1) Distribuição: histograma contra a normal, Q–Q, média, desvio, assimetria e curtose em excesso com erro-padrão teórico (normal) e por bootstrap, Jarque–Bera e D'Agostino K². 2) Caudas: VaR e ES empíricos a 1% e 5% nas duas caudas contra a normal; índice de cauda de Hill (k = 5% de n, K<n> muda; só quando a cauda tem ≥ 20 valores) com o gráfico de Hill. 3) Dependência: autocorrelação de x e de x² com Ljung–Box (em x² é o teste de McLeod–Li para efeitos ARCH). 4) Memória: expoente de Hurst por R/S (com o viés de amostra pequena de Anis–Lloyd–Peters e a versão corrigida) e por DFA, comparados à faixa de 30 embaralhamentos da própria série; razão de variâncias de Lo–MacKinlay (z robusto a heterocedasticidade); ADF e KPSS. Cada estatística traz a leitura e os limites. Hurst, razão de variâncias e normalidade sobre o NÍVEL de preços não fazem sentido — use retornos.",
-    "Statistical diagnostics of any series: a security's returns (dividend-adjusted prices), a SERIES id (SGS:, FRED:, WB:, …) or a CALC expression. Transform: RET log returns (default for securities), PCT simple returns, DIFF first difference, LEVEL the level, AUTO (default for series) level when KPSS does not reject stationarity, else the difference. 1) Distribution: histogram vs normal, Q–Q, mean, s.d., skewness and excess kurtosis with normal-theory and bootstrap standard errors, Jarque–Bera and D'Agostino K². 2) Tails: empirical VaR and ES at 1% and 5% in both tails vs the normal; Hill tail index (k = 5% of n, K<n> changes it; only when the tail has ≥ 20 values) with the Hill plot. 3) Dependence: autocorrelation of x and x² with Ljung–Box (on x² it is the McLeod–Li test for ARCH effects). 4) Memory: Hurst exponent by R/S (with the Anis–Lloyd–Peters small-sample bias and the corrected value) and by DFA, against the band of 30 shuffles of the series itself; Lo–MacKinlay variance ratio (heteroskedasticity-robust z); ADF and KPSS. Every statistic shows its reading and limits. Hurst, variance ratio and normality on price LEVELS are meaningless — use returns.",
+    "Diagnóstico estatístico de qualquer série: retornos de um ativo (preços ajustados por proventos), um id do SERIES (SGS:, FRED:, WB:, …) ou uma expressão do CALC. Transformação: RET log-retornos (padrão para ativos), PCT retornos simples, DIFF primeira diferença, LEVEL o nível, AUTO (padrão para séries) nível se o KPSS não rejeitar estacionariedade, senão a diferença. 1) Distribuição: histograma contra a normal, Q–Q, média, desvio, assimetria e curtose em excesso com erro-padrão teórico (normal) e por bootstrap, Jarque–Bera e D'Agostino K²; com o pacote analysis (instalável sob demanda): Shapiro–Wilk, Lilliefors, Anderson–Darling e ajustes por máxima verossimilhança (normal, t, normal assimétrica, Laplace) ordenados por AIC, com VaR/ES implícitos. 2) Caudas: VaR e ES empíricos a 1% e 5% nas duas caudas contra a normal; índice de cauda de Hill (k = 5% de n, K<n> muda; só quando a cauda tem ≥ 20 valores) com o gráfico de Hill. 3) Dependência: autocorrelação de x e de x² com Ljung–Box (em x² é o teste de McLeod–Li para efeitos ARCH). 4) Memória: expoente de Hurst por R/S (com o viés de amostra pequena de Anis–Lloyd–Peters e a versão corrigida) e por DFA, comparados à faixa de 30 embaralhamentos da própria série; razão de variâncias de Lo–MacKinlay (z robusto a heterocedasticidade); ADF e KPSS. Cada estatística traz a leitura e os limites. Hurst, razão de variâncias e normalidade sobre o NÍVEL de preços não fazem sentido — use retornos.",
+    "Statistical diagnostics of any series: a security's returns (dividend-adjusted prices), a SERIES id (SGS:, FRED:, WB:, …) or a CALC expression. Transform: RET log returns (default for securities), PCT simple returns, DIFF first difference, LEVEL the level, AUTO (default for series) level when KPSS does not reject stationarity, else the difference. 1) Distribution: histogram vs normal, Q–Q, mean, s.d., skewness and excess kurtosis with normal-theory and bootstrap standard errors, Jarque–Bera and D'Agostino K²; with the analysis pack (installable on demand): Shapiro–Wilk, Lilliefors, Anderson–Darling and maximum-likelihood fits (normal, t, skew-normal, Laplace) ranked by AIC, with implied VaR/ES. 2) Tails: empirical VaR and ES at 1% and 5% in both tails vs the normal; Hill tail index (k = 5% of n, K<n> changes it; only when the tail has ≥ 20 values) with the Hill plot. 3) Dependence: autocorrelation of x and x² with Ljung–Box (on x² it is the McLeod–Li test for ARCH effects). 4) Memory: Hurst exponent by R/S (with the Anis–Lloyd–Peters small-sample bias and the corrected value) and by DFA, against the band of 30 shuffles of the series itself; Lo–MacKinlay variance ratio (heteroskedasticity-robust z); ADF and KPSS. Every statistic shows its reading and limits. Hurst, variance ratio and normality on price LEVELS are meaningless — use returns.",
   ],
   async render(v) {
     const p = parseTails(v.ctx.tails);
@@ -86,7 +88,7 @@ register({
     try {
       const d = await api(`/api/mstats?${qs({ id: p.id, expr: p.expr, tr: p.tr, years: p.years, k: p.k })}`, { signal: v.signal });
       v.subtitle(d.label);
-      renderDiag(v, d);
+      renderDiag(v, d, () => go({}));
     } catch (e) {
       showError(v, e);
     }
@@ -133,7 +135,7 @@ function axes(add: ReturnType<typeof svgBox>["add"], a: Ax, xf: (x: number) => s
 
 // ------------------------------------------------------------------ the screen
 
-function renderDiag(v: View, d: any) {
+function renderDiag(v: View, d: any, again: () => void) {
   const m = d.moments, isRet = d.tr === "RET" || d.tr === "PCT";
   const fx = (x: number | null | undefined, dg = 2) => (x == null ? "—" : isRet ? pct(x, dg) : fmtV(x));
   const jb = d.jarque_bera, k2 = d.dagostino, hl = d.tails.hill_left, hr = d.tails.hill_right;
@@ -180,6 +182,83 @@ function renderDiag(v: View, d: any) {
     { key: "sb", label: t(`EP bootstrap (B=${m.se_boot.B})`, `SE bootstrap (B=${m.se_boot.B})`), num: true, headTitle: t("Reamostragem iid: não supõe normalidade, mas ignora a dependência temporal", "iid resampling: no normality assumption, but ignores time dependence") },
     { key: "r", label: t("Leitura", "Reading"), cls: () => "muted" },
   ];
+  // ---- extras (analysis pack): Shapiro–Wilk, Lilliefors, Anderson–Darling, distribution fits
+  const ex = d.extras;
+  const dec = (r: any) => (r.reject_5 ? t("rejeita H0 a 5%", "rejects H0 at 5%") : t("não rejeita H0 a 5%", "does not reject H0 at 5%"));
+  const FN: Record<string, string> = { norm: t("Normal", "Normal"), t: "Student-t", skewnorm: t("Normal assimétrica", "Skew-normal"), laplace: "Laplace" };
+  const parTxt = (f: any) => Object.entries(f.params as Record<string, number>).map(([k, x]) => `${k} = ${k === "df" || k === "a" ? num(x, 2) : fx(x, 3)}`).join(" · ");
+  const packHint = () => el("div", { class: "scr-note sd-pack" },
+    t("Shapiro–Wilk, Lilliefors, Anderson–Darling e ajustes de distribuição (normal, t, normal assimétrica, Laplace) precisam do pacote analysis. ",
+      "Shapiro–Wilk, Lilliefors, Anderson–Darling and distribution fits (normal, t, skew-normal, Laplace) need the analysis pack. "),
+    el("a", { href: "#", class: "sd-packlink", onclick: (e: Event) => { e.preventDefault(); void import("../packs").then((m) => m.showPackCard(v, "analysis", again)); } },
+      t("Instalar o pacote analysis", "Install the analysis pack")));
+  const extrasTitle = t("Shapiro–Wilk · Lilliefors · Anderson–Darling", "Shapiro–Wilk · Lilliefors · Anderson–Darling");
+  const extrasBox = () => {
+    if (!ex) return box(boxHead(5, extrasTitle), packHint());
+    const sw = ex.shapiro, lf = ex.lilliefors, ad = ex.anderson;
+    const c5 = ad.error ? null : (ad.critical as any[]).find((c) => Math.abs(c.level - 0.05) < 1e-9);
+    const errRow = (lab: string, r: any) => el("tr", {}, el("td", {}, lab), el("td", { colspan: "5", class: "muted" }, t(`erro: ${r.error}`, `error: ${r.error}`)));
+    return box(boxHead(5, extrasTitle),
+      el("table", { class: "scr-tbl" },
+        el("thead", {}, el("tr", {}, el("th", {}, t("Teste", "Test")), el("th", {}, t("Estatística", "Statistic")), el("th", {}, "p"), el("th", {}, "n"), el("th", {}, t("Decisão a 5%", "Decision at 5%")), el("th", {}, t("Detalhe", "Detail")))),
+        el("tbody", {},
+          sw.error ? errRow("Shapiro–Wilk W", sw) : el("tr", {}, el("td", {}, "Shapiro–Wilk W"), el("td", {}, num(sw.stat, 4)), el("td", { class: pcls(sw.p) }, fmtP(sw.p)), el("td", {}, String(sw.n)), el("td", {}, dec(sw)),
+            el("td", {}, sw.subsampled ? t(`1 a cada ${sw.step} valores (limite n ≤ 5000 do algoritmo)`, `every ${sw.step}th value (the algorithm's n ≤ 5000 limit)`) : t("Royston (1992); válido para 3 ≤ n ≤ 5000", "Royston (1992); valid for 3 ≤ n ≤ 5000"))),
+          lf.error ? errRow("Lilliefors D", lf) : el("tr", {}, el("td", {}, "Lilliefors D"), el("td", {}, num(lf.stat, 4)), el("td", { class: pcls(lf.p) }, fmtP(lf.p)), el("td", {}, String(lf.n)), el("td", {}, dec(lf)),
+            el("td", {}, t(`KS com média e desvio estimados; p por Dallal–Wilkinson (p da tabela: ${fmtP(lf.p_table)})`, `KS with estimated mean and s.d.; Dallal–Wilkinson p (table p: ${fmtP(lf.p_table)})`))),
+          ad.error ? errRow("Anderson–Darling A²", ad) : el("tr", {}, el("td", {}, "Anderson–Darling A²"), el("td", {}, num(ad.stat, 3)), el("td", { class: pcls(ad.p) }, fmtP(ad.p)), el("td", {}, String(ad.n)), el("td", {}, dec(ad)),
+            el("td", {}, t(`valor crítico a 5%: ${num(c5?.value, 3)} (Stephens)`, `5% critical value: ${num(c5?.value, 3)} (Stephens)`))))),
+      reading(t(`H0: a série é normal (média e desvio estimados). SW ${sw.error ? "—" : dec(sw)}; Lilliefors ${lf.error ? "—" : dec(lf)}; A-D ${ad.error ? "—" : dec(ad)}. Graus de liberdade: nenhum (n = tamanho da amostra).`,
+                `H0: the series is normal (mean and s.d. estimated). SW ${sw.error ? "—" : dec(sw)}; Lilliefors ${lf.error ? "—" : dec(lf)}; A-D ${ad.error ? "—" : dec(ad)}. Degrees of freedom: none (n = sample size).`),
+        t("Shapiro–Wilk costuma ser o mais potente; A-D pesa as caudas; Lilliefors (KS) tem pouca potência. Com n grande qualquer desvio ínfimo é rejeitado (p minúsculo): olhe o tamanho do desvio (Q–Q), não só o p. p de Lilliefors < 0,001 é extrapolação: leia \"< 0,001\". Dependência temporal (GARCH) distorce os p.",
+          "Shapiro–Wilk is usually the most powerful; A-D weighs the tails; Lilliefors (KS) has low power. With large n any tiny departure is rejected (tiny p): look at the size of the departure (Q–Q), not just p. A Lilliefors p < 0.001 is an extrapolation: read \"< 0.001\". Time dependence (GARCH) distorts the p-values.")));
+  };
+  const fitsBox = () => {
+    if (!ex) return null;
+    if (ex.fit.error || !(ex.fit.fits as any[]).length) return box(boxHead(6, t("Ajuste de distribuições (máxima verossimilhança)", "Distribution fits (maximum likelihood)")),
+      el("div", { class: "scr-note" }, t(`erro: ${ex.fit.error ?? "nenhum ajuste convergiu"}`, `error: ${ex.fit.error ?? "no fit converged"}`)));
+    const fitRows = (ex.fit.fits as any[]).map((f) => ({ ...f, nm: FN[f.name] ?? f.name, par: parTxt(f) }));
+    const fitCols: Col<any>[] = [
+      { key: "rank", label: "#", num: true, fmt: (x) => String(x) },
+      { key: "nm", label: t("Distribuição", "Distribution") },
+      { key: "par", label: t("Parâmetros (MLE)", "Parameters (MLE)"), cls: () => "muted" },
+      { key: "loglik", label: "log L", num: true, fmt: (x) => num(x, 1) },
+      { key: "aic", label: "AIC", num: true, fmt: (x) => num(x, 1) },
+      { key: "delta_aic", label: "ΔAIC", num: true, fmt: (x) => num(x, 1) },
+      { key: "bic", label: "BIC", num: true, fmt: (x) => num(x, 1) },
+      { key: "ks", label: t("KS (dist.)", "KS (dist.)"), num: true, fmt: (x) => (x == null ? "—" : num(x, 4)), headTitle: t(...(ex.fit.ks_note as [string, string])) },
+    ];
+    const best = (ex.fit.fits as any[])[0], tfit = (ex.fit.fits as any[]).find((f) => f.name === "t");
+    return box(boxHead(6, t("Ajuste de distribuições (máxima verossimilhança)", "Distribution fits (maximum likelihood)")), table(fitRows, fitCols),
+      reading(t(`melhor AIC: ${FN[best.name]}${tfit && best.name === "t" ? ` com ${num(tfit.params.df, 1)} graus de liberdade` : ""}. AIC = 2k − 2 log L, BIC = k ln n − 2 log L (k = nº de parâmetros); menor é melhor, ΔAIC > 10 é diferença forte.`,
+                `best AIC: ${FN[best.name]}${tfit && best.name === "t" ? ` with ${num(tfit.params.df, 1)} degrees of freedom` : ""}. AIC = 2k − 2 log L, BIC = k ln n − 2 log L (k = number of parameters); lower is better, ΔAIC > 10 is a strong difference.`),
+        t("O melhor dos candidatos pode ser ruim em absoluto (veja o Q–Q e a distância KS). A KS é só descritiva: o p seria inválido com parâmetros estimados. Normal-inversa-gaussiana / hiperbólica generalizada ficaram de fora (ajuste numérico instável). Ajuste iid: ignora a aglomeração de volatilidade.",
+          "The best of the candidates may still be poor in absolute terms (see the Q–Q and the KS distance). The KS is descriptive only: its p would be invalid with estimated parameters. Normal-inverse-Gaussian / generalized hyperbolic are left out (unstable numerical fit). iid fit: ignores volatility clustering.")));
+  };
+  const impliedBox = () => {
+    if (!ex || ex.fit.error || !(ex.fit.fits as any[]).length) return null;
+    const best = (ex.fit.fits as any[])[0];
+    if (!Array.isArray(best.implied)) return box(boxHead(4, t(`VaR e ES implícitos no melhor ajuste (${FN[best.name]})`, `VaR and ES implied by the best fit (${FN[best.name]})`)),
+      el("div", { class: "scr-note" }, t(`erro: ${best.implied?.error ?? "indisponível"}`, `error: ${best.implied?.error ?? "unavailable"}`)));
+    const inf = (x: number | null) => (x == null ? t("∞ / indefinido", "∞ / undefined") : fx(x));
+    const rows = (d.tails.levels as any[]).flatMap((l, i) => {
+      const im = best.implied[i];
+      return [
+        { side: t(`Perdas ${pct(l.q, 0)}`, `Losses ${pct(l.q, 0)}`), ev: l.var_left, mv: im.var_left, ee: l.es_left, me: im.es_left },
+        { side: t(`Ganhos ${pct(l.q, 0)}`, `Gains ${pct(l.q, 0)}`), ev: l.var_right, mv: im.var_right, ee: l.es_right, me: im.es_right }];
+    });
+    const cols: Col<any>[] = [
+      { key: "side", label: t("Cauda", "Tail") },
+      { key: "ev", label: t("VaR empírico", "Empirical VaR"), num: true, fmt: (x) => fx(x) },
+      { key: "mv", label: t(`VaR ${FN[best.name]}`, `VaR ${FN[best.name]}`), num: true, fmt: (x) => fx(x) },
+      { key: "ee", label: t("ES empírico", "Empirical ES"), num: true, fmt: (x) => fx(x) },
+      { key: "me", label: t(`ES ${FN[best.name]}`, `ES ${FN[best.name]}`), num: true, fmt: (x) => inf(x) },
+    ];
+    return box(boxHead(4, t(`VaR e ES implícitos no melhor ajuste (${FN[best.name]})`, `VaR and ES implied by the best fit (${FN[best.name]})`)), table(rows, cols),
+      reading(t("O ajuste paramétrico suaviza a cauda: a 1% o VaR/ES do modelo usa a amostra inteira, não só os poucos pontos além do quantil.", "The parametric fit smooths the tail: at 1% the model VaR/ES uses the whole sample, not only the few points beyond the quantile."),
+        t("Vale só se a família descreve bem a cauda (compare com o empírico e com o Hill); ES de t com df ≤ 1 não existe. Por período, iid, sem escalar por √h.", "Only as good as the family's tail (compare with the empirical value and the Hill index); the ES of a t with df ≤ 1 does not exist. Per period, iid, not scaled by √h.")));
+  };
+
   const page1 = () => el("div", { class: "scr-page sd-page" }, warnBox,
     el("div", { class: "sd-two" },
       box(boxHead(1, t("Histograma × normal", "Histogram × normal")), fig(histSvg(d.hist, fx)), el("div", { class: "scr-note" },
@@ -202,8 +281,9 @@ function renderDiag(v: View, d: any) {
             el("td", {}, `Z(√b1) = ${num(k2.z_skew, 2)} (p ${fmtP(k2.p_skew)}) · Z(b2) = ${num(k2.z_kurt, 2)} (p ${fmtP(k2.p_kurt)})`)) :
             el("tr", {}, el("td", {}, "D'Agostino K²"), el("td", { colspan: "3" }, t("precisa de n ≥ 20", "needs n ≥ 20"))))),
       reading(jb.p < 0.05 ? t("rejeita a normalidade a 5%.", "rejects normality at 5%.") : t("não rejeita a normalidade a 5% (o que não prova que a série seja normal).", "does not reject normality at 5% (which does not prove the series is normal)."),
-        t("Ambos usam só assimetria e curtose (não veem bimodalidade, por exemplo). JB é assintótico: rejeita demais com n < 100 e, com milhares de retornos diários, rejeita quase qualquer série — olhe o tamanho do desvio (Q–Q), não só o p. Shapiro–Wilk/Lilliefors exigem o pacote scipy (ainda não instalado). Dependência temporal (GARCH) também distorce os p.",
-          "Both use only skewness and kurtosis (they miss bimodality, for instance). JB is asymptotic: over-rejects with n < 100 and, with thousands of daily returns, rejects almost any series — look at the size of the departure (Q–Q), not just p. Shapiro–Wilk/Lilliefors need the scipy pack (not installed yet). Time dependence (GARCH) also distorts the p-values."))));
+        t("Ambos usam só assimetria e curtose (não veem bimodalidade, por exemplo). JB é assintótico: rejeita demais com n < 100 e, com milhares de retornos diários, rejeita quase qualquer série — olhe o tamanho do desvio (Q–Q), não só o p. Shapiro–Wilk, Lilliefors e Anderson–Darling: quadro 5 (pacote analysis). Dependência temporal (GARCH) também distorce os p.",
+          "Both use only skewness and kurtosis (they miss bimodality, for instance). JB is asymptotic: over-rejects with n < 100 and, with thousands of daily returns, rejects almost any series — look at the size of the departure (Q–Q), not just p. Shapiro–Wilk, Lilliefors and Anderson–Darling: box 5 (analysis pack). Time dependence (GARCH) also distorts the p-values."))),
+    extrasBox(), fitsBox());
 
   // ---- page 2: tails
   const tRows = (d.tails.levels as any[]).flatMap((l) => [
@@ -236,7 +316,8 @@ function renderDiag(v: View, d: any) {
           : t(`α = ${num(alpha, 1)}: cauda relativamente fina; valores altos e instáveis no gráfico sugerem cauda não-Pareto (ex.: normal).`, `α = ${num(alpha, 1)}: relatively thin tail; high, drifting values in the plot suggest a non-Pareto tail (e.g. normal).`),
           t("Supõe cauda de Pareto e observações iid; muda com k (veja o gráfico: procure um trecho estável). Aglomeração de volatilidade e amostras curtas viesam α. K<n> na linha de comando muda o k.",
             "Assumes a Pareto tail and iid draws; changes with k (see the plot: look for a stable stretch). Volatility clustering and short samples bias α. K<n> on the command line changes k."))),
-      box(boxHead(3, t("Gráfico de Hill (perdas)", "Hill plot (losses)")), hl ? fig(hillSvg(hl)) : el("div", { class: "scr-note" }, "—"))));
+      box(boxHead(3, t("Gráfico de Hill (perdas)", "Hill plot (losses)")), hl ? fig(hillSvg(hl)) : el("div", { class: "scr-note" }, "—"))),
+    impliedBox());
 
   // ---- page 3: dependence
   const dep = d.dependence;
@@ -315,7 +396,7 @@ function renderDiag(v: View, d: any) {
   fill(v.body, tabs.el);
   v.setExport(() => ({ name: `SDIAG_${String(d.id).replace(/[^A-Za-z0-9]+/g, "_")}_${d.tr}`, header: ["date", "x"],
     rows: (d.x_dates as string[]).map((dt, i) => [dt, d.x[i]]) }));
-  v.status({ source: `${d.source ?? d.kind} · SDIAG (stdlib)`,
+  v.status({ source: `${d.source ?? d.kind} · SDIAG (${ex ? "stdlib + analysis" : "stdlib"})`,
              base: t(`${d.n} obs. ${freq[0]} · ${date(d.first)} → ${date(d.last)} · ${TR_LABEL[d.tr][0]}`, `${d.n} ${freq[1]} obs. · ${date(d.first)} → ${date(d.last)} · ${TR_LABEL[d.tr][1]}`),
              badge: d.stale ? "stale" : "fresh", badgeText: t("calculado", "computed") });
 }

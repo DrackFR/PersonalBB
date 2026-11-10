@@ -372,8 +372,8 @@ register({
   usage: "PAIR <A> <B> [1Y|2Y|3Y|5Y|10Y] [Z2] [X0.5] [IS70] [W120] [C10]   ·   PAIR SCAN <TICKERS … | @LISTA> [3Y]",
   examples: ["PAIR PETR4 PETR3", "PAIR ITUB4 BBDC4 5Y", "PAIR SCAN PETR4 PETR3 VALE3 ITUB4 BBDC4 BBAS3"],
   help: [
-    "Par de ativos: razão de hedge por MQO dos log-preços (ln A = α + β ln B, e β móvel em W pregões), teste de Engle–Granger (ADF sem constante nos resíduos, defasagens por AIC, valores críticos MacKinnon 2010 e p-valor MacKinnon 1994 para 2 variáveis), meia-vida da reversão (AR(1)/OU do spread) e z-escore do spread com faixas ±1/±2. Back-test simples: z > Z (2) vende o spread, z < −Z compra; sai quando z volta para dentro de ±X (0,5); a posição definida num fechamento rende a partir do pregão seguinte (sem look-ahead), custos C bps (10) por lado; separado dentro × fora da amostra (IS70 = 70% iniciais estimam α, β e o desvio, aplicados sem reestimar aos 30% finais). ADF fora da amostra confirma se a relação se manteve. PAIR SCAN <lista> testa todos os pares (até 15 tickers), nas duas direções, e ordena por p-valor e meia-vida — com muitos pares alguns p-valores baixos são acaso (~5% a 5%).",
-    "A pair of securities: hedge ratio by OLS of log prices (ln A = α + β ln B, and a rolling β over W sessions), Engle–Granger test (ADF without constant on the residuals, lags by AIC, MacKinnon 2010 critical values and MacKinnon 1994 p-value for 2 variables), half-life of mean reversion (AR(1)/OU of the spread) and the spread's z-score with ±1/±2 bands. Simple back-test: z > Z (2) shorts the spread, z < −Z buys it; exits when z comes back inside ±X (0.5); the position from a close signal earns from the next session (no look-ahead), costs C bps (10) per side; split in × out of sample (IS70 = the first 70% estimate α, β and the deviation, applied unchanged to the last 30%). An out-of-sample ADF checks that the relation held. PAIR SCAN <list> tests every pair (up to 15 tickers), both directions, ranked by p-value and half-life — with many pairs some low p-values are luck (~5% at 5%).",
+    "Par de ativos: razão de hedge por MQO dos log-preços (ln A = α + β ln B, e β móvel em W pregões), teste de Engle–Granger (ADF sem constante nos resíduos, defasagens por AIC, valores críticos MacKinnon 2010 e p-valor MacKinnon 1994 para 2 variáveis), meia-vida da reversão (AR(1)/OU do spread) e z-escore do spread com faixas ±1/±2. Back-test simples: z > Z (2) vende o spread, z < −Z compra; sai quando z volta para dentro de ±X (0,5); a posição definida num fechamento rende a partir do pregão seguinte (sem look-ahead), custos C bps (10) por lado; separado dentro × fora da amostra (IS70 = 70% iniciais estimam α, β e o desvio, aplicados sem reestimar aos 30% finais). ADF fora da amostra confirma se a relação se manteve. PAIR SCAN <lista> testa todos os pares (até 15 tickers), nas duas direções, e ordena por p-valor e meia-vida — com muitos pares alguns p-valores baixos são acaso (~5% a 5%). Com o pacote analysis (instalável sob demanda) o PAIR mostra também Johansen (traço e máx. autovalor, 90/95/99%, posto, vetor de cointegração × β de Engle–Granger), causalidade de Granger nos dois sentidos (em retornos, não preços) e a comparação dos p-valores MacKinnon internos com os do statsmodels. O Johansen rejeita demais em amostras finitas (≈9% a 5% com n≈525) e o F de Granger homocedástico também com volatilidade agrupada (≈10% a 5%). Sem o pacote nada muda, só aparece o link de instalação.",
+    "A pair of securities: hedge ratio by OLS of log prices (ln A = α + β ln B, and a rolling β over W sessions), Engle–Granger test (ADF without constant on the residuals, lags by AIC, MacKinnon 2010 critical values and MacKinnon 1994 p-value for 2 variables), half-life of mean reversion (AR(1)/OU of the spread) and the spread's z-score with ±1/±2 bands. Simple back-test: z > Z (2) shorts the spread, z < −Z buys it; exits when z comes back inside ±X (0.5); the position from a close signal earns from the next session (no look-ahead), costs C bps (10) per side; split in × out of sample (IS70 = the first 70% estimate α, β and the deviation, applied unchanged to the last 30%). An out-of-sample ADF checks that the relation held. PAIR SCAN <list> tests every pair (up to 15 tickers), both directions, ranked by p-value and half-life — with many pairs some low p-values are luck (~5% at 5%). With the analysis pack (installable on demand) PAIR also shows Johansen (trace and max-eigenvalue, 90/95/99%, rank, cointegrating vector vs the Engle–Granger β), Granger causality both ways (on returns, not prices) and a comparison of the built-in MacKinnon p-values with statsmodels'. Johansen over-rejects in finite samples (≈9% at 5% with n≈525) and the homoskedastic Granger F does too with volatility clustering (≈10% at 5%). Without the pack nothing changes except an install link.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
@@ -500,6 +500,7 @@ function renderPair(v: View, d: any) {
   fill(v.body, el("div", { class: "mg-root" }, head, cz.wrap,
     el("div", { class: "mg-two" }, ce.wrap, cb.wrap),
     el("div", { class: "mg-two" }, card(t("Back-test do z-escore", "z-score back-test"), mt), card("Engle–Granger", egT)),
+    pairExtras(v, d),
     el("div", { class: "mg-two" },
       card(t(`Operações (${trades.length}) · * fechada no fim da amostra`, `Trades (${trades.length}) · * closed at the end of the sample`),
         trades.length ? el("div", { class: "mg-grid" }, table(trades, tcols, { sortable: true })) : el("div", { class: "mg-muted" }, t("Nenhuma operação: |z| não passou da entrada.", "No trades: |z| never crossed the entry."))),
@@ -538,6 +539,59 @@ function renderPair(v: View, d: any) {
   const srcs = [...new Set((d.sources ?? []).filter(Boolean))].join(" + ");
   v.status({ source: `${srcs || "—"} · Engle–Granger`, event: d.end, base: t(`${d.years} anos desde ${date(d.start)}`, `${d.years} years from ${d.start}`),
     ...sourceBadge(srcs, d.computed_at, 60 * 24) });
+}
+
+/** Johansen, Granger and the MacKinnon comparison (analysis pack); without it a small link, not a blocking card. */
+function pairExtras(v: View, d: any): Node {
+  const ex = d.extras;
+  if (!ex) {
+    return el("div", { class: "mg-notes" },
+      el("div", {}, t("Johansen, causalidade de Granger e p-valores MacKinnon via statsmodels precisam do pacote analysis. ",
+        "Johansen, Granger causality and statsmodels' MacKinnon p-values need the analysis pack. "),
+        el("a", { href: "#", class: "mg-packlink", onclick: (e: Event) => {
+          e.preventDefault();
+          void import("../packs").then((m) => m.showPackCard(v, d.needs_pack ?? "analysis", () => v.retail([...v.ctx.tails])));
+        } }, t("Instalar o pacote analysis", "Install the analysis pack"))));
+  }
+  const err = (x: any) => el("div", { class: "mg-muted" }, `${t("indisponível", "unavailable")}: ${x.error}`);
+  const dec = (r: boolean) => el("span", { class: r ? "up" : "" }, r ? t("rejeita H0", "rejects H0") : t("não rejeita", "does not reject"));
+  const cv = (a: number[]) => a.map((x) => num(x, 2)).join(" · ");
+  const j = ex.johansen, g = ex.granger, mk = ex.mackinnon;
+  const jBox = j?.error ? err(j) : el("div", {},
+    el("table", { class: "mg-tbl" },
+      el("thead", {}, el("tr", {}, el("th", {}, "H0"), el("th", {}, t("Traço", "Trace")), el("th", {}, "90 · 95 · 99%"), el("th", {}, ""),
+        el("th", {}, t("Máx. autovalor", "Max-eig")), el("th", {}, "90 · 95 · 99%"), el("th", {}, ""))),
+      el("tbody", {}, ...j.rows.map((r: any) => el("tr", {}, el("td", {}, r.h0), el("td", { class: "num" }, num(r.trace, 2)),
+        el("td", { class: "num" }, cv(r.trace_cv)), el("td", {}, dec(r.trace_reject_5)),
+        el("td", { class: "num" }, num(r.maxeig, 2)), el("td", { class: "num" }, cv(r.maxeig_cv)), el("td", {}, dec(r.maxeig_reject_5))))),
+      el("caption", { class: "mg-note" }, t(
+        `Posto (traço, 5%): ${j.rank} · (máx. autovalor): ${j.rank_maxeig}. Defasagens: VAR(${j.var_order ?? "—"}) por ${String(j.ic).toUpperCase()} (máx. ${j.maxlags}) → ${j.k_ar_diff} diferença(s) defasada(s); constante irrestrita; n ${j.nobs}; amostra dentro. Críticos MacKinnon–Haug–Michelis (1999).`,
+        `Rank (trace, 5%): ${j.rank} · (max-eig): ${j.rank_maxeig}. Lags: VAR(${j.var_order ?? "—"}) by ${String(j.ic).toUpperCase()} (max ${j.maxlags}) → ${j.k_ar_diff} lagged difference(s); unrestricted constant; n ${j.nobs}; in sample. MacKinnon–Haug–Michelis (1999) critical values.`))),
+    el("div", { class: `mg-note ${j.vector_identified ? "" : "mg-muted"}` }, t(
+      `Vetor de cointegração (ln ${shortId(d.a)} = 1): (1, ${num(j.vector[1], 3)}) → β Johansen ${num(j.beta, 3)} × β Engle–Granger ${num(j.beta_eg, 3)} (dif. ${num(j.beta_diff, 3)}).${j.vector_identified ? "" : " Não significativo: posto 0, o autovetor não é uma relação de cointegração identificada."}`,
+      `Cointegrating vector (ln ${shortId(d.a)} = 1): (1, ${num(j.vector[1], 3)}) → Johansen β ${num(j.beta, 3)} vs Engle–Granger β ${num(j.beta_eg, 3)} (diff ${num(j.beta_diff, 3)}).${j.vector_identified ? "" : " Not significant: rank 0, the eigenvector is not an identified cointegrating relation."}`)),
+    el("div", { class: "mg-note" }, t(
+      "O teste de Johansen rejeita demais em amostras finitas (≈9% ao nível de 5% com n≈525 em simulações): trate rejeições marginais com cautela.",
+      "The Johansen test over-rejects in finite samples (≈9% at 5% with n≈525 in simulations): treat marginal rejections with caution.")));
+  const grow = (lab: string, r: any) => el("tr", {}, el("td", {}, lab), el("td", { class: "num" }, String(r.lags)), el("td", { class: "num" }, num(r.F, 3)),
+    el("td", { class: "num" }, `${r.df1}, ${r.df2}`), el("td", { class: "num" }, num(r.pvalue, 4)), el("td", {}, dec(r.reject_5)));
+  const gBox = g?.error ? err(g) : el("table", { class: "mg-tbl" },
+    el("thead", {}, el("tr", {}, el("th", {}, t("Direção (H0: não causa)", "Direction (H0: no causality)")), el("th", {}, t("Lags", "Lags")), el("th", {}, "F"), el("th", {}, "gl"), el("th", {}, "p"), el("th", {}, "5%"))),
+    el("tbody", {}, grow(`${shortId(d.a)} → ${shortId(d.b)}`, g.a_to_b), grow(`${shortId(d.b)} → ${shortId(d.a)}`, g.b_to_a)),
+    el("caption", { class: "mg-note" }, t(
+      `Teste F em retornos logarítmicos (estacionários, não preços), lags por ${String(g.ic).toUpperCase()} até ${g.cap}, dentro da amostra. ${g.caveat?.[0] ?? ""}${g.ecm_hint ? " " + g.ecm_note[0] : ""}`,
+      `F-test on log returns (stationary, not prices), lags by ${String(g.ic).toUpperCase()} up to ${g.cap}, in sample. ${g.caveat?.[1] ?? ""}${g.ecm_hint ? " " + g.ecm_note[1] : ""}`)));
+  const mrow = (lab: string, m: any) => el("tr", {}, el("td", {}, lab), el("td", { class: "num" }, num(m.stat, 3)), el("td", { class: "num" }, num(m.p_stdlib, 4)),
+    el("td", { class: "num" }, num(m.p_statsmodels, 4)), el("td", { class: "num" }, `${num(m.crit_stdlib["5%"], 3)} · ${num(m.crit_statsmodels["5%"], 3)}`),
+    el("td", {}, m.differ ? el("span", { class: "down" }, t("diferem", "differ")) : t("iguais", "same")));
+  const mBox = mk?.error ? err(mk) : el("table", { class: "mg-tbl" },
+    el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", {}, "τ"), el("th", {}, t("p (interno)", "p (built-in)")), el("th", {}, "p (statsmodels)"), el("th", {}, t("crít. 5% int. · sm", "crit 5% int. · sm")), el("th", {}, ""))),
+    el("tbody", {}, mrow(t("Engle–Granger (N=2)", "Engle–Granger (N=2)"), mk.eg), mk.oos ? mrow(t("ADF fora da amostra (N=1)", "Out-of-sample ADF (N=1)"), mk.oos) : null),
+    el("caption", { class: "mg-note" }, t(
+      "Ambos usam a superfície de p-valor de MacKinnon (1994); os críticos de amostra finita são de MacKinnon (2010).",
+      "Both use MacKinnon's (1994) p-value surface; the finite-sample critical values are MacKinnon (2010).")));
+  return el("div", { class: "mg-two" }, card(t("Johansen (pacote analysis)", "Johansen (analysis pack)"), jBox),
+    el("div", {}, card(t("Causalidade de Granger", "Granger causality"), gBox), card(t("MacKinnon: interno × statsmodels", "MacKinnon: built-in vs statsmodels"), mBox)));
 }
 
 function renderScan(v: View, d: any, years: string) {

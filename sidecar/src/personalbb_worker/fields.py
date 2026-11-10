@@ -142,6 +142,39 @@ STATIC = [
      "de Lo–MacKinlay (z robusto); ACF e Ljung–Box de x e x². Sobre retornos/diferenças, não sobre preços.",
      "Hurst by R/S (with the Anis–Lloyd–Peters small-sample bias) and DFA, shuffle null band; Lo–MacKinlay variance ratio "
      "(robust z); ACF and Ljung–Box of x and x². On returns/differences, not on prices."),
+    # W5-4: analysis-pack extras (SDIAG, PAIR) and REG (OB-3.4/3.5/3.7)
+    ("NORMALITY_SW_LF_AD", "Shapiro–Wilk, Lilliefors e Anderson–Darling", "Shapiro–Wilk, Lilliefors and Anderson–Darling",
+     "Estatística", "estatística / p", "série", ALL, "calculado (pacote analysis)", "calculado", "SDIAG",
+     "Com o pacote analysis: W de Shapiro–Wilk (n ≤ 5000), D de Lilliefors (p de Dallal–Wilkinson) e A² de Anderson–Darling "
+     "com valores críticos; H0 = normalidade, decisão a 5%.",
+     "With the analysis pack: Shapiro–Wilk W (n ≤ 5000), Lilliefors D (Dallal–Wilkinson p) and Anderson–Darling A² with "
+     "critical values; H0 = normality, decision at 5%."),
+    ("DIST_FITS", "Ajuste de distribuições (normal, t, skew-normal, Laplace)", "Distribution fits (normal, t, skew-normal, Laplace)",
+     "Estatística", "parâmetros / AIC", "série", ALL, "calculado (pacote analysis)", "calculado", "SDIAG",
+     "Máxima verossimilhança por família, ordenadas por AIC; VaR/ES implícitos do melhor ajuste ao lado dos empíricos.",
+     "Maximum likelihood per family, ranked by AIC; the best fit's implied VaR/ES next to the empirical ones."),
+    ("PAIR_JOHANSEN", "Cointegração de Johansen (traço e máximo autovalor)", "Johansen cointegration (trace and max-eigenvalue)",
+     "Estatística", "estatística / posto", "par", ALL, "calculado (pacote analysis)", "calculado", "PAIR",
+     "Sobre os logs da janela in-sample; defasagem por AIC/BIC do VAR; valores críticos de MacKinnon–Haug–Michelis (1999); "
+     "vetor normalizado comparado ao beta de Engle–Granger.",
+     "On in-sample log prices; lag by VAR AIC/BIC; MacKinnon–Haug–Michelis (1999) critical values; normalised vector "
+     "compared with the Engle–Granger beta."),
+    ("PAIR_GRANGER", "Causalidade de Granger (dois sentidos)", "Granger causality (both directions)", "Estatística",
+     "F / p", "par", ALL, "calculado (pacote analysis)", "calculado", "PAIR",
+     "Teste F sobre retornos logarítmicos, defasagens por AIC; precedência estatística, não causalidade econômica.",
+     "F-test on log returns, lags by AIC; statistical precedence, not economic causation."),
+    ("REG_OLS", "Regressão (OLS/GLSAR) com erros robustos", "Regression (OLS/GLSAR) with robust errors", "Estatística",
+     "coef / t / p", "série", ALL, "calculado (pacote analysis)", "calculado", "REG",
+     "Ativos, séries SERIES ou expressões CALC alinhados por data; erros não robustos, HC0/HC1/HC3 ou HAC (Newey–West); "
+     "R², F, AIC/BIC; betas e t móveis.",
+     "Securities, SERIES ids or CALC expressions aligned by date; nonrobust, HC0/HC1/HC3 or HAC (Newey–West) errors; "
+     "R², F, AIC/BIC; rolling betas and t-stats."),
+    ("REG_DIAGNOSTICS", "Diagnósticos da regressão (DW, BG, BP, White, JB, VIF)", "Regression diagnostics (DW, BG, BP, White, JB, VIF)",
+     "Estatística", "estatística / p", "série", ALL, "calculado (pacote analysis)", "calculado", "REG",
+     "Durbin–Watson, Breusch–Godfrey, Breusch–Pagan, White, Jarque–Bera dos resíduos, VIF e número de condição; H0 e "
+     "decisão a 5%; aviso de regressão espúria em níveis.",
+     "Durbin–Watson, Breusch–Godfrey, Breusch–Pagan, White, Jarque–Bera of the residuals, VIF and condition number; H0 "
+     "and the 5% decision; spurious-regression warning on levels."),
     # W2-4: auctions (AUCT), US options and VIX futures (OPTUS, VXC)
     ("AUCT_BTC", "Bid-to-cover (leilão do Tesouro EUA)", "Bid-to-cover (US Treasury auction)", "Leilões", "×", "evento", "EUA",
      "FiscalData · TreasuryDirect", "fonte", "AUCT",

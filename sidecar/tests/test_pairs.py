@@ -46,7 +46,7 @@ def coint_pair(seed=1, n=900, beta=1.3, phi=0.9, s=0.01):
 class PValueTest(unittest.TestCase):
     def test_pvalues_at_asymptotic_critical_values(self):
         for N in (1, 2):
-            for (t0, _, _), p in zip(pairs.CRIT_C[N], (0.01, 0.05, 0.10)):
+            for (t0, *_), p in zip(pairs.CRIT_C[N], (0.01, 0.05, 0.10)):
                 self.assertAlmostEqual(pairs.mackinnon_p(t0, N), p, delta=0.0025 if p > 0.01 else 0.0008)
 
     def test_pvalue_surface_continuous_and_monotone(self):
