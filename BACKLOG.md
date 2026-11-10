@@ -260,3 +260,17 @@ Follow-ups found during stage 1 (unclaimed; stage 2 items are C07–C12 of the a
 | ASK: `json_each`/`json_tree` refused by the authorizer (fail closed; usability); `/api/news` shows news_source_state flags; geqs ad-hoc scan rows sit in a public kv row | C02/C06 review | open, low |
 | `aidocs.nl_sql` schema prompt still lists never-class table names | C02 review | open, low |
 | MNA "SEC: SEC EDGAR: HTTP 500": EFTS full-text search answers intermittent 500s (not retried by net.py); one failure dropped the whole background scan | user screenshot 2026-11-10 | done (backlog-check session, 2026-11-10) — `mna._fts_get` retries EFTS 5xx twice (2 s, 4 s); a failed query no longer drops the others (stored; coverage not advanced, retried after 2 min; message says "falhou em N de 8 consultas"); a document the SEC fails to serve stays pending (round stops after 3); UI drops the doubled "SEC EDGAR:"; 2 tests; live 90-day scan in the sandbox OK. Not run: the installed app (needs a rebuild) |
+
+## Consolidation stage 2 (C07–C12, gate G2) — claimed 2026-11-10 (session "consolidation"; sub-agents K-C07… own only the files in their brief, the lead integrates shared files)
+
+G1 accepted by the user on 2026-11-10. Max three implementation fronts at a time; each task is reviewed independently, then committed and pushed.
+
+| Id | Item | Owner | Status |
+|---|---|---|---|
+| C07 | Fully historical DCF by default (WACC inputs as of asof, each with date + source; missing = ask or incomplete coverage; hybrid only as a marked opt-in) | K-C07 | in progress |
+| C08 | Contracts for the five critical flows — round 1: stdlib contract module + runtime validation + generated TS types, applied to price/total-return (flow 1) and macro series (flow 4) | K-C08 | in progress |
+| C11 | DB compatibility: catalogue of tables/ALTERs, schema capability version, an older worker never writes a newer DB, backup before migration, interrupted-upgrade and downgrade scenarios on synthetic copies | K-C11 | in progress |
+| C08b | Contracts round 2: statements/DCF, portfolio/performance, ASK tools | — | planned (after C07 + C08) |
+| C09 | Source inventory and contracts | — | planned (after C08) |
+| C10 | Independent financial corpus | — | planned (after C07 + C08) |
+| C12 | Reproducible manifests (build id, data hashes, ALGO cache keyed by data revision) | — | planned (after C08, C10, C11) |
