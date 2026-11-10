@@ -274,13 +274,28 @@ G1 accepted by the user on 2026-11-10. Max three implementation fronts at a time
 
 | Id | Item | Owner | Status |
 |---|---|---|---|
-| C07 | Fully historical DCF by default (WACC inputs as of asof, each with date + source; missing = ask or incomplete coverage; hybrid only as a marked opt-in) | K-C07 | in progress |
-| C08 | Contracts for the five critical flows — round 1: stdlib contract module + runtime validation + generated TS types, applied to price/total-return (flow 1) and macro series (flow 4) | K-C08 | in progress |
-| C11 | DB compatibility: catalogue of tables/ALTERs, schema capability version, an older worker never writes a newer DB, backup before migration, interrupted-upgrade and downgrade scenarios on synthetic copies | K-C11 | in progress |
+| C07 | Fully historical DCF by default | K-C07 | done (`4817c9b`) — every input as of asof with date/source/basis; gaps or data > 31 days → incomplete, no number; undated BR filings excluded; BR prices as traded; P/B share-unit check; pre-TCJA tax; hybrid only as marked opt-in. docs/dcf-point-in-time.md |
+| C08 | Contracts round 1 (prices/total return, macro series) | K-C08 | done (`9384c7e`) — stdlib contracts + generated TS; COTAHIST restated to current shares (`close_raw` = as traded); B3 proceeds read with fresh COTAHIST. docs/contracts.md |
+| C11 | DB compatibility | K-C11 | done (`93a661b`) — schema catalogue, application_id + schema_capability, read-only for older workers, damaged files never opened, pre-migration backups, transactional steps. docs/schema-compat.md |
 | C08b | Contracts round 2: statements/DCF, portfolio/performance, ASK tools | — | planned (after C07 + C08) |
 | C09 | Source inventory and contracts | — | planned (after C08) |
 | C10 | Independent financial corpus | — | planned (after C07 + C08) |
 | C12 | Reproducible manifests (build id, data hashes, ALGO cache keyed by data revision) | — | planned (after C08, C10, C11) |
+
+Follow-ups from C07/C08/C11 (unclaimed):
+
+| Item | Source | Status |
+|---|---|---|
+| **fscores.py** `price_of` must return `b.get("close_raw") or b["close"]`; **football.py** `_prices` must skip `restate_bars` when `d.get("cotahist_units") == "current"` (B3 COTAHIST bars now come restated, C08) — owners: sessions W1-2 / W1-5 | C08 review | open |
+| New route modules and tables must be classified in `ai_exposure` (ROUTES/TABLES/KV), catalogued in `schema.CATALOGUE` (or `OWN_DATABASE` for own SQLite files) and registered in `app.ROUTE_MODULES` — the surprise catalogue rows are in the working tree, uncommitted | C02/C11 | open |
+| Test workers still read the user's API keys from Windows Credential Manager (secrets.py step 2) even with PERSONALBB_PROFILE=test; C01 asked for separate test credentials | C08 review | open |
+| BR historical rf: a dated NTN-B/DI history source (stored DI1 covers ~1 year, older BR asof DCFs come out incomplete) | C07 | open |
+| DCF share-unit cross-check by EPS (DRE lucro por ação vs net income), also for zero/negative-equity names | C07 review | open |
+| DCF as of a date: FCFF vs RIM still chosen by today's SIC/sector; hybrid Kd preference; hybrid cases not reproducible | C07 review | open, low |
+| C11: a 0-byte main file next to a stale (> 60 s) hot -journal stays DatabaseNotReady forever (crash in the first transaction); _run_step re-checking capability rows; read-only media retrying forever; UI banner from health.schema | C11 review | open |
+| thirteenf.py: add `OWN_DATABASE = "sec13f/thirteenf.sqlite"` (then drop it from schema.OWN_DATABASES) | C11 | open, low |
+| Contracts: in-process callers (ASK tools, Excel BDH) not validated; `_send` still allows NaN on uncontracted routes; text stale markers → structured flags per source | C08 | open (C08b) |
+
 
 ## NEWS translation after a language switch — 2026-11-10 (backlog-check session; user screenshot "Translation isn't working")
 
