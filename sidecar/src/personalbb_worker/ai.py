@@ -1549,11 +1549,47 @@ class Stream:
         self.cancelled = True
 
 
+INTERRUPTED = "interrompido: a resposta anterior foi cancelada antes desta ferramenta terminar (sem resultado)"
+
+
+def repair_tool_pairs(messages: list) -> list:
+    """Every tool_use of an assistant message needs a tool_result in the next (user) message, or the API answers 400.
+    An answer cut while its tools ran (the UI closed or reloaded, the worker stopped) is saved without them: the
+    missing results are added as errors, at the start of the next user message (or in a new one), so the
+    conversation can go on. Server tools (web search) carry their own results and are left alone."""
+    out = list(messages or [])
+    i = 0
+    while i < len(out):
+        m = out[i]
+        ids = [b.get("id") for b in (m.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use"] \
+            if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), list) else []
+        if ids:
+            nxt = out[i + 1] if i + 1 < len(out) else None
+            if isinstance(nxt, dict) and nxt.get("role") == "user":
+                content = nxt["content"] if isinstance(nxt.get("content"), list) else \
+                    [{"type": "text", "text": str(nxt.get("content") or "")}]
+                have = {b.get("tool_use_id") for b in content if isinstance(b, dict) and b.get("type") == "tool_result"}
+            else:
+                content, have, nxt = [], set(), None
+            missing = [{"type": "tool_result", "tool_use_id": t, "is_error": True, "content": INTERRUPTED}
+                       for t in ids if t not in have]
+            if missing:
+                results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
+                rest = [b for b in content if not (isinstance(b, dict) and b.get("type") == "tool_result")]
+                fixed = {"role": "user", "content": results + missing + rest}  # tool_results first, then any text
+                if nxt is None:
+                    out.insert(i + 1, fixed)
+                else:
+                    out[i + 1] = fixed
+        i += 1
+    return out
+
+
 def _load_conv(cid: str | None) -> dict:
     if cid:
         r = _db().execute("SELECT * FROM ai_conv WHERE id=?", (cid,)).fetchone()
         if r:
-            return {"id": r["id"], "title": r["title"], "messages": json.loads(r["messages"]),
+            return {"id": r["id"], "title": r["title"], "messages": repair_tool_pairs(json.loads(r["messages"])),
                     "transcript": json.loads(r["transcript"]), "created": r["created"],
                     "fncat": json.loads(r["fncat"]) if r["fncat"] else None}
     return {"id": uuid.uuid4().hex[:16], "title": None, "messages": [], "transcript": [], "created": now_iso(), "fncat": None}
@@ -1826,8 +1862,12 @@ def ask(body: dict) -> Stream:
                         yield {**{k: v for k, v in out.items() if k != "kind"}, "type": out["kind"]}
                 conv["messages"].append({"role": "user", "content": results})
                 _save_conv(conv, ctx)
-                if all(b.get("name") == "suggest_followups" for b in uses) and text_of(msg).strip() and turn["text"].strip():
-                    break  # the answer is written and only its chips were left: no extra model call
+                # The answer is written and only its charts / tables / chips came with it (all accepted): no extra
+                # model call — it would only write the answer a second time (seen live, W5-3). A rejected output
+                # still goes back to the model so it can fix it.
+                if all(b.get("name") in OUTPUT_TOOLS for b in uses) and text_of(msg).strip() and turn["text"].strip() \
+                        and not any(isinstance(r, dict) and r.get("is_error") for r in results):
+                    break
                 if spent() >= s["budget_usd"]:
                     yield {"type": "error", "error": "orçamento diário de IA atingido durante a resposta"}
                     break

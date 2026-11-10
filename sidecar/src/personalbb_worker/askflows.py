@@ -27,10 +27,11 @@ BUILTIN: dict[str, dict[str, dict]] = {
                 {"prompt": "Perfil de $TICKER: o que a empresa faz, setor, preço atual e desempenho em 1 ano, e os "
                            "múltiplos principais (use /api/security/$TICKER e /api/prices/$TICKER?years=1). Mostre o "
                            "preço de 1 ano num gráfico.", "tools": _ROUTE_TOOLS},
-                {"prompt": "Scores fundamentalistas de $TICKER (SCORE, /api/fscore/$TICKER): Piotroski F, Altman Z e "
-                           "Beneish M do último exercício e a tendência dos anteriores, explicando os componentes que "
-                           "mais pesaram. Liste os campos faltantes (dado ausente não é zero) e diga quando um score não "
-                           "se aplica ao setor.", "tools": ["api_get", "show_table"]},
+                {"prompt": "Scores fundamentalistas de $TICKER (SCORE): Piotroski F, Altman Z e Beneish M do último "
+                           "exercício com os componentes que mais pesaram (/api/fscore/$TICKER?years=1, com todos os "
+                           "testes) e a tendência dos totais nos anteriores (/api/fscore/$TICKER?years=4, use só os "
+                           "totais: o detalhe vem cortado). Liste os campos faltantes (dado ausente não é zero) e diga "
+                           "quando um score não se aplica ao setor.", "tools": ["api_get", "show_table"]},
                 {"prompt": "Valuation de $TICKER: football field (/api/ffld/$TICKER) e a distribuição do valor por ação "
                            "do DCF por Monte Carlo (/api/dcfmc/$TICKER): faixas, mediana, P(valor > preço) e as premissas "
                            "que mais pesam no tornado. Se o DCF não tiver número, diga por quê.", "tools": _ROUTE_TOOLS},
@@ -55,10 +56,11 @@ BUILTIN: dict[str, dict[str, dict]] = {
                 {"prompt": "Profile of $TICKER: what the company does, sector, current price and 1-year performance, "
                            "and the main multiples (use /api/security/$TICKER and /api/prices/$TICKER?years=1). Show "
                            "the 1-year price in a chart.", "tools": _ROUTE_TOOLS},
-                {"prompt": "Fundamental scores of $TICKER (SCORE, /api/fscore/$TICKER): Piotroski F, Altman Z and "
-                           "Beneish M for the latest fiscal year and the trend of the earlier ones, explaining the "
-                           "components that weighed most. List missing fields (missing data is not zero) and say when a "
-                           "score does not apply to the sector.", "tools": ["api_get", "show_table"]},
+                {"prompt": "Fundamental scores of $TICKER (SCORE): Piotroski F, Altman Z and Beneish M for the latest "
+                           "fiscal year with the components that weighed most (/api/fscore/$TICKER?years=1, every test "
+                           "included) and the trend of the totals in the earlier years (/api/fscore/$TICKER?years=4, use "
+                           "the totals only: the detail comes cut). List missing fields (missing data is not zero) and "
+                           "say when a score does not apply to the sector.", "tools": ["api_get", "show_table"]},
                 {"prompt": "Valuation of $TICKER: football field (/api/ffld/$TICKER) and the Monte Carlo distribution of "
                            "the DCF value per share (/api/dcfmc/$TICKER): ranges, median, P(value > price) and the "
                            "assumptions that weigh most in the tornado. If the DCF has no number, say why.",
