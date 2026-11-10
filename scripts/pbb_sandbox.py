@@ -38,6 +38,8 @@ def main(argv: list[str]) -> int:
         base = Path(tempfile.mkdtemp(prefix="sandbox-", dir=DEV_ROOT / "state"))
     os.environ["PERSONALBB_STATE_DIR"] = str(base / "state")
     os.environ["PERSONALBB_DATA_DIR"] = str(base / "data")
+    # Second line of defence: config.py itself refuses a test profile pointed at the real folder, before any mkdir.
+    os.environ["PERSONALBB_PROFILE"] = "test"
     sys.path.insert(0, str(REPO / "sidecar" / "src"))
     from personalbb_worker import config  # noqa: E402 — must come after the env vars above
 

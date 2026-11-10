@@ -3,7 +3,9 @@ import { defineConfig, type Rollup } from "vite";
 import { fnMeta } from "./scripts/fn-meta.mjs";
 
 // Ports and cache dir come from the environment so parallel sessions can use
-// separate slots (see scripts/dev.ps1). The cache lives outside the checkout.
+// separate slots (see scripts/dev.ps1). The cache lives outside the checkout. The fallbacks (1420 -> 18100) are the
+// user's own UI over the installed app's worker; dev slots (1431-1432 -> 18111-18112) and agent/test instances
+// (1440-1459 -> 18140-18159) always pass both variables.
 const port = Number(process.env.PERSONALBB_UI_PORT ?? 1420);
 const worker = process.env.PERSONALBB_WORKER_URL ?? "http://127.0.0.1:18100";
 

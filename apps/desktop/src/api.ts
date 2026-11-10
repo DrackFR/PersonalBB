@@ -8,9 +8,11 @@
 import { t } from "./format";
 
 export const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === "tauri:" || location.hostname === "tauri.localhost";
-export const API_BASE = isTauri ? "http://127.0.0.1:18100" : "";
 /** The installed app, whose shell restarts the worker by itself; dev windows (Vite) start it with scripts/dev.ps1. */
 const installed = isTauri && !import.meta.env?.DEV;
+// A Tauri dev window (scripts/dev.ps1 desktop) is served by the slot's Vite like a browser tab: /api goes through its
+// proxy to the slot's worker, never to the installed app's fixed port.
+export const API_BASE = installed ? "http://127.0.0.1:18100" : "";
 
 export type ApiErrorKind = "timeout" | "offline" | "http";
 

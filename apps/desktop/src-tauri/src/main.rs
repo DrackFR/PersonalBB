@@ -1,6 +1,7 @@
 // PersonalBB native shell: a WebView window over the web UI plus the local
 // Python worker, kept alive by a small supervisor thread:
-//  * Probes GET http://127.0.0.1:18100/api/health; our worker is recognised by its
+//  * Probes GET http://127.0.0.1:18100/api/health (debug builds: the port in PERSONALBB_PORT, i.e. the
+//    scripts/dev.ps1 slot, so a dev window never reuses the installed app's worker); ours is recognised by its
 //    "Server: PersonalBBWorker/<v>" header (or "app": "personalbb" in the JSON).
 //  * Already up (dev worker from scripts/dev.ps1, another app window, a leftover
 //    from a crash): reused. Something else on the port: never spawned over (Python
@@ -28,12 +29,12 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent};
 
-const WORKER_ADDR: &str = "127.0.0.1:18100";
+const DEFAULT_PORT: u16 = 18100; // the installed app's worker; release builds never use another one
 const MAX_STARTS_PER_MIN: usize = 5;
 const START_TIMEOUT: Duration = Duration::from_secs(90); // own child alive but never healthy -> kill + retry
 const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
@@ -77,6 +78,24 @@ impl Sup {
     }
 }
 
+/// Port of the worker this shell probes and spawns: release builds are hard-wired to DEFAULT_PORT; a debug build
+/// follows PERSONALBB_PORT (set by scripts/dev.ps1 for the slot), falling back to DEFAULT_PORT.
+fn worker_port() -> u16 {
+    static PORT: OnceLock<u16> = OnceLock::new();
+    *PORT.get_or_init(|| port_from(cfg!(debug_assertions), std::env::var("PERSONALBB_PORT").ok().as_deref()))
+}
+
+fn port_from(debug: bool, var: Option<&str>) -> u16 {
+    if !debug {
+        return DEFAULT_PORT;
+    }
+    var.and_then(|v| v.trim().parse::<u16>().ok()).filter(|p| *p != 0).unwrap_or(DEFAULT_PORT)
+}
+
+fn worker_addr() -> String {
+    format!("127.0.0.1:{}", worker_port())
+}
+
 enum Probe {
     Ours(Option<String>, bool), // version from the health JSON (None if it lacks one), enforces sign-in
     Foreign,              // something answered, not our worker
@@ -85,14 +104,15 @@ enum Probe {
 }
 
 fn probe() -> Probe {
-    let addr: SocketAddr = WORKER_ADDR.parse().unwrap();
+    let addr: SocketAddr = worker_addr().parse().unwrap();
     let mut s = match TcpStream::connect_timeout(&addr, Duration::from_millis(400)) {
         Ok(s) => s,
         Err(_) => return Probe::Down,
     };
     let _ = s.set_read_timeout(Some(Duration::from_millis(1500)));
     let _ = s.set_write_timeout(Some(Duration::from_millis(500)));
-    if s.write_all(b"GET /api/health HTTP/1.0\r\nHost: 127.0.0.1:18100\r\nConnection: close\r\n\r\n").is_err() {
+    let req = format!("GET /api/health HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    if s.write_all(req.as_bytes()).is_err() {
         return Probe::Silent;
     }
     let mut buf = Vec::new();
@@ -231,7 +251,12 @@ fn worker_command(app: &tauri::AppHandle, log: Option<&PathBuf>) -> Command {
             }
         }
     }
-    cmd.args(["-m", "personalbb_worker"]).env("PYTHONDONTWRITEBYTECODE", "1");
+    if cfg!(debug_assertions) && std::env::var_os("PERSONALBB_PROFILE").is_none() {
+        // A debug shell started without scripts/dev.ps1: the worker's dev profile refuses the real data folder.
+        cmd.env("PERSONALBB_PROFILE", "dev");
+    }
+    // The child listens where this shell probes (in release an inherited PERSONALBB_PORT cannot split them).
+    cmd.args(["-m", "personalbb_worker"]).env("PYTHONDONTWRITEBYTECODE", "1").env("PERSONALBB_PORT", worker_port().to_string());
     no_window(&mut cmd);
     cmd
 }
@@ -239,7 +264,7 @@ fn worker_command(app: &tauri::AppHandle, log: Option<&PathBuf>) -> Command {
 /// Cross-process "I am starting the worker" lock: a temp file opened share-exclusive. The OS drops it when this
 /// process dies; the handle is not inheritable, so the Python child does not keep it.
 fn try_lock() -> Option<File> {
-    let path = std::env::temp_dir().join("personalbb-worker-18100.lock");
+    let path = std::env::temp_dir().join(format!("personalbb-worker-{}.lock", worker_port()));
     let mut o = OpenOptions::new();
     o.create(true).write(true);
     #[cfg(windows)]
@@ -257,7 +282,6 @@ fn try_lock() -> Option<File> {
 fn bind_to_shell(child: &Child) {
     use std::ffi::c_void;
     use std::os::windows::io::AsRawHandle;
-    use std::sync::OnceLock;
     #[repr(C)]
     #[derive(Default)]
     struct Basic { per_process_time: i64, per_job_time: i64, flags: u32, min_ws: usize, max_ws: usize,
@@ -302,9 +326,10 @@ fn kill_listener() -> Vec<u32> {
         c.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
     };
     let mut killed = Vec::new();
+    let addr = worker_addr();
     for line in run(&["-ano", "-p", "TCP"], "netstat").lines() {
         let cols: Vec<&str> = line.split_whitespace().collect();
-        if cols.len() < 5 || cols[1] != WORKER_ADDR || cols[2] != "0.0.0.0:0" {
+        if cols.len() < 5 || cols[1] != addr || cols[2] != "0.0.0.0:0" {
             continue;
         }
         let Ok(pid) = cols[cols.len() - 1].parse::<u32>() else { continue };
@@ -382,7 +407,7 @@ fn supervise(app: tauri::AppHandle, sup: Arc<Sup>) {
                     continue;
                 }
                 if ungated && !own {
-                    sup.set("port_in_use", "a porta 18100 está com um servidor de desenvolvimento (sem login) — feche-o e reabra o PersonalBB");
+                    sup.set("port_in_use", &format!("a porta {} está com um servidor de desenvolvimento (sem login) — feche-o e reabra o PersonalBB", worker_port()));
                     std::thread::sleep(Duration::from_millis(1000));
                     continue;
                 }
@@ -398,12 +423,12 @@ fn supervise(app: tauri::AppHandle, sup: Arc<Sup>) {
             }
             Probe::Foreign => {
                 silent = 0;
-                sup.set("port_in_use", "porta 18100 ocupada por outro programa");
+                sup.set("port_in_use", &format!("porta {} ocupada por outro programa", worker_port()));
             }
             Probe::Silent => {
                 silent += 1;
                 if !own && silent >= 4 {
-                    sup.set("port_in_use", "porta 18100 ocupada por um programa que não responde");
+                    sup.set("port_in_use", &format!("porta {} ocupada por um programa que não responde", worker_port()));
                 }
             }
             Probe::Down => {
@@ -506,8 +531,9 @@ fn worker_status(sup: tauri::State<'_, Arc<Sup>>) -> String {
     let opt = |v: &Option<String>| v.as_deref().map(json_esc).unwrap_or_else(|| "null".into());
     let log = sup.log_path.as_ref().map(|p| p.to_string_lossy().into_owned());
     format!(
-        "{{\"state\":\"{}\",\"detail\":{},\"restarts\":{},\"log_path\":{},\"worker_version\":{},\"expected_version\":{},\"stale\":{},\"owned\":{},\"port\":18100}}",
-        s.state, json_esc(&s.detail), s.restarts, opt(&log), opt(&s.worker_version), opt(&sup.expected_version), s.stale, s.owned
+        "{{\"state\":\"{}\",\"detail\":{},\"restarts\":{},\"log_path\":{},\"worker_version\":{},\"expected_version\":{},\"stale\":{},\"owned\":{},\"port\":{}}}",
+        s.state, json_esc(&s.detail), s.restarts, opt(&log), opt(&s.worker_version), opt(&sup.expected_version), s.stale, s.owned,
+        worker_port()
     )
 }
 
@@ -602,6 +628,17 @@ mod tests {
         assert!(is_web_link("https://github.com/x/releases/tag/v0.2.0"));
         for bad in ["http://x.com", "file:///C:/x.exe", "https://", "https:///x", "https://a b", "javascript:alert(1)"] {
             assert!(!is_web_link(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn worker_port_follows_the_slot_only_in_debug() {
+        assert_eq!(port_from(false, Some("18111")), DEFAULT_PORT);
+        assert_eq!(port_from(false, None), DEFAULT_PORT);
+        assert_eq!(port_from(true, Some("18111")), 18111);
+        assert_eq!(port_from(true, Some(" 18112 ")), 18112);
+        for bad in [None, Some(""), Some("0"), Some("x"), Some("70000")] {
+            assert_eq!(port_from(true, bad), DEFAULT_PORT, "{bad:?}");
         }
     }
 

@@ -20,8 +20,10 @@ from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
 
-# The app (1420), parallel dev/test UIs of other sessions (1421-1425, loopback only) and the Tauri shell.
-ALLOWED_ORIGINS = {f"http://{h}:{p}" for h in ("127.0.0.1", "localhost") for p in range(1420, 1426)} | {
+# The app (1420), parallel dev/test UIs of other sessions (1421-1425), scripts/dev.ps1 slots (1431-1432) and
+# agent/test instances (1440-1459) — loopback only — and the Tauri shell.
+ALLOWED_ORIGINS = {f"http://{h}:{p}" for h in ("127.0.0.1", "localhost")
+                   for p in (*range(1420, 1426), *range(1430, 1460))} | {
     "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
 
 _warm = {"tickers": "pending", "error": None}

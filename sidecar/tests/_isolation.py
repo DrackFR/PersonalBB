@@ -18,6 +18,8 @@ if "PERSONALBB_TEST_TMP" not in os.environ:
 TMP = os.environ["PERSONALBB_TEST_TMP"]
 os.environ["PERSONALBB_STATE_DIR"] = os.path.join(TMP, "state")
 os.environ["PERSONALBB_DATA_DIR"] = os.path.join(TMP, "data")
+# config.py refuses a test profile whose state/data dir is inside the real %LOCALAPPDATA%\PersonalBB.
+os.environ["PERSONALBB_PROFILE"] = "test"
 # The account key vault stays off in tests: no real Credential Manager/Keychain item, no call with a real session.
 # test_vault.py turns it on with fakes.
 os.environ["PERSONALBB_VAULT"] = "0"

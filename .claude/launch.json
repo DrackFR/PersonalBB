@@ -5,25 +5,25 @@
       "name": "worker",
       "runtimeExecutable": "powershell",
       "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/dev.ps1", "worker"],
-      "port": 18100
+      "port": 18111
     },
     {
       "name": "web",
       "runtimeExecutable": "powershell",
       "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/dev.ps1", "web"],
-      "port": 1420
+      "port": 1431
     },
     {
       "name": "worker-slot2-fixtures",
       "runtimeExecutable": "powershell",
       "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/dev.ps1", "worker", "-Slot", "2", "-Data", "fixtures"],
-      "port": 18101
+      "port": 18112
     },
     {
       "name": "web-slot2",
       "runtimeExecutable": "powershell",
       "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/dev.ps1", "web", "-Slot", "2"],
-      "port": 1421
+      "port": 1432
     }
   ]
 }

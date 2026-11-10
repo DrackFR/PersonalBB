@@ -202,9 +202,10 @@ Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native wi
 
 ```powershell
 powershell -File scripts\dev.ps1 worker    # terminal A: Python worker (stdlib only, nothing to install)
-powershell -File scripts\dev.ps1 web       # terminal B: UI with hot reload at http://127.0.0.1:1420
+powershell -File scripts\dev.ps1 web       # terminal B: UI with hot reload at http://127.0.0.1:1431 (worker 18111; -Slot 2: 1432 / 18112)
 powershell -File scripts\dev.ps1 desktop   # or: the native window
 powershell -File scripts\dev.ps1 test      # Python tests + TypeScript check
+powershell -File scripts\dev.ps1 env       # print the slot's ports and folders (starts nothing)
 ```
 
 ### macOS (browser mode)
@@ -215,7 +216,7 @@ PYTHONPATH=sidecar/src python3.12 -m personalbb_worker                 # termina
 node apps/desktop/node_modules/vite/bin/vite.js apps/desktop           # terminal B
 ```
 
-Then open <http://127.0.0.1:1420> and sign in under `SOURCES` to load your keys from the account vault. On macOS, keys can also live in the Keychain or in environment variables.
+Then open <http://127.0.0.1:1431> (Windows, `dev.ps1` slot 1) or <http://127.0.0.1:1420> (the macOS commands above) and sign in under `SOURCES` to load your keys from the account vault. On Windows, a source checkout keeps its own state and download cache under `%LOCALAPPDATA%\PersonalBB-Dev` and never uses the installed app's folder or ports 1420 / 18100. On macOS, keys can also live in the Keychain or in environment variables.
 
 ### API keys
 Every key is optional; each one unlocks more data. Save them in `SOURCES`, which stores them in your account vault when signed in, otherwise in the OS credential store. Environment variables also work; see `.env.example`.

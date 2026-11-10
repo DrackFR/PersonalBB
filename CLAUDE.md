@@ -23,9 +23,15 @@ again:
 2. Unit tests are already safe: `python -m unittest discover -s sidecar/tests -t sidecar/tests` (PYTHONPATH=sidecar/src)
    — every test module imports `_isolation` first, which pins temp dirs. Keep that first import in new test files.
 3. Dev servers only through `scripts/dev.ps1` or the `*-test-*` entries of `.claude/launch.json`. A test worker sets
-   **both** `PERSONALBB_STATE_DIR` and `PERSONALBB_DATA_DIR` to `PersonalBB-Dev` dirs (`dev.ps1` shares the data
-   dir — a re-downloadable cache — on purpose; Claude's isolated test workers don't). Never start a worker or UI on
-   the user's ports **1420 / 18100**, and never script the user's browser tab there (see the memory notes on test ports).
+   **both** `PERSONALBB_STATE_DIR` and `PERSONALBB_DATA_DIR` to `PersonalBB-Dev` dirs, plus `PERSONALBB_PROFILE=test`
+   (or `dev`). With a profile set, the worker refuses to start if either dir is inside the real
+   `%LOCALAPPDATA%\PersonalBB`, including the same folder spelled `\\?\…`, `\\?\Volume{…}\…` or `\\localhost\C$\…`,
+   and any device path it cannot map to a drive. `dev.ps1` uses `PersonalBB-Dev\data\shared` (a dev-only,
+   re-downloadable cache shared by all checkouts) and `PersonalBB-Dev\state\<folder>-<hash of the full path>-slotN`;
+   Claude's isolated test workers use their own `test-<agent>` data dir. Ports: installed app **1420 / 18100**;
+   `dev.ps1` slots 1431-1432 / 18111-18112 (`dev.ps1 env -Slot N` prints them); agent and test instances
+   1440-1459 / 18140-18159. Never start a worker or UI on the user's ports **1420 / 18100**, and never script the
+   user's browser tab there.
 4. The real folders are **read-only for Claude**: no writes, no deletes, no `VACUUM`, no restore — unless the user
    asks in this conversation. When the user asks for an inspection, open SQLite with
    `sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)`. When something looks wrong, stop and tell the
