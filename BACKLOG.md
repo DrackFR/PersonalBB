@@ -277,15 +277,22 @@ G1 accepted by the user on 2026-11-10. Max three implementation fronts at a time
 | C07 | Fully historical DCF by default | K-C07 | done (`4817c9b`) — every input as of asof with date/source/basis; gaps or data > 31 days → incomplete, no number; undated BR filings excluded; BR prices as traded; P/B share-unit check; pre-TCJA tax; hybrid only as marked opt-in. docs/dcf-point-in-time.md |
 | C08 | Contracts round 1 (prices/total return, macro series) | K-C08 | done (`9384c7e`) — stdlib contracts + generated TS; COTAHIST restated to current shares (`close_raw` = as traded); B3 proceeds read with fresh COTAHIST. docs/contracts.md |
 | C11 | DB compatibility | K-C11 | done (`93a661b`) — schema catalogue, application_id + schema_capability, read-only for older workers, damaged files never opened, pre-migration backups, transactional steps. docs/schema-compat.md |
-| C08b | Contracts round 2: statements/DCF, portfolio/performance, ASK tools | — | planned (after C07 + C08) |
-| C09 | Source inventory and contracts | — | planned (after C08) |
-| C10 | Independent financial corpus | — | planned (after C07 + C08) |
-| C12 | Reproducible manifests (build id, data hashes, ALGO cache keyed by data revision) | — | planned (after C08, C10, C11) |
+| C08b | Contracts round 2: statements/DCF, portfolio, ASK tools | K-C08b | done (`90867da`) — fin/dcf/wacc/dcf_cases/ledger/perf/perf_stats/risk + in-process ask_sql; point-in-time rules check the data; LEDGER/PERF in BRL at PTAX; MCP contracts (lenient); NaN-safe JSON everywhere |
+| C09 | Source inventory and contracts | K-C09 | in review (fix round: canary keys, automatic vs manual fallbacks) |
+| C10 | Independent financial corpus | K-C10 | done (`fa48da9`) — 55 cases, independent derivations, PIT invariance; found and fixed NYSE Juneteenth before 2022. Open half: validation against live official data |
+| C12 | Reproducible manifests (build id, data hashes, ALGO cache keyed by data revision) | K-C12 | in progress |
 
 Follow-ups from C07/C08/C11 (unclaimed):
 
 | Item | Source | Status |
 |---|---|---|
+| C10 open half: fetch official values (a published B3 factor, SGS CDI points, PTAX fixings, ANBIMA yearly DU totals, São Paulo B3 closures before 2022) and record source + date in the corpus; do not claim "validated against official data" before | C10 | open |
+| LEDGER UI: say whether JCP is typed gross or net (ledger stores what is typed; TRA/DVDCAL are gross) | C10 | open, decision |
+| Bonificação cost basis: ledger treats it as SPLIT (total cost unchanged); Brazilian tax gives bonus shares the capitalised value — needs a tax module | C10 | open, low |
+| MWR reason with several XIRR roots (says out of range); one-sided flows get no reason | C08b review | open, low |
+| ASK: `SELECT name FROM sqlite_master` lists personal table names (names only, no rows) | C08b review | open, low |
+| Boot JS budget headroom is small (~490/500 KB) because of new screens: load new functions lazily (C05 pattern) | C08b review | open |
+| FactSet: user decisions 2026-11-10 — DCF 'Consenso' seed may be saved/exported (declared exception); /api/factset/* stays open to local clients (declared gap); snapshots.save has no server-side licence filter (declared gap) | C09 review | decided, documented in the inventory |
 | **fscores.py** `price_of` must return `b.get("close_raw") or b["close"]`; **football.py** `_prices` must skip `restate_bars` when `d.get("cotahist_units") == "current"` (B3 COTAHIST bars now come restated, C08) — owners: sessions W1-2 / W1-5 | C08 review | done (roadmap-w1, 2026-11-10) — `fscores._pit_close`: COTAHIST bars give `close_raw` (as traded) to `pitshares.market_cap`, brapi bars unchanged; test `test_cotahist_bar_uses_the_traded_price`. FFLD already skipped re-restating when `cotahist_units == "current"` (in 15fc9f6, covered by `test_restate_h_prices_current_units_not_divided_again`) |
 | New route modules and tables must be classified in `ai_exposure` (ROUTES/TABLES/KV), catalogued in `schema.CATALOGUE` (or `OWN_DATABASE` for own SQLite files) and registered in `app.ROUTE_MODULES` — the surprise catalogue rows are in the working tree, uncommitted | C02/C11 | open |
 | Test workers still read the user's API keys from Windows Credential Manager (secrets.py step 2) even with PERSONALBB_PROFILE=test; C01 asked for separate test credentials | C08 review | done (session "test-keys", 2026-11-10) — `secrets.isolated()` (PROFILE dev/test, covers pbb_sandbox and the unit tests): no account vault, no `PersonalBB/` target, no plain/`setx` env; reads only Credential Manager `PersonalBB-Dev/<NAME>` or env `PERSONALBB_TEST_<NAME>`; `secrets.put` writes to the dev target; live checks (FRED, AISStream, Anthropic, BEA, EIA, module connectors) say "sem chave de teste"; installed app unchanged; tests `test_secrets_isolation.py`; CLAUDE.md §1 rule 6, dev.ps1 and pbb_sandbox.py docs |
