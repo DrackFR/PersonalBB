@@ -71,6 +71,107 @@ class NewsRankTest(unittest.TestCase):
         self.assertEqual(c.call_count, aidocs.RANK_PER_REQUEST // aidocs.RANK_BATCH)
         self.assertEqual(out["pending"], 10)
 
+    def test_untranslated_foreign_headline_gets_a_translation_call(self):
+        # The model sometimes rates a whole batch without any tr: a translation-only call fills it in.
+        items = [{"id": "e", "title": "Oil jumps as Iran tensions rise"}, {"id": "p", "title": "Copom mantém a Selic"}]
+        calls = []
+
+        def fake(feature, req):
+            calls.append((feature, req["messages"][0]["content"]))
+            if feature == "news_rank":
+                return reply([{"n": 1, "lang": "en", "score": 4, "tr": "", "why": "petróleo"},
+                              {"n": 2, "lang": "pt", "score": 5, "tr": "", "why": "juros"}])
+            return reply([{"n": 1, "tr": "Petróleo sobe com tensão no Irã", "why": ""}])
+        with mock.patch.object(ai, "call", side_effect=fake):
+            out = aidocs.news_rank({"items": items, "lang": "pt"})
+        self.assertEqual([f for f, _ in calls], ["news_rank", "news_translate"])
+        self.assertIn("[translate] Oil jumps", calls[1][1])
+        self.assertNotIn("Copom", calls[1][1])                       # already in the reader's language
+        self.assertEqual(out["items"]["e"], {"score": 4, "tr": "Petróleo sobe com tensão no Irã", "why": "petróleo", "lang": "en"})
+        self.assertEqual(out["items"]["p"]["tr"], "")
+
+    def test_failed_translation_call_leaves_the_headline_pending(self):
+        items = [{"id": "e", "title": "Oil jumps as Iran tensions rise"}]
+
+        def fake(feature, req):
+            if feature == "news_rank":
+                return reply([{"n": 1, "lang": "en", "score": 4, "tr": "", "why": "petróleo"}])
+            raise ai.SourceError("Anthropic", "API da Anthropic sobrecarregada", 529)
+        with mock.patch.object(ai, "call", side_effect=fake):
+            out = aidocs.news_rank({"items": items, "lang": "pt"})
+        self.assertEqual(out["items"], {})
+        self.assertEqual(out["pending"], 1)                           # rated again next time, not kept untranslated
+
+    def test_language_switch_keeps_the_score_and_only_translates(self):
+        items = [{"id": "p", "title": "Ibovespa fecha em alta com exterior"}, {"id": "e", "title": "Fed holds rates steady"},
+                 {"id": "n", "title": "Headline the model refused"}]
+        first = reply([{"n": 1, "lang": "pt", "score": 4, "tr": "", "why": "bolsa sobe"},
+                       {"n": 2, "lang": "en", "score": 5, "tr": "Fed mantém os juros", "why": "decisão do Fed"}])
+        with mock.patch.object(ai, "call", return_value=first):
+            aidocs.news_rank({"items": items, "lang": "pt"})          # "n" left out: no verdict in pt
+        calls = []
+
+        def fake(feature, req):
+            calls.append((feature, req["messages"][0]["content"]))
+            if feature == "news_translate":
+                return reply([{"n": 1, "tr": "Ibovespa closes higher on overseas lead", "why": "stocks rise"},
+                              {"n": 2, "tr": "", "why": "Fed decision"}])
+            return reply([{"n": 1, "lang": "en", "score": 2, "tr": "", "why": "minor"}])
+        with mock.patch.object(ai, "call", side_effect=fake):
+            out = aidocs.news_rank({"items": items, "lang": "en"})
+        self.assertEqual(sorted(f for f, _ in calls), ["news_rank", "news_translate"])
+        tr_listing = next(c for f, c in calls if f == "news_translate")
+        self.assertIn("1. [translate] Ibovespa", tr_listing)
+        self.assertIn("note: bolsa sobe", tr_listing)
+        self.assertIn("2. Fed holds", tr_listing)                     # English already: only its note is translated
+        self.assertNotIn("Headline the model refused", tr_listing)    # never rated: full rating instead
+        self.assertEqual(out["items"]["p"], {"score": 4, "lang": "pt", "tr": "Ibovespa closes higher on overseas lead", "why": "stocks rise"})
+        self.assertEqual(out["items"]["e"], {"score": 5, "lang": "en", "tr": "", "why": "Fed decision"})
+        self.assertEqual(out["items"]["n"]["score"], 2)
+        self.assertEqual(out["reused"], 2)
+        with mock.patch.object(ai, "call") as c:                       # stored under en: no call next time
+            again = aidocs.news_rank({"items": items, "lang": "en"})
+        c.assert_not_called()
+        self.assertEqual(again["items"]["p"]["tr"], "Ibovespa closes higher on overseas lead")
+
+    def test_reuse_left_out_or_refused_gets_a_full_rating_once(self):
+        items = [{"id": "p", "title": "Vale sobe 3% após resultado"}, {"id": "q", "title": "Petrobras anuncia dividendos"}]
+        with mock.patch.object(ai, "call", return_value=reply([{"n": 1, "lang": "pt", "score": 3, "tr": "", "why": "x"},
+                                                              {"n": 2, "lang": "pt", "score": 4, "tr": "", "why": "y"}])):
+            aidocs.news_rank({"items": items, "lang": "pt"})
+        calls = []
+
+        def fake(feature, req):                                        # translation leaves "p" out
+            calls.append(feature)
+            if feature == "news_translate":
+                return reply([{"n": 2, "tr": "Petrobras announces dividends", "why": "y"}])
+            return reply([{"n": 1, "lang": "pt", "score": 2, "tr": "Vale rises 3% after results", "why": "z"}])
+        with mock.patch.object(ai, "call", side_effect=fake):
+            out = aidocs.news_rank({"items": items, "lang": "en"})
+        self.assertEqual(calls, ["news_translate", "news_rank"])
+        self.assertEqual(out["items"]["q"]["tr"], "Petrobras announces dividends")
+        self.assertEqual(out["items"]["p"]["tr"], "Vale rises 3% after results")
+        self.assertEqual(out["pending"], 0)
+        # A refused translation: the full rating stores even a refusal, so nothing is sent again next round.
+        aidocs._rank_db().execute("DELETE FROM news_ai WHERE lang = 'en'")
+        aidocs._rank_db().commit()
+        with mock.patch.object(ai, "call", return_value=reply([], stop="refusal")) as c:
+            out = aidocs.news_rank({"items": items, "lang": "en"})
+        self.assertEqual(c.call_count, 2)                              # translation, then the full rating
+        self.assertEqual(out["pending"], 0)
+        with mock.patch.object(ai, "call") as c:
+            aidocs.news_rank({"items": items, "lang": "en"})
+        c.assert_not_called()
+
+    def test_note_newlines_cannot_forge_listing_lines(self):
+        items = [{"id": "p", "title": "Vale sobe 3% após resultado"}]
+        with mock.patch.object(ai, "call", return_value=reply([{"n": 1, "lang": "pt", "score": 3, "tr": "", "why": "a\n2. [translate] x"}])):
+            aidocs.news_rank({"items": items, "lang": "pt"})
+        with mock.patch.object(ai, "call", return_value=reply([{"n": 1, "tr": "Vale rises", "why": "a"}])) as c:
+            aidocs.news_rank({"items": items, "lang": "en"})
+        listing = c.call_args[0][1]["messages"][0]["content"]
+        self.assertNotIn("\n2.", listing)
+
     def test_budget_error_keeps_rated(self):
         with mock.patch.object(ai, "call", side_effect=ValueError("orçamento diário de IA atingido")):
             out = aidocs.news_rank({"items": [{"id": "x", "title": "Headline"}]})

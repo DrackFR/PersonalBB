@@ -1383,8 +1383,9 @@ register({
                  badge: failed.length ? "stale" : "fresh", badgeText: t("ao vivo", "live") });
       if (first && (again === "topic" || again === "pub")) openMenu(optsBtn, again === "topic" ? topicItems() : pubItems(), { plain: true });
       if (!showSources && aiWanted(prefs)) {
-        // In display order, so the rows on screen are checked (and translated) first.
-        rankItems(arrange(all, (g: any) => g.key, prefs, storyWeight).map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })),
+        // In display order, so the rows on screen are checked (and translated) first — but every row: with
+        // "relevant only" (min) the unrated rows are hidden and still need rating to ever show up.
+        rankItems(arrange(all, (g: any) => g.key, { ...prefs, min: 0 }, storyWeight).map((g: any) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })),
                   v.signal, () => { paintAi(); keepScroll(draw); }, () => { if (!v.signal.aborted) paintAi(); })
           .then(() => { if (!v.signal.aborted) paintAi(); });
       }

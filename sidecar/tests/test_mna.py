@@ -308,6 +308,7 @@ class StoreAndRouteTest(unittest.TestCase):
         conn.execute("INSERT OR REPLACE INTO security(id, ticker, name, cd_cvm, source, ingested_at) VALUES "
                      "('BR:PETR4','PETR4','PETROBRAS','9512','t','t')")
         conn.commit()
+        mna._doc_fails.clear()
 
     def test_plan_ranges_incremental(self):
         today = TODAY.isoformat()
@@ -370,15 +371,38 @@ class StoreAndRouteTest(unittest.TestCase):
             self.assertIn("HTTP 500", mna._job["error"])
         mna._job.update(error=None, error_at=0.0)
 
-    def test_doc_5xx_left_pending(self):
+    def test_doc_5xx_cools_down_then_gives_up(self):
         mna.save_filings({f["key"]: f for f in [filing("d1", "SC TO-T", [DealsTest.TGT, DealsTest.ACQ], D(3),
                                                        docs={"ex99.htm": "EX-99.1"})]})
         pend = mna.pending_docs(mna._load_filings())
         self.assertEqual(len(pend), 1)
-        with mock.patch.object(mna, "get_bytes", side_effect=SourceError("SEC EDGAR", "HTTP 500", status=500)), \
-                mock.patch.object(mna.edgar, "_headers", return_value={}), mock.patch.object(mna, "GAP", 0):
+        url = pend[0][0]
+        boom = SourceError("SEC EDGAR", "HTTP 500", status=500)
+        with mock.patch.object(mna, "get_bytes", side_effect=boom) as g,                 mock.patch.object(mna.edgar, "_headers", return_value={}), mock.patch.object(mna, "GAP", 0):
             self.assertEqual(mna.analyze_pending(mna._load_filings()), 0)       # skipped, no exception
-        self.assertEqual(mna.pending_docs(mna._load_filings()), pend)          # still pending for the next round
+            self.assertEqual(mna.pending_docs(mna._load_filings()), [])          # cooling down: no new background job
+            self.assertEqual(mna.analyze_pending(mna._load_filings()), 0)
+            self.assertEqual(g.call_count, 1)                                    # not asked again during the cooldown
+            for _ in range(mna.DOC_GIVE_UP - 1):
+                mna._doc_fails[url] = (mna._doc_fails[url][0], 0.0)              # cooldown over
+                self.assertEqual(mna.pending_docs(mna._load_filings()), pend)
+                mna.analyze_pending(mna._load_filings())
+        self.assertEqual(g.call_count, mna.DOC_GIVE_UP)
+        self.assertEqual(mna.pending_docs(mna._load_filings()), [])              # stored as unreadable: done
+        self.assertEqual(mna._doc_rows(["d1"])[url]["error"], "HTTP 500")
+        self.assertNotIn(url, mna._doc_fails)
+
+    def test_4xx_stops_the_scan_at_once(self):
+        calls = []
+
+        def fake(url, source, timeout=30, headers=None):
+            calls.append(url)
+            raise SourceError("SEC EDGAR", "HTTP 403", status=403)
+        with mock.patch.object(mna, "get_json", side_effect=fake), mock.patch.object(mna.edgar, "_headers", return_value={}),                 mock.patch.object(mna, "GAP", 0), mock.patch.object(mna, "EFTS_BACKOFF", 0):
+            with self.assertRaises(SourceError) as cm:
+                mna.scan_us(D(5), TODAY.isoformat())
+        self.assertEqual(cm.exception.status, 403)
+        self.assertEqual(len(calls), 1)                                          # no other query, no retry
 
     def test_route_filters(self):
         mna.save_filings({f["key"]: f for f in [

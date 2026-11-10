@@ -54,6 +54,8 @@ DOC_MAX_CHARS = 400_000
 EFTS_RETRIES = 2          # extra tries of an EFTS page that answered 5xx
 EFTS_BACKOFF = 2.0        # seconds before the first of them (then doubled)
 DOC_FAILURES = 3          # documents the SEC fails to serve before a background round gives up
+DOC_COOLDOWN = 600        # a document the SEC failed to serve is not asked again before this (seconds)
+DOC_GIVE_UP = 3           # failed attempts after which a document is stored as unreadable
 GAP = 0.15                # extra pause between this module's SEC requests (fair access: well under 10 req/s)
 RETENTION_DAYS = 400
 CVM_FILE_TTL = 3600
@@ -435,6 +437,12 @@ def _server_error(e: SourceError) -> bool:
     return e.status is not None and 500 <= e.status < 600
 
 
+def _transient(e: SourceError) -> bool:
+    """Worth trying again later: a 5xx or a network failure. A 4xx (403 from SEC fair access, 429 after net.py's
+    retries) or a missing contact stops the round at once: more requests would only extend a block."""
+    return _server_error(e) or (e.status is None and "SEC_USER_AGENT" not in str(e))
+
+
 def _fts_get(url: str):
     """One EFTS page. EFTS answers sporadic HTTP 500s that clear on a second try, and net.py retries only
     429/502/503/504, so 5xx are retried here (EFTS_RETRIES times, EFTS_BACKOFF doubling)."""
@@ -498,8 +506,9 @@ def scan_us(start: str, end: str, ciks: str | None = None, max_pages: int = MAX_
         try:
             hits, total = fts_search(q, forms, start, end, ciks, max_pages)
         except SourceError as e:
-            if e.status is None and "SEC_USER_AGENT" in str(e):
-                raise                                   # no contact configured: every query would fail the same way
+            if not _transient(e):
+                save_filings(found)                     # keep what the earlier queries brought
+                raise                                   # 4xx / no contact: every query would fail the same way
             errors.append(e)
             continue
         totals[f"{tag}:{forms[:20]}"] = total
@@ -525,15 +534,21 @@ def _doc_rows(adshs: list[str]) -> dict[str, dict]:
     return out
 
 
+# url -> (failed attempts, not before): documents the SEC failed to serve, in memory (a worker restart retries them)
+_doc_fails: dict[str, tuple[int, float]] = {}
+
+
 def pending_docs(filings: list[dict], limit: int = MAX_DOCS) -> list[tuple[str, str]]:
-    """(url, adsh) of candidate documents not read yet, newest filings first, deal filings only."""
+    """(url, adsh) of candidate documents not read yet, newest filings first, deal filings only; documents in their
+    cooldown after a failure are skipped (so they neither block the others nor restart the background job)."""
     fs = sorted((f for f in filings if f.get("market") == "US" and classify_sec(f)), key=lambda f: f["filed"], reverse=True)
     done = _doc_rows([f["adsh"] for f in fs])
+    now = time.time()
     out = []
     for f in fs:
         for n in candidate_docs(f):
             url = folder_url(f) + n
-            if url not in done:
+            if url not in done and _doc_fails.get(url, (0, 0.0))[1] <= now:
                 out.append((url, f["adsh"]))
                 if len(out) >= limit:
                     return out
@@ -541,8 +556,9 @@ def pending_docs(filings: list[dict], limit: int = MAX_DOCS) -> list[tuple[str, 
 
 
 def analyze_pending(filings: list[dict], limit: int = MAX_DOCS) -> int:
-    """Read up to `limit` pending documents. A document the SEC fails to serve (5xx, network) is left pending for the
-    next round; after DOC_FAILURES of them the round stops and the last error is raised."""
+    """Read up to `limit` pending documents. A document the SEC fails to serve (5xx, network) waits DOC_COOLDOWN before
+    it is asked again and is stored as unreadable after DOC_GIVE_UP attempts; after DOC_FAILURES failures in one round
+    the round stops and the last error is raised (the job then backs off RETRY_AFTER_FAIL)."""
     conn = _db()
     n = failed = 0
     for url, adsh in pending_docs(filings, limit):
@@ -552,13 +568,18 @@ def analyze_pending(filings: list[dict], limit: int = MAX_DOCS) -> int:
         except SourceError as e:
             if e.status in (404, 410):
                 data = {"value": None, "role": None, "error": f"HTTP {e.status}"}
-            elif (e.status is None and "SEC_USER_AGENT" not in str(e)) or _server_error(e):
+            elif _transient(e):
+                tries = _doc_fails.get(url, (0, 0.0))[0] + 1
                 failed += 1
-                if failed >= DOC_FAILURES:
-                    raise
-                continue
+                if tries < DOC_GIVE_UP:
+                    _doc_fails[url] = (tries, time.time() + DOC_COOLDOWN)
+                    if failed >= DOC_FAILURES:
+                        raise
+                    continue
+                data = {"value": None, "role": None, "error": f"HTTP {e.status}" if e.status else "falha de rede"}
             else:
                 raise
+        _doc_fails.pop(url, None)
         with conn:
             conn.execute("INSERT OR REPLACE INTO mna_doc(url, adsh, data, at) VALUES (?,?,?,?)",
                          (url, adsh, json.dumps(data, ensure_ascii=False), now_iso()))
@@ -601,7 +622,7 @@ def _run(ranges: list[tuple[str, str]], start: str, today: str):
             try:
                 scan_us(a, b)
             except SourceError as e:
-                if e.status is None and "SEC_USER_AGENT" in str(e):
+                if not _transient(e):
                     raise
                 errors.append(e)                        # partial results are stored; coverage is not advanced
         if ranges and not errors:
