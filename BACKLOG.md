@@ -209,7 +209,7 @@ return 403). Licence rule: FactSet data is never persisted — no kv/sqlite/file
 | `ALGO` LEAN-compatible strategy engine (port of Fincept's engine) + strategy catalogue | G-sub7 | done — own daily engine (Fincept's was mostly stubs); 126 of 417 algorithms run; child-process jobs |
 | Library-wrapper ports, stdlib: `FCST` forecasting; PORTOPT HRP / Black–Litterman / CVaR; PERF statistics tab (edits optimiser.py, quant.ts PORTOPT, perf.ts, performance.py) | G-sub8 | done |
 | Shared `perfstats.py` (QuantStats metric set) + wiring | fincept-port | done — all 11 screens checked on the isolated 1425/18105 instance |
-| ALGO data hook-up: fundamentals (CVM/SEC), coarse/fine universes (MEMB + PIT universe), B3 options (brapi Pro chains) → re-classify the catalogue | G-sub7 (2026-11-09) | in progress |
+| ALGO data hook-up: fundamentals (CVM/SEC), coarse/fine universes (MEMB + PIT universe), B3 options (brapi Pro chains) → re-classify the catalogue | G-sub7 (2026-11-09); cold-cache fix: fincept-port (2026-11-09) | done — data loading no longer counts against the 300 s limit (`lean/iotime.py` TimedProvider; own cap `PERSONALBB_ALGO_DATA_LIMIT` 1800 s; child heartbeat → parent watchdog; ALGO shows what is loading). Cold cache, all 5 runnable fundamentals strategies complete (Greenblatt 361 s, 350 s of it downloads); `tests/test_algo_iotime.py`. Not run live: B3 fundamentals on a cold CVM cache |
 
 
 ## OpenBB port — planned 2026-11-09 (unclaimed; plan in `docs/openbb-implementation-plan.md`, evidence in `docs/openbb-review.md`)

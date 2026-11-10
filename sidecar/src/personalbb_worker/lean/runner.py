@@ -135,7 +135,8 @@ def classify_error(exc: BaseException) -> str:
     """unsupported (needs data / API this engine lacks), timeout, or runtime (the strategy's own failure)."""
     if isinstance(exc, (UnsupportedData, NotImplementedError, NameError, ModuleNotFoundError)):
         return "unsupported"  # a LEAN / .NET type or a library (scipy, sklearn, keras…) this engine does not provide
-    if isinstance(exc, TimeoutError):
+    from .iotime import DataTimeLimit
+    if isinstance(exc, (TimeoutError, DataTimeLimit)):
         return "timeout"
     msg = str(exc)
     if isinstance(exc, (AttributeError, ImportError)) and ("not implemented in PersonalBB" in msg or "not available in PersonalBB" in msg
@@ -166,6 +167,7 @@ def run(source: str, params: dict, provider, filename: str = "<strategy>", folde
                 res = bt.run()
             del out
             res["error"] = None
+            res["data_seconds"] = round(bt.provider.io_seconds, 2)
             res["modules"] = sorted(n for n in finder.loaded if n.split(".")[0] not in VIRTUAL_ROOTS)
             return res
         except BaseException as e:  # the strategy's failure is the result, not the worker's
@@ -180,6 +182,7 @@ def run(source: str, params: dict, provider, filename: str = "<strategy>", folde
                     res = {}
             res.update({"status": "error", "error": f"{type(e).__name__}: {e}", "error_kind": kind,
                         "traceback": user_traceback(e, filename), "notes": bt.notes,
+                        "data_seconds": round(bt.provider.io_seconds, 2),
                         "logs": res.get("logs") or [{"time": t, "level": lv, "msg": m} for t, lv, m in bt.logs]})
             if kind == "runtime" and not res.get("traceback"):
                 res["traceback"] = traceback.format_exc(limit=5)

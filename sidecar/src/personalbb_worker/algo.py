@@ -12,7 +12,9 @@ Routes
   GET  /api/algo/jobs                                  recent jobs
 
 Runs are jobs: POST /run returns at once and the strategy runs in a child process (lean/child.py) with a time
-limit (default 300 s, kill at +30 s); at most two run at a time, the rest queue. Results are cached in the kv table
+limit (default 300 s, kill at +30 s); time spent downloading data (prices, fundamentals, universes, options) does not
+count against it and has its own cap (PERSONALBB_ALGO_DATA_LIMIT, default 1800 s; lean/iotime.py). While a job runs it
+reports data_seconds and loading (what is being downloaded). At most two run at a time, the rest queue. Results are cached in the kv table
 by (strategy code hash, parameters, calendar day) — the same strategy and parameters re-run on the same day reuse
 the result unless force=1 (prices are refreshed at most once a day here; the result shows each series' last bar).
 Strategy code runs with the user's own trust level (their machine), as NB notebooks do; nothing is fetched from
@@ -32,7 +34,7 @@ from datetime import date
 from pathlib import Path
 
 from . import config, store
-from .lean import catalogue
+from .lean import catalogue, iotime
 from .net import now_iso
 
 CACHE_VERSION = 1
@@ -158,9 +160,20 @@ def _run_child(job: dict, request: dict) -> dict:
         proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                                 env=_child_env(), cwd=str(run_dir()), **kw)
         job["pid"] = proc.pid
-        timer = threading.Timer(DEADLINE + 30, proc.kill)
-        timer.daemon = True
-        timer.start()
+        # kill timer: the backtest limit plus the time the child reports spent loading data (its heartbeat), so a
+        # first run that downloads fundamentals for a whole universe is not killed mid-download (lean/iotime.py)
+        io = {"s": 0.0}
+        t0 = time.monotonic()
+        done = threading.Event()
+
+        def watchdog():
+            while not done.wait(1.0):
+                if time.monotonic() - t0 > DEADLINE + iotime.allowed_io(io["s"]) + 30:
+                    job["killed"] = "time"
+                    proc.kill()
+                    return
+
+        threading.Thread(target=watchdog, daemon=True, name=f"algo-watch-{job['id']}").start()
         try:
             proc.stdin.write(json.dumps(request).encode("utf-8"))
             proc.stdin.close()
@@ -171,9 +184,14 @@ def _run_child(job: dict, request: dict) -> dict:
                     continue
                 if "progress" in msg:
                     job["progress"] = msg["progress"]
+                if "io" in msg:
+                    io["s"] = float(msg["io"] or 0)
+                    job["data_seconds"] = msg["io"]
+                    job["loading"] = msg.get("what") if msg.get("busy") else ""
             proc.wait()
         finally:
-            timer.cancel()
+            done.set()
+            job.pop("loading", None)
     try:
         res = json.loads(out.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -184,7 +202,8 @@ def _run_child(job: dict, request: dict) -> dict:
             pass
         if job.get("cancelled"):
             raise RuntimeError("cancelado / cancelled")
-        raise RuntimeError(f"o processo do backtest terminou sem resultado (código {proc.returncode}; limite {DEADLINE:.0f} s) / "
+        raise RuntimeError(f"o processo do backtest terminou sem resultado (código {proc.returncode}; limite {DEADLINE:.0f} s "
+                           f"+ {io['s']:.0f} s de dados, máx. {iotime.DATA_LIMIT:.0f} s) / "
                            f"the backtest process ended without a result{(': ' + tail.strip().splitlines()[-1]) if tail.strip() else ''}")
     finally:
         for p in (out, errlog):
@@ -197,9 +216,14 @@ def _run_child(job: dict, request: dict) -> dict:
 
 def _run_inproc(job: dict, request: dict) -> dict:
     from .lean import feed, runner
-    prov = PROVIDER() if PROVIDER else feed.DirectProvider()
+    prov = iotime.TimedProvider(PROVIDER() if PROVIDER else feed.DirectProvider())
+
+    def progress(x):
+        job["progress"] = x
+        job["data_seconds"] = round(prov.io_seconds, 2)
+
     return runner.run(request["source"], request["params"], prov, request["filename"], request["folders"],
-                      progress=lambda x: job.__setitem__("progress", x), deadline_s=DEADLINE, capture_stdout=False)
+                      progress=progress, deadline_s=DEADLINE, capture_stdout=False)
 
 
 def _worker(job: dict, request: dict):

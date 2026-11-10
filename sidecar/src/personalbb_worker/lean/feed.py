@@ -215,7 +215,8 @@ class DirectProvider(Provider):
         from .. import options as OM
         return OM.risk_free(None, on, self._events["rf_curve"])["annual"]
 
-    def _events_of(self, t):
+    def events_of(self, t):
+        """Corporate events of a B3 ticker (brapi; public so the run's TimedProvider times the download)."""
         if t not in self._events:
             from .. import pitshares
             self._events[t] = pitshares.events_of(t)
@@ -234,13 +235,15 @@ class DirectProvider(Provider):
                 return None
             f = F.b3_facts(cd, book)
 
-            def mcap(cutoff, _price, cd=cd, book=book):
+            prov = bt.provider if bt is not None else self  # through the timed proxy: events_of may download
+
+            def mcap(cutoff, _price, cd=cd, book=book, prov=prov):
                 def price_of(t):
                     s = self._cache.get(t.upper())
                     if s is None:
                         return None
                     i = bisect_right(s.dates, date.fromisoformat(cutoff)) - 1
-                    return (s.raw_close[i], self._events_of(t.upper()), False) if i >= 0 else None
+                    return (s.raw_close[i], prov.events_of(t.upper()), False) if i >= 0 else None
                 r = book.market_cap(cd, cutoff, cutoff, price_of)
                 return r["value"] if r else float("nan")
             f.mcap_fn = mcap

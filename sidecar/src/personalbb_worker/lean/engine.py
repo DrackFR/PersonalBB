@@ -31,6 +31,7 @@ from datetime import date, datetime, time, timedelta
 from . import indicators as I
 from .data import QuoteBar, Slice, TradeBar
 from .enums import (AccountType, OrderDirection, OrderStatus, OrderType, Resolution, SecurityType, TimeInForce)
+from .iotime import TimedProvider
 from .framework import (EqualWeightingPortfolioConstructionModel, ImmediateExecutionModel, Insight, SecurityChanges,
                         call_model)
 from .naming import hook
@@ -62,9 +63,11 @@ class Backtest:
     def __init__(self, algo, params: dict, provider, progress=None, deadline_s: float | None = 600.0):
         self.algo = algo
         self.p = dict(params or {})
-        self.provider = provider
+        # data loading is timed apart (iotime.py): the limit counts the strategy's own time, not downloads
+        self.provider = provider if isinstance(provider, TimedProvider) else TimedProvider(provider)
         self.progress = progress
-        self.deadline = (_time.monotonic() + deadline_s) if deadline_s else None
+        self._t0 = _time.monotonic()
+        self.deadline_s = deadline_s or None
         self.fill_mode = (self.p.get("fill") or "open").lower()
         self.fees_mode = (self.p.get("fees") or "auto").lower()
         self.subst = {str(k).upper(): str(v).upper() for k, v in (self.p.get("symbols") or {}).items() if v}
@@ -939,8 +942,13 @@ class Backtest:
             self._universe_members[i] = set(want)
 
     # ================================================================ the run
+    def compute_seconds(self) -> float:
+        """Seconds since the run started, minus the time spent loading data."""
+        return _time.monotonic() - self._t0 - self.provider.io_seconds
+
     def _check_deadline(self):
-        if self.deadline and _time.monotonic() > self.deadline:
+        self.provider.check()  # iotime.DataTimeLimit past the data-loading cap
+        if self.deadline_s and self.compute_seconds() > self.deadline_s:
             raise TimeoutError("backtest time limit reached")
 
     def _events_today(self, d):

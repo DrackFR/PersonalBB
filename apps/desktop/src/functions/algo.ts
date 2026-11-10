@@ -260,13 +260,22 @@ async function strategyPage(v: View, o: Opts) {
         if (v.signal.aborted) return;
         job = await api(`/api/algo/job/${job.id}?result=0`, { signal: v.signal });
         barIn.style.width = `${Math.max(2, Math.round((job.progress ?? 0) * 100))}%`;
-        runState.textContent = job.status === "running" ? t(`executando ${Math.round((job.progress ?? 0) * 100)}%`, `running ${Math.round((job.progress ?? 0) * 100)}%`) : t("na fila…", "queued…");
+        const pct = Math.round((job.progress ?? 0) * 100);
+        // data downloads (first run of the day: SEC/CVM fundamentals, universes, options) don't count against the time limit
+        const dl = job.data_seconds >= 1 ? ` · ${t("dados", "data")} ${num(job.data_seconds, 0)} s` : "";
+        runState.textContent = job.status !== "running" ? t("na fila…", "queued…")
+          : job.loading ? t(`carregando ${job.loading}${dl}`, `loading ${job.loading}${dl}`)
+          : t(`executando ${pct}%${dl}`, `running ${pct}%${dl}`);
+        runState.title = job.loading ? t("Primeira execução do dia: os dados baixados ficam em cache, e o tempo de download não conta no limite do backtest.",
+          "First run of the day: downloaded data is cached, and download time does not count against the backtest limit.") : "";
       }
       const full = await api(`/api/algo/job/${job.id}?result=1`, { signal: v.signal, timeoutMs: 60_000 });
       const res = full.result;
       if (!res) throw new Error(full.error ?? "sem resultado / no result");
       runState.textContent = res.status === "error" ? t("erro", "error") : full.cached ? t(`em cache · ${res.computed_at?.slice(11, 16) ?? ""}`, `cached · ${res.computed_at?.slice(11, 16) ?? ""}`)
-        : t(`ok · ${num(res.seconds ?? 0, 1)} s`, `ok · ${num(res.seconds ?? 0, 1)} s`);
+        : t(`ok · ${num(res.seconds ?? 0, 1)} s${res.data_seconds >= 1 ? ` (dados ${num(res.data_seconds, 0)} s)` : ""}`,
+            `ok · ${num(res.seconds ?? 0, 1)} s${res.data_seconds >= 1 ? ` (data ${num(res.data_seconds, 0)} s)` : ""}`);
+      runState.title = "";
       showPages(res);
       v.subtitle(`${s.name} · ${res.start ?? ""} → ${res.end ?? ""}`);
       if (res.dates?.length) {
@@ -279,6 +288,7 @@ async function strategyPage(v: View, o: Opts) {
     } catch (e) {
       if (!v.signal.aborted) {
         runState.textContent = t("erro", "error");
+        runState.title = "";
         host.replaceChildren(el("div", { class: "al-err" }, String((e as Error).message ?? e)));
       }
     } finally {
