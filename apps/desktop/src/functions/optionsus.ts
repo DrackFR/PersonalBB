@@ -180,7 +180,7 @@ register({
     const stateTxt = m.state === "contango" ? "contango" : m.state === "backwardation" ? "backwardation" : "—";
     fill(v.body, el("div", { class: "alt-root" },
       el("div", { class: "alt-kpis" },
-        kpi(t("Em", "As of"), date(d.as_of), d.as_of_age_days ? t(`${d.as_of_age_days} dias atrás`, `${d.as_of_age_days} days ago`) : t("hoje", "today"), d.as_of_age_days > 3 ? "down" : ""),
+        kpi(t("Em", "As of"), date(d.as_of), d.as_of_age_days ? t(`${d.as_of_age_days} ${d.as_of_age_days === 1 ? "dia" : "dias"} atrás`, `${d.as_of_age_days} ${d.as_of_age_days === 1 ? "day" : "days"} ago`) : t("hoje", "today"), d.as_of_age_days > 3 ? "down" : ""),
         kpi("VIX", num(d.vix, 2), date(d.vix_date)),
         kpi("M1 / M2", `${num(m.m1, 2)} / ${num(m.m2, 2)}`, `${t("spread", "spread")} ${signed(m.spread, 2)}`),
         kpi(t("Contango", "Contango"), m.contango_pct == null ? "—" : `${signed(m.contango_pct, 1)}%`, stateTxt, m.state === "backwardation" ? "down" : "up"),
