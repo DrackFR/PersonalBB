@@ -30,8 +30,10 @@ Point in time (asof=YYYY-MM-DD; docs/dcf-point-in-time.md). Historical by defaul
   rf/infl  US: Treasury daily par file of that year, the last date on or before asof (10y nominal, TIPS 10y).
            Brazil: the DI1 10-year vertex of the stored settlements (curveanalytics history) on or before asof; no
            historical NTN-B, so no implied inflation (optional: only the real figures and DCF's default g need it).
-  beta     the same weekly 2-year OLS on closes up to asof (window ending at asof; no price after it).
-  e        close on or before asof × shares outstanding from the filings available by asof (dcf's point-in-time base).
+  beta     the same weekly 2-year OLS on closes up to asof (window ending at asof; no price after it), adjusted only
+           for the proceeds and splits that had happened by asof (closes_asof), not the adjusted series served today.
+  e        close on or before asof × shares outstanding from the filings available by asof (dcf's point-in-time base),
+           the count put in the shares of that close (dcf.shares_asof).
   d, kd    balance sheet and fiscal year from the filings available by asof (CVM DT_RECEB / SEC filed date).
   tax      statutory rate as known on asof (US: 35% until the TCJA was enacted on 2017-12-22, 21% after; the same
            rule feeds the DCF's NOPAT tax fallback); erp, crp: conventions (undated).
@@ -61,6 +63,7 @@ TTL = 6 * 3600
 STALE_DAYS = 10             # a market input dated more than this before asof is flagged stale (still historical)
 MAX_AGE_DAYS = 31           # … and more than this: missing as of asof (unless typed or filled in hybrid mode)
 BETA_MIN_WEEKS = 52         # a beta as of a date needs at least this many weekly returns
+RAW_JUMP = (-0.45, 0.80)    # a daily move of an as-traded close outside this is a split / reverse split, not a return
 MODES = ("historical", "hybrid")
 CONVENTION = ("erp", "crp", "tax")
 _FINANCIAL = ("banco", "bancos", "intermedia", "segurad", "previdência", "previdencia", "seguros")
@@ -73,7 +76,8 @@ def statutory_tax(market: str, day: str | None = None) -> tuple[float, str, str 
     US: 35% before the TCJA was enacted (2017-12-22), 21% from then on; Brazil: IRPJ 25% + CSLL 9%."""
     if market == "US":
         if day and day < TCJA:
-            return US_TAX_PRE_TCJA, f"federal 35% em vigor em {day} (antes do TCJA, sancionado em {TCJA}; sem impostos estaduais)", US_TAX_1993
+            # (the text names no later date: an answer as of `day` carries nothing dated after it)
+            return US_TAX_PRE_TCJA, f"federal 35% em vigor em {day} (antes do TCJA; sem impostos estaduais)", US_TAX_1993
         return TAX["US"], f"federal 21% (TCJA, sancionado em {TCJA}; sem impostos estaduais)", TCJA
     return TAX["BR"], "IRPJ 25% + CSLL 9%", None
 
@@ -247,11 +251,88 @@ def beta_asof(sec: dict[str, float], bench: dict[str, float], asof: str, period:
     return {**stats.regress(xy, stats.FREQS["W"]), "start": xy[0][0], "end": xy[-1][0]}
 
 
+def back_adjusted(closes: dict[str, float], proceeds: list[tuple[str, float]], last_cum: bool) -> dict[str, float]:
+    """Closes (one share unit throughout) back-adjusted for cash proceeds, factor (1 − D/P) each, never rounded.
+    last_cum=True (Brazil): the date is the last day with rights, P its close, bars on or before it are scaled (as
+    app.adjusted does); False (US): the date is the ex-date, P the close of the session before, bars before it are
+    scaled. A proceed whose reference close is missing is skipped."""
+    days = sorted(closes)
+    factors = []
+    for d, amount in sorted(proceeds):
+        if last_cum:
+            ref, upto = closes.get(d), d
+        else:
+            prev = [x for x in days if x < d]
+            ref, upto = (closes[prev[-1]], prev[-1]) if prev else (None, None)
+        if ref and amount:
+            factors.append((upto, 1 - amount / ref))
+    out = {}
+    for d in days:
+        f = 1.0
+        for upto, k in factors:
+            if d <= upto:
+                f *= k
+        out[d] = closes[d] * f
+    return out
+
+
+def closes_asof(ticker: str, asof: str) -> dict[str, float]:
+    """{date: adjusted close} as it could be computed on asof: bars on or before asof, adjusted only for the proceeds
+    and splits that had happened by then. The adjusted series a source serves today carries every later proceed
+    (app.adjusted rounds it to 4 decimals, so a dividend paid after asof moved the as-of beta in the 6th digit) and
+    every later split; here later events cancel out or are never read.
+      Brazil: app.h_prices closes (one share unit) × (1 − D/P) of the proceeds with last cum date <= asof.
+      US: raw closes put in the shares of asof (split_adj of each bar ÷ that of the last bar on or before asof), then
+          the cash dividends gone ex by asof.
+      An index (^BVSP) has no adjustment: its levels on or before asof."""
+    from . import app, markets, stats_api
+    from .sources import cotahist
+    t = ticker.upper()
+    r = None if t.startswith("^") else markets.route(t)
+    if t.startswith("^") or (r is not None and r.market != "US"):
+        return {d: c for d, c in stats_api.closes(t)[0].items() if d <= asof}
+    p = markets.prices(r) if r else app.h_prices({}, t)
+    bars = sorted((b for b in p.get("bars") or [] if b.get("close") and b["date"] <= asof), key=lambda b: b["date"])
+    if not bars:
+        return {}
+    divs = [x for x in p.get("dividends") or [] if x.get("ex_date") and x.get("rate") and x["ex_date"] <= asof]
+    if r:
+        ref = bars[-1].get("split_adj") or 1.0          # splits after asof: common to every bar, they cancel
+        unit = {b["date"]: ref / (b.get("split_adj") or 1.0) for b in bars}   # exactly 1.0 with no split in between
+        closes = {b["date"]: b["close"] * unit[b["date"]] for b in bars}
+        days = sorted(closes)
+
+        def in_asof_shares(x):  # a dividend is per share of its ex-date
+            on = next((d for d in days if d >= x["ex_date"]), None)
+            return x["rate"] * (unit[on] if on else 1.0)
+        return back_adjusted(closes, [(x["ex_date"], in_asof_shares(x)) for x in divs], last_cum=False)
+    closes = {b["date"]: b["close"] for b in bars}
+    raw = {b["date"] for b in bars if b.get("source") == cotahist.SOURCE} if p.get("cotahist_units") == "raw" else set()
+    if not raw:
+        return back_adjusted(closes, [(x["ex_date"], x["rate"]) for x in divs], last_cum=True)
+    # COTAHIST bars left as traded (app.h_prices had no share events): a split inside the window is a −50% "return".
+    # With the event list they go to the same shares as brapi's bars and proceeds (÷ the events on or after the bar);
+    # without it the series is used as traded with the proceeds as declared, unless it shows a jump only a split
+    # explains — then there is no beta as of the date.
+    from . import dcf
+    evs = dcf._share_events(t)[0]
+    if evs is not None:
+        closes = {d: (c / dcf.event_factor(evs, d) if d in raw else c) for d, c in closes.items()}
+        return back_adjusted(closes, [(x["ex_date"], x["rate"]) for x in divs], last_cum=True)
+    days = sorted(closes)
+    jump = next((b for a, b in zip(days, days[1:]) if not RAW_JUMP[0] <= closes[b] / closes[a] - 1 <= RAW_JUMP[1]), None)
+    if jump:
+        raise LookupError(f"fechamentos como negociados (COTAHIST) com salto em {jump} e sem a lista de desdobramentos: "
+                          "série não ajustável na data")
+    return back_adjusted(closes, [(x["ex_date"], x["rate_declared"] if x["ex_date"] in raw and x.get("rate_declared") else x["rate"])
+                                  for x in divs], last_cum=True)
+
+
 def _beta_asof(ticker: str, asof: str, out: dict, errors: dict) -> None:
     from . import stats_api
     try:
         bench = stats_api.default_bench(ticker)
-        b = beta_asof(stats_api.closes(ticker)[0], stats_api.closes(bench)[0], asof)
+        b = beta_asof(closes_asof(ticker, asof), closes_asof(bench, asof), asof)
         out["beta"] = _hist(b["end"], b["beta_raw"], f"BETA vs {stats_api.label(bench)}, semanal, 2 anos até {asof} (MQO)",
                             f"ajustado (Blume) {b['beta_adj']:.2f} · R² {b['r2']:.2f} · n={b['n']} · {b['start']} → {b['end']}",
                             beta_adj=b["beta_adj"], r2=b["r2"], se=b["se_beta"], n=b["n"], bench=bench, window=[b["start"], b["end"]])
@@ -305,10 +386,10 @@ def defaults_asof(ticker: str, asof: str, force: bool = False, ctx: dict | None 
             px, errors["e"] = None, f"sem preço até {asof}: {e}"
         if px and (date.fromisoformat(asof) - date.fromisoformat(px["date"][:10])).days > MAX_AGE_DAYS:
             px, errors["e"] = None, f"último fechamento em {px['date']}, mais de {MAX_AGE_DAYS} dias antes de {asof}"
-        if not r:
-            base = dcf._br_shares_asof(base, px)
+        base = dcf.shares_asof(base, px)   # Brazil: units and thousands; US: splits between the cover page and the close
     if (base.get("shares") or {}).get("scale_status") == "unverified":
-        errors["e"] = f"unidade da contagem de ações não verificável em {asof} (P/VP implausível ou sem patrimônio) — informe e="
+        errors["e"] = (f"unidade da contagem de ações não verificável em {asof} (P/VP implausível ou sem patrimônio, e sem "
+                       "lucro por ação que a confirme; ou sem a lista de desdobramentos) — informe e=")
         base = {**base, "shares": None}
     sh = base.get("shares") or {}
     if px and px.get("price") is not None and sh.get("shares"):
@@ -323,6 +404,8 @@ def defaults_asof(ticker: str, asof: str, force: bool = False, ctx: dict | None 
         _fin_br_asof(base, asof, errors, extra)
     return {"ticker": t, "market": market, "name": base.get("name"), "sector": base.get("sector"),
             "currency": base.get("currency") or ("USD" if r else "BRL"), "financial": bool(base.get("financial")),
+            # financial or not as of the date (dcf.classify_asof: dated evidence only, never today's sector / SIC)
+            "classification": base.get("classification"),
             "inputs": out, "errors": errors, **extra, "asof": asof, "computed_at": now_iso()}
 
 
@@ -666,6 +749,10 @@ def wacc(ticker: str, q: dict | None = None, base: dict | None = None, asof: str
     required = [k for k in PARAMS if k != "infl" and not (k == "kd" and v["d"] is not None and v["d"] <= 0)]
     cov = coverage(inputs, required, asof, future, too_old)
     used_hybrid = bool(cov["hybrid"])
+    if asof and (base.get("classification") or {}).get("basis") == "missing":
+        notes.append(f"Em {asof} não há evidência datada de que a empresa fosse (ou não) banco/seguradora "
+                     f"({base['classification'].get('source')}): a classificação de hoje não é usada e D não foi zerado — "
+                     "para banco/seguradora use Ke.")
     if asof and cov["missing"]:
         notes.append(f"Sem dado em ou antes de {asof} para: {', '.join(cov['missing'])} — informe como premissa "
                      "(fica marcada como sua) ou use mode=hybrid (dados atuais, marcados). WACC não calculado com lacuna.")

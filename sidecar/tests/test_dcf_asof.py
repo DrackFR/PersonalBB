@@ -118,13 +118,14 @@ class UsWorld:
         sec, bench = series(self.after, 10.0, 3.0, 7.0), series(self.after, 100.0, 3.0, 11.0)
         if self.beta_from:
             sec = {d: v for d, v in sec.items() if d >= self.beta_from}
-        bars = [{"date": d, "close": c, "source": "toy"} for d, c in sorted(sec.items())]
         closes = {"TOY.US": sec, "SPY.US": bench}
+        # markets.prices per id: the as-of beta reads the bars of the security and of the benchmark (wacc.closes_asof)
+        bars = {t: [{"date": d, "close": c, "source": "toy"} for d, c in sorted(x.items())] for t, x in closes.items()}
         self.p = [
             mock.patch.object(edgar, "lookup", return_value={"cik": 1, "name": "Toy Inc", "ticker": "TOY"}),
             mock.patch.object(edgar, "companyfacts", return_value=(facts, {})),
             mock.patch.object(edgar, "profile", return_value={"sic": "3570", "sector": "Computer"}),
-            mock.patch.object(markets, "prices", return_value={"bars": bars}),
+            mock.patch.object(markets, "prices", side_effect=lambda r, years=None: {"bars": bars[r.id]}),
             mock.patch.object(stats_api, "closes", side_effect=lambda t: (closes[t.upper()], "toy")),
             mock.patch.object(curves, "_ust", side_effect=lambda kind, y: (ust_table(kind, y, self.after), None, False)),
         ]

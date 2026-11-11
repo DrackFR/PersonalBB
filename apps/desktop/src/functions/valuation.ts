@@ -500,7 +500,12 @@ register({
       const val = d.valuation;
       const scen = SCEN.find((s) => s[0] === d.settings.scenario);
       const chips = el("div", { class: "chips", style: { padding: "6px 8px", alignItems: "baseline" } },
-        el("span", { class: "covchip", title: tr(d.model_reason) }, d.model === "rim" ? t("Lucro residual + DDM", "Residual income + DDM") : "FCFF · WACC"),
+        // As of a date the model is not taken from today's sector: with no dated evidence the worker values nothing
+        // and asks for the choice (the Modelo selector in the toolbar; pit.classification.basis "missing").
+        d.pit?.classification?.basis === "missing"
+          ? el("span", { class: "covchip down", role: "status", title: tr(d.model_reason) },
+              t("Modelo: escolha FCFF ou lucro residual", "Model: choose FCFF or residual income"))
+          : el("span", { class: "covchip", title: tr(d.model_reason) }, d.model === "rim" ? t("Lucro residual + DDM", "Residual income + DDM") : "FCFF · WACC"),
         d.sector ? el("span", { class: "covchip" }, d.sector) : null,
         val ? el("span", { class: "dcf-big" }, `${cur()} ${num(val.per_share, 2)}`) : null,
         val?.price != null ? el("span", { class: "covchip" }, `${t("Preço", "Price")} ${cur()} ${num(val.price, 2)}`) : null,
