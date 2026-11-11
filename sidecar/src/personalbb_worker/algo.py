@@ -14,7 +14,11 @@ Routes
 Runs are jobs: POST /run returns at once and the strategy runs in a child process (lean/child.py) with a time
 limit (default 300 s, kill at +30 s); time spent downloading data (prices, fundamentals, universes, options) does not
 count against it and has its own cap (PERSONALBB_ALGO_DATA_LIMIT, default 1800 s; lean/iotime.py). While a job runs it
-reports data_seconds and loading (what is being downloaded). At most two run at a time, the rest queue. Results are cached in the kv table
+reports data_seconds and loading (what is being downloaded). C13 (admission.py, docs/admission.md): jobs go through one
+admission.JobQueue — at most MAX_PARALLEL (2) run at a time on two runner threads that exist only while there is work,
+at most MAX_QUEUED (8) wait, and one more is refused with 429 + Retry-After; a queued job that is cancelled never
+starts, a running one has its process tree ended at once (confirmed in the job status within 2 s); a job over its time
+limit is ended the same way and leaves neither a process nor a thread behind. Results are cached in the kv table
 by (strategy code hash, parameters, engine version and engine code hash, calendar day) — the same strategy and
 parameters re-run on the same day reuse the result unless force=1 (prices are refreshed at most once a day here; the
 result shows each series' last bar). C12 (docs/manifests.md): a cached result is reused only after its inputs are
@@ -42,21 +46,23 @@ import uuid
 from datetime import date
 from pathlib import Path
 
-from . import config, manifest, store
+from . import admission, config, manifest, store
 from .lean import catalogue, iotime
 from .net import now_iso
 
 CACHE_VERSION = 2  # 2: engine code hash in the key, input hashes checked on a hit (C12)
 DEADLINE = float(os.environ.get("PERSONALBB_ALGO_DEADLINE", "300"))
-MAX_PARALLEL = 2
-MAX_JOBS = 30
+KILL_MARGIN = 30.0  # seconds past the limit before the child is ended from outside (it stops itself first)
+MAX_PARALLEL = admission.env_int("PERSONALBB_ALGO_PARALLEL", 2, 1, 8)  # child processes at once (CPU and memory)
+MAX_QUEUED = admission.env_int("PERSONALBB_ALGO_QUEUE", 8, 0, 200)  # waiting for a runner; one more is a 429
+MAX_JOBS = 30  # finished jobs kept for the job list
 SRC_DIR = Path(__file__).resolve().parents[1]  # sidecar/src
 INPROC = False         # tests: run in this process (with PROVIDER) instead of a child process
 PROVIDER = None        # tests: provider factory for in-process runs
 
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
-_slots = threading.BoundedSemaphore(MAX_PARALLEL)
+_queue = admission.JobQueue("algo", MAX_PARALLEL, MAX_QUEUED, retry_after=15)
 _ID = re.compile(r"^[A-Za-z0-9_.\-^=]{1,40}$")
 
 
@@ -248,34 +254,40 @@ def _run_child(job: dict, request: dict) -> dict:
         # first run that downloads fundamentals for a whole universe is not killed mid-download (lean/iotime.py)
         io = {"s": 0.0}
         t0 = time.monotonic()
-        done = threading.Event()
 
-        def watchdog():
-            while not done.wait(1.0):
-                if time.monotonic() - t0 > DEADLINE + iotime.allowed_io(io["s"]) + 30:
-                    job["killed"] = "time"
-                    proc.kill()
-                    return
+        def over_limit():
+            return time.monotonic() - t0 > DEADLINE + iotime.allowed_io(io["s"]) + KILL_MARGIN
 
-        threading.Thread(target=watchdog, daemon=True, name=f"algo-watch-{job['id']}").start()
-        try:
-            proc.stdin.write(json.dumps(request).encode("utf-8"))
-            proc.stdin.close()
-            for line in proc.stdout:
+        # C13: cancelled (the job's token) or over the limit, the watch ends the whole process tree; when the block
+        # is left neither the child nor the watcher thread is alive.
+        with admission.ChildWatch(proc, _token(job), over_limit) as watch:
+            try:
                 try:
-                    msg = json.loads(line.decode("utf-8", "replace"))
-                except ValueError:
-                    continue
-                if "progress" in msg:
-                    job["progress"] = msg["progress"]
-                if "io" in msg:
-                    io["s"] = float(msg["io"] or 0)
-                    job["data_seconds"] = msg["io"]
-                    job["loading"] = msg.get("what") if msg.get("busy") else ""
-            proc.wait()
-        finally:
-            done.set()
-            job.pop("loading", None)
+                    proc.stdin.write(json.dumps(request).encode("utf-8"))
+                    proc.stdin.close()
+                except OSError:  # the child was ended before it read its request (cancelled at once)
+                    pass
+                for line in proc.stdout:
+                    try:
+                        msg = json.loads(line.decode("utf-8", "replace"))
+                    except ValueError:
+                        continue
+                    if "progress" in msg:
+                        job["progress"] = msg["progress"]
+                    if "io" in msg:
+                        io["s"] = float(msg["io"] or 0)
+                        job["data_seconds"] = msg["io"]
+                        job["loading"] = msg.get("what") if msg.get("busy") else ""
+                proc.wait()
+            finally:
+                job.pop("loading", None)
+                for pipe in (proc.stdin, proc.stdout):
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
+        if watch.timed_out:
+            job["killed"] = "time"
     try:
         res = json.loads(out.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -303,6 +315,7 @@ def _run_inproc(job: dict, request: dict) -> dict:
     prov = iotime.TimedProvider(PROVIDER() if PROVIDER else feed.DirectProvider())
 
     def progress(x):
+        _token(job).check()  # C13: a cancelled in-process run stops at its next progress step
         job["progress"] = x
         job["data_seconds"] = round(prov.io_seconds, 2)
 
@@ -363,10 +376,18 @@ def _from_cache(job: dict, res: dict) -> bool:
     return True
 
 
+def _token(job: dict) -> admission.CancelToken:
+    """The job's cancellation token (admission.NEVER for a job dict that never went through the queue)."""
+    handle = job.get("_handle")
+    return handle.token if handle is not None else admission.NEVER
+
+
 def _worker(job: dict, request: dict, check_cache: bool = True):
     # One job per cache key at a time: a second request for the same result waits, then finds the first one's result
-    # in the cache (checked again) instead of running it twice. The check itself takes a run slot.
-    with _key_lock(job["key"]), _slots:
+    # in the cache (checked again) instead of running it twice. The queue already keeps two jobs with one key from
+    # running together (the later one waits without a runner); the lock covers callers outside the queue. Runs on a
+    # runner thread of _queue, which is the run slot (C13).
+    with _key_lock(job["key"]):
         if _cancelled(job):
             return
         if check_cache:
@@ -382,6 +403,8 @@ def _run_job(job: dict, request: dict):
     t0 = time.monotonic()
     try:
         res = (_run_inproc if INPROC else _run_child)(job, request)
+        if job.get("cancelled"):  # an in-process run that ended while being cancelled: not a result to keep
+            raise RuntimeError("cancelado / cancelled")
         res["computed_at"] = now_iso()
         res["seconds"] = round(time.monotonic() - t0, 2)
         res["params"] = request["params"]
@@ -400,6 +423,9 @@ def _run_job(job: dict, request: dict):
         job["result"] = res
         job["status"] = "done" if res.get("status") != "error" else "error"
         job["error"] = res.get("error")
+    except admission.Cancelled:
+        job["status"] = "error"
+        job["error"] = "cancelado / cancelled"
     except Exception as e:
         job["status"] = "error"
         job["error"] = str(e)
@@ -418,21 +444,21 @@ def start(sid: str, body: dict) -> dict:
     jid = uuid.uuid4().hex[:16]
     job = {"id": jid, "strategy": sid, "name": path.stem, "status": "queued", "progress": 0.0, "key": key,
            "created_at": now_iso(), "params": params, "cached": False}
+    request = {"source": source, "filename": str(path), "folders": [str(f) for f in catalogue.folders_for(sid)],
+               "params": params}
+    check_cache = not body.get("force")
     with _lock:
+        # C13: no thread per request. A full queue raises admission.Busy (429 + Retry-After) and nothing is recorded.
+        job["_handle"] = _queue.submit(lambda handle: _worker(job, request, check_cache), key=key)
         _jobs[jid] = job
-        for old in sorted(_jobs.values(), key=lambda j: j["created_at"])[:-MAX_JOBS]:
-            if old["status"] in ("done", "error"):
-                _jobs.pop(old["id"], None)
-    if job["status"] == "queued":
-        request = {"source": source, "filename": str(path), "folders": [str(f) for f in catalogue.folders_for(sid)],
-                   "params": params}
-        threading.Thread(target=_worker, args=(job, request, not body.get("force")), daemon=True,
-                         name=f"algo-{jid}").start()
+        finished = [j for j in sorted(_jobs.values(), key=lambda j: j["created_at"]) if j["status"] in ("done", "error")]
+        for old in finished[:max(0, len(finished) - MAX_JOBS)]:
+            _jobs.pop(old["id"], None)
     return _public(job, False)
 
 
 def _public(job: dict, with_result: bool) -> dict:
-    out = {k: v for k, v in job.items() if k not in ("result", "key", "pid")}
+    out = {k: v for k, v in job.items() if k not in ("result", "key", "pid") and not k.startswith("_")}
     if with_result and job.get("result") is not None:
         out["result"] = job["result"]
     return out
@@ -493,24 +519,16 @@ def h_jobs(q):
 
 
 def h_cancel(body):
-    """Cancel a queued or running job (kills its process); body {job}."""
+    """Cancel a queued or running job; body {job}. A queued job leaves the queue and never starts; a running one has its process tree ended by its watcher (the status turns to error / cancelled within 2 s). Answered from memory, on the fast lane."""
     job = _jobs.get(str(body.get("job") or ""))
     if job is None:
         raise LookupError("job não encontrado / not found")
     job["cancelled"] = True
-    pid = job.get("pid")
-    if pid and job["status"] == "running":
-        try:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=15,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            else:
-                os.kill(pid, 9)
-        except (OSError, subprocess.SubprocessError):
-            pass
+    handle = job.get("_handle")
+    if handle is not None:
+        _queue.cancel(handle)  # queued: removed; running: token cancelled → ChildWatch ends the process tree
     if job["status"] == "queued":
-        job["status"] = "error"
-        job["error"] = "cancelado / cancelled"
+        job.update(status="error", error="cancelado / cancelled", finished_at=job.get("finished_at") or now_iso())
     return _public(job, False)
 
 

@@ -23,7 +23,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import config
+from . import admission, config
 from .net import now_iso
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -31,6 +31,7 @@ SRC_DIR = Path(__file__).resolve().parents[1]  # sidecar/src, put on PYTHONPATH 
 NOTEBOOK_DIR = Path(os.environ.get("PERSONALBB_NOTEBOOK_DIR", REPO_ROOT / "notebooks"))
 REGISTRY = config.STATE_DIR / "notebook_servers.json"
 LOG_DIR = config.STATE_DIR / "notebook_logs"
+MAX_SERVERS = admission.env_int("PERSONALBB_NB_MAX_SERVERS", 6, 1, 64)  # C13: notebook servers alive at once
 
 # Starter notebooks shipped in notebooks/ double as templates for "new".
 TEMPLATES = {
@@ -250,6 +251,10 @@ def launch(name: str) -> dict:
     if not runner:
         raise LookupError("nenhum executor de notebook encontrado / no notebook runner found — install one: "
                           f"{INSTALL_HINT['recommended']}  (or {INSTALL_HINT['pip']})")
+    if len(servers()) >= MAX_SERVERS:  # C13: every launch is a detached server process; they must not pile up
+        raise admission.Busy(f"{MAX_SERVERS} notebooks já abertos — feche um antes de abrir outro / "
+                             f"{MAX_SERVERS} notebook servers already running — stop one first",
+                             429, retry_after=30, kind="notebook", limit=MAX_SERVERS)
     port, token = free_port(), secrets.token_urlsafe(16)
     argv, url = build_command(runner, p, port, token)
     LOG_DIR.mkdir(parents=True, exist_ok=True)

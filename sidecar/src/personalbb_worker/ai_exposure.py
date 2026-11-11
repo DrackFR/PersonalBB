@@ -633,6 +633,10 @@ ROUTES: dict[str, dict[str, str]] = {
     "regression": {
         r"^/api/reg$": PUBLIC,
     },
+    # C13: queue / lane / download-cap state of this worker (diagnostics) — not data
+    "admission": {
+        r"^/api/admission$": NEVER,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.

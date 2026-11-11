@@ -85,15 +85,15 @@ function shareable(req: RequestInit): boolean {
   return (req.method ?? "GET").toUpperCase() === "GET" && req.body == null && req.headers == null;
 }
 
-function flight(url: string, req: RequestInit): Flight {
+function flight(url: string, req: RequestInit, busyRetries = 0): Flight {
   const ctrl = new AbortController();
-  return { ctrl, users: 0, raw: fetchRaw(url, { ...req, signal: ctrl.signal }) };
+  return { ctrl, users: 0, raw: fetchRaw(url, { ...req, signal: ctrl.signal }, busyRetries) };
 }
 
 function sharedFlight(url: string, req: RequestInit): Flight {
   const hit = inflight.get(url);
   if (hit) return hit;
-  const f = { ...flight(url, req), key: url };
+  const f = { ...flight(url, req, 1), key: url }; // a plain GET is safe to repeat once when the worker is busy
   inflight.set(url, f);
   f.raw.then(() => forget(f), () => forget(f));
   return f;
@@ -135,7 +135,34 @@ function within<T>(p: Promise<T>, signal: AbortSignal | null | undefined, timeou
   });
 }
 
-async function fetchRaw(url: string, req: RequestInit): Promise<Raw> {
+/** Longest wait the client accepts before repeating a GET the worker refused as busy. */
+const BUSY_RETRY_MAX_MS = 5_000;
+
+/** Milliseconds to wait before one more try, when the body is the worker's "busy" answer (503 with
+ *  {busy: true, retry_after: seconds}: a full request lane or download cap, docs/admission.md) and the wait is short;
+ *  null otherwise. The body carries the hint because a cross-origin page cannot read the Retry-After header. */
+function busyWaitMs(status: number, text: string): number | null {
+  if (status !== 503) return null; // a 429 is a quota (queued jobs): repeating at once would not help
+  try {
+    const b = JSON.parse(text);
+    const ms = b?.busy === true ? Number(b.retry_after) * 1000 : NaN;
+    return Number.isFinite(ms) && ms >= 0 && ms <= BUSY_RETRY_MAX_MS ? ms : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves after ms; rejects like fetch does when the signal aborts first. */
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); reject(signal!.reason ?? new DOMException("The operation was aborted.", "AbortError")); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", abort); resolve(); }, ms);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function fetchRaw(url: string, req: RequestInit, busyRetries = 0): Promise<Raw> {
   let res: Response;
   try {
     res = await fetch(url, req);
@@ -149,6 +176,11 @@ async function fetchRaw(url: string, req: RequestInit): Promise<Raw> {
     text = await res.text();
   } catch (e) {
     if (req.signal?.aborted) throw e; // body cut short by a cancelled request: not a response to show
+  }
+  const wait = busyRetries > 0 ? busyWaitMs(res.status, text) : null;
+  if (wait !== null) {
+    await sleep(wait, req.signal); // the caller's deadline keeps running; the last caller leaving aborts the wait
+    return fetchRaw(url, req, busyRetries - 1);
   }
   return { ok: res.ok, status: res.status, text };
 }

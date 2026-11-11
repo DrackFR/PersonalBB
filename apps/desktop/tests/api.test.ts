@@ -159,6 +159,70 @@ await ok("the installed app says the data service is restarting, without dev.ps1
   assert.doesNotMatch(err.message, /dev\.ps1/);
 });
 
+// C13 (docs/admission.md): a saturated worker answers 503 {busy, retry_after}; a job quota answers 429.
+const busy = (retry_after: number, status = 503) =>
+  json({ error: "servidor ocupado — tente de novo em 2 s / server busy — try again in 2 s", busy: true, lane: "general", retry_after }, status);
+const until = async (cond: () => boolean) => { for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5)); };
+
+await ok("a busy worker (503) is retried once for a plain GET, after the wait it asked for", async () => {
+  const p = api("/api/busy-once");
+  calls[0].resolve(busy(0.02));
+  await until(() => calls.length === 2);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url, "/api/busy-once");
+  calls[1].resolve(json({ rows: 3 }));
+  assert.deepEqual(await p, { rows: 3 });
+});
+
+await ok("still busy after the retry: the worker's message, status 503, no third try", async () => {
+  const p = api("/api/busy-twice");
+  calls[0].resolve(busy(0.02));
+  await until(() => calls.length === 2);
+  calls[1].resolve(busy(0.02));
+  const err = await p.catch((e) => e);
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.status, 503);
+  assert.equal(err.kind, "http");
+  assert.match(err.message, /server busy/);
+  assert.equal(err.body.retry_after, 0.02);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(calls.length, 2);
+});
+
+await ok("no retry for a POST, a 429 quota, a long wait or a 503 that is not the busy answer", async () => {
+  const a = post("/api/algo/run", { id: "u:x" });
+  calls[0].resolve(busy(0.02));
+  assert.equal((await a.catch((e) => e)).status, 503);
+  const b = api("/api/quota");
+  calls[1].resolve(busy(0.02, 429));
+  const quota = await b.catch((e) => e);
+  assert.equal(quota.status, 429);
+  assert.equal(quota.body.busy, true);
+  const c = api("/api/long-wait");
+  calls[2].resolve(busy(60));
+  assert.equal((await c.catch((e) => e)).status, 503);
+  const d = api("/api/down");
+  calls[3].resolve(json({ error: "upstream" }, 503));
+  assert.equal((await d.catch((e) => e)).message, "upstream");
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(calls.length, 4);
+});
+
+await ok("the deadline and the caller's signal still end a request that is waiting to retry", async () => {
+  const p = api("/api/busy-slow", { timeoutMs: 30 });
+  calls[0].resolve(busy(4));
+  const err = await p.catch((e) => e);
+  assert.equal(err.kind, "timeout");
+  const ctrl = new AbortController();
+  const q = api("/api/busy-cancel", { signal: ctrl.signal });
+  calls[1].resolve(busy(4));
+  await tick();
+  ctrl.abort();
+  assert.equal((await q.catch((e) => e)).name, "AbortError");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(calls.length, 2); // neither waited out its 4 s to fetch again
+});
+
 await ok("ApiError keeps its two-argument form (status 0 = offline)", async () => {
   assert.equal(new ApiError("x", 0).kind, "offline");
   assert.equal(new ApiError("x", 404).kind, "http");

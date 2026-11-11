@@ -3,7 +3,6 @@
 import importlib
 import json
 import os
-import queue
 import re
 import tempfile
 import threading
@@ -19,6 +18,7 @@ from . import (__version__, ai, aircraft, alerts, backup, bonds, cachegc, config
                fixtures, intraday, ivhist, ledger, license, markets, newsfeed, ratios, salt, screen, store, vintages)
 from . import contracts  # C08: versioned response contracts, applied in Handler._run
 from . import manifest  # C12: execution manifests, attached in Handler._run
+from . import admission  # C13: HTTP lanes with bounded queues, 429/503 + Retry-After, cancellation tokens
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
@@ -702,6 +702,7 @@ ROUTE_MODULES = (
     "xbrlscreen",  # XSCR: SEC XBRL frames cross-sectional screen (W5-2)
     "packs",  # OB-0.2: optional-library packs (status / install / remove), W5-4
     "regression",  # REG: regression workbench on securities / SERIES / CALC ids — analysis pack (OB-3.4, W5-4)
+    "admission",  # C13: /api/admission — lanes, download cap and job queues (diagnostics)
 )
 
 
@@ -815,40 +816,38 @@ def http_threads() -> int:
 
 
 class Server(HTTPServer):
-    """Answers on a fixed pool of threads instead of a new thread per request: concurrency stays bounded, and each
-    thread keeps its sqlite connection. Connections are queued while every thread is busy. Responses keep the
-    HTTP/1.0 close-after-response semantics, which the NDJSON streams rely on to end."""
+    """Answers on fixed pools of threads instead of a new thread per request: concurrency stays bounded, and each
+    thread keeps its sqlite connection. C13 (admission.py, docs/admission.md): a connection goes to a lane by its
+    request line — fast (health, job polling), stream (model calls), cpu (simulations) or general (`threads`) —
+    and waits in that lane's bounded queue while its threads are busy; a full queue answers 503 + Retry-After.
+    Responses keep the HTTP/1.0 close-after-response semantics, which the NDJSON streams rely on to end."""
 
     # Windows SO_REUSEADDR lets a second worker bind the same port and share it silently: fail instead.
     allow_reuse_address = os.name != "nt"
+    request_queue_size = 128  # kernel backlog: the accept loop only hands connections over, a burst must not be refused
 
     def __init__(self, address, handler, threads: int | None = None):
-        self._queue: queue.SimpleQueue = queue.SimpleQueue()
+        self._admission = None
         self._threads: list[threading.Thread] = []  # set before binding: a failed bind calls server_close()
         super().__init__(address, handler)
-        self._threads = [threading.Thread(target=self._serve_queue, name=f"http-{i}", daemon=True)
-                         for i in range(threads or http_threads())]
-        for t in self._threads:
-            t.start()
+        self._admission = admission.Intake(self._serve_one, self.shutdown_request, threads or http_threads(),
+                                           origins=ALLOWED_ORIGINS, idle_timeout=lambda: handler.timeout,
+                                           on_thread_exit=store.close)
+        self._threads = self._admission.threads
 
     def process_request(self, request, client_address):
-        self._queue.put((request, client_address))
+        self._admission.accept(request, client_address)
 
-    def _serve_queue(self):
-        while (item := self._queue.get()) is not None:
-            request, client_address = item
-            try:
-                self.finish_request(request, client_address)
-            except Exception:
-                self.handle_error(request, client_address)
-            finally:
-                self.shutdown_request(request)
-        store.close()
+    def _serve_one(self, request, client_address):
+        try:
+            self.finish_request(request, client_address)
+        except Exception:
+            self.handle_error(request, client_address)
 
     def server_close(self):
         super().server_close()
-        for _ in self._threads:
-            self._queue.put(None)
+        if self._admission is not None:
+            self._admission.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -876,8 +875,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if status in (429, 503) and isinstance(payload, dict) and payload.get("retry_after"):  # C13: busy, not broken
+            self.send_header("Retry-After", str(payload["retry_after"]))
         self._cors()
         self.end_headers()
+        admission.answered()  # C13: the client hanging up after this is the normal end, not a cancellation
         self.wfile.write(body)
 
     def _send_raw(self, raw):
@@ -888,6 +890,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self._cors()
         self.end_headers()
+        admission.answered()
         self.wfile.write(raw.body)
 
     def _send_stream(self, stream):
@@ -900,6 +903,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Accel-Buffering", "no")
         self._cors()
         self.end_headers()
+        admission.current_token().on_cancel(stream.cancel)  # C13: the client left while nothing was being written
         try:
             for ev in stream.events:
                 self.wfile.write((contracts.dumps(ev, urllib.parse.urlsplit(self.path).path) + "\n").encode("utf-8"))
@@ -913,6 +917,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write((json.dumps({"type": "error", "error": msg}, ensure_ascii=False) + "\n").encode("utf-8"))
             except OSError:
                 pass
+        finally:
+            admission.answered()  # the stream is over: the connection closing now is its normal end
 
     def _run(self, fn, *args):
         try:
@@ -925,9 +931,14 @@ class Handler(BaseHTTPRequestHandler):
                 out = contracts.respond(urllib.parse.urlsplit(self.path).path, out, getattr(self, "_route_pattern", None))
                 out = manifest.attach(self.path, out)  # C12: execution manifest of contracted answers
             self._send(200, out)
-        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, admission.Cancelled):
             return  # the UI cancelled the request (panel re-rendered); nothing to report
+        except admission.Busy as e:  # C13: a job quota (429) or a saturated limit (503), with Retry-After
+            self._send(e.status, e.payload)
         except SourceError as e:
+            if getattr(e, "saturated", False):  # C13: the worker's own download cap, not the provider
+                return self._send(503, {"error": str(e), "source": e.source, "busy": True,
+                                        "retry_after": max(1, int(e.retry_after or 5))})
             self._send(502, {"error": str(e), "source": e.source, "status": e.status})
         except store.SchemaReadOnly as e:  # a newer schema: this worker opened the database read-only (C11)
             self._send(409, {"error": str(e), "read_only": True, "schema": store.compat_summary()})
@@ -985,6 +996,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self.rfile.read(n)
         if len(data) < n:
             raise ValueError("request body truncated")
+        admission.body_consumed()  # C13: from here on, readable bytes on the socket mean the client left
         return data
 
     def _upload(self):
@@ -1053,6 +1065,7 @@ def _start_pollers():
 
 
 def main():
+    admission.tune_interpreter()  # C13: 0.5 ms thread switch interval, so computing threads do not starve I/O ones
     _start_pollers()
     srv = Server((config.HOST, config.PORT), Handler)
     print(f"PersonalBB worker {__version__} on http://{config.HOST}:{config.PORT} mode={config.MODE} "

@@ -29,7 +29,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, store
+from . import admission, config, store
 from .redaction import redact_url
 
 USER_AGENT = "PersonalBB/0.1 (private single-user research terminal)"
@@ -60,6 +60,7 @@ class SourceError(Exception):
 
     retry_after: float | None = None  # the server's (or the circuit breaker's) wait hint, seconds
     detail: str | None = None  # the API's own error message, when its error body is JSON with one
+    saturated: bool = False  # C13: refused by this worker's download cap (admission.DOWNLOADS), not by the provider
 
     def __init__(self, source: str, message: str, status: int | None = None):
         super().__init__(f"{source}: {message}")
@@ -312,10 +313,13 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
     _require_online(source)
     _breaker_enter(source)
     started = _monotonic()
+    healthy = release = None
     try:
+        release = _download_slot(req, source)  # C13: global and per-host cap on concurrent downloads
         for attempt in range(MAX_RETRIES + 1):
             healthy = None
             invalid_url = False
+            admission.current_token().check()  # C13: the request was abandoned or the job cancelled: stop here
             _throttle(source)
             try:
                 resp = urllib.request.urlopen(req, timeout=timeout, context=_SSL)
@@ -349,7 +353,28 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
                 _stats(source)["retries"] += 1
             _sleep(delay)
     finally:
+        if release is not None:
+            release()
         _breaker_exit(source, healthy)
+
+
+def _download_slot(req: urllib.request.Request, source: str):
+    """A slot of admission.DOWNLOADS for this request's host (C13): at most 24 downloads at once and 6 per host by
+    default, whatever the number of threads asking. Waits up to DOWNLOADS.wait seconds, then raises a SourceError
+    marked `saturated` with a retry_after hint — the worker's own limit, so it is neither counted against the
+    provider in STATS nor by its circuit breaker. Returns the release function. open_stream holds its slot until the
+    response headers arrive, not while the stream is read."""
+    try:
+        host = urllib.parse.urlsplit(getattr(req, "full_url", "") or "").hostname or source
+    except ValueError:
+        host = source
+    try:
+        return admission.DOWNLOADS.acquire(host, admission.current_token())
+    except admission.Busy as e:
+        retry_after = e.retry_after
+    err = SourceError(source, "muitos downloads em andamento — tente de novo em instantes / too many downloads in progress")
+    err.retry_after, err.saturated = float(retry_after), True
+    raise err
 
 
 def _request(source: str, url: str, **kw) -> urllib.request.Request:
