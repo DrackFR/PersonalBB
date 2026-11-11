@@ -367,7 +367,11 @@ class HardeningTest(FakePacks):
         mk = self.root / "fakea" / packs.MARKER
         data = json.loads(mk.read_text(encoding="utf-8"))
         data["dists"]["pbbfakea"] = "9.9"
+        before = mk.stat().st_mtime_ns
         mk.write_text(json.dumps(data), encoding="utf-8")
+        # packs caches the integrity check by the marker's mtime_ns; a rewrite in the same timer tick (coarse on
+        # Windows CI runners) keeps it, so move it forward explicitly — a real edit comes later than the install.
+        os.utime(mk, ns=(before + 10**9, before + 10**9))
         self.assertEqual(self.st("fakea")["status"], "broken")
         self.assertFalse(packs.available("fakea"))
 
