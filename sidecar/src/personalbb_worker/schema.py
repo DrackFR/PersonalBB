@@ -110,6 +110,11 @@ CATALOGUE: dict[str, Obj] = {
     **_on("shadow", "nse", "nse_fts", "nse_fts_data", "nse_fts_idx", "nse_fts_docsize", "nse_fts_config"),
     "nse_fts_content": Obj("shadow", "nse", "nse_fts", optional=True),  # only for FTS5 tables without content=
     **_on("trigger", "nse", "nse_doc", "nse_doc_ai", "nse_doc_ad", "nse_doc_au"),
+    # 2: the personal partition (ALRT log, viewer documents: out of the public index); an older index is rebuilt once
+    **_tables("nse", "nse_pdoc", since=2),
+    "nse_pfts": Obj("virtual", "nse", "nse_pfts", since=2),  # FTS5, external content (nse_pdoc)
+    **_on("shadow", "nse", "nse_pfts", "nse_pfts_data", "nse_pfts_idx", "nse_pfts_docsize", "nse_pfts_config", since=2),
+    **_on("trigger", "nse", "nse_pdoc", "nse_pdoc_ai", "nse_pdoc_ad", "nse_pdoc_au", since=2),
     "t": Obj("memory", "nse", "t"),  # nse.fts_available(): an FTS5 probe on an in-memory database
     # thirteenf.py — 13F data sets in their own re-downloadable cache file (DATA_DIR/sec13f/thirteenf.sqlite), never in
     # the state database ("memory" = outside personalbb.sqlite)

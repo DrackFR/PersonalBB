@@ -1,15 +1,24 @@
 """NSE: full-text search over the terminal's own corpus (SQLite FTS5; LIKE when the build lacks FTS5).
 
-What is indexed (incrementally, into nse_doc + the external-content FTS5 table nse_fts):
+Public index (nse_doc + the external-content FTS5 table nse_fts — ASK and the MCP bridge read it):
   news — Brazil news feed items (title + the feed's lead, ≤300 characters). Mirrors the feed: items it drops
          (60-day retention, or reclassified off-topic) leave the index too.
   cvm  — CVM IPE filings of every listed company, read from the yearly open-data files already in the raw
-         cache (ipe_cia_aberta_<year>.zip — DOCS, NEWS DOCS and ALRT download them; search downloads nothing),
-         plus the ALRT alert log. Same key as ALRT ("CVM:<protocol>:<version>"), so a filing is indexed once.
-  sec  — SEC filings in the submissions files already cached (one per CIK opened in DESC/DOCS/ALRT), plus
-         ALRT's SEC alerts ("SEC:<accession>").
-  doc  — documents opened in the in-terminal viewer (docviewer.py): HTML/TXT/XML text (first 200k characters,
-         inline-XBRL header removed); PDFs by title only (no PDF text extraction in the standard library).
+         cache (ipe_cia_aberta_<year>.zip — DOCS, NEWS DOCS and ALRT download them; search downloads nothing).
+         Same key as ALRT ("CVM:<protocol>:<version>"), so a filing is indexed once.
+Personal partition (nse_pdoc + nse_pfts, ai_exposure class personal): what derives from the user's watch lists and
+reading history —
+  cvm/sec — the ALRT alert log (the CVM and SEC alerts of the watched tickers);
+  doc     — documents fetched through the in-terminal viewer (docviewer.py, kv 'doc:<url>': opened by the user, or by
+            ERN for every W-list company): HTML/TXT/XML text (first 200k characters, inline-XBRL header removed); PDFs
+            by title only (no PDF text extraction in the standard library).
+It is searched only when the request asks for it (/api/nse?personal=1, the NSE panel) and comes back apart, under
+"personal"; ASK sees it only with the opt-in (without it the parameter is stripped before the handler runs), the MCP
+bridge never (ai_exposure.STRIP_UNLESS_PERSONAL / REDACT).
+Not indexed: the SEC submissions files of the raw cache. ALRT kept one per watched US ticker and the same file serves
+DESC/DOCS/launchpad, so the set of cached CIKs is the US watch list and the two cannot be told apart.
+Index version: nse_state row '_index'. An older index is dropped at worker boot (boot(), when the database is
+writable) or on first use; until then ai_exposure refuses every nse_* table to the assistant (index_current()).
 Search syntax: words (prefix match, accent-insensitive), "exact phrase", -excluded. Highlights are
 marked with \\x02 … \\x03 for the UI to render (it escapes everything else).
 """
@@ -30,6 +39,9 @@ from .net import now_iso
 REFRESH_EVERY = 60
 DOC_TEXT_MAX = 200_000
 DOC_EXTRACT_VERSION = "1"
+# 2: watch-list-derived documents left the public index (ALRT log -> nse_pdoc; cached SEC submissions no longer read).
+# 3: viewer documents (reading history) moved to nse_pdoc too. An older index is dropped once and rebuilt.
+INDEX_VERSION = "3"
 SOURCES = ("news", "cvm", "sec", "doc")
 SOURCE_LABEL = {"news": "Notícias / News", "cvm": "CVM IPE", "sec": "SEC EDGAR", "doc": "Documentos / Documents"}
 MAX_TERMS = 12
@@ -57,6 +69,9 @@ CREATE TABLE IF NOT EXISTS nse_doc (
 CREATE INDEX IF NOT EXISTS ix_nse_doc_src ON nse_doc(source, date);
 CREATE INDEX IF NOT EXISTS ix_nse_doc_link ON nse_doc(link);
 CREATE TABLE IF NOT EXISTS nse_state (src TEXT PRIMARY KEY, version TEXT, indexed_at TEXT, n INTEGER);
+CREATE TABLE IF NOT EXISTS nse_pdoc (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, source TEXT NOT NULL, date TEXT, title TEXT NOT NULL,
+  body TEXT, tags TEXT, link TEXT, tickers TEXT, sig TEXT NOT NULL);
 """
 FTS_SCHEMA = """
 CREATE VIRTUAL TABLE IF NOT EXISTS nse_fts USING fts5(title, body, tags, content='nse_doc', content_rowid='id',
@@ -68,20 +83,63 @@ CREATE TRIGGER IF NOT EXISTS nse_doc_ad AFTER DELETE ON nse_doc BEGIN
 CREATE TRIGGER IF NOT EXISTS nse_doc_au AFTER UPDATE ON nse_doc BEGIN
   INSERT INTO nse_fts(nse_fts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags);
   INSERT INTO nse_fts(rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags); END;
+CREATE VIRTUAL TABLE IF NOT EXISTS nse_pfts USING fts5(title, body, tags, content='nse_pdoc', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER IF NOT EXISTS nse_pdoc_ai AFTER INSERT ON nse_pdoc BEGIN
+  INSERT INTO nse_pfts(rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags); END;
+CREATE TRIGGER IF NOT EXISTS nse_pdoc_ad AFTER DELETE ON nse_pdoc BEGIN
+  INSERT INTO nse_pfts(nse_pfts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags); END;
+CREATE TRIGGER IF NOT EXISTS nse_pdoc_au AFTER UPDATE ON nse_pdoc BEGIN
+  INSERT INTO nse_pfts(nse_pfts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags);
+  INSERT INTO nse_pfts(rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags); END;
 """
+_DROP = ("DROP TRIGGER IF EXISTS nse_doc_ai; DROP TRIGGER IF EXISTS nse_doc_ad; DROP TRIGGER IF EXISTS nse_doc_au; "
+         "DROP TRIGGER IF EXISTS nse_pdoc_ai; DROP TRIGGER IF EXISTS nse_pdoc_ad; DROP TRIGGER IF EXISTS nse_pdoc_au; "
+         "DROP TABLE IF EXISTS nse_fts; DROP TABLE IF EXISTS nse_pfts; DROP TABLE IF EXISTS nse_doc; "
+           "DROP TABLE IF EXISTS nse_pdoc; DROP TABLE IF EXISTS nse_state;")
+
+
+def _create(conn) -> None:
+    conn.executescript(SCHEMA)
+    if fts_available():
+        conn.executescript(FTS_SCHEMA)
 
 
 def _db():
     conn = store.db()
     if id(conn) not in _ready:
-        conn.executescript(SCHEMA)
-        if fts_available():
-            conn.executescript(FTS_SCHEMA)
+        _create(conn)
+        row = conn.execute("SELECT version FROM nse_state WHERE src='_index'").fetchone()
+        if not row or row[0] != INDEX_VERSION:  # an older index (or none): drop it, the next refresh rebuilds it
+            conn.executescript(_DROP)
+            _create(conn)
+            conn.execute("INSERT OR REPLACE INTO nse_state(src, version, indexed_at, n) VALUES ('_index', ?, ?, 0)",
+                         (INDEX_VERSION, now_iso()))
+            conn.commit()
         _ready.add(id(conn))
     return conn
 
 
 # ---------------------------------------------------------------- indexing helpers
+
+def index_current() -> bool:
+    """Whether the index in the database is of this version (read only, never creates or drops anything): the
+    assistant's policy refuses the nse_* tables while it is not — a stale index may still hold watch-list rows."""
+    try:
+        row = store.db().execute("SELECT version FROM nse_state WHERE src='_index'").fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(row) and row[0] == INDEX_VERSION
+
+
+def boot() -> None:
+    """Worker boot: drop an index of an older version now (cheap; the rebuild stays lazy, on the next search or
+    refresh). A read-only database (C11) or a failure leaves it stale, and index_current() keeps it from the model."""
+    try:
+        _db()
+    except Exception as e:  # noqa: BLE001 — boot goes on; the read side stays guarded
+        _state["last_error"] = f"{type(e).__name__}: {e}"[:160]
+
 
 def _sig(d: dict) -> str:
     if d.get("sig"):
@@ -90,20 +148,24 @@ def _sig(d: dict) -> str:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-def _upsert(conn, docs) -> int:
-    """Insert or update by key; unchanged documents (same signature) are skipped. Returns rows written."""
+def _upsert(conn, docs, table: str = "nse_doc") -> int:
+    """Insert or update by key into nse_doc (or the personal nse_pdoc); unchanged documents (same signature) are
+    skipped. Returns rows written."""
+    if table not in ("nse_doc", "nse_pdoc"):
+        raise ValueError(table)
     n = 0
     for d in docs:
         sig = _sig(d)
-        row = conn.execute("SELECT id, sig FROM nse_doc WHERE key=?", (d["key"],)).fetchone()
+        row = conn.execute(f"SELECT id, sig FROM {table} WHERE key=?", (d["key"],)).fetchone()
         if row and row[1] == sig:
             continue
         vals = (d["source"], d.get("date"), (d.get("title") or "")[:1000] or "—", d.get("body") or "", d.get("tags") or "",
                 d.get("link"), d.get("tickers") or "", sig)
         if row:
-            conn.execute("UPDATE nse_doc SET source=?, date=?, title=?, body=?, tags=?, link=?, tickers=?, sig=? WHERE id=?", (*vals, row[0]))
+            conn.execute(f"UPDATE {table} SET source=?, date=?, title=?, body=?, tags=?, link=?, tickers=?, sig=? WHERE id=?",
+                         (*vals, row[0]))
         else:
-            conn.execute("INSERT INTO nse_doc(source, date, title, body, tags, link, tickers, sig, key) VALUES (?,?,?,?,?,?,?,?,?)",
+            conn.execute(f"INSERT INTO {table}(source, date, title, body, tags, link, tickers, sig, key) VALUES (?,?,?,?,?,?,?,?,?)",
                          (*vals, d["key"]))
         n += 1
     return n
@@ -200,59 +262,15 @@ def index_cvm_files(conn) -> int:
     return n
 
 
-def _sec_subject(form: str, items: str, desc: str) -> str:
-    if form.startswith(("8-K", "6-K")):
-        from .alerts import _subject_8k
-        return _subject_8k(items, desc, form)
-    return desc or form
-
-
-def index_sec_files(conn) -> int:
-    folder = config.DATA_DIR / "raw" / "sec_edgar"
-    files = sorted(folder.glob("submissions_*.json")) if folder.exists() else []
-    n = 0
-    for path in files:
-        st = path.stat()
-        version = f"{st.st_mtime_ns}:{st.st_size}"
-        if _get_state(f"sec:{path.name}").get("version") == version:
-            continue
-        try:
-            sub = json.loads(path.read_text("utf-8"))
-            cik = int(sub.get("cik") or path.stem.split("_", 1)[1])
-        except (OSError, ValueError, IndexError):
-            continue
-        r = (sub.get("filings") or {}).get("recent") or {}
-        tickers = [f"{t}.US" for t in sub.get("tickers") or [] if t]
-        plain = [t[:-3] for t in tickers]
-
-        def col(k: str, i: int) -> str:
-            v = r.get(k) or []
-            return str(v[i] if i < len(v) and v[i] is not None else "")
-
-        docs = []
-        for i, form in enumerate(r.get("form") or []):
-            acc = col("accessionNumber", i)
-            if not acc:
-                continue
-            doc = col("primaryDocument", i)
-            folder_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/"
-            d = _filing_doc(f"SEC:{acc}", "sec", col("filingDate", i), _sec_subject(form, col("items", i), col("primaryDocDescription", i)),
-                            sub.get("name") or "", form, form, tickers + plain, folder_url + doc if doc else folder_url)
-            d["tickers"] = _tick(tickers)
-            docs.append(d)
-        n += _upsert(conn, docs)
-        _set_state(conn, f"sec:{path.name}", version, len(docs))
-    return n
-
-
 def index_alerts(conn) -> int:
-    """ALRT's log (alerts.py tables), read only. Same keys as the CVM/SEC file rows."""
+    """ALRT's log (alerts.py tables), read only, into the personal partition nse_pdoc — never into the public nse_doc:
+    the tickers it names are the user's watch list. Mirrors the log: alerts ALRT hid or dropped leave it too."""
     if not store.one("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='alert_item'"):
+        conn.execute("DELETE FROM nse_pdoc WHERE source != 'doc'")
         return 0
-    cursor = int(_get_state("alert").get("version") or 0)
-    rows = store.rows("SELECT * FROM alert_item WHERE hidden=0 AND id > ? ORDER BY id", (cursor,))
-    if not rows:
-        return 0
+    conn.execute("DELETE FROM nse_pdoc WHERE source != 'doc' AND key NOT IN (SELECT key FROM alert_item WHERE hidden=0)")
+    rows = store.rows("SELECT a.* FROM alert_item a LEFT JOIN nse_pdoc d ON d.key = a.key "
+                      "WHERE a.hidden=0 AND d.id IS NULL AND a.key NOT LIKE 'doc:%' ORDER BY a.id")
     docs = []
     for r in rows:
         src = "sec" if r["source"] == "SEC" else "cvm"
@@ -263,11 +281,7 @@ def index_alerts(conn) -> int:
                         tickers, r["link"])
         d["tickers"] = _tick([t for t in tickers if src != "sec" or t.endswith(".US")])
         docs.append(d)
-    # Do not overwrite a row the files already indexed (they carry every ticker of the company).
-    fresh = [d for d in docs if not conn.execute("SELECT 1 FROM nse_doc WHERE key=?", (d["key"],)).fetchone()]
-    n = _upsert(conn, fresh)
-    _set_state(conn, "alert", str(max(r["id"] for r in rows)), len(rows))
-    return n
+    return _upsert(conn, docs, "nse_pdoc")
 
 
 def _decode(data: bytes) -> str:
@@ -294,9 +308,12 @@ def html_text(data: bytes) -> tuple[str | None, str]:
 
 
 def index_docs(conn) -> int:
-    """Documents opened in the viewer (kv rows 'doc:<url>' written by docviewer.fetch)."""
+    """Documents fetched through the viewer (kv rows 'doc:<url>' written by docviewer.fetch) into the personal
+    partition: which documents were fetched, and when, is the user's reading history (ERN fetches the calendar of
+    every W-list company). Mirrors the kv rows."""
     folder = config.DATA_DIR / "docs"
     n = 0
+    conn.execute("DELETE FROM nse_pdoc WHERE source='doc' AND key NOT IN (SELECT k FROM kv WHERE k LIKE 'doc:%')")
     for r in store.rows("SELECT k, v FROM kv WHERE k LIKE 'doc:%'"):
         try:
             stamp = json.loads(r["v"])
@@ -305,10 +322,13 @@ def index_docs(conn) -> int:
             continue
         key = f"doc:{url}"
         sig = f"{sha}:{DOC_EXTRACT_VERSION}"
-        row = conn.execute("SELECT sig FROM nse_doc WHERE key=?", (key,)).fetchone()
+        row = conn.execute("SELECT sig FROM nse_pdoc WHERE key=?", (key,)).fetchone()
         if row and row[0] == sig:
             continue
-        meta = conn.execute("SELECT title, tags, date, tickers FROM nse_doc WHERE link=? AND source IN ('cvm','sec') LIMIT 1", (url,)).fetchone()
+        # the filing's own row, public (IPE files) or personal (ALRT log): the document row is personal either way
+        meta = conn.execute("SELECT title, tags, date, tickers FROM nse_doc WHERE link=? AND source IN ('cvm','sec') UNION ALL "
+                            "SELECT title, tags, date, tickers FROM nse_pdoc WHERE link=? AND source IN ('cvm','sec') LIMIT 1",
+                            (url, url)).fetchone()
         title, body = None, ""
         path = folder / f"{sha}.{kind}"
         if kind in ("html", "txt", "xml") and path.exists():
@@ -322,7 +342,8 @@ def index_docs(conn) -> int:
         title = title or url.rstrip("/").rsplit("/", 1)[-1] or url
         tags = " ".join(x for x in (stamp.get("source"), kind.upper(), meta[1] if meta else "") if x)
         n += _upsert(conn, [{"key": key, "source": "doc", "date": (meta[2] if meta else None) or (stamp.get("fetched_at") or "")[:10],
-                             "title": title, "body": body, "tags": tags, "link": url, "tickers": meta[3] if meta else "", "sig": sig}])
+                             "title": title, "body": body, "tags": tags, "link": url, "tickers": meta[3] if meta else "", "sig": sig}],
+                     "nse_pdoc")
     return n
 
 
@@ -336,8 +357,7 @@ def refresh(force: bool = False, wait: float = 0) -> dict:
         conn = _db()
         t0 = time.perf_counter()
         out = {}
-        for name, fn in (("cvm", index_cvm_files), ("sec", index_sec_files), ("alert", index_alerts), ("news", index_news),
-                         ("doc", index_docs)):
+        for name, fn in (("cvm", index_cvm_files), ("alert", index_alerts), ("news", index_news), ("doc", index_docs)):
             try:
                 with conn:
                     out[name] = fn(conn)
@@ -363,8 +383,7 @@ def reindex(full: bool = False) -> dict:
         with _lock:
             conn = _db()
             with conn:
-                conn.executescript("DROP TRIGGER IF EXISTS nse_doc_ai; DROP TRIGGER IF EXISTS nse_doc_ad; DROP TRIGGER IF EXISTS nse_doc_au;"
-                                   "DROP TABLE IF EXISTS nse_fts; DROP TABLE IF EXISTS nse_doc; DROP TABLE IF EXISTS nse_state;")
+                conn.executescript(_DROP)
             _ready.discard(id(conn))
             _db()
     return refresh(force=True, wait=120)
@@ -417,8 +436,46 @@ def _mark_py(text: str, terms: list[str], width: int | None = None) -> str:
     return rx.sub(lambda m: f"{H0}{m.group(0)}{H1}", text) if rx else text
 
 
+def _query(conn, doc: str, fts: str, pos, neg, where: list, params: list, sort: str, limit: int, offset: int):
+    """(total, items) of one partition: nse_doc/nse_fts (public) or nse_pdoc/nse_pfts (the ALRT log, personal)."""
+    if fts_available():
+        match = fts_match(pos, neg)
+        cond = " AND ".join([f"{fts} MATCH ?", *where])
+        order = "d.date DESC" if sort == "date" else "score"
+        try:
+            total = conn.execute(f"SELECT COUNT(*) FROM {fts} JOIN {doc} d ON d.id = {fts}.rowid WHERE {cond}", (match, *params)).fetchone()[0]
+            rows = conn.execute(
+                f"SELECT d.key, d.source, d.date, d.link, d.tickers, d.tags, highlight({fts}, 0, char(2), char(3)) AS title_hl, "
+                f"snippet({fts}, 1, char(2), char(3), '…', 24) AS snip, snippet({fts}, 2, char(2), char(3), '…', 16) AS tag_snip, "
+                f"bm25({fts}, 6.0, 1.0, 2.5) AS score FROM {fts} JOIN {doc} d ON d.id = {fts}.rowid WHERE {cond} "
+                f"ORDER BY {order} LIMIT ? OFFSET ?", (match, *params, limit, offset)).fetchall()
+        except sqlite3.OperationalError as e:
+            raise ValueError(f"busca inválida / invalid search: {e}") from None
+        return total, [{"key": r["key"], "source": r["source"], "date": r["date"], "link": r["link"], "title": r["title_hl"],
+                        "snippet": r["snip"] or r["tag_snip"] or "", "tags": r["tags"], "tickers": (r["tickers"] or "").split(),
+                        "score": round(-r["score"], 3)} for r in rows]
+    conds, lp = [], []
+    for t, _ in pos:
+        conds.append("(d.title LIKE ? OR d.body LIKE ? OR d.tags LIKE ?)")
+        lp += [f"%{t}%"] * 3
+    for t in neg:
+        conds.append("NOT (d.title LIKE ? OR d.body LIKE ? OR d.tags LIKE ?)")
+        lp += [f"%{t}%"] * 3
+    cond = " AND ".join(conds + where)
+    total = conn.execute(f"SELECT COUNT(*) FROM {doc} d WHERE {cond}", (*lp, *params)).fetchone()[0]
+    rows = conn.execute(f"SELECT d.* FROM {doc} d WHERE {cond} ORDER BY d.date DESC LIMIT ? OFFSET ?",
+                        (*lp, *params, limit, offset)).fetchall()
+    terms = [t for t, _ in pos]
+    return total, [{"key": r["key"], "source": r["source"], "date": r["date"], "link": r["link"], "title": _mark_py(r["title"], terms),
+                    "snippet": _mark_py(r["body"] or r["tags"] or "", terms, 220), "tags": r["tags"],
+                    "tickers": (r["tickers"] or "").split(), "score": None} for r in rows]
+
+
 def search(q: str, sources=None, ticker: str | None = None, since: str | None = None, sort: str = "rank",
-           limit: int = 50, offset: int = 0, auto_refresh: bool = True) -> dict:
+           limit: int = 50, offset: int = 0, auto_refresh: bool = True, personal: bool = False) -> dict:
+    """Search the public index. personal=True adds, on the first page, the hits of the personal partition (the ALRT
+    log, the fetched documents) under "personal" ({total, items}, each item personal=True, ALRT rows alert=True), kept
+    apart so the public part — its total, pages and timing — is the same with or without it."""
     pos, neg = parse_query(q)
     conn = _db()
     if auto_refresh:
@@ -444,60 +501,45 @@ def search(q: str, sources=None, ticker: str | None = None, since: str | None = 
         params.append(since)
     engine = "fts5" if fts_available() else "like"
     t0 = time.perf_counter()
-    if engine == "fts5":
-        match = fts_match(pos, neg)
-        cond = " AND ".join(["nse_fts MATCH ?", *where])
-        order = "d.date DESC" if sort == "date" else "score"
-        try:
-            total = conn.execute(f"SELECT COUNT(*) FROM nse_fts JOIN nse_doc d ON d.id = nse_fts.rowid WHERE {cond}", (match, *params)).fetchone()[0]
-            rows = conn.execute(
-                f"SELECT d.key, d.source, d.date, d.link, d.tickers, d.tags, highlight(nse_fts, 0, char(2), char(3)) AS title_hl, "
-                f"snippet(nse_fts, 1, char(2), char(3), '…', 24) AS snip, snippet(nse_fts, 2, char(2), char(3), '…', 16) AS tag_snip, "
-                f"bm25(nse_fts, 6.0, 1.0, 2.5) AS score FROM nse_fts JOIN nse_doc d ON d.id = nse_fts.rowid WHERE {cond} "
-                f"ORDER BY {order} LIMIT ? OFFSET ?", (match, *params, limit, offset)).fetchall()
-        except sqlite3.OperationalError as e:
-            raise ValueError(f"busca inválida / invalid search: {e}") from None
-        items = [{"key": r["key"], "source": r["source"], "date": r["date"], "link": r["link"], "title": r["title_hl"],
-                  "snippet": r["snip"] or r["tag_snip"] or "", "tags": r["tags"], "tickers": (r["tickers"] or "").split(),
-                  "score": round(-r["score"], 3)} for r in rows]
-    else:
-        conds, lp = [], []
-        for t, _ in pos:
-            conds.append("(d.title LIKE ? OR d.body LIKE ? OR d.tags LIKE ?)")
-            lp += [f"%{t}%"] * 3
-        for t in neg:
-            conds.append("NOT (d.title LIKE ? OR d.body LIKE ? OR d.tags LIKE ?)")
-            lp += [f"%{t}%"] * 3
-        cond = " AND ".join(conds + where)
-        total = conn.execute(f"SELECT COUNT(*) FROM nse_doc d WHERE {cond}", (*lp, *params)).fetchone()[0]
-        rows = conn.execute(f"SELECT d.* FROM nse_doc d WHERE {cond} ORDER BY d.date DESC LIMIT ? OFFSET ?",
-                            (*lp, *params, limit, offset)).fetchall()
-        terms = [t for t, _ in pos]
-        items = [{"key": r["key"], "source": r["source"], "date": r["date"], "link": r["link"], "title": _mark_py(r["title"], terms),
-                  "snippet": _mark_py(r["body"] or r["tags"] or "", terms, 220), "tags": r["tags"],
-                  "tickers": (r["tickers"] or "").split(), "score": None} for r in rows]
-    return {"query": q, "terms": [t for t, _ in pos], "excluded": neg, "engine": engine, "total": total, "items": items,
-            "limit": limit, "offset": offset, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1), "stats": stats()}
+    total, items = _query(conn, "nse_doc", "nse_fts", pos, neg, where, params, sort, limit, offset)
+    out = {"query": q, "terms": [t for t, _ in pos], "excluded": neg, "engine": engine, "total": total, "items": items,
+           "limit": limit, "offset": offset, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1), "stats": stats()}
+    if personal and offset == 0:
+        # a filing the public index already holds (CVM: the IPE files carry every company) is listed there only
+        pt, pitems = _query(conn, "nse_pdoc", "nse_pfts", pos, neg, [*where, "d.key NOT IN (SELECT key FROM nse_doc)"],
+                            params, sort, limit, 0)
+        out["personal"] = {"total": pt, "items": [{**i, "personal": True, "alert": i["source"] != "doc"} for i in pitems]}
+    return out
 
 
-def stats() -> dict:
+def stats(personal: bool = False) -> dict:
+    """Documents per source in the public index; personal=True adds the personal partition's counts ("personal")."""
     _db()
     by = {r["source"]: r["n"] for r in store.rows("SELECT source, COUNT(*) AS n FROM nse_doc GROUP BY source")}
-    return {"sources": [{"id": s, "label": SOURCE_LABEL[s], "docs": by.get(s, 0)} for s in SOURCES],
-            "total": sum(by.values()), "engine": "fts5" if fts_available() else "like", "last_refresh": _state["last"],
-            "last_error": _state["last_error"]}
+    out = {"sources": [{"id": s, "label": SOURCE_LABEL[s], "docs": by.get(s, 0)} for s in SOURCES],
+           "total": sum(by.values()), "engine": "fts5" if fts_available() else "like", "last_refresh": _state["last"],
+           "last_error": _state["last_error"]}
+    if personal:
+        out["personal"] = {r["source"]: r["n"] for r in store.rows("SELECT source, COUNT(*) AS n FROM nse_pdoc GROUP BY source")}
+    return out
+
+
+def _wants_personal(q) -> bool:
+    return str(q.get("personal") or "").strip() not in ("", "0")
 
 
 def h_search(q):
     srcs = [s for s in re.split(r"[,\s]+", (q.get("source") or "").lower()) if s]
+    # personal=1 (the NSE panel): also the personal partition, under "personal" — for ASK only with the opt-in (the
+    # parameter is stripped otherwise), never for the MCP bridge (ai_exposure.STRIP_UNLESS_PERSONAL, REDACT)
     return search(q.get("q") or "", srcs, q.get("ticker") or None, q.get("since") or None, q.get("sort") or "rank",
-                  int(q.get("limit") or 50), int(q.get("offset") or 0))
+                  int(q.get("limit") or 50), int(q.get("offset") or 0), personal=_wants_personal(q))
 
 
 def h_stats(q):
     if q.get("refresh") == "1":
         refresh(force=True, wait=60)
-    return stats()
+    return stats(personal=_wants_personal(q))
 
 
 ROUTES_GET = [

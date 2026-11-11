@@ -145,6 +145,8 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/fields$": PUBLIC,
     },
     "docviewer": {
+        # a document by the URL the caller gives: the stamp's history fields (fetched_at, checked_at, first_sha256,
+        # changed: when the user fetched it, whether it changed since) are dropped by REDACT
         r"^/api/doc$": PUBLIC,
         r"^/api/doc/raw/([0-9a-f]{64})\.([a-z]+)$": NEVER,
     },
@@ -197,8 +199,10 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ql/schema$": NEVER,
     },
     "nse": {
+        # personal=1 adds the personal partition (ALRT log, fetched documents) under "personal": the parameter is
+        # stripped (STRIP_UNLESS_PERSONAL) and the key dropped (REDACT) without the user's permission
         r"^/api/nse$": PUBLIC,
-        r"^/api/nse/stats$": PUBLIC,
+        r"^/api/nse/stats$": PUBLIC,  # same personal=1; refresh=1 (a forced reindex, writes) is in SIDE_EFFECT_WHEN
     },
     "snapshots": {
         r"^/api/snapshots$": PERSONAL,
@@ -428,6 +432,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/fiim/([A-Za-z0-9]{4,14})$": PUBLIC,
     },
     "iperatings": {
+        # each filing's cached AI reading ("ai": the user ran it, and when) is dropped by REDACT
         r"^/api/ratg/([A-Za-z0-9.\-]+)$": PUBLIC,
         r"^/api/trns/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
@@ -467,7 +472,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/series-catalogue$": PUBLIC,
     },
     "breadth": {
-        r"^/api/breadth$": PUBLIC,
+        r"^/api/breadth$": PUBLIC,  # refresh=1 (forced upstream requests) is in SIDE_EFFECT_WHEN
     },
     "defi": {
         r"^/api/defi/overview$": PUBLIC,
@@ -706,6 +711,10 @@ SIDE_EFFECT_WHEN = {
     r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # XSCR (W5-2): refresh=1 re-downloads every SEC frame of the query (1–5 MB each)
     r"^/api/xscr$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # BRDTH: refresh=1 rebuilds the breadth panel past its caches (upstream price requests for the whole universe)
+    r"^/api/breadth$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # NSE: refresh=1 forces a reindex (reads every cached source, writes the index)
+    r"^/api/nse/stats$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
 }
 
 # Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or
@@ -824,12 +833,79 @@ def _drop_local_path(out, groups=()):
     return {k: v for k, v in out.items() if k != "path"} if isinstance(out, dict) else out
 
 
+def _drop_nse_personal(out, g=()):
+    """NSE (search and stats): "personal" holds the personal partition — hits / counts of the user's ALRT log and
+    fetched documents. The public part is computed apart from it, so dropping the key leaves no trace. (Without the
+    user's permission the handler is not even asked for it: STRIP_UNLESS_PERSONAL.)"""
+    if not isinstance(out, dict):
+        return out
+    out = {k: v for k, v in out.items() if k != "personal"}
+    if isinstance(out.get("stats"), dict) and "personal" in out["stats"]:
+        out["stats"] = {k: v for k, v in out["stats"].items() if k != "personal"}
+    return out
+
+
+_DOC_HISTORY = ("fetched_at", "checked_at", "first_sha256", "changed")
+
+
+def _drop_doc_history(out, g=()):
+    """DOC: the viewer's stamp says when the user first fetched the document and whether it changed since — reading
+    history. The model keeps what identifies the document (url, source, sha256, kind, size)."""
+    return {k: v for k, v in out.items() if k not in _DOC_HISTORY} if isinstance(out, dict) else out
+
+
+def _drop_ipe_ai_readings(out, g=()):
+    """RATG / TRNS: each filing carries the user's cached AI reading of it (when it was run, the model, the fields)."""
+    if isinstance(out, dict) and isinstance(out.get("items"), list):
+        out = {**out, "items": [{**i, "ai": None} if isinstance(i, dict) and "ai" in i else i for i in out["items"]]}
+    return out
+
+
+_NEWS_SOURCE_STATE = ("enabled", "last_ok", "last_error", "last_count", "last_polled_at")
+
+
+def _drop_news_source_state(out, g=()):
+    """NEWS (BR feed): each source's on/off toggle and poll state come from news_source_state (the user's choices),
+    and "publishers" lists only the enabled outlets. The model gets the catalogue without them: every source, and
+    every publisher of the catalogue."""
+    if not (isinstance(out, dict) and isinstance(out.get("sources"), list)):
+        return out
+    sources = [{k: v for k, v in s.items() if k not in _NEWS_SOURCE_STATE} if isinstance(s, dict) else s
+               for s in out["sources"]]
+    res = {**out, "sources": sources}
+    if "publishers" in out:
+        res["publishers"] = sorted({s["publisher"] for s in sources if isinstance(s, dict) and s.get("publisher")})
+    return res
+
+
 REDACT = {
     r"^/api/air/aircraft$": _drop_watched_flag,
     r"^/api/algo/strategy$": _drop_local_path,
     r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _drop_watch_list,
     r"^/api/vcon/([A-Za-z0-9.\-^]+)$": _drop_b3_iv,
+    r"^/api/nse$": _drop_nse_personal,
+    r"^/api/nse/stats$": _drop_nse_personal,
+    r"^/api/news$": _drop_news_source_state,
+    r"^/api/doc$": _drop_doc_history,
+    r"^/api/ratg/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
+    r"^/api/trns/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
 }
+
+# Query parameters with which a public route adds the user's own data to its answer: removed from the query before
+# the handler runs unless the user allowed personal data (so no personal query runs at all — not even its timing).
+STRIP_UNLESS_PERSONAL = {
+    r"^/api/nse$": ("personal",),
+    r"^/api/nse/stats$": ("personal",),
+}
+
+
+def strip_query(pattern: str, q: dict, allow_personal: bool) -> dict:
+    """The query the handler gets: without the STRIP_UNLESS_PERSONAL parameters unless the user allowed personal
+    data."""
+    drop = STRIP_UNLESS_PERSONAL.get(pattern)
+    if allow_personal or not drop:
+        return q
+    return {k: v for k, v in q.items() if k not in drop}
 
 
 def _json(x) -> str:
@@ -944,9 +1020,13 @@ TABLES: dict[str, str] = {
     "cvmf_loaded": PUBLIC, "cvmf_reg": PUBLIC,
     "estimate": PUBLIC, "lending_open": PUBLIC, "lending_rate": PUBLIC,
     "mna_doc": PUBLIC, "mna_filing": PUBLIC, "news_item": PUBLIC,
-    "nse_doc": PUBLIC, "nse_state": PUBLIC, "nse_fts": PUBLIC,
+    "nse_doc": PUBLIC, "nse_fts": PUBLIC,
     "nse_fts_data": PUBLIC, "nse_fts_idx": PUBLIC, "nse_fts_content": PUBLIC, "nse_fts_docsize": PUBLIC,
     "nse_fts_config": PUBLIC,
+    # NSE's personal partition: the ALRT log indexed for the NSE panel (its tickers are the watch list)
+    "nse_pdoc": PERSONAL, "nse_pfts": PERSONAL, "nse_pfts_data": PERSONAL, "nse_pfts_idx": PERSONAL,
+    "nse_pfts_docsize": PERSONAL, "nse_pfts_config": PERSONAL,
+    "nse_state": NEVER,  # index bookkeeping (one row per indexed source file): maintenance
     "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
     "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
     "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
@@ -961,12 +1041,27 @@ def table_class(name: str) -> str | None:
     return TABLES.get((name or "").lower())
 
 
+def _nse_stale(name: str) -> bool:
+    """An nse_* table while the NSE index in the database is not of the current version (nse.index_current): an index
+    built before the watch-list fix may still hold watch-list rows in its public tables, until the worker drops it
+    (at boot when the database is writable, or on first use). Read only; imported lazily."""
+    if not str(name or "").lower().startswith("nse_"):
+        return False
+    from . import nse
+    return not nse.index_current()
+
+
 def table_allowed(name: str, allow_personal: bool) -> bool:
     cls = table_class(name)
-    return cls == PUBLIC or (cls == PERSONAL and allow_personal)
+    if not (cls == PUBLIC or (cls == PERSONAL and allow_personal)):
+        return False
+    return not _nse_stale(name)
 
 
 def table_reason(name: str) -> str:
+    if _nse_stale(name) and table_class(name) in (PUBLIC, PERSONAL):
+        return (f"tabela {name}: o índice da busca NSE é de uma versão antiga e aguarda reconstrução — não disponível "
+                "para a IA até lá (abra NSE ou reinicie o terminal)")
     cls = table_class(name)
     if cls is None:
         return f"tabela {name}: sem classificação de privacidade, bloqueada para a IA (ai_exposure.TABLES)"
@@ -986,16 +1081,23 @@ KV: dict[str, str] = {
     # analytics caches keyed (or signed) by a user-chosen universe, by default the W list: anomalies, RRG, ERA,
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,
+    # BRDTH's state lists every ticker of the universes asked for (tickers= can be a W list); DVDCAL caches one key
+    # per ticker of the user's portfolio / list (DVDCAL is a personal route)
+    "brdth": PERSONAL, "dvdcal": PERSONAL,
     # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set
     "hypo": PERSONAL, "rbt": PERSONAL,
+    # reading history: the document viewer's stamps (doc:<url>, with when each was fetched — ERN fetches every W-list
+    # company's calendar), ERN's parse / AI caches of those documents (by SHA-256) and the AI readings of IPE filings
+    # the user ran in RATG / TRNS (by link)
+    "doc": PERSONAL, "ern:cal": PERSONAL, "ern:calai": PERSONAL, "ipe:ai": PERSONAL,
     # settings, account, licence, the assistant's own data, provider budgets and maintenance
     "ai": NEVER, "air": NEVER, "cachegc": NEVER, "license": NEVER, "vault": NEVER, "session": NEVER,
     "settings": NEVER, "sync": NEVER,
     # public data caches and their freshness stamps
     **{ns: PUBLIC for ns in (
-        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "brdth", "cal", "cenb", "cftc",
+        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
-        "defi", "doc", "draw", "dvdcal", "ecb", "edgar", "eia", "ern", "estat", "events", "fact", "finnhub",
+        "defi", "draw", "ecb", "edgar", "eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
         "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",

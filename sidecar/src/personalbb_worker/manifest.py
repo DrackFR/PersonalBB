@@ -264,18 +264,30 @@ def git_head(root: Path) -> dict | None:
             "worktree": (root / ".git").is_file()}
 
 
-_PATH_RX = re.compile(r"""(?:[A-Za-z]:[\\/]|\\\\|/(?:home|Users|root|mnt|tmp|var)/)[^\s'"<>|]*""")
+_PATH_START = r"(?:[A-Za-z]:[\\/]|\\\\|/(?:home|Users|root|mnt|tmp|var)/)"
+_PATH_RX = re.compile(_PATH_START + r"""[^\s'"<>|]*""")
+# A quoted path (Python's OSError text: [Errno 2] …: 'C:\\Program Files\\x'): spaces included, up to the closing quote.
+_QUOTED_PATH_RX = re.compile(r"""(['"])""" + _PATH_START + r"""[^'"\r\n]*\1""")
+_USER_MARK = "\x00"  # stands for the user name while paths are replaced: no space, so a path runs on through it
+
+
+def _user_names() -> list[str]:
+    names = {os.environ.get("USERNAME"), os.environ.get("USER"), Path.home().name}
+    return sorted((n for n in names if n and len(n.strip()) > 2), key=len, reverse=True)
 
 
 def redact(text: str | None) -> str | None:
-    """A message without local paths or the user name (dirty_reason, reason go into manifests and snapshots)."""
+    """A message without local paths or the user name (dirty_reason, reason, error texts that go into manifests,
+    snapshots and the model's tool results). The user name goes first — "C:/Users/John Smith/…" would otherwise stop
+    the path pattern at the space — then quoted paths (spaces and all), then the other paths."""
     if text is None:
         return None
-    s = _PATH_RX.sub("<caminho/path>", str(text))
-    for user in {os.environ.get("USERNAME"), os.environ.get("USER"), Path.home().name}:
-        if user and len(user) > 2:
-            s = re.sub(re.escape(user), "<usuário/user>", s, flags=re.IGNORECASE)
-    return s
+    s = str(text).replace(_USER_MARK, "")
+    for user in _user_names():
+        s = re.sub(r"(?<![A-Za-z0-9])" + re.escape(user) + r"(?![A-Za-z0-9])", _USER_MARK, s, flags=re.IGNORECASE)
+    s = _QUOTED_PATH_RX.sub(lambda m: f"{m.group(1)}<caminho/path>{m.group(1)}", s)
+    s = _PATH_RX.sub("<caminho/path>", s)
+    return s.replace(_USER_MARK, "<usuário/user>")
 
 
 def git_status(root: Path, paths=SHIPPED_PATHS) -> tuple[bool | None, str | None, int | None]:
@@ -452,7 +464,7 @@ def with_recipe(payload: dict, make) -> dict:
     try:
         payload["manifest"] = make()
     except Exception as e:  # noqa: BLE001 — provenance must not take the user's answer down
-        payload["manifest"] = {"schema": RECIPE_SCHEMA, "error": f"{type(e).__name__}: {e}"}
+        payload["manifest"] = {"schema": RECIPE_SCHEMA, "error": redact(f"{type(e).__name__}: {e}")}
     return payload
 
 
@@ -615,6 +627,6 @@ def attach(path: str, payload):
     try:
         m = for_response(path, payload)
     except Exception as e:  # noqa: BLE001 — provenance must not take the user's answer down
-        m = {"schema": SCHEMA, "kind": "execution", "complete": False, "error": f"{type(e).__name__}: {e}",
+        m = {"schema": SCHEMA, "kind": "execution", "complete": False, "error": redact(f"{type(e).__name__}: {e}"),
              "build": provenance()}
     return {**payload, "manifest": m}

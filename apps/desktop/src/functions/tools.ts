@@ -520,10 +520,12 @@ register({
       emptyState(v, "Digite termos de busca e Enter.", "Type search terms and press Enter.",
         ["NSE \"FATO RELEVANTE\" F:CVM", "NSE DIVIDENDOS ORD:DATA", "NSE COPOM", "NSE 8-K RESULTS F:SEC"]);
       try {
-        const st = await api("/api/nse/stats", { signal: v.signal });
+        const st = await api("/api/nse/stats?personal=1", { signal: v.signal });  // + the personal partition's counts
+        const own = (id: string): number => st.personal?.[id] ?? 0;
+        const all = st.total + Object.values(st.personal ?? {}).reduce((a: number, n: any) => a + Number(n || 0), 0);
         v.body.querySelector(".empty")?.append(el("div", { class: "muted", style: { marginTop: "8px" } },
-          `${t("Indexado", "Indexed")}: ${st.sources.map((s: any) => `${srcLabel(s.id)} ${num(s.docs, 0)}`).join(" · ")} · ${st.engine.toUpperCase()}`));
-        v.status({ source: t("acervo local", "local corpus"), ingested: st.last_refresh, base: `${num(st.total, 0)} ${t("documentos", "documents")}`,
+          `${t("Indexado", "Indexed")}: ${st.sources.map((s: any) => `${srcLabel(s.id)} ${num(s.docs + own(s.id), 0)}`).join(" · ")} · ${st.engine.toUpperCase()}`));
+        v.status({ source: t("acervo local", "local corpus"), ingested: st.last_refresh, base: `${num(all, 0)} ${t("documentos", "documents")}`,
                    badge: "fresh", badgeText: st.engine.toUpperCase() });
       } catch { /* the stats line is optional */ }
       search.focus();
@@ -533,7 +535,7 @@ register({
     loading(v, t("índice local (a 1ª busca indexa os arquivos já baixados)", "local index (the first search indexes the files already downloaded)"));
     const cols: Col<any>[] = [
       { key: "date", label: t("Data", "Date"), width: "78px", num: true, fmt: (x) => when(x) },
-      { key: "source", label: t("Fonte", "Source"), width: "70px", fmt: (x) => srcLabel(x) },
+      { key: "source", label: t("Fonte", "Source"), width: "70px", fmt: (x, r) => (r.alert ? `${srcLabel(x)} · ALRT` : srcLabel(x)) },
       { key: "tickers", label: "Ticker", width: "80px", raw: (r) => r.tickers.join(" "), title: (r) => r.tickers.join(" ") || undefined,
         fmt: (x: string[]) => (x.length ? el("span", {}, ...x.slice(0, 2).map((tkr) => el("a", { href: "#", class: "tkchip",
           onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(tkr); } }, tkr))) : "") },
@@ -545,10 +547,15 @@ register({
                                         category: srcLabel(r.source) }, () => v.retail(v.ctx.tails));
       else if (r.link) window.open(r.link, "_blank", "noopener");
     };
-    const q = (offset: number) => `/api/nse?${qs({ q: terms, source: src, ticker: tk, sort: byDate ? "date" : "rank", limit: 100, offset })}`;
+    // personal=1 on the first page: the worker's personal partition (ALRT log, documents fetched in the viewer) comes
+    // back apart, under "personal"
+    const q = (offset: number) => `/api/nse?${qs({ q: terms, source: src, ticker: tk, sort: byDate ? "date" : "rank", limit: 100, offset,
+                                                   personal: offset ? undefined : 1 })}`;
     try {
       const d = await api(q(0), { signal: v.signal });
+      const mine: any[] = d.personal?.items ?? [];  // shown first; paging below is over the public index only
       const rows: any[] = [...d.items];
+      const shown = () => [...mine, ...rows];
       const draw = () => {
         const more = rows.length < d.total
           ? el("div", { class: "form" }, el("button", { class: "btn", onclick: async () => {
@@ -561,15 +568,15 @@ register({
               }
             } }, t(`Mais resultados (${rows.length} de ${d.total})`, `More results (${rows.length} of ${d.total})`)))
           : null;
-        fill(v.body, rows.length ? table(rows, cols, { fit: true, numbered: true, onRow: open })
+        fill(v.body, shown().length ? table(shown(), cols, { fit: true, numbered: true, onRow: open })
           : el("div", { class: "empty" }, t("Nada encontrado. Tente menos termos ou prefixos (ex.: dividend).", "Nothing found. Try fewer terms or prefixes (e.g. dividend).")), more);
       };
       draw();
       v.setExport(() => ({ name: "busca", header: ["data", "fonte", "tickers", "titulo", "trecho", "link"],
-        rows: rows.map((r) => [r.date, r.source, r.tickers.join(" "), plain(r.title), plain(r.snippet), r.link]) }));
+        rows: shown().map((r) => [r.date, r.alert ? `${r.source} ALRT` : r.source, r.tickers.join(" "), plain(r.title), plain(r.snippet), r.link]) }));
       v.subtitle(terms.toLowerCase());
       v.status({ source: t("acervo local", "local corpus"), ingested: d.stats?.last_refresh,
-                 base: `${num(d.total, 0)} ${t("resultados", "results")} · ${num(d.stats?.total ?? 0, 0)} ${t("documentos indexados", "documents indexed")} · ${d.elapsed_ms} ms`,
+                 base: `${num(d.total + (d.personal?.total ?? 0), 0)} ${t("resultados", "results")} · ${num(d.stats?.total ?? 0, 0)} ${t("documentos indexados", "documents indexed")} · ${d.elapsed_ms} ms`,
                  badge: d.stats?.last_error ? "stale" : "fresh", badgeText: d.engine.toUpperCase() });
     } catch (e) {
       showError(v, e);

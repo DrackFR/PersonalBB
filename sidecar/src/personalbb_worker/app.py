@@ -1036,6 +1036,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _start_pollers():
+    from . import nse  # an NSE index of an older version may hold watch-list rows: dropped now, rebuilt lazily
+    threading.Thread(target=nse.boot, daemon=True, name="nse-boot").start()
     threading.Thread(target=_warm_universe, daemon=True).start()
     manifest.warm()  # C12: build id and code hash in the background, so no request waits on them
     newsfeed.start_poller()

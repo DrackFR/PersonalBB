@@ -333,6 +333,30 @@ def _status_of(e: BaseException) -> int:
     return 500
 
 
+def _redacted(e: BaseException, status: int) -> Exception | None:
+    """The same error (same HTTP status) without a local path or the user name in its text — an OSError deep in a
+    handler names the user's profile folder (C:/Users/<name>/…), and app._run sends the text to the MCP client — or
+    None when it has none."""
+    if not isinstance(e, Exception):
+        return None
+    from .manifest import redact
+    msg = str(e) if status != 500 else f"{type(e).__name__}: {e}"
+    clean = redact(msg)
+    if clean == msg:
+        return None
+    if isinstance(e, SourceError):
+        out = SourceError(e.source, "", e.status)
+        out.args = (clean,)
+        return out
+    if isinstance(e, HttpError):
+        out = HttpError(e.status, clean)
+        out.payload = {**e.payload, "error": clean}
+        return out
+    if 400 <= status < 500:
+        return HttpError(status, clean)
+    return RuntimeError(clean)
+
+
 def h_get(q):
     """MCP bridge: runs one public GET route under the ASK policy (no personal data) and returns its JSON as size-capped text with source and as-of.
 
@@ -377,6 +401,9 @@ def h_get(q):
                 "chars": chars}
     except BaseException as e:
         status = _status_of(e)
+        clean = _redacted(e, status)
+        if clean is not None:
+            raise clean from None
         raise
     finally:
         _record(at, route, status, (time.perf_counter() - t0) * 1000, chars)

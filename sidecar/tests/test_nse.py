@@ -1,4 +1,6 @@
-"""NSE search: incremental FTS5 index over news, cached CVM IPE / SEC files and viewer documents; LIKE fallback (offline)."""
+"""NSE search: incremental FTS5 index over news and cached CVM IPE files, plus the personal partition (viewer
+documents: reading history); not the cached SEC submissions, whose CIKs are ALRT's US watch list
+(test_ai_exposure_watchlist); LIKE fallback (offline)."""
 
 from _isolation import TMP as _TMP  # noqa: F401
 
@@ -99,18 +101,20 @@ class NseTest(unittest.TestCase):
         self.assertEqual(nse.search("aquisicao", since="2026-10-21", auto_refresh=False)["total"], 0)
 
     def test_sec_news_and_documents(self):
-        r = nse.search("results operations okapi", ["sec"], auto_refresh=False)  # 8-K item 2.02 from the cached submissions file
-        self.assertEqual(r["total"], 1)
-        self.assertEqual(r["items"][0]["tickers"], ["OKPI.US"])
-        self.assertEqual(nse.search("okapi", ticker="OKPI", auto_refresh=False)["total"], 3)  # 8-K, 10-Q and the viewed document
+        # the cached submissions file is not read (ALRT polled one per watched US ticker); the viewed document is in
+        # the personal partition (reading history), returned only when asked for, under "personal"
+        self.assertEqual(nse.search("results operations okapi", ["sec"], auto_refresh=False, personal=True)["total"], 0)
+        self.assertEqual(nse.search("quarterly report", auto_refresh=False, personal=True)["personal"]["total"], 0)
+        self.assertEqual(nse.search("okapi", auto_refresh=False)["total"], 0)
+        self.assertEqual(nse.search("okapi", auto_refresh=False, personal=True)["personal"]["total"], 1)
         news = nse.search("lucro recorde", auto_refresh=False)
         self.assertEqual([i["source"] for i in news["items"]], ["news"])
         self.assertIn(nse.H0, news["items"][0]["snippet"])
-        doc = nse.search("narwhal", auto_refresh=False)                  # body text of the viewed HTML filing
+        doc = nse.search("narwhal", auto_refresh=False, personal=True)["personal"]  # body text of the viewed HTML filing
         self.assertEqual(doc["total"], 1)
         self.assertEqual(doc["items"][0]["source"], "doc")
-        self.assertEqual(plain(doc["items"][0]["title"]), "Item 2.02 Results of operations")  # the filing's subject wins over <title>
-        self.assertEqual(doc["items"][0]["date"], "2026-10-01")
+        self.assertEqual(plain(doc["items"][0]["title"]), "Okapi 8-K")  # no indexed filing row: the document's <title>
+        self.assertEqual(doc["items"][0]["date"], "2026-10-02")         # and the date it was opened
         self.assertEqual(nse.search("xyzzyscript", auto_refresh=False)["total"], 0)  # scripts and the XBRL header are not text
         self.assertEqual(nse.search("xyzzyhidden", auto_refresh=False)["total"], 0)
 

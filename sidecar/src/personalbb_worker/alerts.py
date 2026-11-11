@@ -322,8 +322,10 @@ def scan_sec(force: bool = False) -> dict:
             if cik in done:  # GOOG and GOOGL share one CIK: one request
                 done[cik].append(t)
                 continue
+            # its own file: refreshing the shared submissions_<cik>.json every SEC_EVERY would make DESC/DOCS
+            # answers for watched tickers visibly fresher than the 1-day cache (a watch-list side channel)
             path, meta = cached_file(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", edgar.SOURCE,
-                                     f"submissions_{cik}.json", SEC_EVERY - 30, headers=edgar._headers())
+                                     f"alrt_submissions_{cik}.json", SEC_EVERY - 30, headers=edgar._headers())
             sub = json.loads(path.read_text("utf-8"))
             new += _ingest(sec_rows(sub, cik, t, since), _primed_entities(), today)
             done[cik] = [t]

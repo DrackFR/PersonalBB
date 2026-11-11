@@ -460,6 +460,7 @@ def api_get(path: str, allow_portfolio: bool, contract: bool = False, how: str |
     from . import docviewer
     norm, q = ai_exposure.normalize(path)
     pattern, fn, groups = _resolve_route(norm, q, allow_portfolio)
+    q = ai_exposure.strip_query(pattern, q, allow_portfolio)  # e.g. NSE personal=1: no personal query runs at all
     out = fn(q, *groups)
     if isinstance(out, (docviewer.Raw, Stream)):
         raise ValueError("resposta binária — use o visualizador")
@@ -1501,6 +1502,8 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
         return {"type": "tool_result", "tool_use_id": tid, "content": content}, ev
     except Exception as e:  # noqa: BLE001 — every failure goes back to the model as an error result
         msg = f"{type(e).__name__}: {e}" if not isinstance(e, (ValueError, LookupError, PermissionError, SourceError)) else str(e)
+        from .manifest import redact  # an OSError names a local path (C:\Users\<name>\…): never to the model
+        msg = redact(msg)
         ev.update(ok=False, error=msg[:300], ms=round((time.perf_counter() - t0) * 1000))
         return {"type": "tool_result", "tool_use_id": tid, "is_error": True, "content": (f"{tag}falhou: " if tag else "") + msg[:2000]}, ev
 
