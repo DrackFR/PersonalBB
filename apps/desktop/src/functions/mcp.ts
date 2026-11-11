@@ -1,6 +1,8 @@
 // MCP: setup panel of the PersonalBB MCP bridge (OB-4.3, docs/mcp.md). It shows what the bridge is, ready-to-copy
 // client snippets, whether the worker's /api/mcp endpoints answer, and the log of recent bridge calls.
-// The app never edits a client's config file: the user copies the snippet.
+// The app never edits a client's config file: the user copies the snippet. Laid out after reference 8 (sections with
+// an underlined heading; status rows "label left, value right"); the styles are ai.css' .ai-set / .ai-code.
+import "./ai.css";
 import { api, ApiError, workerAddr } from "../api";
 import { register } from "../command";
 import { dateTime, t } from "../format";
@@ -61,15 +63,9 @@ function snippets(launch: Launch | null): { key: string; label: [string, string]
   ];
 }
 
-const preStyle = {
-  margin: "0", padding: "6px 8px", background: "var(--bg-raised)", color: "var(--text-primary)",
-  border: "1px solid var(--border)", font: "12px var(--mono, Consolas, monospace)", whiteSpace: "pre-wrap",
-  wordBreak: "break-all", userSelect: "text",
-};
-
 function copyBtn(get: () => string) {
   return el("button", {
-    class: "chip", title: t("Copiar para a área de transferência", "Copy to clipboard"),
+    class: "btn sm", title: t("Copiar para a área de transferência", "Copy to clipboard"),
     onclick: () => navigator.clipboard?.writeText(get()).then(() => toast(t("Copiado", "Copied")), () => toast(t("Não foi possível copiar", "Could not copy"))),
   }, t("Copiar", "Copy"));
 }
@@ -77,18 +73,17 @@ function copyBtn(get: () => string) {
 function setupSection(launch: Launch | null = null): HTMLElement {
   const all = snippets(launch);
   let active = all[0].key;
-  const holder = el("div", { style: { padding: "4px 6px" } });
-  const chips = el("div", { class: "chips", style: { padding: "4px 6px" } });
+  const holder = el("div");
+  const chips = el("div", { class: "seg mcp-seg" });
   const draw = () => {
     const s = all.find((x) => x.key === active)!;
-    chips.replaceChildren(...all.map((x) => el("button", { class: `chip ${x.key === active ? "on" : ""}`, onclick: () => { active = x.key; draw(); } }, t(...x.label))));
+    chips.replaceChildren(...all.map((x) => el("button", { class: x.key === active ? "on" : "", "aria-pressed": String(x.key === active), onclick: () => { active = x.key; draw(); } }, t(...x.label))));
     holder.replaceChildren(
-      el("div", { style: { display: "flex", gap: "6px", alignItems: "flex-start" } },
-        el("pre", { style: { ...preStyle, flex: "1" } }, s.text), copyBtn(() => s.text)),
-      el("div", { class: "note" }, t(...s.note)));
+      el("div", { class: "ai-code" }, el("pre", {}, s.text), copyBtn(() => s.text)),
+      el("div", { class: "ai-set-d" }, t(...s.note)));
   };
   draw();
-  return el("div", {}, el("div", { class: "sect" }, t("Configuração do cliente", "Client setup")), chips, holder,
+  return el("div", {}, el("div", { class: "ai-set-h" }, t("Configuração do cliente", "Client setup")), chips, holder,
     el("div", { class: "note" }, t(
       "O PersonalBB não altera arquivos de configuração do Claude nem de outro cliente: copie e cole você mesmo. O PersonalBB precisa estar aberto enquanto o cliente usa as ferramentas.",
       "PersonalBB never edits Claude's or any other client's configuration: copy and paste it yourself. PersonalBB must be open while the client uses the tools.")),
@@ -99,11 +94,11 @@ function setupSection(launch: Launch | null = null): HTMLElement {
 
 function aboutSection(): HTMLElement {
   return el("div", {},
-    el("div", { class: "sect" }, t("O que é", "What it is")),
-    el("div", { class: "note" }, t(
+    el("div", { class: "ai-set-h" }, t("O que é", "What it is")),
+    el("p", { class: "ai-set-note" }, t(
       "A ponte MCP deixa o Claude Desktop, o Claude Code ou outro cliente MCP ler os dados públicos do terminal (preços, fundamentos, Focus, curvas, séries macro, notícias e documentos). É um servidor MCP stdio que o cliente inicia; não abre porta de rede e só lê este worker local. Somente leitura: carteira, lançamentos, alertas, teses, contas, chaves e dados FactSet nunca são expostos; vale a mesma política pública do ASK, com limites de chamadas e de tamanho. Todo resultado é marcado como dado não confiável.",
       "The MCP bridge lets Claude Desktop, Claude Code or another MCP client read the terminal's public data (prices, fundamentals, Focus, curves, macro series, news and filings). It is a stdio MCP server the client starts; it opens no network port and only reads this local worker. Read-only: portfolio, ledger, alerts, theses, accounts, keys and FactSet data are never exposed; ASK's public policy applies, with call and size caps. Every result is marked as untrusted data.")),
-    el("div", { class: "note" }, t(
+    el("p", { class: "ai-set-note" }, t(
       "Ferramentas: list_categories, search_functions, describe_function, get_data e uma ferramenta por função fixada. Recursos: personalbb://catalogue e personalbb://fields. Prompts: company_snapshot, macro_brief, compare_returns, find_data. Detalhes em docs/mcp.md.",
       "Tools: list_categories, search_functions, describe_function, get_data and one tool per pinned function. Resources: personalbb://catalogue and personalbb://fields. Prompts: company_snapshot, macro_brief, compare_returns, find_data. Details in docs/mcp.md.")));
 }
@@ -115,8 +110,9 @@ function errText(e: unknown): string {
 }
 
 async function statusSection(v: View): Promise<{ node: HTMLElement; ok: boolean }> {
-  const kv = el("dl", { class: "kv" });
-  const row = (k: string, val: string | Node, cls = "") => kv.append(el("dt", {}, k), el("dd", { class: cls }, val));
+  const kv = el("div");
+  const row = (k: string, val: string | Node, cls = "") => kv.append(el("div", { class: "ai-set-row" },
+    el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, k)), el("span", { class: `ai-set-c mcp-v ${cls}`.trim() }, val)));
   let ok = false;
   try {
     const c = await api("/api/mcp/catalogue", { signal: v.signal });
@@ -137,7 +133,7 @@ async function statusSection(v: View): Promise<{ node: HTMLElement; ok: boolean 
     row(t("Endpoints MCP", "MCP endpoints"), errText(e), "down");
   }
   row(t("Worker", "Worker"), workerAddr() || t("via proxy de desenvolvimento", "through the dev proxy"));
-  return { node: el("div", {}, el("div", { class: "sect" }, t("Estado", "Status")), kv), ok };
+  return { node: el("div", {}, el("div", { class: "ai-set-h" }, t("Estado", "Status")), kv), ok };
 }
 
 const KNOWN: [string, [string, string]][] = [
@@ -148,7 +144,7 @@ const KNOWN: [string, [string, string]][] = [
 ];
 
 async function logSection(v: View): Promise<{ node: HTMLElement; launch: Launch | null }> {
-  const head = el("div", { class: "sect" }, t("Chamadas recentes", "Recent calls"));
+  const head = el("div", { class: "ai-set-h" }, t("Chamadas recentes", "Recent calls"));
   try {
     const d = await api("/api/mcp/log", { signal: v.signal });
     const launch: Launch | null = d?.launch?.python ? d.launch : null;
@@ -193,13 +189,13 @@ register({
     "PersonalBB's MCP bridge: lets Claude Desktop, Claude Code or another MCP client read the terminal's public data, read-only, through the local worker. Shows what the bridge does and what it never exposes (portfolio, ledger, accounts, keys, FactSet), ready-to-copy setup snippets (installed Claude Desktop or source checkout, Claude Code), whether the worker's /api/mcp endpoints answer (exposed routes and tools) and the log of recent calls (Refresh button). The app never edits the client's configuration; PersonalBB must be open while the client uses the tools. Details in docs/mcp.md.",
   ],
   async render(v) {
-    const refresh = el("button", { class: "chip", title: t("Atualizar estado e registro", "Refresh status and log") }, t("Atualizar", "Refresh"));
+    const refresh = el("button", { class: "btn", title: t("Atualizar estado e registro", "Refresh status and log") }, t("Atualizar", "Refresh"));
     v.tool.replaceChildren(refresh);
     const about = aboutSection();
     const setup = el("div", {}, setupSection());
     const statusHolder = el("div");
     const logHolder = el("div");
-    fill(v.body, about, statusHolder, setup, logHolder);
+    fill(v.body, el("div", { class: "ai-set mcp" }, about, statusHolder, setup, logHolder));
     const load = async () => {
       refresh.setAttribute("disabled", "");
       statusHolder.replaceChildren(el("div", { class: "note" }, t("Consultando o worker…", "Asking the worker…")));

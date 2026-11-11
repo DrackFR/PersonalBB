@@ -1,8 +1,9 @@
 // User-supplied fonts, one per text role (FONTS). Proprietary terminal typefaces are not bundled; for each role the
 // user can load a font file they are licensed to use (kept locally in IndexedDB, one record per role) or name a font
-// already installed on the system. Applied through the --font-<role> variables that styles.css composes into the
-// role stacks (--sans, --stack-head, --stack-num, --stack-cmd, --fixed, --mono). An unset role inherits: default text
-// falls back to the theme's stack, every other role to default text.
+// already installed on the system. Applied through the --font-<role> variables that design/tokens.css composes into the
+// role stacks (--sans, --stack-head, --stack-num, --stack-cmd, --fixed, --mono; which elements use which stack: "font
+// roles" in design/base.css). An unset role inherits: default text falls back to the design's monospaced stack (the
+// bundled JetBrains Mono), every other role to default text.
 import { saveSettings, settings, type FontRole, type RoleFont } from "./state";
 
 export type { FontRole, RoleFont } from "./state";
@@ -118,24 +119,22 @@ export async function applyFonts() {
   primeThemeFonts();
 }
 
-// Theme default stacks: the modern themes ("modern", "modern-light") use the bundled Inter and JetBrains Mono
-// (@font-face in shell/shell.css, files in public/fonts). CSS text swaps to them by itself when they arrive
-// (font-display: swap), but canvas charts take their font when they are drawn, so once the faces have loaded the chart
-// panels already on screen are redrawn (FONTS_CHANGED, as for a FONTS change). Loaded at most once per window.
-const THEME_FACES = ['400 12px "Inter PBB"', '600 12px "Inter PBB"', '400 12px "JetBrains Mono PBB"'];
+// Default stacks: both themes use the bundled JetBrains Mono (@font-face in shell/shell.css, files in public/fonts).
+// CSS text swaps to it by itself when it arrives (font-display: swap), but canvas charts take their font when they are
+// drawn, so once the faces have loaded the chart panels already on screen are redrawn (FONTS_CHANGED, as for a FONTS
+// change). Loaded at most once per window.
+const THEME_FACES = ['400 12px "JetBrains Mono PBB"', '500 12px "JetBrains Mono PBB"', '600 12px "JetBrains Mono PBB"'];
 let themeFaces: "idle" | "loading" | "ready" = "idle";
 
 function primeThemeFonts() {
-  if (themeFaces !== "idle" || !(document.documentElement.dataset.theme ?? "").startsWith("modern") || !document.fonts?.load) return;
+  if (themeFaces !== "idle" || !document.fonts?.load) return;
   if (THEME_FACES.every((f) => document.fonts.check(f))) { themeFaces = "ready"; return; }
   themeFaces = "loading";
   Promise.all(THEME_FACES.map((f) => document.fonts.load(f))).then(
     () => { themeFaces = "ready"; if (document.querySelector(".panel canvas")) announce(); },
-    () => { themeFaces = "ready"; }, // missing files: the stacks fall back to the system fonts
+    () => { themeFaces = "ready"; }, // missing files: the stacks fall back to the system monospace fonts
   );
 }
-// :theme switches set data-theme directly (panels.ts), so a switch into a modern theme primes the faces here too.
-new MutationObserver(primeThemeFonts).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
 function setRole(role: FontRole, choice: RoleFont | null) {
   settings.fonts ??= {};

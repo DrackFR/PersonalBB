@@ -11,7 +11,8 @@ import { date, num, pct, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, table, type Col } from "../ui";
 import { box, boxHead, kvStrip, pageTabs } from "../screen";
-import { cssVar, makeChart } from "./charts";
+import { makeChart } from "./charts";
+import { cssVar, onThemeChange } from "../design/theme";
 
 const PICKS = ["AUTO", "ENS", "ETS", "ARIMA", "THETA", "NAIVE", "DRIFT"];
 const ALL_MODELS = ["NAIVE", "SNAIVE", "DRIFT", "SES", "HOLT", "HOLTD", "SEAS", "HWA", "HWAD", "HWM", "HWMD", "ARIMA", "THETA", "ENS"];
@@ -62,18 +63,18 @@ register({
       v.retail([n.id ?? "", ...(n.h ? [n.h] : []), ...(n.model && n.model !== "AUTO" ? [n.model] : []),
                 ...(n.log === true ? ["LOG"] : n.log === false ? ["NOLOG"] : []), ...(n.years ? [`${n.years}Y`] : [])].filter(Boolean));
     };
-    const idIn = el("input", { class: "fc-id", value: p.id ?? "", placeholder: t("série ou ativo (SGS:433, PETR4)", "series or security (SGS:433, PETR4)") }) as HTMLInputElement;
+    const idIn = el("input", { class: "field fc-id", value: p.id ?? "", placeholder: t("série ou ativo (SGS:433, PETR4)", "series or security (SGS:433, PETR4)") }) as HTMLInputElement;
     idIn.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       const toks = idIn.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
       const q = parseTails(toks);
       go({ id: q.id ?? toks[0], h: q.h ?? p.h });
     });
-    const hIn = el("input", { class: "fc-h", value: p.h ?? "", placeholder: "h", title: t("Horizonte (períodos)", "Horizon (periods)") }) as HTMLInputElement;
+    const hIn = el("input", { class: "field num fc-h", value: p.h ?? "", placeholder: "h", title: t("Horizonte (períodos)", "Horizon (periods)") }) as HTMLInputElement;
     hIn.addEventListener("keydown", (e) => { if (e.key === "Enter" && /^\d+$/.test(hIn.value.trim())) go({ h: hIn.value.trim() }); });
-    v.tool.replaceChildren(idIn, el("span", { class: "fc-lbl" }, "h"), hIn,
+    v.tool.replaceChildren(idIn, el("span", { class: "cap fc-lbl" }, "h"), hIn, el("span", { class: "tb-sep" }),
       ...PICKS.map((m) => el("button", { class: `chip ${p.model === m ? "on" : ""}`, onclick: () => go({ model: m }) }, pickLabel(m))),
-      el("span", { class: "fc-gap" }),
+      el("span", { class: "tb-sep" }),
       el("button", { class: `chip ${p.log === true ? "on" : ""}`, title: t("Ajustar em logaritmo (padrão para preços)", "Fit in logs (default for prices)"),
         onclick: () => go({ log: p.log === true ? false : true }) }, "LOG"),
       ...YEARS.map((y) => el("button", { class: `chip ${p.years === y.slice(0, -1) ? "on" : ""}`, title: t("Janela de histórico", "History window"),
@@ -98,9 +99,9 @@ function renderForecast(v: View, d: any, pick: string, choose: (m: string) => vo
   const byId: Record<string, any> = Object.fromEntries(d.models.map((m: any) => [m.id, m]));
   const selId = pick === "AUTO" ? d.best : pick === "ETS" ? d.ets_best : byId[pick] ? pick : d.best;
   const sel = byId[selId] ?? d.models[0];
-  const accent = cssVar("--bb-amber") || cssVar("--accent");
-  const line = cssVar("--chart-line") || cssVar("--text-primary");
-  const muted = cssVar("--text-muted");
+  // Series colours from the tokens (history = --chart-line, forecast and bands = --accent, fitted = --text-muted); read
+  // again and re-applied when the theme changes (see the end of this function).
+  const inks = () => ({ accent: cssVar("--accent"), line: cssVar("--chart-line", cssVar("--text-primary")), muted: cssVar("--text-muted") });
   const freq = FREQ[d.freq] ?? [d.freq, d.freq];
   const last = d.values[d.values.length - 1];
   const fEnd = sel.forecast[sel.forecast.length - 1];
@@ -120,8 +121,8 @@ function renderForecast(v: View, d: any, pick: string, choose: (m: string) => vo
   // ---- page 1: chart + forecast table
   const chartBox = el("div", { class: "chart-box" });
   const legend = el("div", { class: "chart-legend" },
-    el("span", { style: { color: line } }, `■ ${d.label}`), "   ",
-    el("span", { style: { color: accent } }, `■ ${modelName(sel)}`), "   ",
+    el("span", { style: { color: "var(--chart-line)" } }, `■ ${d.label}`), "   ",
+    el("span", { style: { color: "var(--accent)" } }, `■ ${modelName(sel)}`), "   ",
     el("span", { class: "muted" }, t("— 80%  ··· 95%", "— 80%  ··· 95%")));
   const fRows = d.future.map((dt: string, i: number) => ({ date: dt, f: sel.forecast[i], lo80: sel.lo80[i], hi80: sel.hi80[i], lo95: sel.lo95[i], hi95: sel.hi95[i] }));
   const fCols: Col<any>[] = [
@@ -162,7 +163,7 @@ function renderForecast(v: View, d: any, pick: string, choose: (m: string) => vo
   ];
   const bt = d.backtest;
   const page2 = () => el("div", { class: "scr-page" },
-    table(d.models, mCols, { sortable: true, rowClass: (r) => (r.id === sel.id ? "fc-row-sel" : ""), onRow: (r) => choose(r.id) }),
+    table(d.models, mCols, { sortable: true, rowClass: (r) => (r.id === sel.id ? "sel fc-row-sel" : ""), onRow: (r) => choose(r.id) }),
     el("div", { class: "scr-note" },
       t(`Back-test com origem móvel: ${bt.origins.length} origens (${bt.origin_dates.map(date).join(", ")}), horizonte ${bt.horizon}, passo ${bt.step}; modelos reestimados em cada origem; erros na escala original. ★ = menor MASE. Clique numa linha para ver o modelo.`,
         `Rolling-origin back-test: ${bt.origins.length} origins (${bt.origin_dates.map(date).join(", ")}), horizon ${bt.horizon}, step ${bt.step}; models refitted at each origin; errors on the original scale. ★ = lowest MASE. Click a row to show that model.`)));
@@ -203,20 +204,33 @@ function renderForecast(v: View, d: any, pick: string, choose: (m: string) => vo
   // chart after the page is in the DOM (page 1 may not be the open tab: draw when first shown is handled by makeChart's autoSize)
   const chart = makeChart(v, chartBox);
   const fmt = { type: "custom" as const, formatter: (x: number) => fmtV(x), minMove: 0.0001 };
-  const add = (color: string, width: number, style = 0) => chart.addSeries(LineSeries, { color, lineWidth: width as any, lineStyle: style, priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
+  const inked: [ReturnType<typeof chart.addSeries>, "accent" | "line" | "muted"][] = [];
+  const add = (ink: "accent" | "line" | "muted", width: number, style = 0, lastValue = false) => {
+    const s = chart.addSeries(LineSeries, { color: inks()[ink], lineWidth: width as any, lineStyle: style, priceLineVisible: false, lastValueVisible: lastValue, priceFormat: fmt });
+    inked.push([s, ink]);
+    return s;
+  };
   const hist = d.dates.map((dt: string, i: number) => ({ time: dt as Time, value: d.values[i] }));
-  add(line, 2).setData(hist);
+  add("line", 2).setData(hist);
   const lastPt = { time: d.dates[d.dates.length - 1] as Time, value: last };
   const fut = (arr: number[]) => [lastPt, ...d.future.map((dt: string, i: number) => ({ time: dt as Time, value: arr[i] }))].filter((x) => x.value != null);
-  add(accent, 1, 2).setData(fut(sel.lo95));
-  add(accent, 1, 2).setData(fut(sel.hi95));
-  add(accent, 1, 0).setData(fut(sel.lo80));
-  add(accent, 1, 0).setData(fut(sel.hi80));
-  const fs = chart.addSeries(LineSeries, { color: accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: fmt });
-  fs.setData(fut(sel.forecast));
+  add("accent", 1, 2).setData(fut(sel.lo95));
+  add("accent", 1, 2).setData(fut(sel.hi95));
+  add("accent", 1, 0).setData(fut(sel.lo80));
+  add("accent", 1, 0).setData(fut(sel.hi80));
+  add("accent", 2, 0, true).setData(fut(sel.forecast));
   const fitted = sel.fitted.map((x: number | null, i: number) => (x == null ? null : { time: d.dates[i] as Time, value: x })).filter(Boolean);
-  if (fitted.length) add(muted, 1, 1).setData(fitted.slice(-Math.min(fitted.length, 400)));
+  if (fitted.length) add("muted", 1, 1).setData(fitted.slice(-Math.min(fitted.length, 400)));
   chart.timeScale().fitContent();
+  // The chart and its series were painted from the tokens of the theme in force: repaint them when it changes.
+  const offTheme = onThemeChange(() => {
+    const k = inks(), g = cssVar("--chart-grid"), b = cssVar("--border");
+    chart.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+                         grid: { vertLines: { color: g }, horzLines: { color: g } },
+                         rightPriceScale: { borderColor: b }, timeScale: { borderColor: b } });
+    for (const [s, ink] of inked) s.applyOptions({ color: k[ink] });
+  });
+  v.onDispose(offTheme);
 
   v.setExport(() => ({ name: `FCST_${d.id.replace(/[^A-Za-z0-9]+/g, "_")}_${sel.id}`, header: ["date", "kind", "value", "lo80", "hi80", "lo95", "hi95"],
     rows: [...d.dates.map((dt: string, i: number) => [dt, "history", d.values[i], null, null, null, null]),

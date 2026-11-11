@@ -1,84 +1,83 @@
-/* NEWS story reader, in the look of Bloomberg's in-terminal story view: on black, a strip of grey square buttons
-   (◂ Voltar | ▲ Anterior | ▼ Próxima | Abrir no site | Original / Tradução), the byline, the amber headline (red when
-   the AI scores it 5, yellow "Tradução:" label), the lead in light grey, the AI verdict box, tickers and the other
-   outlets. Families are inherited, so the FONTS choices apply. The class prefix is nwr-: nws- is the NEWS list, nf-
-   NEFIN. */
-.nwr { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #000; color: #e6e6e6; font-size: 12.5px; }
-
-.nwr-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 6px; border-bottom: 1px solid #2f2f2f; }
-.nwr-b { height: 20px; padding: 0 10px; border: 0; border-radius: 0; background: #2c2c2c; color: #fff; font: inherit; font-size: 12px;
-        white-space: nowrap; cursor: pointer; }
-.nwr-b:hover:not(:disabled) { background: #4a4a4a; }
-.nwr-b:disabled { color: #6b6b6b; cursor: default; }
-.nwr-b.on, .nwr-b.on:hover { background: #fb8b1e; color: #000; font-weight: 700; }
-.nwr-pos { margin: 0 8px 0 6px; color: #9a9a9a; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* NEWS / TOP story reader (storyreader.ts), over the panel's list: the action bar of the screen kit (◂ Back | Previous |
+   Next | Send ▾ | Actions ▾ … n of N), the date and source band, the headline (red when the AI scores it 5, the
+   "Translation:" label in the accent), the keyword box, the Sidebar / Open on site / Copy strip, then the sidebar
+   (AI relevance, tickers, other outlets, current news) beside the lead. Tokens only. The class prefix is nwr-: nws- is
+   the NEWS list, nf- NEFIN. */
+.nwr { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg-panel); color: var(--text-primary); font-size: var(--fs); }
+.nwr-bar { display: block; flex: none; }
 .nwr-gap { flex: 1; }
 
 /* The story scrolls on its own (the list under it stays put) and holds the focus for Esc / ↑ / ↓ / Enter. */
-.nwr-doc { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; outline: none; }
-.nwr-story { max-width: 900px; }
-.nwr-by { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: #9a9a9a; font-size: 12px; }
-.nwr-time, .nwr-pub { color: #fff; }
-.nwr-time { font-weight: 700; font-variant-numeric: tabular-nums; }
-.nwr-dot { color: #555; }
-.nwr-cat { color: #cfcfcf; }
-.nwr-alert { padding: 0 4px; background: #c62828; color: #fff; font-weight: 600; }
+.nwr-doc { flex: 1; min-height: 0; padding: 0 0 14px; overflow: auto; overscroll-behavior: contain; outline: none; }
 
-.nwr-h { margin: 6px 0 8px; color: #fca434; font-size: 17px; font-weight: 700; line-height: 1.3; }
-.nwr-h.hot { color: #ff4646; }
-.nwr-h .nws-trl { color: #ffd60a; }
-.nwr-lead { margin: 0 0 12px; color: #d2d2d2; font-size: 12.5px; line-height: 1.55; }
-.nwr-lead.none { color: #7a7a7a; font-style: italic; }
+/* date and source band, with the text-size switch at the right */
+.nwr-date {
+  display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 0 0 var(--pad); border-bottom: 1px solid var(--border);
+  background: var(--hdr); color: var(--text-secondary); font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+}
+.nwr-reg { color: var(--hdr-text); }
+.nwr-cat { color: var(--text-secondary); }
+.nwr-alert { margin-left: 4px; padding: 0 6px; border-radius: var(--r-xs); background: var(--down-soft); color: var(--down); font-weight: 600; }
+.nwr-fs {
+  width: 30px; height: 25px; border: 0; border-left: 1px solid var(--border); background: transparent; color: var(--text-muted);
+  font: var(--fs-sm)/25px var(--sans); cursor: pointer;
+}
+.nwr-fs:hover { background: var(--bg-hover); color: var(--text-primary); }
+.nwr-fs.on { color: var(--accent); }
 
-.nwr-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; padding: 6px 8px; border: 1px solid #333;
-         background: #0d0d0d; font-size: 12px; line-height: 1.45; }
-.nwr-why { flex: 1; min-width: 200px; color: #e6e6e6; }
-.nwr-ailbl { color: #8c8c8c; font-size: 11px; white-space: nowrap; }
+.nwr-h { margin: 10px var(--pad) 8px; color: var(--text-primary); font-size: var(--fs-md); font-weight: 500; line-height: 1.35; }
+.nwr-h.hot { color: var(--down); }
+.nwr-h .nws-trl { color: var(--accent); }
 
-.nwr-sec { margin: 0 0 10px; }
-.nwr-k { display: block; margin-bottom: 3px; color: #8c8c8c; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
-.nwr .tkchip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; font-size: 12px; }
-.nwr-also { margin: 0; padding: 0; list-style: none; }
-.nwr-also li { margin: 0 0 3px; line-height: 1.45; }
-.nwr-o { color: #c8c8c8; text-decoration: none; }
-.nwr-o b { color: #fff; font-weight: 600; }
-a.nwr-o:hover { color: #fff; text-decoration: underline; }
-.nwr-foot { margin: 14px 0 0; padding-top: 8px; border-top: 1px solid #262626; color: #7a7a7a; font-size: 11px; }
+/* keyword box: highlights the word in the headline and the lead */
+.nwr-kwbar { padding: 0 var(--pad) 8px; border-bottom: 1px solid var(--border); }
+.nwr-kw {
+  width: 340px; max-width: 60%; height: var(--h-ctl); padding: 0 8px; border: 1px solid var(--field-border); border-radius: var(--r-sm);
+  outline: 0; background: var(--field-bg); color: var(--field-text); font: var(--fs) var(--sans);
+}
+.nwr-kw::placeholder { color: var(--field-ph); }
+.nwr-kw:focus { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent); }
+.nwr-mark { border-radius: 2px; background: var(--warn-soft); color: var(--text-primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
 
-/* ---- NSN layout: red bar, date band, white headline, keyword box, Sidebar strip, sidebar + lead ----------------- */
-.nwr-bar { padding: 0; border-bottom: 0; display: block; }
-.nwr-bar .fa-act:disabled { color: rgba(255, 255, 255, .35); cursor: default; background: none; }
-.nwr-doc { padding: 0 0 14px; }
-.nwr-date { display: flex; align-items: center; gap: 4px; height: 21px; padding: 0 0 0 6px; background: #1a1a1a; color: #9a9a9a; font-size: 13.5px; }
-.nwr-date .nwr-gap { flex: 1; }
-.nwr-reg { color: #6f6f6f; }
-.nwr-fs { width: 30px; height: 21px; border: 0; border-left: 1px solid #000; background: #2a2a2a; color: #9a9a9a; font: 12px/21px var(--sans); cursor: pointer; }
-.nwr-fs.on { color: #fff; }
-.nwr-h { margin: 4px 6px 6px; color: #f0f0f0; font-size: 16.5px; font-weight: 400; }
-.nwr-h.hot { color: #ff4646; }
-.nwr-kwbar { padding: 0 6px 6px; border-bottom: 1px solid #262626; }
-.nwr-kw { width: 340px; max-width: 60%; height: 17px; padding: 0 5px; border: 0; outline: 0; background: var(--bb-field); color: var(--bb-field-text); font: 13px/17px var(--sans); }
-.nwr-kw::placeholder { color: var(--bb-field-ph); }
-.nwr-strip { display: flex; align-items: center; gap: 3px; height: 26px; padding: 0 6px 0 14px; border-bottom: 1px solid #262626; }
-.nwr-sb { height: 18px; padding: 0 9px; border: 0; background: #2c2c2c; color: #e6e6e6; font: 12.5px/18px var(--sans); cursor: pointer; }
-.nwr-sb:first-child { background: none; padding-left: 0; margin-right: 10px; }
-.nwr-sb:hover:not(:disabled) { background: #3d3d3d; }
-.nwr-sb:disabled { color: #666; cursor: default; }
+/* Sidebar « | Open on site | Copy */
+.nwr-strip { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 var(--pad); border-bottom: 1px solid var(--border); }
+.nwr-sb {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  background: var(--btn); color: var(--btn-text); font: var(--fs-sm)/1 var(--sans); white-space: nowrap; cursor: pointer;
+}
+.nwr-sb:first-child { margin-right: 8px; border-color: transparent; background: transparent; color: var(--text-secondary); }
+.nwr-sb:hover:not(:disabled) { background: var(--btn-hover); color: var(--text-primary); }
+.nwr-sb:disabled { opacity: .45; cursor: default; }
+
+/* sidebar + story */
 .nwr-cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 300px; }
 .nwr-cols.noside { grid-template-columns: minmax(0, 1fr); }
-.nwr-side { border-right: 1px solid #3a3a3a; padding-bottom: 10px; min-width: 0; }
-.nwr-stabs { display: flex; gap: 14px; height: 24px; align-items: center; padding: 0 14px; color: #9a9a9a; font-size: 12.5px; }
-.nwr-stabs .on { color: #f0f0f0; }
-.nwr-sh { height: 19px; padding: 0 3px; background: #2b2b2b; color: #e6e6e6; font: 13px/19px var(--sans); }
-.nwr-cnt { color: #bdbdbd; }
-.nwr-si { padding: 3px 4px; font-size: 12.5px; line-height: 1.4; overflow: hidden; }
-.nwr-si.nwr-ai { margin: 0; border: 0; background: none; }
-.nwr-cur { color: var(--bb-amber); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.nwr-side { min-width: 0; padding-bottom: 10px; border-right: 1px solid var(--border); }
+.nwr-stabs { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 var(--pad); color: var(--text-muted); font-size: var(--fs-sm); }
+.nwr-stabs .on { color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--accent); line-height: 26px; }
+.nwr-sh {
+  padding: 3px var(--pad); background: var(--hdr); color: var(--hdr-text); font-size: var(--fs-xs); font-weight: 500; line-height: 18px;
+  letter-spacing: var(--ls-caps); text-transform: uppercase;
+}
+.nwr-cnt { color: var(--text-secondary); letter-spacing: 0; }
+.nwr-si { padding: 4px var(--pad); overflow: hidden; font-size: var(--fs-sm); line-height: 1.45; }
+.nwr .tkchip { display: inline-block; margin: 0 4px 4px 0; }
+.nwr-cur { color: var(--accent); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .nwr-cur:hover { text-decoration: underline; }
-.nwr-cols .nwr-story { padding: 14px 18px; max-width: 860px; }
-.nwr-lead { color: var(--bb-amber); font-size: 14px; line-height: 1.5; }
+.nwr-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.nwr-why { flex: 1; min-width: 160px; color: var(--text-primary); }
+.nwr-ailbl { color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.nwr-o { color: var(--text-secondary); text-decoration: none; }
+.nwr-o b { color: var(--text-primary); font-weight: 600; }
+a.nwr-o:hover { color: var(--accent); text-decoration: underline; }
+
+.nwr-cols .nwr-story { max-width: 860px; padding: 14px 18px; }
+.nwr-lead { margin: 0 0 12px; color: var(--text-primary); font-size: var(--fs-md); line-height: 1.55; }
 .nwr-cols.big .nwr-lead { font-size: 17px; }
-.nwr-orig { color: #9a9a9a; font-size: 12.5px; }
-.nwr-orig .nwr-k { display: inline; }
-.nwr-mark { background: #ffd60a; color: #000; }
+.nwr-lead.none { color: var(--text-muted); font-style: italic; }
+.nwr-orig { color: var(--text-secondary); font-size: var(--fs); }
+.nwr-k { color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.nwr-foot { margin: 14px 0 0; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* the reader is its own screen: the list's toolbar and menu row step aside while it is open */
 .panel.nwr-open > :is(.ptool, .pmenu) { display: none !important; }

@@ -7,16 +7,31 @@ import { api, post } from "../api";
 import { register } from "../command";
 import { dateTime, t } from "../format";
 import { el, loading, showError, toast } from "../ui";
+import "./system.css";
+import "./sources.css";
 
 const ORIGIN: Record<string, [string, string]> = { account: ["conta", "account"], credential: ["este computador", "this computer"], env: ["ambiente", "env"] };
 
-const STATE: Record<string, [string, string, string]> = {
-  ok: ["up", "OK", "OK"],
-  idle: ["muted", "sem chamadas ainda", "no calls yet"],
-  needs_key: ["lbl", "precisa de chave", "needs key"],
-  error: ["down", "erro", "error"],
-  manual: ["muted", "manual", "manual"],
+/** Status word of a card: [colour class, dot class, pt, en]. */
+const STATE: Record<string, [string, string, string, string]> = {
+  ok: ["up", "ok", "Pronto", "Ready"],
+  idle: ["muted", "", "sem chamadas ainda", "no calls yet"],
+  needs_key: ["warn", "warn", "precisa de chave", "needs key"],
+  error: ["down", "bad", "erro", "error"],
+  manual: ["muted", "", "manual", "manual"],
 };
+
+/** Square badge of a provider: initials on one of the eight series colours (stable per connector id). */
+function badge(c: { id: string; name: string }): HTMLElement {
+  const words = c.name.replace(/\(.*?\)/g, " ").split(/[^A-Za-z0-9À-ÿ]+/).filter(Boolean);
+  const text = (words.length > 1 ? words.slice(0, 3).map((w) => w[0]).join("") : (words[0] ?? c.id).slice(0, 4)).toUpperCase();
+  let h = 0;
+  for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return el("span", { class: `pv-badge pv-c${(h % 8) + 1} ${text.length > 3 ? "s" : ""}`, "aria-hidden": "true" }, text);
+}
+
+/** Cards the user expanded stay open when the screen repaints (after a key is saved, say). */
+const opened = new Set<string>();
 
 register({
   name: "SOURCES",
@@ -24,8 +39,8 @@ register({
   aliases: ["CONNECT"],
   usage: "SOURCES",
   help: [
-    "Conectores de dados: Brasil (CVM, BCB, brapi, B3), EUA (FRED, SEC EDGAR, Tiingo, Finnhub), cripto (Coinbase, Binance) e global (Anthropic para a IA, adsb.lol/OpenSky para aeronaves, AISStream para navios). Cole a chave no campo laranja e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
-    "Data connectors: Brazil (CVM, BCB, brapi, B3), US (FRED, SEC EDGAR, Tiingo, Finnhub), crypto (Coinbase, Binance) and global (Anthropic for AI, adsb.lol/OpenSky for aircraft, AISStream for vessels). Paste the key in the orange field and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
+    "Conectores de dados: Brasil (CVM, BCB, brapi, B3), EUA (FRED, SEC EDGAR, Tiingo, Finnhub), cripto (Coinbase, Binance) e global (Anthropic para a IA, adsb.lol/OpenSky para aeronaves, AISStream para navios). Cole a chave no campo da chave (mascarado) e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
+    "Data connectors: Brazil (CVM, BCB, brapi, B3), US (FRED, SEC EDGAR, Tiingo, Finnhub), crypto (Coinbase, Binance) and global (Anthropic for AI, adsb.lol/OpenSky for aircraft, AISStream for vessels). Paste the key in the key field (masked) and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
   ],
   async render(v) {
     loading(v, "worker");
@@ -39,12 +54,12 @@ register({
                                                         GLOBAL: ["Global (mercados, IA, aeronaves, navios)", "Global (markets, AI, aircraft, vessels)"] };
       // Known regions first, then any other region a connector declares, so no connector is ever left off the page.
       const regions = [...new Set(["BR", "US", "MACRO", "CRYPTO", "GLOBAL", ...d.connectors.map((x: any) => x.region)])];
-      const body = el("div");
+      const body = el("div", { class: "pv-page" });
       if (vs) body.append(vaultBox(vs));
       for (const r of regions) {
         const cs = d.connectors.filter((x: any) => x.region === r);
         if (!cs.length) continue;
-        body.append(el("div", { class: "sect" }, label[r] ? t(...label[r]) : r));
+        body.append(el("h3", { class: "cap pv-region" }, label[r] ? t(...label[r]) : r));
         for (const c of cs) body.append(row(c));
       }
       body.append(el("div", { class: "note" }, t(
@@ -63,8 +78,8 @@ register({
 
     /** Account vault: sign in / unlock, status, send this computer's keys, reset after a password reset. */
     function vaultBox(s: any): HTMLElement {
-      const box = el("div", { class: "vault-box", style: { padding: "6px 8px 8px", borderBottom: "1px solid var(--border)" } });
-      const head = el("div", { class: "sect" }, t("Conta e cofre de chaves", "Account and key vault"));
+      const box = el("div", { class: "card pv-vault" });
+      const head = el("div", { class: "card-h" }, el("span", {}, t("Conta e cofre de chaves", "Account and key vault")));
       const run = async (fn: () => Promise<any>, ok: string) => {
         try {
           await fn();
@@ -75,7 +90,7 @@ register({
         }
       };
       if (!s.signed_in || !s.unlocked) {
-        const user = el("input", { type: "text", class: "acct-in", autocomplete: "username", spellcheck: "false", style: { width: "160px" },
+        const user = el("input", { type: "text", class: "field", autocomplete: "username", spellcheck: "false", style: { width: "160px" },
                                    placeholder: t("usuário", "username"), "aria-label": t("Usuário", "Username") }) as HTMLInputElement;
         user.value = s.username ?? "";
         const pw = passwordField({ autocomplete: "current-password", label: t("Senha", "Password") });
@@ -87,19 +102,19 @@ register({
         };
         const go = () => run(unlock, t("Cofre desbloqueado neste computador", "Vault unlocked on this computer"));
         pw.input.addEventListener("keydown", (e) => e.key === "Enter" && go());
-        box.append(head, el("div", { class: "muted", style: { margin: "2px 0 6px" } }, s.signed_in
+        box.append(head, el("div", { class: "muted pv-txt" }, s.signed_in
           ? t("Digite sua senha uma vez para desbloquear o cofre neste computador (a senha não fica guardada; só a chave derivada do cofre).",
               "Type your password once to unlock the vault on this computer (the password is not stored; only the derived vault key).")
           : t("Entre na sua conta para usar as chaves salvas nela em qualquer computador.", "Sign in to your account to use its saved keys on any computer.")),
-          el("div", { style: { display: "flex", gap: "6px", alignItems: "flex-start", flexWrap: "wrap" } },
+          el("div", { class: "pv-line" },
             user, pw.root, el("button", { class: "btn primary", onclick: go }, s.signed_in ? t("Desbloquear", "Unlock") : t("Entrar", "Sign in"))));
         return box;
       }
       if (s.mismatch) {
-        box.append(head, el("div", { class: "down", style: { margin: "2px 0 6px" } }, t(
+        box.append(head, el("div", { class: "down pv-txt" }, t(
           "O cofre da conta foi cifrado com outra senha (o administrador gerou uma senha temporária). As chaves antigas não podem ser lidas: redefina o cofre e salve as chaves de novo.",
           "The account vault was encrypted with another password (the administrator issued a temporary one). The old keys cannot be read: reset the vault and save the keys again.")),
-          el("div", { class: "muted", style: { margin: "0 0 6px" } }, t(
+          el("div", { class: "muted pv-txt" }, t(
             "Antes de redefinir: se você trocou a senha em outro computador, saia e entre de novo aqui — isso basta. Redefinir apaga as chaves da conta em todos os computadores.",
             "Before resetting: if you changed the password on another computer, sign out and in again here — that is enough. Resetting deletes the account's keys on every computer.")),
           el("button", { class: "btn", onclick: () => confirm(t("Apagar todas as chaves do cofre da conta?", "Delete every key in the account vault?"))
@@ -110,17 +125,17 @@ register({
       const pending = (s.local ?? []).filter((x: any) => !x.in_vault);
       // Items that do not open although the vault key is right (damaged, or written by a newer version): the rest works.
       const unreadable: string[] = s.unreadable ?? [];
-      const unreadNote = !unreadable.length ? [] : [el("div", { class: "down", style: { margin: "2px 0 6px" } }, t(
+      const unreadNote = !unreadable.length ? [] : [el("div", { class: "down pv-txt" }, t(
         `Não foi possível ler no cofre: ${unreadable.join(", ")}. As outras chaves funcionam; salve essas de novo (ou atualize o PersonalBB, se foram gravadas por uma versão mais nova). Não é preciso redefinir o cofre.`,
         `Could not read from the vault: ${unreadable.join(", ")}. The other keys work; save these again (or update PersonalBB if a newer version wrote them). No need to reset the vault.`))];
       const del = el("input", { type: "checkbox" }) as HTMLInputElement;
       box.append(head, ...unreadNote,
-        el("div", { style: { margin: "2px 0 6px" } },
-          el("span", { class: "up" }, `● ${t("Cofre ativo", "Vault active")}`), ` · ${s.username} · `,
+        el("div", { class: "pv-txt" },
+          el("span", { class: "up" }, el("i", { class: "dot ok" }), t("Cofre ativo", "Vault active")), ` · ${s.username} · `,
           s.names.length ? `${s.names.length} ${t("chaves na conta", "keys in the account")}: ${s.names.join(", ")}` : t("nenhuma chave na conta ainda", "no keys in the account yet"),
           s.error ? el("span", { class: "down" }, ` · ${s.error}`) : null),
         ...(pending.length ? [
-          el("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
+          el("div", { class: "pv-line" },
               el("span", {}, `${t("Neste computador e ainda fora da conta", "On this computer and not yet in the account")}: ${pending.map((x: any) => x.name).join(", ")}`),
               el("button", { class: "btn primary", onclick: () => run(() => post("/api/vault/migrate", { delete_local: del.checked }),
                                                                     t("Chaves enviadas para a conta", "Keys sent to the account")) },
@@ -130,24 +145,24 @@ register({
     }
 
     function row(c: any): HTMLElement {
-      const [cls, pt, en] = STATE[c.state] ?? ["muted", c.state, c.state];
-      const out = el("span", { class: "muted", style: { marginLeft: "8px" } });
+      const [cls, dot, pt, en] = STATE[c.state] ?? ["muted", "", c.state, c.state];
+      const out = el("span", { class: "muted pv-out", role: "status" });
       const test = async () => {
         out.textContent = t("testando…", "testing…");
-        out.className = "muted";
+        out.className = "muted pv-out";
         try {
           const r = await post(`/api/connectors/${c.id}/test`, {});
           out.textContent = r.message;
-          out.className = r.ok ? "up" : "down";
+          out.className = `${r.ok ? "up" : "down"} pv-out`;
         } catch (e) {
           out.textContent = String((e as Error).message);
-          out.className = "down";
+          out.className = "down pv-out";
         }
       };
       // One input per secret: the connector's own key plus any extra ones (e.g. OpenSky's OAuth client id/secret).
       const keyInput = (k: { secret: string; plain?: boolean; hint?: string; key_origin?: string | null }) => {
         const input = el("input", {
-          type: k.plain ? "text" : "password", autocomplete: "off", spellcheck: "false", style: { width: "260px" },
+          class: "field", type: k.plain ? "text" : "password", autocomplete: "off", spellcheck: "false", "aria-label": k.secret,
           placeholder: k.key_origin ? t(`definida (${ORIGIN[k.key_origin]?.[0] ?? k.key_origin}) — digite para trocar`,
                                         `set (${ORIGIN[k.key_origin]?.[1] ?? k.key_origin}) — type to replace`) : k.hint ?? k.secret,
         }) as HTMLInputElement;
@@ -163,28 +178,47 @@ register({
           }
         };
         input.addEventListener("keydown", (e) => e.key === "Enter" && saveKey());
-        return el("span", { style: { display: "inline-flex", gap: "4px", alignItems: "center" } },
-          el("span", { class: "muted" }, k.secret), input, el("button", { class: "btn", onclick: saveKey }, t("Salvar", "Save")));
+        return el("div", { class: "pv-key" },
+          el("span", { class: "pv-kl" }, k.secret), input, el("button", { class: "btn", onclick: saveKey }, t("Salvar", "Save")));
       };
-      const keyBox = c.secret
-        ? el("span", { style: { display: "inline-flex", gap: "10px", flexWrap: "wrap" } },
-            keyInput(c), ...(c.extra ?? []).map((x: any) => keyInput(x)))
-        : null;
+      const keys = c.secret ? [c, ...(c.extra ?? [])] : [];
+      const saved = keys.filter((k: any) => k.key_origin).length;
+      const sub = !keys.length ? t("Nenhuma chave necessária", "No API key required")
+        : saved ? `${"•".repeat(8)} · ${saved} ${t(saved === 1 ? "chave salva" : "chaves salvas", saved === 1 ? "key saved" : "keys saved")}`
+        : t("Nenhuma chave salva", "No key saved");
       const st = c.stats ?? {};
-      return el("div", { style: { padding: "4px 8px", borderBottom: "1px solid var(--border)" } },
-        el("div", { style: { display: "flex", gap: "10px", alignItems: "baseline", flexWrap: "wrap" } },
-          el("span", { class: "lbl", style: { minWidth: "170px", fontWeight: "600" } }, c.name),
-          el("span", { class: cls, style: { minWidth: "120px" } }, `● ${t(pt, en)}`),
-          el("span", { style: { flex: "1" } }, c.kinds),
-          el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, c.secret ? t("obter chave »", "get key »") : t("site »", "site »"))),
-        el("div", { style: { display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", marginTop: "2px", fontSize: "11.5px" } },
-          keyBox,
+      const body = el("div", { class: "pv-body", id: `pv-${c.id}`, hidden: !opened.has(c.id) },
+        el("div", { class: "pv-kinds" }, c.kinds),
+        ...keys.map((k: any) => keyInput(k)),
+        el("div", { class: "pv-act" },
           el("button", { class: "btn primary", onclick: test }, t("Testar", "Test")),
-          el("span", { class: "muted" }, `${t("licença", "licence")}: ${c.licence}`),
-          st.calls ? el("span", { class: "muted" }, `${st.calls} ${t("chamadas", "calls")} · ${st.errors} ${t("erros", "errors")}${st.last_ok ? ` · OK ${dateTime(st.last_ok)}` : ""}`) : null,
-          st.rows != null ? el("span", { class: "muted" }, `${st.rows} ${t("linhas importadas", "rows imported")}`) : null,
-          st.last_error && c.state === "error" ? el("span", { class: "down" }, st.last_error) : null,
-          out));
+          el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, c.secret ? t("obter chave »", "get key »") : t("site »", "site »")),
+          out),
+        el("div", { class: "pv-meta" },
+          el("span", {}, `${t("licença", "licence")}: ${c.licence}`),
+          st.calls ? el("span", {}, `${st.calls} ${t("chamadas", "calls")} · ${st.errors} ${t("erros", "errors")}${st.last_ok ? ` · OK ${dateTime(st.last_ok)}` : ""}`) : null,
+          st.rows != null ? el("span", {}, `${st.rows} ${t("linhas importadas", "rows imported")}`) : null,
+          st.last_error && c.state === "error" ? el("span", { class: "down" }, st.last_error) : null));
+      const chev = el("button", { type: "button", class: "ibtn pv-chev", "aria-expanded": String(opened.has(c.id)), "aria-controls": `pv-${c.id}`,
+                                  title: t("Chaves, teste e detalhes", "Keys, test and details"), "aria-label": `${c.name}: ${t("detalhes", "details")}` });
+      chev.innerHTML = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+      const card = el("div", { class: `card pv-card ${opened.has(c.id) ? "open" : ""}`, "data-connector": c.id });
+      const toggle = () => {
+        const open = body.hidden;
+        body.hidden = !open;
+        card.classList.toggle("open", open);
+        chev.setAttribute("aria-expanded", String(open));
+        if (open) opened.add(c.id); else opened.delete(c.id);
+      };
+      chev.addEventListener("click", toggle);
+      const head = el("div", { class: "pv-head" },
+        badge(c),
+        el("div", { class: "pv-id", title: c.kinds }, el("div", { class: "pv-name" }, c.name), el("div", { class: "pv-sub" }, sub)),
+        el("span", { class: `pv-st ${cls}` }, el("i", { class: `dot ${dot}` }), t(pt, en)),
+        chev);
+      head.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("a, button, input")) toggle(); });
+      card.append(head, body);
+      return card;
     }
   },
 });

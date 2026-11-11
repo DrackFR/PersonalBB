@@ -3,7 +3,8 @@
 // Ctrl+Shift+n anywhere in the app; "Gerenciar favoritos…" renames, edits, reorders and deletes them; renderFavorites
 // is the body of a FAV function (a panel with the same list).
 // Stored in localStorage "pbb.favs" as [{ cmd, label? }] in hotkey order, and read again on every use, so popped-out
-// windows and the settings sync (sync.ts reloads after a pull) never work from a stale copy.
+// windows and the settings sync (sync.ts reloads after a pull) never work from a stale copy. Until the key exists the
+// list is DEFAULT_FAVS (2026-11-11), shown as the command row's shortcut buttons.
 import "./favorites.css";
 import { openModal, setMsg } from "../account";
 import { t } from "../format";
@@ -46,9 +47,18 @@ function icon(name: keyof typeof ICONS, size = 16): HTMLElement {
   return s;
 }
 
-/** The favourites in hotkey order: a fresh copy from storage, malformed entries skipped. */
+/** The starting set while the user has never stored a list (no "pbb.favs" key): the command row's green shortcut
+ *  buttons (user reference 23: movers, earnings, chat, news, chart grid, screener), all registered functions. Any
+ *  change (add, edit, reorder, delete — down to an empty list) stores the list, and from then on it is the user's. */
+export const DEFAULT_FAVS: readonly Favorite[] = [
+  { cmd: "MOST" }, { cmd: "ERN" }, { cmd: "ASK" }, { cmd: "NEWS" }, { cmd: "CGRID" }, { cmd: "XSCR" },
+];
+
+/** The favourites in hotkey order: a fresh copy from storage (the default set when nothing was ever stored),
+ *  malformed entries skipped. */
 export function favorites(): Favorite[] {
-  const raw = load<unknown>(FAVS_KEY, []);
+  const raw = load<unknown>(FAVS_KEY, null);
+  if (raw === null) return DEFAULT_FAVS.map((f) => ({ ...f }));
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((f) => {
     const cmd = typeof f?.cmd === "string" ? clean(f.cmd) : "";
@@ -101,7 +111,7 @@ export function handleFavoriteKey(e: KeyboardEvent, run: (cmd: string) => void):
 /** A menu item plus the grey text at its right (hotkey, command) and its tooltip, which openMenu does not draw. */
 type Row = MenuItem & { hint?: string | null; tip?: string | null };
 
-/** The ★ FAV button of the top bar (same markup as HIST). `current` is the active panel's command line (null: no
+/** The ★ FAV button of the command row (a quiet icon button). `current` is the active panel's command line (null: no
  *  panel or an empty one); `run` runs a command line in the active panel. */
 export function favoritesButton(current: () => string | null, run: (cmd: string) => void): HTMLElement {
   // the top bar repaints only its own parts on a language change: the title is set again when the pointer arrives
@@ -109,12 +119,29 @@ export function favoritesButton(current: () => string | null, run: (cmd: string)
     b.title = t("Favoritos (Ctrl+Shift+1…9)", "Favorites (Ctrl+Shift+1…9)");
     b.setAttribute("aria-label", b.title);
   };
-  const btn = el("button", { type: "button", class: "tb-tx fav-btn", "aria-haspopup": "menu",
+  const btn = el("button", { type: "button", class: "tb-ib fav-btn", "aria-haspopup": "menu",
                              onpointerenter: (e: Event) => title(e.currentTarget as HTMLElement),
                              onclick: (e: Event) => openFavMenu(e.currentTarget as HTMLElement, current, run) },
-    icon("star", 14), el("span", { class: "tb-txt" }, "FAV"));
+    icon("star", 14));
   title(btn);
   return btn;
+}
+
+/** The centre of the command row: ★ FAV (menu) followed by one small shortcut button per favourite, in hotkey order;
+ *  a click runs it in the active panel. Repaints when the list changes here or in another window. */
+export function favoritesBar(current: () => string | null, run: (cmd: string) => void): HTMLElement {
+  const list = el("div", { class: "fav-bar-list" });
+  const root = el("div", { class: "fav-bar", "data-tauri-drag-region": "false" }, favoritesButton(current, run), list);
+  const paint = () => {
+    list.replaceChildren(...favorites().map((f, i) => {
+      const tip = [f.label ? f.cmd : null, hotkey(i)].filter(Boolean).join(" · ");
+      return el("button", { type: "button", class: "fav-sc", title: tip || null, onclick: () => run(f.cmd) }, nameOf(f));
+    }));
+  };
+  addEventListener(FAVS_EVENT, paint);
+  addEventListener("storage", (e) => { if (e.key === FAVS_KEY || e.key === null) paint(); });
+  paint();
+  return root;
 }
 
 function openFavMenu(anchor: HTMLElement, current: () => string | null, run: (cmd: string) => void) {
@@ -158,12 +185,12 @@ export function manageFavorites(run: (cmd: string) => void) {
   const list = favorites();
   const box = el("div", { class: "fav-list", role: "list" });
   const msg = el("div", { class: "acct-msg" });
-  const addIn = el("input", { type: "text", class: "acct-in", spellcheck: "false", autocomplete: "off",
+  const addIn = el("input", { type: "text", class: "acct-in field", spellcheck: "false", autocomplete: "off",
                               placeholder: t("Novo comando (ex.: PETR4 CHART)", "New command (e.g. PETR4 CHART)"),
                               "aria-label": t("Novo favorito", "New favorite") }) as HTMLInputElement;
 
   function row(f: Favorite, i: number): HTMLElement {
-    const label = el("input", { type: "text", class: "acct-in", value: f.label ?? "", placeholder: f.cmd, spellcheck: "false", autocomplete: "off",
+    const label = el("input", { type: "text", class: "acct-in field", value: f.label ?? "", placeholder: f.cmd, spellcheck: "false", autocomplete: "off",
                                 "aria-label": t(`Nome do favorito ${i + 1}`, `Favorite ${i + 1} name`),
                                 oninput: () => {
                                   const v = label.value.trim();
@@ -171,7 +198,7 @@ export function manageFavorites(run: (cmd: string) => void) {
                                   else delete f.label;
                                   store(list);
                                 } }) as HTMLInputElement;
-    const cmd = el("input", { type: "text", class: "acct-in", value: f.cmd, spellcheck: "false", autocomplete: "off",
+    const cmd = el("input", { type: "text", class: "acct-in field", value: f.cmd, spellcheck: "false", autocomplete: "off",
                               "aria-label": t(`Comando do favorito ${i + 1}`, `Favorite ${i + 1} command`),
                               oninput: () => {
                                 const v = clean(cmd.value);
@@ -231,7 +258,7 @@ export function manageFavorites(run: (cmd: string) => void) {
                              paint();
                              addIn.focus();
                            } },
-    addIn, el("button", { type: "submit", class: "acct-btn" }, t("Adicionar", "Add")));
+    addIn, el("button", { type: "submit", class: "acct-btn btn" }, t("Adicionar", "Add")));
 
   paint();
   dialog = openModal(t("Favoritos", "Favorites"),

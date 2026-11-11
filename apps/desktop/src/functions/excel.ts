@@ -1,6 +1,7 @@
 // XL (alias EXCEL): Excel formula builder over the worker's /api/xl routes (BDP / BDH / BDS in the Bloomberg sense).
 // Builds the same request in three forms: built-in WEBSERVICE, the PersonalBB.bas VBA add-in (PBDP/PBDH/PBDS) and
 // Power Query, with copy buttons and a live preview of exactly the text Excel will receive.
+import "./ai.css";
 import { API_BASE, api } from "../api";
 import { register } from "../command";
 import { t } from "../format";
@@ -8,29 +9,26 @@ import { load, save } from "../state";
 import type { View } from "../types";
 import { el, fill, loading, showError, toast } from "../ui";
 
-// Panel-local styles (styles.css is shared; keep it untouched).
+// Panel-local styles (XL has no stylesheet of its own; the code blocks and section headings are ai.css' .ai-code /
+// .ai-set-h, after reference 8). Tokens only.
 function ensureStyle() {
   if (document.getElementById("xl-style")) return;
   document.head.append(el("style", { id: "xl-style" },
-    ".xl-wrap { padding: 0 2px 12px; }" +
-    ".xl-form input.xl-fld { min-width: 230px; } .xl-form input.xl-sec { width: 130px; } .xl-form input.xl-date { width: 92px; }" +
-    ".xl-form .chip { height: 19px; } .xl-form select { max-width: 230px; }" +
-    ".xl-desc { margin: 0 6px 4px; font-size: 11.5px; color: var(--text-muted); } .xl-desc b { color: var(--label); font-weight: 400; }" +
-    ".xl-h { margin: 10px 6px 3px; font-size: 12px; color: var(--label); font-weight: 600; }" +
-    ".xl-h span { font-weight: 400; color: var(--text-muted); margin-left: 6px; }" +
-    ".xl-code { display: flex; gap: 4px; align-items: flex-start; margin: 2px 6px; }" +
-    ".xl-code pre { flex: 1; min-width: 0; margin: 0; padding: 4px 6px; background: var(--bg-raised); font-family: var(--fixed);" +
-    " font-size: 11.5px; white-space: pre-wrap; word-break: break-all; user-select: text; }" +
-    ".xl-code .chip { flex: none; }" +
-    ".xl-prev { margin: 2px 6px; padding: 4px 6px; background: var(--bg-raised); font-family: var(--fixed); font-size: 12px;" +
-    " overflow: auto; max-height: 280px; user-select: text; }" +
-    ".xl-prev table { border-collapse: collapse; } .xl-prev td, .xl-prev th { padding: 0 12px 0 0; text-align: left; white-space: nowrap; }" +
-    ".xl-prev th { color: var(--label); font-weight: 400; } .xl-prev td.n { text-align: right; font-variant-numeric: tabular-nums; }" +
+    ".xl-wrap { max-width: 1100px; padding: 0 16px 16px; }" +
+    ".xl-form { padding: 10px 0 6px; } .xl-form input.xl-fld { min-width: 230px; } .xl-form input.xl-sec { width: 130px; } .xl-form input.xl-date { width: 100px; }" +
+    ".xl-form select { max-width: 230px; } .xl-pick { display: flex; gap: 4px; }" +
+    ".xl-desc { margin: 2px 0 6px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; } .xl-desc b { color: var(--mnemonic); font-weight: 500; }" +
+    ".xl-h span { margin-left: 8px; color: var(--text-muted); font-size: var(--fs-sm); text-decoration: none; display: inline-block; }" +
+    ".xl-prev { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--text-primary);" +
+    " font-family: var(--mono); overflow: auto; max-height: 280px; user-select: text; }" +
+    ".xl-prev table { border-collapse: collapse; } .xl-prev td, .xl-prev th { padding: 0 14px 0 0; text-align: left; white-space: nowrap; }" +
+    ".xl-prev th { color: var(--text-muted); font-weight: 400; } .xl-prev td.n { text-align: right; font-variant-numeric: tabular-nums; }" +
     ".xl-prev .xl-more { color: var(--text-muted); padding-top: 2px; }" +
-    ".xl-big { font-size: 20px; color: var(--text-primary); margin-right: 18px; } .xl-big small { font-size: 11px; color: var(--label); margin-right: 6px; }" +
+    ".xl-big { display: inline-flex; align-items: baseline; gap: 6px; margin-right: 22px; color: var(--text-primary); font-size: var(--fs-lg); }" +
+    " .xl-big small { color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); }" +
     ".xl-na { color: var(--down); }" +
-    ".xl-steps { margin: 2px 6px 2px 26px; padding: 0; font-size: 11.5px; color: var(--text-muted); } .xl-steps li { margin: 1px 0; }" +
-    ".xl-steps b { color: var(--label); font-weight: 400; }"));
+    ".xl-steps { margin: 4px 0 4px 20px; padding: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; } .xl-steps b { color: var(--text-primary); font-weight: 500; }" +
+    ".xl-steps a { color: var(--accent); }"));
 }
 
 interface Fld {
@@ -80,14 +78,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const NUM = /^-?\d+(\.\d+)?$/;
 
 function copyBtn(get: () => string) {
-  return el("button", { class: "chip", title: t("Copiar para a área de transferência", "Copy to clipboard"),
+  return el("button", { class: "btn sm", title: t("Copiar para a área de transferência", "Copy to clipboard"),
     onclick: () => navigator.clipboard?.writeText(get()).then(() => toast(t("Copiado", "Copied")), () => toast(t("Não foi possível copiar", "Could not copy"))) },
   t("Copiar", "Copy"));
 }
 
 function codeRow(text: string) {
   const pre = el("pre", {}, text);
-  return el("div", { class: "xl-code" }, pre, copyBtn(() => pre.textContent ?? ""));
+  return el("div", { class: "ai-code" }, pre, copyBtn(() => pre.textContent ?? ""));
 }
 
 register({
@@ -182,14 +180,14 @@ function builder(v: View, cat: Catalogue) {
       BDH: t("Histórico com coluna de data", "History with a date column"),
       BDS: t("Tabela (proventos, membros, Focus, curvas…)", "Table (distributions, members, Focus, curves…)"),
     }[m])),
-    el("span", { style: { width: "10px" } }),
+    el("span", { class: "tb-sep" }),
     chip("Excel EN", prefs.lang === "en", () => setPref({ lang: "en" }), t("Nomes de funções em inglês, separador ,", "English function names, , separator")),
     chip("Excel PT-BR", prefs.lang === "pt", () => setPref({ lang: "pt" }), t("Nomes em português (SERVIÇOWEB…), separador ;", "Portuguese names (SERVIÇOWEB…), ; separator")),
-    el("span", { style: { width: "10px" } }),
+    el("span", { class: "tb-sep" }),
     chip(t("decimal .", "decimal ."), prefs.dec === ".", () => setPref({ dec: "." }), t("Worker escreve 52.91; a fórmula usa VALORNUMÉRICO(…;\".\") — vale em qualquer idioma", "Worker writes 52.91; the formula uses NUMBERVALUE(…,\".\") — works in any locale")),
     chip(t("decimal ,", "decimal ,"), prefs.dec === ",", () => setPref({ dec: "," }), t("dec=, : worker escreve 52,91 para VALOR()/-- num Excel com vírgula decimal", "dec=, : worker writes 52,91 for VALUE()/-- in a comma-decimal Excel")),
-    el("span", { style: { width: "10px" } }),
-    el("a", { href: `${API_BASE}/api/xl/addin.bas`, download: "PersonalBB.bas", class: "chip",
+    el("span", { class: "tb-sep" }),
+    el("a", { href: `${API_BASE}/api/xl/addin.bas`, download: "PersonalBB.bas", class: "btn sm",
               title: t("Módulo VBA com PBDP/PBDH/PBDS (porta deste worker já configurada)", "VBA module with PBDP/PBDH/PBDS (this worker's port already set)") },
        t("Baixar PersonalBB.bas", "Download PersonalBB.bas")),
   );
@@ -210,7 +208,7 @@ function builder(v: View, cat: Catalogue) {
   const form = el("div", { class: "form xl-form" });
   const desc = el("div", { class: "xl-desc" });
   const prev = el("div", { class: "xl-prev" });
-  const prevHead = el("div", { class: "xl-h" }, t("Prévia", "Preview"));
+  const prevHead = el("div", { class: "ai-set-h xl-h" }, t("Prévia", "Preview"));
   const formulas = el("div");
   let previewText = "";
 
@@ -246,7 +244,7 @@ function builder(v: View, cat: Catalogue) {
       paintForm();
       refresh(true);
     });
-    const add = st.mode !== "BDS" ? el("button", { class: "chip", title: t("Acrescentar o campo escolhido", "Append the picked field"), onclick: () => {
+    const add = st.mode !== "BDS" ? el("button", { class: "btn", title: t("Acrescentar o campo escolhido", "Append the picked field"), onclick: () => {
       if (!picker.value || fields().includes(picker.value)) return;
       st.fld = [...fields(), picker.value].join(",");
       paintForm();
@@ -260,7 +258,7 @@ function builder(v: View, cat: Catalogue) {
     });
     const kids: Node[] = [];
     if (!isGlobal()) kids.push(label(st.fld === "INDX_MEMBERS" ? t("Índice", "Index") : t("Ativo", "Security"), secInput));
-    kids.push(label(t("Campo(s)", "Field(s)"), el("span", { style: { display: "flex", gap: "2px" } }, fldInput, picker, add)));
+    kids.push(label(t("Campo(s)", "Field(s)"), el("span", { class: "xl-pick" }, fldInput, picker, add)));
     if (st.mode === "BDH") {
       kids.push(label(t("Início", "Start"), inp(st.start, "xl-date", t("2024-01-01, 20240101, -1Y, -6M, -30D, YTD", "2024-01-01, 20240101, -1Y, -6M, -30D, YTD"), (x) => { st.start = x; }, "-1Y")));
       kids.push(label(t("Fim", "End"), inp(st.end, "xl-date", t("vazio = hoje", "empty = today"), (x) => { st.end = x; }, t("hoje", "today"))));
@@ -317,7 +315,7 @@ function builder(v: View, cat: Catalogue) {
     } else vba = `=PBDS(${xs(sec)}${S}${xs(fld)}${ov ? `${S}1${S}${xs(ov)}` : ""})`;
     const csvUrl = cat.base_url + query({ csv: true });
     fill(formulas,
-      el("div", { class: "xl-h" }, t("1 · WEBSERVICE nativo", "1 · Built-in WEBSERVICE"),
+      el("div", { class: "ai-set-h xl-h" }, t("1 · WEBSERVICE nativo", "1 · Built-in WEBSERVICE"),
         el("span", {}, t("Excel 2013+ para Windows, sem suplemento", "Excel 2013+ for Windows, no add-in"))),
       codeRow(wsFormula),
       el("div", { class: "xl-desc" }, st.mode === "BDP" && fields().length <= 1
@@ -325,7 +323,7 @@ function builder(v: View, cat: Catalogue) {
             "Recalculate with Ctrl+Alt+F9. Dates come back as serial numbers: format the cell as a date.")
         : t(`${N.split}/LET exigem Excel 365 (a tabela se espalha). Resposta limitada a 32 767 caracteres (≈1 500 linhas diárias): use W/M ou Power Query para mais. Formate a coluna de datas como data.`,
             `${N.split}/LET need Excel 365 (the table spills). Responses are limited to 32,767 characters (≈1,500 daily rows): use W/M or Power Query for more. Format the date column as a date.`)),
-      el("div", { class: "xl-h" }, t("2 · Suplemento VBA", "2 · VBA add-in"), el("span", {}, "PBDP · PBDH · PBDS · PBFLDS")),
+      el("div", { class: "ai-set-h xl-h" }, t("2 · Suplemento VBA", "2 · VBA add-in"), el("span", {}, "PBDP · PBDH · PBDS · PBFLDS")),
       codeRow(vba),
       el("ol", { class: "xl-steps" },
         el("li", {}, el("a", { href: `${API_BASE}/api/xl/addin.bas`, download: "PersonalBB.bas" }, t("Baixe PersonalBB.bas", "Download PersonalBB.bas")),
@@ -335,12 +333,12 @@ function builder(v: View, cat: Catalogue) {
           t("; depois Arquivo → Opções → Suplementos → Ir… e marque PersonalBB.", "; then File → Options → Add-ins → Go… and tick PersonalBB.")),
         el("li", {}, t("Tabelas se espalham no Excel 365; em versões antigas selecione a área e confirme com Ctrl+Shift+Enter. Macro PBRefresh (Alt+F8) limpa o cache de 60 s.",
           "Tables spill in Excel 365; in older versions select the range and confirm with Ctrl+Shift+Enter. Macro PBRefresh (Alt+F8) clears the 60 s cache."))),
-      el("div", { class: "xl-h" }, t("3 · Power Query", "3 · Power Query"), el("span", {}, t("Dados → Obter dados → Da Web (escolha Anônimo)", "Data → Get Data → From Web (choose Anonymous)"))),
+      el("div", { class: "ai-set-h xl-h" }, t("3 · Power Query", "3 · Power Query"), el("span", {}, t("Dados → Obter dados → Da Web (escolha Anônimo)", "Data → Get Data → From Web (choose Anonymous)"))),
       codeRow(csvUrl),
       codeRow(mCode(csvUrl)),
       el("div", { class: "xl-desc" }, t("Ou Dados → Obter dados → Consulta nula → Editor avançado e cole o código M. A cultura \"en-US\" lê o ponto decimal em qualquer Windows.",
         "Or Data → Get Data → Blank Query → Advanced Editor and paste the M code. The \"en-US\" culture reads the dot decimal on any Windows.")),
-      el("div", { class: "xl-h" }, t("Não suportado", "Not supported")),
+      el("div", { class: "ai-set-h xl-h" }, t("Não suportado", "Not supported")),
       el("ul", { class: "xl-steps" }, ...cat.unsupported.map(([pt, en]) => el("li", {}, t(pt, en)))),
     );
   }

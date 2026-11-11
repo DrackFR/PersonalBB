@@ -1,0 +1,42 @@
+/* Workspace tab strip (wstabs.ts; user reference 23): the first row of the window (inside the Tauri title bar, or
+   #wstabs in a browser). A light-grey bar (--tabstrip) about 22 px high: flush square tabs at the left — the active
+   one a dark block (--tabstrip-on) with its name at the left and × at its right edge, the others darker-grey blocks
+   (--tabstrip-tab) —, then +, the empty rest (a window drag region in Tauri) and, at the right end, the shell's
+   controls (topbar.ts .tb-right, styled for this bar in shell.css) as small dark icons. */
+.wst { box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; height: 22px; padding: 0; gap: 0;
+  background: var(--tabstrip); color: var(--tabstrip-text); font: var(--fs-sm)/1 var(--mono); user-select: none; -webkit-user-select: none; }
+.titlebar-content > .wst { height: auto; } /* the title bar sets the height */
+.wst-list { flex: 0 1 auto; min-width: 0; display: flex; align-items: stretch; gap: 1px; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; }
+.wst-list::-webkit-scrollbar { display: none; }
+.wst-fill { flex: 1 1 auto; min-width: 24px; }
+
+.wst-tab { position: relative; flex: none; display: flex; align-items: center; gap: 6px; min-width: 40px; max-width: 220px; padding: 0 8px;
+  border-radius: 0; background: var(--tabstrip-tab); color: var(--tabstrip-text); cursor: pointer; outline: none; white-space: nowrap; }
+.wst-tab:hover { background: color-mix(in srgb, var(--tabstrip-tab) 80%, var(--tabstrip-on)); }
+.wst-tab.on { min-width: 78px; padding-right: 3px; background: var(--tabstrip-on); color: var(--tabstrip-on-text); }
+.wst-tab:focus-visible { box-shadow: inset 0 0 0 1px var(--focus); }
+.wst-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* an edited built-in workspace (the menu's " *") */
+.wst-mod { flex: none; width: 5px; height: 5px; margin-right: -2px; border-radius: 50%; background: var(--warn); }
+
+.wst-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: auto; padding: 0;
+  border: 0; border-radius: 0; background: none; color: inherit; cursor: pointer; opacity: 0; }
+.wst-tab:hover .wst-x, .wst-tab.on .wst-x, .wst-tab:focus-within .wst-x { opacity: .85; }
+.wst-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 18%, transparent); }
+.wst-x .ico { display: inline-flex; }
+
+.wst-edit { width: 10ch; min-width: 6ch; max-width: 180px; height: 16px; padding: 0 3px; border: 1px solid var(--focus); border-radius: 0;
+  background: var(--field-bg); color: var(--field-text); font: inherit; outline: none; }
+
+.wst-ib { flex: none; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; width: 22px; padding: 0;
+  border: 0; border-radius: 0; background: none; color: var(--tabstrip-text); cursor: pointer; }
+.wst-ib:hover, .wst-ib.open { background: var(--tabstrip-tab); }
+.wst-ib:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.wst-ib .ico { display: inline-flex; }
+.wst-add { margin-left: 2px; }
+
+/* drag to reorder */
+.wst.dragging .wst-tab { transition: transform .12s ease; }
+.wst.dragging .wst-tab.drag { transition: none; z-index: 1; cursor: grabbing; box-shadow: 0 0 0 1px var(--tabstrip-on); }
+@media (prefers-reduced-motion: reduce) { .wst.dragging .wst-tab { transition: none; } }

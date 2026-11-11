@@ -1,7 +1,7 @@
 // ERN: results calendar — official B3 dates from the CVM "Calendário de Eventos Corporativos", estimated dates from
 // last year's deliveries, US dates from Finnhub — and per-ticker history of releases with the price reaction.
 // EVTS: event study (market model) over Fatos Relevantes, Comunicados, results releases, ex-dates or typed dates.
-import { HistogramSeries, LineSeries, type Time, type UTCTimestamp } from "lightweight-charts";
+import { HistogramSeries, LineSeries, type IChartApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { api, post, qs } from "../api";
 import { MARKETS, register, withMarket } from "../command";
 import { date, num, pct, signClass, t } from "../format";
@@ -10,29 +10,59 @@ import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { watchSet } from "./alerts";
 import { cssVar, makeChart } from "./charts";
+import { onThemeChange, withAlpha } from "../design/theme";
+import { logo, withMark } from "../design/marks";
 import { canView, openDoc } from "./docview";
 import { mainListName, resolveListId, watchListTickers } from "./launchpad";
 
-// Panel-local styles (styles.css is shared; keep it untouched).
+// Panel-local styles (tokens only; the kit supplies the toolbar, table, .sect and .note looks).
 function ensureStyle() {
   if (document.getElementById("events-style")) return;
   document.head.append(el("style", { id: "events-style" },
-    ".ern-st { font-size: 10.5px; font-weight: 600; padding: 0 4px; white-space: nowrap; }" +
-    ".ern-st.oficial { color: var(--up); }" +
-    ".ern-st.estimado { color: #000; background: var(--stale); }" +
-    ".ern-st.finnhub { color: #4da6ff; }" +
-    ".ern-st.atrasado { color: #fff; background: var(--down); }" +
-    ".ern-st.ia { color: #e05cff; }" +
+    ".ern-st { display: inline-block; padding: 0 5px; border-radius: var(--r-xs); font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); line-height: 16px; white-space: nowrap; }" +
+    ".ern-st.oficial { color: var(--up); background: var(--up-soft); }" +
+    ".ern-st.estimado { color: var(--warn); background: var(--warn-soft); }" +
+    ".ern-st.finnhub { color: var(--accent); background: var(--accent-soft); }" +
+    ".ern-st.atrasado { color: var(--down); background: var(--down-soft); }" +
+    ".ern-st.ia { color: var(--series-4); background: color-mix(in srgb, var(--series-4) 16%, transparent); }" +
     ".ern-num { width: 64px; text-align: right; }" +
-    ".ern-hint { margin: 4px 6px; padding: 3px 8px; border-left: 3px solid var(--stale); font-size: 12px; }" +
-    "table.grid tr.ern-soon td { background: var(--bg-raised); }" +
+    ".ern-hint { display: flex; align-items: center; gap: 8px; }" +
+    ".ern-chips { padding: 6px var(--pad); }" +
+    ".ern-calbar { display: flex; align-items: center; gap: 10px; padding: 6px var(--pad); }" +
+    ".ern-pager { display: flex; align-items: center; gap: 4px; }" +
+    ".ern-range { min-width: 120px; text-align: center; color: var(--text-primary); }" +
+    ".ern-search { width: 220px; }" +
+    ".ern-calbar .tb-spacer { flex: 1; }" +
+    "table.grid td.ern-tk { font-weight: 600; color: var(--text-primary); }" +
+    "table.grid td.ern-co { color: var(--text-secondary); }" +
+    ".ern-chart { position: relative; height: 170px; margin: 0 var(--pad); }" +
+    ".evts-chart { position: relative; height: 260px; margin: 0 var(--pad); }" +
+    ".ern-chart-in { position: absolute; inset: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }" +
+    ".ern-legend { position: absolute; left: 8px; top: 4px; z-index: 3; color: var(--text-secondary); font-size: var(--fs-sm); pointer-events: none; }" +
+    ".ern-cbox { flex: 1; min-height: 0; }" +
+    "table.grid tr.ern-soon td { background: var(--accent-soft); }" +
     "table.grid tr.evts-drop td { color: var(--text-muted); }" +
-    ".evts-legend { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 8px; font-size: 11px; color: var(--text-muted); }"));
+    ".evts-legend { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 8px; font-size: var(--fs-sm); color: var(--text-muted); }"));
 }
+
+/** Frame colours of a chart in the current theme (makeChart paints them at creation; this repaints on a theme change). */
+function themeChart(v: View, chart: IChartApi, paint: () => void) {
+  v.onDispose(onThemeChange(() => {
+    chart.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+      grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
+      rightPriceScale: { borderColor: cssVar("--border") }, timeScale: { borderColor: cssVar("--border") } });
+    paint();
+  }));
+}
+
+/** A segmented group of buttons (the kit's .seg). */
+const seg = (...btns: HTMLElement[]) => el("div", { class: "seg" }, ...btns);
+const segBtn = (label: string, on: boolean, run: () => void, title?: string) =>
+  el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), title, onclick: run }, label);
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const chip = (label: string, val: string, cls = "", title?: string) => el("span", { class: `covchip ${cls}`, title }, `${label} `, el("b", {}, val));
-const gap = () => el("span", { style: { width: "6px" } });
+const gap = () => el("span", { class: "tb-gap" });
 const weekday = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(t("pt-BR", "en-US"), { weekday: "short" }).replace(".", "");
 const when = (days: number) => (days === 0 ? t("hoje", "today") : days === 1 ? t("amanhã", "tomorrow") : days < 0 ? t(`há ${-days} d`, `${-days} d ago`) : `${days} d`);
 const KIND_EN: Record<string, string> = { ITR: "Quarterly (ITR)", DFP: "Annual (DFP)", CALL: "Results presentation", AGO: "AGM", AGE: "EGM",
@@ -69,7 +99,7 @@ function listTickers(name: string | null): string[] {
 }
 
 const docButton = (v: View, link: string | null | undefined, item: { delivered?: string; category?: string; subject?: string }) =>
-  canView(link) ? el("button", { class: "chip", title: t("Abrir o documento no visualizador", "Open the document in the viewer"),
+  canView(link) ? el("button", { class: "ibtn", title: t("Abrir o documento no visualizador", "Open the document in the viewer"),
     onclick: (e: Event) => { e.stopPropagation(); openDoc(v, { link: link!, ...item }, () => v.retail(v.ctx.tails)); } }, "📄") : null;
 
 // ------------------------------------------------------------------ ERN
@@ -105,16 +135,14 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
   const all = tails.includes("ALL");
   const keep = tails.filter((x) => !ERN_DAYS.includes(x) && x !== "ALL");
   const lists = [mainListName(), ...Object.keys(load<Record<string, string[]>>("pbb.lists", {}))];
-  const input = el("input", { class: "wide", value: listName ? "" : tickers.join(" "), placeholder: t("tickers (vazio = todas as listas do W)", "tickers (empty = every W list)") }) as HTMLInputElement;
+  const input = el("input", { class: "field wide", value: listName ? "" : tickers.join(" "), placeholder: t("tickers (vazio = todas as listas do W)", "tickers (empty = every W list)") }) as HTMLInputElement;
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean), daysTok, ...(all ? ["ALL"] : [])]);
   });
   v.tool.replaceChildren(
-    ...ERN_DAYS.map((d) => el("button", { class: `chip ${d === daysTok ? "on" : ""}`, onclick: () => v.retail([...keep, d, ...(all ? ["ALL"] : [])]),
-                                         title: t("Horizonte", "Horizon") }, d.replace("D", t(" dias", " days")))),
-    gap(),
-    el("button", { class: `chip ${all ? "" : "on"}`, onclick: () => v.retail([...keep, daysTok]) }, t("Resultados", "Results")),
-    el("button", { class: `chip ${all ? "on" : ""}`, onclick: () => v.retail([...keep, daysTok, "ALL"]) }, t("Todos os eventos", "All events")),
+    seg(...ERN_DAYS.map((d) => segBtn(d.replace("D", t(" dias", " days")), d === daysTok, () => v.retail([...keep, d, ...(all ? ["ALL"] : [])]), t("Horizonte", "Horizon")))),
+    seg(segBtn(t("Resultados", "Results"), !all, () => v.retail([...keep, daysTok])),
+        segBtn(t("Todos os eventos", "All events"), all, () => v.retail([...keep, daysTok, "ALL"]))),
     gap(),
     ...lists.map((n) => el("button", { class: `chip ${listName && resolveListId(listName) === resolveListId(n) ? "on" : ""}`, title: t("Lista do W", "W list"),
                                        onclick: () => v.retail([`@${n}`, daysTok, ...(all ? ["ALL"] : [])]) }, `@${n}`)),
@@ -125,14 +153,15 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
     const d = await api(`/api/ern?${qs({ tickers: tickers.join(","), days: daysTok.replace("D", ""), all: all ? 1 : undefined })}`, { signal: v.signal });
     const rows = d.rows.map((r: any) => ({ ...r, last: d.last[r.ticker] }));
     const cols: Col<any>[] = [
+      { key: "ticker", label: "Ticker", title: (r) => r.name ?? undefined, cls: () => "ern-tk", width: "108px", fmt: (x) => withMark(logo(x), x) },
+      { key: "name", label: t("Empresa", "Company"), fmt: (x) => x ?? "—", cls: () => "ern-co" },
+      { key: "hour", label: t("Horário", "Timing"), fmt: (x) => (x ? String(x).toUpperCase() : "—"), headTitle: t("EUA: bmo = antes da abertura, amc = após o fechamento", "US: bmo = before open, amc = after close"), width: "76px" },
+      { key: "eps_est", label: t("LPA est.", "EPS est."), num: true, fmt: (x) => (x == null ? "—" : num(x, 2)), width: "84px" },
       { key: "date", label: t("Data", "Date"), fmt: (x) => `${date(x)} ${weekday(x)}`, width: "118px" },
       { key: "days", label: t("Em", "In"), num: true, fmt: (x) => when(x), width: "62px" },
-      { key: "ticker", label: "Ticker", title: (r) => r.name ?? undefined, width: "86px" },
       { key: "kind", label: t("Evento", "Event"), fmt: (x) => kindName(x, d.kind_names), width: "150px" },
       { key: "period", label: t("Período", "Period"), fmt: (x) => x ?? "—", width: "70px" },
       { key: "status", label: t("Status", "Status"), fmt: (_, r) => statusBadge(r), raw: (r) => (r.overdue ? "atrasado" : r.status), width: "86px" },
-      { key: "hour", label: t("Horário", "Time"), fmt: (x) => (x ? String(x).toUpperCase() : "—"), headTitle: t("EUA: bmo = antes da abertura, amc = após o fechamento", "US: bmo = before open, amc = after close"), width: "62px" },
-      { key: "eps_est", label: t("LPA est.", "EPS est."), num: true, fmt: (x) => (x == null ? "—" : num(x, 2)), width: "70px" },
       { key: "source", label: t("Fonte / base", "Source / basis"), raw: (r) => r.basis ?? r.source, fmt: (_, r) => r.basis ?? r.source ?? "—" },
       { key: "last", label: t("Última divulgação", "Last release"), raw: (r) => r.last?.date,
         fmt: (x) => (x ? `${date(x.date)}${x.period ? ` · ${x.period}` : ""}${x.time ? ` ${x.time} NY` : ""}` : "—"), width: "150px" },
@@ -140,16 +169,73 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
     ];
     const errs = Object.entries(d.errors ?? {}), warns = Object.entries(d.warnings ?? {});
     const nOff = rows.filter((r: any) => r.status === "oficial").length, nEst = rows.filter((r: any) => r.status === "estimado").length;
+    // ---- week pager, weekday buttons, search and Calendar | List (client side over the fetched horizon) ----
+    const iso = (dt: Date) => dt.toISOString().slice(0, 10);
+    const addDays = (x: string, n: number) => iso(new Date(Date.parse(`${x}T12:00:00Z`) + n * 864e5));
+    const monday = (x: string) => { const wd = new Date(`${x}T12:00:00Z`).getUTCDay(); return addDays(x, wd === 0 ? -6 : 1 - wd); };
+    const wdOf = (x: string) => new Date(`${x}T12:00:00Z`).getUTCDay();
+    let week = monday(d.today);
+    let day = wdOf(d.today) === 0 || wdOf(d.today) === 6 ? addDays(week, 7) : d.today;
+    if (day !== d.today) week = monday(day);
+    let mode: "cal" | "list" = "cal";
+    let q = "";
+    const fmtDay = (x: string, o: Intl.DateTimeFormatOptions) => new Date(`${x}T12:00:00Z`).toLocaleDateString(t("pt-BR", "en-US"), { timeZone: "UTC", ...o });
+    const rangeLabel = () => { const e = addDays(week, 4); return `${fmtDay(week, { month: "short", day: "numeric" })}–${fmtDay(e, { day: "numeric" })}, ${week.slice(0, 4)}`; };
+    const area = el("div", { class: "ern-area" });
+    const calBar = el("div", { class: "ern-calbar" });
+    const shown = () => {
+      const k = q.trim().toLowerCase();
+      return k ? rows.filter((r: any) => `${r.ticker} ${r.name ?? ""}`.toLowerCase().includes(k)) : rows;
+    };
+    const tbl = (rs: any[], cs: Col<any>[]) => {
+      const tb = table(rs, cs, { sortable: true, fit: true, rowClass: (r) => (r.days <= 7 && r.days >= 0 ? "ern-soon" : ""), onRow: (r) => v.run(`ERN ${r.ticker}`) });
+      tb.classList.add("lined");
+      return tb;
+    };
+    const paintArea = () => {
+      const rs = shown();
+      if (mode === "cal") {
+        const dayRows = rs.filter((r: any) => r.date === day);
+        area.replaceChildren(dayRows.length ? tbl(dayRows, cols.filter((c) => c.key !== "date" && c.key !== "days"))
+          : el("div", { class: "empty" }, t("Nenhum evento neste dia.", "No events on this day.")));
+        return;
+      }
+      if (!rs.length) { area.replaceChildren(el("div", { class: "empty" }, t("Nenhum evento no horizonte.", "No events in the horizon."))); return; }
+      const days = ([...new Set(rs.map((r: any) => r.date as string))] as string[]).sort();
+      area.replaceChildren(...days.flatMap((dd) => [
+        el("div", { class: "sect" }, `${date(dd)} ${weekday(dd)} · ${when(Math.round((Date.parse(dd) - Date.parse(d.today)) / 864e5))}`),
+        tbl(rs.filter((r: any) => r.date === dd), cols.filter((c) => c.key !== "date" && c.key !== "days"))]));
+    };
+    const paintBar = () => {
+      const pg = (n: number) => () => { week = addDays(week, n * 7); day = addDays(day, n * 7); mode = "cal"; paintBar(); paintArea(); };
+      const search = el("input", { class: "field ern-search", value: q, placeholder: t("Ticker ou empresa…", "Ticker or company…") }) as HTMLInputElement;
+      search.addEventListener("input", () => { q = search.value; paintArea(); });
+      calBar.replaceChildren(
+        el("div", { class: "ern-pager" },
+          el("button", { type: "button", class: "ibtn", title: t("Semana anterior", "Previous week"), onclick: pg(-1) }, "«"),
+          el("span", { class: "ern-range" }, rangeLabel()),
+          el("button", { type: "button", class: "ibtn", title: t("Próxima semana", "Next week"), onclick: pg(1) }, "»")),
+        el("div", { class: "seg" }, ...[0, 1, 2, 3, 4].map((i) => {
+          const dd = addDays(week, i), on = mode === "cal" && dd === day;
+          return segBtn(`${fmtDay(dd, { weekday: "short" }).replace(".", "")} ${Number(dd.slice(8))}`, on, () => { day = dd; mode = "cal"; paintBar(); paintArea(); }, date(dd));
+        })),
+        search,
+        el("span", { class: "tb-spacer" }),
+        el("div", { class: "seg" },
+          segBtn(t("Calendário", "Calendar"), mode === "cal", () => { mode = "cal"; paintBar(); paintArea(); }, t("Um dia", "One day")),
+          segBtn(t("Lista", "List"), mode === "list", () => { mode = "list"; paintBar(); paintArea(); }, t("Todo o horizonte, por dia", "The whole horizon, by day"))));
+    };
+    paintBar();
+    paintArea();
     fill(v.body,
-      el("div", { class: "chips", style: { padding: "4px 6px" } },
+      el("div", { class: "chips ern-chips" },
         chip(t("Ativos", "Securities"), String(tickers.length), "", tickers.join(" ")),
         chip(t("Eventos", "Events"), String(rows.length)),
         chip(t("Oficiais", "Official"), String(nOff), "up"), chip(t("Estimados", "Estimated"), String(nEst)),
         chip(t("Até", "Until"), date(new Date(Date.parse(d.today) + Number(d.days) * 864e5).toISOString().slice(0, 10)))),
-      rows.length ? table(rows, cols, { sortable: true, fit: true, rowClass: (r) => (r.days <= 7 && r.days >= 0 ? "ern-soon" : ""), onRow: (r) => v.run(`ERN ${r.ticker}`) })
-        : el("div", { class: "empty" }, t("Nenhum evento no horizonte.", "No events in the horizon.")),
+      calBar, area,
       warns.length ? el("div", { class: "note" }, warns.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null,
-      errs.length ? el("div", { class: "note down" }, t("Sem dados: ", "No data: "), errs.map(([k, e]) => `${k} (${e})`).join("; ")) : null,
+      errs.length ? el("div", { class: "note warn" }, t("Sem dados: ", "No data: "), errs.map(([k, e]) => `${k} (${e})`).join("; ")) : null,
       el("div", { class: "note" }, [...d.notes, t("Clique numa linha para o histórico de divulgações e a reação do preço.", "Click a row for the release history and price reaction.")].join(" ")));
     v.setExport(() => tableExport(`ern_${daysTok}`, rows, cols.filter((c) => c.key !== "link")));
     v.subtitle(listName ? `@${listName}` : tickers.length > 6 ? `${tickers.length} ${t("ativos", "securities")}` : tickers.join(" "));
@@ -170,17 +256,16 @@ async function ernTicker(v: View, ticker: string) {
   };
   const us = /\.US$/.test(ticker);
   v.tool.replaceChildren(
-    el("button", { class: "chip", onclick: () => v.run("ERN"), title: t("Calendário das listas do W", "Calendar of the W lists") }, t("◂ Listas W", "◂ W lists")),
+    el("button", { class: "btn sm", onclick: () => v.run("ERN"), title: t("Calendário das listas do W", "Calendar of the W lists") }, t("◂ Listas W", "◂ W lists")),
     gap(),
-    ...ERN_YEARS.map((y) => el("button", { class: `chip ${y === years ? "on" : ""}`, onclick: () => go({ years: y }), title: t("Histórico", "History") }, y)),
+    seg(...ERN_YEARS.map((y) => segBtn(y, y === years, () => go({ years: y }), t("Histórico", "History")))),
+    seg(...(us ? [segBtn("SEC", !timing, () => go({ timing: null }), t("Horário de aceitação do 8-K", "8-K acceptance time"))] : []),
+        segBtn("AMC", timing === "amc" || (!timing && !us), () => go({ timing: "amc" }), t("Após o fechamento: dia 0 = pregão seguinte", "After the close: day 0 = next session")),
+        segBtn("BMO", timing === "bmo", () => go({ timing: "bmo" }), t("Antes da abertura: dia 0 = o próprio dia", "Before the open: day 0 = the same day"))),
     gap(),
-    ...(us ? [el("button", { class: `chip ${!timing ? "on" : ""}`, onclick: () => go({ timing: null }), title: t("Horário de aceitação do 8-K", "8-K acceptance time") }, "SEC")] : []),
-    el("button", { class: `chip ${timing === "amc" || (!timing && !us) ? "on" : ""}`, onclick: () => go({ timing: "amc" }), title: t("Após o fechamento: dia 0 = pregão seguinte", "After the close: day 0 = next session") }, "AMC"),
-    el("button", { class: `chip ${timing === "bmo" ? "on" : ""}`, onclick: () => go({ timing: "bmo" }), title: t("Antes da abertura: dia 0 = o próprio dia", "Before the open: day 0 = the same day") }, "BMO"),
-    gap(),
-    el("button", { class: "chip", onclick: () => v.run(`EVTS ${ticker} RES`) }, t("Estudo de evento (EVTS)", "Event study (EVTS)")),
-    el("button", { class: "chip", onclick: () => v.run(`DOCS ${ticker}`) }, "DOCS"),
-    el("button", { class: "chip", onclick: () => v.run(`${ticker} ERNM`), title: t("Movimento implícito no próximo resultado (ERNM)", "Implied move for the next results (ERNM)") }, "ERNM"));
+    el("button", { class: "btn sm", onclick: () => v.run(`EVTS ${ticker} RES`) }, t("Estudo de evento (EVTS)", "Event study (EVTS)")),
+    el("button", { class: "btn sm", onclick: () => v.run(`DOCS ${ticker}`) }, "DOCS"),
+    el("button", { class: "btn sm", onclick: () => v.run(`${ticker} ERNM`), title: t("Movimento implícito no próximo resultado (ERNM)", "Implied move for the next results (ERNM)") }, "ERNM"));
   loading(v, t("calendários da CVM, entregas ITR/DFP e preços", "CVM calendars, ITR/DFP deliveries and prices"));
   try {
     const d = await api(`/api/ern/${encodeURIComponent(ticker)}?${qs({ years: years.replace("Y", ""), timing })}`, { signal: v.signal });
@@ -206,7 +291,7 @@ async function ernTicker(v: View, ticker: string) {
       { key: "events", label: t("Datas", "Dates"), num: true },
       { key: "link", label: "", fmt: (x, r) => el("span", {},
         docButton(v, x, { delivered: r.delivered, category: t("Calendário de Eventos Corporativos", "Corporate events calendar"), subject: `${d.ticker} ${r.ref_year} v${r.version}` }) ?? "",
-        el("button", { class: "chip", title: t("Ler as datas com IA (pago; custo estimado antes)", "Read the dates with AI (paid; cost estimated first)"),
+        el("button", { class: "btn sm", title: t("Ler as datas com IA (pago; custo estimado antes)", "Read the dates with AI (paid; cost estimated first)"),
                        onclick: (e: Event) => { e.stopPropagation(); aiExtract(d.ticker, x, aiBox); } },
           r.status === "ok" ? t("✦ Conferir com IA", "✦ Check with AI") : t("✦ Extrair com IA", "✦ Extract with AI"))) },
       { key: "changes", label: t("Alterações", "Changes"), fmt: (x) => (x?.length ? x.join(" · ") : "—") },
@@ -232,16 +317,16 @@ async function ernTicker(v: View, ticker: string) {
     ];
     const pre = st.pre_share;
     const hint = !us && !timing && pre != null && st.pre_n >= 4 && pre >= 0.6
-      ? el("div", { class: "ern-hint" }, t(`Em ${Math.round(pre * st.pre_n)} de ${st.pre_n} divulgações o movimento no dia da entrega foi maior que no dia 0 — a empresa parece divulgar antes da abertura. `,
+      ? el("div", { class: "note ern-hint" }, t(`Em ${Math.round(pre * st.pre_n)} de ${st.pre_n} divulgações o movimento no dia da entrega foi maior que no dia 0 — a empresa parece divulgar antes da abertura. `,
                                             `In ${Math.round(pre * st.pre_n)} of ${st.pre_n} releases the move on the filing day was larger than on day 0 — the company seems to release before the open. `),
-          el("button", { class: "chip", onclick: () => go({ timing: "bmo" }) }, t("Usar BMO", "Use BMO"))) : null;
-    const chartBox = el("div", { class: "chart-box" });
+          el("button", { class: "btn sm", onclick: () => go({ timing: "bmo" }) }, t("Usar BMO", "Use BMO"))) : null;
+    const chartBox = el("div", { class: "ern-cbox" });
     const chartArea = (d.history ?? []).some((h: any) => h.x1 != null)
-      ? el("div", { style: { position: "relative", height: "170px" } }, el("div", { class: "chart-wrap" },
-          el("div", { class: "chart-legend" }, t(`Excesso d+1 vs ${benchName} por divulgação`, `Excess d+1 vs ${benchName} per release`)), chartBox)) : null;
+      ? el("div", { class: "ern-chart" }, el("div", { class: "ern-chart-in" },
+          el("div", { class: "ern-legend" }, t(`Excesso d+1 vs ${benchName} por divulgação`, `Excess d+1 vs ${benchName} per release`)), chartBox)) : null;
     const s1 = st.x1 ?? {};
     fill(v.body,
-      el("div", { class: "chips", style: { padding: "4px 6px" } },
+      el("div", { class: "chips ern-chips" },
         chip(d.ticker, d.name ?? ""),
         next ? chip(t("Próximo resultado", "Next results"), `${date(next.date)} · ${next.period ?? ""} · ${next.status}`, next.status === "oficial" ? "up" : "") : chip(t("Próximo resultado", "Next results"), "—"),
         st.lag_median != null ? chip(t("Prazo típico", "Typical lag"), `${num(st.lag_median, 0)} d`, "", t("Mediana de dias entre o fim do período e a divulgação", "Median days from period end to release")) : null,
@@ -258,15 +343,19 @@ async function ernTicker(v: View, ticker: string) {
       el("div", { class: "sect" }, t(`Divulgações passadas e reação (excesso sobre ${benchName})`, `Past releases and reaction (excess over ${benchName})`)),
       chartArea,
       d.history?.length ? table(d.history, histCols, { sortable: true }) : el("div", { class: "empty" }, t("Sem divulgações no período.", "No releases in the period.")),
-      d.errors?.length ? el("div", { class: "note down" }, d.errors.join(" · ")) : null,
+      d.errors?.length ? el("div", { class: "note warn" }, d.errors.join(" · ")) : null,
       el("div", { class: "note" }, [...(d.notes ?? []), t(`Retornos do fechamento anterior ao dia 0 até o fechamento do dia indicado; excesso = ativo − ${benchName}. Preços: ${d.price_source ?? "—"}.`,
                                                         `Returns from the close before day 0 to the close of the given day; excess = security − ${benchName}. Prices: ${d.price_source ?? "—"}.`)].join(" ")));
     if (chartArea) {
       const chart = makeChart(v, chartBox);
       const pts = [...d.history].filter((h: any) => h.x1 != null && h.d0).sort((a: any, b: any) => (a.d0 < b.d0 ? -1 : 1));
-      const up = cssVar("--up") || "#4caf50", down = cssVar("--down") || "#ff3b3b";
-      chart.addSeries(HistogramSeries, { priceFormat: { type: "custom", formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 }, priceLineVisible: false })
-        .setData(pts.map((h: any) => ({ time: h.d0 as Time, value: h.x1 * 100, color: h.x1 >= 0 ? up : down })));
+      const hist = chart.addSeries(HistogramSeries, { priceFormat: { type: "custom", formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 }, priceLineVisible: false });
+      const paint = () => {
+        const up = cssVar("--up"), down = cssVar("--down");
+        hist.setData(pts.map((h: any) => ({ time: h.d0 as Time, value: h.x1 * 100, color: h.x1 >= 0 ? up : down })));
+      };
+      paint();
+      themeChart(v, chart, paint);
       chart.timeScale().fitContent();
     }
     v.setExport(() => tableExport(`ern_${d.ticker}`, d.history ?? [], histCols.filter((c) => c.key !== "link")));
@@ -304,7 +393,7 @@ async function aiExtract(ticker: string, link: string, box: HTMLElement) {
       el("div", { class: "note" }, `${d.model}${d.model_used && d.model_used !== d.model ? ` (${d.model_used})` : ""} · ${d.cached ? t("do cache, sem custo", "cached, no cost") : `US$ ${num(d.cost, 4)}`} · SHA-256 ${String(d.sha).slice(0, 12)} · ${d.note ?? ""} ${t("Quando o PDF não tem texto legível, o ERN passa a usar estas datas.", "When the PDF has no readable text, ERN uses these dates.")}`));
     if (!d.cached) toast(t(`IA: US$ ${num(d.cost, 4)}`, `AI: US$ ${num(d.cost, 4)}`));
   } catch (e) {
-    box.replaceChildren(el("div", { class: "note down" }, String((e as Error).message)));
+    box.replaceChildren(el("div", { class: "note warn" }, String((e as Error).message)));
   }
 }
 
@@ -352,13 +441,13 @@ register({
       const nextTypes = cur.includes(ty) ? cur.filter((x) => x !== ty) : [...cur, ty];
       go({ types: nextTypes.length ? nextTypes : [ty] });
     };
-    const winInput = el("input", { class: "ern-num", value: win ?? "", placeholder: "-2,10", title: t("Janela própria em pregões: início,fim (Enter)", "Custom window in sessions: start,end (Enter)") }) as HTMLInputElement;
+    const winInput = el("input", { class: "field sm ern-num", value: win ?? "", placeholder: "-2,10", title: t("Janela própria em pregões: início,fim (Enter)", "Custom window in sessions: start,end (Enter)") }) as HTMLInputElement;
     winInput.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       const m = winInput.value.trim().match(/^\[?\s*([+-]?\d+)\s*[,:;]\s*([+-]?\d+)\s*\]?$/);
       go({ win: m ? `W${m[1]}:${m[2].replace("+", "")}` : null });
     });
-    const input = el("input", { class: "wide", value: typed.join(" "), placeholder: t("tickers (vazio = listas do W)", "tickers (empty = W lists)") }) as HTMLInputElement;
+    const input = el("input", { class: "field wide", value: typed.join(" "), placeholder: t("tickers (vazio = listas do W)", "tickers (empty = W lists)") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       const keep = tails.filter((x) => isOpt(x));
@@ -367,11 +456,10 @@ register({
     v.tool.replaceChildren(
       ...TYPES.map((ty) => el("button", { class: `chip ${typesEff.includes(ty) ? "on" : ""}`, onclick: () => toggle(ty), title: t(TYPE_PT[ty][0], TYPE_PT[ty][1]) }, ty)),
       gap(),
-      ...EV_PERIODS.map((p) => el("button", { class: `chip ${p === period ? "on" : ""}`, onclick: () => go({ period: p }) }, p)),
-      gap(),
-      el("button", { class: `chip ${timing === "amc" ? "on" : ""}`, onclick: () => go({ timing: "amc" }), title: t("Após o fechamento: dia 0 = pregão seguinte", "After the close: day 0 = next session") }, "AMC"),
-      el("button", { class: `chip ${timing === "bmo" ? "on" : ""}`, onclick: () => go({ timing: "bmo" }), title: t("Antes da abertura: dia 0 = o próprio dia", "Before the open: day 0 = the same day") }, "BMO"),
-      gap(), t("janela", "window"), winInput, input);
+      seg(...EV_PERIODS.map((p) => segBtn(p, p === period, () => go({ period: p })))),
+      seg(segBtn("AMC", timing === "amc", () => go({ timing: "amc" }), t("Após o fechamento: dia 0 = pregão seguinte", "After the close: day 0 = next session")),
+          segBtn("BMO", timing === "bmo", () => go({ timing: "bmo" }), t("Antes da abertura: dia 0 = o próprio dia", "Before the open: day 0 = the same day"))),
+      gap(), el("span", { class: "cap" }, t("janela", "window")), winInput, input);
     if (!tickers.length) return emptyState(v, "Nenhum ticker — informe tickers ou adicione ativos ao W", "No tickers — type tickers or add securities to W", ["EVTS PETR4 VALE3 ITUB4 WEGE3 FR"]);
     const years = Number(period.replace("Y", ""));
     const to = new Date().toISOString().slice(0, 10);
@@ -417,14 +505,14 @@ register({
         { key: "link", label: "", fmt: (x, r) => docButton(v, x, { delivered: r.date, category: TYPE_PT[r.type]?.[0] ?? r.type, subject: `${r.ticker} — ${r.subject ?? ""}` }) ?? "", width: "40px" },
       ];
       // CAAR path (event time on the x axis) with a ±1.96 s.e. band and the daily AAR as bars.
-      const box = el("div", { class: "chart-box" });
-      const area = el("div", { style: { position: "relative", height: "260px" } }, el("div", { class: "chart-wrap" },
-        el("div", { class: "chart-legend" }, t(`CAR médio (dia ${fmtK(d.path_range[0])} → dia k) · faixa ±1,96 e.p. · barras = AR médio do dia`,
+      const box = el("div", { class: "ern-cbox" });
+      const area = el("div", { class: "evts-chart" }, el("div", { class: "ern-chart-in" },
+        el("div", { class: "ern-legend" }, t(`CAR médio (dia ${fmtK(d.path_range[0])} → dia k) · faixa ±1,96 e.p. · barras = AR médio do dia`,
                                                  `Mean CAR (day ${fmtK(d.path_range[0])} → day k) · ±1.96 s.e. band · bars = mean daily AR`)), box));
       const errs = Object.entries(d.errors ?? {});
       const drop = d.events.filter((e: any) => e.status !== "ok").length;
       fill(v.body,
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+        el("div", { class: "chips ern-chips" },
           chip(t("Eventos", "Events"), `${d.n_kept}`, "", t(`${d.n_merged} agrupados · ${drop} descartados`, `${d.n_merged} merged · ${drop} dropped`)),
           chip(`CAR ${main.window ?? ""}`, signed(main.mean, 2), signClass(main.mean)),
           chip("t", main.t == null ? "—" : `${num(main.t, 2)} (p ${num(main.p, 3)})`, main.t != null && Math.abs(main.t) >= 1.96 ? "up" : ""),
@@ -442,7 +530,7 @@ register({
         evRows.length ? table(evRows, evCols, { sortable: true, fit: true, rowClass: (r) => (r.status === "ok" ? "" : "evts-drop"),
           onRow: (r) => { if (canView(r.link)) openDoc(v, { link: r.link, delivered: r.date, category: TYPE_PT[r.type]?.[0], subject: r.subject }, () => v.retail(v.ctx.tails)); } })
           : el("div", { class: "empty" }, t("Nenhum evento no período.", "No events in the period.")),
-        errs.length ? el("div", { class: "note down" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null,
+        errs.length ? el("div", { class: "note warn" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null,
         el("div", { class: "note" }, d.notes.join(" ")));
       if (d.path?.some((p: any) => p.caar != null)) {
         const chart = makeChart(v, box);
@@ -452,15 +540,21 @@ register({
         });
         const fmtP = { type: "custom" as const, formatter: (x: number) => `${num(x, 2)}%`, minMove: 0.01 };
         const pts = d.path.filter((p: any) => p.caar != null);
-        const up = cssVar("--up") || "#4caf50", down = cssVar("--down") || "#ff3b3b";
-        chart.addSeries(HistogramSeries, { priceFormat: fmtP, priceLineVisible: false, lastValueVisible: false })
-          .setData(d.path.filter((p: any) => p.aar != null).map((p: any) => ({ time: kTime(p.k), value: p.aar * 100, color: p.aar >= 0 ? `${up}88` : `${down}88` })));
-        for (const sgn of [1, -1]) {
-          chart.addSeries(LineSeries, { color: cssVar("--text-muted") || "#888", lineWidth: 1, lineStyle: 2, priceFormat: fmtP, priceLineVisible: false, lastValueVisible: false })
-            .setData(pts.filter((p: any) => p.se != null).map((p: any) => ({ time: kTime(p.k), value: (p.caar + sgn * 1.96 * p.se) * 100 })));
-        }
-        chart.addSeries(LineSeries, { color: cssVar("--chart-line") || "#ffb000", lineWidth: 2, priceFormat: fmtP, priceLineVisible: false })
-          .setData(pts.map((p: any) => ({ time: kTime(p.k), value: p.caar * 100 })));
+        const bars = chart.addSeries(HistogramSeries, { priceFormat: fmtP, priceLineVisible: false, lastValueVisible: false });
+        const bands = [1, -1].map(() => chart.addSeries(LineSeries, { color: cssVar("--text-muted"), lineWidth: 1, lineStyle: 2, priceFormat: fmtP, priceLineVisible: false, lastValueVisible: false }));
+        const caar = chart.addSeries(LineSeries, { color: cssVar("--accent"), lineWidth: 2, priceFormat: fmtP, priceLineVisible: false });
+        const paint = () => {
+          const up = cssVar("--up"), down = cssVar("--down");
+          bars.setData(d.path.filter((p: any) => p.aar != null).map((p: any) => ({ time: kTime(p.k), value: p.aar * 100, color: p.aar >= 0 ? withAlpha(up, 0.55) : withAlpha(down, 0.55) })));
+          [1, -1].forEach((sgn, i) => {
+            bands[i].applyOptions({ color: cssVar("--text-muted") });
+            bands[i].setData(pts.filter((p: any) => p.se != null).map((p: any) => ({ time: kTime(p.k), value: (p.caar + sgn * 1.96 * p.se) * 100 })));
+          });
+          caar.applyOptions({ color: cssVar("--accent") });
+          caar.setData(pts.map((p: any) => ({ time: kTime(p.k), value: p.caar * 100 })));
+        };
+        paint();
+        themeChart(v, chart, paint);
         chart.timeScale().fitContent();
       } else {
         area.replaceChildren(el("div", { class: "empty" }, t("Sem eventos com dados suficientes para o gráfico.", "No events with enough data for the chart.")));

@@ -1,0 +1,33 @@
+/* Marks (marks.ts): country flags and company logos beside a code or ticker. Fixed boxes, tokens only. */
+
+/* A mark and its text on one line. */
+.mk { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; max-width: 100%; min-width: 0; }
+.mk-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Flag: 20×15 (4:3), hairline edge so white flags (JP, KR…) keep their shape on the light theme. */
+.flag {
+  display: inline-block; flex: none; box-sizing: border-box; width: 20px; height: 15px; vertical-align: middle;
+  border-radius: var(--r-xs); outline: 1px solid var(--border); outline-offset: -1px; object-fit: cover;
+}
+/* Unknown code: its two letters in a muted bordered box of the same size. */
+.flag.flag-x {
+  display: inline-flex; align-items: center; justify-content: center; outline: none; border: 1px solid var(--border);
+  color: var(--text-muted); font-family: var(--mono); font-size: 8.5px; font-weight: 500; line-height: 1; letter-spacing: 0;
+  text-transform: uppercase; user-select: none;
+}
+
+/* Logo: size×size box (--logo-size); the image, an empty well while it loads, or the initials badge. */
+.logo {
+  --logo-size: 16px;
+  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box;
+  width: var(--logo-size); height: var(--logo-size); vertical-align: middle; overflow: hidden;
+  border-radius: var(--r-xs); user-select: none;
+}
+.logo > img { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--logo-plate); }
+.logo.wait { background: var(--bg-active); }
+.logo.ini {
+  background: var(--bg-active); color: var(--text-secondary); font-family: var(--mono); font-weight: 600;
+  font-size: max(8px, calc(var(--logo-size) * 0.4)); line-height: 1; letter-spacing: 0;
+}
+/* Under 20 px one letter fits at a readable size. */
+.logo.ini.one { font-size: calc(var(--logo-size) * 0.62); }

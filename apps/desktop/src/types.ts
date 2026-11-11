@@ -42,6 +42,8 @@ export interface View {
   /** The table Excel / CSV / SNAP export; `manifests`: the C12 execution manifest(s) of the answer(s) that table
    *  comes from (body.manifest), sent with a SNAP snapshot (docs/manifests.md). */
   setExport(fn: () => ExportData, opts?: { manifests?: unknown[] }): void;
+  /** Downloads the table set with setExport as CSV (the panel menu's Export CSV), for an in-screen button. */
+  exportCsv?(): void;
   onDispose(fn: () => void): void;
   /** Menu row above the panel's tab strip ("Criar feed | Opções ▾ | Abrir busca"); hidden while empty. Panels only. */
   menu?: HTMLElement;

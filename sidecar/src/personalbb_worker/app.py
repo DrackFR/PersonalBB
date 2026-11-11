@@ -703,6 +703,9 @@ ROUTE_MODULES = (
     "packs",  # OB-0.2: optional-library packs (status / install / remove), W5-4
     "regression",  # REG: regression workbench on securities / SERIES / CALC ids — analysis pack (OB-3.4, W5-4)
     "admission",  # C13: /api/admission — lanes, download cap and job queues (diagnostics)
+    "retstats",  # HRH return distribution, STAT return / risk statistics
+    "orderbook",  # DOM market depth, TAS time & sales: Hyperliquid l2Book / recentTrades (DEMO3 = FIXTURE book)
+    "logos",  # /api/logo/<ticker>: brapi company logo for the UI marks (cached image, never for ASK)
 )
 
 

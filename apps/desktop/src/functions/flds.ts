@@ -2,6 +2,7 @@
 import { api, qs } from "../api";
 import { register } from "../command";
 import { t } from "../format";
+import "./system.css";
 import { el, fill, loading, showError, table, tableExport, type Col } from "../ui";
 
 const KIND: Record<string, [string, string]> = {
@@ -19,7 +20,7 @@ register({
   ],
   async render(v) {
     const query = v.ctx.tails.filter(Boolean).join(" ");
-    const search = el("input", { value: query, placeholder: t("buscar campo (ex.: dividend, selic, margem)", "search fields (e.g. dividend, selic, margin)"),
+    const search = el("input", { class: "field", value: query, placeholder: t("buscar campo (ex.: dividend, selic, margem)", "search fields (e.g. dividend, selic, margin)"),
                                  style: { width: "260px" } }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") v.retail(search.value.trim().toUpperCase().split(/\s+/).filter(Boolean)); });
     v.tool.replaceChildren(search);
@@ -37,11 +38,12 @@ register({
         { key: "markets", label: t("Mercados", "Markets") },
         { key: "source", label: t("Fonte", "Source") },
         { key: "kind", label: t("Base", "Basis"), fmt: (x) => (KIND[x] ? t(...KIND[x]) : x), cls: (x) => (x === "terceiros" ? "muted" : "") },
-        { key: "function", label: t("Função", "Function"), fmt: (x) => el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); open(x); } }, x) },
+        { key: "function", label: t("Função", "Function"), fmt: (x) => el("a", { href: "#", class: "mn", onclick: (e: Event) => { e.preventDefault(); open(x); } }, x) },
         { key: "definition", label: t("Definição", "Definition"), fmt: (x, r) => t(x, r.definition_en) },
       ];
       const holder = el("div");
-      const chips = el("div", { class: "chips", style: { padding: "4px 6px" } });
+      const lined = (x: HTMLElement) => { x.classList.add("lined"); return x; };
+      const chips = el("div", { class: "toolbar chips" });
       const draw = () => {
         const rows = active ? d.items.filter((it: any) => it.category === active) : d.items;
         chips.replaceChildren(
@@ -50,7 +52,7 @@ register({
             const n = d.items.filter((it: any) => it.category === c.key).length;
             return n ? el("button", { class: `chip ${active === c.key ? "on" : ""}`, onclick: () => { active = c.key; draw(); } }, `${c.key} ${n}`) : null;
           }));
-        holder.replaceChildren(rows.length ? table(rows, cols, { sortable: true })
+        holder.replaceChildren(rows.length ? lined(table(rows, cols, { sortable: true }))
           : el("div", { class: "empty" }, t("Nenhum campo encontrado", "No field found")));
         v.setExport(() => tableExport("campos", rows, cols));
       };

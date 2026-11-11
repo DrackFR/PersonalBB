@@ -4,20 +4,8 @@ import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-
-// Panel-local styles (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("own-style")) return;
-  document.head.append(el("style", { id: "own-style" },
-    "table.grid tr.own-sub td { color: var(--text-secondary); }" +
-    "table.grid tr.own-rest td { color: var(--text-muted); }" +
-    "table.grid tr.own-ctrl td:first-child { font-weight: 600; }" +
-    "table.grid th.own-cls, table.grid td.own-cls { background: var(--bg-raised); }" +
-    "table.grid tr.own-total td { font-weight: 600; background: var(--bg-raised); }" +
-    ".own-form label .src { color: var(--text-muted); font-size: 10px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" +
-    ".own-form input.own-edited { border-color: var(--accent); }" +
-    ".own-formula { padding: 2px 8px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }"));
-}
+import { ownBar, ownCard, ownCards, ownHead, ownSect, ownTable, ownTabs, segOf } from "./ownkit";
+import "./ownership.css";
 
 const p2 = (x: number | null | undefined, d = 2) => (x == null ? null : pct(x, d));
 const r2 = (x: number | null | undefined, d = 2) => (x == null ? null : `${num(x, d)}%`); // values already in %
@@ -41,31 +29,27 @@ register({
     "Brazil: shareholder structure from the Reference Form (FRE, item 15) in CVM open data — controllers and holders of 5% or more of a class, with ON, PN and total quantity and %, controller and shareholder-agreement flags and each holder's last-change date; ALL shows the full chain (holders of holders). Also shows shares in free float by class, number of individual/corporate/institutional holders and paid-in capital. Point in time: reference year, FRE version and CVM receipt date; a year on the line (e.g. 2024) shows that year's FRE. Open data carries only the latest version of each year. US (e.g. AAPL US): beneficial owners above 5% from SEC structured Schedule 13D/13G filings (since Dec 2024), latest filing per reporting person over 3 years; the full institutional (13F) list is in HDSI.",
   ],
   async render(v) {
-    ensureStyle();
     const all = v.ctx.tails.includes("ALL");
     const year = v.ctx.tails.find((x) => YEARS.includes(x));
     const us = /\.US$/.test(v.ctx.security!);
     const keep = (extra: string[]) => v.retail([...v.ctx.tails.filter((x) => x !== "ALL" && !YEARS.includes(x)), ...extra]);
-    v.tool.replaceChildren(...(us ? [] : [
-      el("button", { class: `chip ${all ? "" : "on"}`, onclick: () => keep(year ? [year] : []) }, t("Diretos", "Direct")),
-      el("button", { class: `chip ${all ? "on" : ""}`, onclick: () => keep(["ALL", ...(year ? [year] : [])]),
-                     title: t("Inclui os acionistas dos acionistas (cadeia de controle)", "Includes holders of holders (control chain)") }, t("Cadeia completa", "Full chain")),
-      el("span", { style: { width: "8px" } }),
-      el("button", { class: `chip ${year ? "" : "on"}`, onclick: () => keep(all ? ["ALL"] : []) }, t("Último", "Latest")),
-      ...YEARS.slice(1).map((y) => el("button", { class: `chip ${year === y ? "on" : ""}`, onclick: () => keep([...(all ? ["ALL"] : []), y]) }, y)),
+    v.tool.replaceChildren(ownTabs(v, "HDS"), ...(us ? [] : [
+      el("span", { class: "tb-sep" }),
+      segOf([{ label: t("Último", "Latest"), on: !year, run: () => keep(all ? ["ALL"] : []) },
+             ...YEARS.slice(1).map((y) => ({ label: y, on: year === y, run: () => keep([...(all ? ["ALL"] : []), y]) }))]),
     ]));
     loading(v, us ? "SEC EDGAR" : t("CVM (Formulário de Referência)", "CVM (Reference Form)"));
     try {
       const d = await api(`/api/holders/${v.ctx.security}?${qs({ year })}`, { signal: v.signal });
       if (d.market === "US") renderUsHolders(v, d);
-      else renderBrHolders(v, d, all);
+      else renderBrHolders(v, d, all, (a) => keep([...(a ? ["ALL"] : []), ...(year ? [year] : [])]));
     } catch (e) {
       showError(v, e);
     }
   },
 });
 
-function renderBrHolders(v: View, d: any, all: boolean) {
+function renderBrHolders(v: View, d: any, all: boolean, setAll: (all: boolean) => void) {
   v.subtitle(d.name ?? d.ticker);
   const s = d.summary ?? {};
   const ff = s.free_float ?? {};
@@ -100,20 +84,32 @@ function renderBrHolders(v: View, d: any, all: boolean) {
       total_pct: null, updated: s.capital?.approved },
   ].map((r) => ({ depth: 0, kind: "summary", ...r }));
   const versions: any[] = d.versions ?? [];
+  const others = s.controllers_total_pct != null && ff.total_pct != null ? 1 - s.controllers_total_pct - ff.total_pct : null;
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
-      el("span", { class: "covchip", title: versions.map((x) => `v${x.version} · ${t("recebido", "received")} ${date(x.received)}`).join("\n") || undefined },
-        `FRE ${d.year} · v${d.version} · ${t("recebido pela CVM", "received by CVM")} ${date(d.received)}`),
-      cls ? el("span", { class: "covchip" }, `${d.ticker}: ${cls}`) : null,
-      el("span", { class: "covchip" }, `${t("Controladores", "Controllers")}: ${p2(s.controllers_total_pct) ?? "—"} ${t("do total", "of total")}`),
-      el("span", { class: "covchip" }, `Free float: ON ${p2(ff.on_pct) ?? "—"} · PN ${p2(ff.pn_pct) ?? "—"} · ${t("total", "total")} ${p2(ff.total_pct) ?? "—"}`),
-      ff.holders_pf != null ? el("span", { class: "covchip", title: t("Número de acionistas (FRE 15.3)", "Number of shareholders (FRE 15.3)") },
-        `${t("Acionistas", "Holders")}: PF ${num(ff.holders_pf, 0)} · PJ ${num(ff.holders_pj, 0)} · ${t("instit.", "instit.")} ${num(ff.holders_institutional, 0)}`) : null,
-      d.link ? el("button", { class: "chip", onclick: () => window.open(d.link, "_blank", "noopener") }, t("Abrir FRE ↗", "Open FRE ↗")) : null,
-      ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
-    table(rows, cols, { fit: true, rowClass }),
-    el("div", { class: "sect" }, t("Resumo", "Summary")),
-    table(ffRows, cols, { fit: true, rowClass: () => "own-total" }),
+    ownHead(d.ticker, d.name, [
+      ["FRE", `${d.year} · v${d.version}`], [t("Recebido pela CVM", "Received by CVM"), date(d.received)],
+      cls ? [t("Espécie", "Class"), cls] : null,
+      ff.holders_pf != null ? [t("Acionistas", "Holders"), `PF ${num(ff.holders_pf, 0)} · PJ ${num(ff.holders_pj, 0)} · ${t("instit.", "instit.")} ${num(ff.holders_institutional, 0)}`] : null]),
+    ...(d.errors ?? []).map((e: string) => el("div", { class: "note warn" }, e)),
+    ownBar(t("Estrutura acionária", "Register"), t("conforme o FRE", "as reported"), [
+      { label: t("Controladores", "Controllers"), value: s.controllers_total_pct, color: "var(--series-3)" },
+      { label: "Free float", value: ff.total_pct, color: "var(--series-1)" },
+      { label: t("Outros", "Other"), value: others != null && others > 0.005 ? others : null, color: "var(--series-5)" }], (x) => p2(x, 2) ?? "—"),
+    ownCards(
+      ownCard(t("Controle", "Control"), [[t("Controladores", "Controllers"), p2(s.controllers_total_pct)], ["ON", p2(s.controllers_on_pct)], ["PN", p2(s.controllers_pn_pct)]]),
+      ownCard("Free float", [["ON", p2(ff.on_pct)], ["PN", p2(ff.pn_pct)], [t("Total", "Total"), p2(ff.total_pct)]],
+        t("ações em circulação", "shares outstanding")),
+      ownCard(t("Capital integralizado", "Paid-in capital"), [[t("Ações ON", "ON shares"), s.capital?.on == null ? null : big(s.capital.on)],
+        [t("Ações PN", "PN shares"), s.capital?.pn == null ? null : big(s.capital.pn)], [t("Aprovado em", "Approved"), s.capital?.approved ? date(s.capital.approved) : null]])),
+    ownSect(t("Maiores acionistas", "Largest holders"), el("div", { class: "chips" },
+      segOf([{ label: t("Diretos", "Direct"), on: !all, run: () => setAll(false) },
+             { label: t("Cadeia completa", "Full chain"), on: all, run: () => setAll(true),
+               title: t("Inclui os acionistas dos acionistas (cadeia de controle)", "Includes holders of holders (control chain)") }]),
+      d.link ? el("button", { class: "btn sm", title: versions.map((x) => `v${x.version} · ${t("recebido", "received")} ${date(x.received)}`).join("\n") || undefined,
+        onclick: () => window.open(d.link, "_blank", "noopener") }, t("Abrir FRE ↗", "Open FRE ↗")) : null)),
+    ownTable(table(rows, cols, { fit: true, rowClass })),
+    ownSect(t("Resumo", "Summary")),
+    ownTable(table(ffRows, cols, { fit: true, rowClass: () => "own-total" })),
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
   v.setExport(() => tableExport(`${d.ticker}_acionistas_fre${d.year}`, d.rows ?? [], [{ key: "depth", label: t("Nível", "Level") }, ...cols]));
   v.status({ source: `${d.source} · FRE ${d.year} v${d.version}`, published: d.received, ingested: d.ingested_at,
@@ -137,17 +133,16 @@ function renderUsHolders(v: View, d: any) {
   ];
   const legacy: any[] = d.legacy ?? [];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
-      el("span", { class: "covchip" }, `${rows.filter((r) => r.above_5).length} ${t("acima de 5%", "above 5%")}`),
-      el("span", { class: "covchip" }, `${d.filings_read} ${t("documentos lidos", "filings read")}`),
-      d.as_of ? el("span", { class: "covchip" }, `${t("Mais recente", "Latest")}: ${date(d.as_of)}`) : null,
-      ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down", title: e }, t("falha ao ler documento", "failed to read filing")))),
-    rows.length ? table(rows, cols, { fit: true, sortable: true, rowClass: (r) => (r.above_5 ? "" : "own-rest") })
+    ownHead(d.ticker, d.name, [[t("Declarantes acima de 5%", "Reporters above 5%"), String(rows.filter((r) => r.above_5).length)],
+      [t("Documentos lidos", "Filings read"), d.filings_read == null ? null : String(d.filings_read)], d.as_of ? [t("Mais recente", "Latest"), date(d.as_of)] : null]),
+    ...(d.errors ?? []).map((e: string) => el("div", { class: "note warn", title: e }, t("Falha ao ler um documento", "Failed to read a filing"))),
+    ownSect(t("Beneficiários (Schedule 13D/13G)", "Beneficial owners (Schedule 13D/13G)")),
+    rows.length ? ownTable(table(rows, cols, { fit: true, sortable: true, rowClass: (r) => (r.above_5 ? "" : "own-rest") }))
       : el("div", { class: "empty" }, t("Nenhum Schedule 13D/13G estruturado nos últimos 3 anos", "No structured Schedule 13D/13G in the last 3 years")),
-    legacy.length ? el("div", { class: "sect" }, t("Documentos anteriores (texto livre, não lidos)", "Earlier filings (free text, not parsed)")) : null,
-    legacy.length ? table(legacy, [
+    legacy.length ? ownSect(t("Documentos anteriores (texto livre, não lidos)", "Earlier filings (free text, not parsed)")) : null,
+    legacy.length ? ownTable(table(legacy, [
       { key: "filed", label: t("Entregue", "Filed"), fmt: (x) => date(x) }, { key: "form", label: t("Documento", "Form") },
-      { key: "link", label: "", fmt: (x) => link(x) }]) : null,
+      { key: "link", label: "", fmt: (x) => link(x) }])) : null,
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
   v.setExport(() => tableExport(`${d.ticker}_13d13g`, rows, cols));
   v.status({ source: d.source, published: d.as_of, ingested: d.ingested_at, base: t("% da classe na data do evento", "% of class at event date"),
@@ -169,12 +164,11 @@ register({
   ],
   examples: ["MEMB IBOV", "MEMB SMLL", "MEMB IBXX SETOR"],
   async render(v) {
-    ensureStyle();
     const tails = v.ctx.tails;
     const index = tails.find((x) => x !== "SETOR") ?? "IBOV";
     const bySector = tails.includes("SETOR");
     const go = (idx: string, sec = bySector) => v.retail([idx, ...(sec ? ["SETOR"] : [])]);
-    const other = el("input", { placeholder: t("outro índice (ITAG…)", "other index (ITAG…)"), style: { width: "120px", textTransform: "uppercase" } }) as HTMLInputElement;
+    const other = el("input", { class: "field sm", placeholder: t("outro índice (ITAG…)", "other index (ITAG…)"), style: { width: "130px", textTransform: "uppercase" } }) as HTMLInputElement;
     other.addEventListener("keydown", (e) => { if (e.key === "Enter" && other.value.trim()) go(other.value.trim().toUpperCase()); });
     const load = async (refresh = false) => {
       loading(v, "B3");
@@ -186,10 +180,11 @@ register({
       }
     };
     v.tool.replaceChildren(
-      ...MAIN_INDEXES.map((x) => el("button", { class: `chip ${x === index ? "on" : ""}`, onclick: () => go(x) }, x)),
-      el("span", { style: { width: "6px" } }), other,
-      el("span", { style: { width: "6px" } }),
+      segOf(MAIN_INDEXES.map((x) => ({ label: x, on: x === index, run: () => go(x) }))),
+      el("span", { class: "tb-gap" }), other,
+      el("span", { class: "tb-sep" }),
       el("button", { class: `chip ${bySector ? "on" : ""}`, onclick: () => go(index, !bySector) }, t("Por setor", "By sector")),
+      el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a B3", "Bypass cache and query B3") }, t("Atualizar", "Refresh")));
     await load();
   },
@@ -199,7 +194,7 @@ function renderMembers(v: View, d: any, bySector: boolean) {
   v.subtitle(`${d.name} (${d.index})`);
   const rows: any[] = d.rows ?? [];
   if (!rows.length) return emptyState(v, "Carteira vazia", "Empty portfolio", ["MEMB IBOV"]);
-  const tickerLink = (x: string) => el("a", { href: "#", title: t("Carregar no grupo de painéis", "Load into the panel group"),
+  const tickerLink = (x: string) => el("a", { href: "#", class: "own-name", title: t("Carregar no grupo de painéis", "Load into the panel group"),
                                               onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(x); } }, x);
   const cols: Col<any>[] = [
     { key: "rank", label: "#", num: true, width: "38px" },
@@ -218,16 +213,13 @@ function renderMembers(v: View, d: any, bySector: boolean) {
   ];
   const effN = d.hhi ? 1 / d.hhi : null;
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
-      el("span", { class: "covchip" }, `${t("Carteira de", "Portfolio of")} ${date(d.date)}`),
-      el("span", { class: "covchip" }, `${d.count} ${t("ativos", "members")}`),
-      el("span", { class: "covchip" }, `Top 10: ${p2(d.top10_weight)}`),
-      effN != null ? el("span", { class: "covchip", style: { fontStyle: "italic" }, title: t("Calculado: 1 ÷ Σ peso² (Herfindahl)", "Computed: 1 ÷ Σ weight² (Herfindahl)") },
-        `${t("Nº efetivo", "Effective N")}: ${num(effN, 1)}`) : null,
-      Math.abs((d.total_weight ?? 1) - 1) > 0.002 ? el("span", { class: "covchip down" }, `${t("Soma dos pesos", "Sum of weights")}: ${p2(d.total_weight)}`) : null),
-    bySector ? table(d.sectors ?? [], secCols, { sortable: true, fit: true }) : null,
-    bySector ? el("div", { class: "sect" }, t("Ativos", "Members")) : null,
-    table(rows, cols, { sortable: true, fit: true, onRow: (r) => v.link(r.ticker) }),
+    ownHead(d.index, d.name, [[t("Carteira de", "Portfolio of"), date(d.date)], [t("Ativos", "Members"), String(d.count)], ["Top 10", p2(d.top10_weight)],
+      effN != null ? [t("Nº efetivo", "Effective N"), num(effN, 1), t("Calculado: 1 ÷ Σ peso² (Herfindahl)", "Computed: 1 ÷ Σ weight² (Herfindahl)")] : null]),
+    Math.abs((d.total_weight ?? 1) - 1) > 0.002 ? el("div", { class: "note warn" }, `${t("Soma dos pesos", "Sum of weights")}: ${p2(d.total_weight)}`) : null,
+    bySector ? ownSect(t("Setores", "Sectors")) : null,
+    bySector ? ownTable(table(d.sectors ?? [], secCols, { sortable: true, fit: true })) : null,
+    ownSect(t("Ativos", "Members")),
+    ownTable(table(rows, cols, { sortable: true, fit: true, onRow: (r) => v.link(r.ticker) })),
     el("div", { class: "note" }, d.basis ?? ""));
   v.setExport(() => tableExport(`${d.index}_carteira_${d.date ?? ""}`, rows, cols));
   v.status({ source: d.source, published: d.date, ingested: d.ingested_at, base: t("peso B3 da carteira do dia", "B3 weight, portfolio of the day"),
@@ -265,13 +257,12 @@ register({
     "Cost-of-capital calculator: CAPM Ke (rf + β × ERP + CRP), after-tax Kd, equity and debt weights and WACC, nominal and real. Every input is shown with its source and is editable (Enter recalculates): rf = DI1 pre rate interpolated at 10 years (US: 10-year Treasury); beta = weekly 2-year BETA vs Ibovespa (US: SPY); ERP = conventional 5.0%, not a market estimate; CRP = 0 since a local rf already prices country risk (use CRP only with a USD rf); Kd = financial expenses ÷ average gross debt from the latest DFP (approximation; outside 1–40% uses rf + 2 pp); tax 34% (US 21% federal); E = market cap; D = net debt from the latest balance sheet (or gross). Real = (1 + nominal) ÷ (1 + DI1 × NTN-B implied inflation) − 1. Banks and insurers: D = 0 (WACC = Ke).",
   ],
   async render(v) {
-    ensureStyle();
     const params: Record<string, string> = {};
     let basis = "net";
     // As of a past date every default is the value of that day (no data after it); hybrid fills gaps with today's, marked.
-    const asofIn = el("input", { type: "date", max: localDay(), style: { width: "118px" },
+    const asofIn = el("input", { type: "date", class: "field sm", max: localDay(), style: { width: "130px" },
       title: t("Data-base: insumos como eram nesse dia. Vazio = hoje.", "As of: inputs as they were that day. Empty = today.") }) as HTMLInputElement;
-    const hybridIn = el("input", { type: "checkbox", disabled: true,
+    const hybridIn = el("input", { type: "checkbox", class: "switch", disabled: true,
       title: t("Híbrido: insumo sem dado na data usa o valor atual, marcado", "Hybrid: an input with no data on the date uses today's value, marked") }) as HTMLInputElement;
     const run = async (refresh = false) => {
       if (!v.body.querySelector(".own-form")) loading(v, t("curvas, BETA, FIN e cotação", "curves, BETA, FIN and quote"));
@@ -287,6 +278,7 @@ register({
     hybridIn.addEventListener("change", () => void run());
     v.tool.replaceChildren(
       el("label", {}, t("Data-base", "As of"), asofIn), el("label", {}, t("Híbrido", "Hybrid"), hybridIn),
+      el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => { for (const k of Object.keys(params)) delete params[k]; basis = "net"; void run(); } },
         t("Restaurar padrões", "Reset defaults")),
       el("button", { class: "btn", onclick: () => void run(true), title: t("Recalcular os padrões (curvas, beta, balanço)", "Recompute defaults (curves, beta, balance sheet)") },
@@ -305,7 +297,7 @@ function renderWacc(v: View, d: any, params: Record<string, string>, setBasis: (
       const x = inp[f.key];
       const plain = (n: number | null) => (n == null ? "" : String(Number((n / (f.scale ?? 1)).toFixed(f.digits))));
       const box = el("input", { value: x.edited ? plain(x.value) : "", placeholder: x.default == null ? t("informe", "enter") : plain(x.default),
-                                class: x.edited ? "own-edited" : "", style: { width: "110px" },
+                                class: `field sm own-w${x.edited ? " own-edited" : ""}`,
                                 title: [x.source, x.date ? date(x.date) : null, x.note].filter(Boolean).join(" · ") }) as HTMLInputElement;
       const commit = () => {
         const raw = box.value.trim().replace(/\s/g, "");
@@ -324,7 +316,7 @@ function renderWacc(v: View, d: any, params: Record<string, string>, setBasis: (
         el("span", { class: "src", title: [x.source, x.note].filter(Boolean).join(" · ") }, x.edited ? t("editado", "edited") : x.source));
     }),
     el("label", {}, t("Base da dívida", "Debt basis"),
-      el("select", { onchange: (e: Event) => setBasis((e.target as HTMLSelectElement).value) },
+      el("select", { class: "field sm", onchange: (e: Event) => setBasis((e.target as HTMLSelectElement).value) },
         el("option", { value: "net", selected: d.debt_basis === "net" }, t("líquida", "net")),
         el("option", { value: "gross", selected: d.debt_basis === "gross" }, t("bruta", "gross")))));
 
@@ -369,26 +361,28 @@ function renderWacc(v: View, d: any, params: Record<string, string>, setBasis: (
   const bal = d.extra?.balance;
   const rfReal = d.extra?.rf_real;
   const errs = Object.entries(d.errors ?? {});
+  const tipOf = (x: any) => [x?.source, x?.date ? date(x.date) : null].filter(Boolean).join(" · ") || undefined;
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
-      d.sector ? el("span", { class: "covchip" }, d.sector) : null,
-      el("span", { class: "covchip" }, `WACC ${r2(res.wacc) ?? "—"}`, res.wacc_real != null ? ` · ${t("real", "real")} ${r2(res.wacc_real)}` : ""),
-      rfReal?.value != null ? el("span", { class: "covchip", title: [rfReal.source, rfReal.date ? date(rfReal.date) : null].filter(Boolean).join(" · ") },
-        `${t("rf real", "real rf")} ${r2(rfReal.value)}`) : null,
-      inp.beta?.beta_adj != null ? el("span", { class: "covchip", title: inp.beta.note ?? undefined }, `${t("β ajustado", "adj. β")} ${num(inp.beta.beta_adj, 2)}`) : null,
-      d.financial ? el("span", { class: "covchip" }, t("financeira: D = 0", "financial: D = 0")) : null,
-      d.asof ? el("span", { class: `covchip${d.mode === "hybrid" ? " down" : ""}`,
-        title: d.mode === "hybrid" ? t(`Dados atuais em: ${d.coverage?.hybrid?.join(", ")}`, `Current data in: ${d.coverage?.hybrid?.join(", ")}`) : undefined },
-        `${d.mode === "hybrid" ? t("HÍBRIDO", "HYBRID") : t("Histórico", "Historical")} @ ${date(d.asof)}`) : null,
-      d.coverage?.status === "incomplete" ? el("span", { class: "covchip down" },
-        `${t("Cobertura incompleta", "Incomplete coverage")}: ${d.coverage.missing.join(", ")}`) : null,
-      d.missing?.length ? el("span", { class: "covchip down" }, `${t("Faltam", "Missing")}: ${d.missing.join(", ")}`) : null,
-      ...errs.map(([k, e]) => el("span", { class: "covchip down", title: String(e) }, `${k}: ${t("falhou", "failed")}`))),
+    ownHead(d.ticker, d.name, [d.sector ? [t("Setor", "Sector"), d.sector] : null,
+      rfReal?.value != null ? [t("rf real", "real rf"), r2(rfReal.value)] : null,
+      inp.beta?.beta_adj != null ? [t("β ajustado", "adj. β"), num(inp.beta.beta_adj, 2)] : null,
+      d.asof ? [d.mode === "hybrid" ? t("HÍBRIDO", "HYBRID") : t("Histórico", "Historical"), date(d.asof)] : null,
+      d.financial ? [t("Financeira", "Financial"), t("D = 0", "D = 0")] : null]),
+    d.mode === "hybrid" && d.asof ? el("div", { class: "note warn" }, t(`Dados atuais em: ${d.coverage?.hybrid?.join(", ")}`, `Current data in: ${d.coverage?.hybrid?.join(", ")}`)) : null,
+    d.coverage?.status === "incomplete" ? el("div", { class: "note warn" }, `${t("Cobertura incompleta", "Incomplete coverage")}: ${d.coverage.missing.join(", ")}`) : null,
+    d.missing?.length ? el("div", { class: "note warn" }, `${t("Faltam", "Missing")}: ${d.missing.join(", ")}`) : null,
+    ...errs.map(([k, e]) => el("div", { class: "note warn", title: String(e) }, `${k}: ${t("falhou", "failed")}`)),
+    ownCards(
+      ownCard("WACC", [[t("Nominal", "Nominal"), r2(res.wacc)], [t("Real", "Real"), r2(res.wacc_real)]]),
+      ownCard(t("Custo do capital", "Cost of capital"), [["Ke (CAPM)", r2(res.ke), "", tipOf(inp.rf)], [t("Kd após IR", "After-tax Kd"), r2(res.kd_after_tax)],
+        ["β × ERP", r2(res.beta_premium)]]),
+      ownCard(t("Estrutura de capital", "Capital structure"), wRows.map((r) => [r.item, r.v] as [string, string | null]))),
+    ownSect(t("Insumos (Enter recalcula)", "Inputs (Enter recalculates)")),
     form, formulas,
-    table(outRows, outCols, { rowClass: (r) => (r.total ? "own-total" : "") }),
-    table(wRows, [{ key: "item", label: t("Estrutura de capital", "Capital structure") }, { key: "v", label: "", num: true }]),
-    el("div", { class: "sect" }, t("Insumos e fontes", "Inputs and sources")),
-    table(srcRows, srcCols, { fit: true }),
+    ownSect(t("Resultado", "Result")),
+    ownTable(table(outRows, outCols, { rowClass: (r) => (r.total ? "own-total" : "") })),
+    ownSect(t("Insumos e fontes", "Inputs and sources")),
+    ownTable(table(srcRows, srcCols, { fit: true })),
     kc || bal ? el("dl", { class: "kv" },
       bal ? [el("dt", {}, t("Balanço", "Balance sheet")), el("dd", {},
         `${bal.label ?? ""} ${date(bal.date)} · ${t("dívida bruta", "gross debt")} ${cur} ${big(bal.gross_debt)} · ${t("caixa", "cash")} ${cur} ${big(bal.cash)} · ${t("líquida", "net")} ${cur} ${big(bal.net_debt)}`)] : null,

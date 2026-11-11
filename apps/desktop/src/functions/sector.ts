@@ -101,8 +101,8 @@ function rankCols(ms: Multiple[]): Col<any>[] {
 }
 
 function sectorChips(v: View, sectors: any[], current?: string) {
-  v.tool.replaceChildren(...sectors.map((s) => el("button", { class: `chip ${s.id === current ? "on" : ""}`, title: `${s.count} ${t("empresas", "companies")}`,
-                                                              onclick: () => v.retail([s.id.toUpperCase()]) }, t(s.pt, s.en))));
+  v.tool.replaceChildren(el("div", { class: "chips" }, ...sectors.map((s) => el("button", { class: `chip ${s.id === current ? "on" : ""}`, title: `${s.count} ${t("empresas", "companies")}`,
+                                                                                  onclick: () => v.retail([s.id.toUpperCase()]) }, t(s.pt, s.en)))));
 }
 
 register({
@@ -156,9 +156,9 @@ function render(v: View, d: any) {
       d.missing.length ? el("span", { class: "covchip sec-warn", title: d.missing.join(", ") }, `${d.missing.length} ${t("sem dados na brapi", "without brapi data")}`) : null,
       d.errors.length ? el("span", { class: "covchip sec-warn", title: d.errors.join("\n") }, t("erros na fonte", "source errors")) : null),
     el("div", { class: "sec-top" },
-      el("div", { class: "sec-card" }, el("div", { class: "sec-h" }, t("Distribuição dos múltiplos", "Multiples distribution")),
+      el("div", { class: "sec-card" }, el("div", { class: "sect" }, t("Distribuição dos múltiplos", "Multiples distribution")),
          ...ms.map((m) => boxPlot(m, d.boxes[m.key], rows, d.highlight))),
-      el("div", { class: "sec-card" }, el("div", { class: "sec-h" }, "ROE × P/VP"), scatter(rows, d.fit, d.highlight))),
+      el("div", { class: "sec-card" }, el("div", { class: "sect" }, "ROE × P/VP"), scatter(rows, d.fit, d.highlight))),
     el("div", { class: "sect" }, t("Ranking (nota = média dos percentis orientados)", "Ranking (score = mean oriented percentile)")),
     table(rows, cols, { sortable: true, onRow: (r) => v.link(r.ticker), rowClass: (r) => (r.ticker === d.highlight ? "sec-hlrow" : r.has_data ? "" : "sec-nodata") }));
   v.setExport(() => tableExport(`setor_${d.sector.id}`, rows, cols));

@@ -1,8 +1,10 @@
-// Custom window title bar for the Tauri shell (main window and popped-out ?solo= windows), after the Bloomberg
-// "BLOOMBERG: Login" window bar the user sent (2026-11-02): a thin 20 px grey strip with "PERSONALBB: <workspace>"
-// (or the popped-out panel) in small light text on the left and small minimise, maximise / restore and close glyphs
-// on the right. The app's own top bar (search, HIST, function menu…) is a separate row below it, in #app.
-// The ≡ menu button only shows on the sign-in screen (elsewhere its items live in the top bar's user menu).
+// Custom window title bar for the Tauri shell (main window, popped-out ?solo= windows, the settings window): a slim
+// strip in the desk colour with "PERSONALBB: <context>" in small muted text on the left and quiet minimise,
+// maximise / restore and close icons on the right (close turns red on hover). In the main window the workspace tab
+// strip (shell/wstabs.ts) is mounted into the bar with mountTitlebarContent() and replaces the text: the tabs are the
+// title bar (light grey, with the shell's controls at its right end before "≡" and the window buttons), its empty
+// space still drags the window. The command row (search, favourites) is the first row of #app below it. "≡" next to
+// the window buttons holds the active panel's options and the app's actions.
 //  * The windows are undecorated: tauri.conf.json ("decorations": false, "shadow": true) and windows.ts (pop-outs).
 //  * Moving: data-tauri-drag-region="deep" on the bar. Tauri's drag.js turns a mousedown on the bar or the title
 //    into start_dragging, which enters the native move loop (Aero Snap to edges and corners, dragging a maximised
@@ -22,22 +24,38 @@ import { toast } from "./ui";
 const APP_NAME = "PersonalBB";
 
 const svg = (body: string, crisp = true) =>
-  `<svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" stroke-width="1" ` +
+  `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" ` +
   `shape-rendering="${crisp ? "crispEdges" : "geometricPrecision"}" aria-hidden="true" focusable="false">${body}</svg>`;
 
-// Small glyphs as in the reference: "_" sits low, the square and the cross are 7–8 px.
+// Quiet 10 px glyphs: menu, minimise, maximise / restore, close.
 const GLYPHS = {
-  menu: `${svg('<path d="M0 1.5h9M0 4.5h9M0 7.5h9"/>')}<span class="titlebar-opt">Options</span>`,
-  min: svg('<path d="M1 7.5h7"/>'),
-  max: svg('<rect x="1.5" y="1.5" width="6" height="6"/>'),
-  restore: svg('<path d="M3.5 1.5h4v4"/><rect x="1.5" y="3.5" width="4" height="4"/>'),
-  close: svg('<path d="M1 1l7 7M8 1l-7 7"/>', false),
+  menu: svg('<path d="M0 2.5h10M0 5.5h10M0 8.5h10"/>'),
+  min: svg('<path d="M0 5.5h10"/>'),
+  max: svg('<rect x="0.5" y="0.5" width="9" height="9"/>'),
+  restore: svg('<path d="M2.5 2.5v-2h7v7h-2"/><rect x="0.5" y="2.5" width="7" height="7"/>'),
+  close: svg('<path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/>', false),
 };
 
 /** "PERSONALBB: <context>" in the bar (the workspace, or the popped-out panel). */
 export function setTitlebarLabel(context: string): void {
   const title = document.querySelector("#titlebar .titlebar-title");
   if (title) title.textContent = context ? `${APP_NAME.toUpperCase()}: ${context}` : APP_NAME.toUpperCase();
+}
+
+/** Put `node` (the workspace tab strip) into the title bar, between the title and the window buttons; the title text
+ *  then hides (it comes back on the sign-in screen, where the tabs are hidden). False outside the Tauri app (no bar):
+ *  the caller shows `node` in the page instead. */
+export function mountTitlebarContent(node: HTMLElement): boolean {
+  const bar = document.getElementById("titlebar");
+  if (!bar) return false;
+  bar.querySelector(".titlebar-content")?.remove();
+  const box = document.createElement("div");
+  box.className = "titlebar-content";
+  box.append(node);
+  bar.insertBefore(box, bar.querySelector(".titlebar-btns"));
+  bar.classList.add("has-content");
+  document.body.classList.add("titlebar-tabs");
+  return true;
 }
 
 let menuItems: (() => MenuItem[]) | null = null;
@@ -87,7 +105,7 @@ export function installTitlebar(): void {
   const title = document.createElement("span");
   title.className = "titlebar-title";
   title.textContent = APP_NAME.toUpperCase();
-  // "≡ Options" beside the window buttons, as on the terminal's windows: the active panel's options and the app's.
+  // "≡" (Options) beside the window buttons: the active panel's options and the app's actions.
   const menu = button("menu", t("Opções", "Options"));
   const min = button("min", t("Minimizar", "Minimize"));
   const max = button("max", t("Maximizar", "Maximize"));
@@ -106,7 +124,8 @@ export function installTitlebar(): void {
   // alone; the menu button is handled by openMenu, which toggles.
   bar.addEventListener("mousedown", (e) => {
     const tg = e.target as Element;
-    if (tg.closest(".titlebar-btn")) return;
+    // the window buttons, and the tab strip's own controls (tabs, +, ▾, the rename field), act like page elements
+    if (tg.closest(".titlebar-btn, .titlebar-content button, .titlebar-content input, .titlebar-content [data-tauri-drag-region='false']")) return;
     closeMenu();
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     (document.activeElement as HTMLElement | null)?.blur?.();

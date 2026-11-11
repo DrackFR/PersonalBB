@@ -1,7 +1,8 @@
 // Function gallery ("Menu de Funções"): a full-window sheet with a thumbnail card for every registered function,
 // grouped by category chips and filtered as you type. Click runs in the active panel, Shift/Ctrl/middle click or the
 // "+" corner button opens a new panel. Thumbnails are inline SVG pictograms of the function's output, generated
-// deterministically from the function name (no images, no randomness), dark like the widget ring reference.
+// deterministically from the function name (no images, no randomness), painted with the design tokens (var(--…) in
+// the SVG attributes), so they follow the theme without being redrawn.
 // Recipes (panels.ts RECIPES: ready workspaces of linked panels for a common task) lead the browsing view when the host
 // can open workspaces, and follow the function matches when filtering.
 import { hasFullHelp, loadHelp, registry } from "../command";
@@ -105,8 +106,9 @@ const picOf = (d: FnDef): Pic => MAP[d.name]?.[1] ?? "table";
 // ---------------------------------------------------------------- thumbnails
 
 const W = 150, H = 80;
-const C = { up: "#22c55e", down: "#ef4444", acc: "#ff8a1f", vio: "#a78bfa", blue: "#60a5fa", amber: "#facc15",
-  grid: "#232326", ink: "#3f3f46", text: "#71717a", hi: "#d4d4d8" };
+const C = { up: "var(--up)", down: "var(--down)", acc: "var(--series-2)", vio: "var(--series-4)", blue: "var(--series-1)", amber: "var(--series-7)",
+  grid: "var(--chart-grid)", ink: "var(--border-strong)", text: "var(--text-faint)", hi: "var(--text-secondary)",
+  well: "var(--bg-active)", tint: "var(--warn-soft)", box: "var(--bg-panel)", vol: "var(--chart-volume)", mark: "color-mix(in srgb, var(--on-heat) 60%, transparent)" };
 
 /** FNV-1a hash of the name, so each thumbnail differs but is the same on every open. */
 function hash(s: string): number {
@@ -168,7 +170,7 @@ function draw(pic: Pic, r: () => number): string {
         const top = Math.min(o, c) - 2 - r() * 4, bot = Math.max(o, c) + 2 + r() * 4;
         s += line(x + 2, top, x + 2, bot, col) + rect(x, Math.min(o, c), 4, Math.abs(o - c) + 0.8, col);
       }
-      for (let i = 0; i < n; i++) s += rect(10 + i * ((W - 20) / n), H - 6 - r() * 7, 4, 7, "#1e3a5f");
+      for (let i = 0; i < n; i++) s += rect(10 + i * ((W - 20) / n), H - 6 - r() * 7, 4, 7, C.vol);
       return s;
     }
     case "bars": {
@@ -181,7 +183,7 @@ function draw(pic: Pic, r: () => number): string {
       return header(r) + s;
     }
     case "table": {
-      let s = header(r) + rect(6, 12, W - 12, 6, "#18181b");
+      let s = header(r) + rect(6, 12, W - 12, 6, C.well);
       for (let i = 0; i < 7; i++) {
         const y = 21 + i * 8;
         s += bar(10, y, 22 + r() * 12, C.acc) + bar(52, y, 18 + r() * 8, C.hi);
@@ -205,7 +207,7 @@ function draw(pic: Pic, r: () => number): string {
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
         const v = r() - 0.5, col = v >= 0 ? C.up : C.down;
         s += rect(7 + i * cw, 13 + j * rh, cw - 2, rh - 2, col, ` opacity="${f1(0.25 + Math.abs(v) * 1.3)}" rx="1.5"`);
-        s += bar(10 + i * cw, 16 + j * rh, cw * 0.5, "rgba(255,255,255,.55)");
+        s += bar(10 + i * cw, 16 + j * rh, cw * 0.5, C.mark);
       }
       return s;
     }
@@ -216,7 +218,7 @@ function draw(pic: Pic, r: () => number): string {
         if (d === 0 || w < 14 || h < 10) {
           const v = r() - 0.5;
           s += rect(x + 0.5, y + 0.5, w - 1, h - 1, v >= 0 ? C.up : C.down, ` opacity="${f1(0.3 + Math.abs(v) * 1.2)}" rx="1"`);
-          if (w > 22 && h > 12) s += bar(x + 3, y + 3, Math.min(w - 6, 16), "rgba(255,255,255,.6)");
+          if (w > 22 && h > 12) s += bar(x + 3, y + 3, Math.min(w - 6, 16), C.mark);
           return;
         }
         const k = 0.35 + r() * 0.3;
@@ -286,19 +288,19 @@ function draw(pic: Pic, r: () => number): string {
     case "doc": {
       let s = rect(8, 7, 50, 4, C.acc, ` rx="1"`);
       for (let i = 0; i < 7; i++) s += bar(8, 17 + i * 8, i === 6 ? 50 : 100 + r() * 34);
-      return s + rect(W - 30, 6, 22, 28, "#18181b", ` rx="2"`) + bar(W - 26, 12, 14, C.text) + bar(W - 26, 18, 10, C.text);
+      return s + rect(W - 30, 6, 22, 28, C.well, ` rx="2"`) + bar(W - 26, 12, 14, C.text) + bar(W - 26, 18, 10, C.text);
     }
     case "chat": {
       // Question bubble on the right, answer bubble with cited lines on the left.
-      return rect(W - 70, 7, 62, 14, "#3b2412", ` rx="5"`) + bar(W - 64, 12.5, 48, C.acc)
-        + rect(8, 27, 104, 44, "#18181b", ` rx="5"`) + bar(14, 33, 84, C.hi) + bar(14, 40, 72, C.hi) + bar(14, 47, 88, C.hi)
+      return rect(W - 70, 7, 62, 14, C.tint, ` rx="5"`) + bar(W - 64, 12.5, 48, C.acc)
+        + rect(8, 27, 104, 44, C.well, ` rx="5"`) + bar(14, 33, 84, C.hi) + bar(14, 40, 72, C.hi) + bar(14, 47, 88, C.hi)
         + bar(14, 54, 46, C.hi) + rect(14, 61, 16, 5, C.vio, ` rx="2"`) + rect(33, 61, 16, 5, C.vio, ` rx="2"`)
         + `<circle cx="${W - 14}" cy="${H - 12}" r="5" fill="${C.acc}"/>`;
     }
     case "map": {
       // Coastline-ish blobs plus a route of dots.
-      let s = `<path d="M10,${30 + r() * 10} Q40,${10 + r() * 10} 70,${24 + r() * 8} T${W - 10},${18 + r() * 10} L${W - 10},${H - 6} L10,${H - 6} Z" fill="#14231a"/>`;
-      s += `<path d="M10,${30} Q40,${14} 70,${26} T${W - 10},${22}" fill="none" stroke="#2f4a37" stroke-width="1"/>`;
+      let s = `<path d="M10,${30 + r() * 10} Q40,${10 + r() * 10} 70,${24 + r() * 8} T${W - 10},${18 + r() * 10} L${W - 10},${H - 6} L10,${H - 6} Z" fill="color-mix(in srgb, var(--up) 14%, transparent)"/>`;
+      s += `<path d="M10,${30} Q40,${14} 70,${26} T${W - 10},${22}" fill="none" stroke="color-mix(in srgb, var(--up) 35%, transparent)" stroke-width="1"/>`;
       for (let i = 0; i < 14; i++) s += `<circle cx="${f1(14 + r() * (W - 28))}" cy="${f1(8 + r() * (H - 16))}" r="1.6" fill="${C.amber}"/>`;
       const ys = walk(r, 10, 14, H - 14);
       return s + `<polyline points="${pts(ys, 16, W - 16)}" fill="none" stroke="${C.acc}" stroke-width="1" stroke-dasharray="3 2"/>`;
@@ -316,7 +318,7 @@ function draw(pic: Pic, r: () => number): string {
       let s = header(r);
       for (let j = 0; j < 4; j++) for (let i = 0; i < 7; i++) {
         const hit = r() > 0.72;
-        s += rect(8 + i * 19.5, 14 + j * 15.5, 17, 13, hit ? "#3b2412" : "#18181b", ` rx="1.5"`);
+        s += rect(8 + i * 19.5, 14 + j * 15.5, 17, 13, hit ? C.tint : C.well, ` rx="1.5"`);
         if (hit) s += bar(10 + i * 19.5, 18 + j * 15.5, 10, C.acc);
       }
       return s;
@@ -325,7 +327,7 @@ function draw(pic: Pic, r: () => number): string {
       let s = "";
       for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) {
         const x = 5 + i * 47, y = 5 + j * 37;
-        s += rect(x, y, 44, 34, "#111113", ` stroke="${C.grid}"`);
+        s += rect(x, y, 44, 34, C.box, ` stroke="${C.grid}"`);
         const ys = walk(r, 14, y + 6, y + 30, 0.08);
         s += `<polygon points="${x + 2},${y + 32} ${pts(ys, x + 2, x + 42)} ${x + 42},${y + 32}" fill="${C.blue}" opacity=".25"/>`
           + `<polyline points="${pts(ys, x + 2, x + 42)}" fill="none" stroke="${C.blue}" stroke-width="1"/>`;
@@ -333,7 +335,7 @@ function draw(pic: Pic, r: () => number): string {
       return s;
     }
     case "code": {
-      let s = rect(6, 6, W - 12, H - 12, "#0d0d0f", ` stroke="${C.grid}" rx="3"`);
+      let s = rect(6, 6, W - 12, H - 12, C.box, ` stroke="${C.grid}" rx="3"`);
       for (let i = 0; i < 6; i++) {
         const ind = (i % 3) * 8;
         s += bar(12, 12 + i * 9, 6, C.text) + bar(22 + ind, 12 + i * 9, 20 + r() * 30, pick(r, [C.vio, C.acc, C.up, C.hi]))
@@ -475,7 +477,7 @@ function draw(pic: Pic, r: () => number): string {
       for (let i = 0; i < 5; i++) {
         const y = 16 + i * 12;
         s += `<circle cx="14" cy="${y + 3}" r="4" fill="${pick(r, [C.acc, C.blue, C.vio])}"/>` + bar(24, y + 2, 40 + r() * 20, C.hi)
-          + rect(W - 36, y, 26, 7, i === 0 ? "#3b2412" : "#18181b", ` rx="2"`);
+          + rect(W - 36, y, 26, 7, i === 0 ? C.tint : C.well, ` rx="2"`);
       }
       return s;
     }
@@ -489,7 +491,7 @@ export function thumbnail(d: FnDef): string {
   if (!s) {
     const body = draw(picOf(d), rng(hash(d.name)));
     s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" shape-rendering="geometricPrecision">`
-      + `<rect width="${W}" height="${H}" fill="#0c0c0d"/>${body}</svg>`;
+      + `<rect width="${W}" height="${H}" fill="var(--bg-sunken)"/>${body}</svg>`;
     cache.set(d.name, s);
   }
   return s;
@@ -520,13 +522,13 @@ export function openGallery(host: GalleryHost): void {
   let cat: Cat | "all" = lastCat;
 
   const input = el("input", {
-    class: "gal-filter", type: "search", spellcheck: "false", autocomplete: "off",
+    class: "gal-filter field", type: "search", spellcheck: "false", autocomplete: "off",
     placeholder: t("Filtrar funções (ex.: gráfico, dividendos, FIN)", "Filter functions (e.g. chart, dividends, FIN)"),
   }) as HTMLInputElement;
   const chips = el("div", { class: "gal-chips", role: "tablist" });
   const body = el("div", { class: "gal-body" });
   const count = el("span", { class: "gal-count" });
-  const closeBtn = el("button", { class: "gal-x", title: t("Fechar (Esc)", "Close (Esc)"), "aria-label": t("Fechar", "Close"),
+  const closeBtn = el("button", { class: "ibtn gal-x", title: t("Fechar (Esc)", "Close (Esc)"), "aria-label": t("Fechar", "Close"),
     onclick: () => closeGallery(true) }, "×");
   const sheet = el("div", { class: "gal-sheet", role: "dialog", "aria-modal": "true", "aria-label": t("Menu de Funções", "Function Menu") },
     el("div", { class: "gal-head" },

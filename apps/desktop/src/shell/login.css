@@ -1,0 +1,73 @@
+/* Sign-in screens (login.ts, installed copies): a centred card on the desk colour — the "PersonalBB" wordmark, the
+   kit's .field inputs and a primary button —, a muted side column (language, help text), the function-key strip at
+   the top and the device / legal lines at the bottom. Rendered before the panels: tokens come from design/tokens.css
+   (main.ts imports it first). The account parts inside the card (password field, meter, forms) are account.css. */
+body.login-open > *:not(.lg-wrap) { visibility: hidden; }
+.lg-wrap { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; overflow: auto;
+  background: var(--bg-base); color: var(--text-primary); font: var(--fs)/1.45 var(--sans); }
+.lg-wrap *, .lg-wrap *::before, .lg-wrap *::after { box-sizing: border-box; }
+
+/* top: the window caption and the function-key strip (Esc, F1, Enter, Tab… as quiet keys) */
+.lg-title { padding: 10px 16px 0; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.lg-keys { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.lg-key { display: inline-flex; align-items: center; gap: 6px; height: 22px; min-width: 44px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-muted); font: var(--fs-xs)/1 var(--sans); letter-spacing: var(--ls-caps); cursor: pointer; }
+.lg-key::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
+.lg-key.go::before { background: var(--up); }
+.lg-key.down::before { background: var(--down); }
+.lg-key:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* centre: the card and the side column */
+.lg-body { flex: 1 0 auto; display: grid; grid-template-columns: minmax(300px, 400px) minmax(240px, 360px); justify-content: center;
+  align-content: center; align-items: start; gap: 32px; padding: 40px 24px; }
+.lg-left { padding: 28px 28px 24px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-window); }
+.lg-brand { margin-bottom: 20px; font: 600 var(--fs-xl)/1.1 var(--stack-head); letter-spacing: -.01em; color: var(--text-primary); }
+.lg-right { padding-top: 28px; color: var(--text-secondary); }
+.lg-h { color: var(--text-secondary); line-height: 1.45; }
+.lg-langs { display: flex; gap: 6px; margin: 10px 0 0; }
+.lg-lang { height: var(--h-ctl); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: var(--seg); color: var(--seg-text); font: inherit; cursor: pointer; }
+.lg-lang:hover { color: var(--text-primary); }
+.lg-lang.on { background: var(--accent-fill); color: var(--on-accent); }
+.lg-side { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; color: var(--text-muted); line-height: 1.55; }
+.lg-side p { margin: 0; }
+.lg-side .lg-label { font-size: var(--fs-sm); }
+
+/* the card: tabs, steps, fields, buttons, links, messages */
+.lg-card { display: flex; flex-direction: column; gap: 6px; }
+.lg-tabs { display: flex; gap: 2px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+.lg-tab { margin-bottom: -1px; padding: 6px 12px 8px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit;
+  color: var(--text-muted); cursor: pointer; }
+.lg-tab:hover { color: var(--text-primary); }
+.lg-tab.on { color: var(--text-primary); border-bottom-color: var(--accent); }
+.lg-tab:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.lg-step { color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.lg-h2 { margin-bottom: 4px; font: 500 var(--fs-lg)/1.25 var(--stack-head); }
+.lg-p { margin: 0 0 4px; color: var(--text-secondary); line-height: 1.5; }
+.lg-form { display: flex; flex-direction: column; gap: 2px; }
+.lg-label { margin-top: 8px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.lg-in { width: 100%; height: var(--h-ctl-lg); }
+.lg-btn { align-self: flex-start; height: var(--h-ctl-lg); margin-top: 14px; padding: 0 18px; }
+.lg-actions { display: flex; gap: 8px; align-items: center; }
+.lg-actions .lg-btn { margin-top: 14px; }
+.lg-msg, .lg-card .acct-msg { min-height: 20px; margin-top: 8px; color: var(--text-secondary); }
+.lg-msg.bad { color: var(--down); }
+.lg-msg.ok { color: var(--up); }
+.lg-link { display: block; margin-top: 12px; color: var(--accent); font-size: var(--fs-sm); text-decoration: none; }
+.lg-link:hover { text-decoration: underline; }
+.lg-links { display: flex; flex-direction: column; }
+.lg-links .lg-link { margin-top: 6px; }
+.lg-card .acct-btn { height: var(--h-ctl-lg); padding: 0 18px; }
+.lg-newkey { margin: 6px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--accent-soft);
+  color: var(--text-primary); font: var(--fs-lg) var(--fixed); letter-spacing: .04em; user-select: all; }
+.lg-warn, .lg-card .lg-warn { color: var(--warn); }
+.lg-card .acct-eye { opacity: .8; }
+
+/* bottom: device and version, legal note */
+.lg-foot { flex: none; padding: 12px 24px 16px; text-align: center; }
+.lg-ids { margin-bottom: 6px; color: var(--text-muted); font-size: var(--fs-sm); }
+.lg-legal { max-width: 760px; margin: 0 auto; color: var(--text-faint); font-size: var(--fs-xs); line-height: 1.45; }
+
+@media (max-width: 760px) {
+  .lg-body { grid-template-columns: minmax(0, 420px); gap: 16px; padding: 24px 16px; }
+  .lg-right { padding-top: 0; }
+}

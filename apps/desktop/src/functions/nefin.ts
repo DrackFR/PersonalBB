@@ -10,14 +10,17 @@ import { looksLikeTicker, register, withMarket } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { lightInk, makeChart } from "./charts";
+import { onThemeChange } from "../design/theme";
+import { cssVar, makeChart } from "./charts";
 
 const WINDOWS = ["1Y", "3Y", "5Y", "10Y", "MAX"];
 const MODELS = ["CAPM", "FF3", "C4", "N5"];
 const ROLLS = ["R63", "R126", "R252"];
 const TWR = "TWR";
 const PORT = "PORT";
-const COLORS: Record<string, string> = { MKT: "#ffb000", SMB: "#4caf50", HML: "#ff6b6b", WML: "#4da6ff", IML: "#c8a2ff" };
+// Token references: CSS takes them as they are (legend text, swatches), charts resolve them with rv() when they paint.
+const COLORS: Record<string, string> = { MKT: "var(--series-2)", SMB: "var(--series-3)", HML: "var(--series-5)", WML: "var(--series-1)", IML: "var(--series-4)" };
+const rv = (c: string) => (c.startsWith("var(") ? cssVar(c.slice(4, -1)) : c);
 const MODEL_NAMES: Record<string, [string, string]> = {
   CAPM: ["CAPM (só mercado)", "CAPM (market only)"], FF3: ["3 fatores (MKT, SMB, HML)", "3 factors (MKT, SMB, HML)"],
   C4: ["4 fatores (+ WML)", "4 factors (+ WML)"], N5: ["5 fatores NEFIN (+ IML)", "5 NEFIN factors (+ IML)"],
@@ -28,9 +31,9 @@ const tStat = (x: number | null | undefined) => (x == null ? "—" : num(x, 2));
 const sig = (x: number | null | undefined) => (x != null && Math.abs(x) >= 2 ? "up" : "");
 const swatch = (f: string) => el("span", { style: { color: COLORS[f] ?? "inherit" } }, "■ ");
 const kpi = (label: string, value: string, sub?: string, cls = "", title?: string) =>
-  el("div", { class: "nf-kpi", title }, el("div", { class: "nf-kl" }, label), el("div", { class: `nf-kv ${cls}` }, value),
-     sub ? el("div", { class: "nf-ks" }, sub) : null);
-const card = (head: string | Node, ...body: (Node | null)[]) => el("div", { class: "nf-card" }, el("div", { class: "nf-h" }, head), ...body);
+  el("div", { class: "kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}` }, value),
+     sub ? el("div", { class: "kpi-f" }, sub) : null);
+const card = (head: string | Node, ...body: (Node | null)[]) => el("div", { class: "card nf-card" }, el("div", { class: "card-h" }, head), ...body);
 const gap = () => el("span", { class: "nf-gap" });
 
 interface Line { name: string; color: string; dates: string[]; values: (number | null)[]; dashed?: boolean; width?: number }
@@ -46,12 +49,18 @@ function lineChart(v: View, height: number, lines: Line[], plain = false) {
   const draw = (): ISeriesApi<"Line">[] => {
     const chart = makeChart(v, box);
     const out = lines.map((s) => {
-      const series = chart.addSeries(LineSeries, { color: s.color, lineWidth: (s.width ?? 2) as any, lineStyle: s.dashed ? 2 : 0,
+      const series = chart.addSeries(LineSeries, { color: rv(s.color), lineWidth: (s.width ?? 2) as any, lineStyle: s.dashed ? 2 : 0,
                                                    priceLineVisible: false, priceFormat: plain ? numFmt : pctFmt });
       series.setData(s.dates.flatMap((d, i) => (s.values[i] == null ? [] : [{ time: d as Time, value: s.values[i]! * (plain ? 1 : 100) }])));
       return series;
     });
     chart.timeScale().fitContent();
+    v.onDispose(onThemeChange(() => {
+      chart.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+        grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
+        rightPriceScale: { borderColor: cssVar("--border") }, timeScale: { borderColor: cssVar("--border") } });
+      out.forEach((se, i) => se.applyOptions({ color: rv(lines[i].color) }));
+    }));
     return out;
   };
   return { wrap, draw };
@@ -100,8 +109,8 @@ function regressionCard(v: View, d: any, names: (f: string) => string): Block {
       headTitle: t("Beta × média anualizada do fator: quanto do excesso de retorno o fator explica", "Beta × the factor's annualised mean: how much of the excess return the factor explains") },
   ];
   const fit = lineChart(v, 220, [
-    { name: t("Excesso sobre Rf (acumulado)", "Excess over Rf (cumulative)"), color: "#ffb000", dates: r.chart.dates, values: r.chart.actual },
-    { name: t("Explicado pelos fatores (Σ β·fator)", "Explained by the factors (Σ β·factor)"), color: lightInk("#e5e7eb"), dates: r.chart.dates, values: r.chart.factors, dashed: true },
+    { name: t("Excesso sobre Rf (acumulado)", "Excess over Rf (cumulative)"), color: "var(--series-2)", dates: r.chart.dates, values: r.chart.actual },
+    { name: t("Explicado pelos fatores (Σ β·fator)", "Explained by the factors (Σ β·factor)"), color: "var(--chart-line)", dates: r.chart.dates, values: r.chart.factors, dashed: true },
   ]);
   const pts = r.rolling.points as any[];
   const roll = pts.length ? lineChart(v, 200, (r.regressors as string[]).map((f) => ({
@@ -115,7 +124,7 @@ function regressionCard(v: View, d: any, names: (f: string) => string): Block {
   if (r.errors && Object.keys(r.errors).length) info.push(`${t("Sem histórico", "No history")}: ${Object.keys(r.errors).join(", ")}`);
   info.push(...(r.notes ?? []));
   const wrap = card(head,
-    el("div", { class: "nf-kpis" },
+    el("div", { class: "kpis sm nf-kpis" },
       kpi(t("Alfa a.a.", "Alpha p.a."), signed(alpha?.beta, 2), `t (NW) ${tStat(alpha?.t_nw)}`, signClass(alpha?.beta)),
       mkt ? kpi(t("Beta de mercado", "Market beta"), num(mkt.beta, 2), `t (NW) ${tStat(mkt.t_nw)}`) : null,
       kpi("R²", num(r.r2, 2), `${t("ajustado", "adjusted")} ${num(r.r2_adj, 2)}`),
@@ -124,7 +133,7 @@ function regressionCard(v: View, d: any, names: (f: string) => string): Block {
       kpi(t("Dias", "Days"), num(r.n, 0), `${date(r.since)} → ${date(r.until)}`)),
     table(coef, cols),
     fit.wrap,
-    roll ? el("div", { class: "nf-sub" }, t(`Betas móveis (${r.rolling.days} pregões, a cada 21)`, `Rolling betas (${r.rolling.days} sessions, every 21)`)) : null,
+    roll ? el("div", { class: "sect nf-sub" }, t(`Betas móveis (${r.rolling.days} pregões, a cada 21)`, `Rolling betas (${r.rolling.days} sessions, every 21)`)) : null,
     roll?.wrap ?? null,
     info.length ? el("div", { class: "nf-note" }, info.join(" · ")) : null);
   return { wrap, draw: () => { fit.draw(); roll?.draw(); } };
@@ -175,7 +184,7 @@ register({
     v.tool.replaceChildren(
       ...WINDOWS.map((w) => el("button", { class: `chip ${w === o.window ? "on" : ""}`, onclick: () => go({ window: w }) }, w)),
       gap(),
-      el("span", { class: "nf-tool-lbl" }, t("móvel", "rolling")),
+      el("span", { class: "cap nf-tool-lbl" }, t("móvel", "rolling")),
       ...ROLLS.map((r) => el("button", { class: `chip ${r === o.roll ? "on" : ""}`, onclick: () => go({ roll: r }),
                                          title: t(`Janela móvel de ${r.slice(1)} pregões`, `${r.slice(1)}-session rolling window`) }, r.slice(1))),
       gap(), input,
@@ -233,7 +242,7 @@ register({
       el("a", { href: "https://nefin.com.br", target: "_blank", rel: "noopener noreferrer" }, "nefin.com.br")],
       d.meta.fetched_at ? ` · ${t("dados até", "data to")} ${date(d.until)}` : "");
     fill(v.body, el("div", { class: "nf-root" },
-      el("div", { class: "nf-kpis" },
+      el("div", { class: "kpis sm nf-kpis" },
         kpi(t("Período", "Period"), `${date(d.since)} → ${date(d.until)}`, `${num(d.days, 0)} ${t("pregões", "sessions")} · ${d.window}`),
         ...stats.map((s) => kpi(s.id, signed(s.ann_mean), `Sharpe ${num(s.sharpe, 2)} · t ${tStat(s.t)}`, signClass(s.ann_mean), names(s.id))),
         kpi(t("Rf a.a.", "Rf p.a."), pct(d.rf.ann, 2), `${t("acumulado", "cumulative")} ${pct(d.rf.cum, 0)}`)),
@@ -242,7 +251,7 @@ register({
       card(t("Estatísticas no período", "Statistics over the period"), table(stats, statCols)),
       rolling.wrap,
       card(t("Tabela de períodos (até a última data do arquivo)", "Period table (to the file's last date)"),
-        table(d.trailing, trailCols), el("div", { class: "nf-sub" }, t("Anos-calendário (* = incompleto)", "Calendar years (* = incomplete)")),
+        table(d.trailing, trailCols), el("div", { class: "sect nf-sub" }, t("Anos-calendário (* = incompleto)", "Calendar years (* = incomplete)")),
         table(d.years, yearCols)),
       card(t("Correlações diárias", "Daily correlations"), table(corrRows, corrCols)),
       ...(d.limits as any[]).map((n) => el("div", { class: "nf-note" }, t(n.pt, n.en))),

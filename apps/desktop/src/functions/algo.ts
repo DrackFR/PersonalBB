@@ -16,6 +16,7 @@ import { actBtn, head, pageTabs, pickField, redBar, subsRow, tabsRow } from "../
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { cssVar, makeChart } from "./charts";
+import { themedChart, tokenSeries } from "./seriespaint";
 import "./algo.css";
 
 type Any = any;  // worker payloads (algo.py / lean/engine.py result) are plain JSON
@@ -103,7 +104,7 @@ register({
 
 async function cataloguePage(v: View, o: Opts) {
   const go = (p: Partial<Opts>) => v.retail(toTails({ ...o, ...p, name: undefined }));
-  const search = el("input", { class: "fa-fld al-q", value: o.q ?? "", placeholder: t("buscar nome, descrição, símbolo…", "search name, description, symbol…"),
+  const search = el("input", { class: "field al-q", value: o.q ?? "", placeholder: t("buscar nome, descrição, símbolo…", "search name, description, symbol…"),
     spellcheck: "false" }) as HTMLInputElement;
   search.addEventListener("keydown", (e) => { if (e.key === "Enter") go({ q: search.value.trim() || undefined }); });
   loading(v, t("catálogo de algoritmos", "algorithm catalogue"));
@@ -175,7 +176,7 @@ async function strategyPage(v: View, o: Opts) {
   const id: string = s.id;
   const go = (p: Partial<Opts>) => v.retail(toTails({ ...o, ...p }));
   const inp = (val: string | undefined, ph: string, title: string, on: (x: string | undefined) => void, cls = "") => {
-    const e = el("input", { class: `fa-fld al-in ${cls}`, value: val ?? "", placeholder: ph, title, spellcheck: "false" }) as HTMLInputElement;
+    const e = el("input", { class: `field al-in ${cls}`, value: val ?? "", placeholder: ph, title, spellcheck: "false" }) as HTMLInputElement;
     const fire = () => { const x = e.value.trim(); if (x !== (val ?? "")) on(x || undefined); };
     e.addEventListener("keydown", (ev) => { if (ev.key === "Enter") fire(); });
     e.addEventListener("change", fire);
@@ -194,7 +195,7 @@ async function strategyPage(v: View, o: Opts) {
     { label: t("Automático por mercado (IB EUA, B3 0,03%, cripto 0,1%, câmbio)", "Automatic per market (IB US, B3 0.03%, crypto 0.1%, FX)"), run: () => go({ fees: undefined }) },
     { label: t("Sem custos", "No fees"), run: () => go({ fees: "ZERO" }) },
   ], "al-pick");
-  const runBtn = el("button", { class: "al-run", disabled: !info.code, title: info.code ? "" : (s.reason ?? "") }, t("▶ Executar", "▶ Run")) as HTMLButtonElement;
+  const runBtn = el("button", { class: "btn primary al-run", disabled: !info.code, title: info.code ? "" : (s.reason ?? "") }, t("▶ Executar", "▶ Run")) as HTMLButtonElement;
   const bar = el("span", { class: "al-bar" }, el("span", { class: "al-bar-in" }));
   const barIn = bar.firstChild as HTMLElement;
   const runState = el("span", { class: "fa-note al-state" }, "");
@@ -341,13 +342,13 @@ function summaryPage(res: Any): HTMLElement {
   }
   const st = res.stats ?? {};
   const bs = res.bench_stats ?? {};
-  const strip = el("div", { class: "al-strip" },
+  const strip = el("div", { class: "kpis sm al-strip" },
     ...([[t("Retorno", "Return"), signed(st.total), signClass(st.total)], ["CAGR", signed(st.cagr), signClass(st.cagr)], ["Sharpe", n2(st.sharpe), ""],
       ["Sortino", n2(st.sortino), ""], [t("Queda máx.", "Max DD"), pct(st.max_drawdown, 1), "down"], [t("Vol.", "Vol"), pct(st.vol, 1), ""],
       [`${t("Bench", "Bench")} ${res.benchmark?.id ?? ""}`, signed(st.bench_total ?? bs.total), signClass(st.bench_total ?? bs.total)],
       [t("Final", "Final"), `${money(res.final)} ${res.currency ?? ""}`, ""], [t("Ordens", "Orders"), num(res.trade_stats?.orders ?? 0, 0), ""],
       [t("Custos", "Fees"), money(res.trade_stats?.fees), ""]] as [string, string, string][])
-      .map(([k, val, c]) => el("span", { class: "al-si" }, el("span", { class: "al-k" }, k), el("span", { class: `al-v ${c}` }, val))));
+      .map(([k, val, c]) => el("div", { class: "kpi al-si" }, el("span", { class: "kpi-l al-k" }, k), el("span", { class: `kpi-v al-v ${c}` }, val))));
   const mrows = METRICS.map(([k, p, e, kind]) => ({ label: t(p, e), s: st[k], b: bs[k], kind }));
   const mcols: Col<Any>[] = [
     { key: "label", label: "" },
@@ -423,17 +424,17 @@ function notesBox(res: Any): HTMLElement {
 
 // ---- charts
 
-interface Line { name: string; color: string; values: (number | null)[]; width?: number; style?: number }
+interface Line { name: string; /** a design token ("--accent"), re-read when the theme changes */ color: string; values: (number | null)[]; width?: number; style?: number }
 
 function lineChart(v: View, height: number, dates: string[], series: Line[], fmt: "pct" | "num" = "num") {
   const box = el("div", { class: "chart-box" });
-  const legend = el("div", { class: "chart-legend" }, ...series.flatMap((s) => [el("span", { style: { color: s.color } }, `■ ${s.name}`), "   "]));
+  const legend = el("div", { class: "chart-legend" }, ...series.flatMap((s) => [el("span", { style: { color: `var(${s.color})` } }, `■ ${s.name}`), "   "]));
   const area = el("div", { class: "al-chart", style: { height: `${height}px` } }, el("div", { class: "chart-wrap" }, legend, box));
   const draw = (): IChartApi => {
-    const chart = makeChart(v, box);
+    const chart = themedChart(v, makeChart(v, box));
     for (const s of series) {
-      const ser = chart.addSeries(LineSeries, { color: s.color, lineWidth: (s.width ?? 2) as Any, lineStyle: s.style ?? 0, priceLineVisible: false,
-        priceFormat: fmt === "pct" ? { type: "custom", formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 } : { type: "price", precision: 2, minMove: 0.01 } });
+      const ser = tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar(s.color), lineWidth: (s.width ?? 2) as Any, lineStyle: s.style ?? 0, priceLineVisible: false,
+        priceFormat: fmt === "pct" ? { type: "custom", formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 }   : { type: "price", precision: 2, minMove: 0.01 } }), s.color);
       ser.setData(dates.flatMap((d, i) => (s.values[i] == null ? [] : [{ time: d as Time, value: s.values[i]! * (fmt === "pct" ? 100 : 1) }])));
     }
     chart.timeScale().fitContent();
@@ -442,11 +443,11 @@ function lineChart(v: View, height: number, dates: string[], series: Line[], fmt
   return { area, draw };
 }
 
-const PALETTE = ["--bb-amber", "--bb-cyan", "--up", "--down", "--g-a", "--g-b", "--g-c", "--g-d", "--g-e", "--bb-pale"];
+const PALETTE = ["--series-1", "--series-2", "--series-3", "--series-4", "--series-5", "--series-6", "--series-7", "--series-8", "--up", "--down"];
 
 function chartPage(v: View, res: Any): HTMLElement {
   const dates: string[] = res.dates ?? [];
-  const colS = cssVar("--bb-amber") || cssVar("--accent"), colB = cssVar("--bb-cyan") || cssVar("--g-a"), colD = cssVar("--down");
+  const colS = "--accent", colB = "--series-3", colD = "--down";
   const eq0 = res.equity?.[0] || 1;
   const charts: { area: HTMLElement; draw: () => IChartApi }[] = [];
   charts.push(lineChart(v, 280, dates, [
@@ -456,7 +457,7 @@ function chartPage(v: View, res: Any): HTMLElement {
   charts.push(lineChart(v, 120, dates, [{ name: t("Queda (drawdown)", "Drawdown"), color: colD, values: res.drawdown, width: 1 }], "pct"));
   const hold = Object.entries(res.holdings ?? {}).filter(([k]) => k !== "cash") as [string, number[]][];
   if (hold.length) {
-    charts.push(lineChart(v, 140, dates, hold.slice(0, 10).map(([k, vals], i) => ({ name: k, color: cssVar(PALETTE[i % PALETTE.length]) || colS, values: vals, width: 1 })), "pct"));
+    charts.push(lineChart(v, 140, dates, hold.slice(0, 10).map(([k, vals], i) => ({ name: k, color: PALETTE[i % PALETTE.length], values: vals, width: 1 })), "pct"));
   }
   const roll = res.rolling;
   if (roll?.dates?.length) {
@@ -473,7 +474,7 @@ function chartPage(v: View, res: Any): HTMLElement {
     const lines = names.map((n, i) => {
       const vals: (number | null)[] = ds.map(() => null);
       for (const [d, val] of ser[n]) vals[idx.get(d)!] = val;
-      return { name: n, color: cssVar(PALETTE[i % PALETTE.length]) || colS, values: vals, width: 1 };
+      return { name: n, color: PALETTE[i % PALETTE.length], values: vals, width: 1 };
     });
     const c = lineChart(v, 150, ds, lines);
     charts.push(c);

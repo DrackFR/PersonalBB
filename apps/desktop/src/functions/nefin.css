@@ -1,27 +1,23 @@
-/* NEFIN (nefin.ts): KPI strip, cards with charts and tables, attribution footer. Theme tokens only (styles.css for
-   terminal / navy / dark, shell/shell.css for modern / modern-light); numbers in the numeric stack. */
-.nf-root { position: absolute; inset: 0; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px;
-  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+/* NEFIN (nefin.ts): KPI strip (.kpis/.kpi), cards (.card) with charts and tables, attribution footer. Screen-specific parts only. */
+.nf-root { position: absolute; inset: 0; overflow: auto; padding: var(--pad); display: flex; flex-direction: column; gap: 8px;
+  color: var(--text-primary); background: var(--bg-base); }
 .nf-root table.grid { flex: none; }
-.nf-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
-.nf-kpi { min-width: 108px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
-.nf-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
-.nf-kv { font-family: var(--stack-num); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; white-space: nowrap; }
-.nf-kv.up { color: var(--up); }
-.nf-kv.down { color: var(--down); }
-.nf-ks { font-size: 10px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
-.nf-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 6px 8px; min-width: 0;
-  display: flex; flex-direction: column; gap: 6px; }
-.nf-h { font-size: 10.5px; font-weight: 600; letter-spacing: .5px; color: var(--text-muted); text-transform: uppercase; }
-.nf-hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; text-transform: none; letter-spacing: 0; }
-.nf-sub { font-size: 11px; color: var(--text-secondary); }
-.nf-chart { position: relative; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-.nf-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; right: 70px; font-size: 10.5px; }
-.nf-note { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
-.nf-err { color: var(--stale); }
-.nf-ann { color: var(--text-muted); font-size: 10px; }
+.nf-kpis { padding: 0; }
+.nf-kpis .kpi { padding: 8px 10px; }
+.nf-kpis .kpi-v.up { color: var(--up); }
+.nf-kpis .kpi-v.down { color: var(--down); }
+.nf-card { display: flex; flex-direction: column; gap: 8px; }
+.nf-card .card-h { margin: 0; }
+.nf-sub { margin: 0; color: var(--text-secondary); }
+.nf-chart { position: relative; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); overflow: hidden; }
+.nf-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; right: 70px; font-size: var(--fs-sm); }
+.nf-note { color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
+.nf-err { color: var(--warn); }
+.nf-ann { color: var(--text-muted); font-size: var(--fs-xs); }
 .nf-gap { width: 8px; }
-.nf-tool-lbl { font-size: 11px; color: var(--text-secondary); padding: 0 4px; align-self: center; }
+.nf-hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; text-transform: none; letter-spacing: 0; }
+.nf-tool-lbl { padding: 0 4px; align-self: center; }
 .nf-in { width: 96px; text-transform: uppercase; }
-.nf-attr { font-size: 11px; font-weight: 600; color: var(--text-secondary); border-top: 1px solid var(--border); padding-top: 4px; }
+.nf-attr { padding-top: 4px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; }
 .nf-attr a { color: var(--accent); }
+.nf-kpis .kpi:first-child { grid-column: span 2; }

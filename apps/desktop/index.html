@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
   <head>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta charset="UTF-8" />
@@ -8,7 +8,9 @@
   </head>
   <body>
     <div id="app">
-      <!-- Top bar (shell/topbar.ts): filled by main.ts; inside the Tauri app it moves into the window title bar. -->
+      <!-- Workspace tabs (shell/wstabs.ts): filled by main.ts; inside the Tauri app they move into the window title bar. -->
+      <nav id="wstabs"></nav>
+      <!-- Command row (shell/topbar.ts): command line, favourite shortcuts, shell controls. -->
       <header id="topbar" role="search"></header>
       <main id="grid"></main>
       <footer id="statusbar" aria-live="polite"></footer>

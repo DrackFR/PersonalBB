@@ -1,44 +1,55 @@
-/* NEWS in the look of the Bloomberg CN feed: the menu row (Criar feed | Opções ▾ | Abrir busca), the orange search bar
-   with its tokens, "Notícias | ✦ Resumo IA", amber headlines with a yellow "Tradução:" label, red for the top stories,
-   and orange signal bars for the AI relevance. */
-/* Sizes follow the panel's own text (toolbar 12–12.5 px, headlines in the table's font); families are inherited, so the
-   FONTS choices apply. The class prefix is nws-: nf- belongs to NEFIN. */
-.pmenu .nws-mi { display: inline-flex; align-items: center; padding: 0 12px; border: 0; border-right: 1px solid #4a4a4a; border-radius: 0;
-                background: none; color: #f0f0f0; font: inherit; font-size: 12.5px; cursor: pointer; }
-.pmenu .nws-mi:last-child { border-right: 0; }
-.pmenu .nws-mi:hover { background: #2e2e2e; color: #fff; }
-.nws-caret { margin-left: 6px; font-size: 10px; color: #cfcfcf; }
+/* NEWS (launchpad.ts) and the AI cells of newsai.ts: the function's menu row (Create feed | Options ▾ | Open search |
+   Signals), the search bar with its filter tokens, the "News | ✦ AI summary" row with the AI status, and the feed
+   table (headline, translation label, relevance bars, important / hot / minor rows). Tokens only; families are
+   inherited, so the FONTS choices apply. The class prefix is nws-: nf- belongs to NEFIN. */
 
-.ptool:has(.nws-search) { padding: 0; gap: 0; border-bottom: 0; }
-.nws-search { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 22px; padding: 1px 6px; background: #fb8b1e; }
-.nws-tok { display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 1px 0 6px; background: rgba(0, 0, 0, .13);
-          color: #000; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.nws-x { padding: 0 4px; border: 0; background: none; color: #000; font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
-.nws-x:hover { background: rgba(0, 0, 0, .22); }
-.ptool input.nws-q { flex: 1; min-width: 160px; height: 18px; padding: 0 2px; border: 0 !important; border-radius: 0 !important; outline: none;
-                    background: transparent !important; box-shadow: none !important; color: #000 !important; font: inherit; font-size: 12px; font-weight: 600; }
-.ptool input.nws-q::placeholder { color: #6b3500 !important; font-weight: 400; }
+/* ---- menu row (View.menu): quiet text buttons */
+.pmenu .nws-mi {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer;
+}
+.pmenu .nws-mi:hover, .pmenu .nws-mi.open { background: var(--bg-hover); color: var(--text-primary); }
+.pmenu .nws-mi:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.nws-caret { color: var(--text-muted); font-size: var(--fs-xs); }
 
-.nws-sub { flex: 1 0 100%; display: flex; align-items: center; gap: 16px; min-width: 0; padding: 3px 8px; background: #000; border-bottom: 1px solid #2f2f2f; }
-.nws-tab { color: #fff; font-size: 12.5px; font-weight: 700; }
-.nws-ai { display: inline-flex; align-items: center; gap: 6px; padding: 1px 6px; border: 0; border-radius: 0; background: none;
-         color: #f5c400; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
-.nws-ai:hover { background: #262626; }
+/* ---- toolbar (one row, reference 21): News tab, AI summary, the search field (the active filters as tokens, then the
+   input), the AI status at the right */
+.ptool:has(.nws-search) { gap: 6px; }
+.nws-search {
+  display: flex; flex: 1 1 280px; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--h-ctl); padding: 2px 6px;
+  border: 1px solid var(--field-border); border-radius: var(--r-sm); background: var(--field-bg); cursor: text;
+}
+.nws-search:focus-within { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent); }
+.nws-tok {
+  display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 1px 0 7px; border-radius: var(--r-xs);
+  background: var(--accent-soft); color: var(--accent); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap;
+}
+.nws-x { padding: 0 4px; border: 0; border-radius: var(--r-xs); background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+.nws-x:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.ptool input.nws-q, .ptool input.nws-q:focus {
+  flex: 1; min-width: 160px; height: 18px; padding: 0 2px; border: 0; border-radius: 0; outline: none;
+  background: transparent; box-shadow: none; color: var(--field-text); font: inherit; font-size: var(--fs);
+}
+.ptool input.nws-q::placeholder { color: var(--field-ph); }
+
+.nws-tabs > button { cursor: default; }
+.nws-ai { gap: 5px; }
 .nws-spark { display: inline-flex; }
-.nws-aist { margin-left: auto; min-width: 0; overflow: hidden; color: #8c8c8c; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
-.nws-aist.off { color: #c47a2c; }
-.nws-aist.busy { color: var(--bb-amber); }
+.nws-spark svg { display: block; fill: var(--accent); }
+.nws-aist { flex: 0 1 auto; max-width: 40%; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
+.nws-aist.off { color: var(--warn); }
+.nws-aist.busy { color: var(--accent); }
 
-.nws-list td.nws-h { color: #fca434; }
-.nws-trl { color: #ffd60a; }
-.nws-list tr.nws-hot td.nws-h, .nws-list tr.nws-hot td.nws-h .nws-trl { color: #ff4646; }
+/* ---- the feed: headline in the primary text, the translation label in the accent; AI score 4–5 bold, 5 red,
+   1 dimmed */
+.nws-list td.nws-h { color: var(--text-primary); }
+.nws-trl { color: var(--accent); font-weight: 500; }
+.nws-list tr.nws-hot td.nws-h, .nws-list tr.nws-hot td.nws-h .nws-trl { color: var(--down); }
 .nws-list tr.nws-low td { opacity: .55; }
-/* Important headlines (AI score 4–5) in the terminal's bold headline face, Bloomberg Prop Unicode B Bold, when a
-   Bloomberg install has registered it in Windows (never shipped with PersonalBB); else the theme's font in bold. */
-@font-face { font-family: "PBB Headline Bold"; font-weight: 700; src: local("BloombergPropUnicodeB-Bold"), local("Bloomberg Prop Unicode B Bold"); }
-html:root:not(#_) :is(.nws-list tr.nws-imp td.nws-h, .nwr-h.nws-imp, .top-hl.nws-imp) { font-family: "PBB Headline Bold", var(--sans); font-weight: 700; }
+:is(.nws-list tr.nws-imp td.nws-h, .nwr-h.nws-imp, .top-hl.nws-imp) { font-weight: 600; }
+/* relevance: five signal bars, lit up to the score (4 amber, 5 red) */
 .nws-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; vertical-align: middle; }
-.nws-bars i { display: block; width: 3px; background: #454545; }
-.nws-bars i.on { background: #f39c12; }
-.nws-bars.s5 i.on { background: #ff4646; }
-
+.nws-bars i { display: block; width: 3px; border-radius: 1px; background: var(--border-strong); }
+.nws-bars i.on { background: var(--text-secondary); }
+.nws-bars.s4 i.on { background: var(--warn); }
+.nws-bars.s5 i.on { background: var(--down); }

@@ -14,6 +14,7 @@ import { actBtn, box, boxHead, head, kvStrip, numberKeys, redBar, subsRow, tabsR
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { cssVar, makeChart } from "./charts";
+import { themedChart, tokenSeries } from "./seriespaint";
 
 type Page = { tail: string; pt: string; en: string; kind: "list" | "fomc" | "copom" | "cpi" };
 const PAGES: Page[] = [
@@ -77,7 +78,7 @@ register({
     if (p.detail) return renderDetail(v, p);
     lastList.set(v.panelId, v.ctx.tails);
     const go = (pg: Page, vn = p.venue) => v.retail([pg.tail, ...(vn[0] ? [vn[0]] : [])].filter((x) => x !== "TOP"));
-    const input = el("input", { class: "fa-fld pred-q", placeholder: t("buscar (ex.: inflação brasil, bitcoin, eleição)", "search (e.g. brazil inflation, bitcoin)"),
+    const input = el("input", { class: "field pred-q", placeholder: t("buscar (ex.: inflação brasil, bitcoin, eleição)", "search (e.g. brazil inflation, bitcoin)"),
       value: p.q ?? "", spellcheck: "false",
       onkeydown: (e: KeyboardEvent) => {
         e.stopPropagation();  // typing here is a search, not the terminal's command line
@@ -138,28 +139,26 @@ register({
 
 // ------------------------------------------------------------------ detail page
 
-function lineColors(): string[] {
-  const c = [cssVar("--bb-amber"), cssVar("--bb-cyan"), cssVar("--up"), cssVar("--down"), cssVar("--text-primary")];
-  return c.map((x, i) => x || ["#e0993f", "#7fcfdb", "#4caf50", "#ff6b6b", "#ddd"][i]);
-}
+/** Line tokens of the outcomes (re-read when the theme changes). */
+const LINE_TOKENS = ["--series-1", "--series-2", "--series-3", "--series-4", "--series-5", "--series-6", "--series-7", "--series-8"];
 
 function probChart(v: View, series: { id: string; name: string; points: [number, number][] }[], sel: string | null) {
   const boxEl = el("div", { class: "chart-box pred-chart-box" });
-  const colors = lineColors();
+  const tok = (i: number) => LINE_TOKENS[i % LINE_TOKENS.length];
   const legend = el("div", { class: "pred-legend" }, ...series.map((s, i) =>
-    el("span", { style: { color: colors[i % colors.length] }, class: s.id === sel ? "on" : "" }, `■ ${outName(s.name)}`)));
+    el("span", { style: { color: `var(${tok(i)})` }, class: s.id === sel ? "on" : "" }, `■ ${outName(s.name)}`)));
   const wrap = el("div", { class: "pred-chart" }, legend, boxEl);
   requestAnimationFrame(() => {
     if (!boxEl.isConnected) return;
-    const chart = makeChart(v, boxEl);
+    const chart = themedChart(v, makeChart(v, boxEl));
     const fmt = (x: number) => `${num(x, x < 1 ? 2 : 0)}%`;
     chart.applyOptions({ localization: { priceFormatter: fmt }, timeScale: { timeVisible: true, secondsVisible: false } });
     series.forEach((s, i) => {
       const seen = new Set<number>();
       const data = s.points.filter(([ts]) => (seen.has(ts) ? false : (seen.add(ts), true)))
         .map(([ts, p]) => ({ time: ts as Time, value: p * 100 }));
-      const line = chart.addSeries(LineSeries, { color: colors[i % colors.length], lineWidth: (s.id === sel ? 3 : 2) as any,
-        priceFormat: { type: "custom", formatter: fmt, minMove: 0.01 }, priceLineVisible: false, lastValueVisible: true });
+      const line = tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar(tok(i)), lineWidth: (s.id === sel ? 3 : 2) as any,
+        priceFormat: { type: "custom", formatter: fmt, minMove: 0.01 }, priceLineVisible: false, lastValueVisible: true }), tok(i));
       line.setData(data);
     });
     chart.timeScale().fitContent();

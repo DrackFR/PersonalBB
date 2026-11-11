@@ -5,10 +5,11 @@ import { big, date, t } from "../format";
 import { history, settings } from "../state";
 import { el, loading, showError, table, toast } from "../ui";
 import { register } from "../command";
+import "./system.css";
 import { applyBodyToAll, fontAvailable, loadFontFile, resetAllFonts, resetFont, roleFont, useSystemFont, type FontRole } from "../fonts";
 
-/** Theme label for FONTS (the command values stay "terminal" / "navy"). */
-const themeName = (th: string) => (th === "dark" ? "Alternative Terminal" : "The Terminal");
+/** Theme label for FONTS (the :theme values are "dark" / "light"). */
+const themeName = (th: "dark" | "light") => (th === "light" ? t("Claro", "Light") : t("Escuro", "Dark"));
 
 const visible = () => [...registry.values()].filter((d) => !d.name.includes("."));
 
@@ -26,15 +27,15 @@ register({
       if (v.signal.aborted) return;
       target = lookup(target.name) ?? target;
       v.subtitle(target.name);
-      v.body.replaceChildren(el("div", { class: "help" },
+      v.body.replaceChildren(el("div", { class: "help sys" },
         el("h3", {}, `${target.name} — ${t(...target.title)}`),
         el("p", {}, el("code", {}, target.usage)),
         el("p", {}, t(...target.help)),
         target.aliases?.length ? el("p", {}, t("Aliases (com :alias on): ", "Aliases (with :alias on): "), el("code", {}, target.aliases.join(", "))) : null,
-        el("p", {}, el("button", { class: "chip", onclick: () => v.run("HELP") }, t("← catálogo", "← catalogue")))));
+        el("p", {}, el("button", { class: "btn sm", onclick: () => v.run("HELP") }, t("← catálogo", "← catalogue")))));
       return;
     }
-    v.body.replaceChildren(el("div", { class: "help" },
+    v.body.replaceChildren(el("div", { class: "help sys" },
       el("h3", {}, t("Gramática", "Grammar")),
       el("p", {}, el("code", {}, "[TICKER [EQ|FX|FUT|IDX|FUND|BOND|MACRO]] FUNÇÃO [tails…]"), " · ", el("code", {}, "FUNÇÃO [TICKER] [tails…]"), " · ", el("code", {}, ":lang pt|en  :tz <IANA>  :alias on|off  :snap on|off")),
       el("p", {}, t("Ticker sozinho mantém a função do painel (ou DESC). O ticker digitado é enviado aos outros painéis do mesmo grupo (A–F) que não estejam fixados (⊡).",
@@ -43,8 +44,8 @@ register({
       el("p", {}, "Ctrl+K / F2 / " + t("digitar letras", "type letters") + " → " + t("linha de comando", "command line") + " · Tab " + t("completa", "completes") + " · Esc " + t("limpa / volta ao painel", "clears / back to panel") +
         " · Alt+← " + t("voltar", "back") + " · Ctrl+1–9 " + t("painel", "panel") + " · F1 " + t("ajuda", "help") + " · Ctrl+Shift+E " + t("exportar CSV", "export CSV") + " · Ctrl+C " + t("copia tabela (TSV)", "copies table (TSV)") +
         " · Ctrl+" + t("roda", "wheel") + " / Ctrl+= / Ctrl+- / Ctrl+0 " + t("zoom do painel", "panel zoom")),
-      el("p", {}, t("Teclas amarelas: depois do ticker, F8 Equity, F10 Index, F11 Curncy e F12 Comdty acrescentam o setor (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) e F9 Govt leva ao BOND; Enter executa. Com a linha vazia abrem o panorama do mercado: MOST, CURVE BR, WEI, CROSS e GLCO.",
-                    "Yellow keys: after a ticker, F8 Equity, F10 Index, F11 Curncy and F12 Comdty add the sector (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) and F9 Govt goes to BOND; Enter runs it. On an empty line they open the market overview: MOST, CURVE BR, WEI, CROSS and GLCO.")),
+      el("p", {}, t("Teclas de função: depois do ticker, F8 Equity, F10 Index, F11 Curncy e F12 Comdty acrescentam o setor (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) e F9 Govt leva ao BOND; Enter executa. Com a linha vazia abrem o panorama do mercado: MOST, CURVE BR, WEI, CROSS e GLCO.",
+                    "Function keys: after a ticker, F8 Equity, F10 Index, F11 Curncy and F12 Comdty add the sector (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) and F9 Govt goes to BOND; Enter runs it. On an empty line they open the market overview: MOST, CURVE BR, WEI, CROSS and GLCO.")),
       el("p", {}, t("Shell: ", "Shell: "), el("code", {}, "LAYOUT 2x2|1+2|3x1|1|AUTO|CASCADE · FLOAT · GROUP A–F · PIN · BACK · CLEAR")),
       el("h3", {}, t("Janelas", "Windows")),
       el("p", {}, t("Cada painel é uma janela livre: arraste pelo cabeçalho, redimensione por qualquer borda ou canto, sobreponha; o clique traz para a frente. Com o encaixe ligado (",
@@ -55,11 +56,9 @@ register({
       el("p", {}, t("Abas: o + abre uma aba no painel; arraste uma aba para reordenar, para outro painel (ela muda de painel), para a área de trabalho vazia (vira um painel) ou para fora da janela do app (vira uma janela própria); duplo clique renomeia, botão do meio fecha, botão direito tem o resto. Ativos: botão direito em qualquer ticker (W, notícias, cabeçalho do painel…) abre as funções dele; arraste-o para outro painel para carregá-lo ali. Workspaces guardam também as janelas destacadas e o lugar delas em cada monitor; no app instalado, as janelas voltam onde estavam ao reabrir. Janelas independentes (estilo Bloomberg; menu do workspace ou :windows on): cada painel vira uma janela própria, que você espalha pelos monitores, e esta janela vira uma barra fina com a linha de comando — o comando vai para a última janela usada (sem nenhuma, abre uma nova), Ctrl+T abre outra janela e Ctrl+1–9 traz a n-ésima para a frente; desligar traz todas de volta como painéis.",
                     "Tabs: + opens a tab in the panel; drag a tab to reorder, onto another panel (it moves there), onto the empty desktop (it becomes a panel) or out of the app window (a window of its own); double-click renames, middle-click closes, right-click has the rest. Securities: right-click any ticker (W, news, the panel header…) for its functions; drag it onto another panel to load it there. Workspaces also keep the popped-out windows and their place on each monitor; in the installed app the windows come back where they were when it reopens. Independent windows (Bloomberg style; workspace menu or :windows on): every panel becomes a window of its own, to spread over the monitors, and this window becomes a thin bar with the command line — commands go to the window used last (with none, a new one opens), Ctrl+T opens another window and Ctrl+1–9 brings the n-th to the front; turning it off brings them all back as panels.")),
       el("h3", {}, t("Funções", "Functions")),
-      table(visible().map((d) => ({ name: d.name, title: t(...d.title), usage: d.usage })), [
-        { key: "name", label: t("Função", "Function"), fmt: (x) => el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); v.run(`HELP ${x}`); } }, x) },
-        { key: "title", label: t("Descrição", "Description") },
-        { key: "usage", label: t("Uso", "Usage"), fmt: (x) => el("code", {}, x) },
-      ]),
+      el("div", { class: "cmd-list", role: "list" }, ...visible().map((d) =>
+        el("a", { href: "#", class: "cmd-row", role: "listitem", onclick: (e: Event) => { e.preventDefault(); v.run(`HELP ${d.name}`); } },
+          el("span", { class: "mn" }, d.name), el("span", { class: "tt" }, t(...d.title)), el("span", { class: "us", title: d.usage }, d.usage)))),
       el("h3", {}, t("Fontes e limites", "Sources and limits")),
       el("p", {}, t("Dados oficiais: CVM (ODbL), BCB SGS. Cotações: brapi (gratuito ≈3 meses) e arquivos COTAHIST da B3 baixados manualmente (IMPORT) — a B3 proíbe coleta automatizada, por isso nada é raspado. FRED requer chave gratuita. 'DEMO3' é uma companhia fictícia de teste (FIXTURE). Não há dados em tempo real, consenso ou preços avaliados.",
                     "Official data: CVM (ODbL), BCB SGS. Prices: brapi (free ≈3 months) and manually downloaded B3 COTAHIST files (IMPORT) — B3 forbids automated collection, so nothing is scraped. FRED needs a free key. 'DEMO3' is a fictional test company (FIXTURE). No real-time data, consensus or evaluated prices."))));
@@ -92,7 +91,7 @@ register({
     const input = el("input", { type: "file", accept: ".zip,.txt,.ZIP,.TXT", multiple: true, style: { display: "none" } }) as HTMLInputElement;
     const log = el("div");
     const drop = el("div", { class: "drop", tabindex: "0", onclick: () => input.click(), onkeydown: (e: KeyboardEvent) => e.key === "Enter" && input.click() },
-      el("div", { style: { fontSize: "15px", marginBottom: "6px" } }, t("Fonte requer download manual — solte o arquivo aqui", "Source requires manual download — drop the file here")),
+      el("div", { class: "drop-t" }, t("Fonte requer download manual — solte o arquivo aqui", "Source requires manual download — drop the file here")),
       el("div", {}, t("ou clique para escolher · ", "or click to choose · "),
         el("a", { href: "https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/",
                   target: "_blank", rel: "noopener noreferrer", onclick: (e: Event) => e.stopPropagation() }, t("abrir página da B3", "open B3 page"))));
@@ -106,7 +105,7 @@ register({
           toast(t("COTAHIST importado", "COTAHIST imported"));
         } catch (e) {
           row.textContent = `${f.name}: ${(e as Error).message}`;
-          row.style.borderLeftColor = "var(--down)";
+          row.className = "note warn";
         }
       }
     };
@@ -126,8 +125,8 @@ register({
   title: ["Fontes e tema", "Fonts and theme"],
   usage: "FONTS",
   help: [
-    "Uma fonte por tipo de texto: texto padrão (corpo, tabelas, notícias, rótulos), cabeçalhos (barras de título, cabeçalhos de tabela, menus, seções), números (células numéricas, preços, blocos do GD, GMM, horas do CLOCK), linha de comando e campos, e monoespaçada (SQL do QL, códigos, chaves). Para cada um, use uma fonte instalada no Windows (nome + Usar) ou carregue um arquivo (.ttf/.otf/.woff/.woff2); Padrão volta à fonte do tema — os outros tipos seguem o texto padrão enquanto estiverem em Padrão (Aplicar a todos faz isso de uma vez). As fontes proprietárias de terminais comerciais não são distribuídas com o app; se você tiver licença e a fonte instalada, informe o nome. Os arquivos ficam apenas neste computador. Tema: :theme modern | modern-light | terminal | navy | dark (moderno, moderno claro, marinho, escuro); no tema moderno, o botão da lua alterna escuro ↔ claro.",
-    "One font per kind of text: default text (body, tables, news, labels), headers (title bars, table headers, menus, sections), numbers (numeric cells, prices, GD tiles, GMM, CLOCK times), command line & fields, and fixed (QL SQL, code, keys). For each, use a font installed on Windows (name + Use) or load a file (.ttf/.otf/.woff/.woff2); Default goes back to the theme font — the other kinds follow default text while on Default (Apply to all does that in one go). Commercial terminals' proprietary fonts are not shipped with the app; if you are licensed and have it installed, enter its name. Files stay on this computer only. Theme: :theme modern | modern-light | terminal | navy | dark; in the modern themes the moon button toggles dark ↔ light.",
+    "Uma fonte por tipo de texto: texto padrão (corpo, tabelas, notícias, rótulos), cabeçalhos (barras de título, cabeçalhos de tabela, menus, seções), números (células numéricas, preços, blocos do GD, GMM, horas do CLOCK), linha de comando e campos, e monoespaçada (SQL do QL, códigos, chaves). Para cada um, use uma fonte instalada no Windows (nome + Usar) ou carregue um arquivo (.ttf/.otf/.woff/.woff2); Padrão volta à fonte do tema — os outros tipos seguem o texto padrão enquanto estiverem em Padrão (Aplicar a todos faz isso de uma vez). As fontes proprietárias de terminais comerciais não são distribuídas com o app; se você tiver licença e a fonte instalada, informe o nome. Os arquivos ficam apenas neste computador. Tema: :theme dark | light (escuro, claro); o botão da lua na barra de cima alterna escuro ↔ claro.",
+    "One font per kind of text: default text (body, tables, news, labels), headers (title bars, table headers, menus, sections), numbers (numeric cells, prices, GD tiles, GMM, CLOCK times), command line & fields, and fixed (QL SQL, code, keys). For each, use a font installed on Windows (name + Use) or load a file (.ttf/.otf/.woff/.woff2); Default goes back to the theme font — the other kinds follow default text while on Default (Apply to all does that in one go). Commercial terminals' proprietary fonts are not shipped with the app; if you are licensed and have it installed, enter its name. Files stay on this computer only. Theme: :theme dark | light; the moon button in the top bar toggles dark ↔ light.",
   ],
   render(v) {
     // Every font change re-renders this screen (and the chart panels) through the FONTS_CHANGED event (main.ts).
@@ -158,8 +157,8 @@ register({
         if (!f) return;
         try { await loadFontFile(role, f); refresh(); } catch { toast(t("Arquivo não é uma fonte válida", "Not a valid font file")); }
       });
-      const sysName = el("input", { placeholder: t("nome de fonte instalada, ex.: Segoe UI, Consolas", "installed font name, e.g. Segoe UI, Consolas"),
-                                    value: c.source === "system" ? c.name : "", style: { width: "260px" } }) as HTMLInputElement;
+      const sysName = el("input", { class: "field", placeholder: t("fonte instalada, ex.: Segoe UI, Consolas", "installed font, e.g. Segoe UI, Consolas"),
+                                    "aria-label": t("Fonte instalada", "Installed font"), value: c.source === "system" ? c.name : "" }) as HTMLInputElement;
       const useSys = async () => {
         const name = sysName.value.trim();
         // An empty field is not a reset (that is "Padrão"): it would also delete an uploaded file.
@@ -170,12 +169,11 @@ register({
         refresh(missing); // keep the warning on screen
       };
       sysName.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useSys(); } });
-      return el("div", { "data-font-role": role },
-        el("div", { class: "sect", style: { display: "flex", gap: "10px" } }, el("span", {}, label),
-          el("span", { style: { marginLeft: "auto", fontWeight: "400", color: "var(--text-muted)" } }, describe(role))),
-        el("div", { class: role === "num" ? "num" : "", style: { fontFamily: stack, padding: "3px 8px 0", fontSize: "15px", textAlign: "left", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" } }, sample),
-        el("div", { class: "form", style: { paddingTop: "3px" } },
-          el("label", {}, t("Fonte instalada", "Installed font"), sysName),
+      return el("div", { class: "sys-row", "data-font-role": role },
+        el("div", { class: "sys-l" }, el("b", {}, label), el("span", {}, describe(role)),
+          el("div", { class: `sys-sample ${role === "num" ? "num" : ""}`, style: { fontFamily: stack } }, sample)),
+        el("div", { class: "sys-c" },
+          sysName,
           el("button", { class: "btn", onclick: useSys }, t("Usar", "Use")),
           el("button", { class: "btn primary", onclick: () => file.click() }, t("Carregar arquivo…", "Load file…")), file,
           el("button", { class: "btn", onclick: async () => { await resetFont(role); refresh(); } }, t("Padrão", "Default")),
@@ -184,15 +182,20 @@ register({
                              onclick: async () => { await applyBodyToAll(); refresh(); } }, t("Aplicar a todos", "Apply to all"))
             : null));
     };
-    v.body.replaceChildren(
-      el("dl", { class: "kv" }, el("dt", {}, t("Tema", "Theme")), el("dd", {}, themeName(settings.theme))),
+    v.body.replaceChildren(el("div", { class: "sys-page" },
+      el("h3", { class: "sys-h" }, t("Tema", "Theme")),
+      el("div", { class: "sys-row" },
+        el("div", { class: "sys-l" }, el("b", {}, t("Tema", "Theme")), el("span", {}, t("Escuro ou claro; o botão da lua na barra de cima também alterna.", "Dark or light; the moon button in the top bar toggles it too."))),
+        el("div", { class: "sys-c" }, el("div", { class: "seg", role: "group", "aria-label": t("Tema", "Theme") },
+          ...(["dark", "light"] as const).map((th) => el("button", { type: "button", "aria-pressed": String(settings.theme === th), class: settings.theme === th ? "on" : "",
+                                                                      onclick: () => v.run(`:theme ${th}`) }, themeName(th)))))),
+      el("h3", { class: "sys-h" }, t("Fontes", "Fonts")),
       ...roles.map(row),
-      el("div", { class: "form" },
-        el("button", { class: "btn", onclick: async () => { await resetAllFonts(); refresh(); } }, t("Restaurar padrão", "Reset all"))),
-      el("div", { class: "form" },
-        ...(["classic", "dark"] as const).map((th) => el("button", { class: `chip ${settings.theme === th ? "on" : ""}`, onclick: () => v.run(`:theme ${th}`) }, themeName(th)))),
+      el("div", { class: "sys-row" },
+        el("div", { class: "sys-l" }, el("b", {}, t("Restaurar padrão", "Reset all")), el("span", {}, t("Todos os tipos de texto voltam à fonte do tema.", "Every kind of text goes back to the theme font."))),
+        el("div", { class: "sys-c" }, el("button", { class: "btn", onclick: async () => { await resetAllFonts(); refresh(); } }, t("Restaurar padrão", "Reset all")))),
       el("div", { class: "note" }, t("Arquivos de fonte comerciais costumam ter licença restrita: carregue apenas fontes que você tem direito de usar.",
-                                     "Commercial font files are usually restrictively licensed: load only fonts you are entitled to use.")));
+                                     "Commercial font files are usually restrictively licensed: load only fonts you are entitled to use."))));
     v.status({ source: t("preferências locais", "local preferences"), badge: "manual", badgeText: "local" });
   },
 });
@@ -206,14 +209,18 @@ register({
     loading(v, "worker");
     try {
       const s = await api("/api/status", { signal: v.signal });
-      const kv = (k: string, val: string) => [el("dt", {}, k), el("dd", {}, val)];
-      v.body.replaceChildren(el("dl", { class: "kv" },
-        ...kv(t("Modo", "Mode"), s.mode),
-        ...kv(t("Dados (cache imutável)", "Data (immutable cache)"), s.data_dir),
-        ...kv(t("Estado (sqlite)", "State (sqlite)"), s.state_dir),
-        ...kv(t("Cache bruto", "Raw cache"), `${big(s.raw_cache.bytes)}B · ${s.raw_cache.files} ${t("arquivos", "files")} · ${t("teto", "cap")} ${big(s.raw_cache.limit_bytes)}B`),
-        ...kv(t("Cadastro", "Registry"), s.universe.tickers + (s.universe.error ? ` (${s.universe.error})` : "")),
-        ...Object.entries(s.counts).flatMap(([k, n]) => kv(k, String(n)))));
+      const row = (label: string, desc: string, val: string) => el("div", { class: "sys-row" },
+        el("div", { class: "sys-l" }, el("b", {}, label), el("span", {}, desc)), el("div", { class: "sys-val" }, val));
+      v.body.replaceChildren(el("div", { class: "sys-page" },
+        el("h3", { class: "sys-h" }, t("Worker", "Worker")),
+        row(t("Modo", "Mode"), t("De onde o worker tira os dados.", "Where the worker takes its data from."), s.mode),
+        row(t("Dados (cache imutável)", "Data (immutable cache)"), t("Pasta dos dados públicos baixados.", "Folder of the downloaded public data."), s.data_dir),
+        row(t("Estado (sqlite)", "State (sqlite)"), t("Pasta do banco com as suas informações.", "Folder of the database with your own records."), s.state_dir),
+        row(t("Cache bruto", "Raw cache"), t("Arquivos brutos guardados, com o teto de espaço.", "Stored raw files, with the space cap."),
+            `${big(s.raw_cache.bytes)}B · ${s.raw_cache.files} ${t("arquivos", "files")} · ${t("teto", "cap")} ${big(s.raw_cache.limit_bytes)}B`),
+        row(t("Cadastro", "Registry"), t("Tickers no cadastro de ativos.", "Tickers in the security registry."), s.universe.tickers + (s.universe.error ? ` (${s.universe.error})` : "")),
+        el("h3", { class: "sys-h" }, t("Registros", "Records")),
+        el("div", { class: "sys-counts" }, ...Object.entries(s.counts).map(([k, n]) => el("div", { class: "kvt" }, el("span", {}, k), el("span", {}, String(n)))))));
       v.status({ source: "worker", badge: "fresh", badgeText: "ok" });
     } catch (e) {
       showError(v, e);

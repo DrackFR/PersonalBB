@@ -1,0 +1,53 @@
+/* DOM (dom.ts) and TAS (tas.ts): the live order-book ladder and the tape (references 35 / 2 and 34).
+   Kit classes do the rest: table.grid.lined, .bar-fill (.up / .down.l), .seg, .ibtn, .cap, .note, td.flash-up/down. */
+
+.lb { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* header line: SYMBOL  SPREAD 0.01  BID 3,473.365  ASK 4,258.337 ……… (stream icon) */
+.lb-head {
+  display: flex; flex: none; align-items: center; gap: 6px; min-height: calc(var(--h-ctl) + 12px); padding: 4px 6px 4px var(--pad);
+  border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden;
+}
+.lb-sym { margin-right: 10px; color: var(--text-primary); font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.lb-head .cap { margin-left: 10px; }
+.lb-head .lb-sym + .cap { margin-left: 0; }
+.lb-v { padding: 0 2px; border-radius: var(--r-xs); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+/* the header's last price flashes like the kit's td.flash-up/down (same direction tokens) */
+@keyframes lb-flash-up { from { background: color-mix(in srgb, var(--up) 45%, transparent); } to { background: transparent; } }
+@keyframes lb-flash-down { from { background: color-mix(in srgb, var(--down) 45%, transparent); } to { background: transparent; } }
+.lb-v.flash-up { animation: lb-flash-up 1.6s ease-out; }
+.lb-v.flash-down { animation: lb-flash-down 1.6s ease-out; }
+.lb-paused { display: none; }
+.lb.paused .lb-paused { display: inline; color: var(--warn); }
+.lb-note { flex: none; margin: 4px var(--pad) 0; }
+.lb-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+/* shared table look: fixed columns, venue / side muted, sizes primary */
+table.grid.lb-grid { table-layout: fixed; }
+table.grid.lb-grid :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.grid.lb-grid td.lb-venue { color: var(--text-muted); }
+table.grid.lb-grid td.lb-empty { padding: 12px; color: var(--text-muted); text-align: center; }
+
+/* DOM ladder: VENUE | SIZE | BID || ASK | SIZE | VENUE. The size bar spans the whole cell: bids grow from the right
+   edge toward the centre, asks from the left edge (.bar-fill / .bar-fill.l), so the walls line up at the middle. */
+table.grid.dom-ladder th:nth-child(1), table.grid.dom-ladder th:nth-child(6) { width: 19%; }
+table.grid.dom-ladder th:nth-child(2), table.grid.dom-ladder th:nth-child(5) { width: 17%; }
+table.grid.dom-ladder th:nth-child(3), table.grid.dom-ladder th:nth-child(4) { width: 14%; }
+table.grid.dom-ladder td.lb-sz { padding: 0; color: var(--text-primary); }
+table.grid.dom-ladder td.lb-sz > .bar-fill { display: block; padding: 0 8px; }
+/* a size that changed flashes lighter than the kit's cell flash, so the bars stay readable at 1 s */
+@keyframes lb-flash-up-soft { from { background: color-mix(in srgb, var(--up) 22%, transparent); } to { background: transparent; } }
+@keyframes lb-flash-down-soft { from { background: color-mix(in srgb, var(--down) 22%, transparent); } to { background: transparent; } }
+table.grid.dom-ladder td.lb-sz.flash-up { animation: lb-flash-up-soft .9s ease-out; }
+table.grid.dom-ladder td.lb-sz.flash-down { animation: lb-flash-down-soft .9s ease-out; }
+
+/* TAS tape: TIME (UTC) | PRICE | SIZE | EXCHANGE | SIDE */
+table.grid.tas-tape th:nth-child(1) { width: 21%; }
+table.grid.tas-tape th:nth-child(2), table.grid.tas-tape th:nth-child(3) { width: 19%; }
+table.grid.tas-tape th:nth-child(4) { width: 24%; }
+table.grid.tas-tape th:nth-child(5) { width: 17%; }
+table.grid.tas-tape td.tas-time { color: var(--text-secondary); }
+table.grid.tas-tape td.tas-sz { color: var(--text-primary); }
+table.grid.tas-tape tr.tas-gap > td {
+  height: 16px; padding: 0 8px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-xs); text-align: center;
+}

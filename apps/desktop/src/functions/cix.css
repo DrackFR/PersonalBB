@@ -1,37 +1,31 @@
-/* CIX: amber input fields on the field lines, the index chart, the statistics table and the monthly heat table.
-   Written once for both terminal themes through the --bb-* tokens (theme-classic.css / theme-alt.css). */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-fields { display: flex; flex-direction: column; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-line { height: 21px; gap: 5px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-line .fa-lbl { margin-left: 6px; font-size: 12.5px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-in {
-  height: 16px; padding: 0 4px; border: 0; outline: 0; background: var(--bb-field); color: var(--bb-field-text);
-  font: 12.5px/16px var(--sans); font-variant-numeric: tabular-nums; text-transform: uppercase;
-}
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-in::placeholder { color: var(--bb-field-ph); text-transform: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-in:focus { outline: 1px solid var(--text-primary); outline-offset: -1px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-in.cx-name { width: 110px; font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-in.cx-mem { flex: 0 1 420px; min-width: 140px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-pick .fa-fld { min-width: 34px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-go {
-  height: 16px; padding: 0 6px; border: 0; background: var(--bb-red); color: var(--bb-red-text); font: 12px/16px var(--sans); cursor: pointer;
-}
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-go b { color: var(--bb-amber); font-weight: 400; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-go:hover { background: var(--bb-red-top); }
+/* CIX: custom index builder — field lines, the index chart, the statistics table and the monthly heat table.
+   Tokens only; one rule set for both themes. */
+.cx-fields { display: flex; flex-direction: column; gap: 4px; padding: 6px var(--pad); }
+.cx-line { height: auto; min-height: var(--h-ctl); gap: 6px; flex-wrap: wrap; }
+.cx-line .fa-lbl { margin-left: 6px; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.cx-in { font-variant-numeric: tabular-nums; text-transform: uppercase; }
+.cx-in::placeholder { text-transform: none; }
+.cx-in.cx-name { width: 110px; font-weight: 500; }
+.cx-in.cx-mem { flex: 0 1 420px; min-width: 140px; }
+.cx-pick .fa-fld { min-width: 34px; }
+.cx-key { opacity: .7; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-host { height: 100%; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-page { display: flex; flex-direction: column; gap: 4px; padding: 2px 2px 10px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-chart { position: relative; height: 340px; min-height: 220px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-chart.cx-chart-s { height: 300px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-row { display: flex; gap: 4px; align-items: flex-start; flex-wrap: wrap; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-row > .scr-box:first-child { flex: 1 1 380px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-row > .scr-box:last-child { flex: 1 1 420px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-note { padding: 2px 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.cx-host { height: 100%; }
+.cx-page { display: flex; flex-direction: column; gap: 8px; padding: 6px var(--pad) 10px; }
+.cx-chart { position: relative; height: 340px; min-height: 220px; }
+.cx-chart.cx-chart-s { height: 300px; }
+.cx-row { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.cx-row > .scr-box:first-child { flex: 1 1 380px; }
+.cx-row > .scr-box:last-child { flex: 1 1 420px; }
+.cx-note { padding: 2px 6px; color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.45; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) table.cx-tbl { border-collapse: collapse; width: 100%; font: 12.5px/1 var(--sans); font-variant-numeric: tabular-nums; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-tbl th { height: 19px; padding: 0 7px; background: var(--hdr); color: var(--text-primary); font-weight: 400; text-align: right; white-space: nowrap; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-tbl th:first-child, html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-tbl td:first-child { text-align: left; color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-tbl td { height: 19px; padding: 0 7px; text-align: right; color: var(--text-primary); border-bottom: 1px solid var(--border); white-space: nowrap; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-heat td.cx-h { --cx-h: 0%; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-heat td.cx-h.up { background: color-mix(in srgb, var(--up) calc(var(--cx-h) * 0.5), transparent); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-heat td.cx-h.down { background: color-mix(in srgb, var(--down) calc(var(--cx-h) * 0.5), transparent); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .cx-heat td.cx-tot { font-weight: 600; border-left: 1px solid var(--border); }
+table.cx-tbl { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.cx-tbl th { height: var(--h-row); padding: 0 8px; background: var(--hdr); color: var(--hdr-text); font-size: var(--fs-xs); letter-spacing: var(--ls-caps);
+  text-transform: uppercase; font-weight: 400; text-align: right; white-space: nowrap; }
+.cx-tbl th:first-child, .cx-tbl td:first-child { text-align: left; }
+.cx-tbl td { height: var(--h-row); padding: 0 8px; text-align: right; color: var(--text-primary); border-bottom: 1px solid var(--border-faint); white-space: nowrap; }
+.cx-tbl td:first-child { color: var(--text-secondary); }
+.cx-heat td.cx-h { --cx-h: 0%; }
+.cx-heat td.cx-h.up { background: color-mix(in srgb, var(--heat-up) calc(var(--cx-h) * 0.6), transparent); }
+.cx-heat td.cx-h.down { background: color-mix(in srgb, var(--heat-down) calc(var(--cx-h) * 0.6), transparent); }
+.cx-heat td.cx-tot { font-weight: 500; border-left: 1px solid var(--border); }

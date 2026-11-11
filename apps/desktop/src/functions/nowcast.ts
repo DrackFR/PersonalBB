@@ -8,7 +8,8 @@ import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { PALETTE, card, chip, gap, kpi, lineChart, note, signedNum, sourceLine } from "./altdata";
+import { PALETTE, card, gap, kpi, lineChart, note, signedNum, sourceLine } from "./altdata";
+import { seg } from "./macrokit";
 
 const month = (m: string | null | undefined) => (m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : "—");
 const pp = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}%`);
@@ -163,7 +164,7 @@ function brCards(v: View, d: any, go: (p: Partial<ReturnType<typeof parseTermp>>
     { name: t("Regra de Taylor", "Taylor rule"), color: PALETTE[0], dates: months, values: rows.map((x) => x.taylor) },
     { name: t("Hiato do produto", "Output gap"), color: PALETTE[2], dates: months, values: rows.map((x) => x.gap), bars: true }], (x) => `${num(x, 1)}%`);
   const input = (k: "r_star" | "a_pi" | "a_y", tag: string, value: number, title: string) => {
-    const i = el("input", { class: "alt-in", value: String(value), title }) as HTMLInputElement;
+    const i = el("input", { class: "field sm num alt-in", value: String(value), title }) as HTMLInputElement;
     i.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && i.value.trim() && Number.isFinite(Number(i.value.replace(",", ".")))) go({ [k]: i.value.replace(",", ".") });
     });
@@ -196,8 +197,8 @@ function brCards(v: View, d: any, go: (p: Partial<ReturnType<typeof parseTermp>>
              ...input("r_star", "r*", P.r_star, t("Juro real neutro, % a.a. (Enter)", "Neutral real rate, % p.a. (Enter)")),
              ...input("a_pi", "aπ", P.a_pi, t("Peso do desvio da inflação esperada da meta (Enter)", "Weight of expected inflation minus target (Enter)")),
              ...input("a_y", "ay", P.a_y, t("Peso do hiato do produto (Enter)", "Weight of the output gap (Enter)")), gap(),
-             chip(t("Hiato em tempo real", "Real-time gap"), !o.two, () => go({ two: false }), t("HP unilateral: cada mês só com dados até ele", "One-sided HP: each month with data up to it only")),
-             chip(t("Hiato revisado", "Revised gap"), o.two, () => go({ two: true }), t("HP bilateral na amostra toda (usa o futuro)", "Two-sided HP on the whole sample (uses the future)"))),
+             seg([{ label: t("Hiato em tempo real", "Real-time gap"), on: !o.two, run: () => go({ two: false }), title: t("HP unilateral: cada mês só com dados até ele", "One-sided HP: each month with data up to it only") },
+                  { label: t("Hiato revisado", "Revised gap"), on: o.two, run: () => go({ two: true }), title: t("HP bilateral na amostra toda (usa o futuro)", "Two-sided HP on the whole sample (uses the future)") }], "sm")),
         L ? el("div", { class: "alt-kpis" },
           kpi(t("Taylor", "Taylor"), `${num(L.taylor, 2)}%`, `${t("Selic", "Selic")} ${num(L.selic, 2)}%`),
           kpi(t("Taylor − Selic", "Taylor − Selic"), `${signedNum(L.gap_pp, 2)} pp`, undefined, signClass(L.gap_pp)),
@@ -230,7 +231,7 @@ register({
       v.retail([...(n.window === "10Y" ? [] : [n.window]), ...(n.two ? ["HP2"] : []), ...(n.r_star ? [`R=${n.r_star}`] : []),
                 ...(n.a_pi ? [`API=${n.a_pi}`] : []), ...(n.a_y ? [`AY=${n.a_y}`] : [])]);
     };
-    v.tool.replaceChildren(...WINDOWS.map((w) => chip(w, w === o.window, () => go({ window: w }))));
+    v.tool.replaceChildren(seg(WINDOWS.map((w) => ({ label: w, on: w === o.window, run: () => go({ window: w }) }))));
     loading(v, "NY Fed ACM · BCB SGS · Focus");
     let d: any;
     try {

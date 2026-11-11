@@ -8,7 +8,7 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { num, pct, t } from "../format";
 import type { View } from "../types";
-import { el, loading, showError } from "../ui";
+import { el, loading, showError, table, type Col } from "../ui";
 
 type Mode = "sector" | "region";
 interface Member {
@@ -37,17 +37,63 @@ const MODE_TOKENS = new Set(["SECTOR", "SETOR", "REGION", "REGIAO", "REGIÃO"]);
 const INDEX_CODES = ["IBOV", "IBXX", "IBXL", "IBRA", "SMLL", "MLCX", "IDIV", "IVBX", "IGCX", "IGCT", "IGNM", "ITAG", "ICO2", "ISEE",
   "IFNC", "IMAT", "INDX", "ICON", "IEEX", "UTIL", "IMOB", "IFIX", "AGFS", "BDRX"];
 const TAU = Math.PI * 2;
+type ViewMode = "pie" | "heat" | "table";
+const VIEW_KEY = "pbb.mmap.view";
+/** Index buttons at the left of the toolbar; every other B3 index sits in the "More…" select. */
+const QUICK = ["IBOV", "IBXX", "SMLL", "IDIV"];
 
-// Wedge colours, sampled from the reference (dark terminal greens/maroons), deeper with the size of the move.
-const UP_LO = [26, 58, 14], UP_HI = [52, 122, 30], DN_LO = [62, 16, 20], DN_HI = [132, 24, 34];
-const FLAT = "#4a4a4a", NOQ = "#262626", PALE = "#c3d8b8", RIM = "#8f8f8f";
+// Fills come from the design tokens: --heat-up / --heat-down mixed into the panel colour, stronger with the size of
+// the move (a CSS colour, so the map follows the theme without repainting). Text on top is --on-heat on strong fills.
+const FLAT = "var(--bg-hover)", NOQ = "var(--bg-sunken)", PALE = "var(--bg-panel)", RIM = "var(--border-strong)";
+const INK_AT = 62; // mix percentage from which the fill is dark/saturated enough for --on-heat text
 
+/** Share (percent) of the heat token in the fill for a return, 28–100 by sqrt of |r| / cap; null = flat or no quote. */
+function mix(r: number | null | undefined, cap: number): number | null {
+  if (r == null || !Number.isFinite(r) || Math.abs(r) < 5e-5) return null;
+  return Math.round(28 + 72 * Math.sqrt(Math.min(1, Math.abs(r) / cap)));
+}
 function heat(r: number | null | undefined, cap: number): string {
   if (r == null || !Number.isFinite(r)) return NOQ;
-  if (Math.abs(r) < 5e-5) return FLAT;
-  const s = Math.sqrt(Math.min(1, Math.abs(r) / cap));
-  const [lo, hi] = r > 0 ? [UP_LO, UP_HI] : [DN_LO, DN_HI];
-  return `rgb(${lo.map((v, i) => Math.round(v + (hi[i] - v) * s)).join(",")})`;
+  const m = mix(r, cap);
+  if (m == null) return FLAT;
+  return `color-mix(in srgb, var(${r > 0 ? "--heat-up" : "--heat-down"}) ${m}%, var(--bg-panel))`;
+}
+/** Text colour for a fill made by heat(). */
+function ink(r: number | null | undefined, cap: number): string {
+  const m = mix(r, cap);
+  return m != null && m >= INK_AT ? "var(--on-heat)" : "var(--text-primary)";
+}
+
+interface Rect { x: number; y: number; w: number; h: number }
+/** Squarified treemap: lays `items` (value > 0) out inside `box`, largest first, keeping the cells close to square. */
+function squarify<T>(items: { v: number; d: T }[], box: Rect): { d: T; r: Rect }[] {
+  const xs = items.filter((i) => i.v > 0).sort((a, b) => b.v - a.v);
+  const out: { d: T; r: Rect }[] = [];
+  const total = xs.reduce((s, i) => s + i.v, 0);
+  if (!xs.length || box.w <= 0 || box.h <= 0 || total <= 0) return out;
+  const k = (box.w * box.h) / total;
+  let { x, y, w, h } = box;
+  const worst = (row: number[], side: number) => {
+    const s = row.reduce((a, b) => a + b, 0);
+    return Math.max((side * side * Math.max(...row)) / (s * s), (s * s) / (side * side * Math.min(...row)));
+  };
+  let i = 0;
+  while (i < xs.length) {
+    const side = Math.min(w, h);
+    const row = [xs[i].v * k];
+    let j = i + 1;
+    while (j < xs.length && worst([...row, xs[j].v * k], side) <= worst(row, side)) row.push(xs[j++].v * k);
+    const thick = row.reduce((a, b) => a + b, 0) / side;
+    let off = 0;
+    row.forEach((a, n) => {
+      const len = a / thick;
+      out.push({ d: xs[i + n].d, r: w >= h ? { x, y: y + off, w: thick, h: len } : { x: x + off, y, w: len, h: thick } });
+      off += len;
+    });
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    i = j;
+  }
+  return out;
 }
 
 const plain = (x: number | null | undefined) => (x == null ? "—" : pct(x, 2)); // the reference prints "0.47%" (no plus)
@@ -132,45 +178,71 @@ register({
     const index = tails.find((x) => !MODE_TOKENS.has(x)) ?? "IBOV";
     const go = (m: Mode, idx: string) => v.retail([...(m === "region" ? ["REGIAO"] : []), ...(idx !== "IBOV" ? [idx] : [])]);
 
-    // ---- tool row: universe (B3 index) selector
-    const sel = el("select", { class: "dark-select mmap-index", title: mode === "region"
-      ? t("O modo Região usa os índices de ações do WEI; escolha um índice B3 para voltar a Setor", "Region mode uses the WEI equity indices; pick a B3 index to go back to Sector")
-      : t("Índice B3 (carteira do dia, MEMB)", "B3 index (portfolio of the day, MEMB)") }) as HTMLSelectElement;
-    sel.addEventListener("change", () => go("sector", sel.value));
-    v.tool.replaceChildren(el("span", { class: "mmap-toollbl" }, t("Universo", "Universe")), sel);
+    // ---- tool row: index buttons at the left; Pie | Heatmap | Table and the member count at the right
     // The tail may be an alias (MMAP IBRX, SMALL…): the worker answers with the canonical code (IBXX, SMLL…), which
-    // is what the selector shows once known, whichever of the two requests comes back first.
+    // is what the buttons mark once known, whichever of the two requests comes back first.
     let canon = index;
-    const markSel = () => {
-      if (mode === "sector" && [...sel.options].some((o) => o.value === canon)) sel.value = canon;
+    let viewMode: ViewMode = "heat";
+    try { const s = localStorage.getItem(VIEW_KEY); if (s === "pie" || s === "heat" || s === "table") viewMode = s; } catch { /* storage off */ }
+    const idxBox = el("div", { class: "mmap-idx-box" });
+    const more = el("select", { class: "field sm mmap-more", title: t("Outros índices B3 (carteira do dia, MEMB)", "Other B3 indexes (portfolio of the day, MEMB)"),
+      onchange: () => { if (more.value) go("sector", more.value); } }) as HTMLSelectElement;
+    const paintIdx = (list: { code: string; name: string }[]) => {
+      const quick = QUICK.filter((c) => list.some((x) => x.code === c));
+      const rest = list.filter((x) => !quick.includes(x.code));
+      const name = (x: { code: string; name: string }) => (x.name.includes(x.code) ? x.name : x.name.includes("(") ? `${x.code} — ${x.name}` : `${x.name} (${x.code})`);
+      const btn = (label: string, on: boolean, title: string, click: () => void) =>
+        el("button", { class: `mmap-idx${on ? " on" : ""}`, "aria-pressed": String(on), title, onclick: click }, label);
+      idxBox.replaceChildren(
+        ...quick.map((c) => btn(c, mode === "sector" && canon === c, name(list.find((x) => x.code === c)!), () => go("sector", c))),
+        btn("Global", mode === "region", t("Índices de ações do WEI por região (pesos iguais)", "WEI equity indices by region (equal weights)"), () => go("region", index)));
+      more.replaceChildren(el("option", { value: "" }, t("Outros…", "More…")), ...rest.map((x) => el("option", { value: x.code }, name(x))));
+      const inRest = mode === "sector" && rest.some((x) => x.code === canon);
+      more.value = inRest ? canon : "";
+      more.classList.toggle("on", inRest);
     };
-    indexes().then((list) => {
-      sel.replaceChildren(
-        ...(mode === "region" ? [el("option", { value: "", selected: true, disabled: true }, t("Global — índices de ações (WEI)", "Global — equity indices (WEI)"))] : []),
-        ...list.map((x) => el("option", { value: x.code, selected: mode === "sector" && x.code === canon ? true : undefined },
-          x.name.includes(x.code) ? x.name : x.name.includes("(") ? `${x.code} — ${x.name}` : `${x.name} (${x.code})`)));
-      markSel();
-    });
-
-    // ---- body skeleton (built once; repainted on data, zoom and resize)
-    const crumbs = el("span", { class: "mmap-crumbs" });
+    let list0: { code: string; name: string }[] = INDEX_CODES.map((c) => ({ code: c, name: c }));
+    paintIdx(list0);
+    indexes().then((list) => { list0 = list; paintIdx(list0); });
+    const markSel = () => paintIdx(list0);
     const count = el("span", { class: "mmap-count" });
+    const viewBtn = (m: ViewMode, label: string) => el("button", { class: m === viewMode ? "on" : "", "aria-pressed": String(m === viewMode), "data-view": m,
+      onclick: () => { if (m === viewMode) return; viewMode = m; try { localStorage.setItem(VIEW_KEY, m); } catch { /* storage off */ } syncView(); redraw(); } }, label);
+    const views = el("div", { class: "seg sm mmap-views", role: "group", "aria-label": t("Visualização", "View") },
+      viewBtn("pie", t("Pizza", "Pie")), viewBtn("heat", "Heatmap"), viewBtn("table", t("Tabela", "Table")));
+    v.tool.replaceChildren(idxBox, more, el("span", { class: "tb-spacer" }), views, count);
+
+    // ---- body skeleton (built once; repainted on data, zoom, view and resize)
+    const crumbs = el("span", { class: "mmap-crumbs" });
     const titleEl = el("div", { class: "mmap-l2" });
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("class", "mmap-svg");
     const layer = el("div", { class: "mmap-layer" });
     const tip = el("div", { class: "mmap-tip", role: "tooltip" });
     tip.hidden = true;
-    const chart = el("div", { class: "mmap-chart" }, svg, layer, tip);
-    const radio = (m: Mode, label: string) => el("button", { class: "mmap-radio", role: "radio", "aria-checked": String(mode === m),
+    const chart = el("div", { class: "mmap-chart" }, svg, layer);
+    const heatBox = el("div", { class: "mmap-heat" });
+    const tblBox = el("div", { class: "mmap-tbl" });
+    const stage = el("div", { class: "mmap-stage" }, chart, heatBox, tblBox, tip);
+    const side = el("div", { class: "mmap-side" });
+    const radio = (m: Mode, label: string) => el("button", { class: m === mode ? "on" : "", "aria-pressed": String(mode === m),
       onclick: () => { if (m !== mode) go(m, index); } }, label);
     const info = el("span", { class: "mmap-info", tabindex: "0" }, "ⓘ");
     const legend = el("div", { class: "mmap-legend" });
     const foot = el("div", { class: "mmap-foot" },
-      el("span", { class: "mmap-gb", role: "radiogroup", "aria-label": t("Agrupar por", "Group by") },
-        el("span", {}, t("Agrupar por", "Group by")), radio("region", t("Região", "Region")), radio("sector", t("Setor", "Sector"))),
+      el("span", { class: "mmap-gb" }, el("span", {}, t("Agrupar por", "Group by")),
+        el("div", { class: "seg sm", role: "group", "aria-label": t("Agrupar por", "Group by") }, radio("region", t("Região", "Region")), radio("sector", t("Setor", "Sector")))),
       legend);
-    const root = el("div", { class: "mmap" }, el("div", { class: "mmap-head" }, el("div", { class: "mmap-l1" }, crumbs, count), titleEl), chart, foot);
+    const root = el("div", { class: "mmap" }, el("div", { class: "mmap-head" }, crumbs, titleEl),
+      el("div", { class: "mmap-main" }, stage, side), foot);
+    const syncView = () => {
+      for (const b of views.children) { const on = (b as HTMLElement).dataset.view === viewMode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+      chart.hidden = viewMode !== "pie";
+      heatBox.hidden = viewMode !== "heat";
+      tblBox.hidden = viewMode !== "table";
+      side.hidden = viewMode === "table";
+    };
+    syncView();
 
     let data: Data | null = null;
     let zoom: string | null = null;
@@ -250,7 +322,7 @@ register({
       moveTip(e);
     };
     const moveTip = (e: MouseEvent) => {
-      const b = chart.getBoundingClientRect();
+      const b = stage.getBoundingClientRect();
       const x = e.clientX - b.left, y = e.clientY - b.top;
       const w = tip.offsetWidth, h = tip.offsetHeight;
       tip.style.left = `${Math.max(2, x + 14 + w > b.width ? x - w - 10 : x + 14)}px`;
@@ -258,7 +330,28 @@ register({
     };
     const hideTip = () => { tip.hidden = true; };
 
-    const draw = () => {
+    /** Breadcrumb, title line and member count of the current zoom (shared by the three views). */
+    const header = (d: Data, vw: ReturnType<typeof view>, mem: number) => {
+      const crumb = (label: string, onclick?: () => void) => el("span", { class: `mmap-crumb${onclick ? " link" : ""}`, onclick }, label);
+      const sep = () => el("span", { class: "mmap-sep" }, ">");
+      const parts: HTMLElement[] = [];
+      if (mode === "sector") parts.push(crumb("Global", () => go("region", index)), sep(), crumb(rootName(), vw.g ? () => { zoom = null; redraw(); } : undefined));
+      else parts.push(crumb("Global", vw.g ? () => { zoom = null; redraw(); } : undefined));
+      if (vw.g) parts.push(sep(), crumb(groupName(vw.g)));
+      crumbs.replaceChildren(...parts);
+      count.textContent = `${mem} ${mode === "sector" ? t("ativos", "Securities") : t("índices", "Indices")}`;
+      const name = mode === "sector" ? d.index_name : "";
+      titleEl.textContent = vw.g
+        ? (mode === "sector"
+          ? (vw.two ? t(`${groupName(vw.g)}: retorno intradiário por subsetor`, `${groupName(vw.g)} Intraday Return by Subsector`)
+                 : t(`${groupName(vw.g)}: retorno intradiário por ativo`, `${groupName(vw.g)} Intraday Return by Security`))
+          : t(`${groupName(vw.g)}: retorno intradiário por índice`, `${groupName(vw.g)} Intraday Return by Index`))
+        : (mode === "sector" ? t(`Retorno intradiário do ${name} por setor B3`, `${name} Intraday Return by B3 Sector`)
+          : t("Retorno intradiário dos índices de ações por região", "Global Equity Indices Intraday Return by Region"));
+
+    };
+
+    const drawPie = () => {
       const d = data;
       if (!d || !chart.isConnected) return;
       const W = chart.clientWidth, H = chart.clientHeight;
@@ -275,25 +368,7 @@ register({
       const fs = Math.max(10.5, Math.min(13, R / 11));
       const vw = view(d);
       const { ring, two } = vw;
-
-      // header
-      const crumb = (label: string, onclick?: () => void) => el("span", { class: `mmap-crumb${onclick ? " link" : ""}`, onclick }, label);
-      const sep = () => el("span", { class: "mmap-sep" }, ">");
-      const parts: HTMLElement[] = [];
-      if (mode === "sector") parts.push(crumb("Global", () => go("region", index)), sep(), crumb(rootName(), vw.g ? () => { zoom = null; draw(); } : undefined));
-      else parts.push(crumb("Global", vw.g ? () => { zoom = null; draw(); } : undefined));
-      if (vw.g) parts.push(sep(), crumb(groupName(vw.g)));
-      crumbs.replaceChildren(...parts);
-      const n = vw.g ? vw.g.n : d.total.n;
-      count.textContent = `${n} ${mode === "sector" ? t("ativos", "Securities") : t("índices", "Indices")}`;
-      const name = mode === "sector" ? d.index_name : "";
-      titleEl.textContent = vw.g
-        ? (mode === "sector"
-          ? (two ? t(`${groupName(vw.g)}: retorno intradiário por subsetor`, `${groupName(vw.g)} Intraday Return by Subsector`)
-                 : t(`${groupName(vw.g)}: retorno intradiário por ativo`, `${groupName(vw.g)} Intraday Return by Security`))
-          : t(`${groupName(vw.g)}: retorno intradiário por índice`, `${groupName(vw.g)} Intraday Return by Index`))
-        : (mode === "sector" ? t(`Retorno intradiário do ${name} por setor B3`, `${name} Intraday Return by B3 Sector`)
-          : t("Retorno intradiário dos índices de ações por região", "Global Equity Indices Intraday Return by Region"));
+      header(d, vw, vw.g ? vw.g.n : d.total.n);
 
       // angles: inner items by weight, children inside their parent's span
       const tot = ring.reduce((s, x) => s + x.weight, 0) || 1;
@@ -315,7 +390,7 @@ register({
         p.addEventListener("mousemove", moveTip);
         p.addEventListener("mouseleave", hideTip);
         p.addEventListener("click", () => {
-          if (it.kind === "group") { zoom = it.key; draw(); }
+          if (it.kind === "group") { zoom = it.key; redraw(); }
           else if (it.kind === "member") act(it.member!);
         });
         svg.append(p);
@@ -332,7 +407,7 @@ register({
       }
       svg.append(svgEl("circle", { cx, cy, r: R + 3, fill: "none", stroke: RIM, "stroke-width": 1.4, class: "mmap-rim" }));
       const centre = svgEl("circle", { cx, cy, r: r0, fill: heat(vw.ret, cap), stroke: PALE, "stroke-width": 1.8, class: `mmap-centre${vw.g ? " back" : ""}` });
-      centre.addEventListener("click", () => { if (zoom) { zoom = null; draw(); } });
+      centre.addEventListener("click", () => { if (zoom) { zoom = null; redraw(); } });
       if (vw.g) {
         const ti = svgEl("title", {});
         ti.textContent = t("Clique para voltar", "Click to go back");
@@ -348,7 +423,7 @@ register({
       // a centre figure averaged over only part of the weight (brapi failures, missing quotes) says how much
       const cov = vw.g ? coverage(vw.g.weight, vw.g.weight_quoted) : coverage(d.total.weight, d.total.weight_quoted);
       const covTxt = vw.ret != null && cov != null && cov < PARTIAL ? `${pct(cov, 0)} ${t("do peso cotado", "of weight quoted")}` : "";
-      layer.append(el("div", { class: "mmap-ctext", style: { left: `${cx - r0 * 0.86}px`, top: `${cy - r0 * 0.86}px`, width: `${r0 * 1.72}px`, height: `${r0 * 1.72}px`, fontSize: `${cfs}px` } },
+      layer.append(el("div", { class: "mmap-ctext", style: { left: `${cx - r0 * 0.86}px`, top: `${cy - r0 * 0.86}px`, width: `${r0 * 1.72}px`, height: `${r0 * 1.72}px`, fontSize: `${cfs}px`, color: ink(vw.ret, cap) } },
         el("span", {}, `${ctext} (•)`), el("span", {}, plain(vw.ret)), covTxt ? el("span", { class: "mmap-cov" }, covTxt) : null));
 
       // outside labels for the inner ring (largest first; dropped where they would collide)
@@ -405,7 +480,7 @@ register({
         l.div.addEventListener("mousemove", moveTip);
         l.div.addEventListener("mouseleave", hideTip);
         l.div.addEventListener("click", () => {
-          if (l.it.kind === "group") { zoom = l.it.key; draw(); }
+          if (l.it.kind === "group") { zoom = l.it.key; redraw(); }
           else if (l.it.kind === "member") act(l.it.member!);
         });
         if (l.it.kind === "sub") l.div.style.cursor = "default";
@@ -429,7 +504,7 @@ register({
             rot = am <= Math.PI ? deg - 90 : deg + 90;
           } else if (span >= TAU - 1e-6 && tw <= th - 8) rot = 0;
           if (rot === null) continue;
-          const tx = svgEl("text", { x, y, class: "mmap-wt", "font-size": px, "text-anchor": "middle", "dominant-baseline": "central",
+          const tx = svgEl("text", { x, y, class: "mmap-wt", fill: ink(it.ret, cap), "font-size": px, "text-anchor": "middle", "dominant-baseline": "central",
                                      transform: rot ? `rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})` : "" });
           tx.textContent = text;
           svg.append(tx);
@@ -442,6 +517,138 @@ register({
         else inside(it, r0, outerA, [it.label, ...shortNames(it.label)], mfs);
       }
       if (two) for (const it of ring) for (const c of it.children ?? []) inside(c, r1, R, [c.label], mfs);
+    };
+
+    // ---- heatmap: a treemap of group blocks (header with the caps name and the coloured return), sub-industry strips
+    // and member tiles, areas by weight, fills from the heat tokens
+    /** The group in focus (zoom) alone, or all of them. */
+    const shown = (d: Data): Group[] => {
+      const g = zoom ? d.groups.find((x) => x.id === zoom) ?? null : null;
+      if (!g) zoom = null;
+      return g ? [g] : d.groups;
+    };
+    const weightOf = (ms: Member[]) => ms.reduce((s, m) => s + Math.max(0, m.weight ?? 0), 0);
+    const meanRet = (ms: Member[]) => {
+      const q = ms.filter((m) => m.ret != null && (m.weight ?? 0) > 0);
+      const qw = weightOf(q);
+      return qw > 0 ? q.reduce((s, m) => s + (m.weight ?? 0) * (m.ret ?? 0), 0) / qw : null;
+    };
+    const hook = (n: HTMLElement, it: Item, click?: () => void) => {
+      n.addEventListener("mouseenter", (e) => showTip(e, it));
+      n.addEventListener("mousemove", moveTip);
+      n.addEventListener("mouseleave", hideTip);
+      if (click) {
+        n.addEventListener("click", click);
+        n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); click(); } });
+      }
+    };
+
+    const drawHeat = () => {
+      const d = data;
+      if (!d || !heatBox.isConnected) return;
+      const W = heatBox.clientWidth, H = heatBox.clientHeight;
+      heatBox.replaceChildren();
+      hideTip();
+      const vw = view(d);
+      header(d, vw, vw.g ? vw.g.n : d.total.n);
+      if (W < 60 || H < 60) return;
+      const abs = (cls: string, r: Rect, ...kids: (HTMLElement | null)[]) => {
+        const n = el("div", { class: cls }, ...kids.filter((k): k is HTMLElement => k !== null));
+        n.style.cssText = `left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${Math.max(0, r.w).toFixed(1)}px;height:${Math.max(0, r.h).toFixed(1)}px`;
+        return n;
+      };
+      const strip = (cls: string, r: Rect, label: string, ret: number | null) =>
+        abs(cls, r, el("span", { class: "mmap-hn" }, label), el("span", { class: `mmap-hr ${dir(ret)}` }, plain(ret)));
+      const frag = document.createDocumentFragment();
+      const blocks = squarify(shown(d).map((g) => ({ v: weightOf(g.members), d: g })), { x: 0, y: 0, w: W, h: H });
+      for (const { d: g, r } of blocks) {
+        const hh = r.w > 56 && r.h > 34 ? 20 : 0;
+        const inner: Rect = { x: r.x, y: r.y + hh, w: r.w, h: r.h - hh };
+        if (hh) {
+          const gh = strip("mmap-sh", { x: r.x, y: r.y, w: r.w, h: hh }, groupName(g), g.ret);
+          const git: Item = { kind: "group", key: g.id, label: groupName(g), ret: g.ret, weight: g.weight, n: g.n, nq: g.n_quoted, group: g };
+          hook(gh, git, vw.g ? undefined : () => { zoom = g.id; redraw(); });
+          if (!vw.g) { gh.classList.add("link"); gh.setAttribute("role", "button"); gh.tabIndex = 0; }
+          frag.append(gh);
+        }
+        const subs = new Map<string, Member[]>();
+        for (const m of g.members) if ((m.weight ?? 0) > 0) subs.set(m.sub ?? g.name, [...(subs.get(m.sub ?? g.name) ?? []), m]);
+        const split = mode === "sector" && subs.size > 1 && inner.w > 70 && inner.h > 50;
+        const cells = split
+          ? squarify([...subs.entries()].map(([k, ms]) => ({ v: weightOf(ms), d: { k: k as string | null, ms } })), inner)
+          : [{ d: { k: null as string | null, ms: g.members.filter((m) => (m.weight ?? 0) > 0) }, r: inner }];
+        for (const { d: sub, r: cr } of cells) {
+          const sh = split && cr.w > 50 && cr.h > 30 ? 16 : 0;
+          if (sh && sub.k) {
+            const ret = meanRet(sub.ms);
+            const sn = strip("mmap-ssh", { x: cr.x, y: cr.y, w: cr.w, h: sh }, sub.k, ret);
+            hook(sn, { kind: "sub", key: sub.k, label: sub.k, ret, weight: weightOf(sub.ms), n: sub.ms.length, nq: sub.ms.filter((m) => m.ret != null).length, group: g });
+            frag.append(sn);
+          }
+          const area: Rect = { x: cr.x, y: cr.y + sh, w: cr.w, h: cr.h - sh };
+          for (const { d: m, r: tr } of squarify(sub.ms.map((x) => ({ v: x.weight ?? 0, d: x })), area)) {
+            const label = memberLabel(m, mode);
+            const base = Math.min(tr.w / Math.max(3, label.length * 0.64), tr.h * 0.4, 22);
+            const kids: HTMLElement[] = [];
+            if (tr.w >= 24 && tr.h >= 14 && base >= 8) {
+              kids.push(el("b", { style: { fontSize: `${base.toFixed(1)}px` } }, label));
+              if (tr.h >= base * 2.3 && tr.w >= 38) kids.push(el("span", { class: "mmap-tp", style: { fontSize: `${Math.max(8, base * 0.62).toFixed(1)}px` } }, m.ret == null ? "—" : signed(m.ret)));
+            }
+            const tile = abs("mmap-tile", tr, ...kids);
+            tile.style.background = heat(m.ret, cap);
+            tile.style.color = ink(m.ret, cap);
+            tile.setAttribute("role", "button");
+            tile.tabIndex = 0;
+            tile.setAttribute("aria-label", `${label} ${m.ret == null ? "" : signed(m.ret)}`);
+            hook(tile, memberItem(m), () => act(m));
+            frag.append(tile);
+          }
+        }
+      }
+      heatBox.append(frag);
+    };
+
+    // ---- table: every member of the map (or of the focused group), sortable
+    const drawTable = () => {
+      const d = data;
+      if (!d) return;
+      const vw = view(d);
+      header(d, vw, vw.g ? vw.g.n : d.total.n);
+      const rows = shown(d).flatMap((g) => g.members.map((m) => ({ ...m, group: groupName(g), subgroup: m.sub ?? "", nm: t(m.name, m.name_en ?? m.name) })));
+      const cols: Col<any>[] = [
+        { key: "ticker", label: mode === "sector" ? "Ticker" : t("Código", "Code") },
+        { key: "nm", label: t("Nome", "Name") },
+        { key: "group", label: mode === "sector" ? t("Setor", "Sector") : t("Região", "Region") },
+        ...(mode === "sector" ? [{ key: "subgroup", label: t("Subsetor", "Subsector") } as Col<any>] : []),
+        { key: "weight", label: t("Peso", "Weight"), num: true, fmt: (x) => (x == null ? "—" : pct(x, 2)) },
+        { key: "last", label: t("Último", "Last"), num: true, fmt: (x) => (x == null ? "—" : num(x, 2)) },
+        { key: "ret", label: t("Retorno do dia", "Day return"), num: true, heat: true, fmt: (x) => (x == null ? "—" : signed(x)) },
+      ];
+      tblBox.replaceChildren(table(rows, cols, { sortable: true, fit: false, onRow: (r) => act(r as Member), sec: (r) => (mode === "sector" ? r.ticker : null) }));
+    };
+
+    // ---- side list: the day's top gainers and losers (of the focused group when zoomed)
+    const drawSide = () => {
+      const d = data;
+      if (!d) return;
+      const ms = shown(d).flatMap((g) => g.members).filter((m) => m.ret != null);
+      const up = ms.filter((m) => (m.ret ?? 0) > 0).sort((a, b) => (b.ret ?? 0) - (a.ret ?? 0)).slice(0, 10);
+      const dn = ms.filter((m) => (m.ret ?? 0) < 0).sort((a, b) => (a.ret ?? 0) - (b.ret ?? 0)).slice(0, 10);
+      const list = (title: string, arr: Member[]) => el("section", { class: "mmap-lst" }, el("div", { class: "sect" }, title),
+        ...(arr.length ? arr.map((m) => el("div", { class: "mmap-row", role: "button", tabindex: "0", title: `${memberLabel(m, mode)} · ${t(m.name, m.name_en ?? m.name)}`,
+          onclick: () => act(m), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); act(m); } } },
+          el("b", {}, memberLabel(m, mode)), el("span", { class: "mmap-rn" }, t(m.name, m.name_en ?? m.name)),
+          el("span", { class: `mmap-rr ${dir(m.ret)}` }, signed(m.ret)))) : [el("div", { class: "mmap-none" }, "—")]));
+      side.replaceChildren(list(t("MAIORES ALTAS", "TOP GAINERS"), up), list(t("MAIORES BAIXAS", "TOP LOSERS"), dn));
+    };
+
+    /** Repaints the active view; a resize leaves the table (its sort order) and the side list alone. */
+    const redraw = (resize = false) => {
+      if (!data) return;
+      if (viewMode === "pie") drawPie();
+      else if (viewMode === "heat") drawHeat();
+      else if (!resize || !tblBox.firstChild) drawTable();
+      if (!resize && viewMode !== "table") drawSide();
     };
 
     const paint = async (first: boolean) => {
@@ -457,7 +664,7 @@ register({
         info.title = d.notes.map((x) => t(x.pt, x.en)).join("\n") + (d.errors.length ? `\n${t("Falhas", "Failures")}: ${d.errors.join("; ")}` : "");
         v.subtitle(mode === "sector" ? d.index_name : t("Índices de ações mundiais", "World equity indices"));
         if (mode === "sector" && d.index) { canon = d.index; markSel(); }
-        draw();
+        redraw();
         const miss = d.total.n - d.total.n_quoted;
         const cov = coverage(d.total.weight, d.total.weight_quoted);
         const nStale = d.stale_quotes?.length ?? 0;
@@ -494,9 +701,9 @@ register({
     let raf = 0;
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(draw);
+      raf = requestAnimationFrame(() => redraw(true));
     });
-    ro.observe(chart);
+    ro.observe(stage);
     await paint(true);
     const timer = setInterval(() => paint(false), 60_000);
     v.onDispose(() => { clearInterval(timer); ro.disconnect(); cancelAnimationFrame(raf); });

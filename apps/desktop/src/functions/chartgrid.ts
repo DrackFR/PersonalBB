@@ -34,7 +34,7 @@ const IDX_ALIASES: Record<string, string> = { IBOVESPA: "IBOV", IBRX: "IBXX", IB
 const PAGE_MAX = 15;
 const MIN_CELL_W = 150, MIN_CELL_H = 100;
 const MA_LENS = [50, 200];
-const MA_COLORS = ["#ffd23d", "#e05cff"]; // 50 / 200 bars
+const MA_COLORS = ["var(--series-7)", "var(--series-4)"]; // 50 / 200 bars (yellow / purple), from the tokens
 /** Years of daily history per bar size: the 5Y window plus the 200-bar MA's warm-up (200 weeks ~ 4 years);
  *  Monthly asks for the whole history (200 months is more than any trim would keep). */
 const DAILY_YEARS: Record<string, number | null> = { DAILY: 6, WEEKLY: 10, MONTHLY: null };
@@ -478,9 +478,9 @@ function chartSvg(w: Win, W: number, H: number, intraday: boolean, o: Look): str
   const f1 = (x: number) => x.toFixed(1);
   const id = `cgrid-g${++gradSeq}`;
   const parts: string[] = [];
-  // fill colours in CSS (.cgrid-mt0/1) so the light theme can wash them out; the attributes are the fallback
-  parts.push(`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop class="cgrid-mt0" offset="0" stop-color="#1f3a6b"/>`
-    + `<stop class="cgrid-mt1" offset="1" stop-color="#18305a"/></linearGradient></defs>`);
+  // fill colours in CSS (.cgrid-mt0/1, from the tokens), so a theme change repaints them
+  parts.push(`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop class="cgrid-mt0" offset="0"/>`
+    + `<stop class="cgrid-mt1" offset="1"/></linearGradient></defs>`);
   const ax = timeAxis(w.t, intraday);
   const minGap = Math.max(...ax.top.map((x) => x.label.length), 2) * CH + 8;
   // pick the smallest step whose labels do not collide
@@ -537,7 +537,7 @@ function chartSvg(w: Win, W: number, H: number, intraday: boolean, o: Look): str
     w.ma.forEach((m, k) => {
       const seg: string[] = [];
       m.forEach((v, i) => { if (v != null) seg.push(`${f1(X(i))},${f1(Y(v))}`); });
-      if (seg.length > 1) parts.push(`<polyline class="cgrid-ma" stroke="${MA_COLORS[k]}" points="${seg.join(" ")}"/>`);
+      if (seg.length > 1) parts.push(`<polyline class="cgrid-ma" style="stroke:${MA_COLORS[k]}" points="${seg.join(" ")}"/>`);
     });
   }
   // right axis: line, triangular ticks ("▸60.00"), labels; the last-price tag hides labels it would cover
@@ -599,8 +599,8 @@ register({
   tails: [...PERIODS, ...FREQ_TAILS, "MA", "NOMA", ...STYLE_TAILS],
   usage: "CGRID [@LISTA | IBOV | IBXX | SMLL | … | TICKER …] [1D|3D|1M|6M|YTD|1Y|5Y] [DAILY|WEEKLY|MONTHLY|5MIN|15MIN…] [MA] [MTN|LINE|CANDLE|BARS]",
   help: [
-    "Grade de minigráficos (5 x 3 por página; menos colunas/linhas em painéis pequenos) para a lista principal do monitor (padrão), uma lista nomeada do W (@LISTA), os componentes de um índice B3 (IBOV, IBXX, SMLL… pela carteira do dia, ordenados por peso — MEMB) ou tickers digitados (aceita 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). 'Estilo do gráfico ▾' escolhe Montanha (padrão: linha branca sobre área azul-marinho), Linha, Candles ou Barras OHLC (cauda MTN, LINE, CANDLE ou BARS); um ativo só com fechamento (CDI, IPCA, PTAX, commodity pelo FRED) fica em montanha. 'Exibir ▾' liga/desliga a grade pontilhada, a linha laranja pontilhada do fechamento anterior, o rótulo do último preço (caixa cinza no eixo), as médias móveis e o volume (barras no pé do gráfico, quando a fonte informa); o menu fica aberto enquanto você marca, e as escolhas valem para todas as grades. Em cada gráfico: o lápis (✎) troca o ativo da célula — digite o ticker e Enter (aceita 'AAPL US', 'BRENT CMDTY'; Esc cancela): com tickers digitados, troca o ticker na lista; com uma lista do W ou um índice, vira uma edição local desta grade, guardada nas preferências (a lista do W e a carteira do índice não mudam; 'Exibir ▾ › Desfazer edições locais' volta ao original). Depois, o nome do ativo em âmbar, último preço, variação do dia e % (T=), eixo à direita com o último preço destacado e eixo de datas. 'MAvgs' liga/desliga as médias móveis de 50 e 200 barras (amarelo e magenta); um quadrado vazado (sem a linha) ou meio cheio (linha só a partir de uma data) indica que o histórico não cobre aquela média no período inteiro — passe o mouse para ver o motivo. Períodos 1M a 5Y e AcA (acumulado do ano, cauda YTD) usam o fechamento diário (/api/prices; Diário/Semanal/Mensal no seletor azul); 1D e 3D usam barras intraday (5/15 min por padrão; brapi com token, cripto via Coinbase/Binance, EUA via Tiingo; índices, commodities e câmbio só têm série diária). Clique num gráfico para carregar o ativo no grupo do painel; duplo clique (ou a seta ↗) abre o CHART com o mesmo período e estilo. Até 4 consultas simultâneas; os dados ficam em cache no painel por 5 min (intraday 1 min).",
-    "Grid of mini charts (5 x 3 per page; fewer columns/rows in small panels) for the main monitor list (default), a named W list (@LIST), the members of a B3 index (IBOV, IBXX, SMLL… from the portfolio of the day, by weight — MEMB) or typed tickers (accepts 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). 'Chart style ▾' picks Mountain (default: a white line over a navy fill), Line, Candles or OHLC bars (tail MTN, LINE, CANDLE or BARS); a close-only security (CDI, IPCA, PTAX, a FRED commodity) stays a mountain. 'Show ▾' toggles the dotted grid, the orange dotted previous-close line, the last-price label (grey box on the axis), the moving averages and volume (bars along the bottom, when the source has it); the menu stays open while you tick, and the choices apply to every grid. On each chart, the pencil (✎) changes that cell's security — type the ticker and Enter (accepts 'AAPL US', 'BRENT CMDTY'; Esc cancels): with typed tickers it replaces the ticker in the list; with a W list or an index it becomes a local edit of this grid, kept in your preferences (the W list and the index portfolio do not change; 'View ▾ › Undo local edits' restores them). Then the security name in amber, last price, day change and % (T=), a right-hand axis with the last price tagged and a date axis. 'MAvgs' toggles the 50- and 200-bar moving averages (yellow and magenta); a hollow square (no line) or a half-filled one (line only from a later date) means the history does not cover that average over the whole period — hover for the reason. Periods 1M to 5Y and YTD use daily closes (/api/prices; Daily/Weekly/Monthly in the blue dropdown); 1D and 3D use intraday bars (5/15 min by default; brapi with a token, crypto via Coinbase/Binance, US via Tiingo; indices, commodities and FX only have a daily series). Click a chart to load the security into the panel's group; double-click (or the ↗ arrow) opens CHART with the same period and style. At most 4 requests at a time; data is cached in the panel for 5 min (intraday 1 min).",
+    "Grade de minigráficos (5 x 3 por página; menos colunas/linhas em painéis pequenos) para a lista principal do monitor (padrão), uma lista nomeada do W (@LISTA), os componentes de um índice B3 (IBOV, IBXX, SMLL… pela carteira do dia, ordenados por peso — MEMB) ou tickers digitados (aceita 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). 'Estilo do gráfico ▾' escolhe Montanha (padrão: linha sobre área sombreada), Linha, Candles ou Barras OHLC (cauda MTN, LINE, CANDLE ou BARS); um ativo só com fechamento (CDI, IPCA, PTAX, commodity pelo FRED) fica em montanha. 'Exibir ▾' liga/desliga a grade pontilhada, a linha pontilhada do fechamento anterior, o rótulo do último preço (caixa no eixo), as médias móveis e o volume (barras no pé do gráfico, quando a fonte informa); o menu fica aberto enquanto você marca, e as escolhas valem para todas as grades. Em cada gráfico: o lápis (✎) troca o ativo da célula — digite o ticker e Enter (aceita 'AAPL US', 'BRENT CMDTY'; Esc cancela): com tickers digitados, troca o ticker na lista; com uma lista do W ou um índice, vira uma edição local desta grade, guardada nas preferências (a lista do W e a carteira do índice não mudam; 'Exibir ▾ › Desfazer edições locais' volta ao original). Depois, o nome do ativo, último preço, variação do dia e % (T=), eixo à direita com o último preço destacado e eixo de datas. 'MAvgs' liga/desliga as médias móveis de 50 e 200 barras (amarelo e roxo); um quadrado vazado (sem a linha) ou meio cheio (linha só a partir de uma data) indica que o histórico não cobre aquela média no período inteiro — passe o mouse para ver o motivo. Períodos 1M a 5Y e AcA (acumulado do ano, cauda YTD) usam o fechamento diário (/api/prices; Diário/Semanal/Mensal no seletor de barra); 1D e 3D usam barras intraday (5/15 min por padrão; brapi com token, cripto via Coinbase/Binance, EUA via Tiingo; índices, commodities e câmbio só têm série diária). Clique num gráfico para carregar o ativo no grupo do painel; duplo clique (ou a seta ↗) abre o CHART com o mesmo período e estilo. Até 4 consultas simultâneas; os dados ficam em cache no painel por 5 min (intraday 1 min).",
+    "Grid of mini charts (5 x 3 per page; fewer columns/rows in small panels) for the main monitor list (default), a named W list (@LIST), the members of a B3 index (IBOV, IBXX, SMLL… from the portfolio of the day, by weight — MEMB) or typed tickers (accepts 'AAPL US', 'BRENT CMDTY', 'IBOV.IDX'). 'Chart style ▾' picks Mountain (default: a line over a shaded area), Line, Candles or OHLC bars (tail MTN, LINE, CANDLE or BARS); a close-only security (CDI, IPCA, PTAX, a FRED commodity) stays a mountain. 'Show ▾' toggles the dotted grid, the dotted previous-close line, the last-price label (box on the axis), the moving averages and volume (bars along the bottom, when the source has it); the menu stays open while you tick, and the choices apply to every grid. On each chart, the pencil (✎) changes that cell's security — type the ticker and Enter (accepts 'AAPL US', 'BRENT CMDTY'; Esc cancels): with typed tickers it replaces the ticker in the list; with a W list or an index it becomes a local edit of this grid, kept in your preferences (the W list and the index portfolio do not change; 'View ▾ › Undo local edits' restores them). Then the security name, last price, day change and % (T=), a right-hand axis with the last price tagged and a date axis. 'MAvgs' toggles the 50- and 200-bar moving averages (yellow and purple); a hollow square (no line) or a half-filled one (line only from a later date) means the history does not cover that average over the whole period — hover for the reason. Periods 1M to 5Y and YTD use daily closes (/api/prices; Daily/Weekly/Monthly in the bar-size dropdown); 1D and 3D use intraday bars (5/15 min by default; brapi with a token, crypto via Coinbase/Binance, US via Tiingo; indices, commodities and FX only have a daily series). Click a chart to load the security into the panel's group; double-click (or the ↗ arrow) opens CHART with the same period and style. At most 4 requests at a time; data is cached in the panel for 5 min (intraday 1 min).",
   ],
   async render(v) {
     const { src, period, freq, ma, style } = parseTails(v.ctx.tails);
@@ -628,9 +628,10 @@ register({
     let redraw = () => {};
 
     // ---- menus: Estilo do gráfico ▾ (one choice, re-renders) and Exibir ▾ (toggles; the menu stays open)
+    // Drawn as select fields (reference 15: "Bars ▾"); the menus keep their own items (disabled styles, toggles).
     const menuBtn = (label: string, title: string, items: () => MenuItem[]) => {
-      const b: HTMLElement = el("button", { type: "button", class: "cgrid-btn cgrid-mbtn", title, onclick: () => openMenu(b, items(), { plain: true }) },
-        label, el("span", { class: "cgrid-caret" }, "▾"));
+      const b: HTMLElement = el("button", { type: "button", class: "cgrid-mbtn", title, "aria-haspopup": "menu", onclick: () => openMenu(b, items(), { plain: true }) },
+        label);
       return b;
     };
     const styleItems = (): MenuItem[] => {
@@ -667,7 +668,8 @@ register({
         } }] : []),
       ];
     };
-    const styleBtn = menuBtn(t("Estilo do gráfico", "Chart style"), t("Montanha, linha, candles ou barras OHLC", "Mountain, line, candles or OHLC bars"), styleItems);
+    const styleName = (([, pt, en]) => t(pt, en))(STYLES.find((s) => s[0] === style)!);
+    const styleBtn = menuBtn(styleName, `${t("Estilo do gráfico", "Chart style")}: ${styleName} — ${t("montanha, linha, candles ou barras OHLC", "mountain, line, candles or OHLC bars")}`, styleItems);
     const showBtn = menuBtn(t("Exibir", "View"), t("Grade, fechamento anterior, último preço, médias móveis, volume", "Grid, previous close, last price, moving averages, volume"), showItems);
     // Right-click on the tab or the header: both menus in one.
     v.tabMenu?.(() => [
@@ -700,7 +702,7 @@ register({
       }
     };
     srcInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); apply(); } });
-    const drop = (onclick: (e: Event) => void, title: string) => el("button", { class: "cgrid-drop", title, onclick }, "▾");
+    const drop = (onclick: (e: Event) => void, title: string) => el("button", { type: "button", class: "cgrid-drop", title, "aria-label": title, onclick });
     const kindDrop = drop((e) => openMenu(e.currentTarget as HTMLElement, KINDS.map(([k, label]) => ({ label, run: () => {
       kind = k;
       kindField.textContent = label;
@@ -722,29 +724,32 @@ register({
         srcInput.select();
       }
     }, t("Escolher a lista ou o índice", "Choose the list or index"));
-    const prevBtn = el("button", { class: "cgrid-btn" }, t("<Ant", "<Prev")) as HTMLButtonElement;
-    const nextBtn = el("button", { class: "cgrid-btn" }, t("Próx>", "Next>")) as HTMLButtonElement;
-    const pageInput = el("input", { class: "cgrid-field cgrid-page", inputmode: "numeric", title: t("Página — digite e Enter", "Page — type and Enter") }) as HTMLInputElement;
+    const prevBtn = el("button", { type: "button", class: "btn", title: t("Página anterior (PageUp)", "Previous page (PageUp)") }, t("<Ant", "<Prev")) as HTMLButtonElement;
+    const nextBtn = el("button", { type: "button", class: "btn", title: t("Próxima página (PageDown)", "Next page (PageDown)") }, t("Próx>", "Next>")) as HTMLButtonElement;
+    const pageInput = el("input", { class: "field cgrid-page", inputmode: "numeric", title: t("Página — digite e Enter", "Page — type and Enter") }) as HTMLInputElement;
     const pageOf = el("span", { class: "cgrid-of" }, "/1");
     const freqs = intra ? INTRA_FREQS.map(([k, , label]) => [k, label] as [string, string]) : DAILY_FREQS.map(([k, pt, en]) => [k, t(pt, en)] as [string, string]);
-    const freqSel = el("select", { class: "cgrid-freq", title: t("Tamanho da barra", "Bar size"),
+    const freqSel = el("select", { class: "field cgrid-freq", title: t("Tamanho da barra", "Bar size"),
       onchange: (e: Event) => go({ freq: (e.target as HTMLSelectElement).value }) },
       freqs.map(([k, label]) => el("option", { value: k }, label))) as HTMLSelectElement;
     freqSel.value = freq;
+    // Period as a select, as on the reference ("3M ▾"); each option keeps its tooltip.
+    const perSel = el("select", { class: "field cgrid-persel", title: t("Período", "Period"), onchange: (e: Event) => go({ period: (e.target as HTMLSelectElement).value }) },
+      PERIODS.map((p) => el("option", { value: p, title: INTRADAY.has(p) ? t("Barras intraday (brapi com token, cripto, EUA)", "Intraday bars (brapi with a token, crypto, US)")
+        : p === "YTD" ? t("Acumulado do ano", "Year to date") : undefined }, perLabel(p)))) as HTMLSelectElement;
+    perSel.value = period;
+    // Grid size at the right (reference 15: "⊞ 3×4"): the page layout follows the panel's size.
+    const dim = el("span", { class: "cgrid-dim", title: t("Colunas × linhas desta página (seguem o tamanho do painel)", "Columns × rows of this page (follow the panel's size)") });
     v.tool.replaceChildren(
-      el("span", { class: "cgrid-combo cgrid-menus" }, styleBtn, showBtn),
       // the source controls wrap as one group in a narrow panel (never a lone "Próx>")
       el("span", { class: "cgrid-srcgrp" },
-        el("span", { class: "cgrid-lbl" }, t("Fonte", "Source")),
-        el("span", { class: "cgrid-combo" }, kindField, kindDrop),
+        el("span", { class: "cgrid-combo", title: t("Tipo de fonte", "Source type") }, kindField, kindDrop),
         el("span", { class: "cgrid-combo" }, srcInput, srcDrop),
-        el("button", { class: "cgrid-btn", onclick: apply }, "Go"),
-        prevBtn, pageInput, pageOf, nextBtn),
-      el("span", { class: "cgrid-break" }),
-      ...PERIODS.map((p) => el("button", { class: `cgrid-per ${p === period ? "on" : ""}`, onclick: () => go({ period: p }),
-        title: INTRADAY.has(p) ? t("Barras intraday (brapi com token, cripto, EUA)", "Intraday bars (brapi with a token, crypto, US)")
-          : p === "YTD" ? t("Acumulado do ano", "Year to date") : undefined }, perLabel(p))),
-      freqSel,
+        el("button", { type: "button", class: "btn", onclick: apply }, "Go")),
+      perSel, freqSel, styleBtn, showBtn,
+      el("span", { class: "cgrid-srcgrp" }, prevBtn, pageInput, pageOf, nextBtn),
+      el("span", { class: "tb-spacer" }),
+      dim,
     );
     if (again === "show") setTimeout(() => { if (!v.signal.aborted && showBtn.isConnected) openMenu(showBtn, showItems(), { plain: true }); });
 
@@ -850,7 +855,7 @@ register({
       inp.focus();
       inp.select();
     };
-    const maTitle = ma ? t("Médias móveis 50 (amarelo) e 200 (magenta) barras — clique para desligar", "50- (yellow) and 200-bar (magenta) moving averages — click to hide")
+    const maTitle = ma ? t("Médias móveis 50 (amarelo) e 200 (roxo) barras — clique para desligar", "50- (yellow) and 200-bar (purple) moving averages — click to hide")
       : t("Mostrar médias móveis de 50 e 200 barras", "Show 50- and 200-bar moving averages");
     /** MAvgs squares: hollow = that MA has no value in the window, half = it starts after the window's first bar. */
     const markMa = (cell: HTMLElement, gaps: ReturnType<typeof maGaps>) => {
@@ -926,6 +931,7 @@ register({
       const sig = ctl.signal;
       const r = root.getBoundingClientRect();
       lay = layoutFor(r.width, r.height);
+      dim.textContent = `⊞ ${lay.cols}×${lay.rows}`;
       first = Math.floor(first / lay.size) * lay.size;
       pages.set(pageKey, first);
       const npages = Math.max(1, Math.ceil(tickers.length / lay.size));

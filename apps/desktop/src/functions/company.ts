@@ -55,10 +55,10 @@ register({
         { key: "approved", label: t("Aprovação", "Approved"), fmt: date },
       ];
       v.body.replaceChildren(
-        el("div", { class: "chips", style: { padding: "6px 8px" } },
-          el("span", { class: "covchip" }, `${t("Soma 12m (data-com)", "TTM sum (cum date)")}: ${curSym(d.security?.currency)} ${num(ttm, 4)}`),
-          el("span", { class: "covchip" }, `${d.items.length} ${t("proventos", "dividends")}`),
-          el("span", { class: "covchip" }, `${ev.items.length} ${t("eventos em ações", "stock events")}`)),
+        el("div", { class: "toolbar co-sum" },
+          el("span", { class: "pill" }, `${t("Soma 12m (data-com)", "TTM sum (cum date)")}: ${curSym(d.security?.currency)} ${num(ttm, 4)}`),
+          el("span", { class: "pill" }, `${d.items.length} ${t("proventos", "dividends")}`),
+          el("span", { class: "pill" }, `${ev.items.length} ${t("eventos em ações", "stock events")}`)),
         ...events,
         el("div", { class: "sect" }, t("Proventos em dinheiro", "Cash dividends")),
         d.items.length ? table(d.items, cols, { sortable: true }) : el("div", { class: "empty" }, t("Nenhum provento em dinheiro", "No cash dividends")));
@@ -88,7 +88,8 @@ register({
     try {
       const d = await api(`/api/docs/${v.ctx.security}?${qs({ year })}`, { signal: v.signal });
       if (!d.items.length) return emptyState(v, "Nenhum documento no período", "No filings in this period");
-      const filter = el("input", { placeholder: t("filtrar assunto/categoria…", "filter subject/category…"), class: "wide" }) as HTMLInputElement;
+      const filter = el("input", { placeholder: t("filtrar assunto/categoria…", "filter subject/category…"), class: "field wide",
+                                   "aria-label": t("filtrar assunto/categoria", "filter subject/category") }) as HTMLInputElement;
       const cols: Col<any>[] = [
         { key: "delivered", label: t("Entrega", "Delivered"), fmt: date },
         { key: "category", label: t("Categoria", "Category"), fmt: (x) => el("span", { class: "ellip", title: x }, x) },
@@ -108,7 +109,7 @@ register({
         holder.replaceChildren(tbl);
       };
       filter.addEventListener("input", paint);
-      v.tool.replaceChildren(filter, el("span", { class: "covchip" }, `${d.items.length} docs · ${d.year ?? ""}`));
+      v.tool.replaceChildren(filter, el("span", { class: "pill" }, `${d.items.length} docs · ${d.year ?? ""}`));
       paint();
       v.body.replaceChildren(holder);
       v.setExport(() => tableExport(`${v.ctx.security}_docs`, d.items, cols));

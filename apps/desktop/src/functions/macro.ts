@@ -4,16 +4,20 @@ import { LineSeries, type Time } from "lightweight-charts";
 import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, signClass, t } from "../format";
+import { openMenu } from "../menus";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
-import { cssVar, cutoff, lightInk, makeChart } from "./charts";
+import { cutoff, makeChart } from "./charts";
 import { CALC_PERIODS, splitCalcTails } from "./calcperiod";
 import "./curvebr.css";
+import "./macro.css";
+import { seg, svgBox, swatch, tbGap, themeChart, tok } from "./macrokit";
 import { yieldSpreads } from "./ratesplus";
+import { flag, flagged } from "../design/marks";
 
 const signed = (x: number | null | undefined, d = 2, suffix = "") => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}${suffix}`);
-const gap = () => el("span", { style: { width: "6px" } });
+const gap = tbGap;
 const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
   el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
 /** Replace the tails of one group (e.g. the view or the base) and keep the others. */
@@ -59,43 +63,66 @@ register({
     const side = SIDE_TAILS[sideTail];
     const day = tails.find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
     const ccys = tails.filter((x) => /^[A-Z]{3}$/.test(x) && !CROSS_WORDS.has(x));
-    const input = el("input", { value: ccys.join(" "), style: { width: "190px" },
+    const input = el("input", { class: "field mk-in", value: ccys.join(" "),
                                 placeholder: t("moedas (vazio = padrão)", "currencies (empty = default)") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       swap(v, tails.filter((x) => /^[A-Z]{3}$/.test(x) && !CROSS_WORDS.has(x)), input.value.trim().toUpperCase().split(/[\s,]+/).filter(Boolean));
     });
-    const dateIn = el("input", { type: "date", value: day ?? "", title: t("Fixing de uma data passada", "Fixing of a past date") }) as HTMLInputElement;
+    const dateIn = el("input", { type: "date", class: "date-in", value: day ?? "", title: t("Fixing de uma data passada", "Fixing of a past date") }) as HTMLInputElement;
     dateIn.addEventListener("change", () => swap(v, day ? [day] : [], dateIn.value ? [dateIn.value] : []));
     v.tool.replaceChildren(
-      chip("PTAX", src === "PTAX", () => swap(v, ["ECB", "BCE", "PTAX"], ["PTAX"]), t("BCB, fechamento ≈13h10", "BCB, closing ≈13:10 BRT")),
-      chip(t("BCE", "ECB"), src === "ECB", () => swap(v, ["ECB", "BCE", "PTAX"], ["ECB"]), t("Referência do BCE ≈14h10 CET", "ECB reference ≈14:10 CET")),
+      seg([{ label: "PTAX", on: src === "PTAX", run: () => swap(v, ["ECB", "BCE", "PTAX"], ["PTAX"]), title: t("BCB, fechamento ≈13h10", "BCB, closing ≈13:10 BRT") },
+           { label: t("BCE", "ECB"), on: src === "ECB", run: () => swap(v, ["ECB", "BCE", "PTAX"], ["ECB"]), title: t("Referência do BCE ≈14h10 CET", "ECB reference ≈14:10 CET") }]),
+      ...(src === "PTAX" ? [gap(), seg([["ASK", t("Venda", "Ask")], ["BID", t("Compra", "Bid")], ["MID", t("Média", "Mid")]].map(([k, l]) =>
+        ({ label: l, on: side === SIDE_TAILS[k], run: () => swap(v, Object.keys(SIDE_TAILS), [k]) })))] : []),
       gap(),
-      ...(src === "PTAX" ? [["ASK", t("Venda", "Ask")], ["BID", t("Compra", "Bid")], ["MID", t("Média", "Mid")]].map(([k, l]) =>
-        chip(l, side === SIDE_TAILS[k], () => swap(v, Object.keys(SIDE_TAILS), [k]))) : []),
-      gap(),
-      chip(t("Nível", "Level"), !varMode, () => swap(v, ["VAR"], [])), chip("Var %", varMode, () => swap(v, ["VAR"], ["VAR"])),
+      seg([{ label: t("Nível", "Level"), on: !varMode, run: () => swap(v, ["VAR"], []) }, { label: "Var %", on: varMode, run: () => swap(v, ["VAR"], ["VAR"]) }]),
       gap(), input, dateIn);
     loading(v, src === "PTAX" ? "BCB PTAX" : "ECB");
     try {
       const d = await api(`/api/fx/cross?${qs({ source: src, ccys: ccys.join(","), side, date: day })}`, { signal: v.signal });
       const series = (c: string) => c !== d.pivot && v.run(`SERIES ${d.source}:${c}`);
       const head = el("tr", {}, el("th", { title: t("1 unidade da moeda da linha = x unidades da moeda da coluna", "1 unit of the row currency = x units of the column currency") }, "1 ↓ = x →"),
-        ...d.ccys.map((c: string) => el("th", { class: "n", title: d.names[c] }, c)));
+        ...d.ccys.map((c: string) => el("th", { class: "n", title: d.names[c] }, flagged(c, c, { after: true }))));
+      // Reference 13: every cell filled by direction — the change against the previous fixing (VAR shows it in %).
+      const heatCls = (chg: number | null) => (!chg ? "" : chg > 0 ? "heat-up" : "heat-down");
       const rows = d.ccys.map((a: string, i: number) => el("tr", {},
-        el("td", { class: "lbl", title: `${d.names[a]}${a === d.pivot ? "" : ` — ${t("clique: histórico", "click: history")}`}`,
-                   style: { cursor: a === d.pivot ? "default" : "pointer" }, onclick: () => series(a) }, a),
+        el("td", { class: `lbl ${a === d.pivot ? "" : "go"}`, title: `${d.names[a]}${a === d.pivot ? "" : ` — ${t("clique: histórico", "click: history")}`}`,
+                   onclick: () => series(a) }, flagged(a, a, { after: true })),
         ...d.ccys.map((b: string, j: number) => {
-          if (i === j) return el("td", { class: "n diag" }, "");
+          if (i === j) return el("td", { class: "n diag" }, "—");
           const x = d.matrix[i][j], p = d.prev_matrix?.[i]?.[j] ?? null;
           if (x == null) return el("td", { class: "n missing", title: t("sem fixing nesta data", "no fixing on this date") }, "—");
           const chg = p ? x / p - 1 : null;
           const tip = `1 ${a} = ${fxNum(x)} ${b}` + (p ? ` · ${t("anterior", "previous")} ${fxNum(p)} (${date(d.prev_date)}) · ${signed(chg! * 100, 2, "%")}` : "");
-          if (varMode) return el("td", { class: `n ${!chg ? "" : chg > 0 ? "heat-up" : "heat-down"}`, title: tip }, chg == null ? "—" : signed(chg * 100, 2, "%"));
-          return el("td", { class: `n ${signClass(chg)}`, title: tip }, fxNum(x));
+          if (varMode) return el("td", { class: `n ${heatCls(chg)}`, title: tip }, chg == null ? "—" : signed(chg * 100, 2, "%"));
+          return el("td", { class: `n ${heatCls(chg)}`, title: tip }, fxNum(x));
         })));
-      const matrix = el("table", { class: "grid mx" }, el("thead", {}, head), el("tbody", {}, ...rows));
+      const matrix = el("table", { class: "grid mx fxm" }, el("thead", {}, head), el("tbody", {}, ...rows));
+      // Converter row (reference 13): amount × the matrix cell of (from, to); ⇅ swaps the pair.
+      const ccySel = (cur: string) => el("select", { class: "field" }, ...d.ccys.map((c: string) => el("option", { value: c, selected: c === cur, title: d.names[c] }, c))) as HTMLSelectElement;
+      const fromSel = ccySel(d.ccys.includes("USD") && d.pivot !== "USD" ? "USD" : d.ccys[0]);
+      const toSel = ccySel(d.ccys.find((c: string) => c !== fromSel.value && c === d.pivot) ?? d.ccys.find((c: string) => c !== fromSel.value) ?? d.ccys[0]);
+      const amount = el("input", { class: "field num", value: "100", inputmode: "decimal", "aria-label": t("Quantia", "Amount") }) as HTMLInputElement;
+      const outEl = el("span", { class: "fx-out" });
+      const fromFlag = el("span", { class: "fx-flag" }), toFlag = el("span", { class: "fx-flag" });
+      const convert = () => {
+        fromFlag.replaceChildren(flag(fromSel.value));
+        toFlag.replaceChildren(flag(toSel.value));
+        const i = d.ccys.indexOf(fromSel.value), j = d.ccys.indexOf(toSel.value);
+        const q = Number(amount.value.replace(/\s/g, "").replace(",", "."));
+        const x = i === j ? 1 : d.matrix[i]?.[j];
+        outEl.replaceChildren(x == null || !Number.isFinite(q) ? "—" : fxNum(q * x), el("small", {}, toSel.value));
+      };
+      const invert = el("button", { class: "btn", title: t("Inverter o par", "Swap the pair"),
+        onclick: () => { const a = fromSel.value; fromSel.value = toSel.value; toSel.value = a; convert(); } }, t("⇅ Inverter", "⇅ Invert"));
+      for (const x of [fromSel, toSel]) x.addEventListener("change", convert);
+      amount.addEventListener("input", convert);
+      const conv = el("div", { class: "fx-conv" }, invert, fromFlag, fromSel, amount, el("span", { class: "fx-arrow" }, "→"), toFlag, toSel, outEl);
+      convert();
       const fixRows = d.fixings;
+      const ccyMark = (x: string) => flagged(x, x, { after: true });
       let fixCols: Col<any>[];
       if (d.source === "PTAX") {
         const bull = (r: any, i: number) => r.bulletins?.filter((b: any) => b.type !== "CLOSE")[i];
@@ -103,7 +130,7 @@ register({
           fmt: (_x, r) => (bull(r, i) ? fxNum(side === "mid" ? (bull(r, i).bid + bull(r, i).ask) / 2 : bull(r, i)[side]) : "—"),
           title: (r) => (bull(r, i) ? `${bull(r, i).time} · ${t("compra", "bid")} ${fxNum(bull(r, i).bid)} · ${t("venda", "ask")} ${fxNum(bull(r, i).ask)}` : undefined) });
         fixCols = [
-          { key: "ccy", label: t("Moeda", "Ccy") }, { key: "name", label: t("Nome", "Name"), cls: () => "muted" },
+          { key: "ccy", label: t("Moeda", "Ccy"), fmt: ccyMark }, { key: "name", label: t("Nome", "Name"), cls: () => "muted" },
           bcol(0, t("Abertura", "Open")), bcol(1, "11h"), bcol(2, "12h"), bcol(3, "13h"),
           { key: "bid", label: t("Fech. compra", "Close bid"), num: true, fmt: fxNum },
           { key: "ask", label: t("Fech. venda", "Close ask"), num: true, fmt: fxNum },
@@ -113,7 +140,7 @@ register({
         ];
       } else {
         fixCols = [
-          { key: "ccy", label: t("Moeda", "Ccy") }, { key: "name", label: t("Nome", "Name"), cls: () => "muted" },
+          { key: "ccy", label: t("Moeda", "Ccy"), fmt: ccyMark }, { key: "name", label: t("Nome", "Name"), cls: () => "muted" },
           { key: "rate", label: t("Por 1 EUR", "Per 1 EUR"), num: true, fmt: fxNum },
           { key: "rate_prev", label: t("Anterior", "Previous"), num: true, fmt: fxNum },
           { key: "value", label: t("EUR por unidade", "EUR per unit"), num: true, fmt: fxNum },
@@ -122,13 +149,14 @@ register({
       }
       const errs = Object.entries(d.errors ?? {});
       fill(v.body,
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+        conv,
+        el("div", { class: "mk-info" },
           el("span", { class: "covchip" }, d.fixing),
           el("span", { class: "covchip" }, `${date(d.date)}${d.prev_date ? ` vs ${date(d.prev_date)}` : ""}`),
           d.source === "PTAX" ? el("span", { class: "covchip" }, { ask: t("venda", "ask"), bid: t("compra", "bid"), mid: t("média compra/venda", "bid/ask mid") }[side as "ask"]) : null,
           el("span", { class: "covchip" }, t(`pivô ${d.pivot}: cruzamentos = razão das taxas contra o ${d.pivot}`, `pivot ${d.pivot}: crosses = ratio of the rates against ${d.pivot}`))),
         matrix,
-        el("div", { class: "sect", style: { marginTop: "6px" } }, d.source === "PTAX" ? t("Fixings PTAX do dia — boletins (R$ por unidade)", "PTAX fixings of the day — bulletins (BRL per unit)") : t("Taxas de referência do BCE", "ECB reference rates")),
+        el("div", { class: "sect", style: { marginTop: "8px" } }, d.source === "PTAX" ? t("Fixings PTAX do dia — boletins (R$ por unidade)", "PTAX fixings of the day — bulletins (BRL per unit)") : t("Taxas de referência do BCE", "ECB reference rates")),
         table(fixRows, fixCols, { onRow: (r) => series(r.ccy), numbered: true }),
         d.missing?.length ? el("div", { class: "note" }, `${t("Sem fixing em", "No fixing on")} ${date(d.date)}: ${d.missing.join(", ")}`) : null,
         errs.length ? el("div", { class: "note" }, errs.map(([c, e]) => `${c}: ${e}`).join(" · ")) : null);
@@ -171,16 +199,16 @@ register({
       const allKeys = [...keys.keys()];
       const viewGroup = [...FOCUS_VIEWS, ...allKeys, "TODOS"].concat(tails.filter((x) => /^\d{4}$/.test(x)));
       v.tool.replaceChildren(
-        chip(t("Relatório", "Report"), view === "REPORT", () => swap(v, viewGroup, [])),
-        chip("Copom", view === "COPOM", () => swap(v, viewGroup, ["COPOM"])),
-        chip(t("Mensal", "Monthly"), view === "MENSAL", () => swap(v, viewGroup, ["MENSAL"])),
+        seg([{ label: t("Relatório", "Report"), on: view === "REPORT", run: () => swap(v, viewGroup, []) },
+             { label: "Copom", on: view === "COPOM", run: () => swap(v, viewGroup, ["COPOM"]) },
+             { label: t("Mensal", "Monthly"), on: view === "MENSAL", run: () => swap(v, viewGroup, ["MENSAL"]) }]),
         el("select", { class: `dark-select ${view === "HIST" ? "on" : ""}`, title: t("Histórico de um indicador", "History of one indicator"), style: { maxWidth: "220px" },
                        onchange: (e: Event) => swap(v, viewGroup, [(e.target as HTMLSelectElement).value]) },
           el("option", { value: "", selected: view !== "HIST" }, t("Histórico…", "History…")),
           ...inds.map((i: any) => el("option", { value: i.key, selected: view === "HIST" && i.key === key }, t(i.label[0], i.label[1])))),
         gap(),
-        chip(t("30 dias", "30 days"), !base, () => swap(v, ["5D"], []), baseText(0)),
-        chip(t("5 dias úteis", "5 business days"), !!base, () => swap(v, ["5D"], ["5D"]), baseText(1)));
+        seg([{ label: t("30 dias", "30 days"), on: !base, run: () => swap(v, ["5D"], []), title: baseText(0) },
+             { label: t("5 dias úteis", "5 business days"), on: !!base, run: () => swap(v, ["5D"], ["5D"]), title: baseText(1) }]));
       if (view === "COPOM") return await renderCopom(v, base);
       if (view === "MENSAL") return await renderMonthly(v, base, key ?? "IPCA", inds);
       if (view === "HIST") return await renderHistory(v, base, keys.get(key!), tails.find((x) => /^\d{4}$/.test(x)));
@@ -225,7 +253,7 @@ async function renderReport(v: View, base: number, all: boolean) {
     el("div", { class: "note" }, t(
       `Pesquisa de ${date(d.date)} (divulgada no 1º dia útil seguinte). Comp. sem.: ▲ alta, ▼ queda, = estável; entre parênteses, semanas consecutivas. Resp.: respondentes (30 dias); 5 dias: mediana só das respostas dos últimos 5 dias úteis. Clique numa linha para o histórico.${all ? "" : " TODOS mostra componentes do IPCA e do PIB."}`,
       `Survey of ${date(d.date)} (published the next business day). Weekly: ▲ up, ▼ down, = unchanged; in brackets, consecutive weeks. Resp.: respondents (30 days); 5 days: median of the last 5 business days' answers only. Click a row for its history.${all ? "" : " TODOS adds IPCA and GDP components."}`)),
-    all ? null : el("div", { style: { padding: "0 6px" } }, chip(t("Todos os indicadores", "All indicators"), false, () => swap(v, ["TODOS"], ["TODOS"]))));
+    all ? null : el("div", { class: "mk-info" }, el("button", { class: "btn sm", onclick: () => swap(v, ["TODOS"], ["TODOS"]) }, t("Todos os indicadores", "All indicators"))));
   v.setExport(() => ({ name: `focus_${d.date}`, header: ["indicador", "ano", "ha_4_sem", "ha_1_sem", "hoje", "comp_dir", "comp_semanas", "resp", "hoje_5d", "resp_5d", "media", "dp", "min", "max"],
     rows: rows.flatMap((r: any) => years.filter((y) => r.cells[y]).map((y) => {
       const c = r.cells[y];
@@ -235,41 +263,33 @@ async function renderReport(v: View, base: number, all: boolean) {
 }
 
 /** Two step lines over the meetings (today solid, 4 weeks ago dotted) and the current target (dashed). */
+/** Line colours of the Copom path (tokens: they follow the theme without a repaint). */
+const PATH_INK = { today: "var(--chart-line)", w4: "var(--text-muted)", target: "var(--series-2)" };
+
 function pathChart(meetings: any[], selic: number | null, w = 560, h = 190): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", String(w));
-  svg.setAttribute("height", String(h));
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
-    const e = document.createElementNS(ns, tag);
-    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
-    if (text) e.textContent = text;
-    svg.append(e);
-  };
+  const { s: svg, add } = svgBox(w, h, { cls: "mk-svg", fixed: true });
   const vals = meetings.flatMap((m) => [m.median, m.w4]).concat(selic ?? []).filter((x): x is number => x != null);
   if (!vals.length) return svg;
   const lo = Math.floor(Math.min(...vals) * 2) / 2 - 0.25, hi = Math.ceil(Math.max(...vals) * 2) / 2 + 0.25;
   const L = 40, R = 8, T = 10, B = 34;
   const X = (i: number) => L + (i + 0.5) * ((w - L - R) / meetings.length);
   const Y = (y: number) => T + ((hi - y) / (hi - lo || 1)) * (h - T - B);
-  add("rect", { x: 0, y: 0, width: w, height: h, fill: "#000" });
   for (let y = Math.ceil(lo * 2) / 2; y <= hi; y += 0.5) {
-    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "#1f1f1f" });
-    if (Number.isInteger(y)) add("text", { x: L - 4, y: Y(y) + 3, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, num(y, 0));
+    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "var(--chart-grid)" });
+    if (Number.isInteger(y)) add("text", { x: L - 4, y: Y(y) + 3, fill: "var(--chart-axis)", "font-size": 10, "text-anchor": "end" }, num(y, 0));
   }
-  if (selic != null) add("line", { x1: L, x2: w - R, y1: Y(selic), y2: Y(selic), stroke: "#fb8b1e", "stroke-dasharray": "4 3" });
+  if (selic != null) add("line", { x1: L, x2: w - R, y1: Y(selic), y2: Y(selic), stroke: PATH_INK.target, "stroke-dasharray": "4 3" });
   const line = (key: string, stroke: string, dash?: string) => {
     const pts = meetings.map((m, i) => (m[key] == null ? null : `${X(i)},${Y(m[key])}`)).filter(Boolean).join(" ");
     add("polyline", { points: pts, fill: "none", stroke, "stroke-width": key === "median" ? 2 : 1.2, ...(dash ? { "stroke-dasharray": dash } : {}) });
   };
-  line("w4", "#8c8c8c", "2 3");
-  line("median", lightInk());
+  line("w4", PATH_INK.w4, "2 3");
+  line("median", PATH_INK.today);
   meetings.forEach((m, i) => {
-    if (m.median != null) add("circle", { cx: X(i), cy: Y(m.median), r: 2.5, fill: lightInk("#fff") });
-    add("text", { x: X(i), y: h - B + 14, fill: "#cfcfcf", "font-size": 9.5, "text-anchor": "middle" }, m.meeting.replace(/\/20/, "/"));
+    if (m.median != null) add("circle", { cx: X(i), cy: Y(m.median), r: 2.5, fill: PATH_INK.today });
+    add("text", { x: X(i), y: h - B + 14, fill: "var(--chart-axis)", "font-size": 9.5, "text-anchor": "middle" }, m.meeting.replace(/\/20/, "/"));
   });
-  return svg;
+  return svg as SVGSVGElement;
 }
 
 async function renderCopom(v: View, base: number) {
@@ -289,12 +309,13 @@ async function renderCopom(v: View, base: number) {
     { key: "resp", label: "Resp.", num: true, cls: () => "muted" },
   ];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "mk-info" },
       el("span", { class: "covchip" }, `${t("Meta Selic atual", "Current Selic target")}: ${cur == null ? "—" : num(cur) + "%"}${d.selic ? ` (${date(d.selic.date)})` : ""}`),
-      el("span", { class: "covchip" }, `${t("Pesquisa", "Survey")} ${date(d.date)} · ${t("comparação", "compared with")} ${date(d.w4_date)}`),
-      el("span", { class: "covchip" }, el("span", { style: { color: lightInk("#fff") } }, "━ "), t("hoje", "today"), el("span", { style: { color: "#8c8c8c" } }, "  ┄ "), t("há 4 semanas", "4 weeks ago"),
-        el("span", { style: { color: "#fb8b1e" } }, "  ╌ "), t("meta atual", "current target"))),
-    el("div", { style: { padding: "4px 6px" } }, pathChart(d.meetings, cur)),
+      el("span", { class: "covchip" }, `${t("Pesquisa", "Survey")} ${date(d.date)} · ${t("comparação", "compared with")} ${date(d.w4_date)}`)),
+    pathChart(d.meetings, cur),
+    el("div", { class: "mk-legend" },
+      el("span", {}, swatch(PATH_INK.today), t("hoje", "today")), el("span", {}, swatch(PATH_INK.w4, "dotted"), t("há 4 semanas", "4 weeks ago")),
+      el("span", {}, swatch(PATH_INK.target, "dashed"), t("meta atual", "current target"))),
     table(d.meetings, cols));
   v.setExport(() => tableExport(`focus_copom_${d.date}`, d.meetings, cols));
   v.status({ source: d.source, event: d.date, ingested: d.ingested_at, base: baseText(base), ...sourceBadge(d.source, d.ingested_at, 60 * 24 * 8, d.stale) });
@@ -304,7 +325,7 @@ async function renderMonthly(v: View, base: number, key: string, inds: any[]) {
   const monthly = inds.filter((i) => i.monthly);
   if (!monthly.some((i) => i.key === key)) key = "IPCA";
   const d = await api(`/api/focus/monthly?${qs({ ind: key, base })}`, { signal: v.signal });
-  v.tool.append(gap(), ...monthly.map((i) => chip(i.key, i.key === key, () => swap(v, monthly.map((m) => m.key), [i.key]), t(i.label[0], i.label[1]))));
+  v.tool.append(gap(), seg(monthly.map((i) => ({ label: i.key, on: i.key === key, run: () => swap(v, monthly.map((m) => m.key), [i.key]), title: t(i.label[0], i.label[1]) }))));
   const fmt = (x: number | null) => num(x);
   const cols: Col<any>[] = [
     { key: "month", label: t("Mês", "Month") },
@@ -319,7 +340,7 @@ async function renderMonthly(v: View, base: number, key: string, inds: any[]) {
   ];
   const ahead = Object.entries(d.ahead12 ?? {}) as [string, any][];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "mk-info" },
       el("span", { class: "covchip" }, `${t(d.label[0], d.label[1])} · ${t("pesquisa", "survey")} ${date(d.date)}`),
       ...ahead.map(([name, a]) => el("span", { class: "covchip", title: t("Inflação esperada para os próximos 12 meses (suavizada)", "Expected inflation over the next 12 months (smoothed)") },
         `${name} 12m ${t("à frente", "ahead")} ${num(a.median)}% (${t("há 4 sem.", "4 wks ago")} ${num(a.w4)}%)`))),
@@ -332,27 +353,26 @@ async function renderHistory(v: View, base: number, ind: any, yearTail?: string)
   const y0 = new Date().getFullYear();
   const ref = yearTail ?? String(y0);
   const years = [y0 - 1, y0, y0 + 1, y0 + 2, y0 + 3].map(String);
-  v.tool.append(gap(), ...years.map((y) => chip(y, y === ref, () => swap(v, v.ctx.tails.filter((x) => /^\d{4}$/.test(x)), [y]))));
+  v.tool.append(gap(), seg(years.map((y) => ({ label: y, on: y === ref, run: () => swap(v, v.ctx.tails.filter((x) => /^\d{4}$/.test(x)), [y]) }))));
   const d = await api(`/api/focus/history/${ind.key}?${qs({ ref, base })}`, { signal: v.signal });
   const obs = d.obs;
   const last = obs[obs.length - 1];
   v.subtitle(`${t(d.label[0], d.label[1])} · ${ref}`);
   const box = el("div", { class: "chart-box" });
-  const sw = (c: string, dash = false) => el("span", { style: { display: "inline-block", width: "14px", borderTop: `2px ${dash ? "dotted" : "solid"} ${c}`, verticalAlign: "middle", margin: "0 4px 0 8px" } });
+  const ink = { median: "--chart-line", mean: "--series-1", range: "--text-faint" };
   v.body.replaceChildren(el("div", { class: "chart-wrap" },
     el("div", { class: "chart-legend" },
       `${t(d.label[0], d.label[1])} — ${ref} · ${t("mediana", "median")} ${num(last.median)} (${date(last.date)}, ${last.resp} resp.)`,
-      el("div", { class: "muted" }, sw(lightInk()), t("mediana", "median"), sw("#6fb7ff"), t("média", "mean"), sw("#8c8c8c", true), "min / max", ` · ${baseText(base)}`)),
+      el("div", { class: "muted" }, swatch(`var(${ink.median})`), t("mediana", "median"), " ", swatch(`var(${ink.mean})`), t("média", "mean"), " ",
+        swatch(`var(${ink.range})`, "dotted"), "min / max", ` · ${baseText(base)}`)),
     box));
   const chart = makeChart(v, box);
   const line = (key: string, color: string, width: number, style = 0) => {
-    const s = chart.addSeries(LineSeries, { color, lineWidth: width as any, lineStyle: style, priceLineVisible: false, lastValueVisible: key === "median" });
+    const s = chart.addSeries(LineSeries, { color: tok(color), lineWidth: width as any, lineStyle: style, priceLineVisible: false, lastValueVisible: key === "median" });
     s.setData(obs.filter((o: any) => o[key] != null).map((o: any) => ({ time: o.date as Time, value: o[key] })));
+    return [s, color] as [typeof s, string];
   };
-  line("max", "#5a5a5a", 1, 2);
-  line("min", "#5a5a5a", 1, 2);
-  line("mean", cssVar("--accent") || "#6fb7ff", 1);
-  line("median", lightInk(), 2);
+  themeChart(v, chart, [line("max", ink.range, 1, 2), line("min", ink.range, 1, 2), line("mean", ink.mean, 1), line("median", ink.median, 2)]);
   chart.timeScale().fitContent();
   v.setExport(() => ({ name: `focus_${d.key}_${ref}`, header: ["data", "mediana", "media", "desvio", "min", "max", "respondentes"],
     rows: obs.map((o: any) => [o.date, o.median, o.mean, o.sd, o.min, o.max, o.resp]) }));
@@ -386,12 +406,12 @@ register({
   ],
   async render(v) {
     const q = v.ctx.tails.join(" ");
-    const input = el("input", { class: "wide", value: q,
+    const input = el("input", { class: "field wide", value: q,
       placeholder: t("país (BR, US, ARG, China, Mundo…) ou busca (IPCA serviços, produção industrial…)", "country (BR, US, ARG, China, World…) or search (IPCA serviços, industrial production…)") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail(input.value.trim().toUpperCase().split(/\s+/).filter(Boolean));
     });
-    v.tool.replaceChildren(...PRESETS.map(([tl, pt, en]) => chip(t(pt, en), q === tl || (!q && tl === "BR"), () => v.retail([tl]))), gap(), input);
+    v.tool.replaceChildren(seg(PRESETS.map(([tl, pt, en]) => ({ label: t(pt, en), on: q === tl || (!q && tl === "BR"), run: () => v.retail([tl]) }))), gap(), input);
     loading(v, t("BCB SGS / FRED / FMI / Ipeadata", "BCB SGS / FRED / IMF / Ipeadata"));
     try {
       const d = await api(`/api/econ?${qs({ q })}`, { signal: v.signal });
@@ -498,7 +518,6 @@ function renderSearch(v: View, d: any) {
 const CAL_RANGES: [tail: string, pt: string, en: string, back: number, ahead: number][] = [
   ["SEMANA", "Semana", "Week", 1, 7], ["2SEM", "2 semanas", "2 weeks", 3, 14], ["MES", "Mês", "Month", 3, 31], ["PASSADO", "Últimos 30 dias", "Last 30 days", 30, 0]];
 const CAL_IMP: [tail: string, pt: string, en: string, min: number][] = [["ALTA", "Alta", "High", 3], ["MEDIA", "Média+", "Medium+", 2], ["TODOS", "Todas", "All", 1]];
-const shiftDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 /** Calendar day of an event in the terminal time zone (events without a published time keep their date). */
 const localDay = (e: any) => (e.at ? new Intl.DateTimeFormat("en-CA", { timeZone: settings.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(e.at)) : e.date);
 const localTime = (e: any) => (e.at ? new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit" }).format(new Date(e.at)) : "—");
@@ -516,16 +535,43 @@ const CAL_COUNTRIES = ["EU", "UK", "JP", "CN", "CA", "AU", "MX", "DE", "FR", "IT
                        "SG", "NZ", "ZA", "TR", "AR", "CL", "CO"];
 const CAL_CHIPS: [code: string, pt: string, en: string][] = [["EU", "Zona do euro", "Euro area"], ["UK", "Reino Unido", "UK"], ["JP", "Japão", "Japan"],
   ["CN", "China", "China"], ["CA", "Canadá", "Canada"], ["AU", "Austrália", "Australia"], ["MX", "México", "Mexico"]];
+/** Importance toggles (reference 32): level, pt, en, ring class (red / orange / yellow). */
+const CAL_LEVELS: [level: number, pt: string, en: string, cls: string][] = [[3, "Alta", "High", "hi"], [2, "Média", "Med", "md"], [1, "Baixa", "Low", "lo"]];
+const isoToday = () => new Date().toISOString().slice(0, 10);
+const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const mondayOf = (iso: string) => addDays(iso, -((new Date(iso + "T12:00:00Z").getUTCDay() + 6) % 7));
+/** [from, to, pager step in days] of the window: the anchor week, or the old ranges (2 weeks, a month, the last 30 days). */
+function calWindow(range: string | undefined, base: string): [string, string, number] {
+  if (range === "2SEM") return [base, addDays(base, 13), 14];
+  if (range === "MES") return [base, addDays(base, 34), 35];
+  if (range === "PASSADO") return [addDays(base, -28), addDays(base, 6), 35];
+  return [base, addDays(base, 6), 7];
+}
+/** "2 – 6 November 2026" / "30 Nov – 4 Dec 2026" (the weekdays of the window). */
+function rangeLabel(from: string, to: string): string {
+  const end = new Date(to + "T12:00:00Z").getUTCDay() === 0 ? addDays(to, -2) : to;   // a Mon–Sun week reads Mon–Fri
+  const loc = settings.lang === "en" ? "en-GB" : "pt-BR";
+  const m = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(loc, { ...o, timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
+  const d1 = Number(from.slice(8)), d2 = Number(end.slice(8));
+  if (from.slice(0, 7) === end.slice(0, 7)) return `${d1} – ${d2} ${m(end, { month: "long" })} ${end.slice(0, 4)}`;
+  return `${d1} ${m(from, { month: "short" }).replace(".", "")} – ${d2} ${m(end, { month: "short" }).replace(".", "")} ${end.slice(0, 4)}`;
+}
+/** Short name of the terminal time zone ("GMT-3", "CET"). */
+function tzShort(tz: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? tz;
+  } catch { return tz; }
+}
 
 register({
   name: "CAL",
   title: ["Calendário econômico", "Economic calendar"],
   aliases: ["WECO"],
-  usage: "CAL [BR|US|GLOBAL|EU|UK|JP|CN|CA|AU|MX|…] [SEMANA|2SEM|MES|PASSADO] [ALTA|MEDIA|TODOS] [OFICIAL]",
+  usage: "CAL [BR|US|GLOBAL|EU|UK|JP|CN|CA|AU|MX|…] [SEMANA|2SEM|MES|PASSADO] [@AAAA-MM-DD] [ALTA|MEDIA|TODOS] [OFICIAL]",
   examples: ["CAL GLOBAL", "CAL EU SEMANA", "CAL ALTA", "CAL US OFICIAL"],
   help: [
-    "Agenda de divulgações e decisões, no fuso do terminal (:tz): Brasil — IBGE (calendário oficial: IPCA, IPCA-15, PIB, PNAD, PIM, PMC, PMS…), Copom (datas do comunicado anual do BCB; decisão a partir de 18h30, ata na terça seguinte às 8h) e Relatório Focus (1º dia útil da semana; horário não divulgado); EUA — BLS/BEA/Census/Fed pelas datas do FRED (chave gratuita) no horário padrão de cada órgão, e decisões do FOMC (14h ET). Anterior e atual vêm das séries SGS/FRED (pelo mês de referência no IBGE); consenso = mediana Focus (IPCA do mês, Selic da reunião) e, onde falta, a projeção do TradingView (calendário não oficial; ForexFactory como conferência e reserva — uso pessoal). As linhas oficiais prevalecem; o TradingView acrescenta as divulgações que as fontes oficiais não listam (ISM, núcleo do CPI…). CAL GLOBAL soma os demais países (zona do euro, Reino Unido, Japão, China…); CAL EU, CAL JP, CAL UK etc. filtram um país; OFICIAL desliga os calendários de mercado. A coluna Fonte diz de onde veio cada linha. Clique num evento para o gráfico, a função relacionada ou a página da fonte.",
-    "Releases and decisions in the terminal time zone (:tz): Brazil — IBGE (official calendar: IPCA, IPCA-15, GDP, PNAD, industry, retail, services…), Copom (dates from the BCB's yearly Comunicado; decision from 18:30, minutes the following Tuesday at 08:00) and the Focus report (first business day of the week; time not published); US — BLS/BEA/Census/Fed via FRED release dates (free key) at each agency's standard time, and FOMC decisions (14:00 ET). Prior and actual come from the SGS/FRED series (by reference month for IBGE); consensus = Focus median (IPCA of the month, Selic at the meeting) and, where missing, TradingView's forecast (unofficial calendar; ForexFactory as cross-check and fallback — personal use). Official rows prevail; TradingView adds the releases the official sources do not list (ISM, core CPI…). CAL GLOBAL adds every other country (euro area, UK, Japan, China…); CAL EU, CAL JP, CAL UK etc. pick one; OFICIAL turns the market calendars off. The Source column says where each row came from. Click an event for its chart, related function or source page.",
+    "Agenda de divulgações e decisões, no fuso do terminal (:tz): Brasil — IBGE (calendário oficial: IPCA, IPCA-15, PIB, PNAD, PIM, PMC, PMS…), Copom (datas do comunicado anual do BCB; decisão a partir de 18h30, ata na terça seguinte às 8h) e Relatório Focus (1º dia útil da semana; horário não divulgado); EUA — BLS/BEA/Census/Fed pelas datas do FRED (chave gratuita) no horário padrão de cada órgão, e decisões do FOMC (14h ET). Anterior e atual vêm das séries SGS/FRED (pelo mês de referência no IBGE); consenso = mediana Focus (IPCA do mês, Selic da reunião) e, onde falta, a projeção do TradingView (calendário não oficial; ForexFactory como conferência e reserva — uso pessoal). As linhas oficiais prevalecem; o TradingView acrescenta as divulgações que as fontes oficiais não listam (ISM, núcleo do CPI…). CAL GLOBAL soma os demais países (zona do euro, Reino Unido, Japão, China…); CAL EU, CAL JP, CAL UK etc. filtram um país; OFICIAL desliga os calendários de mercado. « » mudam de semana (@AAAA-MM-DD = semana daquela data); Calendário mostra um dia por vez, Lista o período todo por dia. A coluna Fonte diz de onde veio cada linha. Clique num evento para o gráfico, a função relacionada ou a página da fonte.",
+    "Releases and decisions in the terminal time zone (:tz): Brazil — IBGE (official calendar: IPCA, IPCA-15, GDP, PNAD, industry, retail, services…), Copom (dates from the BCB's yearly Comunicado; decision from 18:30, minutes the following Tuesday at 08:00) and the Focus report (first business day of the week; time not published); US — BLS/BEA/Census/Fed via FRED release dates (free key) at each agency's standard time, and FOMC decisions (14:00 ET). Prior and actual come from the SGS/FRED series (by reference month for IBGE); consensus = Focus median (IPCA of the month, Selic at the meeting) and, where missing, TradingView's forecast (unofficial calendar; ForexFactory as cross-check and fallback — personal use). Official rows prevail; TradingView adds the releases the official sources do not list (ISM, core CPI…). CAL GLOBAL adds every other country (euro area, UK, Japan, China…); CAL EU, CAL JP, CAL UK etc. pick one; OFICIAL turns the market calendars off. « » page through weeks (@YYYY-MM-DD = the week of that date); Calendar shows one day at a time, List the whole period by day. The Source column says where each row came from. Click an event for its chart, related function or source page.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
@@ -533,78 +579,161 @@ register({
     const region = picked.length || tails.includes("GLOBAL") ? "GLOBAL" : tails.includes("BR") ? "BR" : tails.includes("US") ? "US" : "ALL";
     const official = tails.includes("OFICIAL") && region !== "GLOBAL";  // GLOBAL is the market calendars
     const countries = picked.length ? [...picked, ...tails.filter((x) => x === "BR" || x === "US")] : [];
-    const range = CAL_RANGES.find((r) => tails.includes(r[0])) ?? CAL_RANGES[1];
-    const imp = CAL_IMP.find((r) => tails.includes(r[0])) ?? CAL_IMP[1];
-    const regions: [string, string, string][] = [["ALL", "Brasil + EUA", "Brazil + US"], ["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["GLOBAL", "Global", "Global"]];
     const placeGroup = ["BR", "US", "GLOBAL", ...CAL_COUNTRIES];
+    // Window: the week of the anchor (@YYYY-MM-DD tail, default this week) or the longer ranges of the old toolbar.
+    const range = CAL_RANGES.find((r) => tails.includes(r[0]));
+    const anchorTail = tails.find((x) => /^@\d{4}-\d{2}-\d{2}$/.test(x));
+    const base = mondayOf(anchorTail ? anchorTail.slice(1) : isoToday());
+    const [from, to, step] = calWindow(range?.[0], base);
+    const weekMode = !range || range[0] === "SEMANA";
+    const imp0 = CAL_IMP.find((r) => tails.includes(r[0])) ?? CAL_IMP[1];
+    const impOn = new Set<number>([1, 2, 3].filter((l) => l >= imp0[3]));
+    let view: "calendar" | "list" = weekMode ? load<"calendar" | "list">("pbb.cal.view", "calendar") : "list";
+    let day = "";
+    const goWeek = (n: number) => swap(v, tails.filter((x) => /^@\d{4}-\d{2}-\d{2}$/.test(x)), [`@${addDays(base, n * step)}`]);
+
+    // ---- row 1: week pager, weekday segments, time zone and the Calendar | List toggle
+    const pager = el("span", { class: "cal-pager" },
+      el("button", { class: "ibtn", title: t("Período anterior", "Previous period"), onclick: () => goWeek(-1) }, "«"),
+      el("span", { class: "cal-range" }, rangeLabel(from, to)),
+      el("button", { class: "ibtn", title: t("Próximo período", "Next period"), onclick: () => goWeek(1) }, "»"));
+    const daysBox = el("span", { class: "cal-days" });
+    const viewBox = el("span", { class: "cal-view" });
+    const tz = el("span", { class: "cap cal-tz", title: settings.tz }, tzShort(settings.tz));
+    // ---- row 2: countries, impact toggles, search, official-only and SURP
+    const sel = new Set<string>(region === "ALL" ? ["BR", "US"] : region === "BR" ? ["BR"] : region === "US" ? ["US"] : countries.length ? countries : ["GLOBAL"]);
+    const ctyBtn = el("button", { class: "btn cal-cty", title: t("Países do calendário", "Calendar countries") },
+      `${t("Países", "Countries")} (${sel.has("GLOBAL") ? t("todos", "all") : sel.size})`, el("span", { class: "cal-caret" }, "▾"));
+    const applyCountries = () => {
+      const s = [...sel];
+      if (s.includes("GLOBAL")) return swap(v, placeGroup, ["GLOBAL"]);
+      if (!s.length || (s.length === 2 && sel.has("BR") && sel.has("US"))) return swap(v, placeGroup, []);
+      if (s.length === 1 && (s[0] === "BR" || s[0] === "US")) return swap(v, placeGroup, s);
+      swap(v, placeGroup, s.filter((c) => c !== "GLOBAL"));
+    };
+    const ctyMenu = () => openMenu(ctyBtn, [
+      { label: t("Brasil + EUA (padrão)", "Brazil + US (default)"), run: () => swap(v, placeGroup, []) },
+      { label: t("Global (todos os países)", "Global (every country)"), run: () => swap(v, placeGroup, ["GLOBAL"]), checked: sel.has("GLOBAL") },
+      ...[["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ...CAL_CHIPS].map(([k, pt, en], i) => ({
+        label: `${k} · ${t(pt, en)}`, checked: sel.has(k), head: i === 0 ? t("Países (marque vários)", "Countries (pick several)") : undefined, sep: i === 0,
+        run: () => { sel.delete("GLOBAL"); if (sel.has(k)) sel.delete(k); else sel.add(k); ctyMenu(); } })),
+      { label: t("Aplicar", "Apply"), sep: true, run: applyCountries },
+    ], { plain: true });
+    ctyBtn.addEventListener("click", ctyMenu);
+    const impBtns = CAL_LEVELS.map(([lvl, pt, en, cls]) => {
+      const b = el("button", { class: "btn ghost cal-impt", "aria-pressed": String(impOn.has(lvl)), title: t("Mostrar/ocultar por importância", "Show/hide by importance") },
+        el("i", { class: `cal-ring ${cls}` }), t(pt, en));
+      b.addEventListener("click", () => { if (impOn.has(lvl)) impOn.delete(lvl); else impOn.add(lvl); b.setAttribute("aria-pressed", String(impOn.has(lvl))); });
+      return b;
+    });
+    const search = el("input", { class: "field cal-q", type: "search", placeholder: t("Buscar divulgações…", "Search releases…"), "aria-label": t("Buscar evento", "Search events") }) as HTMLInputElement;
+    const rangeSel = el("select", { class: "field", title: t("Período da lista", "List period"),
+        onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value; swap(v, [...CAL_RANGES.map((x) => x[0]), ...tails.filter((x) => x.startsWith("@"))], k === "SEMANA" ? [] : [k]); } },
+      ...CAL_RANGES.map((r) => el("option", { value: r[0], selected: (range?.[0] ?? "SEMANA") === r[0] }, t(r[1], r[2]))));
     v.tool.replaceChildren(
-      ...regions.map(([k, pt, en]) => chip(t(pt, en), region === k && !picked.length, () => swap(v, placeGroup, k === "ALL" ? [] : [k]))),
-      ...CAL_CHIPS.map(([k, pt, en]) => chip(k, picked.length === 1 && picked[0] === k, () => swap(v, placeGroup, [k]), t(pt, en))),
-      gap(), ...CAL_RANGES.map((r) => chip(t(r[1], r[2]), r === range, () => swap(v, CAL_RANGES.map((x) => x[0]), [r[0]]))),
-      gap(), ...CAL_IMP.map((r) => chip(t(r[1], r[2]), r === imp, () => swap(v, CAL_IMP.map((x) => x[0]), [r[0]]), t("importância mínima", "minimum importance"))),
-      ...(region === "GLOBAL" ? [] : [gap(), chip(t("Só oficiais", "Official only"), official, () => swap(v, ["OFICIAL"], official ? [] : ["OFICIAL"]),
-        t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]),
-      gap(), chip("SURP", false, () => v.run("SURP"), t("surpresas macro: consenso capturado antes da divulgação, histórico e reação dos ativos",
-        "macro surprises: consensus captured before the release, history and asset reaction")));
+      el("div", { class: "cal-row" }, pager, el("span", { class: "tb-sep" }), daysBox, el("span", { class: "tb-spacer" }), tz, viewBox),
+      el("div", { class: "cal-row" }, ctyBtn, ...impBtns, search, rangeSel, el("span", { class: "tb-spacer" }),
+        ...(region === "GLOBAL" ? [] : [chip(t("Só oficiais", "Official only"), official, () => swap(v, ["OFICIAL"], official ? [] : ["OFICIAL"]),
+          t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]),
+        chip("SURP", false, () => v.run("SURP"), t("surpresas macro: consenso capturado antes da divulgação, histórico e reação dos ativos",
+          "macro surprises: consensus captured before the release, history and asset reaction"))));
+    v.tool.classList.add("cal-tool");
     loading(v, region === "GLOBAL" && picked.length && !countries.some((c) => c === "BR" || c === "US") ? "TradingView / ForexFactory"
       : official ? "IBGE / BCB / FRED / Fed" : "IBGE / BCB / FRED / Fed / TradingView / ForexFactory");
     try {
-      const d = await api(`/api/calendar?${qs({ from: shiftDays(-range[3]), to: shiftDays(range[4]), region: region === "ALL" ? undefined : region,
+      const d = await api(`/api/calendar?${qs({ from, to, region: region === "ALL" ? undefined : region,
                                                 countries: countries.join(",") || undefined, feeds: official ? undefined : "1" })}`, { signal: v.signal });
-      const events = d.events.filter((e: any) => e.importance >= imp[3]);
+      const all: any[] = d.events;
       const now = Date.now();
-      const nextId = events.find((e: any) => e.at && new Date(e.at).getTime() >= now)?.id;
       const today = localDay({ at: new Date().toISOString() });
+      const nextId = all.find((e: any) => e.at && new Date(e.at).getTime() >= now)?.id;
       const wd = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { weekday: "long", timeZone: "UTC" });
-      const head = el("tr", {}, el("th", {}, ""), ...[t("Hora", "Time"), t("País", "Ctry"), t("Evento", "Event"), "Ref.", "Imp.",
-        t("Anterior", "Prior"), t("Consenso", "Consensus"), t("Atual", "Actual"), t("Fonte", "Source")].map((x, i) => el("th", { class: i >= 5 && i <= 7 ? "n" : "" }, x)));
-      const body: HTMLElement[] = [];
-      const trs: HTMLTableRowElement[] = [];
-      let lastDay = "";
-      for (const e of events) {
-        const day = localDay(e);
-        if (day !== lastDay) {
-          lastDay = day;
-          const label = `${wd.format(new Date(day + "T12:00:00Z"))}, ${date(day)}${day === today ? ` — ${t("hoje", "today")}` : ""}`;
-          body.push(el("tr", { class: `gh ${day === today ? "cal-today" : ""}` }, el("td", { colspan: 11 }, label)));
+      const wdShort = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { weekday: "short", timeZone: "UTC" });
+      // Day buttons: the window's weekdays, plus a weekend day only when it has releases.
+      const withEvents = new Set(all.map(localDay));
+      const days = Array.from({ length: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 }, (_, i) => addDays(from, i))
+        .filter((x) => { const w = new Date(x + "T12:00:00Z").getUTCDay(); return (w !== 0 && w !== 6) || withEvents.has(x); });
+      day = days.includes(today) ? today : days.find((x) => withEvents.has(x)) ?? days[0];
+      const box = el("div", { class: "cal-body" });
+      const notes = el("div", {});
+      const shown = () => all.filter((e: any) => impOn.has(Math.max(1, Math.min(3, e.importance))));
+      const drawDays = () => daysBox.replaceChildren(...(weekMode && view === "calendar"
+        ? [seg(days.map((x) => ({ label: `${wdShort.format(new Date(x + "T12:00:00Z")).replace(".", "")} ${Number(x.slice(8))}`, on: x === day,
+            title: date(x), run: () => { day = x; drawDays(); draw2(); } })))] : []));
+      const drawView = () => viewBox.replaceChildren(seg([
+        { label: t("Calendário", "Calendar"), on: view === "calendar", run: () => { if (!weekMode) return; view = "calendar"; save("pbb.cal.view", view); drawDays(); drawView(); draw2(); },
+          title: weekMode ? t("Um dia por vez", "One day at a time") : t("Só na visão semanal", "Week view only") },
+        { label: t("Lista", "List"), on: view === "list", run: () => { view = "list"; if (weekMode) save("pbb.cal.view", view); drawDays(); drawView(); draw2(); },
+          title: t("O período todo, agrupado por dia", "The whole period, grouped by day") }], "cal-vseg"));
+      const draw2 = () => {
+        const q = search.value.trim().toLowerCase();
+        const evs = shown().filter((e: any) => (view === "list" || localDay(e) === day)
+          && (!q || `${e.title[0]} ${e.title[1]} ${e.country} ${e.source ?? ""}`.toLowerCase().includes(q)));
+        const head = el("tr", {}, el("th", {}, ""), ...[t("Hora", "Time"), t("País", "Country"), t("Divulgação", "Release"), t("Período", "Period"),
+          t("Atual", "Actual"), t("Consenso", "Consensus"), t("Anterior", "Previous"), t("Fonte", "Source")].map((x, i) => el("th", { class: i >= 4 && i <= 6 ? "n" : "" }, x)));
+        const body: HTMLElement[] = [];
+        const trs: HTMLTableRowElement[] = [];
+        const perDay = new Map<string, number>();
+        for (const e of evs) perDay.set(localDay(e), (perDay.get(localDay(e)) ?? 0) + 1);
+        let lastDay = "";
+        for (const e of evs) {
+          const dd = localDay(e);
+          if (view === "list" && dd !== lastDay) {
+            lastDay = dd;
+            const n = perDay.get(dd) ?? 0;
+            body.push(el("tr", { class: `gh ${dd === today ? "cal-today" : ""}` }, el("td", { colspan: 9 },
+              `${wd.format(new Date(dd + "T12:00:00Z"))}, ${date(dd)}${dd === today ? ` — ${t("hoje", "today")}` : ""}`,
+              el("span", { class: "cal-n" }, `${n} ${n === 1 ? t("evento", "release") : t("eventos", "releases")}`))));
+          }
+          const atMs = e.at ? new Date(e.at).getTime() : null;
+          const past = atMs != null ? atMs < now : dd < today;
+          const live = atMs != null && atMs <= now && now - atMs < 60 * 60 * 1000;   // released within the last hour
+          const surprise = e.actual && e.consensus ? e.actual.value - e.consensus.value : null;
+          const lvl = Math.max(1, Math.min(3, e.importance));
+          const tr = el("tr", { class: `${e.cmd || e.url ? "go" : ""} ${past && !live ? "past" : ""} ${e.id === nextId ? "next" : ""}`,
+                                title: [e.detail, e.cmd ?? e.url].filter(Boolean).join(" · "), onclick: () => openEvent(v, e) },
+            el("td", { class: `cal-t ${live ? "live" : ""}`, title: live ? t("divulgado há menos de 1 hora", "released within the last hour")
+                : e.time_known ? undefined : t("horário não divulgado pela fonte", "time not published by the source") },
+              el("span", {}, `${e.id === nextId ? "▶ " : ""}${localTime(e)}`)),
+            el("td", { class: "cal-c" }, flagged(e.country)),
+            el("td", { class: "cal-r", title: `${t("importância", "importance")} ${e.importance}/3` }, el("i", { class: `cal-ring ${CAL_LEVELS[3 - lvl][3]}` }), t(e.title[0], e.title[1])),
+            el("td", { class: "muted" }, e.ref ?? ""),
+            el("td", { class: `n cal-a ${signClass(surprise)}`, title: calTip(e.actual, t("atual", "actual")) }, calVal(e.actual)),
+            el("td", { class: "n", title: [calTip(e.consensus, t("consenso", "consensus")), e.xcheck ? `ForexFactory: ${calVal(e.xcheck)}` : null].filter(Boolean).join(" · ") || undefined },
+              calVal(e.consensus)),
+            el("td", { class: "n cal-p", title: calTip(e.prior, t("anterior", "prior")) }, calVal(e.prior)),
+            el("td", { class: "muted" }, e.source));
+          trs.push(tr);
+          body.push(tr);
         }
-        const past = e.at ? new Date(e.at).getTime() < now : day < today;
-        const surprise = e.actual && e.consensus ? e.actual.value - e.consensus.value : null;
-        const tr = el("tr", { class: `${e.cmd || e.url ? "go" : ""} ${past ? "past" : ""} ${e.id === nextId ? "next" : ""}`,
-                              title: [e.detail, e.cmd ?? e.url].filter(Boolean).join(" · "), onclick: () => openEvent(v, e) },
-          el("td", { title: e.time_known ? undefined : t("horário não divulgado pela fonte", "time not published by the source") }, `${e.id === nextId ? "▶ " : ""}${localTime(e)}`),
-          el("td", {}, e.country),
-          el("td", { class: "lbl" }, t(e.title[0], e.title[1])),
-          el("td", { class: "muted" }, e.ref ?? ""),
-          el("td", { class: "imp", title: `${e.importance}/3` }, "●".repeat(e.importance)),
-          el("td", { class: "n", title: calTip(e.prior, t("anterior", "prior")) }, calVal(e.prior)),
-          el("td", { class: "n", title: [calTip(e.consensus, t("consenso", "consensus")), e.xcheck ? `ForexFactory: ${calVal(e.xcheck)}` : null].filter(Boolean).join(" · ") || undefined },
-            calVal(e.consensus)),
-          el("td", { class: `n ${signClass(surprise)}`, title: calTip(e.actual, t("atual", "actual")) }, calVal(e.actual)),
-          el("td", { class: "muted" }, e.source));
-        trs.push(tr);
-        body.push(tr);
-      }
-      const tbl = el("table", { class: "grid mx cal" }, el("thead", {}, head), el("tbody", {}, ...body));
-      numbered(tbl, trs, (i) => openEvent(v, events[i]));
+        const tbl = el("table", { class: "grid lined mx cal" }, el("thead", {}, head), el("tbody", {}, ...body));
+        numbered(tbl, trs, (i) => openEvent(v, evs[i]));
+        fill(box, evs.length ? tbl : el("div", { class: "empty" }, view === "calendar"
+          ? t(`Nenhum evento em ${date(day)}`, `No events on ${date(day)}`) : t("Nenhum evento no período", "No events in this period")));
+        // List: open on today (its day row right under the sticky header; earlier days one scroll up).
+        const todayRow = tbl.querySelector<HTMLElement>("tr.cal-today");
+        if (view === "list" && todayRow) requestAnimationFrame(() => { v.body.scrollTop = tbl.offsetTop + todayRow.offsetTop - head.offsetHeight; });
+      };
+      impBtns.forEach((b) => b.addEventListener("click", draw2));
+      search.addEventListener("input", draw2);
+      drawDays();
+      drawView();
       const errs = Object.entries(d.sources as Record<string, any>).filter(([, s]) => s.error);
-      fill(v.body,
-        events.length ? tbl : el("div", { class: "empty" }, t("Nenhum evento no período", "No events in this period")),
+      fill(notes,
         errs.length ? el("div", { class: "note" }, errs.map(([n, s]) => `${n}: ${s.error}`).join(" · ")) : null,
         el("div", { class: "note" }, official
-          ? t(`Horários no fuso ${settings.tz}. ● importância. Anterior/atual: séries SGS/FRED; consenso: mediana Focus. Cor do "atual" = acima/abaixo do consenso.`,
-              `Times in ${settings.tz}. ● importance. Prior/actual: SGS/FRED series; consensus: Focus median. "Actual" colour = above/below consensus.`)
-          : t(`Horários no fuso ${settings.tz}. ● importância. Linhas oficiais: séries SGS/FRED e mediana Focus; "+ TradingView" = consenso (ou valor) completado pelo calendário do TradingView. Demais linhas: TradingView, conferido com o ForexFactory (passe o mouse no consenso). Calendários de mercado não oficiais — uso pessoal. Cor do "atual" = acima/abaixo do consenso.`,
-              `Times in ${settings.tz}. ● importance. Official rows: SGS/FRED series and Focus median; "+ TradingView" = consensus (or value) filled from TradingView's calendar. Other rows: TradingView, cross-checked with ForexFactory (hover the consensus). Unofficial market calendars — personal use. "Actual" colour = above/below consensus.`)));
-      // Open on today: put its day row right under the sticky header (earlier days stay one scroll up).
-      const todayRow = tbl.querySelector<HTMLElement>("tr.cal-today");
-      if (todayRow) v.body.scrollTop = tbl.offsetTop + todayRow.offsetTop - head.offsetHeight;
+          ? t(`Horários no fuso ${settings.tz}. ◉ importância (vermelho alta, laranja média, amarelo baixa). Anterior/atual: séries SGS/FRED; consenso: mediana Focus. Cor do "atual" = acima/abaixo do consenso.`,
+              `Times in ${settings.tz}. ◉ importance (red high, orange medium, yellow low). Prior/actual: SGS/FRED series; consensus: Focus median. "Actual" colour = above/below consensus.`)
+          : t(`Horários no fuso ${settings.tz}. ◉ importância (vermelho alta, laranja média, amarelo baixa). Linhas oficiais: séries SGS/FRED e mediana Focus; "+ TradingView" = consenso (ou valor) completado pelo calendário do TradingView. Demais linhas: TradingView, conferido com o ForexFactory (passe o mouse no consenso). Calendários de mercado não oficiais — uso pessoal. Cor do "atual" = acima/abaixo do consenso.`,
+              `Times in ${settings.tz}. ◉ importance (red high, orange medium, yellow low). Official rows: SGS/FRED series and Focus median; "+ TradingView" = consensus (or value) filled from TradingView's calendar. Other rows: TradingView, cross-checked with ForexFactory (hover the consensus). Unofficial market calendars — personal use. "Actual" colour = above/below consensus.`)));
+      fill(v.body, box, notes);
+      draw2();
       v.setExport(() => ({ name: `calendario_${d.from}_${d.to}`, header: ["data_hora_utc", "data", "pais", "evento", "ref", "importancia", "anterior", "consenso", "atual", "unidade", "fonte"],
-        rows: events.map((e: any) => [e.at, e.date, e.country, e.title[0], e.ref, e.importance, e.prior?.value, e.consensus?.value, e.actual?.value,
-                                      (e.actual ?? e.prior ?? e.consensus)?.unit, e.source]) }));
+        rows: shown().map((e: any) => [e.at, e.date, e.country, e.title[0], e.ref, e.importance, e.prior?.value, e.consensus?.value, e.actual?.value,
+                                       (e.actual ?? e.prior ?? e.consensus)?.unit, e.source]) }));
       const srcs = Object.values(d.sources as Record<string, any>);
       const first = srcs.map((s) => s.ingested_at).filter(Boolean).sort()[0];
-      v.status({ source: Object.keys(d.sources).join(" · "), ingested: first, base: `${events.length} ${t("eventos", "events")} · ${settings.tz}`,
+      v.status({ source: Object.keys(d.sources).join(" · "), ingested: first, base: `${shown().length} ${t("eventos", "events")} · ${settings.tz}`,
                  ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge("", first, 60 * 24, srcs.some((s) => s.stale))) });
     } catch (e) {
       showError(v, e);
@@ -621,18 +750,7 @@ const pctOrDash = (x: number | null | undefined, d = 2) => (x == null ? "—" : 
 
 /** Yield curves on a square-root maturity axis (spreads the short end), one polyline per line. */
 function curveChart(lines: CurveLine[], w = 760, h = 250): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", String(w));
-  svg.setAttribute("height", String(h));
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
-    const e = document.createElementNS(ns, tag);
-    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
-    if (text) e.textContent = text;
-    svg.append(e);
-    return e;
-  };
+  const { s: svg, add } = svgBox(w, h, { cls: "mk-svg", fixed: true });
   const pts = lines.flatMap((l) => l.points);
   if (!pts.length) return svg;
   const maxX = Math.max(...pts.map((p) => p[0]));
@@ -642,14 +760,13 @@ function curveChart(lines: CurveLine[], w = 760, h = 250): SVGSVGElement {
   const L = 44, R = 10, T = 8, B = 24;
   const X = (x: number) => L + Math.sqrt(Math.max(0, x) / maxX) * (w - L - R);
   const Y = (y: number) => T + ((hi - y) / (hi - lo || 1)) * (h - T - B);
-  add("rect", { x: 0, y: 0, width: w, height: h, fill: "#000" });
   for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) {
-    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "#1f1f1f" });
-    add("text", { x: L - 4, y: Y(y) + 3, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, num(y, step < 1 ? 2 : 0));
+    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "var(--chart-grid)" });
+    add("text", { x: L - 4, y: Y(y) + 3, fill: "var(--chart-axis)", "font-size": 10, "text-anchor": "end" }, num(y, step < 1 ? 2 : 0));
   }
   for (const tk of [0.25, 1, 2, 3, 5, 7, 10, 15, 20, 30, 40].filter((x) => x <= maxX * 1.001)) {
-    add("line", { x1: X(tk), x2: X(tk), y1: T, y2: h - B, stroke: "#161616" });
-    add("text", { x: X(tk), y: h - B + 14, fill: "#8c8c8c", "font-size": 10, "text-anchor": "middle" }, tk < 1 ? `${tk * 12}M` : `${tk}A`);
+    add("line", { x1: X(tk), x2: X(tk), y1: T, y2: h - B, stroke: "var(--chart-grid)", "stroke-opacity": 0.6 });
+    add("text", { x: X(tk), y: h - B + 14, fill: "var(--chart-axis)", "font-size": 10, "text-anchor": "middle" }, tk < 1 ? `${tk * 12}M` : `${tk}A`);
   }
   for (const l of lines) {
     const p = l.points.filter((q) => q[1] != null).sort((a, b) => a[0] - b[0]);
@@ -661,9 +778,8 @@ function curveChart(lines: CurveLine[], w = 760, h = 250): SVGSVGElement {
   return svg;
 }
 
-const legend = (lines: CurveLine[]) => el("div", { class: "chips", style: { padding: "2px 6px" } },
-  ...lines.map((l) => el("span", { class: "covchip" }, el("span", { style: { display: "inline-block", width: "16px", borderTop: `2px ${l.dash ? "dashed" : "solid"} ${l.color}`,
-    verticalAlign: "middle", marginRight: "4px" } }), l.label)));
+const legend = (lines: CurveLine[]) => el("div", { class: "mk-legend" },
+  ...lines.map((l) => el("span", {}, swatch(l.color, l.dash ? "dashed" : "solid"), l.label)));
 
 register({
   name: "CURVE",
@@ -679,8 +795,8 @@ register({
     const region = tails.includes("US") ? "US" : tails.includes("EU") ? "EU" : "BR";
     const all = tails.includes("ALL");
     const regions: [string, string, string][] = [["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["EU", "Zona do euro", "Euro area"]];
-    v.tool.replaceChildren(...regions.map(([k, pt, en]) => chip(t(pt, en), region === k, () => v.retail([k]))),
-      ...(region === "EU" ? [gap(), chip("AAA", !all, () => v.retail(["EU"])), chip(t("Todos os governos", "All governments"), all, () => v.retail(["EU", "ALL"]))] : []),
+    v.tool.replaceChildren(seg(regions.map(([k, pt, en]) => ({ label: t(pt, en), on: region === k, run: () => v.retail([k]) }))),
+      ...(region === "EU" ? [gap(), seg([{ label: "AAA", on: !all, run: () => v.retail(["EU"]) }, { label: t("Todos os governos", "All governments"), on: all, run: () => v.retail(["EU", "ALL"]) }])] : []),
       gap(), chip("YIELDS", false, () => v.run("YIELDS"), t("2 e 10 anos por país", "2- and 10-year by country")));
     loading(v, region === "BR" ? "brapi Pro (DI1, Tesouro Direto)" : region === "US" ? "US Treasury" : "ECB");
     try {
@@ -688,13 +804,13 @@ register({
       if (region === "BR") return renderCurveBR(v, d);
       const today = `${t("hoje", "today")} ${date(d.date)}`;
       const lines: CurveLine[] = [
-        { label: `1A (${date(d.compare["1Y"])})`, color: "#555", dash: "2 3", points: d.tenors.filter((x: any) => x["1Y"] != null).map((x: any) => [x.years, x["1Y"]]) },
-        { label: `1M (${date(d.compare["1M"])})`, color: "#8c8c8c", dash: "5 3", points: d.tenors.filter((x: any) => x["1M"] != null).map((x: any) => [x.years, x["1M"]]) },
-        { label: today, color: lightInk(), width: 2, dots: true, points: d.tenors.filter((x: any) => x.now != null).map((x: any) => [x.years, x.now]) },
+        { label: `1A (${date(d.compare["1Y"])})`, color: "var(--text-faint)", dash: "2 3", points: d.tenors.filter((x: any) => x["1Y"] != null).map((x: any) => [x.years, x["1Y"]]) },
+        { label: `1M (${date(d.compare["1M"])})`, color: "var(--text-muted)", dash: "5 3", points: d.tenors.filter((x: any) => x["1M"] != null).map((x: any) => [x.years, x["1M"]]) },
+        { label: today, color: "var(--chart-line)", width: 2, dots: true, points: d.tenors.filter((x: any) => x.now != null).map((x: any) => [x.years, x.now]) },
       ];
       if (region === "US") {
-        lines.push({ label: t("real (TIPS)", "real (TIPS)"), color: "#6fb7ff", dots: true, points: d.tenors.filter((x: any) => x.real != null).map((x: any) => [x.years, x.real]) },
-                   { label: "breakeven", color: "#3ecf4c", dash: "4 3", points: d.tenors.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) });
+        lines.push({ label: t("real (TIPS)", "real (TIPS)"), color: "var(--series-1)", dots: true, points: d.tenors.filter((x: any) => x.real != null).map((x: any) => [x.years, x.real]) },
+                   { label: "breakeven", color: "var(--series-3)", dash: "4 3", points: d.tenors.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) });
       }
       const cols: Col<any>[] = [
         { key: "tenor", label: t("Prazo", "Tenor") },
@@ -705,8 +821,8 @@ register({
                                { key: "bei", label: "Breakeven", num: true, fmt: (x: any) => pctOrDash(x) } as Col<any>] : []),
       ];
       fill(v.body,
-        el("div", { class: "chips", style: { padding: "4px 6px" } }, el("span", { class: "covchip" }, d.note ?? ""), el("span", { class: "covchip" }, `${d.source} · ${date(d.date)}`)),
-        el("div", { style: { padding: "2px 6px" } }, curveChart(lines)), legend(lines),
+        el("div", { class: "mk-info" }, d.note ? el("span", { class: "covchip" }, d.note) : null, el("span", { class: "covchip" }, `${d.source} · ${date(d.date)}`)),
+        curveChart(lines), legend(lines),
         table(d.tenors, cols, { numbered: true, onRow: (r) => region === "US" && UST_FRED[r.tenor] ? v.run(`SERIES FRED:${UST_FRED[r.tenor]} 5Y`) : undefined }));
       v.setExport(() => tableExport(`curva_${region}_${d.date}`, d.tenors, cols));
       v.status({ source: d.source, event: d.date, ingested: d.ingested_at, base: t("% a.a.; Δ em pontos-base", "% p.a.; Δ in basis points"),
@@ -721,10 +837,10 @@ function renderCurveBR(v: View, d: any) {
   const pre = d.titles.filter((x: any) => x.kind === "LTN" || x.kind === "NTN-F");
   const real = d.titles.filter((x: any) => x.kind === "NTN-B" || x.kind === "NTN-B-P");
   const lines: CurveLine[] = [
-    { label: t("DI1 (pré, B3)", "DI1 (B3 futures)"), color: lightInk(), width: 2, points: d.di.map((x: any) => [x.years, x.rate]) },
-    { label: t("Tesouro prefixado (compra)", "Tesouro prefixed (buy)"), color: "#fb8b1e", dots: true, points: pre.map((x: any) => [x.years, x.rate]) },
-    { label: t("Tesouro IPCA+ (real)", "Tesouro IPCA+ (real)"), color: "#6fb7ff", dots: true, points: real.map((x: any) => [x.years, x.rate]) },
-    { label: t("inflação implícita", "implied inflation"), color: "#3ecf4c", dash: "4 3", dots: true, points: real.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) },
+    { label: t("DI1 (pré, B3)", "DI1 (B3 futures)"), color: "var(--chart-line)", width: 2, points: d.di.map((x: any) => [x.years, x.rate]) },
+    { label: t("Tesouro prefixado (compra)", "Tesouro prefixed (buy)"), color: "var(--series-2)", dots: true, points: pre.map((x: any) => [x.years, x.rate]) },
+    { label: t("Tesouro IPCA+ (real)", "Tesouro IPCA+ (real)"), color: "var(--series-1)", dots: true, points: real.map((x: any) => [x.years, x.rate]) },
+    { label: t("inflação implícita", "implied inflation"), color: "var(--series-3)", dash: "4 3", dots: true, points: real.filter((x: any) => x.bei != null).map((x: any) => [x.years, x.bei]) },
   ];
   const diCols: Col<any>[] = [
     { key: "symbol", label: t("Contrato", "Contract") },
@@ -747,11 +863,11 @@ function renderCurveBR(v: View, d: any) {
   ];
   const s = d.sources;
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "mk-info" },
       el("span", { class: "covchip" }, `DI1 ${date(d.date)} · ${s.DI1.source}`),
       el("span", { class: "covchip" }, `Tesouro Direto ${date(d.td_date)} · ${s["Tesouro Direto"].source ?? ""}`)),
     el("div", { class: "cba-top" },
-      el("div", { class: "cba-curve" }, el("div", { style: { padding: "2px 6px" } }, curveChart(lines)), legend(lines)),
+      el("div", { class: "cba-curve" }, curveChart(lines), legend(lines)),
       curveAnalytics(v)),
     el("div", { class: "cols" },
       el("div", {}, el("div", { class: "sect" }, t("Futuros DI1 — curva pré", "DI1 futures — pré curve")),
@@ -796,12 +912,12 @@ function renderAnalytics(v: View, card: HTMLElement, body: HTMLElement, d: any, 
   const panes: Record<CbaTab, HTMLElement> = {
     regime: cbaRegime(v, d, reload), risk: cbaRisk(d), pu: cbaPu(v, d), model: cbaModel(d),
   };
-  const bar = el("div", { class: "cba-tabs", role: "tablist" });
+  const bar = el("div", { class: "seg sm cba-tabs", role: "tablist" });
   const show = (k: CbaTab) => {
     tab = k;
     save("pbb.curvebr.tab", k);
     for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== k;
-    bar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === k));
+    bar.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.tab === k); b.setAttribute("aria-selected", String(b.dataset.tab === k)); });
   };
   bar.append(...CBA_TABS.map(([k, pt, en]) => el("button", { class: "cba-tab", role: "tab", "data-tab": k, onclick: () => show(k) }, t(pt, en))));
   card.querySelector(".cba-tabs")?.remove();
@@ -815,7 +931,7 @@ function cbaRegime(v: View, d: any, reload: (refresh: boolean) => Promise<void>)
   const pane = el("div", { class: "cba-pane" });
   const bf = d.backfill;
   const fillBtn = bf.pending > 0
-    ? el("button", { class: "chip", title: t(`Busca até ${bf.per_call} históricos de contratos DI1 (brapi Pro) para estender o histórico local`, `Fetches up to ${bf.per_call} DI1 contract histories (brapi Pro) to extend the local history`),
+    ? el("button", { class: "btn sm", title: t(`Busca até ${bf.per_call} históricos de contratos DI1 (brapi Pro) para estender o histórico local`, `Fetches up to ${bf.per_call} DI1 contract histories (brapi Pro) to extend the local history`),
         onclick: (e: Event) => { (e.target as HTMLButtonElement).disabled = true; (e.target as HTMLButtonElement).textContent = t("Buscando…", "Fetching…"); void reload(true); } },
         t(`Completar histórico (${bf.pending} contratos)`, `Complete history (${bf.pending} contracts)`))
     : null;
@@ -863,8 +979,8 @@ function cbaRegime(v: View, d: any, reload: (refresh: boolean) => Promise<void>)
       el("span", { class: "muted" }, ` · ${date(n.range.from)} – ${date(n.range.to)} (${n.range.n} ${t("pregões", "sessions")})`)),
   );
   const box = el("div", { class: "cba-chart" });
-  const lg = (c: string, txt: string) => el("span", {}, el("i", { style: { borderTopColor: c } }), txt);
-  const colors = { level: "#f4f4f5", slope: cssVar("--accent") || "#ff9d45", curv: "#a78bfa" };
+  const lg = (c: string, txt: string) => el("span", {}, el("i", { style: { borderTopColor: `var(${c})` } }), txt);
+  const colors = { level: "--chart-line", slope: "--series-2", curv: "--series-4" };
   pane.append(el("div", { class: "cba-legend" }, lg(colors.slope, t("inclinação 5A−1A (bp, dir.)", "slope 5Y−1Y (bp, right)")),
     lg(colors.curv, t("barriga (bp, dir.)", "belly (bp, right)")), lg(colors.level, t("nível (%, esq.)", "level (%, left)"))), box,
     el("div", { class: "note" }, t(r.rule.pt, r.rule.en)), el("div", { class: "note" }, t(d.history_note.pt, d.history_note.en)), fillBtn ?? "",
@@ -872,15 +988,16 @@ function cbaRegime(v: View, d: any, reload: (refresh: boolean) => Promise<void>)
   requestAnimationFrame(() => {
     if (v.signal.aborted) return;
     const chart = makeChart(v, box);
-    chart.applyOptions({ leftPriceScale: { visible: true, borderColor: cssVar("--border") } });
+    chart.applyOptions({ leftPriceScale: { visible: true, borderColor: tok("--border") } });
     const series = (key: string, color: string, scale: string, width = 1.5) => {
-      const s = chart.addSeries(LineSeries, { color, lineWidth: width as any, priceScaleId: scale, priceLineVisible: false, lastValueVisible: true });
+      const s = chart.addSeries(LineSeries, { color: tok(color), lineWidth: width as any, priceScaleId: scale, priceLineVisible: false, lastValueVisible: true });
       s.setData(r.history.filter((h: any) => h[key] != null).map((h: any) => ({ time: h.date as Time, value: h[key] })));
       return s;
     };
-    series("slope", colors.slope, "right", 2).createPriceLine({ price: 0, color: "#52525b", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-    series("curvature", colors.curv, "right");
-    series("level", colors.level, "left", 1);
+    const slope = series("slope", colors.slope, "right", 2);
+    const zero = slope.createPriceLine({ price: 0, color: tok("--border-strong"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    themeChart(v, chart, [[slope, colors.slope], [zero, "--border-strong"], [series("curvature", colors.curv, "right"), colors.curv],
+      [series("level", colors.level, "left", 1), colors.level]]);
     chart.timeScale().fitContent();
   });
   return pane;
@@ -892,7 +1009,7 @@ function cbaRisk(d: any): HTMLElement {
   const pane = el("div", { class: "cba-pane" });
   let notional = load<number>("pbb.curvebr.notional", 1_000_000);
   const pos = load<Record<string, number>>(POS_KEY, {});
-  const nIn = el("input", { class: "cba-in", type: "number", min: "0", step: "100000", value: String(notional),
+  const nIn = el("input", { class: "field sm num cba-in", type: "number", min: "0", step: "100000", value: String(notional),
     title: t("Valor presente (R$) aplicado em cada vértice / contrato", "Present value (BRL) placed at each vertex / contract") }) as HTMLInputElement;
   const krBody = el("tbody");
   const ctBody = el("tbody");
@@ -926,7 +1043,7 @@ function cbaRisk(d: any): HTMLElement {
     });
   };
   ctBody.append(...d.contracts.map((c: any, i: number) => {
-    const inp = el("input", { class: "cba-qty", type: "number", step: "1", value: pos[c.symbol] ? String(pos[c.symbol]) : "", placeholder: "0", oninput: update }) as HTMLInputElement;
+    const inp = el("input", { class: "field sm num cba-qty", type: "number", step: "1", value: pos[c.symbol] ? String(pos[c.symbol]) : "", placeholder: "0", oninput: update }) as HTMLInputElement;
     const cell = el("td", { class: "n" }, "—");
     qtyInputs.push([c, inp, cell]);
     return el("tr", {}, el("td", {}, c.symbol), el("td", { class: "n" }, String(c.du)), el("td", { class: "n" }, pctOrDash(c.rate, 3)),
@@ -976,28 +1093,18 @@ function cbaPu(v: View, d: any): HTMLElement {
 }
 
 function residualBars(points: any[], w = 520, h = 120): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  svg.setAttribute("class", "cba-svg");
-  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
-    const e = document.createElementNS(ns, tag);
-    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
-    if (text) e.textContent = text;
-    svg.append(e);
-    return e;
-  };
+  const { s: svg, add } = svgBox(w, h, { cls: "cba-svg" });
   const m = Math.max(5, ...points.map((p) => Math.abs(p.resid_bp)));
   const L = 30, B = 4, mid = (h - B) / 2;
   const bw = (w - L) / Math.max(1, points.length);
-  add("line", { x1: L, x2: w, y1: mid, y2: mid, stroke: "#3f3f46" });
-  add("text", { x: L - 4, y: 10, fill: "#71717a", "font-size": 9, "text-anchor": "end" }, `+${Math.round(m)}`);
-  add("text", { x: L - 4, y: h - B, fill: "#71717a", "font-size": 9, "text-anchor": "end" }, `−${Math.round(m)}`);
+  add("line", { x1: L, x2: w, y1: mid, y2: mid, stroke: "var(--border-strong)" });
+  add("text", { x: L - 4, y: 10, fill: "var(--chart-axis)", "font-size": 9, "text-anchor": "end" }, `+${Math.round(m)}`);
+  add("text", { x: L - 4, y: h - B, fill: "var(--chart-axis)", "font-size": 9, "text-anchor": "end" }, `−${Math.round(m)}`);
   points.forEach((p, i) => {
     const y = (p.resid_bp / m) * (mid - 2);
     const r = add("rect", { x: L + i * bw + 1, width: Math.max(1, bw - 2), y: y > 0 ? mid - y : mid, height: Math.max(0.5, Math.abs(y)),
-      fill: !p.in_fit ? "#52525b" : p.tag === "cheap" ? "#22c55e" : p.tag === "rich" ? "#ef4444" : "#71717a" });
-    const tt = document.createElementNS(ns, "title");
+      fill: !p.in_fit ? "var(--text-faint)" : p.tag === "cheap" ? "var(--up)" : p.tag === "rich" ? "var(--down)" : "var(--text-muted)" });
+    const tt = document.createElementNS("http://www.w3.org/2000/svg", "title");
     tt.textContent = `${p.symbol}: ${num(p.resid_bp, 1)} bp`;
     r.append(tt);
   });
@@ -1012,8 +1119,8 @@ function cbaModel(d: any): HTMLElement {
     return pane;
   }
   const lines: CurveLine[] = [
-    { label: t("Nelson–Siegel", "Nelson–Siegel"), color: cssVar("--accent") || "#ff9d45", width: 1.5, points: m.grid.map((g: any) => [g.years, g.rate]) },
-    { label: t("DI1 mercado", "DI1 market"), color: "#f4f4f5", width: 0.01, dots: true, points: m.points.map((p: any) => [p.years, p.rate]) },
+    { label: t("Nelson–Siegel", "Nelson–Siegel"), color: "var(--series-1)", width: 1.5, points: m.grid.map((g: any) => [g.years, g.rate]) },
+    { label: t("DI1 mercado", "DI1 market"), color: "var(--chart-line)", width: 0.01, dots: true, points: m.points.map((p: any) => [p.years, p.rate]) },
   ];
   const svg = curveChart(lines, 520, 190);
   svg.setAttribute("class", "cba-svg");
@@ -1112,11 +1219,11 @@ register({
   async render(v) {
     const tails = v.ctx.tails;
     const { expr, period } = splitCalcTails(tails);
-    const input = el("input", { class: "wide", value: expr, placeholder: t("expressão, ex.: SGS:432 - SGS:13522", "expression, e.g. SGS:432 - SGS:13522") }) as HTMLInputElement;
+    const input = el("input", { class: "field wide", value: expr, placeholder: t("expressão, ex.: SGS:432 - SGS:13522", "expression, e.g. SGS:432 - SGS:13522") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/\s+/).filter(Boolean), period]);
     });
-    v.tool.replaceChildren(input, gap(), ...CALC_PERIODS.map((p) => chip(p, p === period, () => v.retail([...(expr ? expr.split(/\s+/) : []), p]))));
+    v.tool.replaceChildren(input, gap(), seg(CALC_PERIODS.map((p) => ({ label: p, on: p === period, run: () => v.retail([...(expr ? expr.split(/\s+/) : []), p]) }))));
     if (!expr) {
       fill(v.body, el("div", { class: "help" },
         el("h3", {}, t("Fórmulas prontas", "Ready-made formulas")),
@@ -1153,10 +1260,12 @@ register({
           d.metadata?.notes.length || d.metadata?.stale
             ? el("div", { class: "note" }, [...(d.metadata.notes ?? []), d.metadata.stale_reason ?? ""].filter(Boolean).join(" · ")) : null)));
       const chart = makeChart(v, box);
-      const line = chart.addSeries(LineSeries, { color: cssVar("--editable") || "#fb8b1e", lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+      const line = chart.addSeries(LineSeries, { color: tok("--chart-accent"), lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
       line.setData(obs.map((o: any) => ({ time: o.date as Time, value: o.value })));
       const vals = obs.map((o: any) => o.value);
-      if (Math.min(...vals) < 0 && Math.max(...vals) > 0) line.createPriceLine({ price: 0, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
+      const zero = Math.min(...vals) < 0 && Math.max(...vals) > 0
+        ? line.createPriceLine({ price: 0, color: tok("--text-faint"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" }) : null;
+      themeChart(v, chart, [[line, "--chart-accent"], ...(zero ? [[zero, "--text-faint"] as [typeof zero, string]] : [])]);
       chart.timeScale().fitContent();
       if (d.metadata?.usage.export !== false) {
         v.setExport(() => ({ name: `calc_${expr.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}`, header: ["date", "value"], rows: obs.map((o: any) => [o.date, o.value]) }),

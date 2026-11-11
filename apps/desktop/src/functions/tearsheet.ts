@@ -87,7 +87,11 @@ function printSheet(sheet: HTMLElement) {
   const root = el("div", { id: "tear-print-root" }, sheet.cloneNode(true));
   document.body.append(root);
   document.body.classList.add("tear-printing");
+  // The printed copy is light: the root takes the light tokens for the duration of the print dialog.
+  const html = document.documentElement, prev = html.dataset.theme;
+  html.dataset.theme = "light";
   const done = () => {
+    if (prev === undefined) delete html.dataset.theme; else html.dataset.theme = prev;
     document.body.classList.remove("tear-printing");
     root.remove();
     window.removeEventListener("afterprint", done);
@@ -146,31 +150,31 @@ function render(v: View, tk: string, d: Record<string, any>) {
       el("div", { class: "tear-px" },
         el("div", { class: "tear-price" }, price == null ? "—" : `${cur} ${num(price, 2)}`),
         el("div", { class: `tear-chg ${signClass(q?.change_pct)}` }, q?.change_pct == null ? "" : `${q.change_pct > 0 ? "+" : ""}${num(q.change_pct, 2)}% ${t("no dia", "today")}`))),
-    el("section", { class: "tear-desc" }, el("h3", {}, t("Descrição", "Description")), el("p", {}, description(s, d.sec.company, d.pro))),
+    el("section", { class: "tear-blk tear-desc" }, el("div", { class: "sect" }, t("Descrição", "Description")), el("p", {}, description(s, d.sec.company, d.pro))),
     el("div", { class: "tear-grid" },
-      el("section", {}, el("h3", {}, t("Indicadores-chave", "Key ratios")), ratios(d.comp.target)),
-      el("section", {},
-        el("h3", {}, t("Preço — 1 ano (ajustado)", "Price — 1 year (adjusted)")),
+      el("section", { class: "tear-blk" }, el("div", { class: "sect" }, t("Indicadores-chave", "Key ratios")), ratios(d.comp.target)),
+      el("section", { class: "tear-blk" },
+        el("div", { class: "sect" }, t("Preço — 1 ano (ajustado)", "Price — 1 year (adjusted)")),
         priceChart(bars),
         kv([[t("Retorno 1 ano", "1-year return"), r1y == null ? "—" : `${r1y > 0 ? "+" : ""}${pct(r1y, 1)}`],
             [t("Mín.–máx. 1 ano", "1-year low–high"), closes.length ? `${num(Math.min(...closes), 2)} – ${num(Math.max(...closes), 2)}` : "—"]]))),
     el("div", { class: "tear-grid" },
-      el("section", {},
-        el("h3", {}, `${t("Proventos", "Dividends")} · ${t("soma 12m", "TTM")} ${cur} ${num(ttm, 4)}${price ? ` (${pct(ttm / price, 2)})` : ""}`),
+      el("section", { class: "tear-blk" },
+        el("div", { class: "sect" }, `${t("Proventos", "Dividends")} · ${t("soma 12m", "TTM")} ${cur} ${num(ttm, 4)}${price ? ` (${pct(ttm / price, 2)})` : ""}`),
         divs.length
           ? miniTable([t("Data-com", "Cum date"), t("Pagamento", "Payment"), t("Tipo", "Type"), `${cur}/${t("ação", "share")}`],
                       divs.slice(0, N_DIVS).map((x: any) => [date(x.ex_date), date(x.pay_date), x.label ?? "—", num(x.rate, 4)]), [3])
-          : el("div", { class: "muted" }, d.div.error ?? t("Nenhum provento", "No dividends"))),
-      el("section", {},
-        el("h3", {}, t("Últimos documentos (CVM)", "Latest filings (CVM)")),
+          : el("div", { class: "muted tear-pad" }, d.div.error ?? t("Nenhum provento", "No dividends"))),
+      el("section", { class: "tear-blk" },
+        el("div", { class: "sect" }, t("Últimos documentos (CVM)", "Latest filings (CVM)")),
         (d.docs.items ?? []).length
           ? miniTable([t("Entrega", "Filed"), t("Categoria", "Category"), t("Assunto", "Subject")],
                       d.docs.items.slice(0, N_DOCS).map((x: any) => [date(x.delivered), x.category ?? "—", x.subject || x.type || "—"]))
-          : el("div", { class: "muted" }, d.docs.error ?? t("Nenhum documento", "No filings")))),
+          : el("div", { class: "muted tear-pad" }, d.docs.error ?? t("Nenhum documento", "No filings")))),
     el("footer", { class: "tear-foot" },
       `${t("Fontes", "Sources")}: ${sources.join(" · ") || "—"} · ${t("gerado em", "generated")} ${dateTime(new Date().toISOString())} · PersonalBB`));
 
-  v.tool.replaceChildren(el("button", { class: "chip", title: t("Imprime só a folha; escolha 'Salvar como PDF'", "Prints only the sheet; pick 'Save as PDF'"),
+  v.tool.replaceChildren(el("button", { class: "btn sm", title: t("Imprime só a folha; escolha 'Salvar como PDF'", "Prints only the sheet; pick 'Save as PDF'"),
                                          onclick: () => printSheet(sheet) }, t("Exportar PDF", "Export PDF")));
   v.subtitle(name);
   v.body.replaceChildren(el("div", { class: "tear-wrap" }, sheet));

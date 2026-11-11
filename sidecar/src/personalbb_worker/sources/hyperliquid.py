@@ -7,6 +7,15 @@ Request shapes (each checked with one live call on 2026-10-30):
                                                                "dayNtlVlm", "premium", "midPx", …}]]   ("" = main DEX)
   {"type": "candleSnapshot", "req": {"coin": "xyz:NVDA", "interval": "1h"|"1d", "startTime": ms, "endTime": ms}}
                                                          → [{"t": open ms, "T": close ms, "o", "h", "l", "c", "v", …}]
+  {"type": "l2Book", "coin": "BTC"|"xyz:NVDA", "nSigFigs"?: 2..5}   (checked 2026-11-11)
+                                                         → {"coin", "time": ms, "levels": [[bids best first], [asks best
+                                                             first]]}, each level {"px", "sz", "n": orders}; 20 levels a
+                                                             side; nSigFigs groups prices; null for an unknown coin
+  {"type": "recentTrades", "coin": "BTC"}                 (checked 2026-11-11)
+                                                         → [{"coin", "side": "B" (buyer aggressed) | "A" (seller),
+                                                             "px", "sz", "time": ms, "hash", "tid", "users"}] newest
+                                                             first, the last 10 prints; null for an unknown coin. The
+                                                             wallet addresses ("users") and hashes are dropped here.
 All numbers come as strings. `funding` is the HOURLY rate (Hyperliquid settles funding every hour); `openInterest`
 is in contracts (units of the underlying); `dayNtlVlm` is the 24 h notional volume in USD(C); `prevDayPx` is the
 price 24 h ago. HIP-3 DEXes (xyz, para, io, …) list synthetic perps on stocks, indices, commodities, FX and rates:
@@ -18,6 +27,8 @@ more; callers then use a cached copy or leave the item out. Candles stop earlier
 refresh of every DEX's snapshot, and at most CANDLE_BUDGET), so a candle-heavy minute never starves the next market
 refresh. Snapshots are cached MARKETS_TTL (DEAD_TTL for a DEX whose markets are all delisted), candles per interval.
 When a snapshot refresh fails, the cached copy is served flagged stale only while it is at most STALE_MAX old.
+The live order book (W_BOOK) and recent trades (W_TRADES) for DOM / TAS are held in memory only (BOOK_TTL /
+TRADES_TTL, one request per coin however many panels poll), inside the same candle_cap() reserve.
 """
 
 import json
@@ -28,7 +39,7 @@ from collections import deque
 from datetime import datetime, timezone
 
 from .. import store
-from ..net import SourceError, now_iso, post_json
+from ..net import SingleFlight, SourceError, now_iso, post_json
 
 INFO_URL = "https://api.hyperliquid.xyz/info"
 SOURCE = "Hyperliquid"
@@ -44,6 +55,12 @@ BUDGET = 900              # what this module allows itself per rolling minute
 CANDLE_BUDGET = 700       # upper bound for candles; candle_cap() lowers it to leave room for a full market refresh
 STALE_MAX = 600           # seconds a failed snapshot refresh may fall back on the cached copy
 DEXS_GUESS = 16           # DEX count assumed for the market reserve before the DEX list is cached
+W_BOOK = 2                # l2Book weighs 2 (Hyperliquid docs: l2Book, allMids… weigh 2, other info requests 20)
+W_TRADES = 20             # recentTrades: the default info weight
+BOOK_TTL = 1.0            # live order book held in memory: at most one request per coin (and grouping) a second
+TRADES_TTL = 4.0          # recent trades: at most one request per coin every 4 s (weight 20 → 300 a minute)
+LIVE_STALE_MAX = 120      # seconds a failed book / trades refresh may fall back on the copy in memory
+SIG_FIGS = (2, 3, 4, 5)   # l2Book price grouping (nSigFigs); None = full precision
 
 
 class Busy(LookupError):
@@ -280,3 +297,114 @@ def ohlc(coin: str, interval: str, start_ms: int, end_ms: int | None = None) -> 
         out.append((int(b["t"]), _f(b.get("o")), _f(b.get("h")), _f(b.get("l")), c, _f(b.get("v"))))
     out.sort(key=lambda x: x[0])
     return out
+
+
+# ------------------------------------------------------------------ live order book and recent trades (DOM / TAS)
+
+_live: dict = {}            # (kind, coin, sig) -> {"epoch", "ingested_at", "data"}; memory only, never persisted
+_live_lock = threading.Lock()
+_live_flight = SingleFlight()
+LIVE_KEYS_MAX = 64
+
+
+def _unknown(coin: str) -> LookupError:
+    return LookupError(f"{coin}: a Hyperliquid não lista esse contrato")
+
+
+def parse_book(payload, coin: str = "?") -> dict:
+    """{"time": ms | None, "bids": [{"px", "sz", "n"}] best (highest) first, "asks": best (lowest) first}, skipping
+    malformed levels. LookupError for the null answer of an unknown coin."""
+    if payload is None:
+        raise _unknown(coin)
+    levels = payload.get("levels") if isinstance(payload, dict) else None
+    if not isinstance(levels, list) or len(levels) != 2:
+        raise SourceError(SOURCE, f"l2Book ({coin}): formato inesperado")
+    sides = []
+    for side in levels:
+        out = []
+        for lv in side if isinstance(side, list) else []:
+            if not isinstance(lv, dict):
+                continue
+            px, sz, n = _f(lv.get("px")), _f(lv.get("sz")), lv.get("n")
+            if px is None or sz is None or px <= 0 or sz < 0:
+                continue
+            out.append({"px": px, "sz": sz, "n": n if isinstance(n, int) and not isinstance(n, bool) else None})
+        sides.append(out)
+    t = payload.get("time")
+    return {"time": int(t) if isinstance(t, (int, float)) and not isinstance(t, bool) else None,
+            "bids": sorted(sides[0], key=lambda x: -x["px"]), "asks": sorted(sides[1], key=lambda x: x["px"])}
+
+
+def parse_trades(payload, coin: str = "?") -> list[dict]:
+    """[{"time": ms, "px", "sz", "side": "buy" | "sell" (the aggressor), "tid"}] newest first (ties keep the API's
+    order), skipping malformed prints; wallet addresses and hashes are not kept. LookupError for an unknown coin."""
+    if payload is None:
+        raise _unknown(coin)
+    if not isinstance(payload, list):
+        raise SourceError(SOURCE, f"recentTrades ({coin}): formato inesperado")
+    out = []
+    for x in payload:
+        if not isinstance(x, dict):
+            continue
+        px, sz, t, tid = _f(x.get("px")), _f(x.get("sz")), x.get("time"), x.get("tid")
+        side = {"B": "buy", "A": "sell"}.get(x.get("side"))
+        if px is None or sz is None or px <= 0 or sz <= 0 or side is None or isinstance(t, bool) or not isinstance(t, (int, float)):
+            continue
+        out.append({"time": int(t), "px": px, "sz": sz, "side": side,
+                    "tid": tid if isinstance(tid, int) and not isinstance(tid, bool) else None})
+    out.sort(key=lambda r: r["time"], reverse=True)
+    return out
+
+
+def _live_get(key: tuple, ttl: float, fetch) -> dict:
+    """{"data", "ingested_at", "age", "stale", "error"}: the copy in memory while younger than ttl, else one request
+    shared by every concurrent caller; a failed refresh (Busy included) serves the copy in memory flagged stale while
+    it is at most LIVE_STALE_MAX old, else raises."""
+    now = time.time()
+    with _live_lock:
+        hit = _live.get(key)
+    if hit and now - hit["epoch"] < ttl:
+        return {"data": hit["data"], "ingested_at": hit["ingested_at"], "age": now - hit["epoch"], "stale": False, "error": None}
+
+    def run():
+        with _live_lock:
+            h = _live.get(key)
+        if h and time.time() - h["epoch"] < ttl:  # refreshed by the caller this one waited for
+            return h
+        h = {"epoch": time.time(), "ingested_at": now_iso(), "data": fetch()}
+        with _live_lock:
+            _live[key] = h
+            while len(_live) > LIVE_KEYS_MAX:
+                del _live[min(_live, key=lambda k: _live[k]["epoch"])]
+        return h
+
+    try:
+        h = _live_flight.do(key, run)
+    except (SourceError, Busy) as e:
+        if hit and time.time() - hit["epoch"] <= LIVE_STALE_MAX:
+            return {"data": hit["data"], "ingested_at": hit["ingested_at"], "age": time.time() - hit["epoch"],
+                    "stale": True, "error": str(e)}
+        raise
+    return {"data": h["data"], "ingested_at": h["ingested_at"], "age": time.time() - h["epoch"], "stale": False, "error": None}
+
+
+def _reset_live() -> None:  # tests
+    with _live_lock:
+        _live.clear()
+
+
+def l2_book(coin: str, sig: int | None = None) -> dict:
+    """The live order book of one perp (parse_book in "data"), cached BOOK_TTL in memory; `sig` groups prices to
+    that many significant figures (SIG_FIGS)."""
+    if sig is not None and sig not in SIG_FIGS:
+        raise ValueError("agrupamento de preço (nSigFigs): 2, 3, 4 ou 5")
+    body = {"type": "l2Book", "coin": coin}
+    if sig is not None:
+        body["nSigFigs"] = sig
+    return _live_get(("book", coin, sig), BOOK_TTL, lambda: parse_book(_info(body, W_BOOK, candle_cap()), coin))
+
+
+def recent_trades(coin: str) -> dict:
+    """The last prints of one perp (parse_trades in "data"), cached TRADES_TTL in memory."""
+    return _live_get(("trades", coin, None), TRADES_TTL,
+                     lambda: parse_trades(_info({"type": "recentTrades", "coin": coin}, W_TRADES, candle_cap()), coin))

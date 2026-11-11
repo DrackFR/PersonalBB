@@ -1,21 +1,33 @@
-/* Packs (packs.ts): install card and the Packs section of SOURCES. Theme tokens only, so The Terminal and the
-   Alternative Terminal (dark) paint it in their own colours. */
-.pk-card { display: flex; flex-direction: column; gap: 6px; max-width: 760px; margin: 10px; padding: 8px 10px; border: 1px solid var(--bb-red-rule); border-left: 3px solid var(--bb-amber); background: none; color: var(--bb-pale); font-size: 12.5px; }
-.pk-sec .pk-card { margin: 0; max-width: none; border: 0; border-left: 0; background: none; padding: 4px 8px; }
-.pk-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; border-bottom: 1px solid var(--bb-red-rule); }
+/* Packs (packs.ts): the install card a function shows while a pack it needs is missing (a card, --r-lg, as the
+   provider rows of reference 7) and the Packs section of SOURCES. Buttons are the kit's .btn. Tokens only. */
+.pk-card { display: flex; flex-direction: column; gap: 6px; max-width: 760px; margin: 10px; padding: 12px 14px; border: 1px solid var(--border);
+  border-radius: var(--r-lg); background: var(--bg-raised); color: var(--text-secondary); font-size: var(--fs); }
+.pk-sec .pk-card { margin: 0; max-width: none; padding: 8px 10px; border: 0; border-radius: 0; background: none; }
+.pk-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; border-bottom: 1px solid var(--border-faint); }
 .pk-row .pk-card { flex: 1 1 420px; }
-.pk-rm { display: inline-flex; gap: 6px; align-items: center; padding: 6px 8px; }
-.pk-title { font-weight: 600; font-size: 13.5px; color: var(--bb-amber); }
-.pk-state { margin-left: 10px; font-size: 11.5px; font-weight: 400; color: var(--bb-amber); }
-.pk-state.pk-installed, .pk-state.pk-system { color: var(--bb-cyan); }
-.pk-state.pk-error, .pk-state.pk-broken, .pk-state.pk-outdated { color: var(--bb-red-text); background: var(--bb-red); padding: 0 4px; }
-.pk-enables, .pk-sizes, .pk-source, .pk-note { color: var(--bb-amber); }
-.pk-libs { border-collapse: collapse; font-size: 11.5px; }
-.pk-libs th { text-align: left; font-weight: 600; color: var(--bb-amber); padding: 1px 12px 1px 0; }
-.pk-libs td { padding: 1px 12px 1px 0; color: var(--bb-pale); }
+.pk-rm { display: inline-flex; gap: 6px; align-items: center; padding: 8px; }
+.pk-title { display: flex; align-items: center; gap: 10px; color: var(--text-primary); font: 500 var(--fs-md)/1.3 var(--stack-head); }
+.pk-state { display: inline-flex; align-items: center; gap: 5px; font: var(--fs-xs)/1 var(--sans); letter-spacing: var(--ls-caps); color: var(--text-muted); }
+.pk-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
+.pk-state.pk-installed, .pk-state.pk-system { color: var(--up); }
+.pk-state.pk-installed::before, .pk-state.pk-system::before { background: var(--up); }
+.pk-state.pk-installing { color: var(--accent); }
+.pk-state.pk-installing::before { background: var(--accent); }
+.pk-state.pk-outdated { color: var(--warn); }
+.pk-state.pk-outdated::before { background: var(--warn); }
+.pk-state.pk-error, .pk-state.pk-broken { color: var(--down); }
+.pk-state.pk-error::before, .pk-state.pk-broken::before { background: var(--down); }
+.pk-enables { color: var(--text-secondary); }
+.pk-sizes, .pk-source, .pk-note { color: var(--text-muted); font-size: var(--fs-sm); }
+.pk-libs { border-collapse: collapse; font-size: var(--fs-sm); }
+.pk-libs th { padding: 2px 16px 2px 0; text-align: left; font-weight: 400; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase;
+  color: var(--text-muted); border-bottom: 1px solid var(--border-faint); }
+.pk-libs td { padding: 2px 16px 2px 0; color: var(--text-primary); }
 .pk-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.pk-warn { color: var(--bb-amber); }
+.pk-warn { color: var(--warn); }
+.pk-msg { color: var(--text-secondary); }
 .pk-msg:empty { display: none; }
-.pk-err, .pk-msg.pk-err { color: var(--bb-red-text); background: var(--bb-red); padding: 1px 4px; }
-.pk-log { margin: 0; padding: 4px 6px; max-height: 150px; overflow: auto; background: var(--bb-field); color: var(--bb-field-text); font: 11px/1.35 monospace; white-space: pre-wrap; }
+.pk-err, .pk-msg.pk-err { color: var(--down); }
+.pk-log { margin: 0; padding: 6px 8px; max-height: 150px; overflow: auto; border: 1px solid var(--border-faint); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--text-secondary); font: var(--fs-xs)/1.4 var(--fixed); white-space: pre-wrap; }
 .pk-log[hidden] { display: none; }

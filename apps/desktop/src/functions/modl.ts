@@ -1,4 +1,4 @@
-// MODL — estimates model in the terminal's MODL layout: red bar (Interactive Calculator · Sources · Export ·
+// MODL — estimates model in the terminal's MODL layout: toolbar (Interactive Calculator · Sources · Export ·
 // Settings), the company line with Currency, the peer and earnings links, Single Period / Multiple Periods / Single
 // Measure tabs, the Period / Compare / Sort fields, and the Metric · Consensus · n · Low · Distribution · High grid.
 // The figures are the estimates kept in EST — the user's own and named houses' (no market consensus feed): the
@@ -78,10 +78,10 @@ register({
         el("div", { class: "fa-line" }, el("span", { class: "fa-name" }, name), el("label", { class: "fa-lbl" }, t("Moeda", "Currency")),
           pickField(ccy, () => [{ label: t(`${ccy} — moeda das estimativas`, `${ccy} — estimates currency`), checked: true, run: () => {} }])),
         el("div", { class: "md-links" },
-          el("span", { class: "scr-amber" }, t("Comparação de pares: ", "Peer Comparison: ")), desc?.company?.sector ?? desc?.company?.industry ?? "—",
-          el("span", { class: "md-fn", role: "button", onclick: () => v.run(`${sec} COMP`) }, " | COMP »"),
-          el("span", { class: "scr-amber md-gap" }, t("Resultados: ", "Earnings: ")), d.surprise?.at(-1)?.period ?? "—",
-          el("span", { class: "md-fn", role: "button", onclick: () => v.run(`${sec} EVTS`) }, " | EVTS »")),
+          el("span", { class: "md-k" }, t("Comparação de pares: ", "Peer Comparison: ")), desc?.company?.sector ?? desc?.company?.industry ?? "—",
+          el("span", { class: "md-fn", role: "button", onclick: () => v.run(`${sec} COMP`) }, " COMP »"),
+          el("span", { class: "md-k md-gap" }, t("Resultados: ", "Earnings: ")), d.surprise?.at(-1)?.period ?? "—",
+          el("span", { class: "md-fn", role: "button", onclick: () => v.run(`${sec} EVTS`) }, " EVTS »")),
         tabsRow([["S1", t("Período único", "Single Period")], ["S2", t("Vários períodos", "Multiple Periods")], ["S3", t("Medida única", "Single Measure")]]
           .map(([k, label]) => ({ label, on: k === mode, run: () => set((x) => /^S[1-3]$/.test(x), k) }))),
         el("div", { class: "md-fields" },
@@ -96,15 +96,15 @@ register({
         v.body.replaceChildren(el("div", { class: "md-page" },
           el("div", { class: "md-empty" }, t(`Nenhuma estimativa cadastrada para ${sec}. O MODL mostra o consenso das estimativas do EST (suas e de casas nomeadas); não há feed de consenso de mercado.`,
                                              `No estimates kept for ${sec}. MODL shows the consensus of the estimates in EST (yours and named houses'); there is no market consensus feed.`),
-            el("div", {}, el("button", { class: "chip", onclick: () => v.run(`${sec} EST`) }, t("Abrir EST e cadastrar", "Open EST and add some"))))));
+            el("div", {}, el("button", { class: "btn sm", onclick: () => v.run(`${sec} EST`) }, t("Abrir EST e cadastrar", "Open EST and add some"))))));
         v.status({ source: "EST", base: d.note });
         return;
       }
       const latest = cur.reduce((a, e) => (e.as_of > a ? e.as_of : a), "");
-      const icon = () => el("span", { class: "md-ic" }, "📈");
+      const icon = () => null;
       const headRows = [
-        el("tr", { class: "md-meta" }, el("td", { class: "md-lb" }, t("Fontes", "Sources")), el("td", { colspan: "6" }, sources.join(", "))),
-        el("tr", { class: "md-meta" }, el("td", { class: "md-lb" }, t("Data da tabela", "Table Data Date")), el("td", { colspan: "6", class: "md-c" }, date(latest))),
+        el("tr", { class: "md-meta" }, el("td", { class: "md-lb" }, t("Fontes", "Sources")), el("td", { colspan: "5" }, sources.join(", "))),
+        el("tr", { class: "md-meta" }, el("td", { class: "md-lb" }, t("Data da tabela", "Table Data Date")), el("td", { colspan: "5", class: "md-c" }, date(latest))),
       ];
       let table: HTMLElement;
       if (mode === "S1") {
@@ -112,15 +112,14 @@ register({
           const xs = cur.filter((e) => e.metric === m.key && e.period === period).map((e) => e.value);
           if (!xs.length) return null;
           const s = stats(xs);
-          return el("tr", {}, el("td", { class: "md-lb" }, icon(), t(...m.label)), el("td", { class: "md-bulb" }),
-            el("td", { class: "md-cons" }, fmt(m.key, s.mean)), el("td", { class: "md-n" }, String(s.n)), el("td", { class: "md-v" }, fmt(m.key, s.lo)),
+          return el("tr", {}, el("td", { class: "md-lb" }, icon(), t(...m.label)),             el("td", { class: "md-cons" }, fmt(m.key, s.mean)), el("td", { class: "md-n" }, String(s.n)), el("td", { class: "md-v" }, fmt(m.key, s.lo)),
             el("td", { class: "md-dc" }, dist(s.lo, s.hi, s.mean, xs)), el("td", { class: "md-v" }, fmt(m.key, s.hi)));
         });
         table = el("table", { class: "md-grid" },
-          el("thead", {}, el("tr", {}, el("th", { class: "md-lb" }, t("Métrica", "Metric")), el("th", { class: "md-bulb" }, "💡"), el("th", {}, t("Consenso", "Consensus")),
+          el("thead", {}, el("tr", {}, el("th", { class: "md-lb" }, t("Métrica", "Metric")), el("th", {}, t("Consenso", "Consensus")),
             el("th", { class: "md-n" }), el("th", {}, t("Mín", "Low")), el("th", { class: "md-dh" }, t("Distribuição", "Distribution")), el("th", {}, t("Máx", "High")))),
-          el("tbody", {}, ...headRows, el("tr", { class: "md-gap" }, el("td", { colspan: "7" })),
-            el("tr", { class: "md-sec" }, el("td", { colspan: "7" }, t("Destaques", "Highlights"))), ...rows.filter(Boolean) as HTMLElement[]));
+          el("tbody", {}, ...headRows, el("tr", { class: "md-gap" }, el("td", { colspan: "6" })),
+            el("tr", { class: "md-sec" }, el("td", { colspan: "6" }, t("Destaques", "Highlights"))), ...rows.filter(Boolean) as HTMLElement[]));
       } else if (mode === "S2") {
         const ps = [...periods].sort();
         table = el("table", { class: "md-grid" },

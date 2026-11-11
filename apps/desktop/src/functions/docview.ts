@@ -4,7 +4,6 @@ import { API_BASE, api, qs } from "../api";
 import { date, t } from "../format";
 import type { View } from "../types";
 import { el, loading, showError, toast } from "../ui";
-import { docAiButtons } from "./ai";
 
 export interface DocItem { link: string; delivered?: string; reference?: string; category?: string; subject?: string; type?: string; version?: string }
 
@@ -19,8 +18,8 @@ export async function openDoc(v: View, item: DocItem, back: () => void, refresh 
     const s = await api(`/api/doc?${qs({ url: item.link, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
     const src = `${API_BASE}/api/doc/raw/${s.sha256}.${s.kind}${s.kind === "html" ? `?${qs({ base: item.link })}` : ""}`;
     const kv = (k: string, val: string | Node, title?: string) => el("span", { class: "covchip", title }, `${k} `, el("b", {}, val));
-    const stamp = el("div", { class: "chips", style: { padding: "4px 6px", alignItems: "center" } },
-      el("button", { class: "chip", onclick: back }, t("◂ Voltar", "◂ Back")),
+    const stamp = el("div", { class: "toolbar" },
+      el("button", { class: "btn", onclick: back }, t("◂ Voltar", "◂ Back")),
       el("span", { class: "badge fresh", title: t("Bytes exatamente como baixados da fonte, guardados pelo hash", "Bytes exactly as downloaded from the source, stored by hash") },
         t("COMO ARQUIVADO", "AS FILED")),
       kv(t("Fonte", "Source"), s.source),
@@ -33,20 +32,22 @@ export async function openDoc(v: View, item: DocItem, back: () => void, refresh 
       kv(t("Tamanho", "Size"), `${(s.size / 1024).toFixed(0)} KB`),
       s.changed ? el("span", { class: "covchip down", title: `${t("1ª obtenção", "First fetch")}: ${s.first_sha256}` },
         t("a fonte mudou o arquivo desde a 1ª obtenção", "the source changed the file since the first fetch")) : null,
-      el("button", { class: "chip", title: t("Copiar o hash completo", "Copy the full hash"),
+      el("button", { class: "btn", title: t("Copiar o hash completo", "Copy the full hash"),
                      onclick: () => navigator.clipboard?.writeText(s.sha256).then(() => toast(t("Hash copiado", "Hash copied"))) }, t("Copiar hash", "Copy hash")),
-      el("button", { class: "chip", title: t("Baixar de novo e comparar o hash", "Download again and compare the hash"),
+      el("button", { class: "btn", title: t("Baixar de novo e comparar o hash", "Download again and compare the hash"),
                      onclick: () => openDoc(v, item, back, true) }, t("Reconferir", "Re-check")),
-      el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", class: "chip" }, t("Abrir na fonte ↗", "Open at source ↗")));
+      el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", class: "btn" }, t("Abrir na fonte ↗", "Open at source ↗")));
     // AI summary / questions open in a side pane; their [p. N] links move the PDF viewer to that page.
     const side = el("div", { class: "ai-side", hidden: true });
     let frameEl: HTMLIFrameElement | null = null;
-    stamp.append(...docAiButtons(s, item.subject || item.category || item.type || "documento", side,
-                                 (p) => { if (frameEl && s.kind === "pdf") frameEl.src = `${src}#page=${p}`; }));
+    // The ASK module is large and this viewer is part of the boot bundle (alerts open documents): load it on demand.
+    void import("./ai").then(({ docAiButtons }) =>
+      stamp.append(...docAiButtons(s, item.subject || item.category || item.type || "documento", side,
+                                   (p) => { if (frameEl && s.kind === "pdf") frameEl.src = `${src}#page=${p}`; })));
     const frame = s.kind === "pdf" || s.kind === "html" || s.kind === "txt" || s.kind === "xml"
       // HTML gets an empty sandbox (no script, no forms, no same-origin) on top of the worker's CSP.
       ? el("iframe", { src, title: item.subject || item.category || "documento", ...(s.kind === "pdf" ? {} : { sandbox: "" }),
-                       style: { flex: "1", width: "100%", minHeight: "160px", border: "0", background: "#fff" } })
+                       style: { flex: "1", width: "100%", minHeight: "160px", border: "0", background: "transparent" } })
       : el("div", { class: "empty" }, t(`Arquivo ${s.kind.toUpperCase()} — não exibível aqui.`, `${s.kind.toUpperCase()} file — cannot be shown here.`), " ",
           el("a", { href: src, download: `${s.sha256.slice(0, 12)}.${s.kind}` }, t("Baixar", "Download")));
     if (frame instanceof HTMLIFrameElement) frameEl = frame;

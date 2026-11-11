@@ -1,8 +1,8 @@
-// "Related Functions Menu" of a panel, in the layout of the terminal's security menu (user's reference, 2026-11-06):
-// "<Cancel> X" at the top right, the breadcrumb "Main Menu of Functions > Equities > Analyze <security>", then two
-// columns of numbered categories (white, with ">") and functions (number, mnemonic in white, description in amber),
-// the arrow mark on the main ones (a click on it opens the function in a new tab) and the panel's current function
-// highlighted in blue. Number + <GO>, ↑/↓ + Enter, a click or Esc / <Cancel>.
+// "Related Functions Menu" of a panel (opened from the security in its title line): the breadcrumb "Main Menu of
+// Functions > Equities > Analyze <security>" and a close button, then two columns of categories (caps captions) and
+// functions in the list style of the function picker (faint row number, mnemonic in --mnemonic, muted title), the
+// arrow mark on the main ones (a click on it opens the function in a new panel) and the panel's current function
+// marked. Number + <GO>, ↑/↓ + Enter, a click or Esc / the close button. Styles: design/panel.css.
 import { registry, secLabel } from "./command";
 import { t } from "./format";
 import { el } from "./ui";
@@ -29,8 +29,8 @@ export interface RelatedHost {
   security: string;
   current?: string;
   run(cmd: string): void;
-  /** Open in a new tab of this panel (the arrow mark). */
-  runInTab(cmd: string): void;
+  /** Open in a new panel of the workspace (the arrow mark; it opened a tab here before 2026-11-11). */
+  runInNewPanel(cmd: string): void;
   /** The function gallery (the breadcrumb links and the category headings). */
   gallery(): void;
 }
@@ -58,7 +58,7 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
     if (it[0] === "#") {
       const k = ++n;
       const node = el("div", { class: "rfm-head", role: "button", onclick: () => run(null) },
-        el("span", { class: "rfm-n nmark" }, `${k})`), el("span", { class: "rfm-ht" }, t(it[1] as string, it[2] as string)), el("span", { class: "rfm-gt" }, "›"));
+        el("span", { class: "rfm-n" }, String(k)), el("span", { class: "rfm-ht" }, t(it[1] as string, it[2] as string)), el("span", { class: "rfm-gt" }, "›"));
       rows.push({ n: k, cmd: null, node });
       return [node];
     }
@@ -68,9 +68,9 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
     const k = ++n;
     const cmd = def.needsSecurity ? `${host.security} ${fn}` : fn;
     const node = el("div", { class: `rfm-row${fn === host.current ? " on" : ""}`, role: "menuitem", onclick: () => run(cmd) },
-      el("span", { class: "rfm-ar" }, star ? el("span", { role: "button", title: t("Abrir numa nova aba", "Open in a new tab"),
-        onclick: (e: Event) => { e.stopPropagation(); close(); host.runInTab(cmd); } }, arrowIcon()) : null),
-      el("span", { class: "rfm-n nmark" }, `${k})`),
+      el("span", { class: "rfm-ar" }, star ? el("span", { role: "button", title: t("Abrir num novo painel", "Open in a new panel"),
+        onclick: (e: Event) => { e.stopPropagation(); close(); host.runInNewPanel(cmd); } }, arrowIcon()) : null),
+      el("span", { class: "rfm-n" }, String(k)),
       el("span", { class: "rfm-fn" }, fn),
       el("span", { class: "rfm-d" }, t(...def.title)));
     rows.push({ n: k, cmd, node });
@@ -79,7 +79,7 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
   const label = secLabel(host.security);
   const link = (text: string) => el("span", { class: "rfm-link", role: "button", onclick: () => run(null) }, text);
   const root = el("div", { class: "rfm", role: "dialog", tabindex: "-1", "aria-label": t("Funções relacionadas", "Related functions") },
-    el("div", { class: "rfm-top" }, el("span", { class: "rfm-cancel", role: "button", onclick: () => close() }, t("<Cancelar> X", "<Cancel> X"))),
+    el("div", { class: "rfm-top" }, el("button", { type: "button", class: "rfm-cancel", title: t("Fechar (Esc)", "Close (Esc)"), onclick: () => close() }, t("Cancelar", "Cancel"), el("span", { class: "rfm-x", "aria-hidden": "true" }, "×"))),
     el("div", { class: "rfm-crumbs" }, el("span", { class: "rfm-home" }, "⌂"),
       link(t("Menu principal de funções", "Main Menu of Functions")), el("span", { class: "rfm-sep" }, "›"),
       link(label.endsWith("Equity") ? t("Ações", "Equities") : label.split(" ").slice(-1)[0]), el("span", { class: "rfm-sep" }, "›"),
@@ -121,7 +121,7 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
     e.preventDefault();
     e.stopPropagation();
   });
-  const away = (e: MouseEvent) => { if (!root.contains(e.target as Node) && !(e.target as Element).closest?.(".prel")) close(); };
+  const away = (e: MouseEvent) => { if (!root.contains(e.target as Node)) close(); };
   function close() {
     fit.disconnect();
     root.remove();

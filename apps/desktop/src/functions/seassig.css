@@ -24,3 +24,5 @@ table.seas-sig-t { border-collapse: collapse; font-variant-numeric: tabular-nums
 .seas-sig-dot { display: inline-block; width: 6px; height: 6px; margin-left: 3px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
 .seas-sig-dot.vs { width: 4px; height: 4px; background: transparent; border: 1px solid var(--accent); }
 .seas-sig-note { margin-top: 3px; font-size: 10.5px; color: var(--text-muted); line-height: 1.35; }
+/* Chart Content popover: the average line's swatch is dashed like its legend item (the rest of .seas-* is chartgrid.css). */
+.seas-pop .seas-sw.dash { width: 12px; height: 0; border-top: 2px dashed var(--chart-line); background: none; }

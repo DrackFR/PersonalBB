@@ -14,6 +14,7 @@ import { load, save } from "../state";
 import type { View } from "../types";
 import { el, fill, loading, showError, table, toast, type Col } from "../ui";
 import { cssVar, makeChart } from "./charts";
+import { themedChart, tokenSeries } from "./seriespaint";
 import "./cix.css";
 
 interface Def {
@@ -106,13 +107,13 @@ register({
     const inputs: Partial<Record<keyof Def, HTMLInputElement>> = {};
     const field = (k: keyof Def, w: number, title?: string, ph = "", cls = "") => {
       if (inputs[k]) return inputs[k]!;
-      const i = el("input", { class: `cx-in ${cls}`, value: d[k], style: { width: `${w}px` }, title, placeholder: ph, spellcheck: "false" }) as HTMLInputElement;
+      const i = el("input", { class: `field cx-in ${cls}`, value: d[k], style: { width: `${w}px` }, title, placeholder: ph, spellcheck: "false" }) as HTMLInputElement;
       i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); compute(); } });
       i.addEventListener("change", () => { d[k] = i.value.trim(); });
       inputs[k] = i;
       return i;
     };
-    const nameIn = el("input", { class: "cx-in cx-name", placeholder: t("NOME", "NAME"), spellcheck: "false", maxlength: "24",
+    const nameIn = el("input", { class: "field cx-in cx-name", placeholder: t("NOME", "NAME"), spellcheck: "false", maxlength: "24",
       title: t("Nome para salvar: A–Z, 0–9, _ e -", "Name to save: A–Z, 0–9, _ and -") }) as HTMLInputElement;
     nameIn.addEventListener("input", () => { nameIn.value = nameIn.value.toUpperCase(); name = nameIn.value.trim(); });
     nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); compute(); } });
@@ -127,7 +128,7 @@ register({
         field("members", 420, undefined, "PETR4 VALE3 AAPL.US BTC-USD.CRYPTO", "cx-mem"),
         lbl("Benchmark", "Benchmark", t("Qualquer ativo ou CDI", "Any security or CDI")), field("bench", 74),
         el("span", { class: "fa-gap" }),
-        el("button", { class: "cx-go", onclick: () => compute(), title: t("Calcular (Enter)", "Compute (Enter)") }, t("Calcular", "Compute"), el("b", {}, " <GO>"))),
+        el("button", { class: "btn primary cx-go", onclick: () => compute(), title: t("Calcular (Enter)", "Compute (Enter)") }, t("Calcular", "Compute"), el("span", { class: "cx-key" }, " ↵"))),
       el("div", { class: "fa-line cx-line" },
         lbl("Método", "Method"), pick("method", METHODS),
         ["CAP", "CAPPED"].includes(d.method) ? [lbl("Fonte", "Source", t("TODAY: ações de hoje (brapi); PIT: ações em circulação da CVM na data", "TODAY: today's shares (brapi); PIT: CVM outstanding shares on the date")),
@@ -277,22 +278,22 @@ register({
     function build(i: number): HTMLElement[] {
       if (i === 0) {
         const cbox = el("div", { class: "chart-box" });
-        const cIdx = cssVar("--chart-line") || cssVar("--text-primary"), cB = cssVar("--bb-amber"), cC = cssVar("--bb-cyan");
+        const cIdx = "var(--chart-line)", cB = "var(--series-2)", cC = "var(--series-3)";
         const legend = el("div", { class: "chart-legend" },
           el("span", { style: { color: cIdx } }, `■ ${name || "CIX"} ${sg(res.stats?.total)}`), "   ",
           res.bench ? el("span", { style: { color: cB } }, `■ ${res.bench_label} ${sg(res.bench_stats?.total)}`) : null, "   ",
           res.cdi ? el("span", { style: { color: cC } }, `■ CDI ${sg(res.cdi_stats?.total)}`) : null);
         const area = el("div", { class: "cx-chart" }, el("div", { class: "chart-wrap" }, legend, cbox));
         requestAnimationFrame(() => {
-          const chart = makeChart(v, cbox);
-          const line = (color: string, data: (number | null)[] | null, width = 2, style = 0) => {
+          const chart = themedChart(v, makeChart(v, cbox));
+          const line = (token: string, data: (number | null)[] | null, width = 2, style = 0) => {
             if (!data) return;
-            chart.addSeries(LineSeries, { color, lineWidth: width as 1 | 2, lineStyle: style, priceLineVisible: false })
+            tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar(token), lineWidth: width as 1 | 2, lineStyle: style, priceLineVisible: false }), token)
               .setData(res.dates.flatMap((x: string, k: number) => (data[k] == null ? [] : [{ time: x as Time, value: data[k] as number }])));
           };
-          line(cIdx, res.levels);
-          line(cB, res.bench, 1);
-          line(cC, res.cdi, 1, 2);
+          line("--chart-line", res.levels);
+          line("--series-2", res.bench, 1);
+          line("--series-3", res.cdi, 1, 2);
           chart.timeScale().fitContent();
         });
         const dd: Col<any>[] = [
@@ -312,17 +313,17 @@ register({
             el("td", {}, fmtStat(f, res.stats?.[k])), el("td", {}, fmtStat(f, res.bench_stats?.[k])), el("td", {}, fmtStat(f, res.cdi_stats?.[k]))))));
         const rbox = el("div", { class: "chart-box" });
         const rarea = el("div", { class: "cx-chart cx-chart-s" }, el("div", { class: "chart-wrap" },
-          el("div", { class: "chart-legend" }, el("span", { style: { color: cssVar("--chart-line") } }, t("■ Vol 6m a.a.", "■ 6m vol p.a.")), "   ",
-            res.rolling?.beta ? el("span", { style: { color: cssVar("--bb-amber") } }, t("■ Beta 6m (escala direita)", "■ 6m beta (right scale)")) : null), rbox));
+          el("div", { class: "chart-legend" }, el("span", { style: { color: "var(--chart-line)" } }, t("■ Vol 6m a.a.", "■ 6m vol p.a.")), "   ",
+            res.rolling?.beta ? el("span", { style: { color: "var(--series-2)" } }, t("■ Beta 6m (escala direita)", "■ 6m beta (right scale)")) : null), rbox));
         requestAnimationFrame(() => {
           const ro = res.rolling;
           if (!ro?.dates?.length) return;
-          const chart = makeChart(v, rbox);
-          chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, priceScaleId: "left",
-            priceFormat: { type: "custom", formatter: (x: number) => `${num(x * 100, 0)}%`, minMove: 0.001 } })
+          const chart = themedChart(v, makeChart(v, rbox));
+          tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, priceLineVisible: false, priceScaleId: "left",
+            priceFormat: { type: "custom", formatter: (x: number) => `${num(x * 100, 0)}%`, minMove: 0.001 } }), "--chart-line")
             .setData(ro.dates.flatMap((x: string, k: number) => (ro.vol[k] == null ? [] : [{ time: x as Time, value: ro.vol[k] }])));
           chart.priceScale("left").applyOptions({ visible: true });
-          if (ro.beta) chart.addSeries(LineSeries, { color: cssVar("--bb-amber"), lineWidth: 1, priceLineVisible: false })
+          if (ro.beta) tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar("--series-2"), lineWidth: 1, priceLineVisible: false }), "--series-2")
             .setData(ro.dates.flatMap((x: string, k: number) => (ro.beta[k] == null ? [] : [{ time: x as Time, value: ro.beta[k] }])));
           chart.timeScale().fitContent();
         });

@@ -18,9 +18,8 @@ export interface Settings {
   /** Window snapping (like Windows' Snap): windows dragged to a side or corner snap there and the snapped ones
    *  re-arrange together. Off = free windows only. */
   snap: boolean;
-  /** Two themes (2026-11-06): "classic" = The Terminal (the default, the design every screen follows) and "dark" =
-   *  Alternative Terminal (the same design in its black, grey and blue palette). */
-  theme: "classic" | "dark";
+  /** Two themes (UI rewrite, 2026-11-11): "dark" (default) and "light"; design/tokens.css holds their palettes. */
+  theme: "dark" | "light";
   /** Panel tab strip: grey (default) or black (:tabs grey|black, Options → Settings). */
   tabStrip?: "grey" | "black";
   /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
@@ -38,7 +37,7 @@ export const settings: Settings = {
   aliases: false,
   layout: "2x2",
   snap: false,
-  theme: "classic",
+  theme: "dark",
   ...load("pbb.settings", {}),
 } as Settings;
 
@@ -52,27 +51,24 @@ if (!settings.fonts || typeof settings.fonts !== "object") {
   delete settings.fontName;
 }
 
-// Themes: only The Terminal ("classic") and Alternative Terminal ("dark") remain (2026-11-06). Any other saved theme
-// (modern, modern-light, terminal, navy, slate…) becomes The Terminal, so the page never loads a data-theme that has
-// no styles.
-if (settings.theme !== "classic" && settings.theme !== "dark") {
-  settings.theme = "classic";
+// Themes: "dark" and "light" (2026-11-11). Every earlier name (classic, terminal, navy, modern…) becomes "dark";
+// "modern-light" becomes "light".
+if (settings.theme !== "dark" && settings.theme !== "light") {
+  settings.theme = (settings.theme as string) === "modern-light" ? "light" : "dark";
   save("pbb.settings", settings);
 }
-// Modern shell (Etapa 1, 2026-10-31): once per profile the theme switches to "modern"; the user can pick another
-// theme again from the top bar (moon icon) or :theme, and that choice then stays.
-// The same run marks the workspaces as legacy (pbb.wsLegacy): views were saved only on "Save View" then, so the
-// first automatic store on a workspace switch must not overwrite the saved entry (see storeCurrent in main.ts).
+// Workspaces saved before the modern shell (2026-10-31) are marked legacy once (pbb.wsLegacy): views were saved only
+// on "Save View" then, so the first automatic store on a workspace switch must not overwrite the saved entry (see
+// storeCurrent in main.ts).
 if (settings.shell !== 2) {
   save("pbb.wsLegacy", true);
-  settings.theme = "classic";
   settings.shell = 2;
   save("pbb.settings", settings);
 }
-// Development only: ?theme=<name> opens in that theme without saving it (headless screenshots of each theme).
+// Development only: ?theme=dark|light opens in that theme without saving it (headless screenshots of each theme).
 if (import.meta.env?.DEV) {  // ?. : undefined outside Vite (node unit tests)
   const q = new URLSearchParams(location.search).get("theme");
-  if (q === "classic" || q === "dark") settings.theme = q;
+  if (q === "dark" || q === "light") settings.theme = q;
 }
 
 export const history: string[] = load("pbb.history", []);

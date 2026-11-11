@@ -35,6 +35,9 @@ interface Listing { items: Item[]; counts: Partial<Record<Match, number>>; years
   meta: { source?: string; fetched_at?: string | null; stale?: boolean }; label: { pt: string; en: string }; notes: { pt: string; en: string }[];
   security: { ticker: string; name?: string | null } }
 
+/** The tone of a rating outlook, for the filled cell of the ratings block (reference 16): positive green, negative red. */
+const outlookTone = (o: string | null | undefined) => (!o ? "" : /posit/i.test(o) ? "up" : /negat|rebaix|downgrade/i.test(o) ? "down" : "flat");
+
 const aiTag = () => el("span", { class: "rt-ia", title: t("Extraído por IA — confira no documento", "AI-extracted — check against the document") }, "IA");
 const title = (r: Item) => r.subject || r.type || r.category || t("documento", "document");
 const agencyOf = (r: Item) => r.ai?.fields?.agency_name || r.agency || null;
@@ -57,9 +60,9 @@ function showReading(side: HTMLElement, d: any, label: Listing["label"], openIt:
     el("div", { class: "ai-meta" }, [d.model, d.cached ? t("do cache", "cached") : d.cost != null ? `US$ ${num(d.cost, d.cost < 0.1 ? 4 : 2)}` : null,
       d.pages ? `${d.pages} ${t("páginas", "pages")}` : null, d.generated_at ? dateTime(d.generated_at) : null, d.note].filter(Boolean).join(" · ")),
     el("div", { class: "chips rt-actions" },
-      el("button", { class: "chip", onclick: openIt, title: t("Abrir o documento no visualizador (as citações [p. N] referem-se a ele)", "Open the document in the viewer (the [p. N] citations refer to it)") },
+      el("button", { class: "btn sm", onclick: openIt, title: t("Abrir o documento no visualizador (as citações [p. N] referem-se a ele)", "Open the document in the viewer (the [p. N] citations refer to it)") },
         t("Abrir documento", "Open document")),
-      el("button", { class: "chip", onclick: again, title: t("Ler de novo com a IA (nova chamada, novo custo)", "Read again with AI (a new call, a new cost)") },
+      el("button", { class: "btn sm", onclick: again, title: t("Ler de novo com a IA (nova chamada, novo custo)", "Read again with AI (a new call, a new cost)") },
         t("Ler de novo", "Read again"))));
 }
 
@@ -88,7 +91,7 @@ async function read(v: View, item: Item, mode: Mode, side: HTMLElement, label: L
     showReading(side, d, label, openIt, () => read(v, item, mode, side, label, done, true));
     done();
   } catch (e) {
-    fill(side, labelBanner(label), el("div", { class: "down" }, (e as Error).message));
+    fill(side, labelBanner(label), el("div", { class: "note warn" }, (e as Error).message));
   }
 }
 
@@ -106,25 +109,25 @@ function latestByAgency(items: Item[]): HTMLElement {
     return el("div", { class: "rt-hint" }, t("Use ✦ IA em um relatório para extrair agência, nota, perspectiva e data; o resultado fica guardado e aparece aqui.",
                                              "Use ✦ AI on a report to extract agency, grade, outlook and date; the result is kept and shows here."));
   }
-  return el("div", { class: "rt-cards" }, ...[...best.entries()].sort((a, b) => (a[1].when < b[1].when ? 1 : -1)).map(([ag, { f, when }]) =>
-    el("div", { class: "rt-card" },
-      el("div", { class: "rt-card-h" }, ag, " ", aiTag()),
-      el("div", { class: "rt-grade" }, f.grade),
-      el("div", { class: "rt-card-s" }, [f.outlook, when ? date(when) : null].filter(Boolean).join(" · ")))));
+  return el("div", { class: "kpis sm rt-cards" }, ...[...best.entries()].sort((a, b) => (a[1].when < b[1].when ? 1 : -1)).map(([ag, { f, when }]) =>
+    el("div", { class: "kpi sm" },
+      el("div", { class: "kpi-l" }, ag, " ", aiTag()),
+      el("div", { class: `kpi-v rt-grade ${outlookTone(f.outlook)}` }, f.grade),
+      el("div", { class: "kpi-f" }, [f.outlook, when ? date(when) : null].filter(Boolean).join(" · ")))));
 }
 
 function columns(v: View, mode: Mode, onRead: (r: Item) => void): { cols: Col<Item>[]; exportCols: Col<Item>[] } {
-  const ai = (get: (f: Fields) => string | null | undefined) => (r: Item) => {
+  const ai = (get: (f: Fields) => string | null | undefined, tone = false) => (r: Item) => {
     const x = r.ai?.fields ? get(r.ai.fields) : null;
-    return x ? el("span", {}, x, " ", aiTag()) : null;
+    return x ? el("span", { class: tone ? `rt-fill ${outlookTone(r.ai?.fields?.outlook)}` : "" }, x, " ", aiTag()) : null;
   };
   const common: Col<Item>[] = [
     { key: "delivered", label: t("Entrega", "Filed"), fmt: (x) => date(x), width: "92px" },
     ...(mode === "rating" ? [
       { key: "agency", label: t("Agência", "Agency"), raw: agencyOf, width: "130px",
         fmt: (_: any, r: Item) => (agencyOf(r) ? el("span", { class: "ellip", title: agencyOf(r)! }, agencyOf(r)!, r.ai?.fields?.agency_name ? [" ", aiTag()] : null) : null) },
-      { key: "grade", label: t("Nota", "Grade"), raw: (r: Item) => r.ai?.fields?.grade ?? null, fmt: (_: any, r: Item) => ai((f) => f.grade)(r), width: "110px" },
-      { key: "outlook", label: t("Perspectiva", "Outlook"), raw: (r: Item) => r.ai?.fields?.outlook ?? null, fmt: (_: any, r: Item) => ai((f) => f.outlook)(r), width: "110px" },
+      { key: "grade", label: t("Nota", "Grade"), raw: (r: Item) => r.ai?.fields?.grade ?? null, fmt: (_: any, r: Item) => ai((f) => f.grade, true)(r), width: "110px" },
+      { key: "outlook", label: t("Perspectiva", "Outlook"), raw: (r: Item) => r.ai?.fields?.outlook ?? null, fmt: (_: any, r: Item) => ai((f) => f.outlook, true)(r), width: "110px" },
       { key: "action", label: t("Data da ação", "Action date"), raw: (r: Item) => r.ai?.fields?.date_iso ?? null,
         fmt: (_: any, r: Item) => ai((f) => (f.date_iso ? date(f.date_iso) : f.date))(r), width: "104px" },
     ] as Col<Item>[] : [
@@ -141,7 +144,7 @@ function columns(v: View, mode: Mode, onRead: (r: Item) => void): { cols: Col<It
   const actions: Col<Item> = { key: "link", label: "", raw: () => null, width: "128px", fmt: (l, r) => (!l ? null : el("span", { class: "rt-act" },
     canView(l) ? el("a", { href: "#", title: t("Ver no terminal, com selo de como arquivado", "View in the terminal, with the as-filed stamp"),
                            onclick: (e: Event) => { e.preventDefault(); openDoc(v, r, () => v.retail(v.ctx.tails)); } }, t("ver", "view")) : null,
-    canView(l) ? el("button", { class: "chip", onclick: () => onRead(r),
+    canView(l) ? el("button", { class: "btn sm", onclick: () => onRead(r),
                                 title: mode === "rating" ? t("Extrair agência, nota, perspectiva e data com IA", "Extract agency, grade, outlook and date with AI")
                                                          : t("Resumo da teleconferência por IA", "AI summary of the call") }, mode === "rating" ? "✦ IA" : t("✦ Resumo", "✦ Summary")) : null,
     el("a", { href: l, target: "_blank", rel: "noopener noreferrer", title: t("Abrir na fonte", "Open at source") }, "↗"))) };
@@ -153,13 +156,16 @@ async function renderList(v: View, mode: Mode) {
   const years = tails.find((x) => YEARS.includes(x)) ?? "3Y";
   const only = tails.includes(ONLY);
   const go = (y: string, o: boolean) => v.retail([...(y === "3Y" ? [] : [y]), ...(o ? [ONLY] : [])]);
+  const sb = (label: string, on: boolean, run: () => void, title?: string) =>
+    el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), title, onclick: run }, label);
   v.tool.replaceChildren(
-    el("span", { class: "rt-tool-lbl" }, t("anos do IPE", "IPE years")),
-    ...YEARS.map((y) => el("button", { class: `chip ${y === years ? "on" : ""}`, onclick: () => go(y, only) }, y.replace("Y", t("A", "Y")))),
-    ...(mode === "rating" ? [el("span", { class: "rt-gap" }),
-      el("button", { class: `chip ${only ? "" : "on"}`, onclick: () => go(years, false), title: t("Relatórios e documentos cujo assunto cita rating", "Reports and filings whose subject mentions a rating") }, t("Todos", "All")),
-      el("button", { class: `chip ${only ? "on" : ""}`, onclick: () => go(years, true), title: t(`Só o tipo IPE "Relatório de Agência de Rating"`, `Only the IPE type "Relatório de Agência de Rating"`) }, t("Só relatórios", "Reports only"))] : []),
-    el("button", { class: "chip", onclick: () => v.run(`${v.ctx.security} DOCS`) }, "DOCS"));
+    el("span", { class: "cap" }, t("anos do IPE", "IPE years")),
+    el("div", { class: "seg" }, ...YEARS.map((y) => sb(y.replace("Y", t("A", "Y")), y === years, () => go(y, only)))),
+    ...(mode === "rating" ? [el("span", { class: "tb-gap" }),
+      el("div", { class: "seg" },
+        sb(t("Todos", "All"), !only, () => go(years, false), t("Relatórios e documentos cujo assunto cita rating", "Reports and filings whose subject mentions a rating")),
+        sb(t("Só relatórios", "Reports only"), only, () => go(years, true), t(`Só o tipo IPE "Relatório de Agência de Rating"`, `Only the IPE type "Relatório de Agência de Rating"`)))] : []),
+    el("button", { class: "btn sm", onclick: () => v.run(`${v.ctx.security} DOCS`) }, "DOCS"));
   loading(v, "CVM IPE");
   let d: Listing;
   try {
@@ -193,7 +199,7 @@ async function renderList(v: View, mode: Mode) {
         ...(Object.entries(d.counts) as [Match, number][]).map(([m, n]) =>
           el("span", { class: "covchip", title: t(...MATCH[m].tip) }, `${n} ${t(...MATCH[m].chip)}`)),
         el("span", { class: "covchip" }, `IPE ${d.years[0]}–${d.years[1]}`),
-        errs.length ? el("span", { class: "covchip down", title: errs.map(([y, m]) => `${y}: ${m}`).join("\n") },
+        errs.length ? el("span", { class: "covchip rt-bad", title: errs.map(([y, m]) => `${y}: ${m}`).join("\n") },
           t(`sem o IPE de ${errs.map(([y]) => y).join(", ")}`, `IPE missing for ${errs.map(([y]) => y).join(", ")}`)) : null),
       head, holder,
       ...d.notes.map((n) => el("div", { class: "note" }, t(n.pt, n.en)))),

@@ -5,14 +5,16 @@
 // PAIR: OLS hedge ratio (and rolling), Engle–Granger ADF with MacKinnon values, half-life, z-score with ±1/±2 bands and
 // an entry/exit back-test split in and out of sample; PAIR SCAN ranks every pair of a list by p-value and half-life.
 import "./mgmt.css";
-import { createSeriesMarkers, LineSeries, type IChartApi, type Time } from "lightweight-charts";
+import { AreaSeries, createSeriesMarkers, LineSeries, type IChartApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { register, withMarket } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { chartTheme, cssVar, onThemeChange } from "../design/theme";
+import { makeChart } from "./charts";
 import { mainListName, watchListTickers } from "./launchpad";
+import { ownCard } from "./ownkit";
 
 const shortId = (s: string) => s.replace(/\.(US|CRYPTO|CR)$/, "").replace(/-USD$/, "");
 const brl = (x: number | null | undefined, d = 2) => (x == null ? "—" : `R$ ${num(x, d)}`);
@@ -20,14 +22,37 @@ const signed = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${
 const gap = () => el("span", { class: "mg-gap" });
 const lbl = (s: string) => el("span", { class: "mg-lbl" }, s);
 const kpi = (label: string, value: string | Node, sub?: string | Node | null, title?: string, cls = "") =>
-  el("div", { class: `mg-kpi ${cls}`, title }, el("div", { class: "mg-kl" }, label), el("div", { class: "mg-kv" }, value), sub ? el("div", { class: "mg-ks" }, sub) : null);
-const card = (title: string, ...body: (Node | null)[]) => el("section", { class: "mg-card" }, el("h4", {}, title), ...body);
-const accent = () => cssVar("--chart-accent") || cssVar("--accent") || "#4c8dff";
-const muted = () => cssVar("--text-muted") || "#8a8f98";
+  el("div", { class: `kpi sm mg-kpi ${cls}`, title }, el("div", { class: "kpi-l" }, label), el("div", { class: "kpi-v" }, value), sub ? el("div", { class: "kpi-f" }, sub) : null);
+const card = (title: string, ...body: (Node | null)[]) => el("section", { class: "card mg-card" }, el("div", { class: "card-h" }, el("span", {}, title)), ...body);
+// Colours are token references ("var(--accent)"): CSS paints swatches from them directly, charts resolve them through
+// res() and repaint on a theme change (watchTheme).
+const accent = () => "var(--accent)";
+const muted = () => "var(--text-muted)";
+const res = (c: string) => (c.startsWith("var(") ? cssVar(c.slice(4, -1)) : c);
+/** A token / colour at `alpha` as rgba() (lightweight-charts cannot parse color-mix); the canvas normalises any CSS colour. */
+function rgba(color: string, alpha: number): string {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return color;
+  ctx.fillStyle = "#000"; ctx.fillStyle = res(color);
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(ctx.fillStyle);
+  return m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})` : ctx.fillStyle;
+}
+const painters = new WeakMap<IChartApi, (() => void)[]>();
+const onPaint = (c: IChartApi, fn: () => void) => { (painters.get(c) ?? painters.set(c, []).get(c)!).push(fn); };
+/** Charts of a screen repaint (chart theme and every registered series / line colour) when the theme changes. */
+function watchTheme(v: View, charts: IChartApi[]) {
+  v.onDispose(onThemeChange(() => {
+    for (const c of charts) {
+      const th = chartTheme();
+      c.applyOptions({ layout: { ...th.layout, background: { color: cssVar("--bg-panel") } }, grid: th.grid, rightPriceScale: th.rightPriceScale, timeScale: th.timeScale });
+      for (const fn of painters.get(c) ?? []) fn();
+    }
+  }));
+}
 
 /** A number box in the toolbar: Enter re-tails with `prefix<value>` replacing any token matching `rx`. */
 function numBox(v: View, label: string, value: string, rx: RegExp, prefix: string, title: string, width = 46) {
-  const input = el("input", { class: "mg-num", value, title, style: { width: `${width}px` } }) as HTMLInputElement;
+  const input = el("input", { class: "field sm mg-num", value, title, style: { width: `${width}px` } }) as HTMLInputElement;
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     const raw = input.value.trim().replace(",", ".");
@@ -48,8 +73,16 @@ function chartBox(legend: (Node | string)[], cls = "mg-chart") {
   const wrap = el("div", { class: cls }, el("div", { class: "chart-wrap" }, el("div", { class: "chart-legend" }, ...legend), box));
   return { wrap, box };
 }
-const lineOf = (c: IChartApi, color: string, width = 2, extra: Record<string, unknown> = {}) =>
-  c.addSeries(LineSeries, { color, lineWidth: width as 1 | 2 | 3 | 4, priceLineVisible: false, ...extra });
+const lineOf = (c: IChartApi, color: string, width = 2, extra: Record<string, unknown> = {}) => {
+  const s = c.addSeries(LineSeries, { color: res(color), lineWidth: width as 1 | 2 | 3 | 4, priceLineVisible: false, ...extra });
+  onPaint(c, () => s.applyOptions({ color: res(color) }));
+  return s;
+};
+const priceLine = (c: IChartApi, s: ReturnType<typeof lineOf>, color: string, o: Record<string, unknown>) => {
+  const l = s.createPriceLine({ color: res(color), ...o } as any);
+  onPaint(c, () => l.applyOptions({ color: res(color) }));
+  return l;
+};
 const pts = (dates: string[], vals: (number | null)[]) =>
   dates.flatMap((d, i) => (vals[i] == null ? [] : [{ time: d as Time, value: vals[i] as number }]));
 const swatch = (color: string, text: string, dashed = false) =>
@@ -118,7 +151,7 @@ register({
     const maxW = valOf(tails, V_RX.max, "MAX") ?? "";
     const lev = valOf(tails, V_RX.lev, "LEV") ?? "";
     const cap = valOf(tails, V_RX.cap, "CAP") ?? "";
-    const src = el("input", { class: "wide mg-src", value: label, placeholder: t("vazio = carteira · PETR4:30 VALE3 · @LISTA", "empty = portfolio · PETR4:30 VALE3 · @LIST"),
+    const src = el("input", { class: "field wide mg-src", value: label, placeholder: t("vazio = carteira · PETR4:30 VALE3 · @LISTA", "empty = portfolio · PETR4:30 VALE3 · @LIST"),
       title: t("Tickers (opcional :peso%) separados por espaço, ou @LISTA do W; vazio = carteira do LEDGER", "Tickers (optional :weight%) separated by spaces, or a W @LIST; empty = LEDGER portfolio") }) as HTMLInputElement;
     src.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail([...src.value.trim().toUpperCase().split(/\s+/).filter(Boolean), ...tails.filter(vOpt)]);
@@ -163,7 +196,7 @@ function renderVtgt(v: View, d: any) {
       el("div", { class: "mg-cap" }, `${t("Vol-alvo", "Vol target")} · ${port ? t("carteira", "portfolio") : t("lista", "list")} · ${P.model.toUpperCase()}`),
       el("div", { class: "mg-big" }, num(tgt, 1), el("span", { class: "mg-unit" }, "% a.a.")),
       el("div", { class: "mg-sub" }, `${t(...METHOD_NAME[P.method])} · ${t("capital", "capital")} ${brl(d.capital, 0)} (${d.capital_source})`)),
-    el("div", { class: "mg-kpis" },
+    el("div", { class: "kpis sm mg-kpis" },
       kpi(t("Vol atual", "Current vol"), `${num(p.vol_before, 1)}%`, `${t("exposição", "exposure")} ${pct(p.exposure_before, 0)}`,
         t("√(w'Σw) com os pesos atuais", "√(w'Σw) at the current weights"), volCls(p.vol_before)),
       kpi(t("Vol sugerida", "Suggested vol"), `${num(p.vol_after, 1)}%`, `${t("pesos-alvo", "target weights")} ${num(p.vol_target_weights, 1)}%`,
@@ -178,7 +211,7 @@ function renderVtgt(v: View, d: any) {
   if (d.excluded?.length) notes.push(`${t("fora (moeda)", "excluded (currency)")}: ${d.excluded.join(", ")}`);
   const errs = Object.entries(d.errors ?? {}) as [string, string][];
   const noteBox = notes.length || errs.length
-    ? el("div", { class: "mg-notes" }, ...notes.map((n) => el("div", {}, n)), ...errs.map(([k, e]) => el("div", { class: "mg-err" }, `${k}: ${e}`)))
+    ? el("div", { class: "note warn mg-notes" }, ...notes.map((n) => el("div", {}, n)), ...errs.map(([k, e]) => el("div", { class: "mg-err" }, `${k}: ${e}`)))
     : null;
 
   // method comparison strip (click to switch)
@@ -260,7 +293,7 @@ function corrTable(c: any): HTMLElement {
     el("tbody", {}, ...tk.map((x, i) => el("tr", {}, el("th", {}, shortId(x)), ...tk.map((_, j) => {
       const r = c.matrix[i][j] as number;
       const a = Math.round(Math.min(1, Math.abs(r)) * 55);
-      return el("td", { class: "num", style: { background: i === j ? "transparent" : `color-mix(in srgb, var(${r >= 0 ? "--chart-accent, var(--accent)" : "--down"}) ${a}%, transparent)` } },
+      return el("td", { class: "num", style: { background: i === j ? "transparent" : `color-mix(in srgb, var(${r >= 0 ? "--accent" : "--down"}) ${a}%, transparent)` } },
         i === j ? "1" : num(r, 2));
     }))))));
 }
@@ -285,9 +318,9 @@ function backtestSection(v: View, bt: any, tgt: number): { node: HTMLElement; dr
   const extra = [bt.note, bt.note_garch].filter(Boolean).map((x: string) => el("div", { class: "mg-note" }, x));
   const vt = accent(), base = muted();
   const c1 = chartBox([swatch(vt, t(`Vol ${bt.rv_window}d com alvo`, `${bt.rv_window}d vol targeted`)), " ", swatch(base, t("sem alvo", "untargeted")), " ",
-    swatch(cssVar("--stale") || "#f59e0b", t(`alvo ${num(tgt, 1)}%`, `target ${num(tgt, 1)}%`), true)]);
+    swatch("var(--warn)", t(`alvo ${num(tgt, 1)}%`, `target ${num(tgt, 1)}%`), true)]);
   const c2 = chartBox([swatch(vt, t("Patrimônio com alvo", "Equity targeted")), " ", swatch(base, t("sem alvo", "untargeted")), " ",
-    swatch(cssVar("--up") || "#22c55e", t("exposição (eixo esq.)", "exposure (left axis)"), true)], "mg-chart mg-chart-l");
+    swatch("var(--up)", t("exposição (eixo esq.)", "exposure (left axis)"), true)], "mg-chart mg-chart-l");
   const node = el("div", { class: "mg-bt" },
     el("div", { class: "mg-sec" }, t(`Histórico · vol-alvo ${bt.model.toUpperCase()} · ${bt.years} anos`, `History · vol target ${bt.model.toUpperCase()} · ${bt.years} years`)),
     el("div", { class: "mg-two" }, c1.wrap, c2.wrap),
@@ -298,17 +331,19 @@ function backtestSection(v: View, bt: any, tgt: number): { node: HTMLElement; dr
     const l1 = lineOf(a, vt, 2, { title: t("com alvo", "targeted") });
     l1.setData(pts(bt.dates, bt.rv_vt));
     lineOf(a, base, 1).setData(pts(bt.dates, bt.rv_base));
-    l1.createPriceLine({ price: tgt, color: cssVar("--stale") || "#f59e0b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: t("alvo", "target") });
+    priceLine(a, l1, "var(--warn)", { price: tgt, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: t("alvo", "target") });
     a.timeScale().fitContent();
     const b = makeChart(v, c2.box);
     b.applyOptions({ leftPriceScale: { visible: true, borderColor: cssVar("--border") } });
+    onPaint(b, () => b.applyOptions({ leftPriceScale: { borderColor: cssVar("--border") } }));
     lineOf(b, vt, 2).setData(pts(bt.dates, bt.eq_vt));
     lineOf(b, base, 1).setData(pts(bt.dates, bt.eq_base));
     const ex = bt.exposure as [string, number, number][];
-    const expoSeries = lineOf(b, cssVar("--up") || "#22c55e", 1, { priceScaleId: "left", lineStyle: 2, lineType: 1, lastValueVisible: false,
+    const expoSeries = lineOf(b, "var(--up)", 1, { priceScaleId: "left", lineStyle: 2, lineType: 1, lastValueVisible: false,
       priceFormat: { type: "custom", formatter: (x: number) => pct(x, 0), minMove: 0.001 } });
     expoSeries.setData(ex.map((e) => ({ time: e[0] as Time, value: e[1] })));
     b.timeScale().fitContent();
+    watchTheme(v, [a, b]);
   };
   return { node, draw };
 }
@@ -381,12 +416,14 @@ register({
     const years = tails.find((x) => P_YEARS.includes(x)) ?? "3Y";
     const tickers = pTickers(tails);
     const at = tails.find((x) => x.startsWith("@") && !pOpt(x));
-    const src = el("input", { class: "wide mg-src", value: at ?? tickers.join(" "),
+    const src = el("input", { class: "field wide mg-src", value: at ?? tickers.join(" "),
       placeholder: scan ? t("tickers ou @LISTA (até 15)", "tickers or @LIST (up to 15)") : t("A B (ex.: PETR4 PETR3)", "A B (e.g. PETR4 PETR3)") }) as HTMLInputElement;
     src.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail([...(scan ? ["SCAN"] : []), ...src.value.trim().toUpperCase().split(/\s+/).filter(Boolean), ...tails.filter((x) => pOpt(x) && x !== "SCAN")]);
     });
-    const yChips = chipGroup(v, P_YEARS.map((y) => [y, t(y.replace("Y", "A"), y)] as [string, string]), years, P_YEARS, "3Y");
+    const yChips = [el("select", { class: "field sm", title: t("Período", "Period"), "aria-label": t("Período", "Period"),
+      onchange: (e: Event) => { const y = (e.target as HTMLSelectElement).value; v.retail([...tails.filter((x) => !P_YEARS.includes(x)), ...(y === "3Y" ? [] : [y])]); } },
+      ...P_YEARS.map((y) => el("option", { value: y, selected: y === years }, t(`${y.replace("Y", "")} ${y === "1Y" ? "Ano" : "Anos"}`, `${y.replace("Y", "")} ${y === "1Y" ? "Year" : "Years"}`))))];
     const modeChip = el("button", { class: `chip ${scan ? "on" : ""}`, title: t("Varrer todos os pares de uma lista", "Scan every pair of a list"),
       onclick: () => v.retail(scan ? tails.filter((x) => x !== "SCAN") : ["SCAN", ...tails]) }, "SCAN");
     if (scan) {
@@ -430,28 +467,35 @@ function renderPair(v: View, d: any) {
   const eg = d.eg;
   const coint = eg.cointegrated_5;
   const sig = SIGNAL[d.signal];
-  const head = el("div", { class: "mg-head" },
-    el("div", { class: "mg-big-wrap" },
-      el("div", { class: "mg-cap" }, `${A} × ${B} · ln ${A} = ${num(d.alpha, 3)} + ${num(d.beta, 3)} · ln ${B}`),
-      el("div", { class: "mg-big" }, `${d.z_now > 0 ? "+" : ""}${num(d.z_now, 2)}`, el("span", { class: "mg-unit" }, "z")),
-      el("div", { class: "mg-sub" }, el("span", { class: `mg-chip ${sig[2]}` }, t(sig[0], sig[1])), ` · ${t("spread hoje", "spread today")} ${num(d.spread[d.spread.length - 1], 4)}`)),
-    el("div", { class: "mg-kpis" },
-      kpi(t("β (hedge)", "β (hedge)"), num(d.beta, 3), `R² ${num(d.r2, 2)}`, t(`Vender 1 de ${A} ↔ comprar β de ${B} (em valor, log-preços)`, `Short 1 of ${A} ↔ long β of ${B} (in value, log prices)`)),
-      kpi("Engle–Granger", el("span", { class: coint ? "up" : "" }, `p ${num(eg.pvalue, 3)}`),
-        el("span", { class: `mg-chip ${coint ? "up" : ""}` }, coint ? t("cointegrado 5%", "cointegrated 5%") : t("não cointegrado", "not cointegrated")),
-        t("p-valor MacKinnon (assintótico), dentro da amostra", "MacKinnon p-value (asymptotic), in sample")),
-      kpi("τ ADF", num(eg.stat, 2), `5% ${num(eg.crit["5%"], 2)} · lag ${eg.lag}`),
-      kpi(t("Meia-vida", "Half-life"), d.half_life == null ? "∞" : `${num(d.half_life, d.half_life < 10 ? 1 : 0)} d`, t("pregões (AR(1) do spread)", "sessions (AR(1) of the spread)")),
-      kpi(t("ρ retornos", "ρ returns"), num(d.corr_returns, 2), `n ${d.n}`),
-      kpi(t("Fora da amostra", "Out of sample"), d.oos_adf ? `p ${num(d.oos_adf.pvalue, 3)}` : "—", d.oos_adf ? `τ ${num(d.oos_adf.stat, 2)} · ${t("desde", "since")} ${date(d.split_date)}` : null,
-        t("ADF (com constante) do spread com α, β da amostra", "ADF (with constant) of the spread with in-sample α, β"))));
+  const head = el("div", { class: "mg-two mg-rail" },
+    el("div", { class: "card mg-bigcard" },
+      el("div", { class: "mg-big-wrap" },
+        el("div", { class: "mg-cap" }, `${A} × ${B} · ln ${A} = ${num(d.alpha, 3)} + ${num(d.beta, 3)} · ln ${B}`),
+        el("div", { class: "mg-big" }, `${d.z_now > 0 ? "+" : ""}${num(d.z_now, 2)}`, el("span", { class: "mg-unit" }, "z")),
+        el("div", { class: "mg-sub" }, el("span", { class: `mg-chip ${sig[2]}` }, t(sig[0], sig[1])), ` · ${t("spread hoje", "spread today")} ${num(d.spread[d.spread.length - 1], 4)}`))),
+    ownCard(t("Estatísticas do par", "Pair statistics"), [
+      [t("β (hedge)", "β (hedge)"), `${num(d.beta, 3)} · R² ${num(d.r2, 2)}`, "", t(`Vender 1 de ${A} ↔ comprar β de ${B} (em valor, log-preços)`, `Short 1 of ${A} ↔ long β of ${B} (in value, log prices)`)],
+      ["Engle–Granger", `p ${num(eg.pvalue, 3)} · ${coint ? t("cointegrado 5%", "cointegrated 5%") : t("não cointegrado", "not cointegrated")}`, coint ? "up" : "",
+        t("p-valor MacKinnon (assintótico), dentro da amostra", "MacKinnon p-value (asymptotic), in sample")],
+      ["τ ADF", `${num(eg.stat, 2)} · 5% ${num(eg.crit["5%"], 2)} · lag ${eg.lag}`],
+      [t("Meia-vida", "Half-life"), d.half_life == null ? "∞" : `${num(d.half_life, d.half_life < 10 ? 1 : 0)} d`, "", t("pregões (AR(1) do spread)", "sessions (AR(1) of the spread)")],
+      [t("ρ retornos", "ρ returns"), `${num(d.corr_returns, 2)} · n ${d.n}`],
+      [t("Fora da amostra", "Out of sample"), d.oos_adf ? `p ${num(d.oos_adf.pvalue, 3)} · τ ${num(d.oos_adf.stat, 2)} · ${t("desde", "since")} ${date(d.split_date)}` : null, "",
+        t("ADF (com constante) do spread com α, β da amostra", "ADF (with constant) of the spread with in-sample α, β")]]));
   const acc = accent();
   const cz = chartBox([swatch(acc, t("z-escore do spread", "spread z-score")), " ", swatch(muted(), "±1 / ±2", true), " ",
     el("span", { class: "mg-muted" }, t(`▼ fora da amostra a partir de ${date(d.split_date)}`, `▼ out of sample from ${d.split_date}`))], "mg-chart mg-chart-tall");
   const cb = chartBox([swatch(acc, t(`β móvel ${d.window} pregões`, `rolling β ${d.window} sessions`)), " ", swatch(muted(), t("β da amostra", "in-sample β"), true)]);
-  const isC = cssVar("--chart-accent") || "#4c8dff", ooC = cssVar("--up") || "#22c55e";
+  const isC = "var(--accent)", ooC = "var(--up)";
   const ce = chartBox([swatch(isC, t("dentro da amostra", "in sample")), " ", swatch(ooC, t("fora da amostra", "out of sample"))]);
-  const cn = chartBox([swatch(acc, `${A} (base 100)`), " ", swatch(muted(), `${B} (base 100)`)]);
+  const vbA = el("div"), vbB = el("div"), vbR = el("div");
+  const cp = chartBox([el("div", { class: "mg-vbox" }, vbA, vbB)], "mg-chart mg-chart-l mg-chart-px");
+  const cr = chartBox([el("div", { class: "mg-vbox" }, vbR)], "mg-chart mg-chart-rt");
+  const legend = el("div", { class: "mg-pairleg" },
+    el("span", {}, "Y (buy):", el("i", { class: "mg-sq", style: { background: "var(--series-8)" } }), el("span", { class: "mg-tkf" }, A)),
+    el("span", {}, "X (sell):", el("i", { class: "mg-sq", style: { background: "var(--series-1)" } }), el("span", { class: "mg-tkf" }, B)),
+    el("span", { class: "mg-muted" }, `▼ / ▲ ${t("Valores mín./máx.", "Min/Max values")}`));
+  v.tool.append(el("span", { class: "tb-spacer" }), el("span", { class: "mg-range" }, `${d.n} ${t("observações", "observations")} · ${date(d.start)} → ${date(d.end)}`));
 
   const bt = d.backtest;
   const m = (k: string) => bt[k]?.metrics;
@@ -497,29 +541,28 @@ function renderPair(v: View, d: any) {
     { key: "days", label: t("Pregões", "Sessions"), num: true },
     { key: "ret", label: t("Retorno", "Return"), num: true, cls: (x) => signClass(x), fmt: (x) => signed(x, 2) },
   ];
-  fill(v.body, el("div", { class: "mg-root" }, head, cz.wrap,
+  fill(v.body, el("div", { class: "mg-root" }, legend, cp.wrap, cr.wrap, head, cz.wrap,
     el("div", { class: "mg-two" }, ce.wrap, cb.wrap),
     el("div", { class: "mg-two" }, card(t("Back-test do z-escore", "z-score back-test"), mt), card("Engle–Granger", egT)),
     pairExtras(v, d),
     el("div", { class: "mg-two" },
       card(t(`Operações (${trades.length}) · * fechada no fim da amostra`, `Trades (${trades.length}) · * closed at the end of the sample`),
-        trades.length ? el("div", { class: "mg-grid" }, table(trades, tcols, { sortable: true })) : el("div", { class: "mg-muted" }, t("Nenhuma operação: |z| não passou da entrada.", "No trades: |z| never crossed the entry."))),
-      cn.wrap)));
+        trades.length ? el("div", { class: "mg-grid" }, table(trades, tcols, { sortable: true })) : el("div", { class: "mg-muted" }, t("Nenhuma operação: |z| não passou da entrada.", "No trades: |z| never crossed the entry."))))));
 
   // charts
   const zc = makeChart(v, cz.box);
   const zs = lineOf(zc, acc, 2, { title: "z" });
   zs.setData(pts(d.dates, d.z));
   for (const [lv, st] of [[2, 2], [1, 3], [0, 1], [-1, 3], [-2, 2]] as [number, number][]) {
-    zs.createPriceLine({ price: lv, color: lv === 0 ? muted() : Math.abs(lv) === 2 ? cssVar("--stale") || "#f59e0b" : muted(), lineWidth: 1, lineStyle: st as 1 | 2 | 3,
+    priceLine(zc, zs, lv === 0 ? muted() : Math.abs(lv) === 2 ? "var(--warn)" : muted(), { price: lv, lineWidth: 1, lineStyle: st as 1 | 2 | 3,
       axisLabelVisible: lv !== 0, title: lv ? `${lv > 0 ? "+" : ""}${lv}` : "" });
   }
-  createSeriesMarkers(zs, [{ time: d.split_date as Time, position: "aboveBar", color: muted(), shape: "arrowDown", text: t("fora da amostra", "out of sample") }]);
+  createSeriesMarkers(zs, [{ time: d.split_date as Time, position: "aboveBar", color: res(muted()), shape: "arrowDown", text: t("fora da amostra", "out of sample") }]);
   zc.timeScale().fitContent();
   const bc = makeChart(v, cb.box);
   const bs = lineOf(bc, acc, 2);
   bs.setData(pts(d.dates, d.rolling_beta));
-  bs.createPriceLine({ price: d.beta, color: muted(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "β" });
+  priceLine(bc, bs, muted(), { price: d.beta, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "β" });
   bc.timeScale().fitContent();
   const ec = makeChart(v, ce.box);
   if (bt.is) lineOf(ec, isC, 2).setData(pts(bt.is.dates, bt.is.equity));
@@ -528,10 +571,44 @@ function renderPair(v: View, d: any) {
     lineOf(ec, ooC, 2).setData(pts(bt.oos.dates, bt.oos.equity.map((x: number) => x * base)));
   }
   ec.timeScale().fitContent();
-  const nc = makeChart(v, cn.box);
-  lineOf(nc, acc, 2, { title: A }).setData(pts(d.dates, d.norm_a));
-  lineOf(nc, muted(), 2, { title: B }).setData(pts(d.dates, d.norm_b));
-  nc.timeScale().fitContent();
+  // top: both prices rebased to 100 (A on the left axis, B on the right), dashed horizontal grid, min/max triangles
+  const dashed = { vertLines: { visible: false }, horzLines: { style: 2 } };
+  const pc = makeChart(v, cp.box);
+  pc.applyOptions({ grid: dashed, leftPriceScale: { visible: true, borderColor: cssVar("--border") } });
+  const CA = "var(--series-8)", CB = "var(--series-1)", CR = "var(--up)";
+  const sa = lineOf(pc, CA, 2, { priceScaleId: "left" }), sb = lineOf(pc, CB, 2);
+  sa.setData(pts(d.dates, d.norm_a));
+  sb.setData(pts(d.dates, d.norm_b));
+  const mk = (series: any, vals: (number | null)[], color: string, c: IChartApi) => {
+    let lo = -1, hi = -1;
+    vals.forEach((x, i) => { if (x == null) return; if (lo < 0 || x < (vals[lo] as number)) lo = i; if (hi < 0 || x > (vals[hi] as number)) hi = i; });
+    const list = () => (lo < 0 ? [] : [{ time: d.dates[hi] as Time, position: "aboveBar" as const, color: res(color), shape: "arrowUp" as const },
+      { time: d.dates[lo] as Time, position: "belowBar" as const, color: res(color), shape: "arrowDown" as const }].sort((p, q) => (p.time < q.time ? -1 : 1)));
+    const api = createSeriesMarkers(series, list());
+    onPaint(c, () => api.setMarkers(list()));
+  };
+  mk(sa, d.norm_a, CA, pc); mk(sb, d.norm_b, CB, pc);
+  const ratio: (number | null)[] = d.norm_a.map((x: number | null, i: number) => (x == null || d.norm_b[i] == null || d.norm_b[i] === 0 ? null : x / d.norm_b[i]));
+  // bottom: the ratio of the two rebased prices (computed here), green area fading out
+  const rc = makeChart(v, cr.box);
+  rc.applyOptions({ grid: dashed });
+  const ra = rc.addSeries(AreaSeries, { lineColor: res(CR), topColor: rgba(CR, 0.45), bottomColor: rgba(CR, 0), lineWidth: 2, priceLineVisible: false });
+  ra.setData(pts(d.dates, ratio));
+  onPaint(rc, () => ra.applyOptions({ lineColor: res(CR), topColor: rgba(CR, 0.45), bottomColor: rgba(CR, 0) }));
+  mk(ra, ratio, CR, rc);
+  const lastOf = (xs: (number | null)[]) => { for (let i = xs.length - 1; i >= 0; i--) if (xs[i] != null) return xs[i] as number; return null; };
+  const idx = new Map<string, number>(d.dates.map((x: string, i: number) => [x, i]));
+  const paintBoxes = (i: number | null) => {
+    const at = (xs: (number | null)[]) => (i == null ? lastOf(xs) : xs[i]);
+    vbA.textContent = `${A}: ${num(at(d.norm_a) ?? NaN, 2)}`; vbA.className = "mg-vb-a";
+    vbB.textContent = `${B}: ${num(at(d.norm_b) ?? NaN, 2)}`; vbB.className = "mg-vb-b";
+    vbR.textContent = `${A}/${B}: ${num(at(ratio) ?? NaN, 4)}`;
+  };
+  paintBoxes(null);
+  const onMove = (p: { time?: Time }) => paintBoxes(p.time == null ? null : idx.get(String(p.time)) ?? null);
+  pc.subscribeCrosshairMove(onMove); rc.subscribeCrosshairMove(onMove);
+  pc.timeScale().fitContent(); rc.timeScale().fitContent();
+  watchTheme(v, [zc, bc, ec, pc, rc]);
 
   v.setExport(() => ({ name: `PAIR_${A}_${B}`, header: ["date", "z", "spread", "rolling_beta", `${A}_base100`, `${B}_base100`],
     rows: d.dates.map((x: string, i: number) => [x, d.z[i], d.spread[i], d.rolling_beta[i], d.norm_a[i], d.norm_b[i]]) }));
@@ -545,7 +622,7 @@ function renderPair(v: View, d: any) {
 function pairExtras(v: View, d: any): Node {
   const ex = d.extras;
   if (!ex) {
-    return el("div", { class: "mg-notes" },
+    return el("div", { class: "note warn mg-notes" },
       el("div", {}, t("Johansen, causalidade de Granger e p-valores MacKinnon via statsmodels precisam do pacote analysis. ",
         "Johansen, Granger causality and statsmodels' MacKinnon p-values need the analysis pack. "),
         el("a", { href: "#", class: "mg-packlink", onclick: (e: Event) => {
@@ -609,7 +686,7 @@ function renderScan(v: View, d: any, years: string) {
   ];
   const errs = Object.entries(d.errors ?? {}) as [string, string][];
   fill(v.body, el("div", { class: "mg-root" },
-    el("div", { class: "mg-notes" },
+    el("div", { class: "note warn mg-notes" },
       el("div", {}, t(`${d.valid} de ${d.tested} pares testados (${d.years} anos, as duas direções; vale a de menor p). Clique numa linha para abrir o par.`,
         `${d.valid} of ${d.tested} pairs tested (${d.years} years, both directions; the lower p is kept). Click a row to open the pair.`)),
       el("div", {}, t(`Testes múltiplos: entre pares sem relação, ~5% ficam abaixo de p 0,05 por acaso (≈ ${num(d.expected_false_5, 1)} aqui).`,

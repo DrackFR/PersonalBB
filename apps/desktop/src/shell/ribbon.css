@@ -1,28 +1,29 @@
-/* Ticker ribbon (shell/ribbon.ts): the Bloomberg strip above the status bar — black, amber tickers, green/red figures,
-   amber headlines with the yellow "Tradução:" label, red for score 5 and alerts. 18 px, 12 px text; the family is
-   inherited (FONTS), figures use the numbers role. The class prefix is rbn-. */
-#app > .rbn { flex: 0 0 18px; }
-.rbn { position: relative; display: flex; min-width: 0; height: 18px; overflow: hidden; background: #000; color: #fb8b1e;
-       border-top: 1px solid #262626; font-size: 12px; line-height: 17px; white-space: nowrap; user-select: none; }
+/* Ticker ribbon (shell/ribbon.ts): a quiet 20 px strip above the status bar — tickers in the primary text, figures
+   green/red, headlines secondary with the "Tradução:" label in --warn, score-5 and alerts in --down, a small NEWS
+   badge before the headlines. The family is inherited (FONTS), figures use the numbers role. Class prefix rbn-. */
+#app > .rbn { flex: 0 0 20px; }
+.rbn { position: relative; display: flex; min-width: 0; height: 20px; overflow: hidden; background: var(--bg-base); color: var(--text-secondary);
+  border-top: 1px solid var(--border); font-size: var(--fs-sm); line-height: 19px; white-space: nowrap; user-select: none; }
 .rbn[hidden] { display: none; }
 .rbn-view { flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .rbn-track { display: flex; width: max-content; will-change: transform; }
 .rbn-pass { display: flex; flex: none; align-items: center; }
-.rbn-it { flex: none; display: block; height: 17px; margin: 0; padding: 0 18px 0 0; border: 0; border-radius: 0; background: none;
-          color: inherit; font: inherit; line-height: 17px; white-space: nowrap; cursor: pointer; }
-.rbn-it:hover { text-decoration: underline; }
-/* inside the 18 px strip the focus ring is drawn within the item (styles.css does the same for the status bar) */
-html:root .rbn .rbn-pass .rbn-it:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-.rbn-tk { font-weight: 700; }
-.rbn-px { font-family: var(--stack-num); font-variant-numeric: tabular-nums; color: #d0d0d0; }
+.rbn-it { flex: none; display: block; height: 19px; margin: 0; padding: 0 20px 0 0; border: 0; border-radius: 0; background: none;
+  color: inherit; font: inherit; line-height: 19px; white-space: nowrap; cursor: pointer; }
+.rbn-it:hover { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-strong); }
+/* inside the strip the focus ring is drawn within the item */
+.rbn .rbn-pass .rbn-it:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.rbn-tk { color: var(--text-primary); font-weight: 500; }
+.rbn-px { font-family: var(--stack-num); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .rbn-up .rbn-px { color: var(--up); }
 .rbn-down .rbn-px { color: var(--down); }
-.rbn-tag { flex: none; margin: 0 10px 0 0; padding: 0 5px; background: #fb8b1e; color: #000; font-size: 10.5px; font-weight: 700; line-height: 14px; }
-.rbn-nws { color: #fca434; }
-.rbn .nws-trl { color: #ffd60a; }   /* the label comes from newsai.ts headlineText(); news.css may not be loaded yet */
-.rbn-src { color: #8c8c8c; }
-.rbn-hot, .rbn-hot .nws-trl { color: #ff4646; }
-.rbn-empty { padding: 0 8px; color: #8c8c8c; }
+.rbn-tag { flex: none; margin: 0 10px 0 0; padding: 0 5px; border-radius: var(--r-xs); background: var(--bg-active); color: var(--text-secondary);
+  font-size: var(--fs-xs); letter-spacing: var(--ls-caps); line-height: 15px; }
+.rbn-nws { color: var(--text-secondary); }
+.rbn .nws-trl { color: var(--warn); }   /* the label comes from newsai.ts headlineText(); news.css may not be loaded yet */
+.rbn-src { color: var(--text-muted); }
+.rbn-hot, .rbn-hot .nws-trl { color: var(--down); }
+.rbn-empty { padding: 0 10px; color: var(--text-muted); }
 
 /* Reduced motion: one pass, standing still; the wheel (or a trackpad) scrolls it sideways. */
 @media (prefers-reduced-motion: reduce) {
@@ -31,10 +32,5 @@ html:root .rbn .rbn-pass .rbn-it:focus-visible { outline: 1px solid var(--focus)
   .rbn-copy { display: none; }
 }
 
-/* Toasts and notice cards sit above the status bar (styles.css: bottom 26px); with the strip on, above it too. */
-body.rbn-on .toast, body.rbn-on .ntf-stack { bottom: 44px; }
-/* Breaking-news notices (notify.ts, channel "news"): the score-5 red. */
-.ntf.ntf-news { border-left-color: #ff4646; }
-
-html:root:is([data-theme="classic"], [data-theme="dark"]) .rbn { border-top-color: #000; }
-
+/* Toasts and notice cards sit above the status bar; with the strip on, above it too. */
+body.rbn-on .toast, body.rbn-on .ntf-stack { bottom: 50px; }

@@ -5,10 +5,11 @@
 import { api, post } from "../api";
 import { register } from "../command";
 import { big, num, signClass, t } from "../format";
-import type { MenuItem } from "../menus";
-import { actBtn, box, boxHead, head, menuAct, pickField, redBar } from "../screen";
+import { openMenu, type MenuItem } from "../menus";
+import { actBtn, head, menuAct, redBar } from "../screen";
 import { load, save } from "../state";
 import { el, fill, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import "./xscr.css";
 import "./geqs.css";
 
 type Kind = "text" | "price" | "pct" | "usd" | "ratio" | "num" | "vol" | "rating";
@@ -92,11 +93,12 @@ register({
     let saved: { name: string; screen: Screen }[] = [];
     let lastRes: any = null;
 
-    const crit = el("div", { class: "gq-crit" });
-    const res = el("div", { class: "gq-res" });
-    const nameIn = el("input", { class: "gq-in gq-name", placeholder: t("nome da tela", "screen name"), "aria-label": t("Nome da tela", "Screen name"),
+    const rail = el("aside", { class: "scn-rail" });
+    const res = el("div", { class: "scn-res" });
+    const countEl = el("span", { class: "cap" }, "");
+    const pageEl = el("span", { class: "dim" }, "");
+    const nameIn = el("input", { class: "field gq-name", placeholder: t("nome da tela", "screen name"), "aria-label": t("Nome da tela", "Screen name"),
                                  onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") saveScreen(); } }) as HTMLInputElement;
-    v.body.replaceChildren(crit, res);
 
     const apply = (next: Screen, go = true) => { s = next; paint(); if (go) run(); };
     const screensMenu = (): MenuItem[] => [
@@ -112,63 +114,81 @@ register({
       run: () => apply({ ...s, columns: s.columns.includes(f.key) ? s.columns.filter((c) => c !== f.key) : [...s.columns, f.key] }, false),
     }));
 
-    function paintHead() {
-      const dr = el("input", { type: "checkbox", checked: s.include_dr, onchange: () => apply({ ...s, include_dr: dr.checked }) }) as HTMLInputElement;
-      v.tool.replaceChildren(head(
-        redBar({ acts: [
-          menuAct(1, t("Telas", "Screens"), screensMenu),
-          actBtn(2, t("Resultados", "Results"), () => run()),
-          actBtn(3, t("Salvar", "Save"), () => { nameIn.focus(); nameIn.select(); }),
-          menuAct(4, t("Colunas", "Columns"), columnsMenu),
-          actBtn(5, t("Limpar", "Clear"), () => apply({ ...s, filters: [], preset: undefined }, false)),
-        ], right: [t("Screening global de ações — TradingView", "Global equity screen — TradingView")] }),
-        el("div", { class: "fa-line gq-line" },
-          el("span", { class: "fa-lbl" }, t("Mercado", "Market")),
-          pickField(marketLabel(s.market), () => m.markets.map((x) => ({ label: t(x.pt, x.en), checked: x.id === s.market, run: () => apply({ ...s, market: x.id }) })), "gq-mkt"),
-          el("span", { class: "fa-lbl" }, t("Ordenar por", "Sort by")),
-          pickField(label(s.sort), () => m.fields.filter((f) => f.kind !== "text").map((f) => ({ label: t(f.pt, f.en), checked: f.key === s.sort,
-                                                                                               run: () => apply({ ...s, sort: f.key }) }))),
-          pickField(s.desc ? t("decrescente", "descending") : t("crescente", "ascending"), () => [
-            { label: t("decrescente", "descending"), checked: s.desc, run: () => apply({ ...s, desc: true }) },
-            { label: t("crescente", "ascending"), checked: !s.desc, run: () => apply({ ...s, desc: false }) }]),
-          el("span", { class: "fa-lbl" }, t("Limite", "Limit")),
-          pickField(String(s.limit), () => LIMITS.map((n) => ({ label: String(n), checked: n === s.limit, run: () => apply({ ...s, limit: n }) }))),
-          el("label", { class: "gq-chk", title: t("incluir recibos de depósito (ADRs, BDRs)", "include depositary receipts (ADRs, BDRs)") }, dr, "DRs/BDRs"),
-          el("span", { class: "fa-gap" }),
-          el("span", { class: "gq-count" }, lastRes ? `${lastRes.rows.length} / ${lastRes.total.toLocaleString()} ${t("ações", "stocks")}` : ""))));
-    }
+    // toolbar (once): Screens, Results, Save, Columns, Clear — the same five buttons and number keys as before
+    v.tool.replaceChildren(head(
+      redBar({ acts: [
+        menuAct(1, t("Telas", "Screens"), screensMenu),
+        actBtn(2, t("Resultados", "Results"), () => run()),
+        actBtn(3, t("Salvar", "Save"), () => { root.classList.remove("min"); nameIn.focus(); nameIn.select(); }),
+        menuAct(4, t("Colunas", "Columns"), columnsMenu),
+        actBtn(5, t("Limpar", "Clear"), () => apply({ ...s, filters: [], preset: undefined }, false)),
+      ], right: [t("Screening global de ações — TradingView", "Global equity screen — TradingView")] })));
+
+    const sel = (cur: string, opts: { v: string; l: string }[], onchange: (v: string) => void, cls = "") => {
+      const x = el("select", { class: `field ${cls}`.trim(), onchange: () => onchange(x.value) },
+        ...opts.map((o) => el("option", { value: o.v }, o.l))) as HTMLSelectElement;
+      x.value = cur;
+      return x;
+    };
 
     function critRow(c: Crit, i: number) {
       const f = fields.get(c.field);
       const ops = f?.kind === "text" ? m.ops.text : m.ops.num;
       const set = (patch: Partial<Crit>, go = false) => { s.filters[i] = { ...c, ...patch }; s.preset = undefined; paint(); if (go) run(); };
-      const val = el("input", { class: "gq-in gq-val", value: c.value, placeholder: c.op === "between" ? "10;20" : c.op === "in" ? "a, b" : f?.kind === "usd" ? "1B" : "",
+      const val = el("input", { class: "field gq-val", value: c.value, placeholder: c.op === "between" ? "10;20" : c.op === "in" ? "a, b" : f?.kind === "usd" ? "1B" : "",
         oninput: () => { s.filters[i] = { ...s.filters[i], value: val.value }; s.preset = undefined; },
         onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") run(); } }) as HTMLInputElement;
-      return el("div", { class: "gq-row" },
-        el("span", { class: "gq-n" }, `${i + 1})`),
-        pickField(label(c.field), () => m.fields.map((x) => ({ label: t(x.pt, x.en), checked: x.key === c.field,
-          run: () => set({ field: x.key, op: (x.kind === "text" ? m.ops.text : m.ops.num).includes(c.op) ? c.op : x.kind === "text" ? "=" : ">", value: "" }) })), "gq-field"),
-        pickField(t(...(OP_LABEL[c.op] ?? [c.op, c.op])), () => ops.map((o) => ({ label: t(...OP_LABEL[o]), checked: o === c.op, run: () => set({ op: o }) })), "gq-op"),
-        val,
-        el("button", { class: "gq-x", title: t("remover critério", "remove criterion"),
-                       onclick: () => { s.filters.splice(i, 1); s.preset = undefined; paint(); } }, "×"));
+      return el("div", { class: "scn-f" },
+        el("div", { class: "scn-fh" }, el("span", { class: "cap" }, String(i + 1)),
+          sel(c.field, m.fields.map((x) => ({ v: x.key, l: t(x.pt, x.en) })),
+            (k) => { const x = fields.get(k); set({ field: k, op: (x?.kind === "text" ? m.ops.text : m.ops.num).includes(c.op) ? c.op : x?.kind === "text" ? "=" : ">", value: "" }); }, "gq-field"),
+          el("button", { class: "ibtn sm", title: t("remover critério", "remove criterion"), "aria-label": t("remover critério", "remove criterion"),
+                         onclick: () => { s.filters.splice(i, 1); s.preset = undefined; paint(); } }, "✕")),
+        el("div", { class: "scn-f2" }, sel(c.op, ops.map((o) => ({ v: o, l: t(...(OP_LABEL[o] ?? [o, o])) })), (o) => set({ op: o }), "gq-op"), val));
     }
 
     function paint() {
-      paintHead();
-      fill(crit, box(boxHead(null, t("Critérios de seleção", "Screening criteria")),
-        el("div", { class: "gq-base muted" }, t(`Universo: ${marketLabel(s.market)} · listagem primária · ações ordinárias${s.include_dr ? " + DRs" : ""}${s.market === "america" ? " (sem preferenciais)" : ""}`,
-                                                 `Universe: ${marketLabel(s.market)} · primary listing · common stock${s.include_dr ? " + DRs" : ""}${s.market === "america" ? " (no preferreds)" : ""}`)),
-        ...s.filters.map(critRow),
-        el("div", { class: "gq-foot" },
-          el("button", { class: "gq-add", onclick: () => { s.filters.push({ field: "pe", op: "<", value: "" }); s.preset = undefined; paint(); } },
-            t("+ Adicionar critério", "+ Add criterion")),
-          el("button", { class: "gq-go", onclick: () => run() }, t("Resultados »", "Results »")),
-          el("span", { class: "fa-gap" }),
-          nameIn,
-          el("button", { class: "gq-add", onclick: () => saveScreen() }, t("Salvar tela", "Save screen")))));
+      const dr = el("input", { type: "checkbox", class: "switch", checked: s.include_dr, onchange: () => apply({ ...s, include_dr: dr.checked }) }) as HTMLInputElement;
+      const addSel = el("select", { class: "field scn-add", title: t("Adicionar critério", "Add criterion"),
+        onchange: () => { const k = addSel.value; if (!k) return; s.filters.push({ field: k, op: fields.get(k)?.kind === "text" ? "=" : ">", value: "" }); s.preset = undefined; paint(); } },
+        el("option", { value: "" }, `+ ${t("Adicionar critério", "Add criterion")}`),
+        ...m.fields.map((x) => el("option", { value: x.key }, t(x.pt, x.en)))) as HTMLSelectElement;
+      fill(rail,
+        el("div", { class: "scn-rh" }, el("span", { class: "cap" }, t("Filtros", "Filters")),
+          el("button", { class: "scn-link", onclick: () => root.classList.add("min") }, t("Ocultar", "Hide"))),
+        el("div", { class: "scn-opts gq-top" },
+          el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Mercado", "Market")),
+            sel(s.market, m.markets.map((x) => ({ v: x.id, l: t(x.pt, x.en) })), (id) => apply({ ...s, market: id }), "gq-mkt")),
+          el("div", { class: "gq-base" }, t(`Universo: ${marketLabel(s.market)} · listagem primária · ações ordinárias${s.include_dr ? " + DRs" : ""}${s.market === "america" ? " (sem preferenciais)" : ""}`,
+                                              `Universe: ${marketLabel(s.market)} · primary listing · common stock${s.include_dr ? " + DRs" : ""}${s.market === "america" ? " (no preferreds)" : ""}`))),
+        addSel,
+        el("div", { class: "scn-fl" }, ...(s.filters.length ? s.filters.map(critRow) : [el("div", { class: "scn-none" }, t("Escolha um critério acima.", "Select a criterion above."))])),
+        el("div", { class: "scn-opts" },
+          el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Ordenar por", "Sort by")),
+            sel(s.sort, m.fields.filter((f) => f.kind !== "text").map((f) => ({ v: f.key, l: t(f.pt, f.en) })), (k) => apply({ ...s, sort: k })),
+            sel(s.desc ? "d" : "a", [{ v: "d", l: t("decrescente", "descending") }, { v: "a", l: t("crescente", "ascending") }], (x) => apply({ ...s, desc: x === "d" }))),
+          el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Limite", "Limit")),
+            sel(String(s.limit), LIMITS.map((n) => ({ v: String(n), l: String(n) })), (n) => apply({ ...s, limit: Number(n) }))),
+          el("label", { class: "scn-sw", title: t("incluir recibos de depósito (ADRs, BDRs)", "include depositary receipts (ADRs, BDRs)") }, dr, "DRs/BDRs"),
+          el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Salvar tela", "Save screen")),
+            el("div", { class: "scn-f2" }, nameIn, el("button", { class: "btn", onclick: () => saveScreen() }, t("Salvar", "Save"))))),
+        el("div", { class: "scn-act" },
+          el("button", { class: "btn", onclick: () => apply({ ...s, filters: [], preset: undefined }, false) }, t("Limpar", "Clear")),
+          el("button", { class: "btn primary", onclick: () => run() }, t("Resultados", "Run"))));
+      const c = lastRes;
+      countEl.textContent = c ? `${Number(c.total).toLocaleString()} ${t("AÇÕES", "STOCKS")}` : "";
+      pageEl.textContent = c ? `1-${c.rows.length} ${t("de", "of")} ${Number(c.total).toLocaleString()}` : "";
     }
+
+    const root = el("div", { class: "scn" });
+    const colsBtn = el("button", { class: "ibtn", title: t("Colunas", "Columns"), "aria-label": t("Colunas", "Columns"),
+                                   onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, columnsMenu(), { plain: true, cls: "fa-menu" }) }, "+");
+    const showRail = el("button", { class: "scn-link scn-show", onclick: () => root.classList.remove("min") }, t("Filtros", "Filters"));
+    root.append(rail, el("div", { class: "scn-main" },
+      el("div", { class: "scn-mh" }, showRail, el("span", { class: "scn-sp" }), countEl,
+        el("button", { class: "ibtn", title: t("Resultados", "Results"), "aria-label": t("Atualizar", "Refresh"), onclick: () => run() }, "↻"), colsBtn),
+      res, el("div", { class: "scn-bar" }, pageEl)));
+    v.body.replaceChildren(root);
 
     async function saveScreen() {
       const name = nameIn.value.trim();
@@ -198,7 +218,8 @@ register({
         const d = await post("/api/geqs/scan", { ...s, filters: s.filters.filter((c) => c.value.trim() !== "") }, {}, { signal: v.signal });
         if (my !== seq) return;
         lastRes = d;
-        paintHead();
+        countEl.textContent = `${Number(d.total).toLocaleString()} ${t("AÇÕES", "STOCKS")}`;
+        pageEl.textContent = `1-${d.rows.length} ${t("de", "of")} ${Number(d.total).toLocaleString()}`;
         const show = d.columns.filter((k: string) => k === "ticker" || k === "name" || s.columns.includes(k) || k === s.sort || s.filters.some((c) => c.field === k));
         const cols: Col<any>[] = show.map((k: string): Col<any> => {
           const f = fields.get(k);

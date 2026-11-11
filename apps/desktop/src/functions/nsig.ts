@@ -9,7 +9,8 @@ import { big, dateTime, num, pct, signClass, t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { onThemeChange, tokens } from "../design/theme";
+import { makeChart } from "./charts";
 import { mainListName, watchListTickers } from "./launchpad";
 import { newsPrefs } from "./newsai";
 import { openStory } from "./storyreader";
@@ -58,13 +59,14 @@ register({
       if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/\s+/).filter(Boolean).slice(0, 1), ...opts]);
     });
     const chip = (group: string[], tok: string, cur: string, lab: string, dflt: string) =>
-      el("button", { class: `chip ${tok === cur ? "on" : ""}`, onclick: () => v.retail([...tails.filter((x) => !group.includes(x)), ...(tok === dflt ? [] : [tok])]) }, lab);
+      el("button", { type: "button", class: tok === cur ? "on" : "", "aria-pressed": String(tok === cur),
+                     onclick: () => v.retail([...tails.filter((x) => !group.includes(x)), ...(tok === dflt ? [] : [tok])]) }, lab);
     v.tool.replaceChildren(input,
-      ticker || at ? el("button", { class: "chip", title: t("Voltar ao ranking do feed inteiro", "Back to the whole-feed ranking"), onclick: () => v.retail(opts) }, t("◂ ranking", "◂ ranking")) : el("span"),
-      gap(), ...(ticker ? [] : WINDOWS.map((w) => chip(WINDOWS, w, `${win}H`, w.toLowerCase(), "24H"))),
+      ticker || at ? el("button", { class: "btn", title: t("Voltar ao ranking do feed inteiro", "Back to the whole-feed ranking"), onclick: () => v.retail(opts) }, t("◂ ranking", "◂ ranking")) : el("span"),
+      gap(), ticker ? el("span") : el("span", { class: "seg", role: "group" }, ...WINDOWS.map((w) => chip(WINDOWS, w, `${win}H`, w.toLowerCase(), "24H"))),
       gap(), el("span", { class: "ns-lbl", title: t("Veículos independentes para um evento multifonte", "Independent outlets for a multi-source event") }, t("fontes ≥", "outlets ≥")),
-      ...SOURCES.map((s) => chip(SOURCES, s, `S${src}`, s.slice(1), "S3")),
-      gap(), el("button", { class: "chip", onclick: () => v.retail(tails) }, "↻"));
+      el("span", { class: "seg", role: "group" }, ...SOURCES.map((s) => chip(SOURCES, s, `S${src}`, s.slice(1), "S3"))),
+      gap(), el("button", { class: "btn", title: t("Atualizar", "Refresh"), onclick: () => v.retail(tails) }, "↻"));
     if (ticker) return detail(v, ticker, src);
     let tickers: string[] = [];
     if (at) {
@@ -238,26 +240,33 @@ function coLine(co: any, pending: number): HTMLElement {
 function drawChart(v: View, box: HTMLElement, rows: any[]) {
   const chart = makeChart(v, box);
   chart.applyOptions({ rightPriceScale: { minimumWidth: 64 } });
-  const up = cssVar("--up"), dn = cssVar("--down"), amber = cssVar("--bb-amber") || cssVar("--accent"), muted = cssVar("--text-muted");
-  const price = chart.addSeries(LineSeries, { color: cssVar("--bb-cyan") || cssVar("--accent"), lineWidth: 2, priceLineVisible: false, title: "" }, 0);
+  const price = chart.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, title: "" }, 0);
   price.setData(rows.map((r) => ({ time: r.date as Time, value: r.close })));
   const vol = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, title: "",
     priceFormat: { type: "custom", formatter: (x: number) => big(x), minMove: 1 } }, 1);
-  vol.setData(rows.map((r) => ({ time: r.date as Time, value: r.traded ?? 0, color: r.abnormal ? amber : (r.ret ?? 0) < 0 ? dn : up })));
-  const avg = chart.addSeries(LineSeries, { color: muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 1);
+  const avg = chart.addSeries(LineSeries, { lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 1);
   avg.setData(rows.filter((r) => r.adtv20 != null).map((r) => ({ time: r.date as Time, value: r.adtv20 })));
   const news = chart.addSeries(HistogramSeries, { priceLineVisible: false, title: "", priceFormat: { type: "custom", formatter: (x: number) => num(x, 0), minMove: 1 } }, 2);
-  // Sessions without feed coverage: no bar (missing, not zero).
-  news.setData(rows.map((r) => (r.covered ? { time: r.date as Time, value: r.articles, color: amber } : { time: r.date as Time })) as any);
+  // Series colours from the tokens, painted again when the theme (or the colour-blind palette) changes.
+  const paint = () => {
+    const c = tokens("up", "down", "warn", "accent", "text-muted", "chart-line");
+    price.applyOptions({ color: c["chart-line"] });
+    avg.applyOptions({ color: c["text-muted"] });
+    vol.setData(rows.map((r) => ({ time: r.date as Time, value: r.traded ?? 0, color: r.abnormal ? c.warn : (r.ret ?? 0) < 0 ? c.down : c.up })));
+    // Sessions without feed coverage: no bar (missing, not zero).
+    news.setData(rows.map((r) => (r.covered ? { time: r.date as Time, value: r.articles, color: c.accent } : { time: r.date as Time })) as any);
+  };
+  paint();
+  v.onDispose(onThemeChange(paint));
   const ps = chart.panes();
   ps[0]?.setStretchFactor(2);
   ps[1]?.setStretchFactor(1);
   ps[2]?.setStretchFactor(1);
   chart.timeScale().fitContent();
   const labels = el("div", { class: "ns-legend" },
-    el("span", { style: { color: cssVar("--bb-cyan") } }, t("■ fechamento", "■ close")),
-    el("span", {}, t("■ volume financeiro (âmbar = ≥ 2× média 20)", "■ traded value (amber = ≥ 2× 20-session mean)")),
-    el("span", { style: { color: amber } }, t("■ artigos por pregão (sem barra = sem cobertura)", "■ articles per session (no bar = not covered)")));
+    el("span", { class: "ns-lg-px" }, t("■ fechamento", "■ close")),
+    el("span", {}, t("■ volume financeiro (", "■ traded value ("), el("span", { class: "ns-lg-ab" }, t("âmbar = ≥ 2× média 20", "amber = ≥ 2× 20-session mean")), ")"),
+    el("span", { class: "ns-lg-news" }, t("■ artigos por pregão (sem barra = sem cobertura)", "■ articles per session (no bar = not covered)")));
   box.before(labels);
 }
 

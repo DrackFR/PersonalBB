@@ -1,3 +1,37 @@
-/* ERNM (earnings implied move): shares OSTR's rules (ostrat.css: strip, chips, chart, boxes, notes); only the date field
-   differs. Both terminal themes through the theme tokens. */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ostr-in.ernm-date { width: 128px; text-align: left; color-scheme: light dark; }
+/* ERNM (earnings implied move): the strip, the moves chart (bars of past moves, dashed implied / event lines), the boxes
+   and the notes, in the Earnings Matrix style (reference 1) on the kit. Tokens only; the old OSTR sheet is no longer shared. */
+.ernm-hdr { padding: 2px 0 4px; border-bottom: 1px solid var(--border); }
+.ernm-hdr .scr-strip { gap: 2px 18px; }
+.ernm-hyp { margin: 2px var(--pad); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; }
+.ernm-hyp b { color: var(--accent); font-weight: 500; }
+.ernm-warn { margin: 4px var(--pad); padding: 3px 10px; border-left: 2px solid var(--warn); color: var(--warn); font-size: var(--fs-sm); }
+.ernm-err { margin: 4px var(--pad); color: var(--down); font-size: var(--fs-sm); }
+.ernm-empty { padding: 16px var(--pad); color: var(--text-muted); line-height: 1.45; }
+.ernm-asof { padding: 2px var(--pad) 4px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.4; }
+.ernm-flt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px var(--pad); }
+.ernm-k { color: var(--text-muted); }
+.ernm-date { width: 140px; color-scheme: light dark; }
+
+.ernm-page { display: flex; flex-direction: column; gap: 8px; padding: 6px var(--pad) 10px; }
+.ernm-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; }
+.ernm-cols > .scr-box { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); overflow: hidden; padding-bottom: 4px; }
+
+.ernm-chart { position: relative; }
+svg.ernm-svg { display: block; width: 100%; height: auto; max-height: 300px; background: var(--bg-panel); }
+.ernm-svg .ernm-zero { stroke: var(--text-muted); stroke-width: 1; }
+.ernm-svg .ernm-ax { fill: var(--text-muted); font: 10.5px var(--sans); }
+.ernm-svg rect.b-up { fill: var(--up); }
+.ernm-svg rect.b-dn { fill: var(--down); }
+.ernm-svg rect.b-na { fill: var(--text-muted); opacity: .4; }
+.ernm-svg path.l-implied { fill: none; stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 6 3; }
+.ernm-svg path.l-event { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.ernm-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 4px var(--pad); color: var(--text-muted); font-size: var(--fs-sm); }
+.ernm-legend i { display: inline-block; width: 12px; height: 8px; margin-right: 4px; vertical-align: middle; }
+.ernm-legend i.b-up { background: var(--up); }
+.ernm-legend i.b-dn { background: var(--down); }
+.ernm-legend i.l-implied { height: 3px; background: var(--warn); }
+.ernm-legend i.l-event { height: 3px; background: var(--accent); }
+
+.ernm-notes { max-width: 1000px; padding: 8px var(--pad); line-height: 1.5; color: var(--text-primary); }
+.ernm-notes p { margin: 0 0 6px; color: var(--text-secondary); }
+.ernm-dh { margin: 10px 0 4px; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase; }

@@ -9,9 +9,11 @@ import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
 import { el, fill, loading, showError, sourceBadge, tableExport, table, type Col } from "../ui";
 import { card, kpi, lineChart } from "./altdata";
-import { catChart, tokenColor } from "./catchart";
+import { catChart } from "./catchart";
+import "./options.css";
 
-const C = { a: "var(--bb-amber)", b: "var(--bb-cyan)", c: "var(--accent)", d: "var(--up)", e: "var(--down)", g: "var(--text-muted)" };
+// Series colours as token references: catChart paints them as CSS, lineChart resolves them whenever it paints.
+const C = { a: "var(--series-2)", b: "var(--series-1)", c: "var(--series-4)", d: "var(--up)", e: "var(--down)", g: "var(--text-muted)" };
 const split = (s: string) => { const [pt, en] = s.split("|"); return t(pt, en ?? pt); };
 const isExpiry = (x: string) => /^\d{4}-\d{2}(-\d{2})?$/.test(x);
 const ivp = (x: number | null | undefined) => (x == null ? "—" : num(x * 100, 1));
@@ -19,7 +21,7 @@ const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${
 const srcLine = (d: any) => el("div", { class: "alt-src" },
   el("span", {}, `${t("Fonte", "Source")}: ${d.source}`), d.url ? el("a", { href: d.url, target: "_blank", rel: "noreferrer" }, "↗") : null,
   d.ingested_at ? el("span", {}, `· ${t("baixado", "downloaded")} ${date(d.ingested_at)} ${String(d.ingested_at).slice(11, 16)} UTC`) : null,
-  d.stale ? el("span", { class: "alt-err" }, t("· cópia antiga (falha na atualização)", "· old copy (refresh failed)")) : null);
+  d.stale ? el("span", { class: "opt-behind" }, t("· cópia antiga (falha na atualização)", "· old copy (refresh failed)")) : null);
 
 register({
   name: "OPTUS",
@@ -37,7 +39,7 @@ register({
     const root = ri >= 0 ? tails[ri + 1] : undefined;
     const sym = (tails.filter((x, i) => !isExpiry(x) && x !== "ROOT" && !(ri >= 0 && i === ri + 1))[0] ?? "SPY").toUpperCase();
     const expiry = tails.find(isExpiry);
-    const symIn = el("input", { class: "alt-in", value: sym, style: { width: "80px" }, title: t("Símbolo (SPY, AAPL, SPX…)", "Symbol (SPY, AAPL, SPX…)") }) as HTMLInputElement;
+    const symIn = el("input", { class: "field", value: sym, style: { width: "80px" }, title: t("Símbolo (SPY, AAPL, SPX…)", "Symbol (SPY, AAPL, SPX…)") }) as HTMLInputElement;
     symIn.addEventListener("keydown", (e) => e.key === "Enter" && v.retail([symIn.value.trim().toUpperCase() || "SPY"]));
     v.tool.replaceChildren(symIn);
     loading(v, "Cboe (delayed)");
@@ -47,36 +49,45 @@ register({
     } catch (e) { return showError(v, e); }
     v.status({ source: "Cboe", ingested: d.ingested_at, event: d.session, ...sourceBadge(d.source, d.ingested_at, 15, d.stale) });
     const keep = (e: string, r?: string) => v.retail([sym, e, ...(r ? ["ROOT", r] : [])]);
-    const expSel = el("select", { class: "alt-sel", title: t("Vencimento", "Expiry") },
+    const expSel = el("select", { class: "field", title: t("Vencimento", "Expiry") },
       ...d.expirations.map((x: string) => el("option", { value: x, selected: x === d.expiry }, date(x)))) as HTMLSelectElement;
     expSel.addEventListener("change", () => keep(expSel.value));
-    const rootSel = el("select", { class: "alt-sel", title: t("Raiz da opção", "Option root") },
+    const rootSel = el("select", { class: "field", title: t("Raiz da opção", "Option root") },
       ...Object.entries(d.roots).map(([r, n]) => el("option", { value: r, selected: r === d.root }, `${r} (${n})`))) as HTMLSelectElement;
     rootSel.addEventListener("change", () => keep(d.expiry, rootSel.value));
-    v.tool.replaceChildren(symIn, expSel, el("span", { class: "alt-lbl" }, t("Raiz", "Root")), rootSel,
+    v.tool.replaceChildren(symIn, expSel, el("span", { class: "cap" }, t("Raiz", "Root")), rootSel, el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => v.run(`${sym}.US OSTR`), title: t("Construtor de estratégias: modelos, curvas, prob. de lucro (OSTR)", "Strategy builder: templates, curves, prob. of profit (OSTR)") }, "OSTR"),
       el("button", { class: "btn", onclick: () => v.run(`${sym}.US ERNM`), title: t("Movimento implícito no próximo resultado (ERNM)", "Implied move for the next results (ERNM)") }, "ERNM"));
 
     const a = d.agg, spot = d.spot;
     const rows: any[] = d.rows;
     const atmK = a.atm_strike;
-    const cell = (s: any, k: string, f: (x: any) => string) => el("td", { class: "n" }, s ? f(s[k]) : "");
+    const maxOi = Math.max(1, ...rows.flatMap((r) => [r.call?.open_interest ?? 0, r.put?.open_interest ?? 0]));
+    // The ladder of OPT (options.css, reference 2): OI bars from the strike side, bid --up, ask --down, ITM on --accent-soft.
+    const cell = (s: any, k: string, f: (x: any) => string, side: "c" | "p", itm: boolean) => {
+      const oi = k === "open_interest" && s?.open_interest ? s.open_interest : 0;
+      const cls = ["n", k === "bid" ? "bid" : k === "ask" ? "ask" : "", itm ? "itm" : "", oi ? `oi ${side} bar-fill${side === "p" ? " l" : ""}` : ""].join(" ");
+      return el("td", { class: cls, style: oi ? `--fill: ${((oi / maxOi) * 100).toFixed(1)}%` : undefined }, s ? f(s[k]) : "");
+    };
     const callCols: [string, string, (x: any) => string][] = [["open_interest", "OI", (x) => big(x, 1)], ["volume", "Vol", (x) => big(x, 1)],
       ["iv_cboe", "IV %", ivp], ["delta_cboe", "Δ", (x) => num(x, 2)], ["bid", "Bid", (x) => num(x, 2)], ["ask", "Ask", (x) => num(x, 2)]];
     const putCols = [...callCols].reverse();
-    const thead = el("thead", {}, el("tr", {},
-      ...callCols.map(([, l]) => el("th", { class: "n" }, `C ${l}`)), el("th", { class: "k" }, "Strike"),
-      ...putCols.map(([, l]) => el("th", { class: "n" }, `P ${l}`))));
+    const thead = el("thead", {},
+      el("tr", {}, el("th", { class: "grp c", colspan: callCols.length }, "CALLS"), el("th", { class: "k" }, ""),
+        el("th", { class: "grp p", colspan: putCols.length }, "PUTS")),
+      el("tr", {},
+        ...callCols.map(([, l]) => el("th", { class: "n", title: `call ${l}` }, l)), el("th", { class: "k" }, "Strike"),
+        ...putCols.map(([, l]) => el("th", { class: "n", title: `put ${l}` }, l))));
     let atmRow: HTMLElement | null = null;
     const tbody = el("tbody", {}, ...rows.map((r) => {
       const tr = el("tr", { class: r.strike === atmK ? "atm" : "" },
-        ...callCols.map(([k, , f]) => { const c = cell(r.call, k, f); if (spot && r.strike < spot) c.classList.add("itm"); return c; }),
+        ...callCols.map(([k, , f]) => cell(r.call, k, f, "c", !!spot && r.strike < spot)),
         el("td", { class: "k" }, num(r.strike, r.strike % 1 ? 2 : 0)),
-        ...putCols.map(([k, , f]) => { const c = cell(r.put, k, f); if (spot && r.strike > spot) c.classList.add("itm"); return c; }));
+        ...putCols.map(([k, , f]) => cell(r.put, k, f, "p", !!spot && r.strike > spot)));
       if (r.strike === atmK) atmRow = tr;
       return tr;
     }));
-    const chainTbl = el("div", { class: "w2-tbl tall" }, el("table", { class: "grid w2-chain" }, thead, tbody));
+    const chainTbl = el("div", { class: "opt-chain tall" }, el("table", { class: "grid lined opt-ladder" }, thead, tbody));
 
     const strikes = d.smile.map((x: any) => num(x.strike, 0));
     const spotAt = (() => {
@@ -88,11 +99,11 @@ register({
     const marker = spot ? { at: spotAt, label: `${t("à vista", "spot")} ${num(spot, 2)}` } : null;
     const smile = catChart(strikes, [
       { name: t("IV fora do dinheiro", "OTM IV"), color: C.a, values: d.smile.map((x: any) => (x.iv_otm == null ? null : x.iv_otm * 100)) },
-      { name: "call IV", color: C.b, kind: "dot", values: d.smile.map((x: any) => (x.iv_call == null ? null : x.iv_call * 100)) },
+      { name: "call IV", color: C.d, kind: "dot", values: d.smile.map((x: any) => (x.iv_call == null ? null : x.iv_call * 100)) },
       { name: "put IV", color: C.e, kind: "dot", values: d.smile.map((x: any) => (x.iv_put == null ? null : x.iv_put * 100)) },
     ], (x) => `${num(x, 0)}%`, { height: 220, marker });
     const oi = catChart(strikes, [
-      { name: "call OI", color: C.b, kind: "bar", values: d.smile.map((x: any) => x.oi_call ?? null) },
+      { name: "call OI", color: C.d, kind: "bar", values: d.smile.map((x: any) => x.oi_call ?? null) },
       { name: "put OI", color: C.e, kind: "bar", values: d.smile.map((x: any) => x.oi_put ?? null) },
     ], (x) => big(x, 0), { height: 220, marker });
     const term = catChart(d.term.map((x: any) => x.expiry.slice(5)), [
@@ -161,12 +172,12 @@ register({
     const h: any[] = d.history;
     const dates = h.map((x) => x.date);
     const lvl = lineChart(v, 220, [
-      { name: "M1", color: tokenColor(C.a), dates, values: h.map((x) => x.m1) },
-      { name: "M2", color: tokenColor(C.c), dates, values: h.map((x) => x.m2) },
-      { name: "VIX", color: tokenColor(C.b), dates, values: h.map((x) => x.vix ?? null), dashed: true },
+      { name: "M1", color: C.a, dates, values: h.map((x) => x.m1) },
+      { name: "M2", color: C.c, dates, values: h.map((x) => x.m2) },
+      { name: "VIX", color: C.b, dates, values: h.map((x) => x.vix ?? null), dashed: true },
     ], (x) => num(x, 1));
-    const spr = lineChart(v, 200, [{ name: "M2 − M1", color: tokenColor(C.a), dates, values: h.map((x) => x.spread), bars: true }], (x) => num(x, 2));
-    const ctg = lineChart(v, 200, [{ name: t("contango %", "contango %"), color: tokenColor(C.c), dates, values: h.map((x) => x.contango_pct) }], (x) => `${num(x, 1)}%`);
+    const spr = lineChart(v, 200, [{ name: "M2 − M1", color: C.a, dates, values: h.map((x) => x.spread), bars: true }], (x) => num(x, 2));
+    const ctg = lineChart(v, 200, [{ name: t("contango %", "contango %"), color: C.c, dates, values: h.map((x) => x.contango_pct) }], (x) => `${num(x, 1)}%`);
     const cols: Col<any>[] = [
       { key: "contract", label: t("Contrato", "Contract") },
       { key: "expiry", label: t("Vencimento", "Expiry"), fmt: date },
@@ -175,7 +186,7 @@ register({
       { key: "vs_vix", label: t("vs VIX", "vs VIX"), num: true, fmt: (_, r) => (d.vix ? signed(r.settle - d.vix, 2) : "—"), raw: (r) => (d.vix ? r.settle - d.vix : null) },
       { key: "volume", label: "Vol", num: true, fmt: (x) => big(x, 1) },
       { key: "oi", label: "OI", num: true, fmt: (x) => big(x, 1) },
-      { key: "as_of", label: t("Em", "As of"), fmt: (x, r) => el("span", { class: r.behind ? "w2-amber" : "" }, date(x)) },
+      { key: "as_of", label: t("Em", "As of"), fmt: (x, r) => el("span", { class: r.behind ? "opt-behind" : "" }, date(x)) },
     ];
     const stateTxt = m.state === "contango" ? "contango" : m.state === "backwardation" ? "backwardation" : "—";
     fill(v.body, el("div", { class: "alt-root" },
@@ -189,10 +200,10 @@ register({
         kpi("VX30", num(m.vx30, 2), m.roll30_pct == null ? "" : `${t("roll 30d", "30d roll")} ${signed(m.roll30_pct, 1)}%`),
         kpi(t("Percentil contango", "Contango percentile"), st.contango_pctile == null ? "—" : `${num(st.contango_pctile, 0)}`,
           `${st.days} ${t("pregões", "sessions")} · ${num(st.backwardation_pct, 0)}% ${t("em backwardation", "in backwardation")}`)),
-      ...d.errors.map((e: string) => el("div", { class: "alt-note alt-err" }, e)),
+      ...d.errors.map((e: string) => el("div", { class: "note warn" }, e)),
       el("div", { class: "alt-grid2" },
         card(`${t("Curva", "Curve")} — ${date(d.as_of)}`, curveChart),
-        card(t("Contratos", "Contracts"), el("div", { class: "w2-tbl" }, table(curve, cols, { sortable: false })))),
+        card(t("Contratos", "Contracts"), el("div", { class: "opt-chain tall" }, table(curve, cols, { sortable: false })))),
       card(t("M1, M2 e VIX", "M1, M2 and VIX"), lvl.wrap),
       el("div", { class: "alt-grid2" }, card(t("Spread M2 − M1 (pts)", "M2 − M1 spread (pts)"), spr.wrap), card(t("Contango % (M2/M1 − 1)", "Contango % (M2/M1 − 1)"), ctg.wrap)),
       d.missing.length ? el("div", { class: "alt-note" }, t(`Sem arquivo na Cboe (ainda não listado ou indisponível): ${d.missing.join(", ")}`,

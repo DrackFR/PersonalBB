@@ -7,19 +7,33 @@
 //   FLOW           B3 investor participation (foreigners, institutions, individuals…) month to date, daily net by
 //                  cut-off and previous months by market; BCB contracted FX flow (total / commercial / financial)
 // Modern theme tokens (shell/shell.css); charts in lightweight-charts like vol.ts / regimes.ts.
-import { HistogramSeries, LineSeries, type IChartApi, type Time } from "lightweight-charts";
+import { HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { looksLikeTicker, register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, lightInk, makeChart } from "./charts";
+import { onThemeChange } from "../design/theme";
+import { cssVar, makeChart } from "./charts";
 import "./liquidity.css";
 
 const TABS = ["CART", "B3", "GLOBAL"];
 const PARTS = ["P10", "P20", "P30", "P50"];
 const YEARS = ["1Y", "2Y", "5Y", "10Y"];
-const C = { a: "#ff8a1f", b: "#60a5fa", c: "#a78bfa", d: "#f4f4f5", e: "#2dd4bf", up: "#22c55e", down: "#ef4444", bar: "#3f3f46" };
+// Colours are token references: CSS (legend swatches) takes them as they are, charts resolve them with rv() whenever
+// they paint (creation and every theme change).
+const C = { a: "var(--series-2)", b: "var(--series-1)", c: "var(--series-4)", d: "var(--chart-line)", e: "var(--series-6)", up: "var(--up)", down: "var(--down)", bar: "var(--chart-volume)",
+  upStrong: "var(--heat-up)", downStrong: "var(--heat-down)" };
+const rv = (c: string) => (c.startsWith("var(") ? cssVar(c.slice(4, -1)) : c);
+/** Repaints a chart when the theme changes: its frame (as makeChart sets it) and, through `paint`, its series. */
+function repaint(v: View, ch: IChartApi, paint: () => void) {
+  v.onDispose(onThemeChange(() => {
+    ch.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+      grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
+      rightPriceScale: { borderColor: cssVar("--border") }, timeScale: { borderColor: cssVar("--border") } });
+    paint();
+  }));
+}
 const cur = (c: string | null | undefined) => (c === "USD" ? "US$" : c === "BRL" || !c ? "R$" : c);
 const money = (x: number | null | undefined, c?: string | null) => (x == null ? "—" : `${cur(c)} ${big(x)}`);
 const signedBig = (x: number | null | undefined, unit = "") => (x == null ? "—" : `${x > 0 ? "+" : ""}${big(x)}${unit}`);
@@ -27,10 +41,10 @@ const signedPct = (x: number | null | undefined, d = 1) => (x == null ? "—" : 
 const days = (x: number | null | undefined) => (x == null ? "—" : x < 0.01 ? "<0,01" : x < 10 ? num(x, 2) : num(x, 1));
 const note = (n: { pt: string; en: string } | undefined) => (n ? el("div", { class: "lq-note" }, t(n.pt, n.en)) : null);
 const kpi = (label: string, value: string, sub?: string, cls = "") =>
-  el("div", { class: "lq-kpi" }, el("div", { class: "lq-kl" }, label), el("div", { class: `lq-kv ${cls}` }, value), sub ? el("div", { class: "lq-ks" }, sub) : null);
+  el("div", { class: "kpi" }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}` }, value), sub ? el("div", { class: "kpi-f" }, sub) : null);
 const errNote = (errors: Record<string, string> | undefined) => {
   const e = Object.entries(errors ?? {});
-  return e.length ? el("div", { class: "lq-note lq-err" }, `${t("Falhas parciais", "Partial failures")}: ${e.map(([k, m]) => `${k}: ${m}`).join(" · ")}`) : null;
+  return e.length ? el("div", { class: "note warn lq-err" }, `${t("Falhas parciais", "Partial failures")}: ${e.map(([k, m]) => `${k}: ${m}`).join(" · ")}`) : null;
 };
 
 /** A chart box of fixed height with a legend line; returns [element, chart (after mount), legend]. */
@@ -80,7 +94,7 @@ register({
       ...TABS.map((x) => el("button", { class: `chip ${x === tab && !tickers.length ? "on" : ""}`, onclick: () => v.retail(x === "CART" ? [] : [x]) },
         x === "CART" ? t("Carteira", "Portfolio") : x === "B3" ? "B3" : "Global")),
       ...(tab === "CART" || tickers.length ? [
-        el("span", { class: "lq-tsep" }, t("participação", "participation")),
+        el("span", { class: "cap lq-tsep" }, t("participação", "participation")),
         ...PARTS.map((p) => el("button", { class: `chip ${p === partTok ? "on" : ""}`, title: t(`${p.slice(1)}% do ADTV20 por pregão`, `${p.slice(1)}% of ADTV20 per session`),
           onclick: () => v.retail([...tickers, ...(p === "P20" ? [] : [p])]) }, `${p.slice(1)}%`))] : []));
     if (tickers.length) return holdings(v, parseInt(partTok.slice(1)) / 100, tickers);
@@ -130,13 +144,13 @@ async function holdings(v: View, part: number, tickers?: string[]) {
           b.score == null ? "" : b.score >= 95 ? "up" : b.score < 60 ? "down" : ""),
         kpi(t("Valor", "Value"), money(b.value, c)),
         kpi(t(`Maior prazo @${Math.round(part * 100)}%`, `Longest @${Math.round(part * 100)}%`), b.max_days == null ? "—" : `${days(b.max_days)} ${t("preg.", "sess.")}`),
-        el("div", { class: "lq-prof" },
-          el("div", { class: "lq-kl" }, t(`Perfil de liquidação @${Math.round(part * 100)}% do ADTV20`, `Liquidation profile @${Math.round(part * 100)}% of ADTV20`)),
+        el("div", { class: "card lq-prof" },
+          el("div", { class: "card-h" }, t(`Perfil de liquidação @${Math.round(part * 100)}% do ADTV20`, `Liquidation profile @${Math.round(part * 100)}% of ADTV20`)),
           ...prof.map((p) => el("div", { class: "lq-pr" },
             el("span", { class: "lq-prl" }, `${p.sessions} ${t("preg.", "sess.")}`),
             el("span", { class: "lq-prt" }, el("i", { style: { width: `${Math.max(0, (p.share ?? 0) * 100)}%` } })),
             el("span", { class: "lq-prv" }, pct(p.share, 0))))),
-        b.no_volume?.length ? el("div", { class: "lq-note lq-err" }, `${t("Sem volume (fora do perfil)", "No volume (left out of the profile)")}: ${b.no_volume.join(", ")}`) : null));
+        b.no_volume?.length ? el("div", { class: "note warn lq-err" }, `${t("Sem volume (fora do perfil)", "No volume (left out of the profile)")}: ${b.no_volume.join(", ")}`) : null));
     }
   }
   fill(v.body, el("div", { class: "lq-root" },
@@ -171,18 +185,19 @@ async function stock(v: View, ticker: string, years: number) {
       kpi(t("Percentil ADTV20", "ADTV20 percentile"), d.pct_adtv20 == null ? "—" : pct(d.pct_adtv20, 0), t(`no histórico de ${d.years}A`, `within ${d.years}Y history`)),
       d.zero_days20 ? kpi(t("Dias sem negócio", "Days without trades"), String(d.zero_days20), t("nos últimos 20", "in the last 20"), "down") : null),
     wrap,
-    d.mixed_sources ? el("div", { class: "lq-note lq-err" }, t(`Fontes misturadas na janela (${d.bar_sources.join(", ")}): COTAHIST traz o valor em R$, as demais quantidade × fechamento.`,
+    d.mixed_sources ? el("div", { class: "note warn lq-err" }, t(`Fontes misturadas na janela (${d.bar_sources.join(", ")}): COTAHIST traz o valor em R$, as demais quantidade × fechamento.`,
       `Mixed sources in the window (${d.bar_sources.join(", ")}): COTAHIST holds the R$ value, the others quantity × close.`)) : null,
     note(d.note)));
   const ch = mount();
   const s = d.series as [string, number | null, number | null, number | null][];
-  const hist = ch.addSeries(HistogramSeries, { color: C.bar, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
+  const hist = ch.addSeries(HistogramSeries, { color: rv(C.bar), priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
   hist.setData(s.filter((r) => r[1] != null).map((r) => ({ time: r[0] as Time, value: r[1]! })));
-  const l20 = ch.addSeries(LineSeries, { color: C.a, lineWidth: 2, priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
+  const l20 = ch.addSeries(LineSeries, { color: rv(C.a), lineWidth: 2, priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
   l20.setData(s.filter((r) => r[2] != null).map((r) => ({ time: r[0] as Time, value: r[2]! })));
-  const l60 = ch.addSeries(LineSeries, { color: C.b, lineWidth: 1, priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
+  const l60 = ch.addSeries(LineSeries, { color: rv(C.b), lineWidth: 1, priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
   l60.setData(s.filter((r) => r[3] != null).map((r) => ({ time: r[0] as Time, value: r[3]! })));
   ch.timeScale().fitContent();
+  repaint(v, ch, () => { hist.applyOptions({ color: rv(C.bar) }); l20.applyOptions({ color: rv(C.a) }); l60.applyOptions({ color: rv(C.b) }); });
   ch.subscribeCrosshairMove((p) => {
     const tm = p.time as string | undefined;
     const row = tm ? s.find((r) => r[0] === tm) : undefined;
@@ -235,17 +250,22 @@ async function market(v: View) {
     errNote(d.errors), note(d.note)));
   const ch = mc.mount();
   const fmt = { type: "custom" as const, formatter: (x: number) => big(x) };
-  const hs = ch.addSeries(HistogramSeries, { color: C.a, priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
-  const pts = m.map((r) => ({ time: `${r.month}-01` as Time, value: r.adtv, color: C.a }));
-  if (d.mtd) pts.push({ time: `${d.mtd.date.slice(0, 7)}-01` as Time, value: d.mtd.adtv, color: C.c });
-  hs.setData(pts);
+  const hs = ch.addSeries(HistogramSeries, { color: rv(C.a), priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
+  const drawMonthly = () => {
+    const pts = m.map((r) => ({ time: `${r.month}-01` as Time, value: r.adtv, color: rv(C.a) }));
+    if (d.mtd) pts.push({ time: `${d.mtd.date.slice(0, 7)}-01` as Time, value: d.mtd.adtv, color: rv(C.c) });
+    hs.setData(pts);
+  };
+  drawMonthly();
   ch.timeScale().fitContent();
+  repaint(v, ch, drawMonthly);
   const ch2 = dc.mount();
-  const tot = ch2.addSeries(LineSeries, { color: C.b, lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
-  const cash = ch2.addSeries(HistogramSeries, { color: C.bar, priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
+  const tot = ch2.addSeries(LineSeries, { color: rv(C.b), lineWidth: 2, priceLineVisible: false, priceFormat: fmt });
+  const cash = ch2.addSeries(HistogramSeries, { color: rv(C.bar), priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
   cash.setData(d.daily.map((r: any) => ({ time: r.date as Time, value: r.cash })));
   tot.setData(d.daily.filter((r: any) => r.total != null).map((r: any) => ({ time: r.date as Time, value: r.total })));
   ch2.timeScale().fitContent();
+  repaint(v, ch2, () => { tot.applyOptions({ color: rv(C.b) }); cash.applyOptions({ color: rv(C.bar) }); });
   v.subtitle(`B3 · ${t("último pregão", "last session")} ${money(avg("day"))}`);
   v.setExport(() => tableExport("liq_b3_monthly", m, [{ key: "month", label: "month" }, { key: "adtv", label: "adtv_brl" }]));
   const ing = d.ingested_at ?? d.cache_ingested_at;
@@ -274,9 +294,9 @@ async function globalLiq(v: View) {
     kpi(t("M2 Brasil 12m", "Brazil M2 12m"), signedPct(row("m2br").pct_12m), date(row("m2br").date), signClass(row("m2br").pct_12m)),
     kpi(t("M4 Brasil 12m", "Brazil M4 12m"), signedPct(row("m4br").pct_12m), date(row("m4br").date), signClass(row("m4br").pct_12m)));
   const a = chartBox(v, 280);
-  a.legend.replaceChildren(swatch(C.a, t("liquidez líquida", "net liquidity")), swatch(lightInk(C.d), "WALCL"), swatch(C.b, "TGA"), swatch(C.c, "RRP"), el("span", { class: "lq-unit" }, t("US$ bi", "US$ bn")));
+  a.legend.replaceChildren(swatch(C.a, t("liquidez líquida", "net liquidity")), swatch(C.d, "WALCL"), swatch(C.b, "TGA"), swatch(C.c, "RRP"), el("span", { class: "lq-unit" }, t("US$ bi", "US$ bn")));
   const b = chartBox(v, 220);
-  b.legend.replaceChildren(swatch(C.a, t("liquidez líquida 52s", "net liquidity 52w")), swatch(lightInk(C.d), t("M2 EUA", "US M2")), swatch(C.up, t("M2 Brasil", "Brazil M2")), swatch(C.e, t("M4 Brasil", "Brazil M4")),
+  b.legend.replaceChildren(swatch(C.a, t("liquidez líquida 52s", "net liquidity 52w")), swatch(C.d, t("M2 EUA", "US M2")), swatch(C.up, t("M2 Brasil", "Brazil M2")), swatch(C.e, t("M4 Brasil", "Brazil M4")),
     el("span", { class: "lq-unit" }, t("variação em 12 meses", "12-month change")));
   const cols: Col<any>[] = [
     { key: "label", label: t("Série", "Series"), fmt: (_x, r) => t(r.label, r.label_en) },
@@ -295,12 +315,14 @@ async function globalLiq(v: View) {
     errNote(d.errors), note(d.note)));
   const fmtBn = { type: "custom" as const, formatter: (x: number) => num(x, 0) };
   const ch = a.mount();
+  const painters: (() => void)[] = [];
   const line = (c: IChartApi, col: string, w: 1 | 2, data: { time: Time; value: number }[], fmt: any) => {
-    const s = c.addSeries(LineSeries, { color: col, lineWidth: w, priceLineVisible: false, priceFormat: fmt });
+    const s = c.addSeries(LineSeries, { color: rv(col), lineWidth: w, priceLineVisible: false, priceFormat: fmt });
     s.setData(data);
+    painters.push(() => s.applyOptions({ color: rv(col) }));
     return s;
   };
-  line(ch, lightInk(C.d), 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.walcl })), fmtBn);
+  line(ch, C.d, 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.walcl })), fmtBn);
   line(ch, C.a, 2, d.net.map((r: any) => ({ time: r.date as Time, value: r.net })), fmtBn);
   line(ch, C.b, 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.tga })), fmtBn);
   line(ch, C.c, 1, d.net.map((r: any) => ({ time: r.date as Time, value: r.rrp })), fmtBn);
@@ -309,10 +331,12 @@ async function globalLiq(v: View) {
   const fmtPct = { type: "custom" as const, formatter: (x: number) => `${num(x * 100, 1)}%` };
   const pts = (xs: [string, number][]) => xs.map(([dt, x]) => ({ time: dt as Time, value: x }));
   line(ch2, C.a, 1, pts(d.yoy.net), fmtPct);
-  line(ch2, lightInk(C.d), 2, pts(d.yoy.m2us), fmtPct);
+  line(ch2, C.d, 2, pts(d.yoy.m2us), fmtPct);
   line(ch2, C.up, 2, pts(d.yoy.m2br), fmtPct);
   line(ch2, C.e, 2, pts(d.yoy.m4br), fmtPct);
   ch2.timeScale().fitContent();
+  repaint(v, ch, () => painters.forEach((p) => p()));
+  repaint(v, ch2, () => painters.forEach((p) => p()));
   v.subtitle(`${t("liquidez líquida", "net liquidity")} US$ ${nl.last == null ? "—" : num(nl.last / 1000, 2)} ${t("tri", "tn")}`);
   v.setExport(() => tableExport("liq_global_net", d.net, [{ key: "date", label: "date" }, { key: "walcl", label: "walcl_bn" }, { key: "tga", label: "tga_bn" },
     { key: "rrp", label: "rrp_bn" }, { key: "net", label: "net_bn" }]));
@@ -344,10 +368,10 @@ register({
       v.retail([...(f !== "FIN" ? [f] : []), ...(q !== "W" ? [q] : [])]);
     };
     v.tool.replaceChildren(
-      el("span", { class: "lq-tsep" }, t("câmbio BCB", "BCB FX")),
+      el("span", { class: "cap lq-tsep" }, t("câmbio BCB", "BCB FX")),
       ...FX_TABS.map((x) => el("button", { class: `chip ${x === fx ? "on" : ""}`, onclick: () => go({ fx: x }) },
         x === "TOTAL" ? "Total" : x === "COM" ? t("Comercial", "Commercial") : t("Financeiro", "Financial"))),
-      el("span", { style: { width: "8px" } }),
+      el("span", { class: "tb-gap" }),
       ...["W", "M"].map((x) => el("button", { class: `chip ${x === freq ? "on" : ""}`, onclick: () => go({ freq: x }) }, x === "W" ? t("Semanal", "Weekly") : t("Mensal", "Monthly"))));
     loading(v, t("B3 BDI e BCB SGS", "B3 BDI and BCB SGS"));
     let d: any;
@@ -396,9 +420,11 @@ function drawFlow(v: View, d: any, fxTab: string, freq: string) {
       queueMicrotask(() => {
         const ch = c.mount();
         const h = ch.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: (x: number) => big(x) } });
-        h.setData(flows.filter((f) => f.foreign_net != null).map((f) => ({ time: f.date as Time, value: f.foreign_net,
-          color: f.mtd_start ? (f.foreign_net >= 0 ? "#15803d" : "#b91c1c") : f.foreign_net >= 0 ? C.up : C.down })));
+        const drawFlows = () => h.setData(flows.filter((f) => f.foreign_net != null).map((f) => ({ time: f.date as Time, value: f.foreign_net,
+          color: rv(f.mtd_start ? (f.foreign_net >= 0 ? C.upStrong : C.downStrong) : f.foreign_net >= 0 ? C.up : C.down) })));
+        drawFlows();
         ch.timeScale().fitContent();
+        repaint(v, ch, drawFlows);
         ch.subscribeCrosshairMove((p) => {
           const f = flows.find((x) => x.date === p.time);
           if (!f) return;
@@ -426,7 +452,7 @@ function drawFlow(v: View, d: any, fxTab: string, freq: string) {
     }
     parts.push(errNote(b3.errors));
   } else {
-    parts.push(el("div", { class: "lq-note lq-err" }, t(`Participação dos investidores da B3 indisponível agora${d.b3_error ? `: ${d.b3_error}` : ""}. O fluxo cambial do BCB abaixo é o indicador substituto (aproximado).`,
+    parts.push(el("div", { class: "note warn lq-err" }, t(`Participação dos investidores da B3 indisponível agora${d.b3_error ? `: ${d.b3_error}` : ""}. O fluxo cambial do BCB abaixo é o indicador substituto (aproximado).`,
       `B3 investor participation unavailable now${d.b3_error ? `: ${d.b3_error}` : ""}. The BCB FX flow below is the (rough) substitute.`)));
   }
 
@@ -443,14 +469,17 @@ function drawFlow(v: View, d: any, fxTab: string, freq: string) {
     queueMicrotask(() => {
       const ch = c.mount();
       const h = ch.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: (x: number) => num(x, 0) } });
-      h.setData(bars.map(([k, x]) => ({ time: (k.length === 7 ? `${k}-01` : k) as Time, value: x, color: x >= 0 ? C.up : C.down })));
+      const drawBars = () => h.setData(bars.map(([k, x]) => ({ time: (k.length === 7 ? `${k}-01` : k) as Time, value: x, color: rv(x >= 0 ? C.up : C.down) })));
+      drawBars();
+      let l: ISeriesApi<"Line"> | null = null;
       if (freq === "M") {
-        const l = ch.addSeries(LineSeries, { color: C.a, lineWidth: 2, priceScaleId: "left", priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => num(x, 0) } });
+        l = ch.addSeries(LineSeries, { color: rv(C.a), lineWidth: 2, priceScaleId: "left", priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => num(x, 0) } });
         const first = bars.length ? bars[0][0] : "";
         l.setData((s.sum12m as [string, number][]).filter(([k]) => k >= first).map(([k, x]) => ({ time: `${k}-01` as Time, value: x })));
         ch.priceScale("left").applyOptions({ visible: true, borderColor: cssVar("--border") });
       }
       ch.timeScale().fitContent();
+      repaint(v, ch, () => { drawBars(); l?.applyOptions({ color: rv(C.a) }); if (l) ch.priceScale("left").applyOptions({ borderColor: cssVar("--border") }); });
     });
     const mrows = (tot?.monthly ?? []).slice(-13).reverse().map(([k, x, n]: [string, number, number]) => ({
       month: k, days: n, total: x, commercial: com?.monthly.find((m: any) => m[0] === k)?.[1] ?? null, financial: fin?.monthly.find((m: any) => m[0] === k)?.[1] ?? null }));

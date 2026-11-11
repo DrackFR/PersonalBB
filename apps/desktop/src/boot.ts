@@ -1,6 +1,7 @@
 // Loading screen + connection guard for the local worker (installed app: 127.0.0.1:18100; dev/test: the slot's port behind the Vite proxy).
-//  * waitForWorker(): in the main window the loading screen (boot.css: logo lockup and "Loading…" on the left, world
-//    map on the right, legal note at the bottom) shows at once on every start, polls /api/health every 300 ms and stays
+//  * waitForWorker(): in the main window the loading screen (boot.css: a centred card with the wordmark, "Loading…" and
+//    the worker state, the tagline and a quiet world map under it, the legal note at the bottom) shows at once on every
+//    start, polls /api/health every 300 ms and stays
 //    at least MIN_MS, so a fast start does not flash it. When the worker answers it resolves, main.ts builds the app
 //    under it, and it fades out (FADE_MS). Inside the Tauri shell it shows the supervisor's state under "Loading"
 //    (worker_status command: starting / restarting / failed / port_in_use + log path). After ~60 s (or at once for
@@ -75,22 +76,25 @@ function mountScreen(compact: boolean): Screen {
   const page = line("", "lds-page", main);
   const wait: Promise<unknown>[] = [];
   if (!compact) {
-    const map = Object.assign(document.createElement("img"), { className: "lds-map", src: "/img/worldmap.webp", alt: "", width: 1672, height: 941, draggable: false });
+    // The world map is drawn in the theme's line colour: boot.css uses the picture as a luminance mask on a div.
+    const pic = Object.assign(new Image(), { src: "/img/worldmap.webp" });
+    const map = line("", "lds-map");
+    map.setAttribute("aria-hidden", "true");
     main.append(line("", "lds-world",
       line(t("Os mercados do mundo inteiro, num só terminal.", "Every market in the world, in one terminal."), "lds-tagline"), map));
     page.append(line(t(
       "PersonalBB é um terminal pessoal de pesquisa e não é afiliado às fontes que consulta. Cotações, notícias e indicadores vêm de fontes públicas e de provedores configurados pelo usuário (CVM, BCB, B3, brapi, Finnhub…), podem ter atraso, lacunas ou erros e não constituem recomendação de investimento nem oferta de compra ou venda de valores mobiliários.",
       "PersonalBB is a personal research terminal and is not affiliated with the sources it queries. Quotes, news and indicators come from public sources and from providers configured by the user (CVM, BCB, B3, brapi, Finnhub…), may be delayed, incomplete or wrong, and are not investment advice nor an offer to buy or sell securities."),
       "lds-legal"));
-    wait.push(map.decode());
+    wait.push(pic.decode());
   }
   const root = line("", `lds lds-pending${compact ? " lds-compact" : ""}`, page);
   root.id = "pbb-boot";
   root.setAttribute("role", "status");
   root.setAttribute("aria-live", "polite");
   document.body.append(root);
-  // Black until the bundled Inter (shell/shell.css @font-face) and the map are ready, at most 400 ms.
-  if (document.fonts?.load) wait.push(document.fonts.load('800 56px "Inter PBB"'), document.fonts.load('400 28px "Inter PBB"'));
+  // Blank until the bundled JetBrains Mono (shell/shell.css @font-face) and the map are ready, at most 400 ms.
+  if (document.fonts?.load) wait.push(document.fonts.load('600 24px "JetBrains Mono PBB"'), document.fonts.load('400 14px "JetBrains Mono PBB"'));
   void Promise.race([Promise.allSettled(wait), sleep(400)]).then(() => root.classList.remove("lds-pending"));
   return { root, detail, log, act, meta };
 }

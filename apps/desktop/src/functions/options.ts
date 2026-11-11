@@ -3,6 +3,7 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
+import "./options.css";
 
 interface Opt {
   symbol: string; side: "call" | "put"; style: string | null; strike: number; expiration: string; lot: number | null;
@@ -42,25 +43,6 @@ const IV_REASON: Record<string, [string, string]> = {
 const reasonText = (r: string | null) => (r ? t(...(IV_REASON[r] ?? [r, r])) : "");
 const isExpiry = (s: string) => /^\d{4}-\d{2}(-\d{2})?$/.test(s);
 
-// Panel-local classes (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("opt-style")) return;
-  document.head.append(el("style", { id: "opt-style" },
-    ".opt-chain { max-height: 52vh; overflow: auto; }" +
-    "table.grid.opt td, table.grid.opt th { padding-left: 4px; padding-right: 4px; }" +
-    "table.grid.opt td.opt-k { text-align: center; font-weight: 600; background: var(--bg-raised); }" +
-    "table.grid.opt tr.opt-atm td { border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }" +
-    "table.grid.opt tr.opt-atm td.opt-k { color: var(--accent); }" +
-    "table.grid.opt td.opt-itm { background: var(--bg-hover); }" +
-    "table.grid.opt td.opt-click { cursor: pointer; }" +
-    "table.grid.opt td.opt-click:hover { outline: 1px solid var(--focus, var(--accent)); }" +
-    "table.grid td.opt-mid { font-style: italic; }" +
-    "table.grid td.opt-stale { color: var(--stale); }" +
-    ".opt-legs input { width: 72px; } .opt-legs td, .opt-legs th { white-space: nowrap; }" +
-    "svg.opt-payoff { width: 100%; height: 230px; display: block; background: var(--bg-panel); }" +
-    ".opt-sec { padding: 4px 8px; font-size: 11px; color: var(--label); text-transform: uppercase; letter-spacing: .04em; }"));
-}
-
 register({
   name: "OPT",
   title: ["Opções listadas (B3)", "Listed options (B3)"],
@@ -72,7 +54,6 @@ register({
     "B3 options chain from brapi Pro (needs BRAPI_TOKEN; without it only PETR4): calls on the left, strike in the middle, puts on the right, with the at-the-money strike highlighted and centred. IV and greeks are computed here with European Black-Scholes, T = business days/252 (national calendar) and r = ln(1 + CDI) (SGS 4389; Selic 432 as fallback; override in r). The premium used is the close when the series traded in the chain's session; else the closing bid/ask mid (italic); else the older last trade (amber). Click an option to add a long leg (Shift+click: short); the legs table lets you edit quantity, premium and IV, and the chart shows P&L at expiry and today. 'Hist.' opens the series' daily history (brapi Pro) with IV recomputed for each session. brapi's own IV (calendar days/365, binomial for American series) is shown only as a cross-check. American calls without dividends are worth the same as European ones; American puts and calls ahead of dividends carry an early-exercise premium the model ignores.",
   ],
   async render(v) {
-    ensureStyle();
     const sec = v.ctx.security!;
     let expiry = v.ctx.tails.find(isExpiry);
     let chain: Chain | null = null;
@@ -83,14 +64,15 @@ register({
       el("option", { value: "auto" }, t("prêmio: auto", "premium: auto")),
       el("option", { value: "close" }, t("prêmio: fechamento", "premium: close")),
       el("option", { value: "mid" }, t("prêmio: meio bid/ask", "premium: bid/ask mid"))) as HTMLSelectElement;
-    const rIn = el("input", { type: "number", step: "0.01", placeholder: "CDI", style: { width: "70px" },
+    const rIn = el("input", { type: "number", step: "0.01", placeholder: "CDI", class: "field num", style: { width: "76px" },
                               title: t("Taxa livre de risco % a.a. (vazio = CDI)", "Risk-free rate % p.a. (empty = CDI)") }) as HTMLInputElement;
     expSel.addEventListener("change", () => { expiry = expSel.value; load(); });
     basisSel.addEventListener("change", () => load());
     rIn.addEventListener("keydown", (e) => e.key === "Enter" && load());
-    v.tool.replaceChildren(expSel, basisSel, el("span", { class: "muted" }, "r %"), rIn,
+    v.tool.replaceChildren(expSel, basisSel, el("span", { class: "cap" }, "r %"), rIn, el("span", { class: "tb-sep" }),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
         t("Atualizar", "Refresh")),
+      el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => v.run(`${sec} IVS`), title: t("Superfície de volatilidade implícita (IVS)", "Implied volatility surface (IVS)") },
         t("Superfície", "Surface")),
       el("button", { class: "btn", onclick: () => v.run(`${sec} OPTA`), title: t("Análise agregada: put/call, OI por strike, max pain, GEX (OPTA)", "Aggregated analysis: put/call, OI by strike, max pain, GEX (OPTA)") },
@@ -123,7 +105,7 @@ register({
       if (!rIn.value && d.rate) rIn.placeholder = num(d.rate.annual * 100, 2);
       const r = d.rate;
       fill(head,
-        el("div", { class: "chips", style: { padding: "6px 8px" } },
+        el("div", { class: "chips", style: { padding: "8px 8px 4px" } },
           el("span", { class: "covchip", title: d.spot_source ?? "" }, `${t("Ativo", "Spot")} ${num(d.spot, 2)}`),
           el("span", { class: "covchip" }, `${t("Venc.", "Exp.")} ${date(d.expiry)} · ${d.monthly ? t("mensal", "monthly") : t("semanal", "weekly")}`),
           el("span", { class: "covchip", title: t("Dias úteis da data-base ao vencimento (calendário nacional)", "Business days from settle to expiry (national calendar)") },
@@ -136,7 +118,7 @@ register({
           d.inferred ? el("span", { class: "covchip" }, `${d.inferred} ${t("com tipo/vencimento inferido pelo código B3", "with type/expiry inferred from the B3 code")}`) : null,
           d.duplicates ? el("span", { class: "covchip" }, `${d.duplicates} ${t("séries duplicadas ocultas", "duplicate series hidden")}`) : null,
           ...d.errors.map((e) => el("span", { class: "covchip down" }, e))),
-        d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
+        d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
         el("div", { class: "note" }, d.history.provider_daily
           ? t(`A brapi Pro tem histórico diário por série (só pregões com negócio): use "Hist." numa perna para a IV histórica. Capturas locais da cadeia (bid/ask, OI, IV) acumulam desde ${d.history.first_capture ? date(d.history.first_capture) : "hoje"}.`,
               `brapi Pro has daily history per series (sessions with trades only): use "Hist." on a leg for historical IV. Local chain captures (bid/ask, OI, IV) accumulate from ${d.history.first_capture ? date(d.history.first_capture) : "today"}.`)
@@ -145,9 +127,9 @@ register({
           `Fim de dia (pregão ${date(d.trade_date)}); só séries com negócio nos últimos 10 pregões; bid/ask = livro no fechamento. IV/gregas: Black-Scholes europeu, T = DU/252, r = ln(1+CDI). Itálico = meio bid/ask; âmbar = último negócio antigo. IV brapi (dias corridos/365; binomial nas americanas) só como conferência no tooltip.`,
           `End of day (session ${date(d.trade_date)}); only series traded in the last 10 sessions; bid/ask = closing book. IV/greeks: European Black-Scholes, T = DU/252, r = ln(1+CDI). Italic = bid/ask mid; amber = older last trade. brapi IV (calendar days/365; binomial for American) only as a tooltip cross-check.`)));
       grid.replaceChildren(chainTable(d));
-      fill(v.body, head, grid, el("div", { class: "opt-sec" }, t("Estratégia", "Strategy")), legsBox, payoffBox, histBox);
+      fill(v.body, head, grid, el("div", { class: "sect" }, t("Estratégia", "Strategy")), legsBox, payoffBox, histBox);
       requestAnimationFrame(() => {
-        const atm = grid.querySelector("tr.opt-atm") as HTMLElement | null;
+        const atm = grid.querySelector("tr.atm") as HTMLElement | null;
         if (atm) grid.scrollTop = atm.offsetTop - grid.clientHeight / 2 + atm.clientHeight / 2;
       });
       renderLegs();
@@ -160,38 +142,43 @@ register({
 
     // ---------------------------------------------------------------- chain grid
     function chainTable(d: Chain): HTMLTableElement {
-      const sideCols: [string, string, (o: Opt) => Node | string | null][] = [
-        ["OI", t("Contratos em aberto", "Open interest"), (o) => o.open_interest == null ? null : num(o.open_interest, 0)],
-        ["Vol", t("Volume (contratos)", "Volume (contracts)"), (o) => o.volume == null ? null : num(o.volume, 0)],
-        ["Bid", t("Melhor compra no fechamento", "Best bid at close"), (o) => o.bid == null ? null : num(o.bid, 2)],
-        ["Ask", t("Melhor venda no fechamento", "Best ask at close"), (o) => o.ask == null ? null : num(o.ask, 2)],
-        [t("Prêmio", "Prem."), t("Prêmio usado na IV", "Premium used for IV"), (o) => o.price_used == null ? null : num(o.price_used, 2)],
-        ["IV", t("Volatilidade implícita (BS, DU/252)", "Implied vol (BS, DU/252)"), (o) => o.iv == null ? null : pct(o.iv, 1)],
-        ["Δ", "Delta", (o) => o.delta == null ? null : num(o.delta, 2)],
+      // [label, tooltip, value, kind]: kind "oi" draws the open-interest bar, "bid"/"ask" colour the quote (reference 2).
+      const sideCols: [string, string, (o: Opt) => Node | string | null, string][] = [
+        ["OI", t("Contratos em aberto", "Open interest"), (o) => o.open_interest == null ? null : num(o.open_interest, 0), "oi"],
+        ["Vol", t("Volume (contratos)", "Volume (contracts)"), (o) => o.volume == null ? null : num(o.volume, 0), ""],
+        ["Bid", t("Melhor compra no fechamento", "Best bid at close"), (o) => o.bid == null ? null : num(o.bid, 2), "bid"],
+        ["Ask", t("Melhor venda no fechamento", "Best ask at close"), (o) => o.ask == null ? null : num(o.ask, 2), "ask"],
+        [t("Prêmio", "Prem."), t("Prêmio usado na IV", "Premium used for IV"), (o) => o.price_used == null ? null : num(o.price_used, 2), "prem"],
+        ["IV", t("Volatilidade implícita (BS, DU/252)", "Implied vol (BS, DU/252)"), (o) => o.iv == null ? null : pct(o.iv, 1), ""],
+        ["Δ", "Delta", (o) => o.delta == null ? null : num(o.delta, 2), ""],
       ];
       const callCols = sideCols;
       const putCols = sideCols.slice().reverse();
       const spot = d.spot ?? NaN;
-      const cell = (o: Opt | null, c: (typeof sideCols)[number], itm: boolean) => {
+      const maxOi = Math.max(1, ...d.rows.flatMap((r) => [r.call?.open_interest ?? 0, r.put?.open_interest ?? 0]));
+      const cell = (o: Opt | null, c: (typeof sideCols)[number], itm: boolean, side: "c" | "p") => {
         const shown = o ? c[2](o) : null;
-        const isPrem = c[0] === t("Prêmio", "Prem.");
-        const cls = ["n", o ? "opt-click" : "", itm ? "opt-itm" : "", shown == null ? "missing" : "",
-          isPrem && o?.price_basis === "mid" ? "opt-mid" : "", isPrem && o?.price_basis === "close_stale" ? "opt-stale" : ""].join(" ");
+        const kind = c[3];
+        const oi = kind === "oi" && o?.open_interest ? o.open_interest : 0;
+        const cls = ["n", kind, o ? "opt-click" : "", itm ? "itm" : "", shown == null ? "missing" : "",
+          oi ? `oi ${side} bar-fill${side === "p" ? " l" : ""}` : "",
+          kind === "prem" && o?.price_basis === "mid" ? "opt-mid" : "", kind === "prem" && o?.price_basis === "close_stale" ? "opt-stale" : ""].join(" ");
         return el("td", {
-          class: cls, title: o ? optTitle(o) : undefined,
+          class: cls, title: o ? optTitle(o) : undefined, style: oi ? `--fill: ${((oi / maxOi) * 100).toFixed(1)}%` : undefined,
           onclick: o ? (e: MouseEvent) => addLeg(o, e.shiftKey ? -1 : 1) : undefined,
         }, shown ?? "—");
       };
-      const tbl = el("table", { class: "grid opt", role: "grid" },
+      const tbl = el("table", { class: "grid lined opt-ladder", role: "grid" },
         el("thead", {},
-          el("tr", {}, el("th", { colspan: callCols.length }, "CALLS"), el("th", {}, ""), el("th", { colspan: putCols.length }, "PUTS")),
-          el("tr", {}, callCols.map((c) => el("th", { class: "n", title: c[1] }, c[0])), el("th", {}, "Strike"),
+          el("tr", {}, el("th", { class: "grp c", colspan: callCols.length }, "CALLS"), el("th", { class: "k" }, ""),
+            el("th", { class: "grp p", colspan: putCols.length }, "PUTS")),
+          el("tr", {}, callCols.map((c) => el("th", { class: "n", title: c[1] }, c[0])), el("th", { class: "k" }, "Strike"),
             putCols.map((c) => el("th", { class: "n", title: c[1] }, c[0])))),
         el("tbody", {}, d.rows.map((r) =>
-          el("tr", { class: r.strike === d.atm_strike ? "opt-atm" : "" },
-            callCols.map((c) => cell(r.call, c, r.strike < spot)),
-            el("td", { class: "opt-k n" }, num(r.strike, 2)),
-            putCols.map((c) => cell(r.put, c, r.strike > spot))))));
+          el("tr", { class: r.strike === d.atm_strike ? "atm" : "" },
+            callCols.map((c) => cell(r.call, c, r.strike < spot, "c")),
+            el("td", { class: "k" }, num(r.strike, 2)),
+            putCols.map((c) => cell(r.put, c, r.strike > spot, "p"))))));
       return tbl;
     }
 
@@ -222,12 +209,12 @@ register({
       if (!chain) return;
       const spot = chain.spot;
       const numIn = (val: number | null | undefined, step: string, on: (x: number) => void, title?: string) => {
-        const i = el("input", { type: "number", step, value: val == null ? "" : String(val), title }) as HTMLInputElement;
+        const i = el("input", { type: "number", class: "field sm num", step, value: val == null ? "" : String(val), title }) as HTMLInputElement;
         i.addEventListener("change", () => { const x = Number(i.value); if (Number.isFinite(x)) { on(x); renderLegs(); } });
         return i;
       };
       const rows = legs.map((g, i) => el("tr", {},
-        el("td", {}, el("button", { class: "btn", title: t("Inverter compra/venda", "Flip buy/sell"),
+        el("td", {}, el("button", { class: `btn ${g.qty > 0 ? "up" : "down"}`, title: t("Inverter compra/venda", "Flip buy/sell"),
           onclick: () => { g.qty = -g.qty; renderLegs(); } }, g.qty > 0 ? t("Compra", "Buy") : t("Venda", "Sell"))),
         el("td", {}, numIn(Math.abs(g.qty), "1", (x) => { g.qty = Math.sign(g.qty || 1) * Math.abs(x); },
           t("Quantidade (unidades; lote padrão 100)", "Quantity (units; standard lot 100)"))),
@@ -238,19 +225,19 @@ register({
         el("td", {}, numIn(g.premium, "0.01", (x) => { g.premium = x; }, t("Preço de entrada", "Entry price"))),
         el("td", {}, g.kind === "stock" ? "—" : numIn(g.iv != null ? Math.round(g.iv * 10000) / 100 : null, "0.1",
           (x) => { g.iv = x > 0 ? x / 100 : null; }, t("IV % (vazio = 30% assumido)", "IV % (empty = 30% assumed)"))),
-        el("td", {},
+        el("td", { class: "act" },
           g.symbol && g.expiry ? el("button", { class: "btn", onclick: () => showHistory(g) }, "Hist.") : null,
-          el("button", { class: "btn", title: t("Remover", "Remove"), onclick: () => { legs.splice(i, 1); renderLegs(); } }, "×"))));
+          el("button", { class: "btn ghost", title: t("Remover", "Remove"), onclick: () => { legs.splice(i, 1); renderLegs(); } }, "×"))));
       fill(legsBox,
-        el("div", { class: "chips", style: { padding: "4px 8px" } },
+        el("div", { class: "chips opt-legs-bar" },
           el("button", { class: "btn", disabled: !spot, onclick: () => { legs.push({ kind: "stock", qty: 100, lot: 100, premium: spot ?? 0 }); renderLegs(); } },
             t("+ ação (100)", "+ stock (100)")),
           legs.length ? el("button", { class: "btn", onclick: () => { legs.length = 0; renderLegs(); } }, t("Limpar pernas", "Clear legs")) : null,
           !legs.length ? el("span", { class: "muted" }, t("Clique numa opção da cadeia para montar uma estratégia.", "Click an option in the chain to build a strategy.")) : null),
-        legs.length ? el("table", { class: "grid opt-legs" },
+        legs.length ? el("div", { class: "opt-legs-wrap" }, el("table", { class: "grid lined opt-legs" },
           el("thead", {}, el("tr", {}, [t("Lado", "Side"), t("Qtd", "Qty"), t("Tipo", "Type"), t("Série", "Series"), "Strike",
-            t("Venc.", "Exp."), t("Prêmio", "Premium"), "IV %", ""].map((h) => el("th", {}, h)))),
-          el("tbody", {}, rows)) : null);
+            t("Venc.", "Exp."), t("Prêmio", "Premium"), "IV %", ""].map((h) => el("th", { class: h === "Strike" ? "n" : "" }, h)))),
+          el("tbody", {}, rows))) : null);
       updatePayoff();
     }
 
@@ -272,7 +259,7 @@ register({
       const money = (x: number | null, unb: boolean) => (unb ? t("ilimitado", "unlimited") : x == null ? "—" : `R$ ${num(x, 2)}`);
       const assumed = st.legs.filter((g: any) => g.iv_assumed).length;
       payoffBox.replaceChildren(
-        el("div", { class: "cols" },
+        el("div", { class: "cols opt-res" },
           payoffChart(st),
           el("dl", { class: "kv" },
             el("dt", {}, st.net_premium >= 0 ? t("Débito líquido", "Net debit") : t("Crédito líquido", "Net credit")),
@@ -294,7 +281,7 @@ register({
 
     // ---------------------------------------------------------------- history
     async function showHistory(g: Leg) {
-      histBox.replaceChildren(el("div", { class: "opt-sec" }, `${t("Histórico", "History")} ${g.symbol}`), el("div", { class: "skeleton" }, el("div"), el("div")));
+      histBox.replaceChildren(el("div", { class: "sect" }, `${t("Histórico", "History")} ${g.symbol}`), el("div", { class: "skeleton" }, el("div"), el("div")));
       try {
         const h = await api(`/api/opt/${g.symbol}/history?${qs({ expiry: g.expiry, strike: g.strike, r: rIn.value || undefined })}`, { signal: v.signal });
         const bars = h.bars as any[];
@@ -312,11 +299,11 @@ register({
         ];
         const ivs = bars.map((b) => b.iv as number | null);
         histBox.replaceChildren(
-          el("div", { class: "opt-sec" }, `${t("Histórico", "History")} ${h.symbol} · ${date(h.expiry)}`),
-          el("div", { class: "chips", style: { padding: "4px 8px" } },
+          el("div", { class: "sect" }, `${t("Histórico", "History")} ${h.symbol} · ${date(h.expiry)}`),
+          el("div", { class: "chips opt-legs-bar" },
             el("span", { class: "covchip" }, `${bars.length} ${t("pregões com negócio", "sessions with trades")}${h.first_bar ? ` ${t("desde", "since")} ${date(h.first_bar)}` : ""}`),
             el("span", { class: "covchip" }, t("Prêmio", "Premium"), " ", sparkline(bars.map((b) => b.close), 90, 14)),
-            el("span", { class: "covchip" }, "IV ", sparkline(ivs, 90, 14, "var(--editable)")),
+            el("span", { class: "covchip" }, "IV ", sparkline(ivs, 90, 14, "var(--series-2)")),
             h.captures?.length ? el("span", { class: "covchip" }, `${h.captures.length} ${t("capturas locais", "local captures")}`) : null,
             h.inferred?.length ? el("span", { class: "covchip" }, `${t("inferido", "inferred")}: ${h.inferred.join(", ")}`) : null,
             ...(h.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
@@ -352,10 +339,10 @@ function payoffChart(st: any): SVGSVGElement {
   const path = (ys: number[]) => ys.map((y, i) => `${i ? "L" : "M"}${px(xs[i]).toFixed(1)},${py(y).toFixed(1)}`).join("");
   const root = svg("svg", { class: "opt-payoff", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
                             "aria-label": t("Gráfico de P&L da estratégia", "Strategy P&L chart") });
-  const font = { "font-size": 10, fill: "var(--text-muted)" };
+  const font = { "font-size": 10, fill: "var(--chart-axis)" };
   for (let i = 0; i <= 4; i++) {  // horizontal grid + P&L labels
     const y = y0 + ((y1 - y0) * i) / 4;
-    root.append(svg("line", { x1: L, x2: W - R, y1: py(y), y2: py(y), stroke: "var(--chart-grid, #222)", "stroke-width": 1 }),
+    root.append(svg("line", { x1: L, x2: W - R, y1: py(y), y2: py(y), stroke: "var(--chart-grid)", "stroke-width": 1 }),
                 svg("text", { x: L - 4, y: py(y) + 3, "text-anchor": "end", ...font }, num(y, 0)));
   }
   for (let i = 0; i <= 4; i++) {  // underlying price labels
@@ -363,12 +350,12 @@ function payoffChart(st: any): SVGSVGElement {
     root.append(svg("text", { x: px(x), y: H - 6, "text-anchor": "middle", ...font }, num(x, 2)));
   }
   root.append(
-    svg("line", { x1: L, x2: W - R, y1: py(0), y2: py(0), stroke: "var(--text-muted)", "stroke-width": 1 }),
-    svg("line", { x1: px(st.spot), x2: px(st.spot), y1: T, y2: H - B, stroke: "var(--editable)", "stroke-dasharray": "2 3" }),
+    svg("line", { x1: L, x2: W - R, y1: py(0), y2: py(0), stroke: "var(--chart-axis)", "stroke-width": 1 }),
+    svg("line", { x1: px(st.spot), x2: px(st.spot), y1: T, y2: H - B, stroke: "var(--warn)", "stroke-dasharray": "2 3" }),
     svg("path", { d: path(yt), fill: "none", stroke: "var(--text-secondary)", "stroke-width": 1.2, "stroke-dasharray": "5 3" }),
-    svg("path", { d: path(ye), fill: "none", stroke: "var(--accent)", "stroke-width": 1.8 }));
+    svg("path", { d: path(ye), fill: "none", stroke: "var(--chart-accent)", "stroke-width": 1.8 }));
   for (const b of st.breakevens as number[]) {
-    if (b >= x0 && b <= x1) root.append(svg("circle", { cx: px(b), cy: py(0), r: 3, fill: "var(--accent)" }));
+    if (b >= x0 && b <= x1) root.append(svg("circle", { cx: px(b), cy: py(0), r: 3, fill: "var(--chart-accent)" }));
   }
   // Hover readout: nearest grid point.
   const cursor = svg("line", { x1: 0, x2: 0, y1: T, y2: H - B, stroke: "var(--text-muted)", visibility: "hidden" });

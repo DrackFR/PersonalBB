@@ -4,13 +4,14 @@ import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import { seg } from "./macrokit";
 
 // Fallback chips before the first response (the worker sends its own list in `roots`).
 const ROOTS = ["DI1", "DAP", "DDI", "DOL", "WDO", "IND", "WIN", "BGI", "CCM", "ICF", "SJC"];
 const GENERICS = ["C1", "C2", "C3"];
 const isSymbol = (s: string) => /^[A-Z0-9]{3}[FGHJKMNQUVXZ]\d{2}$/.test(s);
 const isRoot = (s: string) => /^[A-Z0-9]{3}$/.test(s);
-const sect = (s: string) => el("div", { class: "help" }, el("h3", {}, s));
+const sect = (s: string) => el("div", { class: "sect" }, s);
 const rate = (x: any) => (x == null ? null : pct(x, 3));
 
 // ------------------------------------------------------------------ SVG helpers
@@ -74,7 +75,7 @@ function curveChart(curve: any, onPick: (sym: string) => void): SVGElement {
   // forwards: constant between consecutive vertices (flat-forward), drawn as steps
   let step = "";
   for (const v of vs) step += `M${sx(v.forward_from_du).toFixed(1)},${sy(v.forward).toFixed(1)}H${sx(v.du).toFixed(1)}`;
-  svg.append(s("path", { d: step, stroke: "var(--editable)", "stroke-width": 2, fill: "none", opacity: 0.85 }));
+  svg.append(s("path", { d: step, stroke: "var(--series-2)", "stroke-width": 2, fill: "none", opacity: 0.85 }));
   // spot curve: flat-forward grid + vertices
   const line = grid.filter((g) => g.rate != null).map((g, i) => `${i ? "L" : "M"}${sx(g.du).toFixed(1)},${sy(g.rate).toFixed(1)}`).join("");
   svg.append(s("path", { d: line, stroke: "var(--accent)", "stroke-width": 1.6, fill: "none" }));
@@ -87,7 +88,7 @@ function curveChart(curve: any, onPick: (sym: string) => void): SVGElement {
   // legend
   svg.append(s("rect", { x: PAD.l + 8, y: PAD.t + 2, width: 10, height: 3, fill: "var(--accent)" }),
     s("text", { x: PAD.l + 22, y: PAD.t + 7, fill: "var(--text-primary)" }, t("taxa de ajuste (interp. flat-forward)", "settlement rate (flat-forward interp.)")),
-    s("rect", { x: PAD.l + 8, y: PAD.t + 14, width: 10, height: 3, fill: "var(--editable)" }),
+    s("rect", { x: PAD.l + 8, y: PAD.t + 14, width: 10, height: 3, fill: "var(--series-2)" }),
     s("text", { x: PAD.l + 22, y: PAD.t + 19, fill: "var(--text-primary)" }, t("taxa a termo entre vencimentos", "forward rate between maturities")));
   return svg;
 }
@@ -213,9 +214,8 @@ register({
 function toolbar(v: View, root: string, load: (refresh?: boolean) => void, roots?: any[]) {
   const list: { root: string; pt?: string; en?: string }[] = roots ?? ROOTS.map((r) => ({ root: r }));
   v.tool.replaceChildren(
-    ...list.map((r) => el("button", { class: `chip ${r.root === root ? "on" : ""}`, title: r.pt ? t(r.pt, r.en ?? r.pt) : undefined,
-                                      onclick: () => v.retail([r.root]) }, r.root)),
-    el("span", { style: { width: "6px" } }),
+    seg(list.map((r) => ({ label: r.root, on: r.root === root, title: r.pt ? t(r.pt, r.en ?? r.pt) : undefined, run: () => v.retail([r.root]) }))),
+    el("span", { class: "tb-gap" }),
     el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
       t("Atualizar", "Refresh")));
 }
@@ -260,9 +260,9 @@ function renderBoard(v: View, d: any, pick?: string) {
 }
 
 async function loadHistory(v: View, box: HTMLElement, root: string, contract: string, isRate: boolean) {
-  const chips = el("div", { class: "chips", style: { padding: "2px 8px" } },
-    ...GENERICS.map((c) => el("button", { class: `chip ${c === contract ? "on" : ""}`, onclick: () => loadHistory(v, box, root, c, isRate),
-                                         title: t("Genérico costurado (sem ajuste)", "Stitched generic (unadjusted)") }, c)));
+  const chips = el("div", { class: "chips", style: { padding: "6px 8px 2px" } },
+    seg(GENERICS.map((c) => ({ label: c, on: c === contract, run: () => loadHistory(v, box, root, c, isRate),
+                               title: t("Genérico costurado (sem ajuste)", "Stitched generic (unadjusted)") }))));
   fill(box, sect(`${t("Histórico", "History")} · ${contract}`), chips, el("div", { class: "muted", style: { padding: "6px 8px" } }, t("Carregando…", "Loading…")));
   try {
     const h = await api(`/api/fut/${root}/history?${qs({ contract })}`, { signal: v.signal });

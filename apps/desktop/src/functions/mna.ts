@@ -98,7 +98,7 @@ register({
     let deals: any[] = [];
     let last: any = null;
     let detail: any = null;
-    const input = el("input", { class: "mna-q", placeholder: t("filtrar por nome  ( / ) · Enter num ticker = empresa", "filter by name  ( / ) · Enter on a ticker = company"), spellcheck: false }) as HTMLInputElement;
+    const input = el("input", { class: "field mna-q", placeholder: t("filtrar por nome  ( / ) · Enter num ticker = empresa", "filter by name  ( / ) · Enter on a ticker = company"), spellcheck: false }) as HTMLInputElement;
     input.addEventListener("input", () => { filter = input.value.trim().toLowerCase(); if (!detail) paintList(); });
     input.addEventListener("keydown", (e) => {
       // Enter on a ticker ("PETR4", "AAPL US", "AAPL.US") opens that company's deals over a year; names just filter

@@ -1,0 +1,33 @@
+/* BETA (stats.ts), reference 28: toolbar fields, Y / X line, scatter with marginal histograms, right rail of figures,
+   rolling beta / cumulative return below. Tokens only. */
+.sb-vs { color: var(--text-muted); margin: 0 4px 0 2px; }
+.ptool input.sb-bench { width: 120px; text-transform: uppercase; }
+
+.sb-root { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
+.sb-info { flex: none; display: flex; justify-content: space-between; gap: 16px; padding: 6px var(--pad); border-bottom: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+.sb-info b { color: var(--text-primary); font-weight: 500; }
+.sb-info b.sb-y { color: var(--up); }
+.sb-n { overflow: hidden; text-overflow: ellipsis; }
+.sb-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; }
+.sb-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.sb-scatter { position: relative; flex: 1; min-height: 160px; }
+.sb-plot { position: absolute; inset: 0; }
+.sb-plot svg { display: block; font-family: var(--stack-num); }
+.sb-eq { position: absolute; left: 60px; top: 62px; padding: 3px 9px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-panel); font-variant-numeric: tabular-nums; pointer-events: none; }
+.sb-eq:empty { display: none; }
+
+.sb-low { flex: none; display: flex; flex-direction: column; height: 250px; border-top: 1px solid var(--border); }
+.sb-low.collapsed { height: auto; }
+.sb-low.collapsed .sb-roll { display: none; }
+.sb-lowbar { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px var(--pad); }
+.sb-wl { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.sb-wl input.sb-win { width: 56px; }
+.sb-roll { position: relative; flex: 1; min-height: 0; }
+
+.sb-rail { min-height: 0; overflow: auto; border-left: 1px solid var(--border); padding-bottom: 8px; }
+.sb-rail .sect { margin-top: 10px; }
+.sb-rail .kvt { padding: 0 var(--pad); }
+.sb-hero { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px var(--pad) 6px; }
+.sb-big { font: 500 38px/1.1 var(--stack-num); color: var(--up); }
+.sb-hero-r { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .sb-main { grid-template-columns: minmax(0, 1fr); overflow: auto; } .sb-rail { border-left: 0; border-top: 1px solid var(--border); } }

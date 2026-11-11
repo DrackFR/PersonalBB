@@ -41,6 +41,10 @@ register({
       try {
         const d = await api(`/api/perps?${qs({ venue: venue[1] ?? undefined, category: cat[1] ?? undefined })}`, { signal: v.signal });
         const rows = d.rows.map((r: any) => ({ ...r, premium: r.mark != null && r.oracle ? (r.mark / r.oracle - 1) * 100 : null }));
+        // open interest as a proportional bar behind the figure (references 2 / 14)
+        const maxOi = Math.max(1, ...rows.map((r: any) => r.oi_usd ?? 0));
+        const oiBar = (x: number | null) => (x == null ? "—"
+          : el("span", { class: "bar-fill l", style: `display: block; --fill: ${((x / maxOi) * 100).toFixed(1)}%` }, big(x)));
         const cols: Col<any>[] = [
           { key: "symbol", label: t("Contrato", "Contract"), title: (r) => r.id },
           { key: "name", label: t("Nome", "Name"), fmt: (x) => x ?? "" },
@@ -50,13 +54,14 @@ register({
           { key: "premium", label: t("Prêmio", "Premium"), num: true, fmt: (x) => sg(x, 3), cls: (x) => signClass(x),
             headTitle: t("Mark ÷ oráculo − 1", "Mark ÷ oracle − 1") },
           { key: "vol24_usd", label: "Vol 24h US$", num: true, fmt: (x) => big(x) },
-          { key: "oi_usd", label: t("Em aberto US$", "OI US$"), num: true, fmt: (x) => big(x), headTitle: t("Contratos em aberto × mark", "Open interest × mark") },
+          { key: "oi_usd", label: t("Em aberto US$", "OI US$"), num: true, fmt: (x) => oiBar(x), headTitle: t("Contratos em aberto × mark", "Open interest × mark") },
           { key: "funding_1h", label: "Funding 1h", num: true, fmt: (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x * 100, 4)}%`), cls: (x) => signClass(x) },
           { key: "max_leverage", label: t("Alav.", "Lev."), num: true, fmt: (x) => (x ? `${x}x` : "—") },
         ];
         const errs = Object.entries(d.errors ?? {});
         fill(v.body,
-          table(rows, cols, { sortable: true, numbered: true, onRow: (r) => v.link(r.id) }),
+          rows.length ? table(rows, cols, { sortable: true, numbered: true, onRow: (r) => v.link(r.id) })
+            : el("div", { class: "empty" }, t("Nenhum contrato disponível agora.", "No contracts available right now.")),
           errs.length ? el("div", { class: "note" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null,
           cat[1] === "pre_ipo" ? el("div", { class: "note" }, t(
             "Pré-IPO: não há ação listada; o oráculo é a referência da própria plataforma e a unidade do contrato é definida por ela (não é preço por ação nem valuation).",

@@ -141,9 +141,9 @@ function resultsPage(v: View, d: any): HTMLElement {
         return x?.url ? el("a", { href: x.url, target: "_blank", rel: "noopener noreferrer", title: `accn ${x.accn}` }, "↗") : "—";
       } },
   ];
-  return el("div", { class: "xscr-page" },
-    table(rows, cols, { sortable: true, numbered: true, fit: true, sec: (r) => (r.ticker ? `${r.ticker}.US` : null),
-                        onRow: (r) => { if (r.ticker) (v.newTab ? v.newTab({ fn: "CHART", security: `${r.ticker}.US`, tails: [] }) : v.run(`${r.ticker}.US CHART`)); } }));
+  const tb = table(rows, cols, { sortable: true, numbered: true, fit: true, sec: (r) => (r.ticker ? `${r.ticker}.US` : null),
+                        onRow: (r) => { if (r.ticker) (v.newTab ? v.newTab({ fn: "CHART", security: `${r.ticker}.US`, tails: [] }) : v.run(`${r.ticker}.US CHART`)); } });
+  return el("div", { class: "xscr-page" }, tb);
 }
 
 function missingPage(d: any, cat: Catalogue): HTMLElement {
@@ -258,7 +258,7 @@ register({
       { title: t("Baixa os frames de novo da SEC, ignorando o cache", "Downloads the frames again from the SEC, skipping the cache") });
     const right = el("span", {}, t(`Screen XBRL — ${p.period} — ${uniTitle}`, `XBRL screen — ${p.period} — ${uniTitle}`));
 
-    // ---- the condition builder
+    // ---- the filter rail (reference 12): header, "Add filter", the conditions as rows, options, Clear + Run
     const metricOptions = () => [
       el("optgroup", { label: t("Brutas", "Raw") }, ...cat.metrics.filter((m) => m.type === "raw").map((m) => el("option", { value: m.key }, `${t(m.pt, m.en)} (${m.key})`))),
       el("optgroup", { label: t("Derivadas", "Derived") }, ...cat.metrics.filter((m) => m.type === "derived").map((m) => el("option", { value: m.key }, `${t(m.pt, m.en)} (${m.key})`))),
@@ -266,55 +266,84 @@ register({
     ];
     const isCustom = (k: string) => k.startsWith("gaap:");
     const metricPick = (cur: string, onchange: (k: string) => void, withNone = false): HTMLElement => {
-      const wrap = el("span", { class: "xscr-mp" });
-      const sel = el("select", { class: "xscr-in", title: t("Métrica", "Metric") }, ...(withNone ? [el("option", { value: "" }, "—")] : []), ...metricOptions()) as HTMLSelectElement;
-      const custom = el("input", { class: "xscr-in xscr-concept-in", placeholder: t("Conceito (ex.: Goodwill)", "Concept (e.g. Goodwill)"), spellcheck: "false",
+      const wrap = el("span", { class: "scn-mp" });
+      const sel = el("select", { class: "field", title: t("Métrica", "Metric") }, ...(withNone ? [el("option", { value: "" }, "—")] : []), ...metricOptions()) as HTMLSelectElement;
+      const custom = el("input", { class: "field xscr-concept-in", placeholder: t("Conceito (ex.: Goodwill)", "Concept (e.g. Goodwill)"), spellcheck: "false",
                                    title: t("Nome do conceito us-gaap (letras e dígitos); unidade USD, duração: sufixos :USD|USDps|shares|pure e :d|:i, ex. Goodwill:USD:i",
                                             "us-gaap concept name (letters and digits); suffixes :USD|USDps|shares|pure and :d|:i, e.g. Goodwill:USD:i") }) as HTMLInputElement;
       const known = cat.metrics.some((m) => m.key === cur);
       sel.value = cur === "" ? "" : known ? cur : "gaap:";
       custom.value = isCustom(cur) ? cur.slice(5) : "";
-      custom.style.display = sel.value === "gaap:" ? "" : "none";
-      sel.onchange = () => { custom.style.display = sel.value === "gaap:" ? "" : "none"; if (sel.value !== "gaap:") onchange(sel.value); else if (custom.value) onchange(customKey(custom.value.trim())); };
+      custom.hidden = sel.value !== "gaap:";
+      sel.onchange = () => { custom.hidden = sel.value !== "gaap:"; if (sel.value !== "gaap:") onchange(sel.value); else if (custom.value) onchange(customKey(custom.value.trim())); };
       custom.onchange = () => onchange(custom.value.trim() ? customKey(custom.value.trim()) : "gaap:");
       wrap.append(sel, custom);
       return wrap;
     };
-    const condsHost = el("div", { class: "xscr-conds" });
+    const condsHost = el("div", { class: "scn-fl" });
+    const addSel = el("select", { class: "field scn-add", title: t("Adicionar filtro", "Add filter") },
+      el("option", { value: "" }, `+ ${t("Adicionar filtro", "Add filter")}`), ...metricOptions()) as HTMLSelectElement;
     const valueOk = (k: string) => (k === "" ? true : isCustom(k) ? CONCEPT.test(k.slice(5).split(":")[0]) : cat.metrics.some((m) => m.key === k));
     const renderConds = () => {
-      condsHost.replaceChildren(...st.conds.map((c, i) => {
+      addSel.disabled = st.conds.length >= cat.max_conditions;
+      addSel.value = "";
+      condsHost.replaceChildren(...(st.conds.length ? st.conds.map((c, i) => {
         const hintOf = (x: string) => { const r = parseValueEx(x); return r.value == null ? t(r.error!.pt, r.error!.en) : `= ${r.value}`; };
-        const val = parseValue(c.text);
-        const hint = el("span", { class: "xscr-k" }, hintOf(c.text));
-        const text = el("input", { class: `xscr-in xscr-val${val == null ? " xscr-bad" : ""}`, value: c.text, spellcheck: "false",
+        const hint = el("span", { class: `scn-hint${parseValue(c.text) == null ? " bad" : ""}` }, hintOf(c.text));
+        const text = el("input", { class: `field xscr-val${parseValue(c.text) == null ? " bad" : ""}`, value: c.text, spellcheck: "false",
           title: t("Número com B/M/K/T ou %: 10B, 500M, 20% (razões como decimal: 20% = 0,2); vírgula decimal aceita (0,2); «1,234» é ambíguo e recusado", "Number with B/M/K/T or %: 10B, 500M, 20% (ratios as decimals: 20% = 0.2); a decimal comma works (0,2); «1,234» is ambiguous and refused"),
-          oninput: () => { c.text = text.value; hint.textContent = hintOf(c.text); text.classList.toggle("xscr-bad", parseValue(c.text) == null); } }) as HTMLInputElement;
-        const op = el("select", { class: "xscr-in xscr-op", onchange: () => { c.op = op.value; } }, ...cat.ops.map((o) => el("option", { value: o, selected: o === c.op }, o))) as HTMLSelectElement;
-        return el("div", { class: "xscr-cond" }, el("b", { class: "xscr-k" }, `C${i + 1}`), metricPick(c.metric, (k) => { c.metric = k; }), op, text, hint,
-          el("button", { class: "chip", onclick: () => { st.conds.splice(i, 1); renderConds(); } }, "✕"));
-      }));
+          oninput: () => { c.text = text.value; hint.textContent = hintOf(c.text); const bad = parseValue(c.text) == null; text.classList.toggle("bad", bad); hint.classList.toggle("bad", bad); } }) as HTMLInputElement;
+        const op = el("select", { class: "field xscr-op", onchange: () => { c.op = op.value; } }, ...cat.ops.map((o) => el("option", { value: o, selected: o === c.op }, o))) as HTMLSelectElement;
+        return el("div", { class: "scn-f" },
+          el("div", { class: "scn-fh" }, el("span", { class: "cap" }, `C${i + 1}`), hint,
+            el("button", { class: "ibtn sm", title: t("Remover filtro", "Remove filter"), "aria-label": t("Remover filtro", "Remove filter"),
+                           onclick: () => { st.conds.splice(i, 1); renderConds(); } }, "✕")),
+          metricPick(c.metric, (k) => { c.metric = k; }),
+          el("div", { class: "scn-f2" }, op, text));
+      }) : [el("div", { class: "scn-none" }, t("Escolha um filtro acima.", "Select a filter above."))]));
+    };
+    addSel.onchange = () => {
+      const k = addSel.value;
+      if (!k || st.conds.length >= cat.max_conditions) { addSel.value = ""; return; }
+      const m = cat.metrics.find((x) => x.key === k);
+      st.conds.push({ metric: k, op: ">", text: m?.fmt === "usd" ? "1B" : "0" });
+      renderConds();
     };
     renderConds();
     const sortPick = metricPick(st.sort, (k) => { st.sort = k; });
-    const dirSel = el("select", { class: "xscr-in", onchange: () => { st.dir = dirSel.value as "asc" | "desc"; } },
+    const dirSel = el("select", { class: "field", onchange: () => { st.dir = dirSel.value as "asc" | "desc"; } },
       el("option", { value: "desc", selected: st.dir === "desc" }, t("maior → menor", "high → low")),
       el("option", { value: "asc", selected: st.dir === "asc" }, t("menor → maior", "low → high"))) as HTMLSelectElement;
     dirSel.value = st.dir === "asc" ? "asc" : "desc";
-    const limitIn = el("input", { class: "xscr-in xscr-num", type: "number", min: 1, max: cat.max_limit, value: String(st.limit),
+    const limitIn = el("input", { class: "field xscr-num", type: "number", min: 1, max: cat.max_limit, value: String(st.limit),
                                   onchange: () => { st.limit = Math.max(1, Math.min(cat.max_limit, Number(limitIn.value) || cat.default_limit)); } }) as HTMLInputElement;
-    const addBtn = el("button", { class: "chip", onclick: () => {
-      if (st.conds.length >= cat.max_conditions) return;
-      st.conds.push({ metric: "revenue", op: ">", text: "1B" });
-      renderConds();
-    } }, t("+ Condição", "+ Condition"));
-    const runBtn = el("button", { class: "chip on", onclick: () => { persist(); void paint(); } }, t("Rodar", "Run"));
-    const builder = el("div", { class: "xscr-builder" }, condsHost,
-      el("div", { class: "xscr-row" }, addBtn, el("span", { class: "xscr-k" }, t("Ordenar por", "Sort by")), sortPick, dirSel,
-        el("span", { class: "xscr-k" }, t("Limite", "Limit")), limitIn, runBtn));
-    builder.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { persist(); void paint(); } });
-    const strip = el("div", { class: "xscr-strip" });
-    v.tool.replaceChildren(head(redBar({ acts: [bPer, bUni, bList, bCsv, bRef], right: [right] }), builder, strip));
+    const runBtn = el("button", { class: "btn primary", onclick: () => { persist(); void paint(); } }, t("Rodar", "Run"));
+    const clearBtn = el("button", { class: "btn", onclick: () => { st.conds = []; renderConds(); },
+                                    title: t("Remove todos os filtros (a ordenação e o limite ficam)", "Removes every filter (sort and limit stay)") }, t("Limpar", "Clear"));
+    const root = el("div", { class: "scn" });
+    const rail = el("aside", { class: "scn-rail" },
+      el("div", { class: "scn-rh" }, el("span", { class: "cap" }, t("Filtros", "Filters")),
+        el("button", { class: "scn-link", onclick: () => root.classList.add("min") }, t("Ocultar", "Hide"))),
+      addSel, condsHost,
+      el("div", { class: "scn-opts" },
+        el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Ordenar por", "Sort by")), sortPick, dirSel),
+        el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Limite", "Limit")), limitIn)),
+      el("div", { class: "scn-act" }, clearBtn, runBtn));
+    rail.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { persist(); void paint(); } });
+
+    // ---- results side: header (count + refresh), summary strip, results, bottom bar (count + export)
+    const countEl = el("span", { class: "cap" }, "");
+    const refreshIcon = el("button", { class: "ibtn", title: t("Baixa os frames de novo da SEC, ignorando o cache", "Downloads the frames again from the SEC, skipping the cache"),
+                                       "aria-label": t("Atualizar", "Refresh"), onclick: () => { refreshNow = true; void paint(); } }, "↻");
+    const showRail = el("button", { class: "scn-link scn-show", onclick: () => root.classList.remove("min") }, t("Filtros", "Filters"));
+    const strip = el("div", { class: "scn-strip xscr-strip" });
+    const res = el("div", { class: "scn-res" });
+    const pageEl = el("span", { class: "dim" }, "");
+    const bar = el("div", { class: "scn-bar" }, pageEl, el("span", { class: "scn-sp" }), bCsv);
+    root.append(rail, el("div", { class: "scn-main" }, el("div", { class: "scn-mh" }, showRail, el("span", { class: "scn-sp" }), countEl, refreshIcon), strip, res, bar));
+    v.body.replaceChildren(root);
+    const vm = { ...v, body: res } as View;
+    v.tool.replaceChildren(head(redBar({ acts: [bPer, bUni, bList, bRef], right: [right] })));
     numberKeys(v, (n) => {
       const b = ({ 95: bPer, 96: bUni, 97: bList, 98: bCsv, 99: bRef } as Record<number, HTMLElement>)[n];
       if (b) { b.click(); return true; }
@@ -344,7 +373,7 @@ register({
       const bad = st.conds.findIndex((c) => parseValue(c.text) == null || !valueOk(c.metric) || c.metric === "gaap:");
       if (bad >= 0) { toast(t(`Condição C${bad + 1} incompleta ou inválida.`, `Condition C${bad + 1} is incomplete or invalid.`)); return; }
       if (!valueOk(st.sort) || st.sort === "gaap:") { toast(t("Ordenação inválida.", "Invalid sort.")); return; }
-      loading(v, t("frames XBRL da SEC (primeira vez pode levar alguns segundos)", "SEC XBRL frames (the first time can take a few seconds)"));
+      loading(vm, t("frames XBRL da SEC (primeira vez pode levar alguns segundos)", "SEC XBRL frames (the first time can take a few seconds)"));
       try {
         const tickers = p.list != null ? listTickers : p.tickers;
         const q = qs({ period: p.period, where: st.conds.map((c) => `${c.metric}${c.op}${parseValue(c.text)}`).join(";"), sort: st.sort || undefined,
@@ -373,7 +402,9 @@ register({
           { label: t("Faltantes e frames", "Missing & frames"), build: () => missingPage(d, cat) },
           { label: t("Método e limitações", "Method & limitations"), build: () => methodPage(d, cat) },
         ], { key: "xscr" });
-        fill(v.body, tabs.el);
+        fill(res, tabs.el);
+        countEl.textContent = `${c.matched} ${t("RESULTADOS", "RESULTS")}`;
+        pageEl.textContent = c.returned ? `1-${c.returned} ${t("de", "of")} ${c.matched}` : "";
         v.setExport(() => exportData(d));
         v.status({
           source: d.source,
@@ -383,7 +414,9 @@ register({
           ...sourceBadge(d.source, d.ingested_at, 24 * 60, d.stale),
         });
       } catch (e) {
-        showError(v, e);
+        showError(vm, e);
+        countEl.textContent = "";
+        pageEl.textContent = "";
       }
     };
     await paint();

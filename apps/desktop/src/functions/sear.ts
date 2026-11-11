@@ -77,12 +77,12 @@ register({
     const lk = `${settings.lang}:${key}`;  // kept pages are per question and language
     const kept = q && !page ? keptOf(lk) : null;
     if (kept && !refreshNext.has(key)) page = { ...kept.page, cached: true, keptAt: kept.at };
-    const input = el("input", { class: "sr-q", value: q, spellcheck: "false", placeholder: t("Faça uma pergunta sobre mercados, ativos ou o terminal…", "Ask about markets, securities or the terminal…") }) as HTMLInputElement;
+    const input = el("input", { class: "field lg sr-q", value: q, spellcheck: "false", placeholder: t("Faça uma pergunta sobre mercados, ativos ou o terminal…", "Ask about markets, securities or the terminal…") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); fetchNext.add(input.value.trim().toLowerCase()); v.retail([input.value.trim()]); }
     });
-    const tabsEl = el("div", { class: "sr-tabs" });
+    const tabsEl = el("div", { class: "tabs sr-tabs", role: "tablist" });
     const fb = (up: boolean) => {
       if (!q) return;
       try { const all = JSON.parse(localStorage.getItem(FB_KEY) || "{}"); all[q] = up ? 1 : -1; localStorage.setItem(FB_KEY, JSON.stringify(all)); } catch { /* storage off */ }
@@ -100,18 +100,18 @@ register({
     const paintTabs = () => {
       const n = (k: Section["kind"][]) => page ? page.sections.filter((s) => k.includes(s.kind)).reduce((a, s) => a + (s.kind === "table" ? s.rows.length : s.items.length), 0) : 0;
       const tb = (k: TabKey, label: string, count?: number) =>
-        el("button", { class: `sr-tab${tab === k ? " on" : ""}`, disabled: !page, onclick: () => { tab = k; paintTabs(); paintBody(); } },
+        el("button", { class: `tab${tab === k ? " on" : ""}`, role: "tab", "aria-selected": String(tab === k), disabled: !page, onclick: () => { tab = k; paintTabs(); paintBody(); } },
           count == null ? label : `${label} (${count})`);
       tabsEl.replaceChildren(
         tb("top", t("Principais resultados", "Top Results")), tb("functions", t("Funções", "Functions"), n(["functions"])),
         tb("reference", t("Referência", "Reference"), n(["reference", "story"])), tb("faq", "FAQ", n(["faq"])),
         menuAct(null, t("Mais", "More"), more), el("span", { class: "sr-gap" }),
-        el("button", { class: "sr-th", title: t("Útil", "Helpful"), disabled: !page, onclick: () => fb(true) }, "👍"),
-        el("button", { class: "sr-th", title: t("Não ajudou", "Not helpful"), disabled: !page, onclick: () => fb(false) }, "👎"));
+        el("button", { class: "ibtn sr-th", title: t("Útil", "Helpful"), disabled: !page, onclick: () => fb(true) }, "👍"),
+        el("button", { class: "ibtn sr-th", title: t("Não ajudou", "Not helpful"), disabled: !page, onclick: () => fb(false) }, "👎"));
     };
     v.tool.replaceChildren(el("div", { class: "fa-head sr-head" },
       el("div", { class: "scr-hint" }, t("<Pg Dn> para mais resultados, <Voltar> para retornar", "<Pg Dn> for More Results, <Back> to Return")),
-      el("div", { class: "sr-qbar" }, input, el("span", { class: "sr-red" })),
+      el("div", { class: "sr-qbar" }, input),
       tabsEl));
     paintTabs();
     v.body.addEventListener("keydown", (e) => {
@@ -132,14 +132,14 @@ register({
         it.meta.length ? el("div", { class: "sr-meta" }, ...it.meta.flatMap((m) => [el("span", { class: "sr-mk" }, m.k), el("span", { class: "sr-mv" }, m.v)])) : null);
       const section = (s: Section) => {
         if (s.kind === "table") {
-          const tbl = el("table", { class: "sr-tbl" },
-            el("thead", {}, el("tr", {}, el("th", { class: "sr-r" }, "R ↓"), ...s.columns.map((c) => el("th", { class: c.align === "right" ? "num" : "" }, c.label)))),
+          const tbl = el("table", { class: "grid sr-tbl" },
+            el("thead", {}, el("tr", {}, el("th", { class: "sr-r" }, "R ↓"), ...s.columns.map((c) => el("th", { class: c.align === "right" ? "n" : "" }, c.label)))),
             el("tbody", {}, ...s.rows.map((r) => {
               let no: HTMLElement | null = null;
               if (r.cmd) { numbered.push(r.cmd); no = el("span", { class: "nmark sr-no" }, `${numbered.length})`); }
               return el("tr", { class: r.cmd ? "link" : "", title: r.cmd || undefined, onclick: r.cmd ? () => v.run(r.cmd) : undefined },
                 el("td", { class: "sr-r" }, no, bars(r.score)),
-                ...s.columns.map((c, i) => el("td", { class: c.align === "right" ? "num" : "" }, r.cells[i] ?? "")));
+                ...s.columns.map((c, i) => el("td", { class: c.align === "right" ? "n" : "" }, r.cells[i] ?? "")));
             })));
           return el("section", { class: "sr-sec" },
             el("div", { class: "sr-sh" }, s.title, s.fn ? el("span", { class: "sr-fn", role: "button", onclick: () => v.run(s.fn) }, ` | ${s.fn} »`) : null),
@@ -165,7 +165,7 @@ register({
 
     if (!q) {
       v.body.replaceChildren(el("div", { class: "sr-page" }, el("div", { class: "sr-empty" },
-        t("Digite uma pergunta na barra laranja (ou em qualquer linha de comando, terminando em ?).", "Type a question in the orange bar (or on any command line, ending in ?)."),
+        t("Digite uma pergunta no campo acima (ou em qualquer linha de comando, terminando em ?).", "Type a question in the field above (or on any command line, ending in ?)."),
         el("div", { class: "sr-ex" }, ...[t("quais ações do Ibovespa pagam mais dividendos?", "which Ibovespa stocks pay the most dividends?"),
                                           t("como está a curva de juros hoje?", "how does the yield curve look today?"),
                                           t("qual a margem líquida da Petrobras nos últimos anos?", "what is Petrobras' net margin over the last years?")]

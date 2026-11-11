@@ -1,41 +1,40 @@
-/* TEAR — one-page tear sheet. On screen it follows the theme; printed, a light copy (#tear-print-root) is the only
-   thing on the page. */
-.tear-wrap { padding: 8px; }
-.tear-sheet { max-width: 900px; margin: 0 auto; padding: 14px 18px; background: var(--bg-panel); color: var(--text-primary);
-  border: 1px solid var(--border); font-family: var(--sans); font-size: 12px; }
-.tear-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-bottom: 8px;
-  border-bottom: 2px solid var(--accent); }
-.tear-name { font-size: 18px; font-weight: 700; }
-.tear-sub { color: var(--text-muted); font-size: 11.5px; }
+/* TEAR — one-page tear sheet as .sect blocks in a responsive grid (reference 16). On screen it follows the theme;
+   printed, a copy (#tear-print-root) is the only thing on the page, drawn with the light tokens (tearsheet.ts). */
+.tear-wrap { padding: 8px var(--pad); }
+.tear-sheet { max-width: 1100px; margin: 0 auto; color: var(--text-primary); font-family: var(--sans); font-size: var(--fs); }
+.tear-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 4px 2px 10px; }
+.tear-name { font-size: var(--fs-xl); font-weight: 500; }
+.tear-sub { color: var(--text-muted); font-size: var(--fs-sm); }
 .tear-px { text-align: right; }
-.tear-price { font: 700 18px/1.1 var(--stack-num); }
-.tear-chg { font-size: 11.5px; }
-.tear-sheet h3 { margin: 10px 0 4px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--label); }
-.tear-desc p { margin: 0; line-height: 1.45; }
-.tear-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 18px; }
-.tear-kv { display: grid; grid-template-columns: max-content 1fr; gap: 1px 12px; margin: 0; }
-.tear-kv dt { color: var(--label); }
+.tear-price { font: 400 var(--fs-xl)/1.1 var(--stack-num); }
+.tear-chg { font-size: var(--fs-sm); }
+.tear-chg.up { color: var(--up); }
+.tear-chg.down { color: var(--down); }
+.tear-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; margin-top: 8px; }
+.tear-blk { min-width: 0; padding-bottom: 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); overflow: hidden; }
+.tear-blk > :not(.sect) { margin-left: 10px; margin-right: 10px; }
+.tear-blk > .sect { margin-bottom: 6px; }
+.tear-desc p { margin: 0 10px; line-height: 1.45; color: var(--text-secondary); }
+.tear-pad { padding: 4px 0; }
+.tear-kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 10px; }
+.tear-kv dt { color: var(--text-muted); }
 .tear-kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.tear-t { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-.tear-t th { text-align: left; color: var(--label); font-weight: 600; border-bottom: 1px solid var(--border); }
-.tear-t td { padding: 1px 4px 1px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.tear-t { width: calc(100% - 20px); border-collapse: collapse; font-size: var(--fs-sm); }
+.tear-t th { text-align: left; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase; border-bottom: 1px solid var(--border); }
+.tear-t td { padding: 2px 6px 2px 0; border-bottom: 1px solid var(--border-faint); }
 .tear-t .n { text-align: right; font-variant-numeric: tabular-nums; }
-svg.tear-chart { width: 100%; height: auto; display: block; }
+svg.tear-chart { width: calc(100% - 20px); height: auto; display: block; }
 svg.tear-chart .line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 svg.tear-chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 svg.tear-chart .tick { fill: var(--text-muted); font-size: 9.5px; }
-.tear-foot { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 10px; }
+.tear-foot { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-xs); }
 
 #tear-print-root { display: none; }
 @media print {
   @page { size: A4; margin: 12mm; }
   body.tear-printing > *:not(#tear-print-root) { display: none !important; }
-  body.tear-printing { background: #fff !important; }
+  body.tear-printing { background: var(--bg-panel) !important; }
   body.tear-printing #tear-print-root { display: block; }
-  #tear-print-root .tear-sheet {
-    --bg-panel: #fff; --text-primary: #111; --text-secondary: #333; --text-muted: #666; --label: #444;
-    --border: #bbb; --accent: #c25e00; --up: #087f3c; --down: #b3261e;
-    max-width: none; border: none; padding: 0; break-inside: avoid;
-  }
+  #tear-print-root .tear-sheet { max-width: none; break-inside: avoid; }
   #tear-print-root .tear-grid { grid-template-columns: 1fr 1fr; }
 }

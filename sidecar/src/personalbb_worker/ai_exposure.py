@@ -640,6 +640,23 @@ ROUTES: dict[str, dict[str, str]] = {
     "admission": {
         r"^/api/admission$": NEVER,
     },
+    # HRH / STAT: return distribution and return / risk statistics of one public security, from its public prices
+    # (benchmarks and the CDI are public series too); no ledger or list id is accepted
+    "retstats": {
+        r"^/api/hrh/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/retstat/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+    },
+    # DOM / TAS: the public Hyperliquid order book and recent prints of one perp (or the DEMO3 fixture); the tape is
+    # held in memory only, nothing the user wrote is read; no query option has a side effect
+    "orderbook": {
+        r"^/api/dom/([A-Za-z0-9._\-]+)$": PUBLIC,
+        r"^/api/tas/([A-Za-z0-9._\-]+)$": PUBLIC,
+    },
+    # Company logo image for the UI marks: image bytes the model cannot use, and a miss fetches and caches a file
+    # (a side effect) — never for the assistant
+    "logos": {
+        r"^/api/logo/([A-Za-z0-9.\-]+)$": NEVER,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.

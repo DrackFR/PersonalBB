@@ -12,25 +12,15 @@ import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
 import { pageTabs } from "../screen";
-import { lightInk, makeChart } from "./charts";
+import { makeChart } from "./charts";
 import "./cycles.css";
+import { seg, svgBox, tbGap, themeChart, tok } from "./macrokit";
 
 // ------------------------------------------------------------------ shared
 
 const NS = "http://www.w3.org/2000/svg";
-function svg(w: number, h: number, cls: string) {
-  const s = document.createElementNS(NS, "svg");
-  s.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  s.setAttribute("class", cls);
-  const add = (tag: string, attrs: Record<string, string | number>, text?: string, parent: Element = s) => {
-    const e = document.createElementNS(NS, tag);
-    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
-    if (text != null) e.textContent = text;
-    parent.append(e);
-    return e;
-  };
-  return { s, add };
-}
+/** SVG with themed paint (fill / stroke may be var(--token)). */
+const svg = (w: number, h: number, cls: string) => svgBox(w, h, { cls });
 const tip = (e: Element, text: string) => e.append(Object.assign(document.createElementNS(NS, "title"), { textContent: text }));
 const MONTHS_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -45,8 +35,8 @@ const pp = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${num(
 const chip = (label: string, on: boolean, click: () => void, title?: string) =>
   el("button", { class: `chip ${on ? "on" : ""}`, onclick: click, title }, label);
 const kpi = (label: string, value: string, sub?: string | Node, title?: string, cls = "") =>
-  el("div", { class: "cy-kpi", title }, el("div", { class: "cy-kl" }, label), el("div", { class: `cy-kv ${cls}` }, value),
-    sub != null ? el("div", { class: "cy-ks" }, sub) : null);
+  el("div", { class: "kpi sm", title }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}` }, value),
+    sub != null ? el("div", { class: "kpi-f" }, sub) : null);
 const noteList = (notes: { pt: string; en: string }[] | undefined) =>
   (notes ?? []).map((n) => el("div", { class: "note" }, t(n.pt, n.en)));
 
@@ -58,7 +48,7 @@ interface Country {
   trail: [string, number, number][]; spark: number[]; x_pctl: number | null; stale: boolean;
 }
 type Phase = "recovery" | "expansion" | "slowdown" | "recession";
-const PHASE_COLOR: Record<Phase, string> = { recovery: "#3b82f6", expansion: "#22c55e", slowdown: "#f59e0b", recession: "#ef4444" };
+const PHASE_COLOR: Record<Phase, string> = { recovery: "var(--series-1)", expansion: "var(--up)", slowdown: "var(--warn)", recession: "var(--down)" };
 const PHASE_NAME: Record<Phase, [string, string]> = {
   recovery: ["Recuperação", "Recovery"], expansion: ["Expansão", "Expansion"],
   slowdown: ["Desaceleração", "Slowdown"], recession: ["Recessão", "Recession"],
@@ -116,9 +106,9 @@ function drawCycl(v: View, d: any, st: { group: string; one: boolean; code: stri
     onchange: (e: Event) => { st.code = (e.target as HTMLSelectElement).value; redraw(); } },
     ...all.map((c) => el("option", { value: c.code, selected: c.code === st.code }, `${c.kind === "ibc" ? "BR" : c.code.slice(0, 3)} ${cname(c)}`)));
   const trailChips = el("span", { class: "cy-chips" });
-  const drawChips = () => trailChips.replaceChildren(...TRAILS.map((x) => chip(x, parseInt(x) === st.trail, () => { st.trail = parseInt(x); redraw(); },
-    t("Meses de caminho", "Months of path"))));
-  v.tool.replaceChildren(el("span", { class: "cy-tlabel" }, t("Ciclos", "Global"), el("br"), t("globais", "cycles")), groupSel, oneBtn, ctySel, trailChips);
+  const drawChips = () => trailChips.replaceChildren(seg(TRAILS.map((x) => ({ label: x, on: parseInt(x) === st.trail, run: () => { st.trail = parseInt(x); redraw(); },
+    title: t("Meses de caminho", "Months of path") }))));
+  v.tool.replaceChildren(el("span", { class: "cap cy-tlabel" }, t("Ciclos globais", "Global cycles")), groupSel, oneBtn, ctySel, trailChips);
 
   const visible = () => all.filter((c) => (st.one ? c.code === st.code
     : st.group === "ALL" || (st.group === "DM" ? c.group === "dm" || c.group === "agg" : c.group === "em") || c.code === st.code));
@@ -179,7 +169,7 @@ function quadrant(vis: Country[], sel: Country | undefined, trail: number, d: an
     ["recession", P + 8, H - P - 8, "start"], ["slowdown", W - P - 8, H - P - 8, "end"]];
   for (const [ph, , , ] of q) {
     const left = ph === "recovery" || ph === "recession", top = ph === "recovery" || ph === "expansion";
-    add("rect", { x: left ? P : W / 2, y: top ? P : H / 2, width: W / 2 - P, height: H / 2 - P, fill: PHASE_COLOR[ph], "fill-opacity": 0.045 });
+    add("rect", { x: left ? P : W / 2, y: top ? P : H / 2, width: W / 2 - P, height: H / 2 - P, fill: PHASE_COLOR[ph], "fill-opacity": 0.06 });
   }
   for (const [ph, x, y, anchor] of q) add("text", { x, y, "text-anchor": anchor, class: "cy-qname", fill: PHASE_COLOR[ph] }, phaseName(ph).toUpperCase());
 
@@ -261,15 +251,14 @@ function detail(c: Country, trail: number): Node[] {
 // ------------------------------------------------------------------ INFL
 
 const WINDOWS = ["12M", "24M", "36M"];
+/** [key, pt, en, colour token] of the 12-month chart lines. */
 const LINES: [string, string, string, string][] = [
-  ["ipca", "IPCA 12m", "IPCA 12m", "#ff8a1f"],
-  ["core5", "Média 5 núcleos 12m", "Mean of 5 cores 12m", "#a78bfa"],
-  ["servicos", "Serviços 12m", "Services 12m", "#38bdf8"],
-  ["us_cpi", "CPI EUA a/a", "US CPI YoY", "#f4f4f5"],
-  ["us_core", "CPI núcleo EUA a/a", "US core CPI YoY", "#71717a"],
+  ["ipca", "IPCA 12m", "IPCA 12m", "--series-2"],
+  ["core5", "Média 5 núcleos 12m", "Mean of 5 cores 12m", "--series-4"],
+  ["servicos", "Serviços 12m", "Services 12m", "--series-6"],
+  ["us_cpi", "CPI EUA a/a", "US CPI YoY", "--chart-line"],
+  ["us_core", "CPI núcleo EUA a/a", "US core CPI YoY", "--text-muted"],
 ];
-/** US CPI's near-white line takes the dark chart ink in modern-light (white panel); every other colour is kept. */
-const ink = (col: string) => (col === "#f4f4f5" ? lightInk(col) : col);
 
 register({
   name: "INFL",
@@ -284,8 +273,8 @@ register({
   ],
   async render(v) {
     const win = v.ctx.tails.find((x) => WINDOWS.includes(x)) ?? "24M";
-    v.tool.replaceChildren(...WINDOWS.map((w) => chip(w, w === win, () => v.retail(w === "24M" ? [] : [w]), t("Meses no mapa de calor", "Months in the heatmap"))),
-      el("span", { style: { width: "8px" } }),
+    v.tool.replaceChildren(seg(WINDOWS.map((w) => ({ label: w, on: w === win, run: () => v.retail(w === "24M" ? [] : [w]), title: t("Meses no mapa de calor", "Months in the heatmap") }))),
+      tbGap(),
       chip("CURVE BR", false, () => v.run("CURVE BR")), chip("FOCUS", false, () => v.run("FOCUS")), chip("CYCL", false, () => v.run("CYCL")));
     loading(v, "BCB SGS · IBGE SIDRA · FRED");
     try {
@@ -300,9 +289,9 @@ register({
 /** Diverging colour for a monthly % change: blue below 0, neutral near 0.3, warm above. */
 function heat(x: number | null | undefined): string {
   if (x == null) return "transparent";
-  if (x < 0) return `rgba(59, 130, 246, ${Math.min(0.85, 0.2 + Math.abs(x) / 1.2)})`;
-  const a = Math.min(0.9, Math.max(0.06, (x - 0.15) / 1.4));
-  return x < 0.15 ? "rgba(161, 161, 170, .12)" : `rgba(239, 68, 68, ${a})`;
+  const mix = (token: string, a: number) => `color-mix(in srgb, var(${token}) ${Math.round(a * 100)}%, transparent)`;
+  if (x < 0) return mix("--series-1", Math.min(0.7, 0.2 + Math.abs(x) / 1.2));
+  return x < 0.15 ? mix("--text-muted", 0.12) : mix("--down", Math.min(0.7, Math.max(0.06, (x - 0.15) / 1.4)));
 }
 
 function heatmap(rows: { label: string; months: (number | null)[]; bold?: boolean }[], window: string[]) {
@@ -336,7 +325,7 @@ function drawInfl(v: View, d: any) {
 
   // ---- chart: 12-month rates with the target band
   const box = el("div", { class: "chart-box" });
-  const legend = el("div", { class: "cy-legend" }, ...LINES.map(([, pt, en, col]) => el("span", {}, el("i", { style: { background: ink(col) } }), t(pt, en))),
+  const legend = el("div", { class: "cy-legend" }, ...LINES.map(([, pt, en, col]) => el("span", {}, el("i", { style: { background: `var(${col})` } }), t(pt, en))),
     el("span", {}, el("i", { class: "dash" }), t("meta CMN (bandas)", "CMN target (bands)")));
   const chartBox = el("div", { class: "cy-chart" }, el("div", { class: "chart-wrap" }, box), legend);
 
@@ -433,17 +422,21 @@ function drawInfl(v: View, d: any) {
   const c: IChartApi = makeChart(v, box);
   const toTime = (m: string) => `${m}-01` as Time;
   const start = (d.chart.ipca[0]?.[0] as string | undefined) ?? "2000-01";
+  const painted: [any, string][] = [];
   for (const [key, , , col] of LINES) {
     const pts = (d.chart[key] ?? []) as [string, number][];
-    c.addSeries(LineSeries, { color: ink(col), lineWidth: key === "ipca" ? 2 : 1, priceLineVisible: false, lastValueVisible: true })
-      .setData(pts.filter((p) => p[0] >= start).map((p) => ({ time: toTime(p[0]), value: p[1] })));
+    const s = c.addSeries(LineSeries, { color: tok(col), lineWidth: key === "ipca" ? 2 : 1, priceLineVisible: false, lastValueVisible: true });
+    s.setData(pts.filter((p) => p[0] >= start).map((p) => ({ time: toTime(p[0]), value: p[1] })));
+    painted.push([s, col]);
   }
   const months = (d.chart.ipca as [string, number][]).map((p) => p[0]).filter((m) => m >= tg.since.slice(0, 7));
   for (const lvl of [tg.lo, tg.center, tg.hi]) {
-    c.addSeries(LineSeries, { color: lvl === tg.center ? "rgba(34,197,94,.7)" : "rgba(34,197,94,.45)", lineWidth: 1, lineStyle: lvl === tg.center ? 0 : 2,
-                              priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
-      .setData(months.map((m) => ({ time: toTime(m), value: lvl })));
+    const s = c.addSeries(LineSeries, { color: tok("--up"), lineWidth: 1, lineStyle: lvl === tg.center ? 0 : 2,
+                                        priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    s.setData(months.map((m) => ({ time: toTime(m), value: lvl })));
+    painted.push([s, "--up"]);
   }
+  themeChart(v, c, painted);
   c.timeScale().fitContent();
 
   v.subtitle(`IPCA ${mlabel(d.last)} ${pp(h.m)} · 12m ${pp(h.acc12_official ?? h.acc12)}`);

@@ -14,8 +14,12 @@ const XS: [key: string, pt: string, en: string][] = [["z", "Surpresa padronizada
 const ASSET_TAILS = ["IBOV", "USDBRL", "DI1", "SPX", "UST10"];
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}`);
-const chip = (label: string, on: boolean, onclick: () => void, title?: string) => el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
-const gap = () => el("span", { style: { width: "6px" } });
+/** One button of a segmented group (the kit's .seg), `on` = the open one. */
+const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
+  el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), onclick, title }, label);
+const seg = (...btns: HTMLElement[]) => el("div", { class: "seg" }, ...btns);
+const act = (label: string, onclick: () => void, title?: string) => el("button", { type: "button", class: "btn sm", onclick, title }, label);
+const gap = () => el("span", { class: "tb-gap" });
 const when = (r: any) => (r.release_at ? dateTime(r.release_at) : `${date(r.date)} (${t("hora não divulgada", "time n/a")})`);
 const title = (r: any) => t(r.title_pt || r.indicator, r.title_en || r.title_pt || r.indicator);
 const val = (x: number | null | undefined, unit?: string | null) => (x == null ? "—" : `${num(x, Math.abs(x) >= 1000 ? 0 : 2)}${unit?.startsWith("%") ? "%" : unit ? ` ${unit}` : ""}`);
@@ -57,7 +61,7 @@ function surpriseBars(rows: any[], key: "s" | "z", w = 760, h = 150): SVGSVGElem
     return e;
   };
   const pts = rows.filter((r) => r[key] != null);
-  add("rect", { x: 0, y: 0, width: w, height: h, fill: "var(--bg-base)" });
+  add("rect", { x: 0, y: 0, width: w, height: h, fill: "var(--bg-panel)" });
   if (!pts.length) return svg;
   const lim = Math.max(...pts.map((r) => Math.abs(r[key])), 1e-9) * 1.1;
   const L = 44, R = 8, T = 8, B = 18;
@@ -93,7 +97,7 @@ function scatter(points: { x: number; y: number; tip: string }[], labels: [strin
     svg.append(e);
     return e;
   };
-  add("rect", { x: 0, y: 0, width: w, height: h, fill: "var(--bg-base)" });
+  add("rect", { x: 0, y: 0, width: w, height: h, fill: "var(--bg-panel)" });
   if (!points.length) return svg;
   const lim = (a: number[]) => Math.max(...a.map(Math.abs), 1e-9) * 1.1;
   const lx = lim(points.map((p) => p.x)), ly = lim(points.map((p) => p.y));
@@ -103,7 +107,7 @@ function scatter(points: { x: number; y: number; tip: string }[], labels: [strin
   add("line", { x1: X(-lx), y1: Y(0), x2: X(lx), y2: Y(0), stroke: "var(--chart-grid)" });
   add("line", { x1: X(0), y1: Y(-ly), x2: X(0), y2: Y(ly), stroke: "var(--chart-grid)" });
   for (const p of points) {
-    const c = add("circle", { cx: X(p.x), cy: Y(p.y), r: 3, fill: "var(--bb-amber)", "fill-opacity": 0.8 });
+    const c = add("circle", { cx: X(p.x), cy: Y(p.y), r: 3, fill: "var(--accent)", "fill-opacity": 0.75 });
     const tip = document.createElementNS(ns, "title");
     tip.textContent = p.tip;
     c.append(tip);
@@ -127,18 +131,18 @@ async function action(v: View, path: string, body: unknown, label: string) {
   }
 }
 
-function toolbar(v: View, ind: string | null) {
+function toolbar(v: View, _ind: string | null) {
   v.tool.replaceChildren(
-    chip(t("Visão geral", "Overview"), !ind, () => v.retail([])),
+    act(t("Visão geral", "Overview"), () => v.retail([])),
     gap(),
-    chip(t("Capturar agora", "Capture now"), false, () => action(v, "/api/surprise/capture", {}, t("Captura", "Capture")),
-         t("lê o CAL agora e guarda o consenso das divulgações que ainda não saíram", "reads CAL now and stores the consensus of releases not out yet")),
-    chip(t("Backfill Focus", "Backfill Focus"), false, () => action(v, "/api/surprise/backfill", { source: "focus", years: 3 }, "Focus"),
-         t("IPCA e Copom dos últimos 3 anos: mediana Focus da pesquisa já publicada antes de cada divulgação", "IPCA and Copom, last 3 years: Focus median of the survey already published before each release")),
-    chip(t("Backfill TradingView", "Backfill TradingView"), false, () => action(v, "/api/surprise/backfill", { source: "tradingview", weeks: 26 }, "TradingView"),
-         t("26 semanas do arquivo do calendário (Brasil + EUA), rotulado como arquivo", "26 weeks of the calendar archive (Brazil + US), labelled as archive")),
+    act(t("Capturar agora", "Capture now"), () => action(v, "/api/surprise/capture", {}, t("Captura", "Capture")),
+        t("lê o CAL agora e guarda o consenso das divulgações que ainda não saíram", "reads CAL now and stores the consensus of releases not out yet")),
+    act(t("Backfill Focus", "Backfill Focus"), () => action(v, "/api/surprise/backfill", { source: "focus", years: 3 }, "Focus"),
+        t("IPCA e Copom dos últimos 3 anos: mediana Focus da pesquisa já publicada antes de cada divulgação", "IPCA and Copom, last 3 years: Focus median of the survey already published before each release")),
+    act(t("Backfill TradingView", "Backfill TradingView"), () => action(v, "/api/surprise/backfill", { source: "tradingview", weeks: 26 }, "TradingView"),
+        t("26 semanas do arquivo do calendário (Brasil + EUA), rotulado como arquivo", "26 weeks of the calendar archive (Brazil + US), labelled as archive")),
     gap(),
-    chip("CAL", false, () => v.run("CAL"), t("calendário econômico", "economic calendar")));
+    act("CAL", () => v.run("CAL"), t("calendário econômico", "economic calendar")));
 }
 
 function overview(v: View, d: any) {
@@ -201,8 +205,8 @@ async function indicatorView(v: View, ind: string, tails: string[]) {
   const assets = tails.filter((x) => ASSET_TAILS.includes(x));
   const keep = (group: string[], next: string[]) => v.retail([ind, ...tails.filter((x) => x !== ind.toUpperCase() && !group.includes(x)), ...next]);
   v.tool.append(gap(),
-    ...WINDOWS.map((w) => chip(t(w[1], w[2]), w === win, () => keep(WINDOWS.map((x) => x[0].toUpperCase()), [w[0].toUpperCase()]))),
-    gap(), ...XS.map((x) => chip(x[0], x === xk, () => keep(XS.map((y) => y[0].toUpperCase()), [x[0].toUpperCase()]), t(x[1], x[2]))));
+    seg(...WINDOWS.map((w) => chip(t(w[1], w[2]), w === win, () => keep(WINDOWS.map((x) => x[0].toUpperCase()), [w[0].toUpperCase()])))),
+    seg(...XS.map((x) => chip(x[0], x === xk, () => keep(XS.map((y) => y[0].toUpperCase()), [x[0].toUpperCase()]), t(x[1], x[2])))));
   const h = await api(`/api/surprise/history?${qs({ ind })}`, { signal: v.signal });
   const first = h.rows[0];
   v.subtitle(`${ind} · ${title(first)}`);

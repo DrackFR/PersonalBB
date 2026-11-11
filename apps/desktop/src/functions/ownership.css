@@ -1,0 +1,70 @@
+/* Ownership and fund screens (HDS, HDSI, INS, MEMB, WACC, FII, FUND, FIIS, FUNDS): the vocabulary of reference 20
+   (header line, register bar, stat cards, bordered table) and reference 16 (fund header, KPI tiles, key-value cards).
+   Built on the kit (.seg, .card, .kvt, .kpi, .sect, table.grid); only what is specific lives here. Tokens only. */
+
+/* ---- header line ------------------------------------------------------------------------------------------------ */
+.own-head { padding: 10px var(--pad) 4px; }
+.own-hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.own-tk { color: var(--text-primary); font-size: var(--fs-xl); font-weight: 600; }
+.own-nm { color: var(--text-muted); font-size: var(--fs-md); }
+.own-facts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.own-facts b, .own-leg b { margin-left: 2px; color: var(--text-primary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.own-fl { color: var(--text-muted); }
+
+/* ---- section line ----------------------------------------------------------------------------------------------- */
+.own-sect { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h-ctl); padding: 8px var(--pad) 4px; }
+.own-sect.own-sect-in { padding: 0 0 4px; }
+.own-note { color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* ---- register bar ----------------------------------------------------------------------------------------------- */
+.own-reg { padding: 6px var(--pad) 8px; }
+.own-regbar { display: flex; gap: 1px; height: 12px; border-radius: var(--r-xs); background: var(--bg-sunken); overflow: hidden; }
+.own-regbar > i { display: block; flex: none; width: var(--w); min-width: 1px; background: var(--c); }
+.own-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: var(--fs-sm); }
+.own-leg > span > i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--c); vertical-align: -1px; }
+
+/* ---- stat cards ------------------------------------------------------------------------------------------------- */
+.own-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; padding: 8px var(--pad); }
+.own-card { padding: 10px 14px 12px; background: var(--bg-sunken); }
+.own-card .kvt { min-height: 24px; }
+.own-chart { padding: 0 var(--pad) 8px; }
+.own-chart svg { display: block; width: auto; max-width: 100%; height: 160px; }
+
+/* ---- table inside the screen padding ---------------------------------------------------------------------------- */
+.own-tbl { padding: 0 var(--pad) var(--pad); }
+.own-tbl > table.grid { border: 1px solid var(--border); }
+.own-tbl > .empty { margin: 0; }
+.own-name { text-decoration: underline dotted; text-decoration-color: var(--text-faint); text-underline-offset: 3px; cursor: pointer; }
+a.own-name { color: inherit; }
+tr:hover .own-name, a.own-name:hover { color: var(--accent); text-decoration-color: var(--accent); }
+
+/* ---- HDS / MEMB / WACC rows and form ---------------------------------------------------------------------------- */
+table.grid tr.own-sub td { color: var(--text-secondary); }
+table.grid tr.own-rest td { color: var(--text-muted); }
+table.grid tr.own-ctrl td:first-child { font-weight: 600; }
+table.grid th.own-cls, table.grid td.own-cls { background: var(--accent-soft); }
+table.grid tr.own-total td { background: var(--bg-raised); font-weight: 600; }
+.own-form label .src { max-width: 150px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.own-form input.own-edited { border-color: var(--accent); }
+.own-formula { padding: 2px var(--pad); color: var(--text-secondary); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.own-formula b { color: var(--text-primary); font-weight: 600; }
+.own-w { width: 110px; }
+
+/* ---- HDSI ------------------------------------------------------------------------------------------------------- */
+.hdsi-build { display: flex; flex-direction: column; gap: 8px; max-width: 720px; margin: var(--pad); }
+.hdsi-build p { margin: 0; color: var(--text-secondary); line-height: 1.4; }
+.hdsi-bar { height: 6px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-sunken); overflow: hidden; }
+.hdsi-bar > div { width: 0; height: 100%; background: var(--accent); }
+.hdsi-phase { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+table.grid td.hdsi-mgr { cursor: pointer; text-decoration: underline dotted; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+table.grid tr:hover td.hdsi-mgr { color: var(--accent); text-decoration-color: var(--accent); }
+table.grid tr.hdsi-new td:first-child { font-weight: 600; }
+
+/* ---- FII / FUND / FUNDS ----------------------------------------------------------------------------------------- */
+.fii-chart, .fund-chart { padding: 2px var(--pad) 8px; }
+.fii-chart svg, .fund-chart svg { display: block; width: auto; max-width: 100%; height: 160px; }
+.kpi.calc .kpi-v, td.fii-calc, td.fund-calc, .fund-calc .kpi-v { font-style: italic; }
+table.grid tr.fii-target td { background: var(--accent-soft); font-weight: 600; }
+table.grid tr.fii-agg td { background: var(--bg-raised); color: var(--text-secondary); }
+.fii-kpis { padding: 8px var(--pad); }
+.fii-legend-sq { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; }

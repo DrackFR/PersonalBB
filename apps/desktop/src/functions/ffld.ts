@@ -13,7 +13,7 @@ import { big, curSym, date, dateTime, num, t } from "../format";
 import { box, boxHead, kvStrip, pageTabs } from "../screen";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, type Col } from "../ui";
-import { cssVar } from "./charts";
+import { cssVar, onThemeChange } from "../design/theme";
 
 type Pair = [string, string];
 type N = number | null | undefined;
@@ -52,14 +52,14 @@ function compValue(c: Component): string {
   }
 }
 
-/** Bar colour by method family (theme tokens only). */
+/** Bar colour by method family: the categorical series palette (--series-N); the trading ranges, which are market
+ *  facts rather than valuations, in the neutral ink. --series-1 is the accent blue, kept for the price line. */
 function barColor(key: string): string {
-  const v = (name: string, alt: string) => cssVar(name) || cssVar(alt);
-  if (key.startsWith("dcf")) return v("--bb-amber", "--accent");
-  if (key.startsWith("comps")) return v("--bb-cyan", "--accent");
-  if (key === "own_pe") return v("--bb-pale", "--text-secondary");
-  if (key === "analyst") return v("--up", "--accent");
-  return v("--text-muted", "--text-secondary");
+  if (key.startsWith("dcf")) return cssVar("--series-2", cssVar("--accent"));
+  if (key.startsWith("comps")) return cssVar("--series-6", cssVar("--accent"));
+  if (key === "own_pe") return cssVar("--series-4", cssVar("--text-secondary"));
+  if (key === "analyst") return cssVar("--series-3", cssVar("--accent"));
+  return cssVar("--text-muted", cssVar("--text-secondary"));
 }
 
 // The UI keeps the last answer per query for a minute: switching tabs or the language re-renders without a request.
@@ -123,9 +123,9 @@ function ticks(lo: number, hi: number, n = 6): number[] {
 }
 
 function drawField(ctx: CanvasRenderingContext2D, w: number, h: number, d: Field): Layout {
-  const font = cssVar("--sans") || "sans-serif";
-  const text = cssVar("--text-primary"), muted = cssVar("--text-muted"), amber = cssVar("--bb-amber") || cssVar("--accent");
-  const line = cssVar("--border") || muted;
+  const font = cssVar("--sans", "monospace");
+  const text = cssVar("--text-primary"), muted = cssVar("--chart-axis", cssVar("--text-muted")), accent = cssVar("--accent");
+  const line = cssVar("--chart-grid", cssVar("--border"));
   ctx.font = `12px ${font}`;
   const labels = d.bars.map((b) => tr(b.label) + (b.partial ? "*" : ""));
   const left = Math.min(Math.max(120, ...labels.map((s) => ctx.measureText(s).width + 14)), Math.max(140, w * 0.34));
@@ -141,9 +141,7 @@ function drawField(ctx: CanvasRenderingContext2D, w: number, h: number, d: Field
   for (const tk of ticks(lo, hi)) {
     const xx = Math.round(x(tk)) + 0.5;
     ctx.strokeStyle = line;
-    ctx.globalAlpha = 0.45;
     ctx.beginPath(); ctx.moveTo(xx, top - 4); ctx.lineTo(xx, top + n * row); ctx.stroke();
-    ctx.globalAlpha = 1;
     ctx.fillStyle = muted;
     ctx.font = `10.5px ${font}`;
     ctx.fillText(num(tk, tk >= 100 ? 0 : 2), xx, top + n * row + 14);
@@ -156,7 +154,7 @@ function drawField(ctx: CanvasRenderingContext2D, w: number, h: number, d: Field
     ctx.font = `12px ${font}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = b.key.startsWith("dcf") || b.key.startsWith("comps") || b.key === "own_pe" ? amber : text;
+    ctx.fillStyle = text;
     ctx.fillText(labels[i], left - 8, y + row / 2);
     const x1 = x(b.low), x2 = x(b.high);
     const bw = Math.max(3, x2 - x1);   // a one-point bar (low = high) still shows as a thin marker at its value
@@ -191,13 +189,13 @@ function drawField(ctx: CanvasRenderingContext2D, w: number, h: number, d: Field
   });
   // current price
   const xp = Math.round(x(d.price.value)) + 0.5;
-  ctx.strokeStyle = amber;
+  ctx.strokeStyle = accent;
   ctx.lineWidth = 1.5;
   ctx.setLineDash([5, 3]);
   ctx.beginPath(); ctx.moveTo(xp, top - 6); ctx.lineTo(xp, top + n * row); ctx.stroke();
   ctx.setLineDash([]);
   ctx.lineWidth = 1;
-  ctx.fillStyle = amber;
+  ctx.fillStyle = accent;
   ctx.font = `600 11px ${font}`;
   ctx.textAlign = xp > w - 120 ? "right" : xp < left + 120 ? "left" : "center";
   ctx.textBaseline = "alphabetic";
@@ -227,10 +225,9 @@ function chart(v: View, d: Field): HTMLElement {
   const redraw = () => { if (!frame) frame = requestAnimationFrame(paint); };
   const ro = new ResizeObserver(redraw);
   ro.observe(cv);
-  // Theme switches change the tokens the canvas read: repaint when <html data-theme> changes.
-  const mo = new MutationObserver(redraw);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
-  v.onDispose(() => { cancelAnimationFrame(frame); ro.disconnect(); mo.disconnect(); });
+  // Theme (or colour-blind palette) switches change the tokens the canvas read: repaint.
+  const offTheme = onThemeChange(redraw);
+  v.onDispose(() => { cancelAnimationFrame(frame); ro.disconnect(); offTheme(); });
 
   cv.addEventListener("mousemove", (e) => {
     const r = cv.getBoundingClientRect();
@@ -306,11 +303,12 @@ function renderField(v: View, d: Field) {
   const page2 = () => el("div", { class: "scr-page ffld-pg" },
     ...d.bars.map((b, i) => box(boxHead(i + 1, `${tr(b.label)}${b.personal ? t(" · pessoal", " · personal") : ""}`),
       el("div", { class: "ffld-how" }, tr(b.method)),
-      el("table", { class: "scr-tbl ffld-ctbl" },
-        el("thead", {}, el("tr", {}, el("th", {}, t("Componente", "Component")), el("th", {}, t("Valor", "Value")),
+      el("table", { class: "grid ffld-ctbl" },
+        el("thead", {}, el("tr", {}, el("th", {}, t("Componente", "Component")), el("th", { class: "n" }, t("Valor", "Value")),
           el("th", {}, t("Data", "Date")), el("th", {}, t("Fonte", "Source")))),
-        el("tbody", {}, ...b.components.map((c) => el("tr", {}, el("td", {}, tr(c.label)), el("td", {}, compValue(c)),
-          el("td", {}, c.date ? date(c.date) : "—"), el("td", { class: "ffld-src" }, c.source ?? "—"))))),
+        el("tbody", {}, ...b.components.map((c) => el("tr", {}, el("td", {}, tr(c.label)),
+          el("td", { class: `n${c.value == null ? " missing" : ""}` }, compValue(c)),
+          el("td", { class: c.date ? "" : "missing" }, c.date ? date(c.date) : "—"), el("td", { class: "ffld-src" }, c.source ?? "—"))))),
       b.partial ? el("div", { class: "ffld-warn" }, `${t("Parcial — falta", "Partial — missing")}: ${b.missing.join(", ")}`) : null,
       b.notes.length ? el("ul", { class: "ffld-notes" }, ...b.notes.map((n) => el("li", {}, tr(n)))) : null)));
 

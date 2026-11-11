@@ -10,7 +10,6 @@ import { API_BASE, api, post } from "../api";
 import { looksLikeTicker, register, registry } from "../command";
 import { dateTime, num, t } from "../format";
 import { openMenu } from "../menus";
-import { svgIcon } from "../shell/topbar";
 import { load, save, settings as appSettings } from "../state";
 import type { View } from "../types";
 import { el, showError, toast } from "../ui";
@@ -37,7 +36,7 @@ const ICONS: Record<string, string> = {
   megaphone: '<path d="M4 9.5h3.5L16 5v14l-8.5-4.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path d="M7.5 14.5l1.4 5h2.6l-1-4.4"/><path d="M19 9.5a3.4 3.4 0 0 1 0 5"/>',
   spark: '<path d="M9.5 3l1.7 5.1 5.1 1.7-5.1 1.7-1.7 5.1-1.7-5.1-5.1-1.7 5.1-1.7z"/><path d="M18 14.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
   trash: '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 13h9l1-13"/>',
-  // chat layout (modern themes)
+  // thread and composer
   chat: '<path d="M4.6 5h14.8a1.1 1.1 0 0 1 1.1 1.1v9.3a1.1 1.1 0 0 1-1.1 1.1H10l-4.4 3.4v-3.4h-1a1.1 1.1 0 0 1-1.1-1.1V6.1A1.1 1.1 0 0 1 4.6 5z"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="1.6"/><path d="M15.5 8.5V5.8a1.3 1.3 0 0 0-1.3-1.3H5.8a1.3 1.3 0 0 0-1.3 1.3v8.4a1.3 1.3 0 0 0 1.3 1.3h2.7"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -53,13 +52,13 @@ function icon(name: keyof typeof ICONS, cls = "", stroke = 1.5): SVGSVGElement {
   return tpl.content.firstElementChild as SVGSVGElement;
 }
 
-/** Our own mark (not Bloomberg's): an orange outline bulb with a white spark inside. */
+/** Our own mark (not Bloomberg's): an outline bulb in the accent colour with a spark inside (ai.css .ai-logo). */
 function logo(): SVGSVGElement {
   const tpl = document.createElement("template");
   tpl.innerHTML = '<svg class="ai-logo" viewBox="0 0 26 36" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M13 1.8a10.4 10.4 0 0 0-6.1 18.8c1.1.8 1.7 2 1.7 3.3v2.3h8.8v-2.3c0-1.3.6-2.5 1.7-3.3A10.4 10.4 0 0 0 13 1.8z" stroke="currentColor" stroke-width="1.7"/>' +
     '<path d="M8.9 29.6h8.2M10 33.2h6" stroke="currentColor" stroke-width="1.7"/>' +
-    '<path d="M13 6.4l1.6 4.4 4.4 1.6-4.4 1.6L13 18.4l-1.6-4.4L7 12.4l4.4-1.6z" fill="#fff" stroke="#fff" stroke-width=".6"/></svg>';
+    '<path class="ai-logo-s" d="M13 6.4l1.6 4.4 4.4 1.6-4.4 1.6L13 18.4l-1.6-4.4L7 12.4l4.4-1.6z" stroke-width=".6"/></svg>';
   return tpl.content.firstElementChild as SVGSVGElement;
 }
 
@@ -151,7 +150,7 @@ export function md(text: string, o: MdOpts = {}): HTMLElement {
       for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) body.push(cells(lines[i]));
       i--;
       const isNum = (c: string) => /^[-+]?[\d.,]+\s*(%|p\.p\.|bp|x)?$/.test(c.replace(/\s*\[T[^\]]*\]/g, "").replace(/\*\*/g, "").replace(/^R\$\s*|^US\$\s*/, ""));
-      root.append(el("table", { class: "ai-tbl" },
+      root.append(el("table", { class: "ai-tbl grid" },
         el("thead", {}, el("tr", {}, ...head.map((c) => el("th", {}, ...inline(c, o))))),
         el("tbody", {}, ...body.map((r) => el("tr", {}, ...r.map((c) => el("td", { class: isNum(c) ? "n" : "" }, ...inline(c, o))))))));
       continue;
@@ -351,8 +350,8 @@ async function aiStatus(signal?: AbortSignal): Promise<any> {
 function overlay(v: View, title: string, body: Node, actions: Node[] = [], host: HTMLElement = v.body): HTMLElement {
   if (host === v.body) v.body.style.position = "relative";
   const box = el("div", { class: "ai-overlay" },
-    el("div", { class: "ai-overlay-h" }, el("b", {}, title), el("span", { style: { flex: "1" } }), ...actions,
-      el("button", { class: "chip", onclick: () => box.remove() }, t("Fechar", "Close"))),
+    el("div", { class: "ai-overlay-h" }, el("b", {}, title), el("span", { class: "tb-spacer" }), ...actions,
+      el("button", { class: "btn", onclick: () => box.remove() }, t("Fechar", "Close"))),
     el("div", { class: "ai-overlay-b" }, body));
   host.append(box);
   return box;
@@ -435,8 +434,8 @@ LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você p
 - Respostas podem trazer **gráficos e tabelas** (Exportar CSV; **Abrir como painel** quando os dados vieram de uma rota conhecida) e **perguntas sugeridas** para continuar.
 - Enter envia, Shift+Enter quebra linha; o botão de enviar vira Parar durante a resposta.
 
-## Tema Moderno: chat
-No tema Moderno (escuro ou claro) o ASK vira um chat: abas **Histórico** e **Nova**, as últimas conversas, o gasto de hoje contra o teto, e em cada resposta **copiar** e **gerar de novo** (pergunta outra vez, com o mesmo contexto, na mesma conversa). O seletor **Chat Normal ▾** escolhe o modo da resposta: **Normal** (modelo e esforço dos Ajustes), **Rápido** (modelo mais barato, esforço baixo) e **Profundo** (modelo dos Ajustes com mais esforço, no mínimo alto). Voz e imagem ficam de fora: o ASK só lê os dados do terminal. Workflows, Otimizar, Novidades e Ajustes ficam no menu ⋯.
+## Conversa
+A barra lateral traz **Nova conversa**, **Workflows**, **Histórico**, **Ajustes**, as últimas conversas e o gasto de hoje contra o teto. Em cada resposta, **copiar** e **gerar de novo** (pergunta outra vez, com o mesmo contexto, na mesma conversa). O seletor **Chat Normal ▾**, ao lado de Enviar, escolhe o modo da resposta: **Normal** (modelo e esforço dos Ajustes), **Rápido** (modelo mais barato, esforço baixo) e **Profundo** (modelo dos Ajustes com mais esforço, no mínimo alto). Voz e imagem ficam de fora: o ASK só lê os dados do terminal.
 - Projetos e Drive do ASKB não existem aqui: não há onde guardar arquivos.
 
 Respostas de IA não são determinísticas e não são recomendação de investimento: confira as fontes.`;
@@ -468,8 +467,8 @@ LEDGER, PORT, PERF, RISK, snapshots and alerts stay out unless you allow them in
 - Answers may carry **charts and tables** (Export CSV; **Open as panel** when the data came from a known route) and **suggested follow-up questions**.
 - Enter sends, Shift+Enter adds a line; the send button becomes Stop while answering.
 
-## Modern theme: chat
-In the Modern theme (dark or light) ASK becomes a chat: **History** and **New** tabs, the latest conversations, today's spend against the ceiling, and on each answer **copy** and **regenerate** (asks again, with the same context, in the same conversation). The **Normal chat ▾** selector picks the answer mode: **Normal** (model and effort from Settings), **Fast** (cheapest model, low effort) and **Deep** (Settings model with more effort, at least high). Voice and image are left out: ASK only reads the terminal's data. Workflows, Optimize, What's New and Settings are in the ⋯ menu.
+## Thread
+The side bar has **New Thread**, **Workflows**, **History**, **Settings**, the latest conversations and today's spend against the ceiling. On each answer, **copy** and **regenerate** (asks again, with the same context, in the same conversation). The **Normal chat ▾** selector, next to Send, picks the answer mode: **Normal** (model and effort from Settings), **Fast** (cheapest model, low effort) and **Deep** (Settings model with more effort, at least high). Voice and image are left out: ASK only reads the terminal's data.
 - ASKB's Projects and Drive don't exist here: there is nowhere to keep files.
 
 AI answers are not deterministic and are not investment advice: check the sources.`;
@@ -500,12 +499,6 @@ function takePending(): string {
   }
 }
 
-// Chat layout of the modern themes (Etapa 1b, after references/nofiting-2026-10-31/17, 18 and 20): a header row
-// (Chat IA · Histórico · Nova · recent conversations · usage today · clear / help / more), messages labelled VOCÊ / IA
-// with copy and regenerate, and a composer with attach, the Enter hint, the answer mode and Enviar. The terminal,
-// navy and dark themes keep the ASKB layout above (left nav, centred home); the layout follows the theme live.
-const isChatTheme = () => (document.documentElement.dataset.theme ?? "").startsWith("modern");
-
 /** Answer modes (worker ai.py ask_mode): normal = model and ASK effort from Settings; fast = cheapest model at low
  *  effort; deep = Settings model one effort step up (at least high). Voice and image are left out: ASK reads only
  *  the terminal's data and has no audio or image input. */
@@ -532,8 +525,8 @@ register({
   aliases: ["IA", "AI"],
   usage: "ASK [pergunta] · PETR4 ASK",
   help: [
-    "Assistente de IA (Claude) no estilo do ASKB, que responde com os dados do próprio terminal: consulta as funções e o cache local e cita cada número com um chip de fonte e data ligado à consulta. Também abre telas de verdade (\u201cabre o gráfico da PETR4 com Bollinger\u201d abre um painel novo ao lado, com Desfazer; desligue em Ajustes → Executar ações automaticamente) e responde sobre a própria plataforma (\u201co que o terminal tem para volatilidade?\u201d) a partir do catálogo de funções. Barra lateral: Nova conversa, Workflows (resumo da empresa, preparar resultado, pós-evento, pares, riscos, o que mudou hoje…), Histórico e Ajustes; « recolhe a barra. Na caixa: Otimizar (reescreve a pergunta com o modelo mais barato), Workflows, clipe para anexar outro ativo ou uma lista do W como contexto, e enviar. Projetos e Drive do ASKB ficam de fora (não há armazenamento de arquivos). No tema Moderno a tela vira um chat (Histórico / Nova, copiar e gerar de novo por resposta) com modo de resposta Normal, Rápido (modelo mais barato) ou Profundo (mais esforço). Sua carteira fica de fora, a menos que você permita em Ajustes. Custo por uso da sua chave Anthropic, com teto diário em Ajustes. Respostas de IA não são determinísticas: confira as fontes.",
-    "ASKB-style AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a source-and-date chip tied to the query. It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History and Settings; « collapses it. In the box: Optimize (rewrites the question with the cheapest model), Workflows, a paperclip to attach another security or a W list as context, and send. ASKB's Projects and Drive are left out (there is no file storage). In the Modern theme the screen becomes a chat (History / New, copy and regenerate per answer) with a Normal, Fast (cheapest model) or Deep (more effort) answer mode. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
+    "Assistente de IA (Claude) no estilo do ASKB, que responde com os dados do próprio terminal: consulta as funções e o cache local e cita cada número com um chip de fonte e data ligado à consulta. Também abre telas de verdade (\u201cabre o gráfico da PETR4 com Bollinger\u201d abre um painel novo ao lado, com Desfazer; desligue em Ajustes → Executar ações automaticamente) e responde sobre a própria plataforma (\u201co que o terminal tem para volatilidade?\u201d) a partir do catálogo de funções. Barra lateral: Nova conversa, Workflows (resumo da empresa, preparar resultado, pós-evento, pares, riscos, o que mudou hoje…), Histórico e Ajustes; « recolhe a barra. Na caixa: Otimizar (reescreve a pergunta com o modelo mais barato), Workflows, clipe para anexar outro ativo ou uma lista do W como contexto, e enviar. Projetos e Drive do ASKB ficam de fora (não há armazenamento de arquivos). A barra lateral lista as últimas conversas; cada resposta tem copiar e gerar de novo, e o seletor ao lado de Enviar escolhe o modo de resposta Normal, Rápido (modelo mais barato) ou Profundo (mais esforço). Sua carteira fica de fora, a menos que você permita em Ajustes. Custo por uso da sua chave Anthropic, com teto diário em Ajustes. Respostas de IA não são determinísticas: confira as fontes.",
+    "ASKB-style AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a source-and-date chip tied to the query. It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History and Settings; « collapses it. In the box: Optimize (rewrites the question with the cheapest model), Workflows, a paperclip to attach another security or a W list as context, and send. ASKB's Projects and Drive are left out (there is no file storage). The side bar lists the latest conversations; each answer has copy and regenerate, and the selector next to Send picks a Normal, Fast (cheapest model) or Deep (more effort) answer mode. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
   ],
   async render(v) {
     const AC: AiChart = await import("./aichart");
@@ -556,15 +549,15 @@ register({
     const pending = takePending();
     const question = pending ? "" : (sec && tl[0] === sec ? tl.slice(1) : tl).join(" ").trim();
 
-    // ---- skeleton: nav | main (ASKB layout) or header / main (chat layout of the modern themes)
-    const chat = isChatTheme();
+    // ---- skeleton, one layout in both themes: a left nav as in reference 3 (New Thread, Workflows, History, Settings,
+    // the latest conversations, the model and today's spend, « to collapse it) and the main area (home or thread).
     let askMode: AskMode = loadMode();
-    const root = el("div", { class: `ai-ask${chat ? " ai-chat" : load<boolean>("pbb.ask.nav.collapsed", false) ? " ai-collapsed" : ""}` });
+    const root = el("div", { class: `ai-ask${load<boolean>("pbb.ask.nav.collapsed", false) ? " ai-collapsed" : ""}` });
     const main = el("div", { class: "ai-main" });
     const navItem = (ic: keyof typeof ICONS, pt: string, en: string, onclick: (e: Event) => void) =>
-      el("button", { class: "ai-nav-i", title: t(pt, en), onclick }, icon(ic), el("span", {}, t(pt, en)));
+      el("button", { class: "ai-nav-i", title: t(pt, en), onclick }, icon(ic), el("span", {}, t(pt, en))) as HTMLButtonElement;
     const metaEl = el("div", { class: "ai-nav-meta" });
-    const collBtn = el("button", { class: "ai-nav-coll" }) as HTMLButtonElement;
+    const collBtn = el("button", { class: "ibtn ai-nav-coll" }) as HTMLButtonElement;
     const paintColl = () => {
       const c = root.classList.contains("ai-collapsed");
       collBtn.replaceChildren(icon(c ? "expand" : "collapse", "", 1.7));
@@ -573,60 +566,46 @@ register({
     };
     collBtn.onclick = () => { root.classList.toggle("ai-collapsed"); save("pbb.ask.nav.collapsed", root.classList.contains("ai-collapsed")); paintColl(); };
     paintColl();
+    const openSettings = () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main); };
+    const newNav = navItem("newThread", "Nova conversa", "New Thread", () => newThread());
     const wfNav = navItem("workflows", "Workflows", "Workflows", () => workflowsPop(wfNav, "right"));
-    const histNav = navItem("history", "Histórico", "History", () => history());
-    const nav = el("nav", { class: "ai-nav" },
-      navItem("newThread", "Nova conversa", "New Thread", () => newThread()),
-      wfNav, histNav,
-      navItem("settings", "Ajustes", "Settings", () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main); }),
-      el("div", { class: "ai-nav-fill" }), metaEl, collBtn);
-
-    // ---- chat header: Chat IA · Histórico | Nova · recent conversations · usage today · clear, help, more
-    const chTab = (ic: Node, pt: string, en: string, title: [string, string], onclick: () => void) =>
-      el("button", { class: "ai-ch-tab", title: t(...title), onclick }, ic, el("span", {}, t(pt, en))) as HTMLButtonElement;
-    const histTab = chTab(svgIcon("clock", 13), "Histórico", "History", ["Conversas anteriores", "Earlier conversations"], () => {
+    const histNav = navItem("history", "Histórico", "History", () => {
       if (main.querySelector(".ai-sheet.ai-hist-sheet")) { main.querySelector(".ai-sheet")?.remove(); paintTabs(); } else history();
     });
-    const newTab = chTab(svgIcon("plus", 13), "Nova", "New", ["Nova conversa (a atual fica no Histórico)", "New conversation (the current one stays in History)"], () => newThread());
-    const convTabs = el("div", { class: "ai-ch-convs" });
-    const usageEl = el("span", { class: "ai-ch-use" });
-    const modelEl = el("span", { class: "ai-ch-model" });
-    const chIcon = (ic: Node, title: [string, string], onclick: (e: Event) => void) =>
-      el("button", { class: "ai-ch-ib", title: t(...title), "aria-label": t(...title), onclick }, ic) as HTMLButtonElement;
-    const moreBtn = chIcon(icon("more", "", 1.5), ["Mais: Workflows, Otimizar, Novidades, Ajustes", "More: Workflows, Optimize, What's New, Settings"],
-                           () => openMenu(moreBtn, moreItems(), { plain: true, alignRight: true }));
-    const header = el("div", { class: "ai-ch" },
-      el("span", { class: "ai-ch-t" }, icon("chat", "", 1.6), el("b", {}, t("Chat IA", "AI Chat"))),
-      histTab, newTab, convTabs, el("span", { class: "ai-ch-fill" }), usageEl, modelEl,
-      chIcon(icon("trash", "", 1.6), ["Apagar esta conversa", "Delete this conversation"], () => clearConv()),
-      chIcon(svgIcon("help", 14), ["Primeiros passos do ASK", "ASK: Get Started"], () => guide()),
-      moreBtn);
+    // the latest conversations under the nav items (History lists them all)
+    const convTabs = el("div", { class: "ai-nav-convs" });
+    const nav = el("nav", { class: "ai-nav" }, newNav, wfNav, histNav,
+      navItem("settings", "Ajustes", "Settings", () => openSettings()),
+      convTabs, el("div", { class: "ai-nav-fill" }), metaEl, collBtn);
+
+    // ---- thread head: the conversation's title; delete it, Get Started, What's New
+    const headTitle = el("span", { class: "ai-head-t" });
+    const headBtn = (ic: Node, title: [string, string], onclick: (e: Event) => void) =>
+      el("button", { class: "ibtn", title: t(...title), "aria-label": t(...title), onclick }, ic) as HTMLButtonElement;
+    const head = el("div", { class: "ai-head" }, headTitle, el("span", { class: "tb-spacer" }),
+      headBtn(icon("trash", "", 1.6), ["Apagar esta conversa", "Delete this conversation"], () => clearConv()),
+      headBtn(icon("flag", "", 1.6), ["Primeiros passos do ASK", "ASK: Get Started"], () => guide()),
+      headBtn(icon("megaphone", "", 1.6), ["Novidades", "What's New"], () => whatsNew()));
     let recent: any[] = [];
     function paintTabs() {
-      if (!chat) return;
-      convTabs.replaceChildren(...recent.slice(0, 3).map((c) =>
-        el("button", { class: `ai-ch-conv${c.id === convId ? " ai-on" : ""}`, title: c.title || c.id,
-                       onclick: () => { main.querySelector(".ai-sheet")?.remove(); if (c.id !== convId) openConv(c.id); else paintTabs(); } },
-          c.title || c.id)));
+      const cur = recent.find((c) => c.id === convId);
+      headTitle.textContent = cur?.title || (convId ? "" : t("Nova conversa", "New Thread"));
+      headTitle.title = headTitle.textContent ?? "";
+      const items = recent.slice(0, 5);
+      convTabs.replaceChildren(...(items.length ? [el("div", { class: "ai-nav-cap" }, t("Recentes", "Recent"))] : []),
+        ...items.map((c) =>
+          el("button", { class: `ai-nav-conv${c.id === convId ? " ai-on" : ""}`, title: c.title || c.id,
+                         onclick: () => { main.querySelector(".ai-sheet")?.remove(); if (c.id !== convId) openConv(c.id); else paintTabs(); } },
+            c.title || c.id)));
       const hist = !!main.querySelector(".ai-sheet.ai-hist-sheet");
-      histTab.classList.toggle("ai-on", hist);
-      newTab.classList.toggle("ai-on", !hist && !convId);
+      histNav.classList.toggle("ai-on", hist);
+      newNav.classList.toggle("ai-on", !hist && !convId);
     }
     async function refreshTabs() {
-      if (!chat) return;
       try {
         recent = (await api("/api/ai/conv", { signal: v.signal })).items ?? [];
-      } catch { /* the tabs are a shortcut: History still lists every conversation */ }
+      } catch { /* the list is a shortcut: History still lists every conversation */ }
       paintTabs();
-    }
-    function moreItems() {
-      return [
-        { label: "Workflows", run: () => workflowsPop(moreBtn, "above") },
-        { label: t("Otimizar a pergunta", "Optimize the question"), run: () => optimize() },
-        { label: t("Anexar ativo ou lista do W", "Attach a security or W list"), run: () => attachPop(clipBtn) },
-        { label: t("Novidades", "What's New"), run: () => whatsNew(), sep: true },
-        { label: t("Ajustes da IA", "AI settings"), run: () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main); } },
-      ];
     }
     async function clearConv() {
       if (!convId) return newThread();
@@ -641,8 +620,7 @@ register({
       newThread();
     }
 
-    if (chat) root.append(header, main);
-    else root.append(nav, main);
+    root.append(nav, main);
     v.tool.replaceChildren();
     v.body.replaceChildren(root);
     v.subtitle(sec ? `${sec}` : t("pergunte qualquer coisa", "ask anything"));
@@ -652,40 +630,39 @@ register({
     const attEl = el("div", { class: "ai-att" });
     const undoEl = el("div", { class: "ai-undo", hidden: true });
     const ctl = (ic: keyof typeof ICONS, label: string, title: string, onclick: (e: Event) => void) =>
-      el("button", { class: "ai-ctl", title, onclick }, icon(ic), label ? el("span", {}, label) : null) as HTMLButtonElement;
+      el("button", { class: "btn ghost sm ai-ctl", title, "aria-label": label || title, onclick }, icon(ic), label ? el("span", {}, label) : null) as HTMLButtonElement;
     const optBtn = ctl("wand", t("Otimizar", "Optimize"), t("Reescreve a pergunta para ficar mais específica (modelo mais barato; conta no teto diário)",
                                                             "Rewrites the question to be more specific (cheapest model; counts toward the daily ceiling)"), () => optimize());
     const wfBtn = ctl("workflows", "Workflows", t("Roteiros prontos", "Ready-made scripts"), () => workflowsPop(wfBtn, "above"));
     const clipBtn = ctl("clip", "", t("Anexar um ativo ou uma lista do W como contexto", "Attach a security or a W list as context"), () => attachPop(clipBtn));
-    const sendBtn = el("button", { class: "ai-send" }) as HTMLButtonElement;
+    const sendBtn = el("button", { class: "btn primary ai-send" }) as HTMLButtonElement;
     const paintSend = () => {
-      sendBtn.replaceChildren(...(chat ? [icon(busy ? "stop" : "send", "", busy ? 2 : 1.7), el("span", {}, busy ? t("Parar", "Stop") : t("Enviar", "Send"))]
-                                      : [icon(busy ? "stop" : "up", "", 2.2)]));
+      sendBtn.replaceChildren(icon(busy ? "stop" : "send", "", busy ? 2 : 1.7), el("span", {}, busy ? t("Parar", "Stop") : t("Enviar", "Send")));
       sendBtn.title = busy ? t("Parar", "Stop") : t("Enviar (Enter)", "Send (Enter)");
+      sendBtn.classList.toggle("primary", !busy);  // Stop is a plain button: the blue one always sends
     };
     paintSend();
     sendBtn.onclick = () => (busy ? busy.abort() : send(ta.value));
-    // Chat composer: answer mode ("Chat Normal ▾"); the worker maps each mode onto a real model and effort.
-    const modeBtn = el("button", { class: "ai-mode" }) as HTMLButtonElement;
+    // Answer mode ("Chat Normal ▾"); the worker maps each mode onto a real model and effort.
+    const modeBtn = el("button", { class: "btn ghost sm ai-mode" }) as HTMLButtonElement;
     const paintMode = () => {
       const m = ASK_MODES.find((x) => x[0] === askMode)!;
-      modeBtn.replaceChildren(icon("chat", "", 1.6), el("span", {}, t(m[1], m[2])), icon("caret", "", 1.8));
+      modeBtn.replaceChildren(el("span", {}, t(m[1], m[2])), icon("caret", "", 1.8));
       const mm = modeModel(st, askMode);
       modeBtn.title = `${t("Modo de resposta", "Answer mode")}: ${t(m[3], m[4])}${mm ? ` (${mm})` : ""}`;
-      modelEl.textContent = mm;
-      modelEl.title = t("Modelo e esforço do modo de resposta escolhido", "Model and effort of the chosen answer mode");
+      paintMeta();
     };
     modeBtn.onclick = () => openMenu(modeBtn, ASK_MODES.map(([id, pt, en, dpt, den]) => {
       const mm = modeModel(st, id);
       return { label: `${t(pt, en)} — ${mm || t(dpt, den)}`, checked: id === askMode,
                run: () => { askMode = id; save(MODE_KEY, id); paintMode(); ta.focus(); } };
     }), { plain: true });
-    const box = chat
-      ? el("div", { class: "ai-box" }, undoEl, attEl, ta,
-          el("div", { class: "ai-ctrls" }, clipBtn,
-            el("span", { class: "ai-hint" }, t("Enter envia · Shift+Enter quebra linha", "Enter sends · Shift+Enter adds a line")),
-            el("span", { class: "ai-ch-fill" }), modeBtn, sendBtn))
-      : el("div", { class: "ai-box" }, undoEl, ta, el("div", { class: "ai-ctrls" }, attEl, optBtn, wfBtn, clipBtn, sendBtn));
+    const box = el("div", { class: "ai-box" }, undoEl, attEl, ta,
+      el("div", { class: "ai-ctrls" }, clipBtn, optBtn, wfBtn,
+        el("span", { class: "ai-hint" }, t("Enter envia · Shift+Enter quebra linha", "Enter sends · Shift+Enter adds a line")),
+        el("span", { class: "tb-spacer" }), modeBtn, sendBtn));
+    // a click on the box's empty space types in the question
+    box.addEventListener("mousedown", (e) => { if (e.target === box || (e.target as HTMLElement).classList?.contains("ai-ctrls")) { e.preventDefault(); ta.focus(); } });
     const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 220)}px`; };
     ta.addEventListener("input", () => { grow(); undoEl.hidden = true; });
     ta.addEventListener("keydown", (e) => {
@@ -704,8 +681,8 @@ register({
     paintAttach();
 
     // ---- home
-    const keyNote = el("div", { class: "ai-keynote", hidden: true }, noKeyText());
-    const newsDot = el("i", { class: "ai-dot", hidden: load<string>("pbb.ask.news.seen", "") === NEWS_ID });
+    const keyNote = el("div", { class: "note warn ai-keynote", hidden: true }, noKeyText());
+    const newsDot = el("i", { class: "dot info ai-newsdot", hidden: load<string>("pbb.ask.news.seen", "") === NEWS_ID });
     const boxSlot = el("div", { class: "ai-boxslot" });
     const home = el("div", { class: "ai-home" },
       logo(),
@@ -714,8 +691,8 @@ register({
       el("div", { class: "ai-tag" }, t("Analise mercados. Descubra insights. Acelere fluxos.", "Analyze markets. Uncover insights. Accelerate workflows.")),
       boxSlot,
       el("div", { class: "ai-btns" },
-        el("button", { class: "ai-obtn", onclick: () => guide() }, icon("flag"), el("span", {}, t("Primeiros passos", "Get Started"))),
-        el("button", { class: "ai-obtn", onclick: () => whatsNew() }, icon("megaphone"), el("span", {}, t("Novidades", "What's New")), newsDot)),
+        el("button", { class: "btn", onclick: () => guide() }, icon("flag"), el("span", {}, t("Primeiros passos", "Get Started"))),
+        el("button", { class: "btn", onclick: () => whatsNew() }, icon("megaphone"), el("span", {}, t("Novidades", "What's New")), newsDot)),
       keyNote);
 
     // ---- thread
@@ -726,11 +703,7 @@ register({
     const disc = el("div", { class: "ai-disc" }, t("As respostas são geradas por IA (Claude). Confira as fontes; não é recomendação de investimento.",
                                                    "Answers are generated by AI (Claude). Check the sources; this is not investment advice."));
     const footIn = el("div", { class: "ai-foot-in" }, down);
-    const thread = el("div", { class: "ai-thread" }, log, el("div", { class: "ai-foot" }, footIn));
-    // Chat layout: the empty thread says what to do (reference 17); the disclaimer goes with it.
-    const emptyEl = el("div", { class: "ai-cempty", hidden: true },
-      el("div", {}, t("Envie uma mensagem e acompanhe a resposta em tempo real.", "Send a message and follow the answer as it is written.")), disc);
-    if (chat) log.prepend(emptyEl);
+    const thread = el("div", { class: "ai-thread" }, head, log, el("div", { class: "ai-foot" }, footIn));
     const gap = () => log.scrollHeight - log.scrollTop - log.clientHeight;
     const updDown = () => { down.hidden = gap() < 60; };
     log.addEventListener("scroll", updDown);
@@ -739,45 +712,25 @@ register({
     v.onDispose(() => { ro.disconnect(); busy?.abort(); closePops(); });
 
     function showHome() {
-      if (chat) {
-        mode = "home";
-        emptyEl.hidden = false;
-        emptyEl.append(disc);  // the disclaimer sits with the empty state, then under the box once a thread shows
-        showChat();
-        return;
-      }
       mode = "home";
-      optBtn.hidden = false;
       ta.rows = 2;
       ta.placeholder = t("Pergunte qualquer coisa...", "Ask anything...");
       boxSlot.replaceChildren(box);
+      home.append(keyNote);
+      keyNote.hidden = !st || !!st.key;
       main.replaceChildren(home);
-      keyNote.hidden = !st || !!st.key;
-      grow();
-    }
-    function showChat() {
-      ta.rows = 2;
-      ta.placeholder = t("Digite sua mensagem…", "Type your message…");
-      keyNote.hidden = !st || !!st.key;
-      footIn.replaceChildren(down, keyNote, box, ...(mode === "thread" ? [disc] : []));
-      main.replaceChildren(thread);
       grow();
       paintTabs();
     }
     function showThread() {
-      if (chat) {
-        mode = "thread";
-        emptyEl.hidden = true;
-        showChat();
-        return;
-      }
       mode = "thread";
-      optBtn.hidden = true;  // the reference's follow-up box has Workflows, attach and send only
       ta.rows = 1;
       ta.placeholder = t("Pergunte mais", "Ask Follow Up");
-      footIn.replaceChildren(down, box, disc);
+      keyNote.hidden = !st || !!st.key;
+      footIn.replaceChildren(down, keyNote, box, disc);
       main.replaceChildren(thread);
       grow();
+      paintTabs();
     }
 
     // ---- popovers
@@ -1073,14 +1026,14 @@ register({
       main.querySelector(".ai-sheet")?.remove();
       const s = el("div", { class: "ai-sheet" },
         el("div", { class: "ai-sheet-h" }, el("div", { class: "ai-sheet-hi" }, el("b", {}, title),
-          el("button", { title: t("Fechar", "Close"), onclick: () => { s.remove(); paintTabs(); } }, "×"))),
+          el("button", { class: "ibtn", title: t("Fechar", "Close"), "aria-label": t("Fechar", "Close"), onclick: () => { s.remove(); paintTabs(); } }, "×"))),
         el("div", { class: "ai-sheet-b" }, el("div", { class: "ai-sheet-in" }, ...body)));
       main.append(s);
       return s;
     }
     function guide() {
       sheet(t("Primeiros passos", "Get Started"), md(t(GUIDE_PT, GUIDE_EN)),
-        el("div", { class: "ai-meta", style: { marginTop: "12px" } },
+        el("div", { class: "ai-meta ai-guide-foot" },
           st ? `${t("Hoje", "Today")}: ${usd(st.spent_today)} ${t("de", "of")} ${usd(st.settings.budget_usd)} · ${t("carteira", "portfolio")}: ${st.settings.allow_portfolio ? t("permitida", "allowed") : t("bloqueada", "blocked")} · web: ${st.settings.allow_web ? t("ligada", "on") : t("desligada", "off")}` : ""));
     }
     function whatsNew() {
@@ -1101,7 +1054,7 @@ register({
           el("div", { class: `ai-hist${c.id === convId ? " ai-cur" : ""}`, onclick: () => { s.remove(); if (c.id !== convId) openConv(c.id); else paintTabs(); } },
             el("span", { class: "ai-hist-t", title: c.title || c.id }, c.title || c.id),
             el("span", { class: "ai-hist-d" }, dateTime(c.updated)),
-            el("button", { title: t("Apagar conversa", "Delete conversation"), onclick: async (e: Event) => {
+            el("button", { class: "ibtn sm", title: t("Apagar conversa", "Delete conversation"), "aria-label": t("Apagar conversa", "Delete conversation"), onclick: async (e: Event) => {
               e.stopPropagation();
               if (c.id === convId) busy?.abort();
               try {
@@ -1131,25 +1084,30 @@ register({
       refreshTabs();
     }
 
+    /** The nav's foot: the model of the chosen answer mode, then today's spend against the ceiling (in the warning
+     *  colour from 80 % of it). */
+    function paintMeta() {
+      if (!st) return;
+      const m = st.models.find((x: any) => x.id === st.settings.model);
+      const label = modeModel(st, askMode) || (m?.label ?? st.settings.model);
+      const budget = Number(st.settings.budget_usd) || 0;
+      metaEl.replaceChildren(el("div", { class: "ai-nav-model" }, label),
+        el("div", { class: "ai-nav-use" }, el("b", {}, usd(st.spent_today)), ` / ${num(budget, 2)} · ${t("hoje", "today")}`));
+      metaEl.classList.toggle("ai-warn", budget > 0 && st.spent_today >= 0.8 * budget);
+      metaEl.title = t(`Gasto de IA hoje: ${usd(st.spent_today)} de ${usd(budget)} (teto diário em Ajustes)`,
+                       `AI spend today: ${usd(st.spent_today)} of ${usd(budget)} (daily ceiling in Settings)`);
+      paintColl();
+    }
+
     async function refreshMeta() {
       try {
         st = await aiStatus(v.signal);
         const m = st.models.find((x: any) => x.id === st.settings.model);
         const label = m?.label ?? st.settings.model;
-        metaEl.textContent = `${label} · ${t("hoje", "today")} ${usd(st.spent_today)} / ${usd(st.settings.budget_usd)}`;
-        paintColl();
         v.status({ source: "Anthropic (Claude)", base: `${label} · ${t("hoje", "today")} ${usd(st.spent_today)} / ${usd(st.settings.budget_usd)}`,
                    badge: st.key ? "fresh" : "stale", badgeText: st.key ? t("IA pronta", "AI ready") : t("sem chave", "no key") });
         keyNote.hidden = !!st.key;
-        if (!chat && !st.key && mode === "thread" && !disc.previousElementSibling?.classList.contains("ai-keynote")) disc.before(el("div", { class: "ai-keynote" }, noKeyText()));
-        if (chat) {
-          const budget = Number(st.settings.budget_usd) || 0;
-          usageEl.replaceChildren(el("b", {}, usd(st.spent_today)), ` / ${num(budget, 2)}`, el("span", { class: "ai-ch-use-l" }, ` · ${t("hoje", "today")}`));
-          usageEl.classList.toggle("ai-warn", budget > 0 && st.spent_today >= 0.8 * budget);
-          usageEl.title = t(`Gasto de IA hoje: ${usd(st.spent_today)} de ${usd(budget)} (teto diário em Ajustes)`,
-                            `AI spend today: ${usd(st.spent_today)} of ${usd(budget)} (daily ceiling in Settings)`);
-          paintMode();
-        }
+        paintMode();
       } catch (e) {
         showError(v, e);
       }
@@ -1160,11 +1118,7 @@ register({
       const att: Attach[] = ctx?.attach ?? [];
       const attLine = att.length ? el("span", { class: "ai-ubub-att" }, `${t("anexos", "attached")}: ${att.map((a) => (a.kind === "security" ? a.id : `W ${a.name}`)).join(" · ")}`)
         : typeof ctx?.wf === "string" && ctx.wf ? el("span", { class: "ai-ubub-att" }, `Workflow: ${ctx.wf}`) : null;
-      if (chat) {
-        col.append(el("div", { class: "ai-msg ai-msg-u" }, el("span", { class: "ai-who" }, t("VOCÊ", "YOU")), el("div", { class: "ai-msg-b" }, text, attLine)));
-        return;
-      }
-      col.append(el("div", { class: "ai-u" }, el("div", { class: "ai-ubub" }, text, attLine)));
+      col.append(el("div", { class: "ai-u", role: "group", "aria-label": t("VOCÊ", "YOU") }, el("div", { class: "ai-ubub" }, text, attLine)));
     }
 
     /** An answer as plain text for the clipboard: [Tn] markers become "[source · id · date]". */
@@ -1181,8 +1135,8 @@ register({
       }).replace(/\*\*([^*]+)\*\*/g, "$1").trim();
     }
 
-    /** One answer. q: the question it answers (chat layout: Regenerate asks it again, with its context, as a new
-     *  turn of the same conversation). */
+    /** One answer. q: the question it answers (Regenerate asks it again, with its context, as a new turn of the same
+     *  conversation). */
     function answerBlock(q?: { text: string; ctx?: any }) {
       const progress = el("div", { class: "ai-progress" });
       const answer = el("div", { class: "ai-ans" });
@@ -1194,30 +1148,25 @@ register({
       const fups = el("div", { class: "aio-fupw" });
       const foot = el("div", { class: "ai-meta" });
       const raw = { text: "" };
-      let blk: HTMLElement;
-      if (chat) {
-        const copyBtn = el("button", { class: "ai-msg-ib", title: t("Copiar resposta", "Copy answer"), "aria-label": t("Copiar resposta", "Copy answer") },
-          icon("copy", "", 1.6)) as HTMLButtonElement;
-        copyBtn.onclick = async () => {
-          const txt = plainAnswer(raw.text);
-          if (!txt) return;
-          try {
-            await navigator.clipboard.writeText(txt);
-            copyBtn.replaceChildren(icon("check", "", 1.9));
-            setTimeout(() => copyBtn.replaceChildren(icon("copy", "", 1.6)), 1200);
-          } catch {
-            toast(t("Não foi possível copiar", "Could not copy"));
-          }
-        };
-        const regen = q ? el("button", { class: "ai-msg-ib", title: t("Gerar de novo (pergunta outra vez nesta conversa)", "Regenerate (asks again in this conversation)"),
-                                          "aria-label": t("Gerar de novo", "Regenerate"),
-                                          onclick: () => (busy ? toast(t("Aguarde a resposta atual ou pare-a", "Wait for the current answer or stop it")) : send(q.text, q.ctx ?? {})) },
-                                icon("regen", "", 1.6)) : null;
-        blk = el("div", { class: "ai-a ai-msg ai-msg-a" }, el("span", { class: "ai-who" }, t("IA", "AI")),
-          el("div", { class: "ai-msg-b" }, progress, outs, answer, srcs, sug, fups, foot), el("div", { class: "ai-msg-acts" }, copyBtn, regen));
-      } else {
-        blk = el("div", { class: "ai-a" }, icon("spark", "ai-spark", 1.4), progress, outs, answer, srcs, sug, fups, foot);
-      }
+      const copyBtn = el("button", { class: "ibtn sm", title: t("Copiar resposta", "Copy answer"), "aria-label": t("Copiar resposta", "Copy answer") },
+        icon("copy", "", 1.6)) as HTMLButtonElement;
+      copyBtn.onclick = async () => {
+        const txt = plainAnswer(raw.text);
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+          copyBtn.replaceChildren(icon("check", "", 1.9));
+          setTimeout(() => copyBtn.replaceChildren(icon("copy", "", 1.6)), 1200);
+        } catch {
+          toast(t("Não foi possível copiar", "Could not copy"));
+        }
+      };
+      const regen = q ? el("button", { class: "ibtn sm", title: t("Gerar de novo (pergunta outra vez nesta conversa)", "Regenerate (asks again in this conversation)"),
+                                        "aria-label": t("Gerar de novo", "Regenerate"),
+                                        onclick: () => (busy ? toast(t("Aguarde a resposta atual ou pare-a", "Wait for the current answer or stop it")) : send(q.text, q.ctx ?? {})) },
+                              icon("regen", "", 1.6)) : null;
+      const blk = el("div", { class: "ai-a", role: "group", "aria-label": t("IA", "AI") }, icon("spark", "ai-spark", 1.4), progress, outs, answer, srcs, sug, fups,
+        el("div", { class: "ai-a-foot" }, el("span", { class: "ai-a-acts" }, copyBtn, regen), foot));
       col.append(blk);
       const focusTool = (n: number) => {
         srcs.open = true;
@@ -1350,7 +1299,7 @@ register({
         const d = await post("/api/ai/optimize", { text, ctx: { security: sec, fn: v.ctx.fn, attach: attach.length ? attach : undefined } });
         refreshMeta();
         // Sent or edited while the rewrite was on its way: keep what the user has now.
-        if ((!chat && mode !== "home") || busy || ta.value.trim() !== text) {
+        if (busy || ta.value.trim() !== text) {
           toast(t("Pergunta otimizada descartada: a pergunta mudou enquanto era reescrita", "Optimized question discarded: the question changed while it was being rewritten"));
           return;
         }
@@ -1418,7 +1367,7 @@ register({
           method: "POST", headers: { "Content-Type": "application/json" }, signal: busy.signal,
           // The function catalogue goes with a conversation's first question (and once per panel render, in case
           // the build changed); the worker keeps it with the conversation for the follow-ups.
-          body: JSON.stringify({ conv_id: convId, text, ctx, ...(chat ? { mode: askMode } : {}),
+          body: JSON.stringify({ conv_id: convId, text, ctx, mode: askMode,
                                  ...(pin?.length ? { pin_tools: pin } : {}),
                                  ...(!convId || !catalogueSent ? { functions: functionCatalogue() } : {}) }),
         });
@@ -1490,13 +1439,7 @@ register({
       }
     }
 
-    // The layout follows the theme: switching between a modern theme and terminal/navy/dark re-renders the panel
-    // (the conversation is reloaded from the worker; a question tail is not asked again).
-    if (chat) paintMode();
-    const themeObs = new MutationObserver(() => { if (isChatTheme() !== chat) v.retail(v.ctx.tails); });
-    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    v.onDispose(() => themeObs.disconnect());
-
+    paintMode();
     await refreshMeta();
     refreshTabs();
     loadWorkflows();
@@ -1533,46 +1476,52 @@ function policyBox(p: any): HTMLElement {
 function settingsForm(v: View, done: () => void, host?: HTMLElement) {
   aiStatus().then((st) => {
     const s = st.settings;
-    const model = el("select", {}, ...st.models.map((m: any) =>
+    const model = el("select", { class: "field" }, ...st.models.map((m: any) =>
       el("option", { value: m.id, selected: m.id === s.model }, `${m.label} — US$ ${m.price[0]}/${m.price[1]} por M tokens`))) as HTMLSelectElement;
-    const budget = el("input", { type: "number", min: "0", max: "500", step: "0.5", value: String(s.budget_usd), style: { width: "80px" } }) as HTMLInputElement;
+    const budget = el("input", { class: "field num ai-set-n", type: "number", min: "0", max: "500", step: "0.5", value: String(s.budget_usd) }) as HTMLInputElement;
     // Cost policy (C14, docs/ask-cost.md): per-call / per-question limits next to the daily ceiling, and what is reserved now.
     const pol = st.policy ?? {};
     const limit = (k: string, step: string) => {
       const [lo, hi] = pol.ranges?.[k] ?? [0, 500];
-      return el("input", { type: "number", min: String(lo), max: String(hi), step, value: String(s[k] ?? pol[k] ?? ""), style: { width: "80px" } }) as HTMLInputElement;
+      return el("input", { class: "field num ai-set-n", type: "number", min: String(lo), max: String(hi), step, value: String(s[k] ?? pol[k] ?? "") }) as HTMLInputElement;
     };
     const callUsd = limit("call_usd", "0.5"), turnUsd = limit("turn_usd", "0.5"), maxOut = limit("max_output_tokens", "1024");
-    const effort =(k: string) => el("select", { "data-k": k }, ...st.efforts.map((e: string) => el("option", { value: e, selected: s.effort[k] === e }, e))) as HTMLSelectElement;
+    const effort = (k: string) => el("select", { class: "field", "data-k": k }, ...st.efforts.map((e: string) => el("option", { value: e, selected: s.effort[k] === e }, e))) as HTMLSelectElement;
     const efforts = Object.keys(s.effort).map(effort);
-    const port = el("input", { type: "checkbox", checked: s.allow_portfolio }) as HTMLInputElement;
-    const web = el("input", { type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
-    const auto = el("input", { type: "checkbox", checked: s.auto_actions !== false }) as HTMLInputElement;
+    const port = el("input", { class: "switch", type: "checkbox", checked: s.allow_portfolio }) as HTMLInputElement;
+    const web = el("input", { class: "switch", type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
+    const auto = el("input", { class: "switch", type: "checkbox", checked: s.auto_actions !== false }) as HTMLInputElement;
     const labels: Record<string, [string, string]> = { ask: ["ASK", "ASK"], summary: ["Resumo de documento", "Document summary"], doc_qa: ["Pergunta a documento", "Document question"],
                                                        news: ["Resumo de notícias", "News brief"], sql: ["SQL em linguagem natural", "Plain-language SQL"] };
-    const form = el("div", { class: "ai-form" },
-      el("label", {}, el("span", {}, t("Modelo", "Model")), model),
-      el("label", {}, el("span", {}, t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)")), budget,
-        el("span", { class: "muted" }, `${t("hoje", "today")} ${usd(st.spent_today)}`)),
-      el("label", { title: t("Nenhuma chamada ao modelo pode reservar mais que isto no pior caso; a saída é reduzida para caber, ou a chamada é recusada.",
-                             "No model call may reserve more than this in the worst case; its output is lowered to fit, or the call is refused.") },
-        el("span", {}, t("Limite por chamada (US$, pior caso)", "Per-call limit (US$, worst case)")), callUsd),
-      el("label", { title: t("O que uma pergunta do ASK (todas as etapas) pode gastar.", "What one ASK question (all its steps) may spend.") },
-        el("span", {}, t("Limite por pergunta (US$)", "Per-question limit (US$)")), turnUsd),
-      el("label", { title: t("Teto de tokens de saída (raciocínio incluído) de cada chamada.", "Output-token cap (thinking included) of each call.") },
-        el("span", {}, t("Máx. de tokens de saída por chamada", "Max output tokens per call")), maxOut,
-        pol.output_reserve_usd != null ? el("span", { class: "muted" }, `${t("reserva", "reserves")} ${usd(pol.output_reserve_usd)} + ${t("entrada", "input")}`) : ""),
-      ...efforts.map((sel) => el("label", {}, el("span", {}, `${t("Esforço", "Effort")}: ${t(...(labels[sel.dataset.k!] ?? [sel.dataset.k!, sel.dataset.k!]))}`), sel)),
-      el("label", {}, el("span", {}, t("Permitir acesso à carteira (LEDGER, PORT, PERF, RISK…)", "Allow portfolio access (LEDGER, PORT, PERF, RISK…)")), port),
-      el("label", {}, el("span", {}, t("Permitir busca na web (US$ 0,01 por busca)", "Allow web search (US$ 0.01 per search)")), web),
-      el("label", { title: t("Ligado: o ASK abre os painéis que pedir (com Desfazer). Desligado: mostra um botão para você abrir.",
-                             "On: ASK opens the panels it asks for (with Undo). Off: it shows a button for you to open.") },
-        el("span", {}, t("Executar ações automaticamente (abrir painéis)", "Run actions automatically (open panels)")), auto),
-      el("div", { class: "muted", style: { marginTop: "8px" } },
+    // reference 8: label and muted description at the left, the control at the right
+    const row = (label: string, desc: string | Node | null, ...ctl: (Node | string)[]) => el("label", { class: "ai-set-row" },
+      el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, label), desc ? el("span", { class: "ai-set-d" }, desc) : null),
+      el("span", { class: "ai-set-c" }, ...ctl));
+    const form = el("div", { class: "ai-set" },
+      el("div", { class: "ai-set-h" }, t("Modelo e custo", "Model and cost")),
+      row(t("Modelo", "Model"), null, model),
+      row(t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)"), `${t("hoje", "today")} ${usd(st.spent_today)}`, budget),
+      row(t("Limite por chamada (US$, pior caso)", "Per-call limit (US$, worst case)"),
+          t("Nenhuma chamada ao modelo pode reservar mais que isto no pior caso; a saída é reduzida para caber, ou a chamada é recusada.",
+            "No model call may reserve more than this in the worst case; its output is lowered to fit, or the call is refused."), callUsd),
+      row(t("Limite por pergunta (US$)", "Per-question limit (US$)"), t("O que uma pergunta do ASK (todas as etapas) pode gastar.", "What one ASK question (all its steps) may spend."), turnUsd),
+      row(t("Máx. de tokens de saída por chamada", "Max output tokens per call"),
+          [t("Teto de tokens de saída (raciocínio incluído) de cada chamada.", "Output-token cap (thinking included) of each call."),
+           pol.output_reserve_usd != null ? ` ${t("reserva", "reserves")} ${usd(pol.output_reserve_usd)} + ${t("entrada", "input")}` : ""].join(""), maxOut),
+      el("div", { class: "ai-set-h" }, t("Esforço", "Effort")),
+      ...efforts.map((sel) => row(`${t("Esforço", "Effort")}: ${t(...(labels[sel.dataset.k!] ?? [sel.dataset.k!, sel.dataset.k!]))}`, null, sel)),
+      el("div", { class: "ai-set-h" }, t("Dados e ações", "Data and actions")),
+      row(t("Permitir acesso à carteira (LEDGER, PORT, PERF, RISK…)", "Allow portfolio access (LEDGER, PORT, PERF, RISK…)"),
+          t("A carteira, quando permitida, é enviada à Anthropic só nas perguntas que precisarem dela.", "When allowed, portfolio data is sent to Anthropic only for questions that need it."), port),
+      row(t("Permitir busca na web (US$ 0,01 por busca)", "Allow web search (US$ 0.01 per search)"), null, web),
+      row(t("Executar ações automaticamente (abrir painéis)", "Run actions automatically (open panels)"),
+          t("Ligado: o ASK abre os painéis que pedir (com Desfazer). Desligado: mostra um botão para você abrir.",
+            "On: ASK opens the panels it asks for (with Undo). Off: it shows a button for you to open."), auto),
+      el("div", { class: "ai-set-note" },
         t("Esforço maior = respostas mais cuidadosas e mais tokens. A carteira, quando permitida, é enviada à Anthropic só nas perguntas que precisarem dela. Otimizar usa sempre o modelo mais barato, com esforço baixo.",
           "Higher effort = more careful answers and more tokens. When allowed, portfolio data is sent to Anthropic only for questions that need it. Optimize always uses the cheapest model at low effort.")),
-      el("div", { class: "ai-h" }, t("Uso hoje", "Usage today")),
-      el("div", {}, ...(st.by_feature.length ? st.by_feature.map((f: any) => el("div", {}, `${f.feature}: ${f.calls} ${t("chamadas", "calls")} · ${usd(f.cost)}`))
+      el("div", { class: "ai-set-h" }, t("Uso hoje", "Usage today")),
+      el("div", { class: "ai-set-use" }, ...(st.by_feature.length ? st.by_feature.map((f: any) => el("div", { class: "kvt" }, el("span", {}, f.feature), el("span", {}, `${f.calls} ${t("chamadas", "calls")} · ${usd(f.cost)}`)))
                                              : [el("span", { class: "muted" }, "—")])),
       ...(st.policy ? [policyBox(st.policy)] : []));
     const box = overlay(v, t("Ajustes da IA", "AI settings"), form, [el("button", { class: "btn primary", onclick: async () => {
@@ -1598,8 +1547,8 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
   if (!["pdf", "html", "txt", "xml"].includes(stamp.kind)) return [];
   const show = (...nodes: (Node | string)[]) => {
     side.hidden = false;
-    side.replaceChildren(el("div", { class: "ai-overlay-h" }, el("b", {}, "✦ IA"), el("span", { style: { flex: "1" } }),
-      el("button", { class: "chip", onclick: () => { side.hidden = true; } }, "×")),
+    side.replaceChildren(el("div", { class: "ai-overlay-h" }, el("b", {}, "✦ IA"), el("span", { class: "tb-spacer" }),
+      el("button", { class: "ibtn", title: t("Fechar", "Close"), onclick: () => { side.hidden = true; } }, "×")),
       el("div", { class: "ai-overlay-b" }, ...nodes));
   };
   const base = { sha: stamp.sha256, kind: stamp.kind, title };
@@ -1625,7 +1574,7 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
     }
   };
   const askBox = () => {
-    const q = el("textarea", { placeholder: t("Pergunte sobre este documento…", "Ask about this document…"), style: { width: "100%", minHeight: "48px" } }) as HTMLTextAreaElement;
+    const q = el("textarea", { class: "field ai-docq", placeholder: t("Pergunte sobre este documento…", "Ask about this document…") }) as HTMLTextAreaElement;
     const out = el("div");
     const go = async () => {
       if (!q.value.trim()) return;

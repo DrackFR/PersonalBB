@@ -41,7 +41,7 @@ const label = (map: Record<string, [string, string]>, k: string | null | undefin
 const tag = (cls: string, text: string, title?: string) => el("span", { class: `usr-tag ${cls}`, title }, text);
 const errText = (e: unknown) => String((e as Error)?.message ?? e);
 const isMe = (username: string) => (session?.username ?? "").toLowerCase() === username.toLowerCase();
-const input = (attrs: Record<string, any>) => el("input", { class: "acct-in", ...attrs }) as HTMLInputElement;
+const input = (attrs: Record<string, any>) => el("input", { class: "field", ...attrs }) as HTMLInputElement;
 const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast(t(`${what} copiado`, `${what} copied`)));
 
 /** Secrets shown once: each with its own copy button, plus "copy all" when there are several. */
@@ -49,8 +49,8 @@ function shownOnce(intro: string, rows: [string, string][], warn?: string): HTML
   return el("div", { class: "usr-shown", role: "status" },
     el("p", { class: "acct-p" }, intro),
     ...rows.map(([what, secret]) => el("div", { class: "usr-secret" }, el("code", {}, secret),
-      el("button", { type: "button", class: "acct-btn", onclick: () => copy(secret, what) }, t("Copiar", "Copy")))),
-    rows.length > 1 ? el("button", { type: "button", class: "acct-btn primary", onclick: () => copy(rows.map((r) => r[1]).join("\n"), t("Tudo", "All")) },
+      el("button", { type: "button", class: "btn", onclick: () => copy(secret, what) }, t("Copiar", "Copy")))),
+    rows.length > 1 ? el("button", { type: "button", class: "btn primary", onclick: () => copy(rows.map((r) => r[1]).join("\n"), t("Tudo", "All")) },
       t(`Copiar as ${rows.length}`, `Copy all ${rows.length}`)) : null,
     warn ? el("p", { class: "acct-p warn", style: { marginTop: "6px" } }, warn) : null);
 }
@@ -78,8 +78,8 @@ register({
   ],
   async render(v) {
     const tab = TAB_TAILS[v.ctx.tails[0] ?? ""] ?? "users";
-    v.tool.replaceChildren(el("div", { class: "usr-tabs", role: "tablist" }, ...TABS.map(([id, tail, pt, en]) =>
-      el("button", { type: "button", role: "tab", class: `usr-tab ${id === tab ? "on" : ""}`, "aria-selected": String(id === tab),
+    v.tool.replaceChildren(el("div", { class: "tabs", role: "tablist" }, ...TABS.map(([id, tail, pt, en]) =>
+      el("button", { type: "button", role: "tab", class: `tab ${id === tab ? "on" : ""}`, "aria-selected": String(id === tab),
                      onclick: () => v.retail(tail ? [tail] : []) }, t(pt, en)))));
     loading(v, t("servidor de contas", "account server"));
     await { users: usersTab, keys: keysTab, events: eventsTab, release: releaseTab }[tab](v);
@@ -93,7 +93,7 @@ async function usersTab(v: View) {
   const list = el("div");
   const name = input({ placeholder: t("usuário (3–32)", "username (3–32)"), style: { width: "130px" } });
   const display = input({ placeholder: t("nome para exibição", "display name"), style: { width: "150px" } });
-  const role = el("select", { class: "acct-in" }, el("option", { value: "user" }, t("usuário", "user")), el("option", { value: "admin" }, "admin")) as HTMLSelectElement;
+  const role = el("select", { class: "field" }, el("option", { value: "user" }, t("usuário", "user")), el("option", { value: "admin" }, "admin")) as HTMLSelectElement;
   const devices = input({ type: "number", min: "1", max: "20", value: "2", style: { width: "56px" } });
   const note = input({ placeholder: t("nota (opcional)", "note (optional)"), style: { width: "160px" } });
   const create = async () => {
@@ -113,7 +113,7 @@ async function usersTab(v: View) {
   const bar = el("div", { class: "usr-bar" },
     fieldRow(t("Novo usuário", "New user"), name), fieldRow(t("Nome", "Name"), display), fieldRow(t("Papel", "Role"), role),
     fieldRow(t("Computadores", "Computers"), devices), fieldRow(t("Nota", "Note"), note),
-    el("button", { type: "button", class: "acct-btn primary", onclick: create }, t("Criar usuário", "Create user")));
+    el("button", { type: "button", class: "btn primary", onclick: create }, t("Criar usuário", "Create user")));
   v.body.replaceChildren(bar, shown, list);
 
   async function act(path: string, body: unknown, confirmText?: string): Promise<any> {
@@ -140,7 +140,7 @@ async function usersTab(v: View) {
     const save = () => { if (d.value) void setLicense(u, `${d.value}T23:59:59-03:00`).then(() => dlg?.close()); };
     dlg = openModal(t(`Vencimento da licença de ${u.username}`, `License expiry for ${u.username}`),
       el("div", { class: "acct-form" }, fieldRow(t("Válida até o fim do dia", "Valid until the end of"), d),
-        el("div", { class: "acct-actions" }, el("button", { type: "button", class: "acct-btn primary", onclick: save }, t("Salvar", "Save")))));
+        el("div", { class: "acct-actions" }, el("button", { type: "button", class: "btn primary", onclick: save }, t("Salvar", "Save")))));
   }
 
   const licenseMenu = (anchor: HTMLElement, u: any) => openMenu(anchor, [
@@ -187,9 +187,9 @@ async function usersTab(v: View) {
         { key: "created_at", label: t("Criado", "Created"), fmt: (x) => day(x) },
         { key: "note", label: t("Nota", "Note") },
         { key: "act", label: "", raw: () => null, fmt: (_, r) => el("span", { class: "usr-acts" },
-            el("button", { type: "button", class: "acct-btn", onclick: (e: Event) => licenseMenu(e.currentTarget as HTMLElement, r) }, `${t("Licença", "License")} ▾`),
-            isMe(r.username) ? null : el("button", { type: "button", class: "acct-btn", onclick: () => void tempPassword(r) }, t("Senha temporária", "Temporary password")),
-            isMe(r.username) ? null : el("button", { type: "button", class: `acct-btn ${r.disabled ? "" : "danger"}`,
+            el("button", { type: "button", class: "btn", onclick: (e: Event) => licenseMenu(e.currentTarget as HTMLElement, r) }, `${t("Licença", "License")} ▾`),
+            isMe(r.username) ? null : el("button", { type: "button", class: "btn", onclick: () => void tempPassword(r) }, t("Senha temporária", "Temporary password")),
+            isMe(r.username) ? null : el("button", { type: "button", class: `btn ${r.disabled ? "" : "danger"}`,
               onclick: () => void act(`/api/license/users/${r.username}/disable`, { disabled: !r.disabled }, r.disabled ? undefined : t(`Desativar ${r.username}?`, `Disable ${r.username}?`)) },
               r.disabled ? t("Ativar", "Enable") : t("Desativar", "Disable"))) },
       ];
@@ -211,7 +211,7 @@ async function keysTab(v: View) {
   const list = el("div");
   const count = input({ type: "number", min: "1", max: "100", value: "1", style: { width: "56px" } });
   const days = input({ type: "number", min: "1", max: "3650", value: "30", style: { width: "64px" } });
-  const purpose = el("select", { class: "acct-in" }, ...Object.entries(PURPOSE).map(([k, [pt, en]]) => el("option", { value: k }, t(pt, en)))) as HTMLSelectElement;
+  const purpose = el("select", { class: "field" }, ...Object.entries(PURPOSE).map(([k, [pt, en]]) => el("option", { value: k }, t(pt, en)))) as HTMLSelectElement;
   const valid = input({ type: "number", min: "1", max: "3650", placeholder: t("sem prazo", "no deadline"), style: { width: "110px" } });
   const note = input({ placeholder: t("ex.: turma de novembro", "e.g. November group"), style: { width: "180px" } });
   const make = async () => {
@@ -233,7 +233,7 @@ async function keysTab(v: View) {
   v.body.replaceChildren(el("div", { class: "usr-bar" },
     fieldRow(t("Quantidade", "Count"), count), fieldRow(t("Dias de licença", "License days"), days), fieldRow(t("Finalidade", "Purpose"), purpose),
     fieldRow(t("Prazo p/ resgatar (dias)", "Redeem within (days)"), valid), fieldRow(t("Observação", "Note"), note),
-    el("button", { type: "button", class: "acct-btn primary", onclick: make }, t("Gerar chaves", "Generate keys"))), shown, list);
+    el("button", { type: "button", class: "btn primary", onclick: make }, t("Gerar chaves", "Generate keys"))), shown, list);
 
   async function paint() {
     try {
@@ -253,7 +253,7 @@ async function keysTab(v: View) {
         { key: "redeemed_by", label: t("Usada por", "Used by") },
         { key: "redeemed_at", label: t("Usada em", "Used on"), fmt: dateTime },
         { key: "note", label: t("Observação", "Note") },
-        { key: "act", label: "", raw: () => null, fmt: (_, r) => (r.status === "disponivel" ? el("button", { type: "button", class: "acct-btn danger",
+        { key: "act", label: "", raw: () => null, fmt: (_, r) => (r.status === "disponivel" ? el("button", { type: "button", class: "btn danger",
             onclick: async () => {
               if (!confirm(t(`Revogar a chave …${r.hint}? Ela deixa de funcionar.`, `Revoke key …${r.hint}? It stops working.`))) return;
               try {
@@ -278,7 +278,7 @@ async function keysTab(v: View) {
 // ------------------------------------------------------------------ Eventos
 
 async function eventsTab(v: View) {
-  const limit = el("select", { class: "acct-in" }, ...[100, 200, 500, 1000].map((n) => el("option", { value: String(n), selected: n === 200 }, String(n)))) as HTMLSelectElement;
+  const limit = el("select", { class: "field" }, ...[100, 200, 500, 1000].map((n) => el("option", { value: String(n), selected: n === 200 }, String(n)))) as HTMLSelectElement;
   const who = input({ placeholder: t("filtrar usuário", "filter user"), style: { width: "140px" } });
   const fails = el("input", { type: "checkbox" }) as HTMLInputElement;
   const list = el("div");
@@ -313,7 +313,7 @@ async function eventsTab(v: View) {
   fails.onchange = show;
   v.body.replaceChildren(el("div", { class: "usr-bar" }, fieldRow(t("Últimos", "Last"), limit), fieldRow(t("Usuário", "Username"), who),
     el("label", { class: "acct-row", style: { flexDirection: "row", alignItems: "center", gap: "4px", height: "24px" } }, fails, t("só recusas", "refusals only")),
-    el("button", { type: "button", class: "acct-btn", onclick: () => void paint() }, t("Atualizar", "Refresh"))), list);
+    el("button", { type: "button", class: "btn", onclick: () => void paint() }, t("Atualizar", "Refresh"))), list);
   await paint();
 }
 
@@ -322,7 +322,7 @@ async function eventsTab(v: View) {
 async function releaseTab(v: View) {
   const version = input({ placeholder: "0.2.0", style: { width: "110px" } });
   const url = input({ placeholder: "https://…", style: { width: "100%" } });
-  const notes = el("textarea", { class: "acct-in", placeholder: t("o que mudou (aparece no aviso de atualização)", "what changed (shown in the update notice)") }) as HTMLTextAreaElement;
+  const notes = el("textarea", { class: "field", placeholder: t("o que mudou (aparece no aviso de atualização)", "what changed (shown in the update notice)") }) as HTMLTextAreaElement;
   const current = el("dl", { class: "usr-kv" });
   const publish = async () => {
     if (!confirm(t(`Publicar a versão ${version.value.trim()}? Todos os computadores com uma versão anterior passam a ver o aviso de atualização.`,
@@ -362,6 +362,6 @@ async function releaseTab(v: View) {
       fieldRow(t("Versão", "Version"), version, t("no formato 1.2.3", "as 1.2.3")),
       fieldRow(t("Link do instalador", "Installer link"), url, t("https:// (página de releases ou o arquivo)", "https:// (releases page or the file)")),
       fieldRow(t("Notas", "Notes"), notes),
-      el("div", { class: "acct-actions" }, el("button", { type: "button", class: "acct-btn primary", onclick: publish }, t("Publicar versão", "Publish version"))))));
+      el("div", { class: "acct-actions" }, el("button", { type: "button", class: "btn primary", onclick: publish }, t("Publicar versão", "Publish version"))))));
   await paint();
 }

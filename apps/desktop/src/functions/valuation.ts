@@ -39,33 +39,60 @@ function consensusDrivers(h: FsHighlights, model: string): { fy: number; end: st
   return out;
 }
 
-// Panel-local styles (styles.css is shared; keep it untouched).
+// Panel-local styles (DCF has no stylesheet of its own; the kit — design/kit.css — does the rest). Tokens only, one rule
+// set for both themes. Editable cells are bordered fields (reference 4): the computed default is the muted placeholder,
+// a value the user typed is in the accent ink; computed figures elsewhere are plain text.
 function ensureStyle() {
   if (document.getElementById("dcf-style")) return;
   document.head.append(el("style", { id: "dcf-style" },
-    "input.dcf-in { background: var(--field-bg); color: var(--field-text); border: 0; border-radius: 0; height: 17px; width: 58px; padding: 0 4px; font-weight: 600; text-align: right; font: inherit; font-weight: 600; }" +
-    "input.dcf-in::placeholder { color: #6b3a00; font-weight: 400; }" +
-    "input.dcf-in.dcf-ed { outline: 1px solid var(--accent); }" +
-    "table.dcf-drv { border-collapse: collapse; font-size: 12px; margin: 2px 6px; }" +
-    "table.dcf-drv th { background: var(--hdr); color: var(--hdr-text); font-weight: 400; padding: 1px 4px; text-align: right; white-space: nowrap; }" +
-    "table.dcf-drv th:first-child { text-align: left; }" +
-    "table.dcf-drv td { padding: 1px 2px; white-space: nowrap; }" +
-    "table.dcf-drv td.lbl { color: var(--label); padding-right: 8px; }" +
-    "table.dcf-drv td.med { color: var(--text-secondary); text-align: right; padding: 0 8px; }" +
-    "table.dcf-drv td.gap { width: 10px; }" +
-    "table.grid td.dcf-hist { background: #101010; color: var(--text-muted); font-style: italic; }" +
-    "table.grid td.dcf-med { color: var(--text-secondary); background: var(--bg-raised); }" +
-    "table.grid tr.dcf-key td { font-weight: 600; }" +
-    "table.grid td.dcf-base { outline: 2px solid var(--label); outline-offset: -2px; font-weight: 700; }" +
-    "table.grid tr.dcf-cur td { background: var(--select); }" +
-    ".dcf-warn { margin: 4px 6px; padding: 3px 8px; border-left: 3px solid var(--down); color: var(--text-primary); font-size: 12px; }" +
-    ".dcf-rev { margin: 4px 6px; padding: 4px 8px; border-left: 3px solid var(--accent); font-size: 12.5px; }" +
-    ".dcf-big { font-size: 18px; font-weight: 600; }" +
-    ".dcf-tool label { display: inline-flex; gap: 3px; align-items: center; color: var(--label); font-size: 11px; }" +
-    ".dcf-tool input, .dcf-tool select { height: 19px; }" +
-    ".dcf-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 8px; align-items: start; }" +
-    "details.dcf-more > summary { cursor: pointer; color: var(--label); font-size: 12px; padding: 2px 6px; }" +
-    ".dcf-notes li { color: var(--text-muted); font-size: 12px; margin: 1px 0; }"));
+    // editable inputs
+    "input.field.dcf-in { width: 58px; height: 20px; padding: 0 5px; font-size: var(--fs-sm); text-align: right; font-variant-numeric: tabular-nums; }" +
+    "input.field.dcf-in::placeholder { color: var(--text-muted); opacity: 1; }" +
+    "input.field.dcf-in.dcf-ed { color: var(--accent); font-weight: 500; border-color: color-mix(in srgb, var(--accent) 55%, var(--field-border)); }" +
+    "input.field.dcf-in.dcf-ed:focus { border-color: var(--focus); }" +
+    ".form label.dcf-hyb { color: var(--down); }" +
+    // header: KPI tiles (reference 3) and the context chips under them
+    ".dcf-kpis { padding: 8px var(--pad) 4px; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }" +
+    ".dcf-kpis .kpi-v.up { color: var(--up); } .dcf-kpis .kpi-v.down { color: var(--down); } .dcf-kpis .kpi-v.missing { color: var(--text-faint); }" +
+    ".dcf-chips { padding: 4px var(--pad) 6px; }" +
+    ".dcf-chips .covchip.down { background: var(--down-soft); color: var(--down); }" +
+    ".dcf-chips .covchip.up { background: var(--up-soft); color: var(--up); }" +
+    // driver and shift tables: compact grids sized to their content
+    "table.grid.dcf-drv { width: auto; margin: 4px var(--pad) 6px; }" +
+    "table.grid.dcf-drv th { text-align: right; }" +
+    "table.grid.dcf-drv th:first-child { text-align: left; }" +
+    "table.grid.dcf-drv td { padding: 0 3px; }" +
+    "table.grid.dcf-drv td.lbl { padding: 0 10px 0 8px; color: var(--text-secondary); }" +
+    "table.grid.dcf-drv td.med { padding: 0 10px; color: var(--text-muted); text-align: right; }" +
+    "table.grid.dcf-drv td.gap { width: 10px; }" +
+    // projection (statement table, reference 19): history muted on the sunken well, the median column on --hdr
+    ".dcf-proj { overflow-x: auto; }" +
+    ".dcf-proj table.grid tbody tr > td.dcf-hist { background: var(--bg-sunken); color: var(--text-muted); }" +
+    ".dcf-proj table.grid tbody tr > td.dcf-med { background: var(--hdr); color: var(--text-secondary); }" +
+    ".dcf-proj table.grid tbody tr.dcf-key > td { font-weight: 600; }" +
+    // sensitivity: soft heat, the row header on --hdr, the current case outlined in the accent
+    ".dcf-sens table.grid tbody tr > td.heat-up { background: var(--up-soft) !important; color: var(--up) !important; }" +
+    ".dcf-sens table.grid tbody tr > td.heat-down { background: var(--down-soft) !important; color: var(--down) !important; }" +
+    ".dcf-sens table.grid tbody tr > td:first-child { background: var(--hdr); color: var(--hdr-text); }" +
+    ".dcf-sens table.grid tbody tr > td.dcf-base { outline: 2px solid var(--accent); outline-offset: -2px; font-weight: 600; }" +
+    ".dcf-gt { padding: 6px 8px 4px; }" +
+    // notes: warnings (red edge), the reverse-DCF line (accent edge)
+    ".dcf-warn { margin: 4px var(--pad); padding: 4px 10px; border-left: 2px solid var(--down); border-radius: var(--r-xs); background: var(--down-soft); color: var(--text-primary); font-size: var(--fs-sm); }" +
+    ".dcf-rev { margin: 6px var(--pad); padding: 5px 10px; border-left: 2px solid var(--accent); border-radius: var(--r-xs); background: var(--accent-soft); color: var(--text-primary); }" +
+    ".dcf-rev.muted { border-left-color: var(--border-strong); background: none; color: var(--text-muted); }" +
+    ".dcf-rev b { font-weight: 600; }" +
+    ".kv.dcf-sum dd.up { color: var(--up); } .kv.dcf-sum dd.down { color: var(--down); } .kv.dcf-sum dd.missing { color: var(--text-faint); }" +
+    ".kv.dcf-sum .dcf-tot { color: var(--text-primary); font-weight: 600; }" +
+    ".dcf-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 12px; align-items: start; }" +
+    ".dcf-legend { margin-left: 10px; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: 0; text-transform: none; font-weight: 400; }" +
+    // collapsible sections: a section strip with a chevron
+    "details.dcf-more { border-top: 1px solid var(--border-faint); }" +
+    "details.dcf-more > summary { padding: 3px 8px; background: var(--hdr); color: var(--hdr-text); font-size: var(--fs-xs); font-weight: 500; line-height: 18px;" +
+    " letter-spacing: var(--ls-caps); text-transform: uppercase; cursor: pointer; user-select: none; }" +
+    "details.dcf-more > summary:hover { color: var(--text-primary); }" +
+    "details.dcf-more > summary:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }" +
+    ".dcf-notes { margin: 4px 0 8px; padding: 0 var(--pad) 0 28px; }" +
+    ".dcf-notes li { margin: 2px 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }"));
 }
 
 type Pair = [string, string];
@@ -205,10 +232,14 @@ register({
     const placeholders: (() => void)[] = [];
 
     // ---------------------------------------------------------------- toolbar: scenarios, cases
-    const scenBtns = SCEN.map(([k, pt, en]) => el("button", { class: "btn", onclick: () => { st.scenario = k; paintScen(); schedule(0); } }, t(pt, en)));
-    const paintScen = () => scenBtns.forEach((b, i) => b.classList.toggle("primary", SCEN[i][0] === st.scenario));
-    const caseName = el("input", { value: "Base", style: { width: "110px" }, title: t("Nome do caso", "Case name") }) as HTMLInputElement;
-    const caseSel = el("select", { title: t("Casos salvos (versões mais recentes)", "Saved cases (latest versions)") }) as HTMLSelectElement;
+    const scenBtns = SCEN.map(([k, pt, en]) => el("button", { type: "button", onclick: () => { st.scenario = k; paintScen(); schedule(0); } }, t(pt, en)));
+    const paintScen = () => scenBtns.forEach((b, i) => {
+      const on = SCEN[i][0] === st.scenario;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const caseName = el("input", { class: "field", value: "Base", style: { width: "110px" }, title: t("Nome do caso", "Case name") }) as HTMLInputElement;
+    const caseSel = el("select", { class: "field", style: { maxWidth: "260px" }, title: t("Casos salvos (versões mais recentes)", "Saved cases (latest versions)") }) as HTMLSelectElement;
     const refreshCases = async () => {
       try {
         const r = await api(`/api/dcf/${sec}/cases`, { signal: v.signal });
@@ -300,32 +331,35 @@ register({
       } }, t("Consenso ᶠ", "Consensus ᶠ")) as HTMLButtonElement;
     if (fsSupported(sec)) void fsConfigured().then((ok) => { seedBtn.hidden = !ok; });
     // Valuation date: empty = today's data; a past date = every input as of that day (historical), hybrid only when ticked.
-    const asofIn = el("input", { type: "date", max: localDay(), style: { width: "118px" },
+    const asofIn = el("input", { type: "date", class: "date-in", max: localDay(), style: { width: "124px" },
       title: t("Data-base: todas as entradas como eram nesse dia (demonstrações recebidas, fechamento, curva, beta, estrutura de capital). Vazio = dados de hoje.",
                "Valuation date: every input as it was that day (filings received, close, curve, beta, capital structure). Empty = today's data.") }) as HTMLInputElement;
-    const hybridIn = el("input", { type: "checkbox",
+    const hybridIn = el("input", { type: "checkbox", class: "switch",
       title: t("Híbrido: o que não tiver dado na data usa o valor atual, marcado. Desligado = só dados históricos (lacunas ficam como cobertura incompleta).",
                "Hybrid: inputs with no data on the date use today's value, marked. Off = historical data only (gaps show as incomplete coverage).") }) as HTMLInputElement;
     const paintAsof = () => { asofIn.value = st.asof ?? ""; hybridIn.checked = st.mode === "hybrid"; hybridIn.disabled = !st.asof; };
     asofIn.addEventListener("change", () => { st.asof = asofIn.value || undefined; if (!st.asof) st.mode = undefined; paintAsof(); shape = ""; schedule(0); });
     hybridIn.addEventListener("change", () => { st.mode = hybridIn.checked ? "hybrid" : undefined; schedule(0); });
     paintAsof();
-    v.tool.replaceChildren(el("span", { class: "chips dcf-tool" },
-      ...scenBtns,
-      el("label", { style: { marginLeft: "8px" } }, t("Data-base", "As of"), asofIn),
-      el("label", {}, t("Híbrido", "Hybrid"), hybridIn),
-      el("label", { style: { marginLeft: "8px" } }, t("Caso", "Case"), caseName),
-      el("button", { class: "btn", onclick: save, title: t("Grava uma nova versão (nunca sobrescreve)", "Saves a new version (never overwrites)") }, t("Salvar", "Save")),
+    v.tool.replaceChildren(
+      el("div", { class: "seg", role: "group", "aria-label": t("Cenário", "Scenario") }, ...scenBtns),
+      el("span", { class: "tb-sep" }),
+      el("label", {}, t("Data-base", "As of"), asofIn),
+      el("label", {}, hybridIn, t("Híbrido", "Hybrid")),
+      el("span", { class: "tb-sep" }),
+      el("label", {}, t("Caso", "Case"), caseName),
+      el("button", { class: "btn primary", onclick: save, title: t("Grava uma nova versão (nunca sobrescreve)", "Saves a new version (never overwrites)") }, t("Salvar", "Save")),
       caseSel,
       el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); paintAsof(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
       seedBtn,
       el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh")),
-      el("button", { class: "btn", onclick: () => v.run(`${sec} FFLD`),
+      el("span", { class: "tb-spacer" }),
+      el("button", { class: "btn ghost", onclick: () => v.run(`${sec} FFLD`),
                      title: t("Football field: faixas de valor por ação do DCF, múltiplos de pares, P/L próprio, analistas e preço (FFLD)",
-                              "Football field: value-per-share ranges from DCF, peer multiples, own P/E, analysts and price (FFLD)") }, "FFLD"),
-      el("button", { class: "btn", onclick: () => { setDcfContext(sec, JSON.stringify(toA(st))); v.run(`${sec} DCFMC`); },
+                              "Football field: value-per-share ranges from DCF, peer multiples, own P/E, analysts and price (FFLD)") }, el("span", { class: "mn" }, "FFLD")),
+      el("button", { class: "btn ghost", onclick: () => { setDcfContext(sec, JSON.stringify(toA(st))); v.run(`${sec} DCFMC`); },
                      title: t("Monte Carlo do DCF: distribuição do valor por ação e tornado das premissas (DCFMC)",
-                              "DCF Monte Carlo: per-share value distribution and tornado of the drivers (DCFMC)") }, "DCFMC")));
+                              "DCF Monte Carlo: per-share value distribution and tornado of the drivers (DCFMC)") }, el("span", { class: "mn" }, "DCFMC")));
     paintScen();
 
     // ---------------------------------------------------------------- recompute (debounced, stateless calc route)
@@ -381,7 +415,7 @@ register({
 
     // ---------------------------------------------------------------- inputs
     const box = (val: number | null | undefined, ph: () => string, onSet: (n: number | null) => void, title?: string, width?: string) => {
-      const inp = el("input", { class: `dcf-in${val != null ? " dcf-ed" : ""}`, value: val == null ? "" : String(val), title,
+      const inp = el("input", { class: `field num dcf-in${val != null ? " dcf-ed" : ""}`, value: val == null ? "" : String(val), title, inputmode: "decimal",
                                 style: width ? { width } : undefined }) as HTMLInputElement;
       const upd = () => { inp.placeholder = ph(); };
       upd();
@@ -422,7 +456,7 @@ register({
         !rim ? el("label", {}, t("Perpetuidade", "Terminal value"),
           sel([["gordon", "Gordon (g)"], ["exit", t("Múltiplo de saída", "Exit multiple")]], d.settings.tv, (x) => { st.tv = x; schedule(0); })) : null,
         !rim ? el("label", {}, t("Meio do ano", "Mid-year"),
-          el("input", { type: "checkbox", checked: d.settings.mid, onchange: (e: Event) => { st.mid = (e.target as HTMLInputElement).checked; schedule(0); } })) : null,
+          el("input", { type: "checkbox", class: "switch", checked: d.settings.mid, onchange: (e: Event) => { st.mid = (e.target as HTMLInputElement).checked; schedule(0); } })) : null,
         el("label", {}, t("Modelo", "Model"),
           sel([["auto", t("automático", "automatic")], ["fcff", "FCFF"], ["rim", t("lucro residual", "residual income")]], st.model ?? "auto",
             (x) => { st.model = x === "auto" ? undefined : x; schedule(0); })),
@@ -445,7 +479,7 @@ register({
             s.years[i] = x;
           }, `${labels[i]}`))));
       });
-      const drv = el("table", { class: "dcf-drv" },
+      const drv = el("table", { class: "grid dcf-drv" },
         el("thead", {}, el("tr", {}, el("th", {}, t("Premissa", "Driver")), el("th", {}, t("Mediana", "Median")), el("th", {}, t("De", "From")),
           el("th", {}, t("Até", "To")), el("th", {}), ...labels.map((l) => el("th", {}, l)))),
         el("tbody", {}, ...drvRows));
@@ -455,12 +489,12 @@ register({
       const wbox = el("div", { class: "form" }, ...WACC_IN.filter(([k]) => !rim || ["rf", "beta", "erp", "crp"].includes(k)).map(([k, pt, en]) => {
         const scale = k === "e" || k === "d" ? 1e9 : 1;
         const wt = w[k] ? [w[k].source, w[k].date ? date(w[k].date) : null, basisText(w[k].basis, w[k].hybrid), w[k].note] : [];
-        return el("label", { title: wt.filter(Boolean).join(" · ") || undefined, class: w[k]?.hybrid ? "down" : undefined }, t(pt, en),
+        return el("label", { title: wt.filter(Boolean).join(" · ") || undefined, class: w[k]?.hybrid ? "down dcf-hyb" : undefined }, t(pt, en),
           box(st.wacc_inputs[k] != null ? st.wacc_inputs[k] / scale : null, () => fmtIn(w[k]?.default, scale, 2),
             (x) => { if (x == null) delete st.wacc_inputs[k]; else st.wacc_inputs[k] = x * scale; }, undefined, "70px"));
       }));
       const keys = SHIFT_KEYS[d.model] ?? [];
-      const shiftTbl = el("table", { class: "dcf-drv" },
+      const shiftTbl = el("table", { class: "grid dcf-drv" },
         el("thead", {}, el("tr", {}, el("th", {}, t("Choques (p.p.)", "Shifts (pp)")), ...keys.map((k) => el("th", {}, t(SHIFT_LBL[k][0], SHIFT_LBL[k][1]))))),
         el("tbody", {}, ...SCEN.filter(([s]) => s !== "base").map(([s, pt, en]) => el("tr", {},
           el("td", { class: "lbl" }, t(pt, en)),
@@ -468,11 +502,12 @@ register({
             (x) => { (st.shifts[s] ??= {})[k] = x; if (x == null) delete st.shifts[s][k]; }, undefined, "52px")))))));
       return [
         el("div", { class: "sect" }, t("Premissas", "Assumptions"),
-          el("span", { class: "muted", style: { fontWeight: "400", marginLeft: "8px" } },
-            t("laranja = editável · vazio = padrão (dica) · Enter recalcula", "orange = editable · empty = default (hint) · Enter recalculates"))),
+          el("span", { class: "dcf-legend" },
+            t("campo com borda = editável · azul = valor seu · vazio = padrão (dica) · Enter recalcula",
+              "bordered field = editable · blue = your value · empty = default (hint) · Enter recalculates"))),
         settings, drv,
         el("details", { class: "dcf-more" }, el("summary", {}, rim ? t("Componentes do Ke (CAPM)", "Ke components (CAPM)") : t("Componentes do WACC", "WACC components")),
-          wbox, d.wacc ? el("div", { class: "note" },
+          wbox, d.wacc ? el("div", { class: "note info" },
             rim ? `Ke = ${p1(d.wacc.ke, 2) ?? "—"}` : `WACC = ${p1(d.wacc.wacc, 2) ?? "—"} · Ke ${p1(d.wacc.ke, 2) ?? "—"} · Kd' ${p1(d.wacc.kd_after_tax, 2) ?? "—"} · E/(D+E) ${d.wacc.we == null ? "—" : pct(d.wacc.we, 1)}`,
             t(" — o campo WACC/Ke acima, se preenchido, prevalece.", " — the WACC/Ke field above, when filled, wins.")) : null),
         el("details", { class: "dcf-more" }, el("summary", {}, t("Cenários: choques sobre a base", "Scenarios: shifts on the base case")), shiftTbl),
@@ -496,10 +531,27 @@ register({
       return el("span", { class: "covchip", title: t("Todas as entradas como eram na data-base", "Every input as it was on the as-of date") },
         `${t("Histórico", "Historical")} @ ${date(p.asof)}`);
     }
+    /** One KPI tile (reference 3): caption, figure, foot; `cls` colours the figure (up / down). */
+    const kpi = (label: string, value: string | null | undefined, foot?: string | null, cls?: string, title?: string) =>
+      el("div", { class: "kpi", title },
+        el("div", { class: "kpi-l" }, label),
+        el("div", { class: `kpi-v${cls ? ` ${cls}` : ""}${value == null ? " missing" : ""}` }, value ?? "—"),
+        foot ? el("div", { class: "kpi-f" }, foot) : null);
     function buildHead(): (Node | null)[] {
       const val = d.valuation;
       const scen = SCEN.find((s) => s[0] === d.settings.scenario);
-      const chips = el("div", { class: "chips", style: { padding: "6px 8px", alignItems: "baseline" } },
+      const rim = d.model === "rim";
+      // Headline figures as KPI tiles; the same figures stay in the summary below with every step of the bridge.
+      const kpis = val ? el("div", { class: "kpis sm dcf-kpis" },
+        kpi(t("Valor por ação", "Value per share"), val.per_share == null ? null : `${cur()} ${num(val.per_share, 2)}`,
+          scen ? `${t("Cenário", "Scenario")}: ${t(scen[1], scen[2])}` : null),
+        kpi(t("Preço", "Price"), val.price == null ? null : `${cur()} ${num(val.price, 2)}`),
+        kpi(t("Potencial", "Upside"), sgn(val.upside), t("vs preço", "vs price"), val.upside == null ? "" : signClass(val.upside)),
+        kpi(rim ? "Ke" : "WACC", p1(rim ? val.ke : val.wacc, 2), `g ${p1(val.g, 2) ?? "—"}`),
+        kpi(t("Perpetuidade", "Terminal"), p1(val.tv_pct, 0), rim ? t("do valor", "of value") : t("do EV", "of EV"),
+          (val.tv_pct ?? 0) > 75 ? "down" : "",
+          (val.tv_pct ?? 0) > 75 ? t("Peso da perpetuidade acima de 75%", "Terminal value weight above 75%") : undefined)) : null;
+      const chips = el("div", { class: "chips dcf-chips" },
         // As of a date the model is not taken from today's sector: with no dated evidence the worker values nothing
         // and asks for the choice (the Modelo selector in the toolbar; pit.classification.basis "missing").
         d.pit?.classification?.basis === "missing"
@@ -507,40 +559,43 @@ register({
               t("Modelo: escolha FCFF ou lucro residual", "Model: choose FCFF or residual income"))
           : el("span", { class: "covchip", title: tr(d.model_reason) }, d.model === "rim" ? t("Lucro residual + DDM", "Residual income + DDM") : "FCFF · WACC"),
         d.sector ? el("span", { class: "covchip" }, d.sector) : null,
-        val ? el("span", { class: "dcf-big" }, `${cur()} ${num(val.per_share, 2)}`) : null,
-        val?.price != null ? el("span", { class: "covchip" }, `${t("Preço", "Price")} ${cur()} ${num(val.price, 2)}`) : null,
-        val?.upside != null ? el("span", { class: `covchip ${signClass(val.upside)}` }, `${t("Potencial", "Upside")} ${sgn(val.upside)}`) : null,
-        val?.tv_pct != null ? el("span", { class: `covchip ${val.tv_pct > 75 ? "down" : ""}` }, `${t("Perpetuidade", "Terminal")} ${p1(val.tv_pct, 0)} ${d.model === "rim" ? t("do valor", "of value") : t("do EV", "of EV")}`) : null,
-        scen ? el("span", { class: "covchip" }, `${t("Cenário", "Scenario")}: ${t(scen[1], scen[2])}`) : null,
+        // value, price, upside, terminal weight and scenario are the KPI tiles above when there is a valuation
+        !val && scen ? el("span", { class: "covchip" }, `${t("Cenário", "Scenario")}: ${t(scen[1], scen[2])}`) : null,
         pitChip(),
         d.pit?.coverage === "incomplete" ? el("span", { class: "covchip down", role: "status",
           title: t("Sem dado em ou antes da data-base; informe como premissa (fica marcada como sua) ou marque Híbrido", "No data on or before the as-of date; enter it as an assumption (labelled yours) or tick Hybrid") },
           `${t("Cobertura incompleta", "Incomplete coverage")}: ${d.pit.missing.join(", ")}`) : null,
         d.missing?.length ? el("span", { class: "covchip down" }, `${t("Faltam", "Missing")}: ${d.missing.join(", ")}`) : null,
         ...Object.entries(d.errors ?? {}).map(([k, e]) => el("span", { class: "covchip down", title: String(e) }, `${k}: ${t("falhou", "failed")}`)));
-      return [chips, el("div", { class: "note" }, tr(d.model_reason))];
+      return [kpis, chips, el("div", { class: "note info" }, tr(d.model_reason))];
     }
 
     function buildResults(): (Node | null)[] {
       const out: (Node | null)[] = [];
       for (const w of d.warnings ?? []) out.push(el("div", { class: "dcf-warn", role: "alert" }, tr(w)));
       if (!d.valuation) {
-        out.push(el("div", { class: "empty" }, t("Preencha as premissas que faltam (campos laranja) para avaliar.", "Fill in the missing inputs (orange fields) to value the company.")));
+        out.push(el("div", { class: "empty" }, t("Preencha as premissas que faltam (campos com borda, em Premissas) para avaliar.", "Fill in the missing inputs (the bordered fields under Assumptions) to value the company.")));
         out.push(...basisSection());
         return out;
       }
       out.push(el("div", { class: "dcf-split" }, summary(), scenarios()));
       out.push(reverseLine());
       out.push(el("div", { class: "sect" }, d.model === "rim" ? t("Projeção (histórico em cinza)", "Projection (history in grey)") : t("Projeção do FCFF (histórico em cinza)", "FCFF projection (history in grey)")));
-      out.push(projection().grid);
-      out.push(el("div", { class: "sect" }, t("Sensibilidade do valor por ação (verde = acima do preço)", "Value-per-share sensitivity (green = above price)")));
+      const pg = projection().grid;
+      pg.classList.add("stmt");
+      out.push(el("div", { class: "dcf-proj" }, pg));
+      out.push(el("div", { class: "sect" }, t("Sensibilidade do valor por ação (verde = acima do preço; contorno = caso atual)", "Value-per-share sensitivity (green = above price; outline = current case)")));
       out.push(el("div", { class: "dcf-split" }, ...grids()));
       out.push(...basisSection());
       return out;
     }
 
     function kv(rows: [string, string | null, string?][]) {
-      return el("dl", { class: "kv" }, ...rows.flatMap(([k, val, cls]) => [el("dt", {}, k), el("dd", { class: cls ?? "" }, val ?? "—")]));
+      // the bridge: "= …" lines (EV, equity, value per share) are its totals
+      return el("dl", { class: "kv r dcf-sum" }, ...rows.flatMap(([k, val, cls]) => {
+        const tot = k.startsWith("=") ? " dcf-tot" : "";
+        return [el("dt", { class: tot.trim() }, k), el("dd", { class: `${cls ?? ""}${val == null ? " missing" : ""}${tot}`.trim() }, val ?? "—")];
+      }));
     }
 
     function summary(): HTMLElement {
@@ -598,7 +653,7 @@ register({
         { key: "shift", label: t("Choques (p.p.)", "Shifts (pp)") },
       ];
       return el("div", {}, el("div", { class: "sect" }, t("Cenários (clique para usar)", "Scenarios (click to use)")),
-        table(rows, cols, { rowClass: (r) => (r.key === d.settings.scenario ? "dcf-cur" : ""),
+        table(rows, cols, { rowClass: (r) => (r.key === d.settings.scenario ? "sel dcf-cur" : ""),
                             onRow: (r) => { st.scenario = r.key; paintScen(); schedule(0); } }));
     }
 
@@ -670,7 +725,8 @@ register({
           headTitle: t("Mediana dos últimos 5 exercícios (padrão das premissas)", "Median of the last 5 fiscal years (driver default)") },
         ...proj.map((p, i): Col<any> => ({ key: `f${i}`, label: p.label, num: true, fmt: (x, r) => fmt(x, r.kind), headTitle: p.end })),
       ];
-      return { grid: table(rows, cols, { rowClass: (r) => (r.key ? "dcf-key" : "") }), rows, cols };
+      // statement look (reference 19): money lines are blocks, ratios and factors hang under them as detail rows
+      return { grid: table(rows, cols, { rowClass: (r) => (r.key ? "dcf-key tot" : r.kind === "m" ? "" : "det") }), rows, cols };
     }
 
     function grids(): HTMLElement[] {
@@ -694,7 +750,7 @@ register({
                                                                                 `${c} ${num(r[`c${j}`], 2)} · upside ${sgn((r[`c${j}`] / price - 1) * 100)}`)),
           })),
         ];
-        return el("div", {}, el("div", { class: "covchip", style: { margin: "4px 6px", display: "inline-block" } }, title), table(rows, cols));
+        return el("div", { class: "dcf-sens" }, el("div", { class: "cap dcf-gt" }, title), table(rows, cols));
       };
       if (d.model === "rim") {
         return [mk(s.ke_g, t("Ke (linhas) × g (colunas)", "Ke (rows) × g (columns)"), "Ke \\ g", (x) => p1(x, 2) ?? ""),

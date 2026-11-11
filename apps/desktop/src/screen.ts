@@ -1,6 +1,9 @@
-// The terminal's screen kit for functions (styles: screen.css, classes fa-* and scr-*): the red action bar with the
-// security in an amber box and numbered drop-down menus, the line of labelled amber fields under it, numbered tabs and
-// blue sub-tabs, "<n> <GO>" keys for them, and the section boxes with a numbered header ("8) Price Chart | GP »").
+// The screen kit for functions (styles: screen.css): the one-line toolbar with the security and the screen's menus
+// (redBar), the line of labelled fields under it (pickField), segmented tabs (tabsRow) and lighter text sub-tabs
+// (subsRow), page tabs (pageTabs), "<n> <GO>" keys for all of them (numberKeys), and the sections with a caps header
+// and a mnemonic link chip (boxHead / box / kvRow / kvStrip / fnLink). The API is the one the classic screens were built
+// on (FIN, DES, TOP, NSN, SEAR, MODL, WSL…); the look is the design system's (docs/ui-design-system.md): numbers are no
+// longer printed, the keys still work and every button's tooltip names its key.
 import { secLabel } from "./command";
 import { t } from "./format";
 import { closeMenu, openMenu, type MenuItem } from "./menus";
@@ -9,50 +12,69 @@ import { el } from "./ui";
 
 type Kid = string | HTMLElement | null | undefined | false;
 
-/** "PETR4 BZ Equity", "AAPL US Equity", "CDI Index" — the amber box at the left of the red bar. */
+/** "PETR4 BZ Equity", "AAPL US Equity", "CDI Index" — the security at the left of the toolbar. */
 export const equityLabel = secLabel;
 
-const nmark = (n: number | null | undefined) => (n == null ? null : el("span", { class: "nmark" }, `${n})`));
+/** "key 96" — the tooltip part that names the number key of a control. */
+const keyTip = (n: number | null | undefined) => (n == null ? null : t(`tecla ${n}`, `key ${n}`));
+const tip = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || undefined;
 
-/** A red-bar button: "96) Ações ▾". */
-export function actBtn(n: number | null, label: string, run: (anchor: HTMLElement) => void, o: { arrow?: boolean; disabled?: boolean; title?: string } = {}) {
-  return el("button", { class: "fa-act", "data-n": n ?? "", disabled: o.disabled, title: o.title,
-                        onclick: (e: Event) => run(e.currentTarget as HTMLElement) },
-    nmark(n), n == null ? label : ` ${label}`, o.arrow ? el("span", { class: "fa-dd" }, "▾") : null);
+/** The small chevron of menu buttons and pick fields (drawn in currentColor). */
+export function chevron(cls = "fa-dd"): HTMLElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 8 5");
+  svg.setAttribute("width", "8");
+  svg.setAttribute("height", "5");
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", "M.75.75 4 4 7.25.75");
+  svg.append(p);
+  return el("span", { class: cls }, svg);
 }
 
-/** A red-bar button that opens a red drop-down. */
+/** A toolbar button ("Actions ▾"): a small ghost button; `n` is its number key (in the tooltip, not printed). */
+export function actBtn(n: number | null, label: string, run: (anchor: HTMLElement) => void, o: { arrow?: boolean; disabled?: boolean; title?: string } = {}) {
+  return el("button", { type: "button", class: "btn sm ghost fa-act", "data-n": n ?? "", disabled: o.disabled, title: tip(o.title, keyTip(n)),
+                        onclick: (e: Event) => run(e.currentTarget as HTMLElement) },
+    label, o.arrow ? chevron() : null);
+}
+
+/** A toolbar button that opens a menu. */
 export const menuAct = (n: number | null, label: string, items: () => MenuItem[], arrow = true) =>
   actBtn(n, label, (a) => openMenu(a, items(), { plain: true, cls: "fa-menu" }), { arrow });
 
-/** The red action bar: [amber security box] buttons … right-hand text (the screen's title, "Página 1/4"). */
+/** The screen's toolbar: [security] buttons … the screen's title (and page) at the right, muted caps. The name is the
+ *  classic one ("red bar"); it is a plain one-line toolbar now. */
 export function redBar(o: { sec?: string; acts: HTMLElement[]; right?: Kid[] }) {
-  return el("div", { class: "fa-bar" },
-    o.sec ? el("span", { class: "fa-sec", "data-sec": o.sec }, equityLabel(o.sec)) : null,
+  return el("div", { class: "fa-bar scr-bar", role: "toolbar" },
+    o.sec ? el("span", { class: "fa-sec", "data-sec": o.sec, title: o.sec }, equityLabel(o.sec)) : null,
     ...o.acts,
     el("span", { class: "fa-title" }, ...(o.right ?? []).filter(Boolean) as (string | HTMLElement)[]));
 }
 
-/** The fixed header of a screen (placed in v.tool). */
+/** The fixed header of a screen (placed in v.tool): toolbar, field line, tabs. */
 export const head = (...rows: Kid[]) => el("div", { class: "fa-head" }, ...rows.filter(Boolean) as HTMLElement[]);
 
 export interface TabSpec { label: string; on: boolean; run: () => void; n?: number | null; disabled?: boolean }
 
-/** Grey tabs with slanted edges (the open one light). */
+/** Segmented tabs (the kit's .seg: joined blocks, the open one filled with the accent). */
 export const tabsRow = (tabs: TabSpec[]) =>
-  el("div", { class: "fa-tabs", role: "tablist" }, ...tabs.map((x) =>
-    el("button", { class: `fa-tab${x.on ? " on" : ""}`, role: "tab", "aria-selected": String(x.on), disabled: x.disabled, onclick: x.run },
-      nmark(x.n), x.n == null ? x.label : ` ${x.label}`)));
+  el("div", { class: "seg fa-tabs", role: "tablist" }, ...tabs.map((x) =>
+    el("button", { type: "button", class: `fa-tab${x.on ? " on" : ""}`, role: "tab", "aria-selected": String(x.on), disabled: x.disabled,
+                   title: keyTip(x.n) ?? undefined, onclick: x.run }, x.label)));
 
-/** Blue sub-tabs on the grey band. */
+/** Sub-tabs: a lighter row of text tabs under the tabs (the open one in the accent, underlined). */
 export const subsRow = (tabs: TabSpec[]) =>
-  el("div", { class: "fa-subs" }, ...tabs.map((x) =>
-    el("button", { class: `fa-sub${x.on ? " on" : ""}`, disabled: x.disabled, onclick: x.run }, nmark(x.n), x.n == null ? x.label : ` ${x.label}`)));
+  el("div", { class: "fa-subs", role: "tablist" }, ...tabs.map((x) =>
+    el("button", { type: "button", class: `fa-sub${x.on ? " on" : ""}`, role: "tab", "aria-selected": String(x.on), disabled: x.disabled,
+                   title: keyTip(x.n) ?? undefined, onclick: x.run }, x.label)));
 
-/** An amber field with the grey arrow box; a click opens its choices. */
+/** A select-like field: its text and a chevron; a click (or Enter / Space) opens its choices. */
 export function pickField(text: string, items: () => MenuItem[], cls = "") {
-  const f: HTMLElement = el("span", { class: `fa-pick ${cls}`, tabindex: "0", onclick: () => openMenu(f, items(), { plain: true, cls: "fa-menu" }) },
-    el("span", { class: "fa-fld" }, text), el("span", { class: "fa-arrow" }, "▾"));
+  const f: HTMLElement = el("button", { type: "button", class: `field sm fa-pick ${cls}`.trim(), "aria-haspopup": "menu",
+                                        onclick: () => openMenu(f, items(), { plain: true, cls: "fa-menu" }) },
+    el("span", { class: "fa-fld" }, text), chevron("fa-arrow"));
   return f;
 }
 
@@ -66,55 +88,46 @@ export function numberKeys(v: View, handle: (n: number) => boolean) {
   v.onDispose(() => window.removeEventListener("pbb:number", on));
 }
 
-/** Section box header: "8) Price Chart | GP »" — the function after the bar opens on click. */
-export function boxHead(n: number | null, title: string, link?: { label: string; run: () => void }) {
-  return el("div", { class: "scr-bh" }, nmark(n), n == null ? title : ` ${title}`,
-    link ? el("span", { class: "scr-bl", role: "button", tabindex: "0", onclick: link.run }, ` | ${link.label} »`) : null);
+/** A function's mnemonic as a small link chip ("CHART", "FIN"); `title` explains it, `n` is its number key. */
+export function mnChip(label: string, run: () => void, title?: string, n?: number | null) {
+  return el("button", { type: "button", class: "mn scr-bl", title: tip(title, keyTip(n)),
+                        onclick: (e: Event) => { e.stopPropagation(); run(); } }, label);
 }
 
-/** A box: header and rows. */
+/** Section header: the title in caps (the kit's .sect) and, at its right, the link to the function that opens the
+ *  section in full as a mnemonic chip. `n` is the number key of that link (tooltip only). */
+export function boxHead(n: number | null, title: string, link?: { label: string; run: () => void }) {
+  return el("div", { class: "sect scr-bh", title: link ? undefined : keyTip(n) ?? undefined },
+    el("span", { class: "scr-bt" }, title),
+    link ? mnChip(link.label, link.run, title, n) : null);
+}
+
+/** A section: header and rows. */
 export const box = (header: HTMLElement | null, ...rows: Kid[]) =>
   el("section", { class: "scr-box" }, header, ...rows.filter(Boolean) as HTMLElement[]);
 
-/** Label (amber) and value (white, right-aligned) on one line; `extra` sits after the label (a date, a currency). */
+const isMissing = (x: Kid) => x === null || x === undefined || x === "" || x === false;
+
+/** Label (muted, left) and value (primary, right) on one 20 px line; `extra` sits after the label (a date, a
+ *  currency); a missing value reads "—". */
 export function kvRow(label: string, value: Kid, extra?: Kid, title?: string) {
-  const missing = value === null || value === undefined || value === "" || value === false;
+  const missing = isMissing(value);
   return el("div", { class: "scr-kv", title },
     el("span", { class: "scr-k" }, label, extra ? el("span", { class: "scr-kx" }, extra) : null),
-    el("span", { class: `scr-v${missing ? " muted" : ""}` }, missing ? "—" : value as string | HTMLElement));
+    el("span", { class: `scr-v${missing ? " missing" : ""}` }, missing ? "—" : value as string | HTMLElement));
 }
 
-/** A function link line in white: "6) Demonstrações | FIN »". */
+/** A link line: the label, then the function's mnemonic chip ("Financial statements  FIN"). */
 export const fnLink = (n: number | null, label: string, fn: string, run: () => void) =>
-  el("div", { class: "scr-fl", role: "button", tabindex: "0", onclick: run }, nmark(n), n == null ? label : ` ${label}`, el("span", { class: "scr-bl" }, ` | ${fn} »`));
+  el("div", { class: "scr-fl", role: "button", tabindex: "0", title: tip(`${fn}`, keyTip(n)), onclick: run,
+              onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); run(); } } },
+    el("span", { class: "scr-flt" }, label), el("span", { class: "mn scr-bl" }, fn));
 
-/** A screen laid out at a fixed natural width (DES: 1000 px), centred in the panel and scaled (CSS zoom) to the
- *  panel's size, as the terminal draws its pages: larger in a big window, smaller in a small one, always whole in
- *  width and, when it can, in height. Follows panel resizes and content that grows after loading. */
-export function fitCenter(v: View, content: HTMLElement, natural = 1000): HTMLElement {
-  const box = el("div", { class: "scr-fit" }, content);
+/** A screen's page wrapper. The classic screens were laid out at a fixed width and zoomed to the panel; the new ones
+ *  reflow (CSS grid), so this is a plain full-width wrapper now. The arguments stay for the existing callers. */
+export function fitCenter(_v: View, content: HTMLElement, _natural = 1000): HTMLElement {
   content.classList.add("scr-fit-in");
-  content.style.width = `${natural}px`;
-  let k = 1;
-  const fit = () => {
-    if (!box.isConnected) return;
-    const st = content.style as CSSStyleDeclaration & { zoom: string };
-    st.zoom = "1";
-    const w = content.offsetWidth, h = content.scrollHeight;
-    const bw = v.body.clientWidth, bh = v.body.clientHeight;
-    if (!w || !bw) return;
-    const byW = (bw * (bw < 1200 ? 0.97 : 0.86)) / w, byH = (bh - 6) / h;  // narrow windows: use the width
-    const next = Math.max(0.72, Math.min(1.9, byW, Math.max(byH, 0.95 * Math.min(byW, 1))));
-    k = Math.abs(next - k) < 0.005 ? k : next;
-    st.zoom = String(k);
-  };
-  const ro = new ResizeObserver(() => fit());
-  ro.observe(v.body);
-  const mo = new MutationObserver(() => requestAnimationFrame(fit));
-  mo.observe(content, { childList: true, subtree: true });
-  v.onDispose(() => { ro.disconnect(); mo.disconnect(); });
-  requestAnimationFrame(fit);
-  return box;
+  return el("div", { class: "scr-fit" }, content);
 }
 
 /** The page line above a screen ("<Back> to Return"). */
@@ -122,21 +135,22 @@ export const hintLine = (text: string) => el("div", { class: "scr-hint" }, text)
 
 export const backHint = () => hintLine(t("<Voltar> para retornar", "<Back> to Return"));
 
-/** One line of label/value pairs across the top of a screen ("Vol 54,00%  Percentil p93  σ∞ 41,6% …"): amber labels,
- *  white values, as the terminal's summary lines (instead of KPI cards). `cls` colours the value (scr-up / scr-down). */
+/** One line of label/value pairs across the top of a screen ("Vol 54,00%  Percentil p93  σ∞ 41,6% …"): muted labels,
+ *  primary values. `cls` colours the value (scr-up / scr-down). */
 export function kvStrip(pairs: ([string, Kid, string?] | null | false)[], title?: string) {
   return el("div", { class: "scr-strip", title }, ...pairs.filter(Boolean).map((p) => {
     const [k, val, cls] = p as [string, Kid, string?];
+    const missing = isMissing(val);
     return el("span", { class: "scr-si" }, el("span", { class: "scr-k" }, k),
-      el("span", { class: `scr-v ${cls ?? ""}` }, val === null || val === undefined || val === false || val === "" ? "—" : val as string | HTMLElement));
+      el("span", { class: `scr-v ${missing ? "missing" : cls ?? ""}`.trim() }, missing ? "—" : val as string | HTMLElement));
   }));
 }
 
 export interface PageSpec { label: string; build: () => HTMLElement; disabled?: boolean }
 
-/** Numbered tabs over pages of one screen: each page is built the first time it opens and kept (charts keep their
- *  state), the tab strip stays put and the page fills the rest of the panel — long screens become tabs instead of a
- *  scroll. "<n> <GO>" opens tab n when `keys` is set. Returns the element and a function to open a page. */
+/** Page tabs over pages of one screen (the kit's .tabs strip): each page is built the first time it opens and kept
+ *  (charts keep their state), the strip stays put and the page fills the rest of the panel — long screens become tabs
+ *  instead of a scroll. "<n> <GO>" opens tab n when `keys` is set. Returns the element and a function to open a page. */
 export function pageTabs(v: View, pages: PageSpec[], o: { start?: number; keys?: boolean; strip?: HTMLElement | null; key?: string } = {}) {
   const store = o.key ? `pbb.tab.${o.key}` : null;
   let saved = 0;
@@ -144,14 +158,16 @@ export function pageTabs(v: View, pages: PageSpec[], o: { start?: number; keys?:
   let cur = Math.min(pages.length - 1, Math.max(0, o.start ?? (Number.isFinite(saved) ? saved : 0)));
   const host = el("div", { class: "scr-pages-host" });
   const built: (HTMLElement | null)[] = pages.map(() => null);
-  const strip = el("div", { class: "fa-tabs scr-ptabs" });
+  const strip = el("div", { class: "tabs scr-ptabs", role: "tablist" });
   const show = (i: number) => {
     if (i < 0 || i >= pages.length || pages[i].disabled) return;
     cur = i;
     try { if (store) localStorage.setItem(store, String(i)); } catch { /* storage off */ }
     if (!built[i]) { built[i] = el("div", { class: "scr-pg" }, pages[i].build()); host.append(built[i]!); }
     built.forEach((b, j) => { if (b) b.hidden = j !== i; });
-    strip.replaceChildren(...tabsRow(pages.map((p, j) => ({ label: p.label, n: j + 1, on: j === i, disabled: p.disabled, run: () => show(j) }))).children);
+    strip.replaceChildren(...pages.map((p, j) =>
+      el("button", { type: "button", class: `tab${j === i ? " on" : ""}`, role: "tab", "aria-selected": String(j === i), disabled: p.disabled,
+                     title: o.keys !== false ? keyTip(j + 1) ?? undefined : undefined, onclick: () => show(j) }, p.label)));
   };
   if (o.keys !== false) numberKeys(v, (n) => (n >= 1 && n <= pages.length && !pages[n - 1].disabled ? (show(n - 1), true) : false));
   const root = el("div", { class: "scr-pages" }, o.strip ?? null, strip, host);

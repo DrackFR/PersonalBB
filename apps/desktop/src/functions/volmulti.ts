@@ -14,7 +14,8 @@ import { register, withMarket } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { makeChart } from "./charts";
+import { cssVar, onThemeChange, withAlpha } from "../design/theme";
 import { mainListName, watchListTickers } from "./launchpad";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -32,9 +33,18 @@ function svg(w: number, h: number, cls: string) {
   return { s, add };
 }
 const tip = (e: Element, text: string) => e.append(Object.assign(document.createElementNS(NS, "title"), { textContent: text }));
-const VIOLET = "#8b7cf6";
-const accent = () => cssVar("--chart-accent") || "#ff8a1f";
-const IV_COLOR = "#38bdf8";
+// Colours as token references: SVG and DOM take them as they are; the lightweight-charts series resolve them with
+// tok() and are recoloured on a theme change (recolorOnTheme). Cone purple, today orange (the help text says so),
+// implied vol teal.
+const VIOLET = "var(--series-4)";
+const TODAY = "var(--series-2)";
+const IV_COLOR = "var(--series-6)";
+const tok = (c: string) => (c.startsWith("var(") ? cssVar(c.slice(4, -1)) : c);
+type Recolor = { applyOptions(o: { color: string }): void };
+/** Re-applies token colours to chart series / price lines when the theme changes (makeChart repaints only the frame). */
+function recolorOnTheme(v: View, items: [Recolor, string][]) {
+  v.onDispose(onThemeChange(() => { for (const [o, c] of items) { try { o.applyOptions({ color: tok(c) }); } catch { /* chart removed */ } } }));
+}
 const vp = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${num(x, d)}%`);
 
 // ------------------------------------------------------------------ VCON
@@ -84,7 +94,7 @@ register({
     };
     v.tool.replaceChildren(
       ...VC_YEARS.map((y) => el("button", { class: `chip ${y === yTok ? "on" : ""}`, onclick: () => go({ y }), title: t("Amostra do cone", "Cone sample") }, t(y.replace("Y", "A"), y))),
-      el("span", { style: { width: "8px" } }),
+      el("span", { class: "tb-gap" }),
       el("select", { class: "dark-select vc-sel", title: t("Janela do gráfico histórico", "History chart window"),
         onchange: (e: Event) => go({ rv: (e.target as HTMLSelectElement).value }) },
         ...RV_TOK.map((k) => el("option", { value: k, selected: k === rvTok }, `RV ${k.slice(2)}d`))),
@@ -93,7 +103,7 @@ register({
         ...Object.entries(EST_TOK).map(([k, id]) => el("option", { value: k, selected: k === estTok }, `${k} · ${t(...EST_NAME[id])}`))),
       el("button", { class: `chip ${ht ? "on" : ""}`, disabled: estTok !== "CC", onclick: () => go({ ht: !ht }),
         title: t("Correção de Hodges–Tompkins para janelas sobrepostas (só fechamento a fechamento)", "Hodges–Tompkins correction for overlapping windows (close-to-close only)") }, "HT"),
-      el("span", { style: { width: "8px" } }),
+      el("span", { class: "tb-gap" }),
       el("button", { class: "chip", onclick: () => v.run(`${v.ctx.security} GARCH`) }, "GARCH"),
       el("button", { class: "chip", onclick: () => v.run(`${v.ctx.security} HIVG`) }, "HIVG"));
     loading(v, t("preços ajustados e Cboe/HIVG", "adjusted prices and Cboe/HIVG"));
@@ -121,10 +131,10 @@ function renderCone(v: View, d: any, rvWin: number) {
   const est: string = d.est ?? "cc";
   const rvLab = est === "cc" ? "RV" : EST_SHORT[est];
   const kpi = (label: string, value: string, sub?: string, title?: string, cls = "") =>
-    el("div", { class: `vc-kpi ${cls}`, title }, el("div", { class: "vc-kl" }, label), el("div", { class: "vc-kv" }, value), sub ? el("div", { class: "vc-ks" }, sub) : null);
+    el("div", { class: `kpi sm ${cls}`, title }, el("div", { class: "kpi-l" }, label), el("div", { class: "kpi-v" }, value), sub ? el("div", { class: "kpi-f" }, sub) : null);
   const head = el("div", { class: "vc-head" },
-    el("div", { class: "vc-title" }, el("div", { class: "vc-lbl" }, `${t("Cone de volatilidade", "Volatility cone")} · ${t(...EST_NAME[est])}${d.ht ? " · HT" : ""}`), el("div", { class: "vc-tk" }, d.ticker)),
-    el("div", { class: "vc-kpis" },
+    el("div", { class: "vc-title" }, el("div", { class: "cap" }, `${t("Cone de volatilidade", "Volatility cone")} · ${t(...EST_NAME[est])}${d.ht ? " · HT" : ""}`), el("div", { class: "vc-tk" }, d.ticker)),
+    el("div", { class: "kpis sm vc-kpis" },
       r21 ? kpi(`${rvLab} 21d`, vp(r21.now, 2), `p${num(r21.percentile, 0)} · ${t("mediana", "median")} ${vp(r21.p50)}`, t("Vol realizada de 21 pregões e seu percentil no cone", "21-session realised vol and its cone percentile"), "hot") : null,
       r63 ? kpi(`${rvLab} 63d`, vp(r63.now, 2), `p${num(r63.percentile, 0)}`) : null,
       by.get(252) ? kpi(`${rvLab} 252d`, vp(by.get(252)!.now, 2), `p${num(by.get(252)!.percentile, 0)}`) : null,
@@ -132,11 +142,11 @@ function renderCone(v: View, d: any, rvWin: number) {
       iv21 && r21 ? kpi(`IV − ${rvLab}21`, `${iv21.iv - r21.now! >= 0 ? "+" : "−"}${num(Math.abs(iv21.iv - r21.now!), 2)}pp`, t("prêmio de vol (aprox.)", "vol premium (approx.)")) : null));
 
   const legend = el("div", { class: "vc-legend" },
-    el("span", {}, el("i", { style: { background: "rgba(139,124,246,.18)" } }), t("mín–máx", "min–max")),
-    el("span", {}, el("i", { style: { background: "rgba(139,124,246,.32)" } }), "p10–p90"),
-    el("span", {}, el("i", { style: { background: "rgba(139,124,246,.55)" } }), "p25–p75"),
+    el("span", {}, el("i", { style: { background: withAlpha(VIOLET, 0.18) } }), t("mín–máx", "min–max")),
+    el("span", {}, el("i", { style: { background: withAlpha(VIOLET, 0.32) } }), "p10–p90"),
+    el("span", {}, el("i", { style: { background: withAlpha(VIOLET, 0.55) } }), "p25–p75"),
     el("span", {}, el("i", { class: "ln", style: { background: VIOLET } }), t("mediana", "median")),
-    el("span", {}, el("i", { class: "ln", style: { background: accent() } }), t("hoje", "today")),
+    el("span", {}, el("i", { class: "ln", style: { background: TODAY } }), t("hoje", "today")),
     iv.length ? el("span", {}, el("i", { class: "dia", style: { background: IV_COLOR } }), t("implícita", "implied")) : null);
 
   const cols: Col<ConeRow>[] = [
@@ -172,9 +182,9 @@ function renderCone(v: View, d: any, rvWin: number) {
 
   fill(v.body, el("div", { class: "vc-root" }, head,
     el("div", { class: "vc-main" },
-      el("section", { class: "vc-card vc-cone" }, el("h4", {}, t("Vol realizada por janela (a.a.)", "Realised vol by window (ann.)")), coneSvg(rows, iv), legend),
-      el("section", { class: "vc-card vc-tblcard" }, el("h4", {}, t("Percentis", "Percentiles")), table(rows, cols, {}))),
-    el("section", { class: "vc-card" }, el("h4", {}, t(`Histórico ${rvLab} ${hr.window}d`, `${rvLab} ${hr.window}d history`)), histWrap),
+      el("section", { class: "card vc-card vc-cone" }, el("div", { class: "card-h" }, el("span", {}, t("Vol realizada por janela (a.a.)", "Realised vol by window (ann.)"))), coneSvg(rows, iv), legend),
+      el("section", { class: "card vc-card vc-tblcard" }, el("div", { class: "card-h" }, el("span", {}, t("Percentis", "Percentiles"))), table(rows, cols, {}))),
+    el("section", { class: "card vc-card" }, el("div", { class: "card-h" }, el("span", {}, t(`Histórico ${rvLab} ${hr.window}d`, `${rvLab} ${hr.window}d history`))), histWrap),
     cmp.el,
     el("div", { class: "vc-note" }, notes)));
 
@@ -182,13 +192,16 @@ function renderCone(v: View, d: any, rvWin: number) {
   if (series) {
     const chart = makeChart(v, box);
     chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => `${num(x, 1)}%` } });
-    const s = chart.addSeries(LineSeries, { color: VIOLET, lineWidth: 2, priceLineVisible: false, title: `${rvLab}${hr.window}` });
+    const s = chart.addSeries(LineSeries, { color: tok(VIOLET), lineWidth: 2, priceLineVisible: false, title: `${rvLab}${hr.window}` });
     s.setData((d.dates as string[]).flatMap((dt, i) => (series[i] == null ? [] : [{ time: dt as Time, value: series[i]! }])));
-    const muted = cssVar("--text-muted") || "#71717a";
-    for (const [k, lab] of [["p10", "p10"], ["p50", "p50"], ["p90", "p90"]] as const)
-      if (hr[k] != null) s.createPriceLine({ price: hr[k]!, color: k === "p50" ? VIOLET : muted, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: lab });
+    const recolor: [Recolor, string][] = [[s, VIOLET]];
+    for (const [k, lab] of [["p10", "p10"], ["p50", "p50"], ["p90", "p90"]] as const) {
+      const c = k === "p50" ? VIOLET : "var(--chart-axis)";
+      if (hr[k] != null) recolor.push([s.createPriceLine({ price: hr[k]!, color: tok(c), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: lab }), c]);
+    }
     for (const p of iv.filter((p) => p.sessions === hr.window))
-      s.createPriceLine({ price: p.iv, color: IV_COLOR, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: p.index ?? "IV" });
+      recolor.push([s.createPriceLine({ price: p.iv, color: tok(IV_COLOR), lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: p.index ?? "IV" }), IV_COLOR]);
+    recolorOnTheme(v, recolor);
     chart.timeScale().fitContent();
   }
   cmp.draw();
@@ -199,8 +212,7 @@ function renderCone(v: View, d: any, rvWin: number) {
 }
 
 const estColor = (e: string) => ({
-  cc: cssVar("--chart-line") || cssVar("--text-primary") || "#e4e4e7", parkinson: cssVar("--bb-cyan") || "#22d3ee",
-  gk: cssVar("--up") || "#22c55e", rs: cssVar("--stale") || "#f59e0b", yz: accent() } as Record<string, string>)[e] ?? VIOLET;
+  cc: "var(--chart-line)", parkinson: "var(--series-1)", gk: "var(--up)", rs: "var(--warn)", yz: TODAY } as Record<string, string>)[e] ?? VIOLET;
 
 /** Bar hygiene, adjustment and large-move notes of the range estimators (volcones.cones_all "ohlc" / "large_moves"). */
 function ohlcNotes(d: any): string[] {
@@ -252,7 +264,7 @@ function compareSection(v: View, d: any, iv: IvPt[], rvWin: number) {
   const series = (d.compare_series ?? {}) as Record<string, (number | null)[] | null>;
   const legend = el("div", { class: "chart-legend" }, ...Object.keys(series).flatMap((e) =>
     [el("span", { style: { color: estColor(e) } }, `■ ${EST_SHORT[e]}`), "  "]));
-  const node = el("section", { class: "vc-card" }, el("h4", {}, t(`Estimadores — hoje e histórico ${rvWin}d`, `Estimators — today and ${rvWin}d history`)),
+  const node = el("section", { class: "card vc-card" }, el("div", { class: "card-h" }, el("span", {}, t(`Estimadores — hoje e histórico ${rvWin}d`, `Estimators — today and ${rvWin}d history`))),
     el("div", { class: "vc-cmp" },
       el("div", { class: "vc-tblcard" }, table(rows, cols, {}),
         el("div", { class: "vc-note" }, t(
@@ -263,13 +275,16 @@ function compareSection(v: View, d: any, iv: IvPt[], rvWin: number) {
     if (!Object.keys(series).length) return;
     const chart = makeChart(v, box);
     chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => `${num(x, 1)}%` } });
+    const recolor: [Recolor, string][] = [];
     for (const [e, arr] of Object.entries(series)) {
       if (!arr) continue;
-      const s = chart.addSeries(LineSeries, { color: estColor(e), lineWidth: e === d.est ? 2 : 1, priceLineVisible: false, lastValueVisible: false, title: EST_SHORT[e] });
+      const s = chart.addSeries(LineSeries, { color: tok(estColor(e)), lineWidth: e === d.est ? 2 : 1, priceLineVisible: false, lastValueVisible: false, title: EST_SHORT[e] });
       s.setData((d.dates as string[]).flatMap((dt, i) => (arr[i] == null ? [] : [{ time: dt as Time, value: arr[i]! }])));
+      recolor.push([s, estColor(e)]);
       if (e === "cc") for (const p of iv.filter((p) => p.sessions === rvWin))
-        s.createPriceLine({ price: p.iv, color: IV_COLOR, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: p.index ?? "IV" });
+        recolor.push([s.createPriceLine({ price: p.iv, color: tok(IV_COLOR), lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: p.index ?? "IV" }), IV_COLOR]);
     }
+    recolorOnTheme(v, recolor);
     chart.timeScale().fitContent();
   };
   return { el: node, draw };
@@ -298,7 +313,7 @@ function coneSvg(rows: ConeRow[], iv: IvPt[]): SVGSVGElement {
   const band = (a: keyof ConeRow, b: keyof ConeRow, alpha: number) => {
     const up = rows.map((r) => `${X(r.window).toFixed(1)},${Y(r[b] as number).toFixed(1)}`);
     const dn = rows.slice().reverse().map((r) => `${X(r.window).toFixed(1)},${Y(r[a] as number).toFixed(1)}`);
-    add("polygon", { points: [...up, ...dn].join(" "), fill: `rgba(139,124,246,${alpha})`, stroke: "none" });
+    add("polygon", { points: [...up, ...dn].join(" "), fill: VIOLET, "fill-opacity": alpha, stroke: "none" });
   };
   band("min", "max", 0.18);
   band("p10", "p90", 0.32);
@@ -306,13 +321,13 @@ function coneSvg(rows: ConeRow[], iv: IvPt[]): SVGSVGElement {
   const line = (k: keyof ConeRow, color: string, w: number, dash = "") =>
     add("polyline", { points: rows.map((r) => `${X(r.window).toFixed(1)},${Y(r[k] as number).toFixed(1)}`).join(" "), fill: "none", stroke: color, "stroke-width": w, ...(dash ? { "stroke-dasharray": dash } : {}) });
   line("p50", VIOLET, 1.6);
-  line("now", accent(), 2.2);
+  line("now", TODAY, 2.2);
   for (const r of rows) {
-    const c = add("circle", { cx: X(r.window), cy: Y(r.now!), r: 3.4, fill: accent(), stroke: "#0a0a0a", "stroke-width": 1 });
+    const c = add("circle", { cx: X(r.window), cy: Y(r.now!), r: 3.4, fill: TODAY, stroke: "var(--chart-bg)", "stroke-width": 1 });
     tip(c, `${r.window}d: ${t("hoje", "today")} ${vp(r.now, 2)} · p${num(r.percentile, 0)} · ${t("mediana", "median")} ${vp(r.p50)} · [${vp(r.min)} – ${vp(r.max)}]`);
   }
   const last = rows[rows.length - 1];
-  add("text", { x: X(last.window) - 6, y: Y(last.now!) - 7, "text-anchor": "end", class: "vc-ax", fill: accent() }, `${t("hoje", "today")} ${vp(last.now)}`);
+  add("text", { x: X(last.window) - 6, y: Y(last.now!) - 7, "text-anchor": "end", class: "vc-ax", fill: TODAY }, `${t("hoje", "today")} ${vp(last.now)}`);
   for (const p of ivs) {
     const x = X(Math.max(5, Math.min(260, p.sessions!))), y = Y(p.iv), r = 5;
     const dia = add("polygon", { points: `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`, fill: p.proxy ? "none" : IV_COLOR, stroke: IV_COLOR, "stroke-width": 1.4,
@@ -335,13 +350,13 @@ const RM_YEARS = ["3Y", "5Y", "10Y", "20Y"];
 const RM_KS = ["K2", "K3", "K4", "K5"];
 const RM_SPANS = ["3M", "6M", "12M", "24M", "60M"];
 const RM_CTRL = new Set([...RM_YEARS, ...RM_KS, ...RM_SPANS, "D", "W"]);
-const REG_COLORS: Record<string, string> = { alta: "#22c55e", lateral: "#8b8b93", baixa: "#ff8a1f", crash: "#ef4444" };
-const LATERAL2 = "#5f6b7a";
-const ASSET_COLORS = ["#a78bfa", "#3b82f6", "#a3e635", "#f472b6", "#22d3ee", "#facc15", "#fb923c", "#e879f9", "#34d399", "#f87171",
-  "#93c5fd", "#fde68a"];
+// Regimes: bull --up, sideways muted (a second sideways state fainter), bear orange, crash --down; assets --series-N.
+const REG_COLORS: Record<string, string> = { alta: "var(--up)", lateral: "var(--text-muted)", baixa: "var(--series-2)", crash: "var(--down)" };
+const LATERAL2 = "var(--text-faint)";
+const ASSET_COLORS = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`);
 const VOL_NAMES: [string, string][] = [["Calmo", "Calm"], ["Transição", "Transition"], ["Estresse", "Stress"]];
-const volColor = (i: number) => [cssVar("--up") || "#22c55e", cssVar("--stale") || "#f59e0b", cssVar("--down") || "#ef4444"][i];
-const regColor = (key: string, label?: string) => (key === "lateral" && label && /\d$/.test(label) && !label.endsWith(" 1") ? LATERAL2 : REG_COLORS[key] ?? "#8b8b93");
+const volColor = (i: number) => ["var(--up)", "var(--warn)", "var(--down)"][i];
+const regColor = (key: string, label?: string) => (key === "lateral" && label && /\d$/.test(label) && !label.endsWith(" 1") ? LATERAL2 : REG_COLORS[key] ?? "var(--text-muted)");
 const hidden = new Set<string>();   // per session: lanes the user hid with the eye
 
 function parseList(tokens: string[]): { tickers: string[]; list: string | null } {
@@ -384,12 +399,12 @@ register({
     v.tool.replaceChildren(
       el("button", { class: `chip ${!listToks.length ? "on" : ""}`, onclick: () => go({ list: [] }), title: t("Cesta macro padrão", "Default macro basket") }, t("Macro", "Macro")),
       el("button", { class: `chip ${list && list.toUpperCase() === mainListName() ? "on" : ""}`, onclick: () => go({ list: [`@${mainListName()}`] }), title: t("Lista principal do W", "W main list") }, `W @${mainListName()}`),
-      el("span", { style: { width: "8px" } }),
+      el("span", { class: "tb-gap" }),
       sel([["D", "1d"], ["W", "1w"]], freq, (f) => go({ freq: f }), t("Intervalo dos retornos", "Return interval")),
       sel(RM_KS.map((k) => [k, k.slice(1)]), kTok, (k) => go({ k }), t("Número de regimes (estados)", "Number of regimes (states)")),
-      el("span", { style: { width: "8px" } }),
+      el("span", { class: "tb-gap" }),
       ...RM_YEARS.map((y) => el("button", { class: `chip ${y === years ? "on" : ""}`, onclick: () => go({ years: y }), title: t("Amostra do ajuste", "Fit sample") }, t(y.replace("Y", "A"), y))),
-      el("span", { style: { width: "8px" } }),
+      el("span", { class: "tb-gap" }),
       sel(RM_SPANS.map((s) => [s, s]), span, (s) => go({ span: s }), t("Período exibido no mapa", "Period shown on the map")));
     if (listToks.length && !tickers.length)
       return emptyState(v, `Lista vazia ou inexistente: ${listToks.join(" ")}`, `Empty or unknown list: ${listToks.join(" ")}`, ["RMAP", "W"]);
@@ -480,8 +495,8 @@ function renderMap(v: View, d: any) {
 
   fill(v.body, el("div", { class: "rm-root" },
     el("div", { class: "rm-top" },
-      el("div", { class: "rm-card rm-mapcard" }, el("div", { class: "rm-h" }, t("Mapa de Regimes HMM", "HMM Regime Map"),
-        el("span", { class: "rm-hint" }, ` · ${date(d.since)} → ${date(d.as_of)}`)), mapHost),
+      el("div", { class: "card rm-card rm-mapcard" }, el("div", { class: "card-h" }, el("span", {}, t("Mapa de Regimes HMM", "HMM Regime Map")),
+        el("span", { class: "rm-hint" }, `${date(d.since)} → ${date(d.as_of)}`)), mapHost),
       legend),
     table(ok, cols, { sortable: true, onRow: (r) => openRegm(r.ticker) }),
     el("div", { class: "note" }, notes)));

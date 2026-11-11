@@ -14,6 +14,7 @@ import type { MenuItem } from "../menus";
 import { actBtn, head, kvStrip, menuAct, numberKeys, pageTabs, redBar, subsRow } from "../screen";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import { onThemeChange, seriesColors } from "../design/theme";
 import { cssVar, makeChart } from "./charts";
 import { watchListTickers } from "./launchpad";
 
@@ -77,15 +78,17 @@ async function fetchBreadth(p: Parsed, v: View, refresh = false): Promise<any> {
 interface Line { name: string; key: string; color: () => string; kind?: "line" | "hist" | "dash"; scale?: "left" | "right"; fmt?: (x: number) => string }
 interface Pane { id: string; pt: string; en: string; lines: Line[]; levels?: number[]; stretch?: number }
 
+// Chart colours come from the tokens (lightweight-charts needs resolved values, read when the chart is built; the page
+// is rebuilt on a theme change).
 const C = {
-  main: () => cssVar("--chart-line") || "#e6e6e6",
-  amber: () => cssVar("--bb-amber") || cssVar("--chart-accent"),
-  cyan: () => cssVar("--bb-cyan") || "#7fcfdb",
-  blue: () => cssVar("--chart-ma50") || "#4da6ff",
-  up: () => cssVar("--up") || "#3ecf4c",
-  down: () => cssVar("--down") || "#ff433d",
-  grey: () => cssVar("--text-muted") || "#8a8a8a",
-  violet: () => "#c08cff",
+  main: () => cssVar("--chart-line"),
+  amber: () => seriesColors()[1],
+  cyan: () => seriesColors()[5],
+  blue: () => cssVar("--chart-ma50"),
+  up: () => cssVar("--up"),
+  down: () => cssVar("--down"),
+  grey: () => cssVar("--text-muted"),
+  violet: () => seriesColors()[3],
 };
 
 const PANES: Pane[] = [
@@ -156,13 +159,15 @@ function chartPage(v: View, d: any, months: number): HTMLElement {
   const labels = el("div", { class: "brd-labels" });
   const wrap = el("div", { class: "brd-chartwrap" }, box, labels);
   const chips = el("div", { class: "brd-panes" }, el("span", { class: "brd-k" }, t("Painéis", "Panes")),
-    ...PANES.map((p) => el("button", { class: `brd-chip${shown.has(p.id) ? " on" : ""}`, title: t(p.pt, p.en),
+    ...PANES.map((p) => el("button", { class: `chip${shown.has(p.id) ? " on" : ""}`, title: t(p.pt, p.en),
       onclick: () => {
         if (shown.has(p.id)) { if (shown.size > 1) shown.delete(p.id); } else shown.add(p.id);
         saveShown(shown);
         page.replaceWith(chartPage(v, d, months));
       } }, t(p.pt, p.en).split(" (")[0])));
   const page = el("div", { class: "brd-cpage" }, chips, wrap);
+  const stop = onThemeChange(() => { if (page.isConnected) page.replaceWith(chartPage(v, d, months)); });
+  v.onDispose(stop);
   if (!dates.length) {
     wrap.replaceChildren(el("div", { class: "note" }, t("Sem sessões no período.", "No sessions in the period.")));
     return page;

@@ -15,6 +15,7 @@ import type { MenuItem } from "../menus";
 import { boxHead, head, kvStrip, menuAct, numberKeys, pageTabs, redBar, subsRow } from "../screen";
 import type { ExportData, View } from "../types";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
+import { onThemeChange } from "../design/theme";
 import { cssVar, makeChart } from "./charts";
 
 // ---------------------------------------------------------------- tails
@@ -84,8 +85,9 @@ const repShort = (r: string | null | undefined) => (r === "L" ? t("Leg.", "Leg."
 /** A 0–100 reading with a thin bar and the extreme colour. */
 function gauge(x: N, extreme: string | null | undefined) {
   if (x == null) return el("span", { class: "muted" }, "—");
-  return el("span", { class: `cft-g ${extCls(extreme)}` },
-    el("span", { class: "cft-gb" }, el("i", { style: { width: `${Math.max(0, Math.min(100, x))}%` } })),
+  // the kit's .bar-fill: a proportional bar behind the figure, green at the high extreme, red at the low one
+  return el("span", { class: `cft-g bar-fill l ${extreme === "high" ? "up" : extreme === "low" ? "down" : ""} ${extCls(extreme)}`,
+                      style: `--fill: ${Math.max(0, Math.min(100, x))}%` },
     el("b", {}, num(x, 0)));
 }
 
@@ -208,10 +210,10 @@ function moversPage(p: Parsed, d: any, open: (id: string) => void): HTMLElement 
 
 // ---------------------------------------------------------------- detail
 
-/** A theme colour for the chart canvas (lightweight-charts needs a value, not a var()). */
-const col = (name: string, fallback: string) => () => cssVar(name) || fallback;
-const C = { amber: col("--bb-amber", "#e0993f"), cyan: col("--bb-cyan", "#7fcfdb"), pale: col("--bb-pale", "#e3d79a"),
-            up: col("--up", "#3ecf4c"), down: col("--down", "#ff433d"), muted: col("--text-muted", "#8a8a8a"), line: col("--chart-line", "#e6e6e6") };
+/** A token's value for the chart canvas (lightweight-charts needs a value, not a var()), read when the chart is built. */
+const col = (name: string) => () => cssVar(name);
+const C = { amber: col("--series-2"), cyan: col("--series-6"), pale: col("--series-7"),
+            up: col("--up"), down: col("--down"), muted: col("--text-muted"), line: col("--chart-line") };
 const CLASS_COLOR: Record<string, () => string> = {
   noncomm: C.amber, m_money: C.amber, lev_money: C.amber, comm: C.cyan, prod_merc: C.cyan, dealer: C.cyan,
   asset_mgr: C.up, swap: C.pale, other_rept: C.muted, nonrept: C.line,
@@ -224,6 +226,8 @@ function detailChart(v: View, p: Parsed, d: any, rep: any, stem: string): HTMLEl
   const pct = p.basis === "OIPCT";
   const sel = rep.classes[stem];
   const lo = d.params.lo, hi = d.params.hi;
+  const stop = onThemeChange(() => { if (wrap.isConnected) wrap.replaceWith(detailChart(v, p, d, rep, stem)); });
+  v.onDispose(stop);
   requestAnimationFrame(() => {
     if (!box.isConnected) return;
     const chart = makeChart(v, box);

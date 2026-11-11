@@ -2,6 +2,7 @@
 // positions (maturity months, contracts, strikes) — what the time-based lightweight-charts cannot show. SVG drawn at
 // the box's real width (redrawn on resize), colours from theme tokens only.
 import "./catchart.css";
+import { cssVar } from "../design/theme";
 import { el } from "../ui";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -12,11 +13,11 @@ function s(tag: string, attrs: Record<string, string | number>, text?: string): 
   return e;
 }
 
-/** A theme token ("var(--bb-amber)") as the colour it resolves to now — canvas charts (lightweight-charts) cannot
+/** A theme token ("var(--series-1)") as the colour it resolves to now — canvas charts (lightweight-charts) cannot
  *  read CSS variables. Plain colours pass through. */
 export function tokenColor(c: string): string {
   const m = /^var\((--[\w-]+)\)$/.exec(c.trim());
-  return m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || "#888" : c;
+  return m ? cssVar(m[1]) || cssVar("--text-muted") : c;
 }
 
 export interface CatSeries {

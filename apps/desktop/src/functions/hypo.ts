@@ -4,7 +4,8 @@
 // bootstrap p, Cohen's d), histogram, "trade the signal" equity vs buy & hold, in-sample × out-of-sample, the events
 // table and the caveats (multiple testing, overlap, in-sample fits). The natural-language box asks the worker to
 // translate the text into the spec (POST /api/hypo/parse: cheapest model, low effort, daily AI budget); the parsed spec
-// fills the builder for confirmation or editing — nothing runs until "Rodar teste".
+// fills the builder for confirmation or editing — nothing runs until "Rodar teste". Look: kit cards (.card), KPI tiles
+// (.kpi) and grids (reference 3); hypo.css holds the screen-specific rules. Chart colours are tokens (themeChart).
 import "./hypo.css";
 import { LineSeries, type Time } from "lightweight-charts";
 import { api, post, qs } from "../api";
@@ -13,7 +14,8 @@ import { date, num, pct, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, fill, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { makeChart } from "./charts";
+import { themeChart } from "./portfolio";
 
 type Cond = { type: string; ticker?: string; op?: string; value?: number | string; n?: number | string; states?: string[];
   days?: number[]; months?: number[]; k?: number };
@@ -87,7 +89,7 @@ register({
     let last: any = null;
 
     // ---- natural language
-    const ta = el("textarea", { class: "hy-ta", rows: "2", spellcheck: "false", "aria-label": t("Hipótese", "Hypothesis"),
+    const ta = el("textarea", { class: "field hy-ta", rows: "2", spellcheck: "false", "aria-label": t("Hipótese", "Hypothesis"),
       placeholder: t("Ex.: PETR4 sobe nos 5 pregões seguintes a uma queda de 2% do Ibovespa?", "E.g. does PETR4 rise over the 5 sessions after a 2% Ibovespa drop?") }) as HTMLTextAreaElement;
     const parseBtn = el("button", { class: "btn primary", title: t("Traduzir a hipótese em condições (IA: modelo mais barato, esforço baixo; conta no orçamento diário)",
       "Translate the hypothesis into conditions (AI: cheapest model, low effort; counts toward the daily budget)") }, t("Traduzir com IA", "Translate with AI")) as HTMLButtonElement;
@@ -166,7 +168,7 @@ register({
       return el("div", { class: "hy-cond form" }, el("span", { class: "hy-and" }, i ? t("E", "AND") : t("SE", "IF")), ...parts, rm);
     }
 
-    const jsonBox = el("textarea", { class: "hy-json", rows: "8", spellcheck: "false", "aria-label": "JSON" }) as HTMLTextAreaElement;
+    const jsonBox = el("textarea", { class: "field hy-json", rows: "8", spellcheck: "false", "aria-label": "JSON" }) as HTMLTextAreaElement;
     const jsonWrap = el("div", { class: "hy-json-wrap", hidden: true });
     function drawBuilder() {
       const top = el("div", { class: "form hy-top" },
@@ -224,10 +226,10 @@ register({
     v.tool.replaceChildren(el("span", { class: "hy-tool-lbl" }, t("Hipótese → estudo de eventos", "Hypothesis → event study")));
     drawBuilder();
     fill(v.body, el("div", { class: "hy-root" },
-      el("section", { class: "hy-card hy-nl" }, el("div", { class: "hy-h" }, t("Hipótese em linguagem natural", "Hypothesis in plain language"),
+      el("section", { class: "card hy-card hy-nl" }, el("div", { class: "card-h hy-h" }, t("Hipótese em linguagem natural", "Hypothesis in plain language"),
         el("span", { class: "hy-hint" }, t(" · Ctrl+Enter traduz; nada roda sem a sua confirmação", " · Ctrl+Enter translates; nothing runs without your confirmation"))),
         el("div", { class: "hy-row" }, ta, parseBtn), nlOut),
-      el("section", { class: "hy-card" }, el("div", { class: "hy-h" }, t("Condições", "Conditions")), builder),
+      el("section", { class: "card hy-card" }, el("div", { class: "card-h hy-h" }, t("Condições", "Conditions")), builder),
       results));
     fill(results, el("div", { class: "hy-muted hy-pad" }, t("Monte as condições (ou traduza a hipótese) e clique em Rodar teste.", "Build the conditions (or translate the hypothesis) and press Run test.")));
     v.setExport(() => last ? eventsExport(last) : { name: "HYPO", header: [], rows: [] });
@@ -274,12 +276,12 @@ function drawResults(v: View, box: HTMLElement, d: any) {
 }
 
 function kpi(label: string, value: string, sub?: string | Node, cls = "", title?: string) {
-  return el("div", { class: "hy-kpi", title }, el("div", { class: "hy-kl" }, label), el("div", { class: `hy-kv ${cls}` }, value), sub ? el("div", { class: "hy-ks" }, sub) : null);
+  return el("div", { class: "kpi hy-kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}`.trim() }, value), sub ? el("div", { class: "kpi-f" }, sub) : null);
 }
 
 function drawHorizon(v: View, box: HTMLElement, d: any, h: any) {
   const alpha = d.bonferroni_alpha as number;
-  const kpis = el("div", { class: "hy-kpis" },
+  const kpis = el("div", { class: "kpis sm hy-kpis" },
     kpi(t("Eventos", "Events"), `${h.n}`, t(`${h.signals} dias de sinal`, `${h.signals} signal days`)),
     kpi(t("Retorno médio", "Mean return"), sp(h.mean), t(`incond. ${sp(h.u_mean)}`, `uncond. ${sp(h.u_mean)}`), signClass(h.mean)),
     kpi(t("Mediana", "Median"), sp(h.median), t(`incond. ${sp(h.u_median)}`, `uncond. ${sp(h.u_median)}`), signClass(h.median)),
@@ -294,7 +296,7 @@ function drawHorizon(v: View, box: HTMLElement, d: any, h: any) {
     kpi("d (Cohen)", h.d == null ? "—" : num(h.d, 2), Math.abs(h.d ?? 0) >= 0.5 ? t("efeito médio+", "medium+ effect") : Math.abs(h.d ?? 0) >= 0.2 ? t("efeito pequeno", "small effect") : t("desprezível", "negligible")),
     kpi("Bonferroni", h.bonferroni ? t("significativo", "significant") : t("não", "no"), `α = ${num(alpha * 100, 2)}%`, h.bonferroni ? "hy-sig" : "",
       t("Welch p abaixo de 5% ÷ número de horizontes", "Welch p below 5% ÷ number of horizons")));
-  const histCard = el("section", { class: "hy-card" }, el("div", { class: "hy-h" }, t(`Distribuição do retorno em ${h.h} pregões`, `${h.h}-session return distribution`)),
+  const histCard = el("section", { class: "card hy-card" }, el("div", { class: "card-h hy-h" }, t(`Distribuição do retorno em ${h.h} pregões`, `${h.h}-session return distribution`)),
     histogram(h), el("div", { class: "hy-legend" }, el("i", { class: "hy-sw ev" }), t("eventos", "events"), el("i", { class: "hy-sw un" }), t("incondicional", "unconditional"),
       el("span", { class: "hy-muted" }, t(" · eixo cortado em 1–99%", " · axis clipped at 1–99%"))));
   const chartBox = el("div", { class: "hy-chart" });
@@ -303,17 +305,16 @@ function drawHorizon(v: View, box: HTMLElement, d: any, h: any) {
     stat(t("Sinal", "Signal"), `${sp(e.total * 100, 1)} · CAGR ${sp(e.cagr == null ? null : e.cagr * 100, 1)} · DD ${sp(e.max_dd * 100, 1)}`),
     stat(t("Operações", "Trades"), `${e.trades} · ${t("acerto", "win")} ${pct(e.win_rate, 0)} · ${t("média", "avg")} ${sp(e.avg_trade == null ? null : e.avg_trade * 100)} · ${t("exposição", "exposure")} ${pct(e.exposure, 0)}`),
     stat(t("Comprar e segurar", "Buy & hold"), `${sp(e.bh_total * 100, 1)} · CAGR ${sp(e.bh_cagr == null ? null : e.bh_cagr * 100, 1)} · DD ${sp(e.bh_max_dd * 100, 1)}`));
-  const eqCard = el("section", { class: "hy-card" }, el("div", { class: "hy-h" },
+  const eqCard = el("section", { class: "card hy-card" }, el("div", { class: "card-h hy-h" },
     t(`Operar o sinal (${d.spec.side === "short" ? "vendido" : "comprado"} por ${h.h} pregões, sem sobreposição)`, `Trade the signal (${d.spec.side} for ${h.h} sessions, non-overlapping)`)),
     chartBox, el("div", { class: "hy-legend" }, el("i", { class: "hy-sw ev" }), t("sinal", "signal"), el("i", { class: "hy-sw bh" }), t("comprar e segurar", "buy & hold")), eqStats);
   fill(box, kpis, el("div", { class: "hy-grid2" }, histCard, eqCard));
   const chart = makeChart(v, chartBox);
   chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => num(x, 0) } });
-  const acc = cssVar("--chart-accent") || cssVar("--accent");
-  const muted = cssVar("--text-muted");
-  const bh = chart.addSeries(LineSeries, { color: muted, lineWidth: 1, priceLineVisible: false, title: "B&H" });
+  const bh = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, title: "B&H" });
   bh.setData(d.dates.map((x: string, i: number) => ({ time: x as Time, value: e.bh[i] * 100 })));
-  const sg = chart.addSeries(LineSeries, { color: acc, lineWidth: 2, priceLineVisible: false, title: t("sinal", "signal") });
+  const sg = chart.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, title: t("sinal", "signal") });
+  themeChart(v, chart, [[bh, "--text-muted"], [sg, "--chart-accent"]]);
   sg.setData(d.dates.map((x: string, i: number) => ({ time: x as Time, value: e.equity[i] * 100 })));
   chart.timeScale().fitContent();
 }
@@ -381,7 +382,7 @@ function horizonsTable(d: any): HTMLElement {
     { key: "d", label: "d", num: true, fmt: (x) => (x == null ? "—" : num(x, 2)), headTitle: "Cohen's d" },
     { key: "bonferroni", label: "Bonf.", fmt: (x) => (x ? "✓" : ""), cls: (x) => (x ? "hy-sig" : ""), headTitle: t(`Welch p < ${num(alpha * 100, 2)}%`, `Welch p < ${num(alpha * 100, 2)}%`) },
   ];
-  return el("section", { class: "hy-card" }, el("div", { class: "hy-h" }, t("Por horizonte", "By horizon")), table(d.horizons, cols));
+  return el("section", { class: "card hy-card" }, el("div", { class: "card-h hy-h" }, t("Por horizonte", "By horizon")), table(d.horizons, cols));
 }
 
 function splitTable(d: any): HTMLElement {
@@ -400,7 +401,7 @@ function splitTable(d: any): HTMLElement {
     { key: "p", label: "p", num: true, fmt: (x) => pv(x), cls: (x) => pcls(x) },
     { key: "welch_p", label: "Welch p", num: true, fmt: (x) => pv(x), cls: (x) => pcls(x) },
   ];
-  return el("section", { class: "hy-card" }, el("div", { class: "hy-h" }, t(`Dentro × fora da amostra (corte em ${date(d.split_date)})`, `In- vs out-of-sample (split at ${date(d.split_date)})`)),
+  return el("section", { class: "card hy-card" }, el("div", { class: "card-h hy-h" }, t(`Dentro × fora da amostra (corte em ${date(d.split_date)})`, `In- vs out-of-sample (split at ${date(d.split_date)})`)),
     table(rows, cols, { rowClass: (r) => (r.part === t("fora", "out") ? "hy-oos" : "") }));
 }
 
@@ -431,7 +432,7 @@ function eventsCard(d: any): HTMLElement {
     ...d.horizons.map((h: any) => ({ key: `f${h.h}`, label: `+${h.h}${t("p", "s")}`, num: true, fmt: (x: any, r: any) => el("span", { class: r[`u${h.h}`] ? "" : "hy-unused" }, sp(x)),
       cls: (x: any) => signClass(x), headTitle: t("Retorno futuro; esmaecido = fora da amostra sem sobreposição", "Forward return; dimmed = left out by the non-overlap rule") })),
   ];
-  return el("section", { class: "hy-card" }, el("div", { class: "hy-h" }, t(`Eventos (${d.events_total} dias de sinal)`, `Events (${d.events_total} signal days)`),
+  return el("section", { class: "card hy-card" }, el("div", { class: "card-h hy-h" }, t(`Eventos (${d.events_total} dias de sinal)`, `Events (${d.events_total} signal days)`),
     d.events_truncated ? el("span", { class: "hy-hint" }, t(` · últimos ${d.events.length}`, ` · last ${d.events.length}`)) : null),
     el("div", { class: "hy-events" }, table(rows, cols, { sortable: true })));
 }
@@ -451,6 +452,6 @@ function eventsExport(d: any) {
 }
 
 function caveats(d: any): HTMLElement {
-  return el("section", { class: "hy-card hy-cav" }, el("div", { class: "hy-h" }, t("Cuidados", "Caveats")),
+  return el("section", { class: "card hy-card hy-cav" }, el("div", { class: "card-h hy-h" }, t("Cuidados", "Caveats")),
     el("ul", {}, ...d.caveats.map((c: any) => el("li", {}, t(c.pt, c.en)))));
 }

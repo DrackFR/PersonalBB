@@ -9,6 +9,7 @@ import { big, date, num, pct, signClass, t } from "../format";
 import { load } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, type Col } from "../ui";
+import { onThemeChange } from "../design/theme";
 import { cssVar, makeChart } from "./charts";
 import { mainListName, watchListTickers } from "./launchpad";
 import "./signals.css";
@@ -68,12 +69,12 @@ const chips = (v: View, opts: [string, string][], cur: string, group: string[], 
 
 // ================================================================== RRG
 const RRG_TAILS = ["T4", "T8", "T12", "T26"];
-const Q_COL: Record<string, string> = { leading: "#22c55e", weakening: "#eab308", lagging: "#ef4444", improving: "#3b82f6" };
-const SERIES_COLS = ["#ff9d45", "#6fb7ff", "#4ade80", "#f472b6", "#facc15", "#a78bfa", "#2dd4bf", "#fb7185", "#93c5fd", "#fdba74",
-  "#86efac", "#c4b5fd", "#f9a8d4", "#fde047", "#67e8f9"];
-/** modern-light (white panel): the same hues, darker where the pale ones would wash out (all about 3:1 or more on white). */
-const SERIES_COLS_LIGHT = ["#ea580c", "#2563eb", "#16a34a", "#db2777", "#ca8a04", "#7c3aed", "#0d9488", "#e11d48", "#3b82f6", "#c2410c",
-  "#15803d", "#6d28d9", "#be185d", "#a16207", "#0e7490"];
+// Colours are tokens: quadrant hues from the meaning colours, the securities from --series-1…8 (then the same hues
+// mixed toward the text colour). SVG and CSS read the var() themselves, so a theme change needs no repaint.
+const Q_COL: Record<string, string> = { leading: "var(--up)", weakening: "var(--warn)", lagging: "var(--down)", improving: "var(--accent)" };
+const seriesVar = (i: number) => (i < 8 ? `var(--series-${i + 1})` : `color-mix(in srgb, var(--series-${(i % 8) + 1}) 62%, var(--text-primary))`);
+/** Re-renders the screen when the theme changes: its lightweight-charts were built with the old colours. */
+const repaintOnTheme = (v: View) => v.onDispose(onThemeChange(() => v.retail(v.ctx.tails)));
 
 register({
   name: "RRG",
@@ -123,8 +124,7 @@ register({
 function drawRrg(v: View, d: any) {
   const items: any[] = d.items.filter((x: any) => x.quadrant);
   const bad: any[] = d.items.filter((x: any) => !x.quadrant);
-  const pal = document.documentElement.dataset.theme === "modern-light" ? SERIES_COLS_LIGHT : SERIES_COLS;
-  const colOf = new Map(items.map((x, i) => [x.ticker, pal[i % pal.length]]));
+  const colOf = new Map(items.map((x, i) => [x.ticker, seriesVar(i)]));
   let focus: string | null = null;
   const W = 640, H = 460, P = { l: 46, r: 14, t: 12, b: 34 };
   let mx = 1.5, my = 1.5;
@@ -170,7 +170,7 @@ function drawRrg(v: View, d: any) {
       it.tail.forEach((p: any, i: number) => {
         const last = i === it.tail.length - 1;
         const c = svgEl("circle", { cx: X(p[1]), cy: Y(p[2]), r: last ? 4.5 : 2.2, fill: col, "fill-opacity": last ? 1 : 0.35 + (0.5 * i) / it.tail.length,
-          stroke: last ? "#0a0a0a" : "none", "stroke-width": 1 });
+          stroke: last ? "var(--bg-panel)" : "none", "stroke-width": 1 });
         c.append(svgEl("title", {}, `${it.ticker} · ${date(p[0])} · RS-Ratio ${num(p[1], 2)} · RS-Mom ${num(p[2], 2)}`));
         g.append(c);
       });
@@ -218,12 +218,11 @@ const C_FREQ: [string, string, string][] = [["D", "Diário", "Daily"], ["W", "Se
 const LINKS: [string, string, string, string][] = [["AVG", "average", "Média", "Average"], ["SINGLE", "single", "Simples", "Single"],
   ["COMPLETE", "complete", "Completa", "Complete"]];
 const ROLL_WIN: Record<string, number> = { D: 63, W: 26, M: 12 };
-/** Diverging cell colour: blue for ρ > 0 (as the correlation cells of ref. 19), red for ρ < 0. */
-const corrFill = (x: number | null) => {
-  if (x == null) return "var(--bg-hover)";
-  const a = 0.12 + 0.78 * Math.min(1, Math.abs(x));
-  return x >= 0 ? `rgba(37, 99, 235, ${a})` : `rgba(220, 38, 38, ${a})`;
-};
+/** Diverging cell colour (reference 13): --heat-up for ρ > 0, --heat-down for ρ < 0, stronger with |ρ|; the diagonal is blank. */
+const corrMix = (x: number) => Math.round(18 + 82 * Math.min(1, Math.abs(x)));
+const corrFill = (x: number | null) => (x == null ? "var(--bg-hover)"
+  : `color-mix(in srgb, var(${x >= 0 ? "--heat-up" : "--heat-down"}) ${corrMix(x)}%, var(--bg-panel))`);
+const corrInk = (x: number | null) => (x != null && corrMix(x) >= 62 ? "var(--on-heat)" : "var(--text-primary)");
 
 register({
   name: "CORM",
@@ -287,7 +286,7 @@ function drawCorm(v: View, d: any, period: string, freq: string) {
     svg.append(svgEl("text", { x: tx, y: top - 5, class: "sg-clab", transform: `rotate(-50 ${tx} ${top - 5})` }, lab(i)));
     order.forEach((j, c) => {
       const x = d.matrix[i][j];
-      const rect = svgEl("rect", { x: x0 + c * cs, y: top + r * cs, width: cs - 1, height: cs - 1, rx: 2, fill: corrFill(x), class: "sg-cell" }) as SVGRectElement;
+      const rect = svgEl("rect", { x: x0 + c * cs, y: top + r * cs, width: cs - 1, height: cs - 1, rx: 2, fill: i === j ? "none" : corrFill(x), class: "sg-cell" }) as SVGRectElement;
       rect.append(svgEl("title", {}, `${lab(i)} × ${lab(j)}: ρ ${x == null ? "—" : num(x, 3)} · ${d.obs[i][j]} ${t("retornos", "returns")}`));
       if (i !== j) rect.addEventListener("click", () => {
         picked?.classList.remove("on");
@@ -296,8 +295,8 @@ function drawCorm(v: View, d: any, period: string, freq: string) {
         pair(v, ps, d.names[i], d.names[j], period, freq);
       });
       svg.append(rect);
-      if (cs >= 26 && x != null) svg.append(svgEl("text", { x: x0 + c * cs + cs / 2, y: top + r * cs + cs / 2 + 3.5, class: "sg-cval", "text-anchor": "middle" },
-        i === j ? "1" : num(x, 2).replace(/^0/, "").replace(/^-0/, "-")));
+      if (cs >= 26 && x != null && i !== j) svg.append(svgEl("text", { x: x0 + c * cs + cs / 2, y: top + r * cs + cs / 2 + 3.5, class: "sg-cval", fill: corrInk(x), "text-anchor": "middle" },
+        num(x, 2).replace(/^0/, "").replace(/^-0/, "-")));
     });
   });
   const s = d.summary;
@@ -317,6 +316,7 @@ function drawCorm(v: View, d: any, period: string, freq: string) {
     Object.keys(d.errors).length ? el("div", { class: "note" }, `${t("Sem dados", "No data")}: ${Object.entries(d.errors).map(([k, e]) => `${k} (${e})`).join("; ")}`) : null,
     el("div", { class: "note" }, t(d.rule.pt, d.rule.en), ` ${t("Desde", "Since")} ${date(d.since)}.`)));
   if (s.max) pair(v, ps, s.max.a, s.max.b, period, freq);
+  repaintOnTheme(v);
   v.subtitle(`${n}×${n} · ${period} · ${freq}`);
   v.setExport(() => ({ name: `corm_${period}_${freq}`, header: ["", ...order.map(lab)], rows: order.map((i) => [lab(i), ...order.map((j) => d.matrix[i][j])]) }));
   v.status({ source: d.sources.join(" · "), base: t("retornos simples, fechamento ajustado", "simple returns, adjusted closes"), badge: "fresh", badgeText: `${n}×${n}` });
@@ -477,7 +477,7 @@ function drawAnom(v: View, d: any, all: boolean) {
 const D_YEARS = ["5Y", "10Y", "20Y"];
 const D_H = ["H21", "H63", "H126"];
 const D_DD = ["DD5", "DD10", "DD20"];
-const LEVEL_COL: Record<string, string> = { low: "#22c55e", moderate: "#eab308", elevated: "#ff8a1f", high: "#ef4444" };
+const LEVEL_COL: Record<string, string> = { low: "var(--up)", moderate: "var(--warn)", elevated: "color-mix(in srgb, var(--warn) 50%, var(--down))", high: "var(--down)" };
 const scoreCol = (s: number | null | undefined) => (s == null ? "var(--text-muted)" : s >= 75 ? LEVEL_COL.high : s >= 60 ? LEVEL_COL.elevated : s >= 40 ? LEVEL_COL.moderate : LEVEL_COL.low);
 
 register({
@@ -551,7 +551,7 @@ function drawDraw(v: View, d: any) {
     ...d.components.map(comp));
   // history chart: score (left, 0–100) and price (right)
   const box = el("div", { class: "chart-box" });
-  const legend = el("div", { class: "chart-legend" }, t("sinal 0–100 (laranja) · preço (cinza) · limiar 70", "signal 0–100 (orange) · price (grey) · threshold 70"));
+  const legend = el("div", { class: "chart-legend" }, t("sinal 0–100 (azul) · preço (cinza) · limiar 70", "signal 0–100 (blue) · price (grey) · threshold 70"));
   const chartWrap = el("div", { class: "sg-draw-chart" }, el("div", { class: "chart-wrap" }, legend, box));
   // evaluation tables
   const ev = d.eval;
@@ -590,7 +590,7 @@ function drawDraw(v: View, d: any) {
   const sc = c.addSeries(LineSeries, { color: cssVar("--chart-accent"), lineWidth: 2, priceScaleId: "left", priceLineVisible: false,
     autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
   sc.setData(hist.filter((r) => r[1] != null).map((r) => ({ time: r[0] as Time, value: r[1] })));
-  sc.createPriceLine({ price: 70, color: LEVEL_COL.high, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+  sc.createPriceLine({ price: 70, color: cssVar("--down"), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
   const px = c.addSeries(LineSeries, { color: cssVar("--text-muted"), lineWidth: 1, priceLineVisible: false });
   px.setData(hist.map((r) => ({ time: r[0] as Time, value: r[2] })));
   c.priceScale("left").applyOptions({ visible: true, borderColor: cssVar("--border") });
@@ -604,6 +604,7 @@ function drawDraw(v: View, d: any) {
     legend.replaceChildren(`${date(r[0])} · ${t("sinal", "signal")} `, el("b", { style: { color: scoreCol(r[1]) } }, r[1] == null ? "—" : num(r[1], 0)),
       ` · ${num(r[2])} · ${t("queda futura", "fwd drawdown")} ${r[3] == null ? "—" : `${num(r[3], 1)}%`} · ${r[4]} ${t("comp.", "comp.")}`);
   });
+  repaintOnTheme(v);
   v.subtitle(`${d.label} · ${d.score == null ? "—" : num(d.score, 0)} ${lv ? t(lv.pt, lv.en) : ""}`);
   v.setExport(() => ({ name: `draw_${d.ticker}`, header: ["date", "signal", "close", "fwd_drawdown_pct", "components", ...Object.keys(d.components_history)],
     rows: hist.map((r, i) => [r[0], r[1], r[2], r[3], r[4], ...Object.values(d.components_history).map((xs: any) => xs[i])]) }));

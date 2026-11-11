@@ -1,122 +1,123 @@
-/* CGRID (chart grid) and SEAS (seasonality) — launchpad "Chart Grid" / "Custom Seasonality" look. */
+/* CGRID (chart grid, reference 15) and SEAS (seasonality, seasonal.ts). Tokens only; the mini charts are SVG painted
+   by these classes, so a theme change repaints them without a redraw. */
 
-/* ---- CGRID toolbar: Estilo do gráfico ▾ Exibir ▾  Source [kind ▾] [list ▾] Go <Prev [n] /N Next>, then periods + Daily ▾ */
-.cgrid-menus { margin-right: 10px; }
-.cgrid-srcgrp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
-.cgrid-btn.cgrid-mbtn { display: inline-flex; align-items: center; gap: 6px; padding: 0 7px; font-family: inherit; }
-.cgrid-mbtn.open { background: #4a4a4a; }
-.cgrid-caret { font-size: 9px; line-height: 1; }
-.cgrid-lbl { color: var(--label); font-size: 13px; margin: 0 3px 0 1px; }
-.cgrid-combo { display: inline-flex; align-items: stretch; gap: 2px; margin-right: 2px; }
-.ptool .cgrid-field, .cgrid-field {
-  display: inline-block; background: var(--field-bg); color: var(--field-text); border: 0; border-radius: 0;
-  height: 19px; line-height: 19px; padding: 0 5px; font-size: 13px; font-weight: 400; text-transform: uppercase; white-space: nowrap;
+/* ---- CGRID toolbar: [kind ▾][source ▾] Go · period ▾ · bar size ▾ · style ▾ · View ▾ · <Prev [n] /N Next> … ⊞ 5×3 */
+.cgrid-srcgrp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+/* a field and its ▾ button drawn as one select */
+.cgrid-combo {
+  display: inline-flex; align-items: stretch; height: var(--h-ctl); border: 1px solid var(--field-border); border-radius: var(--r-sm);
+  background: var(--field-bg); overflow: hidden;
 }
-.ptool .cgrid-kind { min-width: 64px; text-transform: none; }
-.ptool input.cgrid-page { text-align: right; padding: 0 4px; }
+.cgrid-combo:focus-within { border-color: var(--focus); }
+.ptool .cgrid-combo .cgrid-field, .cgrid-combo .cgrid-field {
+  display: inline-flex; align-items: center; height: 100%; padding: 0 2px 0 8px; border: 0; border-radius: 0; outline: none; box-shadow: none;
+  background: transparent; color: var(--field-text); font: inherit; font-size: var(--fs); text-transform: uppercase; white-space: nowrap;
+}
+.ptool .cgrid-combo .cgrid-kind { min-width: 64px; text-transform: none; }
 .cgrid-drop {
-  width: 15px; height: 19px; padding: 0; border: 0; border-radius: 0; background: #4a4a4a; color: #fff; cursor: pointer;
-  font-size: 10px; line-height: 19px;
+  width: 20px; padding: 0; border: 0; background: transparent; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: 7px 52%, 11px 52%; background-size: 4px 4px; background-repeat: no-repeat;
 }
-.cgrid-drop:hover, .cgrid-drop.open { background: #5d5d5d; }
-.cgrid-btn {
-  height: 19px; padding: 0 6px; border: 0; border-radius: 0; background: var(--btn); color: #fff; cursor: pointer; font-size: 13px;
+.cgrid-drop:hover, .cgrid-drop.open { background-color: var(--bg-hover); }
+/* menu buttons (chart style, View) look like the selects next to them */
+.cgrid-mbtn {
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 22px 0 8px; border: 1px solid var(--field-border); border-radius: var(--r-sm);
+  background-color: var(--field-bg); color: var(--field-text); font: inherit; font-size: var(--fs); white-space: nowrap; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52%; background-size: 4px 4px; background-repeat: no-repeat;
 }
-.cgrid-btn:hover:not(:disabled) { background: #4a4a4a; }
-.cgrid-btn:disabled { color: #7a7a7a; cursor: default; }
-.cgrid-of { color: var(--label); font-size: 13px; margin: 0 4px 0 2px; }
-.cgrid-break { flex-basis: 100%; height: 0; }
-/* grey square period buttons with thin gaps (the toolbar's 2px), the chosen one blue */
-.cgrid-per {
-  height: 18px; min-width: 28px; padding: 0 6px; border: 0; border-radius: 0; background: var(--btn); color: #e6e6e6;
-  cursor: pointer; font-size: 12px; font-family: inherit;
-}
-.cgrid-per:hover { background: #4a4a4a; }
-.cgrid-per.on { background: var(--btn-on); color: #fff; }
-.ptool select.cgrid-freq {
-  appearance: none; -webkit-appearance: none; height: 18px; padding: 0 18px 0 6px; border: 0; border-radius: 0; color: #fff; font-size: 12px;
-  font-weight: 400; cursor: pointer; margin-left: 2px;
-  background: #2f5da8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='7'%3E%3Cpath d='M0 0h9L4.5 7z' fill='%23fff'/%3E%3C/svg%3E") no-repeat right 5px center;
-}
-.ptool select.cgrid-freq:hover { background-color: #3a6cc0; }
-select.cgrid-freq option { background: #1b1b1b; color: #fff; }
+.cgrid-mbtn:hover, .cgrid-mbtn.open { border-color: var(--border-strong); background-color: var(--bg-hover); }
+.ptool input.cgrid-page { width: 4ch; padding: 0 4px; text-align: right; }
+.cgrid-of { margin: 0 2px; color: var(--text-muted); font-size: var(--fs-sm); }
+.cgrid-dim { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
 
-/* ---- CGRID grid */
-.cgrid { position: absolute; inset: 0; padding: 8px 2px 2px 4px; display: flex; flex-direction: column; outline: none; }
-.cgrid-msg { color: var(--text-muted); padding: 8px; }
-.cgrid-grid { flex: 1; min-height: 0; display: grid; gap: 6px 6px; }
-.cgrid-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; cursor: pointer; }
-.cgrid-cell.sel { outline: 1px solid #555; outline-offset: 1px; }
-/* cell header: ✎ pencil · security name (amber, bold) · MAvgs · ↗ expand */
-.cgrid-h1 { display: flex; align-items: center; gap: 5px; height: 15px; font-size: 12.5px; line-height: 15px; white-space: nowrap; min-width: 0; }
-.cgrid-tk { color: var(--label); font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 2.5em; flex: 0 1 auto; }
-.cgrid-edit { border: 0; background: none; color: #cfcfcf; padding: 0 1px; cursor: pointer; line-height: 0; flex: 0 0 auto; }
-.cgrid-edit:hover { color: var(--label); }
-.cgrid-edit.on { color: var(--field-bg); } /* this cell is a local edit of the list / index */
-.cgrid-h1 .cgrid-edin {
-  flex: 1 1 auto; width: 0; min-width: 0; height: 15px; line-height: 15px; padding: 0 3px; font: inherit; font-size: 12px; outline: none;
+/* ---- CGRID grid of tiles */
+.cgrid { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 8px 6px 4px 8px; outline: none; }
+.cgrid-msg { padding: 8px; color: var(--text-muted); }
+.cgrid-grid { display: grid; flex: 1; gap: 10px 12px; min-height: 0; }
+.cgrid-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 2px 3px; border-radius: var(--r-sm); cursor: pointer; }
+.cgrid-cell:hover { background: var(--bg-hover); }
+.cgrid-cell.sel { box-shadow: inset 0 0 0 1px var(--accent); }
+/* tile header: ✎ · ticker · □ MAvgs · ↗ */
+.cgrid-h1 { display: flex; align-items: center; gap: 5px; min-width: 0; height: 17px; font-size: var(--fs); line-height: 17px; white-space: nowrap; }
+.cgrid-tk { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; color: var(--text-primary); font-weight: 600; text-overflow: ellipsis; }
+.cgrid-edit, .cgrid-pop { flex: 0 0 auto; padding: 0 1px; border: 0; background: none; color: var(--text-muted); line-height: 0; cursor: pointer; }
+.cgrid-edit:hover, .cgrid-pop:hover { color: var(--text-primary); }
+.cgrid-edit.on { color: var(--accent); } /* this cell is a local edit of the list / index */
+.cgrid-pop { margin-left: 0; }
+.ptool .cgrid-h1 .cgrid-edin, .cgrid-h1 .cgrid-edin {
+  flex: 1 1 auto; width: 0; min-width: 0; height: 17px; padding: 0 4px; border: 1px solid var(--focus); border-radius: var(--r-xs); outline: none;
+  background: var(--field-bg); color: var(--field-text); font: inherit; font-size: var(--fs-sm); text-transform: uppercase;
 }
-.cgrid-ma-tog { display: inline-flex; align-items: center; gap: 4px; color: var(--label); cursor: pointer; flex: 0 0 auto; }
-.cgrid-ma-tog:hover { color: #ffc266; }
-.cgrid-sq { display: inline-block; width: 9px; height: 9px; background: #5b5b5b; }
-.cgrid-ma-tog.on .cgrid-sq { background: currentColor; } /* color = the MA's line color */
+.cgrid-ma-tog { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
+.cgrid-ma-tog:hover { color: var(--text-primary); }
+.cgrid-sq { display: inline-block; width: 9px; height: 9px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--text-muted); }
+.cgrid-ma-tog.on .cgrid-sq { background: currentColor; box-shadow: none; } /* color = the MA's line color */
 .cgrid-ma-tog.on .cgrid-sq + .cgrid-sq { margin-left: -2px; }
 /* the history does not cover that MA in the window: hollow = no line at all, half = the line starts late */
 .cgrid-ma-tog.on .cgrid-sq.na { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .cgrid-ma-tog.on .cgrid-sq.part { background: linear-gradient(135deg, currentColor 50%, transparent 50%); box-shadow: inset 0 0 0 1px currentColor; }
-.cgrid-pop { margin-left: auto; border: 0; background: none; color: #e8e8e8; padding: 0 1px; cursor: pointer; line-height: 0; flex: 0 0 auto; }
-.cgrid-pop:hover { color: var(--label); }
 .cgrid-ico { display: inline-block; line-height: 0; }
-.cgrid-h2 { height: 17px; font-size: 13.5px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: clip; font-variant-numeric: tabular-nums; }
-.cgrid-plot { flex: 1; min-height: 0; position: relative; overflow: hidden; }
-.cgrid-na { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px;
-  color: var(--text-muted); font-size: 11px; border: 1px dotted #333; }
+.cgrid-h2 { height: 17px; overflow: hidden; font-size: var(--fs); font-variant-numeric: tabular-nums; line-height: 17px; text-overflow: clip; white-space: nowrap; }
+.cgrid-plot { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.cgrid-na {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 6px; border: 1px dashed var(--border);
+  border-radius: var(--r-sm); color: var(--text-muted); font-size: var(--fs-sm); text-align: center;
+}
+/* the mini chart */
 .cgrid-svg { display: block; font-family: var(--sans); }
-.cgrid-svg .cgrid-gl { stroke: #9a9a9a; stroke-width: 1; stroke-dasharray: 1 3; opacity: .8; }
-.cgrid-svg .cgrid-line { fill: none; stroke: #ececec; stroke-width: 1.1; stroke-linejoin: round; }
+.cgrid-svg .cgrid-gl { stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 1 3; opacity: .55; }
+.cgrid-svg .cgrid-line { fill: none; stroke: var(--chart-line); stroke-width: 1.1; stroke-linejoin: round; }
 .cgrid-svg .cgrid-ma { fill: none; stroke-width: 1; opacity: .95; }
-.cgrid-svg .cgrid-axis { stroke: #d8d8d8; stroke-width: 1; }
-.cgrid-svg .cgrid-tri { fill: #e8e8e8; }
-.cgrid-svg .cgrid-yl, .cgrid-svg .cgrid-xl { fill: #d0d0d0; font-size: 9px; }
-/* last price: a light-grey box with dark text */
-.cgrid-svg .cgrid-tag { fill: #d4d4d4; }
-.cgrid-svg .cgrid-tagt { fill: #111; font-size: 9px; font-weight: 600; }
+.cgrid-svg .cgrid-axis { stroke: var(--chart-axis); stroke-width: 1; }
+.cgrid-svg .cgrid-tri { fill: var(--chart-axis); }
+.cgrid-svg .cgrid-yl, .cgrid-svg .cgrid-xl { fill: var(--chart-axis); font-size: 9px; }
+/* last price: a box in the line colour with the chart background as text (white tag on dark, dark tag on light) */
+.cgrid-svg .cgrid-tag { fill: var(--chart-line); }
+.cgrid-svg .cgrid-tagt { fill: var(--chart-bg); font-size: 9px; font-weight: 600; }
 /* mountain fill (gradient stops), previous close, volume, candles / OHLC bars */
-.cgrid-svg .cgrid-mt0 { stop-color: #1f3a6b; }
-.cgrid-svg .cgrid-mt1 { stop-color: #18305a; }
-.cgrid-svg .cgrid-prev { stroke: #fb8b1e; stroke-width: 1; stroke-dasharray: 1.5 2; }
-.cgrid-svg .cgrid-vol { fill: #3d5a8a; opacity: .9; }
+.cgrid-svg .cgrid-mt0 { stop-color: var(--chart-accent); stop-opacity: .32; }
+.cgrid-svg .cgrid-mt1 { stop-color: var(--chart-accent); stop-opacity: .04; }
+.cgrid-svg .cgrid-prev { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 1.5 2; }
+.cgrid-svg .cgrid-vol { fill: var(--chart-volume); opacity: .9; }
 .cgrid-svg .cgrid-wk { fill: none; stroke-width: 1; }
 .cgrid-svg .cgrid-wk.up { stroke: var(--up); }
 .cgrid-svg .cgrid-wk.dn { stroke: var(--down); }
 .cgrid-svg .cgrid-bd.up { fill: var(--up); }
 .cgrid-svg .cgrid-bd.dn { fill: var(--down); }
 
-/* ---- SEAS (seasonality) */
+/* ---- SEAS (seasonality, seasonal.ts) */
 .seas { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.seas-chart { flex: 1; min-height: 0; position: relative; }
+.seas-chart { position: relative; flex: 1; min-height: 0; }
 .seas-box { position: absolute; inset: 0; }
 .seas-legend {
   /* left clear of the chart library's attribution logo (bottom-left of the pane), which must stay visible */
-  position: absolute; left: 48px; bottom: 34px; z-index: 4; max-width: calc(100% - 130px);
-  background: rgba(20, 20, 22, .88); border: 1px solid #262626; padding: 3px 8px; font-size: 11px; color: #e6e6e6;
-  display: flex; flex-wrap: wrap; gap: 1px 14px; align-items: center;
+  position: absolute; left: 48px; bottom: 34px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 1px 14px;
+  max-width: calc(100% - 130px); padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent); color: var(--text-primary); font-size: var(--fs-sm);
 }
-.seas-legend .seas-norm { color: #cfcfcf; }
-.seas-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.seas-legend .seas-norm { color: var(--text-secondary); }
+.seas-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
 .seas-item.off { opacity: .35; }
-.seas-item .seas-sw { width: 9px; height: 9px; display: inline-block; }
-.seas-item .seas-sw.dash { height: 0; width: 12px; border-top: 2px dashed #fff; }
-.seas-item .seas-val { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
-.seas-item .seas-inc { color: var(--stale); }
-.seas-years { flex: 0 0 auto; height: 16px; display: flex; align-items: center; justify-content: center; border-top: 1px solid #2a2a2a;
-  font-size: 12px; color: #d8d8d8; }
-.seas-note { flex: 0 0 auto; margin: 2px 6px 3px; padding: 1px 8px; border-left: 3px solid var(--field-bg); color: var(--text-muted); font-size: 11.5px; }
+.seas-item .seas-sw { display: inline-block; width: 9px; height: 9px; }
+.seas-item .seas-sw.dash { width: 12px; height: 0; border-top: 2px dashed var(--chart-line); }
+.seas-item .seas-val { min-width: 3.2em; font-variant-numeric: tabular-nums; text-align: right; }
+.seas-item .seas-inc { color: var(--warn); }
+.seas-years { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; height: 18px; border-top: 1px solid var(--border);
+  color: var(--text-secondary); font-size: var(--fs-sm); }
+.seas-note { flex: 0 0 auto; margin: 2px 6px 3px; padding: 1px 8px; border-left: 2px solid var(--warn); color: var(--text-muted); font-size: var(--fs-sm); }
 .seas-sp { flex: 1 1 auto; }
-.seas-cc { height: 17px; padding: 0 8px; border: 0; border-radius: 0; background: var(--btn); color: #ddd; cursor: pointer; font-size: 11.5px; }
-.seas-cc:hover, .seas-cc.open { background: #4a4a4a; }
-.seas-pop { position: fixed; z-index: 60; background: #111; border: 1px solid #555; padding: 4px 0; min-width: 190px; box-shadow: 0 8px 24px rgba(0,0,0,.7); }
-.seas-pop label { display: flex; align-items: center; gap: 6px; padding: 2px 10px; cursor: pointer; color: var(--text-primary); font-size: 12px; white-space: nowrap; }
-.seas-pop label:hover { background: var(--select); }
-.seas-pop .seas-sw { width: 9px; height: 9px; display: inline-block; }
-.seas-pop hr { border: 0; border-top: 1px solid #333; margin: 3px 0; }
+.seas-cc {
+  height: 20px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--btn); color: var(--btn-text);
+  font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.seas-cc:hover, .seas-cc.open { background: var(--btn-hover); color: var(--text-primary); }
+.seas-pop {
+  position: fixed; z-index: 60; min-width: 190px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--bg-raised); box-shadow: var(--shadow-pop);
+}
+.seas-pop label { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--r-sm); color: var(--text-primary); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.seas-pop label:hover { background: var(--bg-active); }
+.seas-pop .seas-sw { display: inline-block; width: 9px; height: 9px; }
+.seas-pop hr { margin: 3px 2px; border: 0; border-top: 1px solid var(--border); }

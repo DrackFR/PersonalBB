@@ -1,16 +1,19 @@
-// DESC (DES) — security description in the terminal's DES layout: the red bar (98 Report · 99 Contact IR · "Page 1/4 ·
-// Security Description: Equity"), the Profile / Issue Info / Ratios / Revenue & EPS tabs, and on the profile the name,
-// classification, a description built from the registry, and three columns of numbered boxes (price chart, multiples,
-// dividends, corporate info, analysts, trading). Only facts from the sources are shown: a missing one reads "—".
+// DESC (DES) — security description (reference: the "Company Profile" screen): the screen toolbar (Report · Contact IR,
+// keys 98–99, "Page 1/4 · Security Description: Equity" at the right), the Profile / Issue Info / Ratios / Revenue & EPS
+// tabs (Page Up / Page Down), and on the profile the hero (name, class, site, identifier, price and change), a
+// description built from the registry, the price chart with its period control, the key metrics in grouped columns,
+// and the sections (multiples, dividends, corporate info, analysts, trading) with their function chips. Only facts from
+// the sources are shown: a missing one reads "—".
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
 import { register, secLabel } from "../command";
 import { big, curSym, date, num, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
-import { actBtn, box, boxHead, fitCenter, fnLink, head, kvRow, menuAct, numberKeys, redBar, tabsRow } from "../screen";
+import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, mnChip, numberKeys, redBar, tabsRow } from "../screen";
 import { el, loading, showError, sourceBadge } from "../ui";
 import "./des.css";
+import { logo } from "../design/marks";
 import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
 import "./factset.css";
 
@@ -28,7 +31,6 @@ const SCORE_FIELDS: Record<string, [pt: string, en: string]> = {
 };
 const scoreField = (k: string) => (SCORE_FIELDS[k] ? t(...SCORE_FIELDS[k]) : k);
 
-/** "16) Consenso FactSet | FH »": FY1/FY2 consensus against the screen's price (display only, never exported). */
 /** One DESC line with the latest fiscal year's Piotroski F, Altman Z and Beneish M, linking to SCORE. A cold summary
  *  reads 2–3 CVM DFPs (cached afterwards); any failure, or no data, leaves the line hidden. */
 async function fillScores(v: View, target: HTMLElement, sec: string, open: () => void) {
@@ -53,6 +55,7 @@ async function fillScores(v: View, target: HTMLElement, sec: string, open: () =>
   }
 }
 
+/** "FactSet Consensus | FH": FY1/FY2 consensus against the screen's price (display only, never exported). */
 async function fillFactSet(v: View, target: HTMLElement, sec: string, price: number | null, cur: string, open: () => void) {
   if (!(await fsConfigured())) return;
   try {
@@ -70,10 +73,16 @@ async function fillFactSet(v: View, target: HTMLElement, sec: string, price: num
       kvRow(t("Receita / EBITDA FY1", "Revenue / EBITDA FY1"), x.fs_rev1 != null ? `${big(x.fs_rev1)} / ${x.fs_ebitda1 != null ? big(x.fs_ebitda1) : "—"}` : null),
       el("div", { class: "scr-kv", title: fsNotice() }, el("span", { class: "scr-k fs-cons" }, `FY1 = ${fy1}${fy2 ? ` · FY2 = ${fy2}` : ""}`))));
     target.hidden = false;
-  } catch { /* FactSet unavailable: the box stays hidden */ }
+  } catch { /* FactSet unavailable: the section stays hidden */ }
 }
 
 const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"]];
+
+/** Price chart periods: label pt/en and days back from the last bar ("ytd": since 1 January). */
+const PERIODS: [string, string, string, number | "ytd"][] = [
+  ["1M", "1M", "1M", 31], ["3M", "3M", "3M", 92], ["6M", "6M", "6M", 183], ["YTD", "No ano", "YTD", "ytd"], ["1Y", "1A", "1Y", 365], ["2Y", "2A", "2Y", 731],
+];
+const PERIOD_KEY = "pbb.des.period";
 
 interface Bar { date: string; close: number | null; adj_close?: number | null; volume?: number | null; split_adj?: number; close_raw?: number | null }
 
@@ -102,59 +111,79 @@ function priceStats(bars: Bar[]) {
   return {
     last: last.close!, date: last.date, chg: prev ? last.close! - prev.close! : null, pct: prev ? (last.close! / prev.close! - 1) * 100 : null,
     hi, lo, ytd: ytdBase ? last.close! - ytdBase.close! : null, ytdPct: ytdBase ? (last.close! / ytdBase.close! - 1) * 100 : null,
-    tr12: yearAgo ? (adj(last) / adj(yearAgo) - 1) * 100 : null, volume: last.volume ?? null, series: yr,
+    tr12: yearAgo ? (adj(last) / adj(yearAgo) - 1) * 100 : null, volume: last.volume ?? null, series: yr, all: b,
   };
 }
 
-/** The profile's price chart: white line over a dark-blue area, prices on the right, months below. */
-function areaChart(series: Bar[]): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const W = 300, H = 118, padR = 24, padB = 12;
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("class", "des-chart");
-  const v = series.map((x) => x.close!);
-  if (v.length < 2) return svg;
-  const hi = Math.max(...v), lo = Math.min(...v), span = hi - lo || 1;
-  const x = (i: number) => (i / (v.length - 1)) * (W - padR);
-  const y = (p: number) => 4 + ((hi - p) / span) * (H - padB - 8);
-  const pts = v.map((p, i) => `${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
-  const grad = document.createElementNS(ns, "linearGradient");
-  grad.id = `desg${Math.random().toString(36).slice(2, 7)}`;
-  grad.setAttribute("x1", "0"); grad.setAttribute("x2", "0"); grad.setAttribute("y1", "0"); grad.setAttribute("y2", "1");
-  for (const [o, c] of [["0", "#2a5597"], ["1", "#0b1d3d"]]) {
-    const s = document.createElementNS(ns, "stop");
-    s.setAttribute("offset", o); s.setAttribute("stop-color", c);
-    grad.append(s);
-  }
-  const defs = document.createElementNS(ns, "defs");
-  defs.append(grad);
-  const area = document.createElementNS(ns, "polygon");
-  area.setAttribute("points", `0,${H - padB} ${pts} ${x(v.length - 1).toFixed(1)},${H - padB}`);
-  area.setAttribute("fill", `url(#${grad.id})`);
-  const line = document.createElementNS(ns, "polyline");
-  line.setAttribute("points", pts);
-  line.setAttribute("class", "des-line");
-  svg.append(defs, area, line);
-  for (const p of [lo + span * 0.1, lo + span * 0.5, lo + span * 0.9]) {
-    const tx = document.createElementNS(ns, "text");
-    tx.setAttribute("x", String(W - padR + 3)); tx.setAttribute("y", String(y(p) + 3));
-    tx.textContent = num(p, p < 10 ? 2 : 0);
+const SVG = "http://www.w3.org/2000/svg";
+const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
+  const n = document.createElementNS(SVG, tag);
+  for (const [k, x] of Object.entries(attrs)) n.setAttribute(k, String(x));
+  return n;
+};
+
+/** The profile's price chart, drawn at the host's size (redrawn when it changes): an area under the close line, the
+ *  last price marked on the right-hand scale, months below. Colours are the chart tokens, through the des-c* classes
+ *  of des.css, so the chart follows the theme by itself. */
+function drawChart(host: HTMLElement, bars: Bar[]) {
+  const W = Math.max(160, Math.round(host.clientWidth)), H = Math.max(100, Math.round(host.clientHeight));
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "des-chart", "aria-hidden": "true" });
+  const v = bars.map((x) => x.close!);
+  if (v.length < 2) { host.replaceChildren(svg); return; }
+  const padR = 56, padB = 18, padT = 8;
+  const hi = Math.max(...v), lo = Math.min(...v), span = hi - lo || Math.abs(hi) || 1;
+  const x = (i: number) => (i / (v.length - 1)) * (W - padR - 1);
+  const y = (p: number) => padT + ((hi - p) / span) * (H - padB - padT);
+  const dp = hi < 10 ? 2 : hi < 1000 ? 2 : 0;
+  // horizontal grid and the price scale
+  for (let k = 0; k <= 4; k++) {
+    const p = lo + (span * k) / 4, yy = y(p);
+    svg.append(svgEl("line", { x1: 0, x2: W - padR, y1: yy.toFixed(1), y2: yy.toFixed(1), class: "des-cg" }));
+    const tx = svgEl("text", { x: W - padR + 6, y: (yy + 3.5).toFixed(1), class: "des-ct" });
+    tx.textContent = num(p, dp);
     svg.append(tx);
   }
-  let month = "";
-  series.forEach((b, i) => {
+  const pts = v.map((p, i) => `${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
+  const gid = `desg${Math.random().toString(36).slice(2, 8)}`;
+  const grad = svgEl("linearGradient", { id: gid, x1: 0, x2: 0, y1: 0, y2: 1 });
+  grad.append(svgEl("stop", { offset: 0, class: "des-cs0" }), svgEl("stop", { offset: 1, class: "des-cs1" }));
+  const defs = svgEl("defs", {});
+  defs.append(grad);
+  svg.append(defs,
+    svgEl("polygon", { points: `0,${H - padB} ${pts} ${x(v.length - 1).toFixed(1)},${H - padB}`, fill: `url(#${gid})` }),
+    svgEl("polyline", { points: pts, class: "des-cl" }));
+  // the last price: a dotted line across and its figure on the scale
+  const ly = y(v[v.length - 1]);
+  svg.append(svgEl("line", { x1: 0, x2: W - padR, y1: ly.toFixed(1), y2: ly.toFixed(1), class: "des-clast" }),
+    svgEl("rect", { x: W - padR + 2, y: (ly - 8).toFixed(1), width: padR - 4, height: 16, rx: 2, class: "des-cbox" }));
+  const lt = svgEl("text", { x: W - padR + 6, y: (ly + 3.5).toFixed(1), class: "des-cbt" });
+  lt.textContent = num(v[v.length - 1], dp);
+  svg.append(lt);
+  // month labels: every month on short ranges, every quarter on long ones
+  const step = bars.length > 300 ? 3 : bars.length > 130 ? 2 : 1;
+  let month = "", lastX = -99;
+  bars.forEach((b, i) => {
     const m = b.date.slice(0, 7);
-    if (m !== month && i > 5 && Number(m.slice(5)) % 3 === 1) {
-      const tx = document.createElementNS(ns, "text");
-      tx.setAttribute("x", String(x(i))); tx.setAttribute("y", String(H - 2)); tx.setAttribute("text-anchor", "middle");
-      tx.textContent = new Date(`${m}-15`).toLocaleDateString(t("pt-BR", "en-US"), { month: "short" }).replace(".", "");
+    if (m !== month && i > 0 && (Number(m.slice(5)) - 1) % step === 0 && x(i) - lastX > 46 && x(i) < W - padR - 20) {
+      const tx = svgEl("text", { x: x(i).toFixed(1), y: H - 4, "text-anchor": "middle", class: "des-ct" });
+      tx.textContent = m.slice(5) === "01"
+        ? m.slice(0, 4)
+        : new Date(`${m}-15`).toLocaleDateString(t("pt-BR", "en-US"), { month: "short" }).replace(".", "");
       svg.append(tx);
+      lastX = x(i);
     }
     month = m;
   });
-  return svg;
+  host.replaceChildren(svg);
+}
+
+/** The bars of one chart period (`all` sorted oldest first). */
+function periodBars(all: Bar[], p: number | "ytd"): Bar[] {
+  if (!all.length) return all;
+  const last = all[all.length - 1].date;
+  const from = p === "ytd" ? `${last.slice(0, 4)}-01-01` : new Date(Date.parse(last) - p * 864e5).toISOString().slice(0, 10);
+  const out = all.filter((x) => x.date >= from);
+  return out.length >= 2 ? out : all.slice(-2);
 }
 
 /** One paragraph from the registry facts (BR: CVM FCA; US: SEC/Finnhub profile). Never invented: unknown parts are left out. */
@@ -186,15 +215,15 @@ function describe(d: any): string {
   return txt;
 }
 
-/** DES middle column for a perpetual (.PERP): the contract's live state from the venue — mark, oracle, premium,
- *  funding, open interest, 24 h volume, positions and leverage. Nothing derived beyond the premium and the funding
- *  annualised at its own interval (rate × periods per year). */
-function perpCol(d: any, cur: string, monitor: () => void): HTMLElement {
+/** DES sections for a perpetual (.PERP): the contract's live state from the venue — mark, oracle, premium, funding,
+ *  open interest, 24 h volume, positions and leverage. Nothing derived beyond the premium and the funding annualised
+ *  at its own interval (rate × periods per year). */
+function perpBoxes(d: any, cur: string, monitor: () => void): HTMLElement[] {
   const p = d.perp ?? {}, s = d.security;
   const prem = p.mark != null && p.oracle ? (p.mark / p.oracle - 1) * 100 : null;
   const per = { "1h": 8760, "8h": 1095 }[p.funding_interval as string] ?? null;
   const sg = (x: number) => (x > 0 ? "+" : "");
-  return el("div", { class: "des-col" },
+  return [
     box(boxHead(9, t("Contrato perpétuo", "Perpetual contract"), { label: "PERP", run: monitor }),
       kvRow(t("Plataforma", "Venue"), p.venue ?? s.venue), kvRow(t("Contrato", "Contract"), p.contract ?? s.contract),
       kvRow(t("Categoria", "Category"), s.category_label ? t(s.category_label[0], s.category_label[1]) : s.category),
@@ -209,8 +238,20 @@ function perpCol(d: any, cur: string, monitor: () => void): HTMLElement {
       kvRow(t("Contratos em aberto", "Open interest"), p.oi_usd != null ? `$ ${big(p.oi_usd)}` : null, p.oi != null ? el("span", { class: "scr-grey" }, `${num(p.oi, 2)} ${t("contr.", "contr.")}`) : null),
       kvRow(t("Volume 24 h", "24 h volume"), p.vol24_usd != null ? `$ ${big(p.vol24_usd)}` : null),
       p.longs != null ? kvRow(t("Posições compradas / vendidas", "Long / short accounts"), `${p.longs} / ${p.shorts}`) : null,
-      kvRow(t("Alavancagem máx.", "Max leverage"), (p.max_leverage ?? s.max_leverage) ? `${p.max_leverage ?? s.max_leverage}x` : null)),
-    d.extra_error ? el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, d.extra_error)) : null);
+      kvRow(t("Alavancagem máx.", "Max leverage"), (p.max_leverage ?? s.max_leverage) ? `${p.max_leverage ?? s.max_leverage}x` : null),
+      d.extra_error ? el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, d.extra_error)) : null),
+  ];
+}
+
+/** A group of label/value rows under a muted caption (the key metrics columns). */
+const group = (caption: string, ...rows: (HTMLElement | null)[]) =>
+  el("div", { class: "des-grp" }, el("div", { class: "des-gc" }, caption), ...rows.filter((r): r is HTMLElement => !!r));
+
+/** A small chain icon for the site link (currentColor). */
+function linkIcon() {
+  const svg = svgEl("svg", { viewBox: "0 0 16 16", width: 12, height: 12, "aria-hidden": "true", class: "des-li" });
+  svg.append(svgEl("path", { d: "M6.5 9.5l3-3M7 4.5l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" }));
+  return svg;
 }
 
 register({
@@ -240,10 +281,11 @@ register({
     const lbl = secLabel(sec);
     const kind = lbl.endsWith(" Crypto") ? t("Cripto", "Crypto") : lbl.endsWith(" Index") ? t("Índice", "Index")
       : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
+    const pgTip = t("Page Up / Page Down", "Page Up / Page Down");
     v.tool.replaceChildren(head(
-      redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir, false)],
-               right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] })));
-    const tabs = () => el("div", { class: "fa-head des-tabs" }, tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) }))));
+      redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir)],
+               right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] }),
+      el("div", { class: "des-tabs", title: pgTip }, tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) }))))));
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
     const keys: Record<number, () => void> = page === 2
       ? { 1: run("FIN RAT RENT"), 2: run("FIN RAT CRED"), 3: run("FIN RAT VALU"), 98: run("TEAR") }
@@ -269,7 +311,8 @@ register({
       const cur = s.currency ?? (s.market === "US" ? "USD" : "BRL");
       const sym = curSym(cur);
       const mcap = q.market_cap ?? d.market_cap ?? d.coin?.mcap ?? null;
-      const name = (c.name ?? s.name ?? s.ticker ?? sec).toUpperCase();
+      const name = c.name ?? s.name ?? s.ticker ?? sec;
+      const perp = s.market === "PERP";
       const page0 = () => {
         // Dividends: trailing-12-month cash per share over the last price.
         const cut = new Date(Date.parse(ps?.date ?? new Date().toISOString().slice(0, 10)) - 365 * 864e5).toISOString().slice(0, 10);
@@ -280,85 +323,143 @@ register({
         const total = d.consensus ? ["strongBuy", "buy", "hold", "sell", "strongSell"].reduce((a, k) => a + (d.consensus[k] ?? 0), 0) : 0;
         const id = s.market === "US" ? ["CIK", s.cik] : s.isin ? ["ISIN", s.isin] : ["CNPJ", s.cnpj ?? c.cnpj];
         const where = [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country ?? (!s.market && (s.cd_cvm || c.cd_cvm) ? "Brasil" : null)].filter(Boolean).join(", ");
-        return el("div", { class: "des-page" },
-          el("div", { class: "des-l" }, el("span", { class: "scr-cyan" }, name),
-            id[1] ? el("span", { class: "des-r" }, el("span", { class: "scr-amber" }, id[0]), ` ${id[1]}`) : null),
-          el("div", { class: "des-l" }, s.market === "PERP" ? fnLink(6, t("Todos os perpétuos", "All perpetuals"), "PERP", run("PERP"))
-            : fnLink(6, t("Demonstrações financeiras", "Financial statements"), "FIN", run("FIN")),
-            c.sector || c.industry ? el("span", { class: "des-r" }, el("span", { class: "scr-amber" }, t("Classificação", "Classification")), ` ${c.industry ?? c.sector}`) : null),
-          describe(d) ? el("p", { class: "des-desc", title: t("Montado a partir do cadastro da fonte (CVM FCA / SEC)", "Built from the source's registry (CVM FCA / SEC)") },
-            describe(d), el("span", { class: "scr-grey des-more", role: "button", onclick: () => goPage(1) }, t(" … Mais", " … More"))) : null,
-          el("div", { class: "des-grid" },
-            el("div", { class: "des-col" },
-              box(boxHead(8, t("Gráfico de preços", "Price Chart"), { label: "CHART", run: run("CHART") }),
-                ps ? el("div", { class: "des-cw", role: "button", onclick: run("CHART"), title: t("Abrir o gráfico", "Open the chart") }, areaChart(ps.series)) : null,
-                kvRow(t("Px/Var 1D", "Px/Chg 1D"), ps ? `${num(ps.last, ps.last < 1 ? 4 : 2)}/${ps.pct != null ? `${ps.pct >= 0 ? "+" : ""}${num(ps.pct, 2)}%` : "—"}` : q.price != null ? num(q.price, 2) : null, `(${cur})`),
-                kvRow(t("Máx 52 sem", "52 Wk H"), ps?.hi ? num(ps.hi.close, 2) : !s.market && q.high52 != null ? num(q.high52, 2) : null, ps?.hi ? el("span", { class: "scr-up" }, `(${date(ps.hi.date)})`) : null),
-                kvRow(t("Mín 52 sem", "52 Wk L"), ps?.lo ? num(ps.lo.close, 2) : !s.market && q.low52 != null ? num(q.low52, 2) : null, ps?.lo ? el("span", { class: "scr-down" }, `(${date(ps.lo.date)})`) : null),
-                kvRow(t("Var. no ano/%", "YTD Change/%"), ps?.ytd != null ? `${num(ps.ytd, 2)}/${num(ps.ytdPct, 2)}%` : null),
-                kvRow(t("Valor de mercado", "Mkt Cap"), mcap ? `${sym} ${big(mcap)}` : null, `(${cur})`),
-                kvRow(t("Volume", "Volume"), (ps?.volume ?? q.volume) != null ? big(ps?.volume ?? q.volume) : null))),
-            s.market === "PERP" ? perpCol(d, cur, run("PERP")) : el("div", { class: "des-col" },
-              box(boxHead(9, t("Múltiplos", "Multiples"), { label: "FIN", run: run("FIN RAT VALU") }),
-                el("div", { class: "des-rat" },
-                  kvRow("P/L", m?.pe != null ? num(m.pe, 2) : null),
-                  kvRow("P/VP", m?.pb != null ? num(m.pb, 2) : null),
-                  kvRow(t("P/Receita", "P/Sales"), m?.ps != null ? num(m.ps, 2) : null),
-                  kvRow("EV/EBITDA", m?.ev_ebitda != null ? num(m.ev_ebitda, 2) : null),
-                  kvRow(t("LPA 12M", "T12M EPS"), m?.eps_ttm != null ? num(m.eps_ttm, 2) : null, `(${cur})`),
-                  kvRow("ROE", m?.roe != null ? `${num(m.roe, 1)}%` : null)),
-                // SCORE line (Piotroski / Altman / Beneish, latest fiscal year): filled after the page draws.
-                el("div", { class: "des-score", hidden: true })),
-              box(boxHead(12, t("Proventos", "Dividend"), { label: "DIV", run: run("DIV") }),
-                kvRow(t("Dividend yield 12M", "Ind Gross Yield"), ps && ttm ? `${num((ttm / ps.last) * 100, 2)}%` : dv ? t("N.D.", "N.A.") : null),
-                lastDiv ? kvRow(t("Último provento", "Last dividend"), `${num(lastDiv.rate, 4)}`, `(${date(lastDiv.ex_date)})`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem proventos em dinheiro", "No cash dividends"))),
-                kvRow(t("Proventos em 12M", "Payments in 12M"), dv ? String(divs.length) : null)),
-              // FactSet consensus (filled after the page draws, when a FactSet key is saved; display only).
-              el("div", { class: "des-fs", hidden: true })),
-            s.market === "PERP" ? el("div", { class: "des-col" },
-              box(boxHead(21, t("Negociação", "Trading")),
-                kvRow(t("Plataforma", "Venue"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Colateral", "Collateral"), s.collateral),
-                kvRow(t("Negocia desde", "Trading since"), s.live_since ? date(s.live_since) : null),
-                kvRow(t("Horário", "Hours"), "24/7"),
-                kvRow(t("Última vela", "Last candle"), ps ? date(ps.date) : null))) :
-            el("div", { class: "des-col" },
-              box(boxHead(13, t("Informações corporativas", "Corporate Info")),
-                site ? el("div", { class: "scr-fl", role: "button", onclick: () => window.open(site!.startsWith("http") ? site! : `https://${site}`, "_blank") },
-                  el("span", { class: "nmark" }, "14)"), el("span", { class: "scr-cyan" }, ` ${site.replace(/^https?:\/\//, "").replace(/\/$/, "")}`)) : null,
-                where ? el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, where)) : null,
-                s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
-                s.market === "US" ? kvRow("IPO", c.ipo ? date(c.ipo) : null) : kvRow(t("Controle", "Control"), c.control)),
-              box(boxHead(15, t("Consenso de analistas", "Analyst Consensus"), { label: "EST", run: run("EST") }),
-                total ? kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), `${d.consensus.strongBuy + d.consensus.buy} / ${d.consensus.hold} / ${d.consensus.sell + d.consensus.strongSell}`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, t("Sem consenso na fonte", "No consensus from the source"))),
-                total ? kvRow(t("Analistas", "Analysts"), String(total), `(${d.consensus.period})`) : null),
-              kvRow(t("Retorno total 12M", "12M Tot Ret"), ps?.tr12 != null ? `${num(ps.tr12, 2)}%` : null),
-              kvRow("Beta", m?.beta != null ? num(m.beta, 2) : null),
-              box(boxHead(21, t("Negociação", "Trading")),
-                kvRow(t("Bolsa", "Exchange"), s.mic),
-                kvRow(t("Moeda", "Currency"), cur),
-                kvRow(t("Último pregão", "Last session"), ps ? date(ps.date) : q.time ? date(String(q.time)) : null)))));
+        const siteText = site ? site.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
+
+        // ---- hero: name, class, site, identifier, classification | price, change, volume and time
+        const last = ps?.last ?? q.price ?? null;
+        const dir = ps?.chg == null ? "" : ps.chg > 0 ? "scr-up" : ps.chg < 0 ? "scr-down" : "";
+        const sg = (x: number) => (x > 0 ? "+" : "");
+        const hero = el("div", { class: "des-hero" },
+          el("div", { class: "des-brand" }, logo(s.ticker ?? sec, 40), el("div", { class: "des-id" },
+            el("div", { class: "des-name" }, el("span", { class: "des-nm", title: name }, name), el("span", { class: "badge manual des-kind" }, kind)),
+            el("div", { class: "des-sub" },
+              site ? el("button", { type: "button", class: "des-site", title: t("Abrir o site (tecla 14)", "Open the website (key 14)"), onclick: openSite }, linkIcon(), siteText) : null,
+              id[1] ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, id[0]), ` ${id[1]}`) : null,
+              c.sector || c.industry ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, t("Classificação", "Classification")), ` ${c.industry ?? c.sector}`) : null))),
+          last != null ? el("div", { class: "des-q" },
+            el("div", { class: "des-px" }, el("span", { class: "des-last" }, `${sym} ${num(last, last < 1 ? 4 : 2)}`),
+              ps?.chg != null ? el("span", { class: `des-chg ${dir}` }, `${sg(ps.chg)}${num(ps.chg, ps.last < 1 ? 4 : 2)}${ps.pct != null ? ` (${sg(ps.pct)}${num(ps.pct, 2)}%)` : ""}`) : null),
+            el("div", { class: "des-qm" },
+              (ps?.volume ?? q.volume) != null ? `${t("Vol", "Vol")} ${big(ps?.volume ?? q.volume)}` : null,
+              ps?.date || q.time ? ` · ${t("Em", "At")} ${date(ps?.date ?? String(q.time))}` : null)) : null);
+
+        // ---- description with "See more" (the Issue Info page holds the registry in full)
+        const text = describe(d);
+        const desc = text ? el("div", { class: "des-dw" },
+          el("p", { class: "des-desc", title: t("Montado a partir do cadastro da fonte (CVM FCA / SEC)", "Built from the source's registry (CVM FCA / SEC)") }, text),
+          el("button", { type: "button", class: "des-more", onclick: () => goPage(1) }, t("Ver mais", "See more"))) : null;
+
+        // ---- price chart: period control and the chart (click: CHART)
+        let per = "1Y";
+        try { per = localStorage.getItem(PERIOD_KEY) ?? "1Y"; } catch { /* storage off */ }
+        if (!PERIODS.some((p) => p[0] === per)) per = "1Y";
+        const chartHost = el("div", { class: "des-cw", role: "button", tabindex: "0", title: t("Abrir o gráfico (CHART)", "Open the chart (CHART)"),
+                                      onclick: run("CHART"), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") run("CHART")(); } });
+        const segHost = el("span", { class: "des-per" });
+        const paint = () => { if (ps && chartHost.isConnected) drawChart(chartHost, periodBars(ps.all, PERIODS.find((p) => p[0] === per)![3])); };
+        const paintSeg = () => {
+          const seg = tabsRow(PERIODS.map(([k, pt, en]) => ({ label: t(pt, en), on: k === per, run: () => {
+            per = k;
+            try { localStorage.setItem(PERIOD_KEY, k); } catch { /* storage off */ }
+            paintSeg(); paint();
+          } })));
+          seg.classList.add("sm");
+          segHost.replaceChildren(seg);
+        };
+        paintSeg();
+        if (ps) {
+          const ro = new ResizeObserver(() => requestAnimationFrame(paint));
+          ro.observe(chartHost);
+          v.onDispose(() => ro.disconnect());
+        }
+        const chart = el("section", { class: "scr-box des-chartbox" },
+          el("div", { class: "sect scr-bh des-ch" }, el("span", { class: "des-ct0" }, t("Gráfico de preços", "Price Chart")), ps ? segHost : null, el("span", { class: "fa-gap" }),
+            mnChip("CHART", run("CHART"), t("Gráfico de preços", "Price Chart"), 8)),
+          ps ? chartHost : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem histórico de preços", "No price history"))));
+
+        // ---- key metrics: grouped columns
+        const keyMetrics = el("section", { class: "scr-box des-km" },
+          el("div", { class: "sect scr-bh" }, el("span", { class: "scr-bt" }, t("Indicadores-chave", "Key metrics")),
+            perp ? mnChip("PERP", run("PERP"), t("Todos os perpétuos", "All perpetuals"), 6) : mnChip("FIN", run("FIN"), t("Demonstrações financeiras", "Financial statements"), 6)),
+          el("div", { class: "des-groups" },
+            group(t("Preço", "Price"),
+              kvRow(t("Px/Var 1D", "Px/Chg 1D"), ps ? `${num(ps.last, ps.last < 1 ? 4 : 2)}/${ps.pct != null ? `${ps.pct >= 0 ? "+" : ""}${num(ps.pct, 2)}%` : "—"}` : q.price != null ? num(q.price, 2) : null, `(${cur})`),
+              kvRow(t("Máx 52 sem", "52 Wk H"), ps?.hi ? num(ps.hi.close, 2) : !s.market && q.high52 != null ? num(q.high52, 2) : null, ps?.hi ? el("span", { class: "scr-up" }, `(${date(ps.hi.date)})`) : null),
+              kvRow(t("Mín 52 sem", "52 Wk L"), ps?.lo ? num(ps.lo.close, 2) : !s.market && q.low52 != null ? num(q.low52, 2) : null, ps?.lo ? el("span", { class: "scr-down" }, `(${date(ps.lo.date)})`) : null),
+              kvRow(t("Var. no ano/%", "YTD Change/%"), ps?.ytd != null ? `${num(ps.ytd, 2)}/${num(ps.ytdPct, 2)}%` : null)),
+            group(t("Mercado", "Market"),
+              kvRow(t("Valor de mercado", "Mkt Cap"), mcap ? `${sym} ${big(mcap)}` : null, `(${cur})`),
+              kvRow(t("Volume", "Volume"), (ps?.volume ?? q.volume) != null ? big(ps?.volume ?? q.volume) : null),
+              perp ? null : kvRow(t("Retorno total 12M", "12M Tot Ret"), ps?.tr12 != null ? `${num(ps.tr12, 2)}%` : null),
+              perp ? null : kvRow("Beta", m?.beta != null ? num(m.beta, 2) : null))));
+
+        // ---- sections
+        const boxes: HTMLElement[] = perp ? [
+          ...perpBoxes(d, cur, run("PERP")),
+          box(boxHead(21, t("Negociação", "Trading")),
+            kvRow(t("Plataforma", "Venue"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Colateral", "Collateral"), s.collateral),
+            kvRow(t("Negocia desde", "Trading since"), s.live_since ? date(s.live_since) : null),
+            kvRow(t("Horário", "Hours"), "24/7"),
+            kvRow(t("Última vela", "Last candle"), ps ? date(ps.date) : null)),
+        ] : [
+          box(boxHead(9, t("Múltiplos", "Multiples"), { label: "FIN", run: run("FIN RAT VALU") }),
+            el("div", { class: "des-rat" },
+              kvRow("P/L", m?.pe != null ? num(m.pe, 2) : null),
+              kvRow("P/VP", m?.pb != null ? num(m.pb, 2) : null),
+              kvRow(t("P/Receita", "P/Sales"), m?.ps != null ? num(m.ps, 2) : null),
+              kvRow("EV/EBITDA", m?.ev_ebitda != null ? num(m.ev_ebitda, 2) : null),
+              kvRow(t("LPA 12M", "T12M EPS"), m?.eps_ttm != null ? num(m.eps_ttm, 2) : null, `(${cur})`),
+              kvRow("ROE", m?.roe != null ? `${num(m.roe, 1)}%` : null)),
+            // SCORE line (Piotroski / Altman / Beneish, latest fiscal year): filled after the page draws.
+            el("div", { class: "des-score", hidden: true })),
+          box(boxHead(12, t("Proventos", "Dividend"), { label: "DIV", run: run("DIV") }),
+            kvRow(t("Dividend yield 12M", "Ind Gross Yield"), ps && ttm ? `${num((ttm / ps.last) * 100, 2)}%` : dv ? t("N.D.", "N.A.") : null),
+            lastDiv ? kvRow(t("Último provento", "Last dividend"), `${num(lastDiv.rate, 4)}`, `(${date(lastDiv.ex_date)})`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem proventos em dinheiro", "No cash dividends"))),
+            kvRow(t("Proventos em 12M", "Payments in 12M"), dv ? String(divs.length) : null)),
+          box(boxHead(13, t("Informações corporativas", "Corporate Info")),
+            site ? el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Site", "Website")),
+              el("button", { type: "button", class: "scr-v des-sitev", title: t("Abrir o site (tecla 14)", "Open the website (key 14)"), onclick: openSite }, siteText)) : null,
+            where ? kvRow(t("Sede", "Location"), where) : null,
+            s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
+            s.market === "US" ? kvRow("IPO", c.ipo ? date(c.ipo) : null) : kvRow(t("Controle", "Control"), c.control)),
+          box(boxHead(15, t("Consenso de analistas", "Analyst Consensus"), { label: "EST", run: run("EST") }),
+            total ? kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), `${d.consensus.strongBuy + d.consensus.buy} / ${d.consensus.hold} / ${d.consensus.sell + d.consensus.strongSell}`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, t("Sem consenso na fonte", "No consensus from the source"))),
+            total ? kvRow(t("Analistas", "Analysts"), String(total), `(${d.consensus.period})`) : null),
+          // FactSet consensus (filled after the page draws, when a FactSet key is saved; display only).
+          el("div", { class: "des-fs", hidden: true }),
+          box(boxHead(21, t("Negociação", "Trading")),
+            kvRow(t("Bolsa", "Exchange"), s.mic),
+            kvRow(t("Moeda", "Currency"), cur),
+            kvRow(t("Último pregão", "Last session"), ps ? date(ps.date) : q.time ? date(String(q.time)) : null)),
+        ];
+        const pageEl = el("div", { class: "des-page des-p0" },
+          el("div", { class: "des-top" },
+            el("div", { class: "des-left" }, hero, desc, chart),
+            el("div", { class: "des-right" }, keyMetrics, el("div", { class: "des-boxes" }, ...boxes))));
+        requestAnimationFrame(paint);
+        return pageEl;
       };
       const page1 = () => el("div", { class: "des-page" },
-        el("div", { class: "des-grid" },
-          el("div", { class: "des-col" }, box(boxHead(null, t("Identificação", "Identifiers")),
+        el("div", { class: "des-boxes des-b3" },
+          box(boxHead(null, t("Identificação", "Identifiers")),
             kvRow("Ticker", s.ticker), kvRow(t("Bolsa (MIC)", "Exchange (MIC)"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Classe", "Class"), s.class),
-            kvRow("ISIN", s.isin), s.market === "US" ? kvRow("EIN", c.cnpj) : kvRow("CNPJ", s.cnpj ?? c.cnpj), kvRow(t("Código CVM", "CVM code"), s.cd_cvm), kvRow("CIK", s.cik))),
-          el("div", { class: "des-col" }, box(boxHead(null, t("Cadastro", "Registry")),
+            kvRow("ISIN", s.isin), s.market === "US" ? kvRow("EIN", c.cnpj) : kvRow("CNPJ", s.cnpj ?? c.cnpj), kvRow(t("Código CVM", "CVM code"), s.cd_cvm), kvRow("CIK", s.cik)),
+          box(boxHead(null, t("Cadastro", "Registry")),
             kvRow(t("Razão social", "Legal name"), c.name), kvRow(t("Nome de pregão", "Trading name"), c.trade_name), kvRow(t("Categoria", "Category"), c.category),
             s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
             kvRow(t("Registro", "Registered"), c.registered ? date(c.registered) : null),
-            s.market === "US" ? null : kvRow(t("Controle", "Control"), c.control), kvRow(t("Setor", "Sector"), c.sector), kvRow(t("Indústria", "Industry"), c.industry))),
-          el("div", { class: "des-col" }, box(boxHead(null, t("Fontes", "Sources")),
-            kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null)))),
-        el("p", { class: "des-desc" }, describe(d)));
+            s.market === "US" ? null : kvRow(t("Controle", "Control"), c.control), kvRow(t("Setor", "Sector"), c.sector), kvRow(t("Indústria", "Industry"), c.industry)),
+          box(boxHead(null, t("Fontes", "Sources")),
+            kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null))),
+        describe(d) ? el("section", { class: "scr-box des-full" }, el("div", { class: "sect" }, t("Descrição", "Description")), el("p", { class: "des-desc des-open" }, describe(d))) : null);
       const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
-      v.body.replaceChildren(el("div", { class: "des-wrap" }, fitCenter(v, el("div", { class: "des-sheet" }, tabs(), body))));
+      v.body.replaceChildren(el("div", { class: "des-wrap" }, body));
       v.status({ source: [s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + "), ingested: q.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));
       const fsBox = body.querySelector<HTMLElement>(".des-fs");
       if (page === 0 && fsBox && fsSupported(sec)) void fillFactSet(v, fsBox, sec, ps?.last ?? q.price ?? null, cur, run("FH"));
-      // Brazil has no market-data multiples: fill the box from the as-filed statements (FIN RAT, latest fiscal year).
+      // Brazil has no market-data multiples: fill the section from the as-filed statements (FIN RAT, latest fiscal year).
       const rat = body.querySelector<HTMLElement>(".des-rat");
       if (page === 0 && rat && !m && !/\.(CRYPTO|PERP)$/.test(sec)) {
         rat.classList.add("loading");
@@ -392,14 +493,14 @@ async function statsPage(v: View, sec: string, page: number, cur: string): Promi
   const fmt = (r: any, x: number | null | undefined) => (x == null ? null : r.unit === "pct" ? `${num(x * 100, 1)}%` : r.unit === "x" ? num(x, 2)
     : r.unit === "eps" ? num(x, 2) : num(x * (d.escala === "MIL" ? 1e-3 : d.escala === "UNIDADE" ? 1e-6 : 1), 1));
   if (page === 2) {
-    const group = (n: number, title: string, re: RegExp, fn: string) => box(boxHead(n, title, { label: "FIN", run: () => v.run(`${sec} FIN RAT ${fn}`) }),
+    const ratios = (n: number, title: string, re: RegExp, fn: string) => box(boxHead(n, title, { label: "FIN", run: () => v.run(`${sec} FIN RAT ${fn}`) }),
       ...d.rows.filter((r: any) => re.test(r.code)).map((r: any) => kvRow(t(r.label, r.label_en ?? r.label), fmt(r, r.values[newest]))));
     return el("div", { class: "des-page" },
-      el("div", { class: "des-sub" }, `${t("Demonstrações como arquivadas", "As-filed statements")} · ${cols.map((c) => c.split("|")[0]).join(" · ")}`),
-      el("div", { class: "des-grid" },
-        el("div", { class: "des-col" }, group(1, t("Rentabilidade", "Profitability"), /^[mr]/, "RENT")),
-        el("div", { class: "des-col" }, group(2, t("Crédito e liquidez", "Credit & liquidity"), /^[dl]/, "CRED")),
-        el("div", { class: "des-col" }, group(3, t("Valuation", "Valuation"), /^v/, "VALU"))));
+      el("div", { class: "des-note" }, `${t("Demonstrações como arquivadas", "As-filed statements")} · ${cols.map((c) => c.split("|")[0]).join(" · ")}`),
+      el("div", { class: "des-boxes des-b3" },
+        ratios(1, t("Rentabilidade", "Profitability"), /^[mr]/, "RENT"),
+        ratios(2, t("Crédito e liquidez", "Credit & liquidity"), /^[dl]/, "CRED"),
+        ratios(3, t("Valuation", "Valuation"), /^v/, "VALU")));
   }
   const bars = (title: string, r: any) => {
     if (!r) return null;
@@ -418,7 +519,7 @@ async function statsPage(v: View, sec: string, page: number, cur: string): Promi
       })));
   };
   return el("div", { class: "des-page" },
-    el("div", { class: "des-grid des-g2" },
+    el("div", { class: "des-boxes des-b2" },
       bars(t("Receita líquida", "Revenue"), row("k05")),
       bars(t("LPA", "EPS"), row("k15")),
       bars(t("Lucro líquido", "Net income"), row("k13")),

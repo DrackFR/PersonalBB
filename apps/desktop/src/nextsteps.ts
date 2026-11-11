@@ -22,6 +22,10 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   // charts and volatility
   CHART: ["GARCH", "REGM", "SEAS"],
   SEAS: ["CHART", "EVTS"],
+  HRH: ["STAT", "SDIAG", "CHART"],
+  STAT: ["HRH", "BETA", "CHART"],
+  DOM: ["TAS", "PERP", "CHART"],
+  TAS: ["DOM", "PERP", "CHART"],
   GARCH: ["VOLS", "VCON", "REGM"],
   REGM: ["RMAP", "GARCH"],
   OPT: ["IVS", "HIVG", "OBT"],

@@ -1,23 +1,18 @@
-/* FHLD / FFLOW / FIIM (fundsdata.ts): KPI strip, cards with tables and SVG charts, loading banner, notes. Theme
-   tokens only, so terminal / navy / dark / modern themes all apply; numbers in the numeric stack. */
+/* FHLD / FFLOW / FIIM (fundsdata.ts): KPI strip, cards with tables and SVG charts, loading banner, notes. Kit
+   cards and KPI tiles; tokens only. */
 .fd-root { position: absolute; inset: 0; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px;
   font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
 .fd-root table.grid { flex: none; }
-.fd-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
-.fd-kpi { min-width: 108px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
-.fd-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
-.fd-kv { font-family: var(--stack-num); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; white-space: nowrap; }
-.fd-kv.up { color: var(--up); }
-.fd-kv.down { color: var(--down); }
-.fd-ks { font-size: 10px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
-.fd-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 6px 8px; min-width: 0;
-  display: flex; flex-direction: column; gap: 6px; }
-.fd-h { font-size: 10.5px; font-weight: 600; letter-spacing: .5px; color: var(--text-muted); text-transform: uppercase; }
+.fd-kpis { padding: 0; }
+.fd-kpi-up, .kpi-v.up { color: var(--up); }
+.kpi-v.down { color: var(--down); }
+.fd-card { display: flex; flex-direction: column; gap: 6px; background: var(--bg-panel); }
+.fd-card .card-h { margin: 0; }
 .fd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px; }
 /* fixed height: the shared SVG charts size their viewBox by bar count, so width: 100% would blow a short series up */
 .fd-chart svg { display: block; height: 140px; width: auto; max-width: 100%; }
 .fd-note { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
-.fd-warn { color: var(--stale); }
+.fd-note.fd-warn { color: var(--warn); }
 .fd-err { color: var(--down); }
 .fd-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-secondary);
   padding: 4px 8px; border: 1px dashed var(--border); border-radius: 6px; }

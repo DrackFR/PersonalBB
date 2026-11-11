@@ -1,21 +1,18 @@
 // RISK: VaR/ES, beta, volatility, risk contributions and stress of the LEDGER holdings.
 // ATTR: Brinson–Fachler attribution of the LEDGER portfolio vs the Ibovespa by sector.
+// Layout of reference 5 (portfolio.ts helpers, portfolio2.css): the suite's page tabs, a navigator with the report
+// definition, KPI cards and grouped tables; totals rows (.risk-total) and short-history rows (.risk-muted) there too.
 import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, sectorName, signClass, t } from "../format";
-import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
+import { head } from "../screen";
+import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
+import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, suiteTabs } from "./portfolio";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const brl = (x: number | null | undefined) => (x == null ? "—" : `R$ ${big(x)}`);
-const chip = (label: string, val: string, cls = "", title?: string) => el("span", { class: `covchip ${cls}`, title }, `${label} `, el("b", {}, val));
-
-// Totals rows are local to these panels (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("risk-style")) return;
-  document.head.append(el("style", { id: "risk-style" },
-    "table.grid tr.risk-total td { background: var(--bg-raised); font-weight: 600; }" +
-    "table.grid tr.risk-muted td { color: var(--text-muted); }"));
-}
+/** A KPI card (was a summary chip): label, value coloured by `cls`, the same tooltip. */
+const chip = (label: string, val: string, cls = "", title?: string) => kpiCard(label, val, null, cls, title);
 
 // ------------------------------------------------------------------ RISK
 
@@ -33,26 +30,26 @@ register({
     "Risk of the current LEDGER holdings (summed across accounts, valued at the last close; cash left out, so % are of the invested value; USD positions converted at PTAX). 1- and 10-day VaR and Expected Shortfall at 95% and 99%, in R$ and %: historical (today's weights on the window's daily returns; VaR = k-th worst day, k = ⌈n(1−c)⌉; ES = mean of the k worst) and parametric (normal, zero mean, covariance matrix). 10-day = 1-day × √10. Beta vs Ibovespa from daily regressions (Σ weight × beta), annualised volatility, max drawdown of the simulated portfolio and, per holding, weight, volatility, beta, risk share (Euler decomposition) and contribution to parametric VaR and historical ES. Stress: historical windows (2008, Joesley Day, 2018 truckers' strike, Covid-19) replayed on today's holdings — without history in the window, beta × Ibovespa is used — and simple shocks (Ibovespa −10%/−20% via beta; USD ±10% on USD positions). Holdings with fewer than 60 sessions in the window are left out of the return statistics. Approximations: constant weights, i.i.d. returns for horizon scaling, no liquidity. GARCH conditional VaR (1 day, 95/99): each holding's GARCH(1,1) σ for tomorrow — filtered historical simulation (the window's standardised residuals rescaled) and parametric with the residual correlation — next to the unconditional VaR.",
   ],
   async render(v) {
-    ensureStyle();
     const tails = v.ctx.tails;
     const conf = tails.find((x) => CONFS.includes(x)) ?? "95";
     const hz = tails.find((x) => HORIZONS.includes(x)) ?? "1D";
     const window = tails.find((x) => WINDOWS.includes(x)) ?? "1Y";
-    const go = (o: { conf?: string; hz?: string; window?: string }) => v.retail([o.conf ?? conf, o.hz ?? hz, o.window ?? window]);
-    v.tool.replaceChildren(
-      ...CONFS.map((c) => el("button", { class: `chip ${c === conf ? "on" : ""}`, onclick: () => go({ conf: c }) }, `${c}%`)),
-      el("span", { style: { width: "6px" } }),
-      ...HORIZONS.map((h) => el("button", { class: `chip ${h === hz ? "on" : ""}`, onclick: () => go({ hz: h }) }, t(h === "1D" ? "1 dia" : "10 dias", h === "1D" ? "1 day" : "10 days"))),
-      el("span", { style: { width: "6px" } }),
-      ...WINDOWS.map((w) => el("button", { class: `chip ${w === window ? "on" : ""}`, onclick: () => go({ window: w }),
-                                           title: t("Janela de retornos", "Return window") }, w)),
-      el("span", { style: { width: "6px" } }),
-      el("button", { class: "chip", onclick: () => v.run("PERF") }, "PERF"), el("button", { class: "chip", onclick: () => v.run("ATTR") }, "ATTR"),
-      el("button", { class: "chip", onclick: () => v.run("LEDGER") }, "LEDGER"));
-    loading(v, t("preços das posições e Ibovespa", "holding prices and Ibovespa"));
+    v.tool.replaceChildren(head(suiteTabs(v, "RISK")));
+    // the navigator's edits are staged; Apply & Reload (or Enter) runs them
+    const st = staged({ conf, hz, window }, (s) => v.retail([s.conf, s.hz, s.window]));
+    const asOf = el("span", { class: "pf-nav-v" }, "—");
+    const sh = reportShell(v, navigator(t("Navegador de risco", "Risk Navigator"), st.apply,
+      navSec(t("Definição do relatório", "Report Definition"), ...bookRows(),
+        navRow("Benchmark", "Ibovespa"),
+        navRow(t("Data-base", "As of"), asOf, t("Último fechamento usado", "Last close used")),
+        navRow(t("Confiança", "Confidence"), st.seg("conf", CONFS.map((c) => [c, `${c}%`]))),
+        navRow(t("Horizonte", "Horizon"), st.seg("hz", HORIZONS.map((h) => [h, t(h === "1D" ? "1 dia" : "10 dias", h === "1D" ? "1 day" : "10 days")]))),
+        navRow(t("Janela", "Window"), st.seg("window", WINDOWS.map((w) => [w, w, t("Janela de retornos", "Return window")])))),
+      st.foot));
+    sh.into(() => loading(v, t("preços das posições e Ibovespa", "holding prices and Ibovespa")));
     try {
       const d: any = await apiContract("risk.v1", `/api/risk?${qs({ conf, horizon: hz === "10D" ? 10 : 1, window })}`, { signal: v.signal });
-      if (d.empty) return emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]);
+      if (d.empty) return sh.into(() => emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]));
       const m = d.metrics;
       const h = d.horizon;
       const hzLabel = t(h === 1 ? "1 dia" : `${h} dias`, h === 1 ? "1 day" : `${h} days`);
@@ -115,8 +112,14 @@ register({
           "Stress and shocks are approximations: end-to-end returns of today's holdings, no liquidity or rebalancing; holdings without history in the window use beta × Ibovespa."),
       ].filter(Boolean).join(" ");
 
-      fill(v.body,
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+      const hist = t("Histórico", "Historical"), param = t("Paramétrico", "Parametric");
+      const VG: Record<string, string> = { hist_var: hist, hist_var_brl: hist, hist_es: hist, hist_es_brl: hist,
+        param_var: param, param_var_brl: param, param_es: param, param_es_brl: param };
+      const PG: Record<string, string> = { weight: t("Posição", "Position"), mv: t("Posição", "Position"), price: t("Posição", "Position"),
+        vol: t("Risco", "Risk"), beta: t("Risco", "Risk"), risk_share: t("Risco", "Risk"), cvar_brl: t("Contribuição", "Contribution"), es_contrib_brl: t("Contribuição", "Contribution") };
+      const SG: Record<string, string> = { bench_ret: t("Retorno", "Return"), pnl_pct: t("Retorno", "Return"), pnl_brl: t("Retorno", "Return") };
+      sh.show(el("div", { class: "pf-page" },
+        el("div", { class: "kpis sm" },
           chip(t("Valor", "Value"), brl(d.value)),
           chip(`VaR ${confLabel} ${hzLabel}`, `${brl(m.var_hist_brl)} · ${pct(m.var_hist, 2)}`, "down", t("Histórico", "Historical")),
           chip(`ES ${confLabel}`, `${brl(m.es_hist_brl)} · ${pct(m.es_hist, 2)}`, "down", t("Histórico", "Historical")),
@@ -125,19 +128,27 @@ register({
           chip("Beta", m.beta == null ? "—" : num(m.beta, 2), "", m.r2 == null ? undefined : `R² ${num(m.r2, 2)} · ${t("ajustado", "adjusted")} ${num(m.beta_adj, 2)}`),
           chip(t("Queda máx.", "Max DD"), pct(m.max_drawdown, 1), "down", t("Carteira simulada com os pesos de hoje na janela", "Simulated portfolio, today's weights, over the window")),
           chip(t("Retorno na janela", "Window return"), signed(m.window_return), signClass(m.window_return))),
-        el("div", { class: "sect" }, t("VaR e Expected Shortfall", "VaR and Expected Shortfall")),
-        table(d.var_table, varCols, { rowClass: (r) => (r.conf === d.conf && r.horizon === d.horizon ? "risk-total" : "") }),
-        el("div", { class: "sect" }, t("Posições e contribuição para o risco", "Holdings and risk contribution")),
-        table(d.positions, posCols, { sortable: true, rowClass: (r) => (r.modelled ? "" : "risk-muted") }),
-        el("div", { class: "sect" }, t("Estresse", "Stress")),
-        table(d.scenarios, scCols),
+        card(t("VaR e Expected Shortfall", "VaR and Expected Shortfall"), null,
+          groupHead(table(d.var_table, varCols, { rowClass: (r) => (r.conf === d.conf && r.horizon === d.horizon ? "risk-total" : "") }), varCols, (k) => VG[k] ?? null)),
+        card(t("Posições e contribuição para o risco", "Holdings and risk contribution"), null,
+          findable(groupHead(table(d.positions, shownCols("RISK", posCols), { sortable: true, rowClass: (r) => (r.modelled ? "" : "risk-muted") }), shownCols("RISK", posCols), (k) => PG[k] ?? null))),
+        card(t("Estresse", "Stress"), null, groupHead(table(d.scenarios, scCols), scCols, (k) => SG[k] ?? null)),
         el("div", { class: "note" }, notes),
-        ...garchSection(d));
+        ...garchSection(d)));
+      asOf.textContent = date(d.until);
+      sh.bar.loaded(posCols);
+      setExceptions(v, [
+        ...d.short_history.map((x: string) => t(`${x}: histórico curto — fora do VaR`, `${x}: short history — outside VaR`)),
+        ...d.unpriced.map((x: string) => t(`${x}: sem preço`, `${x}: no price`)),
+        ...d.excluded.map((x: string) => t(`${x}: moeda sem conversão`, `${x}: currency not converted`)),
+        ...(!d.bench ? [t("Ibovespa sem dados na janela: beta indisponível", "No Ibovespa in the window: beta unavailable")] : []),
+        ...Object.entries(d.errors).map(([k, e]) => `${k}: ${e}`),
+      ]);
       v.setExport(() => tableExport(`risco_${conf}_${hz}_${window}`, d.positions, posCols), { manifests: [d.manifest] });
       v.status({ source: t("LEDGER + preços ajustados · Ibovespa: brapi", "LEDGER + adjusted prices · Ibovespa: brapi"),
                  base: `VaR ${confLabel} · ${hzLabel} · ${window}`, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {
-      showError(v, e);
+      sh.into(() => showError(v, e));
     }
   },
 });
@@ -145,9 +156,9 @@ register({
 /** "VaR condicional GARCH" (risk.garch_var): 1-day VaR/ES with each holding's GARCH σ for the next session. */
 function garchSection(d: any): (HTMLElement | null)[] {
   const g = d.garch;
-  const head = el("div", { class: "sect" }, t("VaR condicional GARCH (1 dia)", "GARCH conditional VaR (1 day)"));
+  const title = t("VaR condicional GARCH (1 dia)", "GARCH conditional VaR (1 day)");
   if (!g) return [];
-  if (g.error) return [head, el("div", { class: "note" }, t(`Indisponível: ${g.error}`, `Unavailable: ${g.error}`))];
+  if (g.error) return [card(title, null, el("div", { class: "note" }, t(`Indisponível: ${g.error}`, `Unavailable: ${g.error}`)))];
   const hist = new Map((d.var_table as any[]).filter((r) => r.horizon === 1).map((r) => [r.conf, r]));
   const rows = (g.var_table as any[]).map((r) => ({ ...r, hist_var: hist.get(r.conf)?.hist_var, hist_param: hist.get(r.conf)?.param_var }));
   const cols: Col<any>[] = [
@@ -182,7 +193,12 @@ function garchSection(d: any): (HTMLElement | null)[] {
     g.fallback?.length ? t(`Sem GARCH (σ amostral da janela): ${g.fallback.map((f: any) => `${f.ticker} (${f.reason})`).join("; ")}.`,
                            `No GARCH (window sample σ): ${g.fallback.map((f: any) => `${f.ticker} (${f.reason})`).join("; ")}.`) : "",
   ].filter(Boolean).join(" ");
-  return [head, table(rows, cols, {}), table(g.positions, pcols, { sortable: true }), el("div", { class: "note" }, note)];
+  const fhs = t("Simulação histórica filtrada", "Filtered historical simulation"), gp = t("Paramétrico GARCH", "GARCH parametric");
+  const G: Record<string, string> = { fhs_var: fhs, fhs_var_brl: fhs, fhs_es: fhs, fhs_es_brl: fhs, param_var: gp, param_var_brl: gp, param_es: gp,
+    hist_var: t("Incondicional", "Unconditional") };
+  return [card(title, null, groupHead(table(rows, cols, {}), cols, (k) => G[k] ?? null)),
+    card(t("σ GARCH por posição", "GARCH σ by holding"), null, table(g.positions, pcols, { sortable: true })),
+    el("div", { class: "note" }, note)];
 }
 
 // ------------------------------------------------------------------ ATTR
@@ -199,16 +215,23 @@ register({
     "Brinson–Fachler attribution of the LEDGER portfolio against the Ibovespa, by sector: allocation (over/underweighting sectors that beat or lagged the index), selection (better or worse stocks within a sector) and interaction. Computed daily with start-of-day weights and linked with Cariño's method, so the effects add up exactly to the compounded active return (portfolio − index). The portfolio is the BRL securities held each day at dividend-adjusted prices (no cash, flows or the move from trade price to the close — it can differ from PERF's TWR). The index is B3's theoretical portfolio of today carried back with each stock's prices (constant quantities: the four-monthly rebalancings are not replayed); the reconstructed return is shown beside the published ^BVSP. Sectors from brapi's asset list, the same for both sides; unknown = Outros (a sector outside the index shows its whole excess as interaction). Without constituent data, only the total active return vs the Ibovespa is shown (no sectors).",
   ],
   async render(v) {
-    ensureStyle();
     const period = v.ctx.tails.find((x) => PERIODS.includes(x)) ?? "12M";
-    v.tool.replaceChildren(
-      ...PERIODS.map((p) => el("button", { class: `chip ${p === period ? "on" : ""}`, onclick: () => v.retail([p]) }, p === "ALL" ? t("Início", "Inception") : p)),
-      el("span", { style: { width: "6px" } }),
-      el("button", { class: "chip", onclick: () => v.run("PERF") }, "PERF"), el("button", { class: "chip", onclick: () => v.run("RISK") }, "RISK"));
-    loading(v, t("preços da carteira e dos constituintes do Ibovespa", "portfolio and Ibovespa constituent prices"));
+    v.tool.replaceChildren(head(suiteTabs(v, "ATTR")));
+    const st = staged({ period }, (s) => v.retail([s.period]));
+    const asOf = el("span", { class: "pf-nav-v" }, "—");
+    const sh = reportShell(v, navigator(t("Navegador de atribuição", "Attribution Navigator"), st.apply,
+      navSec(t("Definição do relatório", "Report Definition"), ...bookRows(),
+        navRow("Benchmark", "Ibovespa"),
+        navRow(t("Data-base", "As of"), asOf),
+        navRow(t("Período", "Period"), st.seg("period", PERIODS.map((p) => [p, p === "ALL" ? t("Início", "Inception") : p])))),
+      navSec(t("Classificação", "Classification"),
+        el("select", { class: "field sm", disabled: true, title: t("Única classificação com dados para os dois lados", "The only classification with data for both sides") },
+          el("option", {}, t("Setor (brapi)", "Sector (brapi)")))),
+      st.foot));
+    sh.into(() => loading(v, t("preços da carteira e dos constituintes do Ibovespa", "portfolio and Ibovespa constituent prices")));
     try {
       const d = await api(`/api/attr?${qs({ period })}`, { signal: v.signal });
-      if (d.empty) return emptyState(v, "Sem operações em reais no LEDGER", "No BRL trades in LEDGER", ["LEDGER"]);
+      if (d.empty) return sh.into(() => emptyState(v, "Sem operações em reais no LEDGER", "No BRL trades in LEDGER", ["LEDGER"]));
       const sectors = d.mode === "sectors";
       const eff = (key: string, label: string, title: string): Col<any> =>
         ({ key, label, num: true, heat: true, fmt: (x) => signed(x), headTitle: title });
@@ -250,8 +273,38 @@ register({
                                          `Errors: ${Object.entries(d.errors).map(([k, e]) => `${k} (${e})`).join("; ")}.`) : "",
       ].filter(Boolean).join(" ");
       const tt = d.totals ?? {};
-      fill(v.body,
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+      // On screen (reference 5): Total first, then the sector rows, each opening onto its current holdings;
+      // "% Wgt" / Return / Effects → the period → Port / Bmrk / Diff. The export keeps the columns and order above.
+      const pLabel = period === "ALL" ? t("Início", "Inception") : period;
+      const W = t("% Peso", "% Wgt"), R = t("Retorno", "Return"), E = t("Efeitos (p.p.)", "Effects (pp)");
+      const AG: Record<string, string[]> = { wp: [W, pLabel], wb: [W, pLabel], wd: [W, pLabel], rp: [R, pLabel], rb: [R, pLabel], rd: [R, pLabel],
+        allocation: [E, pLabel], selection: [E, pLabel], interaction: [E, pLabel], total: [E, pLabel] };
+      const sp = (x: number | null | undefined) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x * 100, 2)}`);
+      const viewCols: Col<any>[] = [
+        { key: "sector", label: t("Classe", "Class"), fmt: (x, r) => (r._total ? t("Total", "Total") : sectorName(x)), raw: (r) => r.sector },
+        { key: "wp", label: "Port", num: true, fmt: (x) => num(x * 100, 2), headTitle: t("Peso médio no período", "Average weight over the period") },
+        ...(sectors ? [
+          { key: "wb", label: t("Ibov", "Bmrk"), num: true, fmt: (x: any) => num(x * 100, 2) } as Col<any>,
+          { key: "wd", label: "Diff", num: true, raw: (r: any) => r.wp - r.wb, fmt: (_: any, r: any) => sp(r.wp - r.wb), cls: (_: any, r: any) => signClass(r.wp - r.wb) } as Col<any>,
+        ] : []),
+        { key: "rp", label: "Port", num: true, fmt: (x) => sp(x), cls: (x) => signClass(x), headTitle: t("Retorno composto do setor nos dias em carteira", "Sector's compounded return on days held") },
+        ...(sectors ? [
+          { key: "rb", label: t("Ibov", "Bmrk"), num: true, fmt: (x: any) => sp(x), cls: (x: any) => signClass(x) } as Col<any>,
+          { key: "rd", label: "Diff", num: true, raw: (r: any) => (r.rp == null || r.rb == null ? null : r.rp - r.rb),
+            fmt: (_: any, r: any) => (r.rp == null || r.rb == null ? "—" : sp(r.rp - r.rb)), cls: (_: any, r: any) => signClass(r.rp == null || r.rb == null ? null : r.rp - r.rb) } as Col<any>,
+          ...cols.filter((c) => ["allocation", "selection", "interaction", "total"].includes(c.key)).map((c) => ({ ...c, fmt: (x: any) => sp(x) })),
+        ] : []),
+      ];
+      const shown = shownCols("ATTR", viewCols);
+      const viewRows = sectors ? [totalRow, ...d.rows] : d.rows;
+      const held = (s: string) => (d.holdings as any[]).filter((h) => h.sector === s);
+      const sectorTbl = expandable(groupHead(table(viewRows, shown, { rowClass: (r) => (r._total ? "risk-total" : "") }), shown, (k) => AG[k] ?? null),
+        (i) => (viewRows[i]._total ? [] : held(viewRows[i].sector).map((h) => el("tr", {},
+          el("td", { class: "pf-cl" }, h.ticker),
+          el("td", { class: "pf-cn", colspan: String(shown.length - 1) }, `${t("Qtde.", "Qty")} ${num(h.qty, h.qty % 1 ? 2 : 0)}`)))));
+      sectorTbl.classList.add("pf-find");
+      sh.show(el("div", { class: "pf-page" },
+        el("div", { class: "kpis sm" },
           chip(t("Carteira", "Portfolio"), signed(d.port_ret), signClass(d.port_ret)),
           chip(sectors ? t("Ibovespa (reconstr.)", "Ibovespa (rebuilt)") : "Ibovespa", signed(d.bench_ret), signClass(d.bench_ret)),
           chip(t("Ativo", "Active"), signed(d.active), signClass(d.active)),
@@ -259,16 +312,23 @@ register({
           sectors ? chip(t("Seleção", "Selection"), signed(tt.selection), signClass(tt.selection)) : null,
           sectors ? chip(t("Interação", "Interaction"), signed(tt.interaction), signClass(tt.interaction)) : null,
           sectors && d.bench_published != null ? chip(t("^BVSP publicado", "^BVSP published"), signed(d.bench_published)) : null),
-        el("div", { class: "sect" }, sectors ? t("Efeitos por setor (p.p.)", "Effects by sector (pp)") : t("Carteira por setor", "Portfolio by sector")),
-        table(rows, cols, { rowClass: (r) => (r._total ? "risk-total" : "") }),
-        el("div", { class: "sect" }, t("Classificação das posições atuais", "Current holdings classification")),
-        table(d.holdings, holdCols),
-        el("div", { class: "note" }, notes));
+        card(sectors ? t("Atribuição por setor — abra um setor para ver as posições", "Attribution by sector — open a sector for its holdings")
+          : t("Carteira por setor", "Portfolio by sector"), null, sectorTbl),
+        card(t("Classificação das posições atuais", "Current holdings classification"), null, findable(table(d.holdings, holdCols))),
+        el("div", { class: "note" }, notes)));
+      asOf.textContent = date(d.until);
+      sh.bar.loaded(viewCols);
+      setExceptions(v, [
+        ...d.missing_prices.map((x: string) => t(`${x}: sem preço em parte do período`, `${x}: missing prices in part of the period`)),
+        ...d.excluded.map((x: string) => t(`${x}: outra moeda — fora`, `${x}: other currency — excluded`)),
+        ...(d.holdings as any[]).filter((h) => !h.sector || h.sector === "Outros").map((h) => t(`${h.ticker}: sem setor (Outros)`, `${h.ticker}: no sector (Outros)`)),
+        ...Object.entries(d.errors).map(([k, e]) => `${k}: ${e}`),
+      ]);
       v.setExport(() => tableExport(`atribuicao_${period}`, rows, cols));
       v.status({ source: [t("LEDGER + preços ajustados", "LEDGER + adjusted prices"), d.bench_source, d.sector_source].filter(Boolean).join(" · "),
                  base: `Brinson–Fachler · ${d.bench_label} · ${period}`, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {
-      showError(v, e);
+      sh.into(() => showError(v, e));
     }
   },
 });

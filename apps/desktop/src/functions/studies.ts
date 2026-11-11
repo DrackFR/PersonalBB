@@ -5,9 +5,10 @@
 // the first one on the left axis), every line with its last value tagged on the price axis; VAP and the Ichimoku cloud are painted
 // on a canvas over the price pane. The math lives in indicators.ts; this file only places it on a lightweight-charts
 // chart. GARCH bands need the worker's fit (/api/garch, garch.py): charts.ts fetches it and hands it over with setGarch.
-// Also the axis tag layer of the modern themes (axisTags, at the end): last-value tags stacked with a 1 px gap and the
+// Also the axis tag layer (axisTags, at the end): last-value tags stacked with a 1 px gap and the
 // crosshair's time + price boxes on the right price axis.
 import { HistogramSeries, LineSeries, type BarPrice, type IChartApi, type ISeriesApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
+import { cssVar } from "../design/theme";
 import { t } from "../format";
 import { el } from "../ui";
 import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
@@ -84,7 +85,7 @@ export type StudiesOpts = {
   /** Intraday: the bar's trading day in the exchange's own zone (VWAP resets when it changes). Without it the
    *  session is the UTC day of the (display-shifted) bar time. */
   session?: (b: Bar) => string | number;
-  /** Modern themes: the axis tag layer the study lines' last values go to (instead of lightweight-charts' own tags). */
+  /** The axis tag layer the study lines' last values go to (instead of lightweight-charts' own tags). */
   tags?: AxisTags | null;
   /** Pivots (PIVOT / FIBPIV) on a chart without warm-up bars: the high / low / close of the period before the first
    *  bar (`key` = the first bar's period: a trading day "YYYY-MM-DD" or the Monday of a week, per `unit`), e.g. the
@@ -98,20 +99,26 @@ export type StudiesOpts = {
 export type GarchBands = { vol: Map<string, number>; note: string } | { error: string };
 export type Studies = { update(bars: Bar[], warm?: Bar[]): void; setGarch(g: GarchBands): void; dispose(): void };
 
-// Local copy (charts.ts imports this module, so importing its cssVar back would be circular).
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const lightTheme = () => document.documentElement.dataset.theme === "modern-light";
+/** A design token's value (hex / rgb: a colour lightweight-charts can parse). Study colours are read when the chart is
+ *  built; CHART rebuilds on a theme change (charts.ts), so they follow it. */
+const tok = (name: string) => cssVar(`--${name}`);
+/** The study palette, all from design tokens (design/tokens.css: --series-1…8 and --chart-*), so each theme has its own
+ *  shades. The keys are the historic role names that studyregistry.ts entries use (StudyColor); the hue now comes from
+ *  the token: "accent" is the first average / signal line (--series-2), "orange" the second one (--series-1). */
 const C = {
-  accent: () => cssVar("--chart-accent") || "#ffb000",
-  blue: () => cssVar("--chart-ma50") || "#4da6ff",
-  up: () => cssVar("--up") || "#3ecf4c",
-  down: () => cssVar("--down") || "#ff433d",
-  grey: "#8a8a8a", violet: "#c08cff", magenta: "#e05cff", teal: "#00c8b4", orange: "#ff8a3d",
-  // Near-white / pale on dark panels; modern-light (white panel) takes darker shades of the same hue.
-  yellow: () => (lightTheme() ? "#b45309" : "#ffd84d"),
-  pink: "#e0457b",
-  cyan: () => (lightTheme() ? "#0e7490" : "#4dd0e1"),
-  white: () => (lightTheme() ? "#0f172a" : "#e6e6e6"),
+  accent: () => tok("series-2"),
+  blue: () => tok("chart-ma50"),
+  up: () => tok("up"),
+  down: () => tok("down"),
+  grey: () => tok("chart-axis"),
+  violet: () => tok("series-4"),
+  magenta: () => tok("series-8"),
+  teal: () => tok("series-6"),
+  orange: () => tok("series-1"),
+  yellow: () => tok("series-7"),
+  pink: () => tok("series-8"),
+  cyan: () => tok("series-3"),
+  white: () => tok("chart-line"),
 };
 
 /** Adds the studies named in `tails` to `chart`; update(bars, warm) recomputes them all (first paint, live refresh,
@@ -144,39 +151,38 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
     return { pane: 0, extra: { priceScaleId: id } };
   };
   const levels = (s: ISeriesApi<SeriesType>, ...ps: number[]) =>
-    ps.forEach((price) => s.createPriceLine({ price, color: "#555", lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+    ps.forEach((price) => s.createPriceLine({ price, color: tok("border-strong"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
   const P = (k: string) => STUDY_DEFS[k].params;
 
   // ---- price pane
-  const ma = on("MA") ? ([[P("MA").n1, C.accent()], [P("MA").n2, C.blue()], [P("MA").n3, C.magenta]] as [number, string][])
+  const ma = on("MA") ? ([[P("MA").n1, C.accent()], [P("MA").n2, C.blue()], [P("MA").n3, C.magenta()]] as [number, string][])
     .map(([n, c]) => ({ n, s: line(c, 0, `MA${n}`) })) : [];
-  const em = on("EMA") ? ([[P("EMA").n1, C.teal], [P("EMA").n2, C.orange]] as [number, string][])
+  const em = on("EMA") ? ([[P("EMA").n1, C.teal()], [P("EMA").n2, C.orange()]] as [number, string][])
     .map(([n, c]) => ({ n, s: line(c, 0, `EMA${n}`) })) : [];
-  const bb = on("BB") ? { mid: line(C.grey, 0, `BB ${P("BB").n}`, { lineStyle: 2 }), up: line(C.grey, 0), lo: line(C.grey, 0) } : null;
+  const bb = on("BB") ? { mid: line(C.grey(), 0, `BB ${P("BB").n}`, { lineStyle: 2 }), up: line(C.grey(), 0), lo: line(C.grey(), 0) } : null;
   const vw = on("VWAP") ? line(C.yellow(), 0, "VWAP", { lineWidth: 2 }) : null;
   // GARCH bands: dotted violet ±1σ / ±2σ, each tagged on the axis; drawn once setGarch brings the fit (daily only).
   const gz = [P("GARCH").z1, P("GARCH").z2];
   const gb = on("GARCH") && !opts.intraday
-    ? gz.flatMap((z) => [1, -1].map((sgn) => ({ z: sgn * z, s: line(withAlpha(C.violet, z === gz[0] ? 0.95 : 0.7), 0, `${sgn > 0 ? "+" : "−"}${z}σ`, { lineStyle: 1 }) })))
+    ? gz.flatMap((z) => [1, -1].map((sgn) => ({ z: sgn * z, s: line(withAlpha(C.violet(), z === gz[0] ? 0.95 : 0.7), 0, `${sgn > 0 ? "+" : "−"}${z}σ`, { lineStyle: 1 }) })))
     : null;
   let garch: Map<string, number> | null = null;
-  const gNote = on("GARCH") && opts.host ? el("div", { class: "study-note", style: {
-    position: "absolute", left: "8px", bottom: "34px", zIndex: "3", pointerEvents: "none", fontSize: "10px",
-    color: C.violet, background: "color-mix(in srgb, var(--bg-panel) 80%, transparent)", padding: "1px 4px", borderRadius: "3px" } },
+  // The note's look (bottom-left of the plot, in the bands' --series-4) is .study-note in charts2.css.
+  const gNote = on("GARCH") && opts.host ? el("div", { class: "study-note" },
     opts.intraday ? t("Bandas GARCH: só no gráfico diário", "GARCH bands: daily chart only") : t("Bandas GARCH: carregando…", "GARCH bands: loading…")) : null;
   if (gNote && opts.host) {
     if (getComputedStyle(opts.host).position === "static") opts.host.style.position = "relative";
     opts.host.append(gNote);
   }
   const ichi = on("ICHI") ? {
-    tenkan: line(C.blue(), 0, "Tenkan"), kijun: line(C.pink, 0, "Kijun"),
+    tenkan: line(C.blue(), 0, "Tenkan"), kijun: line(C.pink(), 0, "Kijun"),
     a: line(C.up(), 0, "Senkou A", { lineWidth: 1 }), b: line(C.down(), 0, "Senkou B", { lineWidth: 1 }),
-    chikou: line(C.grey, 0, "Chikou", { lineStyle: 1 }),
+    chikou: line(C.grey(), 0, "Chikou", { lineStyle: 1 }),
   } : null;
 
   // ---- own panes (one each)
   let rsiS: ISeriesApi<SeriesType> | null = null;
-  if (on("RSI")) { const at = place("RSI"); rsiS = line(C.violet, at.pane, `RSI ${P("RSI").n}`, at.extra); levels(rsiS, 70, 30); }
+  if (on("RSI")) { const at = place("RSI"); rsiS = line(C.violet(), at.pane, `RSI ${P("RSI").n}`, at.extra); levels(rsiS, 70, 30); }
   let macdS: { hist: ISeriesApi<"Histogram">; macd: ISeriesApi<SeriesType>; sig: ISeriesApi<SeriesType>; ov: boolean } | null = null;
   if (on("MACD")) {
     const at = place("MACD");
@@ -197,7 +203,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
              minus: line(C.down(), at.pane, "−DI", at.extra) };
   }
   const atrAt = on("ATR") ? place("ATR") : null;
-  const atrS = atrAt ? line(C.orange, atrAt.pane, `ATR ${P("ATR").n}`, atrAt.extra) : null;
+  const atrS = atrAt ? line(C.orange(), atrAt.pane, `ATR ${P("ATR").n}`, atrAt.extra) : null;
   const obvAt = on("OBV") ? place("OBV") : null;
   const obvS = obvAt ? line(C.cyan(), obvAt.pane, "OBV", { priceFormat: { type: "volume" }, ...obvAt.extra }) : null;
   const reg = registryStudies(chart, tails, { line, place, levels, made, opts });
@@ -270,8 +276,8 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
         ctx.fillStyle = withAlpha(C.up(), a);
         ctx.fillRect(right - wUp, top, wUp, h);
       });
-      ctx.fillStyle = withAlpha(C.violet, 0.9);
-      ctx.font = "10px sans-serif";
+      ctx.fillStyle = withAlpha(C.violet(), 0.9);
+      ctx.font = `10px ${cssVar("--stack-num") || "monospace"}`;
       ctx.textAlign = "right";
       ctx.fillText(`VAP ${P("VAP").bins}`, right - 4, g.height - 6);  // bottom corner: the paper ticket sits at the top
     }
@@ -375,7 +381,9 @@ function cmpTime(a: Time, b: Time): number {
   return s(a) < s(b) ? -1 : s(a) > s(b) ? 1 : 0;
 }
 
-/** "#rrggbb" / "rgb(…)" → rgba with alpha (canvas fills). */
+/** "#rrggbb" / "rgb(…)" → rgba with alpha (canvas fills and lightweight-charts colours, whose parser does not read
+ *  color-mix(): design/theme.ts withAlpha is for CSS). Exported as lcAlpha for charts.ts / charttools.ts. */
+export { withAlpha as lcAlpha };
 function withAlpha(c: string, a: number): string {
   const h = /^#([0-9a-f]{6})$/i.exec(c.trim());
   if (h) { const n = parseInt(h[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
@@ -456,32 +464,28 @@ export function studiesPopover(tails: string[], apply: (tails: string[]) => void
     const ov = d.group === "osc" ? el("input", { type: "checkbox", checked: tails.includes(overlayTail(d.tail)), disabled: !tails.includes(d.tail),
       title: t("Sobrepor ao gráfico de preço (escala própria) em vez de um painel abaixo", "Draw over the price chart (own scale) instead of a pane below") }) as HTMLInputElement : null;
     ov?.addEventListener("change", () => apply(ov.checked ? [...tails, overlayTail(d.tail)] : tails.filter((x) => x !== overlayTail(d.tail))));
-    return el("div", { class: "st-item", style: { display: "flex", alignItems: "center", gap: "6px", padding: "2px 0" } },
-      el("label", { title: t(d.pt, d.en), style: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", flex: "1", minWidth: "0" } },
+    // Look: .st-pop rules in charts2.css.
+    return el("div", { class: "st-item" },
+      el("label", { title: t(d.pt, d.en) },
         box,
-        el("span", { style: { minWidth: "62px", color: "var(--text-primary)" } }, studyLabel(d)),
-        el("span", { class: "muted", style: { fontSize: "11px", whiteSpace: "nowrap" } }, t(d.pt, d.en))),
-      ov ? el("label", { class: "muted", title: ov.title, style: { display: "flex", alignItems: "center", gap: "3px", cursor: ov.disabled ? "default" : "pointer",
-                                                                 fontSize: "11px", whiteSpace: "nowrap", opacity: ov.disabled ? ".5" : "1" } },
+        el("span", { class: "st-name" }, studyLabel(d)),
+        el("span", { class: "st-desc" }, t(d.pt, d.en))),
+      ov ? el("label", { class: `st-ov ${ov.disabled ? "dis" : ""}`, title: ov.title },
         ov, t("sobre o preço", "over price")) : null);
   };
   const group = (g: StudyDef["group"], pt: string, en: string) =>
-    el("div", { class: "st-group", style: { display: "flex", flexDirection: "column" } },
-      el("div", { class: "ct-lbl", style: { marginBottom: "2px", textTransform: "uppercase", letterSpacing: ".04em" } }, t(pt, en)),
+    el("div", { class: "st-group" },
+      el("div", { class: "ct-lbl" }, t(pt, en)),
       ...Object.values(STUDY_DEFS).filter((d) => d.group === g).map(row));
   const n = activeStudies(tails).length;
-  return el("div", { class: "ct-pop-body st-pop", style: { maxHeight: "70vh", overflowY: "auto" } },
+  return el("div", { class: "ct-pop-body st-pop" },
     group("overlay", "Sobreposição", "Overlays"),
     group("osc", "Osciladores", "Oscillators"),
     n ? el("div", { class: "ct-row" },
-      el("button", { class: "chip", onclick: () => apply(tails.filter((x) => !STUDY_TAILS.includes(x) && !isOverlayTail(x))) }, t(`Remover todos (${n})`, `Remove all (${n})`))) : null);
+      el("button", { class: "btn sm", onclick: () => apply(tails.filter((x) => !STUDY_TAILS.includes(x) && !isOverlayTail(x))) }, t(`Remover todos (${n})`, `Remove all (${n})`))) : null);
 }
 
-// ---------------------------------------------------------------- axis tags (modern themes, Etapa 1b)
-
-/** The modern themes (modern, modern-light): the only ones that get the tag layer; terminal / navy / dark keep the
- *  chart's own axis labels untouched. Read when a chart is built (a theme switch re-renders every panel). */
-export const modernTheme = () => (document.documentElement.dataset.theme ?? "").startsWith("modern");
+// ---------------------------------------------------------------- axis tags (Etapa 1b)
 
 /** One tag: a series (its pane, price scale and price format) and what to show. */
 export type TagSource = {
@@ -507,30 +511,42 @@ export type AxisTags = {
 const TAG_H = 16;   // tag height (px)
 const TAG_GAP = 1;  // gap between stacked tags
 
-/** "#rgb" / "#rrggbb" / "rgb(a)(…)" → dark or white text, by the luma rule lightweight-charts uses for its own tags. */
-function contrastText(c: string): string {
-  let r = 0, g = 0, b = 0;
+/** "#rgb" / "#rrggbb" / "rgb(a)(…)" → [r, g, b] (null for anything else). */
+function rgbOf(c: string): [number, number, number] | null {
   const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
   const m = /^rgba?\(([^)]+)\)$/.exec(c.trim());
   if (h) {
     const x = h[1].length === 3 ? h[1].replace(/./g, (d) => d + d) : h[1];
     const n = parseInt(x, 16);
-    [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
-  } else if (m) {
-    [r, g, b] = m[1].split(",").map((x) => parseFloat(x));
-  } else return "#ffffff";
-  return 0.199 * r + 0.687 * g + 0.114 * b >= 160 ? "#0b0f17" : "#ffffff";
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  }
+  if (m) {
+    const [r, g, b] = m[1].split(",").map((x) => parseFloat(x));
+    return [r, g, b];
+  }
+  return null;
+}
+/** Luma by the rule lightweight-charts uses for its own tags (0–255). */
+const luma = ([r, g, b]: [number, number, number]) => 0.199 * r + 0.687 * g + 0.114 * b;
+
+/** Text colour for a tag filled with `c`: of the two theme inks (--text-primary and --bg-panel, one dark and one light
+ *  in either theme), the dark one on a light fill, the light one on a dark fill (luma rule of lightweight-charts). */
+export function contrastText(c: string): string {
+  const a = cssVar("--text-primary"), b = cssVar("--bg-panel");
+  const ra = rgbOf(a), rb = rgbOf(b), rc = rgbOf(c);
+  const [dark, light] = ra && rb && luma(ra) < luma(rb) ? [a, b] : [b, a];
+  if (!rc) return light;
+  return luma(rc) >= 160 ? dark : light;
 }
 
-/** DOM layer over the chart's right price axis (modern themes only; null otherwise, so callers keep the chart's own
- *  labels). It draws (1) every registered series' last-value tag, de-overlapped per pane: tags that would collide are
+/** DOM layer over the chart's right price axis, in both themes (the return type keeps null for older callers that
+ *  test it). It draws (1) every registered series' last-value tag, de-overlapped per pane: tags that would collide are
  *  stacked with a 1 px gap, pushed back up from the pane's bottom edge when the stack runs out of room; and (2) while
  *  the crosshair is on (Normal mode; Track off hides it), the crosshair's price box in the accent colour with its time
  *  box stacked right above (below when the pane has no room above). The chart's own horizontal crosshair label is
  *  turned off; the time label at the bottom of the chart stays. Colours come from the theme tokens (--focus,
- *  --bg-panel, --text-primary), so modern and modern-light both read right. Pointer events pass through. */
+ *  --bg-panel, --text-primary), so dark and light both read right. Pointer events pass through. */
 export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: Time) => string }): AxisTags | null {
-  if (!modernTheme()) return null;
   chart.applyOptions({ crosshair: { horzLine: { labelVisible: false } } });
   if (getComputedStyle(host).position === "static") host.style.position = "relative";
   const layer = el("div", { class: "ax-tags", style: { position: "absolute", left: "0", top: "0", zIndex: "4", pointerEvents: "none", overflow: "hidden" } });
@@ -547,7 +563,7 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
   // Crosshair: time box above, price box below (accent fill); above the series tags.
   const xTime = part({ background: "color-mix(in srgb, var(--focus) 24%, var(--bg-panel))", border: "1px solid var(--focus)",
                        color: "var(--text-primary)", lineHeight: "14px", textAlign: "center" });
-  const xPrice = part({ background: "var(--focus)", color: "#ffffff", textAlign: "center" });
+  const xPrice = part({ background: "var(--focus)", color: "var(--on-accent)", textAlign: "center" });
   const xTimeRow = box({ zIndex: "2" });
   const xPriceRow = box({ zIndex: "2" });
   xTimeRow.append(xTime);
@@ -742,8 +758,8 @@ type RegKit = {
 type RegInputs = { high: Series; low: Series; close: Series; vol: Series | undefined; session: (string | number)[] | null };
 
 const STUDY_COLOR: Record<StudyColor, () => string> = {
-  accent: C.accent, blue: C.blue, up: C.up, down: C.down, grey: () => C.grey, violet: () => C.violet, magenta: () => C.magenta,
-  teal: () => C.teal, orange: () => C.orange, yellow: C.yellow, pink: () => C.pink, cyan: C.cyan, white: C.white,
+  accent: C.accent, blue: C.blue, up: C.up, down: C.down, grey: C.grey, violet: C.violet, magenta: C.magenta,
+  teal: C.teal, orange: C.orange, yellow: C.yellow, pink: C.pink, cyan: C.cyan, white: C.white,
 };
 
 /** The registry studies named in `tails` that have no drawing code of their own (every non-builtin entry): one series per
@@ -797,7 +813,7 @@ function registryStudies(chart: IChartApi, tails: string[], kit: RegKit) {
             const pts = vals.flatMap((v, i) => (v == null || i < W ? [] : [{ i, v, s: by[i] == null ? 0 : Math.sign(by[i] as number) }]));
             const { hide, dot } = legSegments(pts.map((q) => q.s));
             const col = (s: number) => (s >= 0 ? up : dn);
-            api.setData(pts.map((q, k) => ({ time: all[q.i].time, value: q.v, color: hide[k] ? "rgba(0,0,0,0)" : col(q.s) })));
+            api.setData(pts.map((q, k) => ({ time: all[q.i].time, value: q.v, color: hide[k] ? "transparent" : col(q.s) })));
             dots?.setData(pts.flatMap((q, k) => (dot[k] ? [{ time: all[q.i].time, value: q.v, color: col(q.s) }] : [])));
           } else api.setData(vals.flatMap((v, i) => (v == null || i < W ? [] : [{ time: all[i].time, value: v }])));
         }

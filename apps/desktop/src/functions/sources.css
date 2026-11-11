@@ -1,0 +1,44 @@
+/* SOURCES (sources.ts): one card per provider, as reference 7 (badge, name + muted line, status dot + word, chevron that
+   expands the key fields, Test and the result line). Tokens only. */
+.pv-page { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 18px; }
+.pv-region { margin: 10px 0 0; padding: 0 2px; }
+.pv-region:first-child { margin-top: 2px; }
+.pv-page > .note { margin: 6px 0 0; }
+
+.pv-card { padding: 0; }
+.pv-head { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 10px 14px; cursor: pointer; }
+.pv-badge {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--pv-c, var(--series-1)) 20%, var(--bg-panel)); color: var(--pv-c, var(--series-1));
+  font-size: var(--fs-sm); font-weight: 600; letter-spacing: .02em; line-height: 1;
+}
+.pv-badge.s { font-size: var(--fs-xs); letter-spacing: 0; }
+.pv-c1 { --pv-c: var(--series-1); } .pv-c2 { --pv-c: var(--series-2); } .pv-c3 { --pv-c: var(--series-3); } .pv-c4 { --pv-c: var(--series-4); }
+.pv-c5 { --pv-c: var(--series-5); } .pv-c6 { --pv-c: var(--series-6); } .pv-c7 { --pv-c: var(--series-7); } .pv-c8 { --pv-c: var(--series-8); }
+.pv-id { flex: 1 1 auto; min-width: 0; }
+.pv-name { overflow: hidden; color: var(--text-primary); font-size: var(--fs-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.pv-sub { margin-top: 2px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.pv-st { display: inline-flex; flex: none; align-items: center; min-width: 110px; font-size: var(--fs-sm); }
+.pv-st.up { color: var(--up); }
+.pv-st.down { color: var(--down); }
+.pv-st.warn { color: var(--warn); }
+.pv-st.muted { color: var(--text-muted); }
+.pv-chev svg { transition: transform .15s ease; }
+.pv-card.open .pv-chev svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .pv-chev svg { transition: none; } }
+
+.pv-body { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 14px 64px; border-top: 1px solid var(--border-faint); }
+.pv-body[hidden] { display: none; }
+.pv-kinds { color: var(--text-secondary); }
+.pv-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pv-kl { flex: none; min-width: 120px; color: var(--text-muted); font-size: var(--fs-sm); }
+.pv-key .field { flex: 1 1 260px; max-width: 420px; }
+.pv-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pv-out { min-width: 0; overflow-wrap: anywhere; }
+.pv-meta { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* account vault card */
+.pv-vault { display: flex; flex-direction: column; gap: 6px; }
+.pv-vault .card-h { margin: 0; }
+.pv-txt { margin: 0; line-height: 1.45; }
+.pv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

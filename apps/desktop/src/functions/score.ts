@@ -165,7 +165,8 @@ function yearPage(d: Payload) {
       { key: "value", label: t("Valor", "Value"), num: true, fmt: (_x, r) => fmtVal(r) },
       ...(kind === "test"
         ? [{ key: "pass", label: t("Resultado", "Result"), fmt: (x: boolean | null, r: Comp) =>
-            (r.status !== "ok" ? "—" : x ? "✓ 1" : "✗ 0"), cls: (x: boolean | null, r: Comp) => (r.status !== "ok" ? "muted" : x ? "scr-up" : "scr-down") } as Col<Comp>]
+            (r.status !== "ok" ? "—" : el("span", { class: `badge ${x ? "ok" : "error"}` }, x ? "✓ 1" : "✗ 0")),
+            cls: (x: boolean | null, r: Comp) => (r.status !== "ok" ? "muted" : x ? "scr-up" : "scr-down") } as Col<Comp>]
         : [{ key: "coef", label: t("Peso", "Weight"), num: true, fmt: (x: N) => fx(x, 3) } as Col<Comp>,
            { key: "contrib", label: t("Contrib.", "Contrib."), num: true, fmt: (x: N) => fx(x, 3) } as Col<Comp>]),
       { key: "status", label: t("Situação", "Status"), fmt: (_x, r) => shortStatus(r),
@@ -179,8 +180,8 @@ function yearPage(d: Payload) {
   const render = () => {
     const y = d.years[cur];
     const p = y.piotroski, a = y.altman, b = y.beneish;
-    const chips = el("div", { class: "sc-chips" }, ...d.years.map((x, i) =>
-      el("button", { class: `chip ${i === cur ? "on" : ""}`, onclick: () => { cur = i; render(); } }, x.label)));
+    const chips = el("div", { class: "seg sc-chips", role: "tablist" }, ...d.years.map((x, i) =>
+      el("button", { type: "button", class: i === cur ? "on" : "", role: "tab", "aria-selected": String(i === cur), onclick: () => { cur = i; render(); } }, x.label)));
     const filing = y.filing;
     const fl = filing ? el("div", { class: "sc-filing" },
       d.market === "BR"
@@ -194,14 +195,16 @@ function yearPage(d: Payload) {
       ? el("div", { class: "sc-total" }, t("Não aplicável como score", "Not applicable as a score"),
           el("div", { class: "sc-dl" }, tp(p.reason)), el("div", { class: "sc-dl" },
             t(`Testes informativos: ${p.info_score}/${p.info_max}`, `Informative tests: ${p.info_score}/${p.info_max}`)))
-      : el("div", { class: "sc-total" }, el("span", { class: `sc-big ${pioCls(p)}` }, pioText(p)), el("span", { class: "sc-sub" }, pioGaps(p)),
+      : el("div", { class: "sc-total" }, el("span", { class: `sc-big ${p.score == null ? "sc-miss" : pioCls(p)}` }, pioText(p)),
+          p.missing_tests.length ? el("span", { class: "pill warn sc-pill" }, pioGaps(p).trim()) : null,
           el("div", { class: "sc-dl" }, t("pontos entre os testes calculáveis; teste ausente não conta como reprovado",
                                            "points among the computable tests; a missing test is not a failure")));
     const aHead = a.status === "not_applicable"
       ? el("div", { class: "sc-total" }, t("Não aplicável", "Not applicable"), el("div", { class: "sc-dl" }, tp(a.reason)))
       : el("div", { class: "sc-total" },
-          el("span", { class: `sc-big ${zoneCls(a.zone)}` }, a.z == null ? "—" : num(a.z, 2)),
-          el("span", { class: "sc-sub" }, a.z == null ? t(" sem total: termo ausente", " no total: a term is missing") : ` ${tp(ZONE[a.zone!])}`),
+          el("span", { class: `sc-big ${a.z == null ? "sc-miss" : zoneCls(a.zone)}` }, a.z == null ? "—" : num(a.z, 2)),
+          a.z == null ? el("span", { class: "sc-sub" }, t(" sem total: termo ausente", " no total: a term is missing"))
+            : el("span", { class: `pill sc-pill ${a.zone === "safe" ? "up" : a.zone === "distress" ? "down" : "warn"}` }, tp(ZONE[a.zone!])),
           el("div", { class: "sc-dl" }, `${d.variant.name}${d.variant.const ? ` = ${num(d.variant.const, 2)} + Σ` : " = Σ"} · `
             + t(`risco < ${num(d.variant.zones.distress, 2)} ≤ cinzenta ≤ ${num(d.variant.zones.safe, 2)} < segura`,
                 `distress < ${num(d.variant.zones.distress, 2)} ≤ grey ≤ ${num(d.variant.zones.safe, 2)} < safe`)),
@@ -209,9 +212,10 @@ function yearPage(d: Payload) {
     const bHead = b.status === "not_applicable"
       ? el("div", { class: "sc-total" }, t("Não aplicável", "Not applicable"), el("div", { class: "sc-dl" }, tp(b.reason)))
       : el("div", { class: "sc-total" },
-          el("span", { class: `sc-big ${b.flag ? "scr-down" : b.m != null ? "scr-up" : ""}` }, b.m == null ? "—" : num(b.m, 2)),
-          el("span", { class: "sc-sub" }, b.m == null ? t(" sem total: índice ausente", " no total: an index is missing")
-            : b.flag ? t(" acima do corte: perfil de manipulação", " above the cut-off: manipulator profile") : t(" abaixo do corte", " below the cut-off")),
+          el("span", { class: `sc-big ${b.m == null ? "sc-miss" : b.flag ? "scr-down" : "scr-up"}` }, b.m == null ? "—" : num(b.m, 2)),
+          b.m == null ? el("span", { class: "sc-sub" }, t(" sem total: índice ausente", " no total: an index is missing"))
+            : el("span", { class: `pill sc-pill ${b.flag ? "down" : "up"}` },
+                b.flag ? t("acima do corte: perfil de manipulação", "above the cut-off: manipulator profile") : t("abaixo do corte", "below the cut-off")),
           el("div", { class: "sc-dl" }, t(`M = ${num(b.const ?? -4.84, 2)} + Σ · corte ${num(d.beneish_cutoff, 2)} (Beneish 1999, 8 variáveis)`,
                                            `M = ${num(b.const ?? -4.84, 2)} + Σ · cut-off ${num(d.beneish_cutoff, 2)} (Beneish 1999, 8 variables)`)));
     const grid = el("div", { class: "sc-grid" },
@@ -270,7 +274,8 @@ const NS = "http://www.w3.org/2000/svg";
 interface MiniOpts { fixed?: [number, number]; hollow?: (y: Year) => boolean; tip?: (y: Year) => string }
 function mini(title: string, ys: Year[], get: (y: Year) => number | null, lines: [number, string][], fmt: (x: number) => string, opts: MiniOpts = {}) {
   const fixed = opts.fixed;
-  const W = 300, H = 120, L = 34, R = 8, T = 16, B = 18;
+  // T leaves a line for the title above the plot: the top axis label (at T + 4) no longer sits on the title.
+  const W = 300, H = 132, L = 34, R = 8, T = 28, B = 18;
   const s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", `0 0 ${W} ${H}`);
   s.setAttribute("class", "sc-svg");
@@ -359,8 +364,8 @@ function inputsPage(d: Payload) {
   ];
   return el("div", { class: "sc-inputs" },
     el("div", { class: "sc-dl muted" }, d.market === "BR"
-      ? t("Passe o mouse num valor para ver a conta CVM. ᶜ = exercício tirado do comparativo (reapresentado) da DFP seguinte · ʳ = difere da DFP original · amarelo-claro = campo vindo da DFP original. — = não informado (nunca zero).",
-          "Hover a value for its CVM account. ᶜ = year taken from the next DFP's (restated) comparative · ʳ = differs from the original DFP · pale = field from the original DFP. — = not reported (never zero).")
+      ? t("Passe o mouse num valor para ver a conta CVM. ᶜ = exercício tirado do comparativo (reapresentado) da DFP seguinte · ʳ = difere da DFP original · itálico = campo vindo da DFP original. — = não informado (nunca zero).",
+          "Hover a value for its CVM account. ᶜ = year taken from the next DFP's (restated) comparative · ʳ = differs from the original DFP · italic = field from the original DFP. — = not reported (never zero).")
       : t("Passe o mouse num valor para ver o conceito XBRL. ʳ = reapresentado em 10-K posterior (vale o mais recente). — = não informado (nunca zero).",
           "Hover a value for its XBRL concept. ʳ = restated in a later 10-K (the latest wins). — = not reported (never zero).")),
     table(rows, cols, { sortable: false }));

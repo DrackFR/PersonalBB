@@ -1,33 +1,38 @@
-// Settings window (user's request, 2026-11-02, after Bloomberg's "Advanced Connection Options" window): the technical
-// functions open apart from the panels — a row of tabs, the function's own screen and a "Concluir" button at the
+// Settings window (user's request, 2026-11-02; laid out after reference 8 in the UI rewrite of 2026-11-11): the
+// technical functions open apart from the panels — a nav list at the left (Geral, Conectores, Aparência, Estado,
+// API local, Usuários), the chosen screen at the right under its underlined heading, and a "Concluir" button at the
 // bottom right.
 //  * Inside the Tauri app: its own OS window (label "settings"), which is this same app opened with ?settings=<FN>
-//    (main.ts stops after mounting this page). It has the thin title bar of the other windows; closing it only hides
-//    it, and asking for a settings function again switches its tab and shows it at once.
-//  * In a plain browser: a modal over the panels (thin title bar with ×, Esc closes, the bar drags it).
-// Each tab renders an ordinary function (FnDef.render) into a View whose body is the content area, so the functions
-// themselves are unchanged. A command run from inside switches tab when it is another settings function, applies in
-// place when it is a setting (:theme…), otherwise it runs in the main window's panels (the modal closes).
+//    (main.ts stops after mounting this page). It has the slim title bar of the other windows; closing it only hides
+//    it, and asking for a settings function again switches its section and shows it at once.
+//  * In a plain browser: a modal over the panels (title bar with ×, Esc closes, the bar drags it).
+// Each function section renders an ordinary function (FnDef.render) into a View whose body is the content area, so the
+// functions themselves are unchanged. A command run from inside switches section when it is another settings
+// function, applies in place when it is a setting (:theme…), otherwise it runs in the main window's panels (the modal
+// closes). "Geral" is drawn here: theme (dark / light), language, colour-blind palette and the ticker ribbon, as rows
+// "label + description left, control right".
 import "./settingsdialog.css";
 import { isTauri } from "./api";
 import { registry } from "./command";
+import { setTheme, type Theme } from "./design/theme";
 import { t } from "./format";
 import { session } from "./login";
-import { settings, type Settings } from "./state";
+import { load, settings } from "./state";
 import { setTitlebarLabel } from "./titlebar";
 import type { Ctx, View } from "./types";
 import { el } from "./ui";
 
-interface Tab { fn: string; label: [string, string]; admin?: boolean }
+interface Tab { fn: string; label: [string, string]; admin?: boolean; local?: boolean }
 const TABS: Tab[] = [
+  { fn: "GERAL", label: ["Geral", "General"], local: true },
   { fn: "SOURCES", label: ["Conectores", "Connectors"] },
   { fn: "FONTS", label: ["Aparência", "Appearance"] },
   { fn: "STATUS", label: ["Estado", "Status"] },
   { fn: "APIDOC", label: ["API local", "Local API"] },
   { fn: "USERS", label: ["Usuários", "Users"], admin: true },
 ];
-/** Functions that open in the settings window rather than in a panel. */
-export const SETTINGS_FNS = new Set(TABS.map((x) => x.fn));
+/** Functions that open in the settings window rather than in a panel ("Geral" is not a function). */
+export const SETTINGS_FNS = new Set(TABS.filter((x) => !x.local).map((x) => x.fn));
 
 const LABEL = "settings";
 type Msg = { type: "tab"; fn: string; tails: string[] } | { type: "run"; cmd: string };
@@ -54,7 +59,7 @@ async function openWindow(ctx: Ctx) {
   const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const existing = await WebviewWindow.getByLabel(LABEL);
   if (existing) {
-    // Kept alive (hidden) after the first opening: switching tab and showing it is instant.
+    // Kept alive (hidden) after the first opening: switching section and showing it is instant.
     channel?.postMessage({ type: "tab", fn: ctx.fn, tails: ctx.tails } satisfies Msg);
     await existing.show();
     await existing.unminimize().catch(() => {});
@@ -62,8 +67,10 @@ async function openWindow(ctx: Ctx) {
     return;
   }
   const url = `index.html?settings=${encodeURIComponent([ctx.fn, ...ctx.tails].join(" "))}`;
-  const w = new WebviewWindow(LABEL, { url, title: t("PersonalBB — Configurações", "PersonalBB — Settings"), width: 900, height: 640,
-                                       minWidth: 560, minHeight: 380, backgroundColor: "#000000", decorations: false, shadow: true });
+  // The window's own background before the page paints: the desk colour of the current theme.
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-base").trim() || undefined;
+  const w = new WebviewWindow(LABEL, { url, title: t("PersonalBB — Configurações", "PersonalBB — Settings"), width: 960, height: 680,
+                                       minWidth: 600, minHeight: 400, backgroundColor: bg, decorations: false, shadow: true });
   await new Promise<void>((ok, fail) => {
     w.once("tauri://created", () => ok());
     w.once("tauri://error", (e) => fail(new Error(String(e.payload))));
@@ -83,8 +90,10 @@ export function mountSettingsPage(cmd: string): void {
   };
   if (isTauri) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
     getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); void hide(); }));
+  const send = (c: string) => channel?.postMessage({ type: "run", cmd: c } satisfies Msg);
   const ui = build({ fn: fn.toUpperCase(), tails }, "page", {
-    run: (c) => channel?.postMessage({ type: "run", cmd: c } satisfies Msg),
+    run: send,
+    apply: send,
     close: () => void (isTauri ? hide() : window.close()),
     titled: (s) => { setTitlebarLabel(s); document.title = `${s} — PersonalBB`; },
   });
@@ -104,7 +113,7 @@ function openModal(ctx: Ctx, run: (cmd: string) => void) {
     document.removeEventListener("keydown", onKey, true);
     modal = null;
   };
-  ui = build(ctx, "modal", { run: (c) => { shut(); run(c); }, close: shut, titled: () => {} });
+  ui = build(ctx, "modal", { run: (c) => { shut(); run(c); }, apply: run, close: shut, titled: () => {} });
   const overlay = el("div", { class: "sd-overlay" }, ui.root);
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) shut(); });
   document.addEventListener("keydown", onKey, true);
@@ -112,20 +121,31 @@ function openModal(ctx: Ctx, run: (cmd: string) => void) {
   modal = { show: ui.show };
 }
 
-function build(ctx: Ctx, mode: "modal" | "page", host: { run: (cmd: string) => void; close: () => void; titled: (s: string) => void }) {
+interface BuildHost {
+  /** Run a command in the main window's panels (the modal closes). */
+  run: (cmd: string) => void;
+  /** Apply a setting command in the main window and stay here (the Geral rows). */
+  apply: (cmd: string) => void;
+  close: () => void;
+  titled: (s: string) => void;
+}
+
+function build(ctx: Ctx, mode: "modal" | "page", host: BuildHost) {
   const admin = !!session?.signed_in && session.role === "admin";
   const tabs = TABS.filter((x) => !x.admin || admin || ctx.fn === x.fn);
   const title = el("span", { class: "sd-title" });
-  const tabRow = el("div", { class: "sd-tabs", role: "tablist" });
+  const nav = el("nav", { class: "sd-nav", role: "tablist", "aria-orientation": "vertical" });
+  const heading = el("h2", { class: "sd-h" });
   const tool = el("div", { class: "sd-tool" });
   const body = el("div", { class: "sd-body", tabindex: "-1" });
   const statusEl = el("span", { class: "sd-status" });
-  const done = el("button", { type: "button", class: "sd-done", onclick: () => host.close() }, t("Concluir", "Done"));
-  const close = el("button", { type: "button", class: "sd-x", title: t("Fechar (Esc)", "Close (Esc)"), "aria-label": t("Fechar", "Close"),
+  const done = el("button", { type: "button", class: "btn primary sd-done", onclick: () => host.close() }, t("Concluir", "Done"));
+  const close = el("button", { type: "button", class: "ibtn sd-x", title: t("Fechar (Esc)", "Close (Esc)"), "aria-label": t("Fechar", "Close"),
                                onclick: () => host.close() }, "✕");
   const head = el("div", { class: "sd-head" }, title, close);
+  const pane = el("div", { class: "sd-pane" }, heading, tool, body, el("div", { class: "sd-foot" }, statusEl, done));
   const root = el("div", { class: `sd-win${mode === "page" ? " sd-page" : ""}`, role: "dialog", "aria-modal": mode === "modal" ? "true" : "false" },
-    ...(mode === "modal" ? [head] : []), tabRow, tool, body, el("div", { class: "sd-foot" }, statusEl, done));
+    ...(mode === "modal" ? [head] : []), el("div", { class: "sd-main" }, nav, pane));
 
   let abort: AbortController | null = null;
   let disposers: (() => void)[] = [];
@@ -136,11 +156,12 @@ function build(ctx: Ctx, mode: "modal" | "page", host: { run: (cmd: string) => v
   };
   const show = (c: Ctx) => {
     dispose();
-    const tab = tabs.find((x) => x.fn === c.fn) ?? tabs[0];
+    const tab = tabs.find((x) => x.fn === c.fn) ?? tabs.find((x) => !x.local) ?? tabs[0];
     const name = `${t("Configurações", "Settings")} — ${t(...tab.label)}`;
     title.textContent = name;
+    heading.textContent = t(...tab.label);
     host.titled(name);
-    tabRow.replaceChildren(...tabs.map((x) => el("button", {
+    nav.replaceChildren(...tabs.map((x) => el("button", {
       type: "button", role: "tab", class: `sd-tab${x === tab ? " on" : ""}`, "aria-selected": String(x === tab),
       onclick: () => show({ fn: x.fn, tails: [] }) }, t(...x.label))));
     tool.replaceChildren();
@@ -148,6 +169,12 @@ function build(ctx: Ctx, mode: "modal" | "page", host: { run: (cmd: string) => v
     body.replaceChildren();
     body.scrollTop = 0;
     abort = new AbortController();
+    if (tab.local) {
+      const again = () => show({ fn: tab.fn, tails: [] });
+      // In the settings window the main window stores the change when its message arrives: redraw a moment later.
+      general(body, (cmd) => { host.apply(cmd); if (mode === "page") applyLocalSetting(cmd); setTimeout(again, mode === "page" ? 250 : 0); }, again);
+      return;
+    }
     const view: View = {
       panelId: 0,
       ctx: { ...c, fn: tab.fn },
@@ -158,7 +185,7 @@ function build(ctx: Ctx, mode: "modal" | "page", host: { run: (cmd: string) => v
       subtitle: () => {},
       run: (cmd) => {
         const line = cmd.trim();
-        // Settings commands (:theme, :lang…) apply here and the tab redraws.
+        // Settings commands (:theme, :lang…) apply here and the section redraws.
         if (line.startsWith(":")) {
           host.run(line);
           if (mode === "page") applyLocalSetting(line);
@@ -201,14 +228,49 @@ function build(ctx: Ctx, mode: "modal" | "page", host: { run: (cmd: string) => v
   return { root, show, dispose };
 }
 
+/** "Geral": the preferences that live in commands (:theme, :lang, :palette, :ribbon), as reference 8's rows. The
+ *  theme applies at once in this window (setTheme saves it; the other windows follow the stored setting). */
+function general(body: HTMLElement, apply: (cmd: string) => void, repaint: () => void) {
+  const seg = <T extends string>(value: T, options: [T, string][], pick: (v: T) => void) =>
+    el("div", { class: "seg", role: "radiogroup" }, ...options.map(([v, label]) =>
+      el("button", { type: "button", role: "radio", class: v === value ? "on" : "", "aria-checked": String(v === value),
+                     onclick: () => { if (v !== value) pick(v); } }, label)));
+  const row = (label: string, desc: string, control: HTMLElement) =>
+    el("div", { class: "sd-row" }, el("div", { class: "sd-row-l" }, el("div", { class: "sd-row-t" }, label), el("div", { class: "sd-row-d" }, desc)),
+      el("div", { class: "sd-row-c" }, control));
+  const ribbon = load<boolean>("pbb.ribbon", true) !== false;
+  const cb = load<string>("pbb.palette", "default") === "cb";
+  body.replaceChildren(
+    el("h3", { class: "sd-sec" }, t("Aparência", "Appearance")),
+    row(t("Tema", "Theme"), t("Escuro ou claro, em todas as janelas. O botão ☾ da barra superior também alterna.",
+                              "Dark or light, in every window. The ☾ button in the top bar switches it too."),
+        seg<Theme>(settings.theme, [["dark", t("Escuro", "Dark")], ["light", t("Claro", "Light")]], (th) => { setTheme(th); repaint(); })),
+    row(t("Paleta para daltonismo", "Colour-blind palette"), t("Alta e baixa em azul e laranja em vez de verde e vermelho.",
+                                                               "Up and down in blue and orange instead of green and red."),
+        seg(cb ? "cb" : "default", [["default", t("Padrão", "Default")], ["cb", t("Azul/laranja", "Blue/orange")]], (v) => apply(`:palette ${v}`))),
+    el("h3", { class: "sd-sec" }, t("Preferências", "Preferences")),
+    row(t("Idioma", "Language"), t("Idioma das telas, das funções e da análise.", "Language of the screens, functions and analysis."),
+        seg(settings.lang === "en" ? "en" : "pt", [["pt", "Português"], ["en", "English"]], (v) => apply(`:lang ${v}`))),
+    row(t("Faixa de cotações e manchetes", "Ticker ribbon"), t("Cotações da lista W e manchetes rolando acima da barra de status.",
+                                                               "W list quotes and headlines scrolling above the status bar."),
+        seg(ribbon ? "on" : "off", [["on", t("Ligada", "On")], ["off", t("Desligada", "Off")]], (v) => apply(`:ribbon ${v}`))),
+    el("p", { class: "sd-more" }, t("Fontes por tipo de texto: Aparência. Chaves e fontes de dados: Conectores.",
+                                    "Fonts per kind of text: Appearance. Keys and data sources: Connectors.")),
+  );
+}
+
 /** In the settings window, :theme and :lang also apply to this window; the main window applies (and saves) them for
- *  itself when it runs the same command. Values come from the FONTS buttons, already in their canonical form. */
+ *  itself when it runs the same command. Values come from the FONTS buttons and the Geral rows. */
 function applyLocalSetting(line: string) {
   const [key = "", value = ""] = line.slice(1).trim().split(/\s+/);
   if (key.toLowerCase() === "theme" && value) {
-    // Two themes: Alternative Terminal ("dark") or The Terminal ("classic", also for any removed theme's name).
-    const th: Settings["theme"] = /^(dark|escuro|alt|alternative)/i.test(value) ? "dark" : "classic";
+    // Two themes: dark and light ("claro"); any other name is dark.
+    const th: Theme = /^(light|claro|modern-light)/i.test(value) ? "light" : "dark";
     settings.theme = th;
     document.documentElement.dataset.theme = th;
   } else if (key.toLowerCase() === "lang" && (value === "pt" || value === "en")) settings.lang = value;
+  else if (key.toLowerCase() === "palette") {
+    if (value === "cb") document.documentElement.dataset.palette = "cb";
+    else delete document.documentElement.dataset.palette;
+  }
 }

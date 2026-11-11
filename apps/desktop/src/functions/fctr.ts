@@ -3,6 +3,7 @@
 // cumulative / drawdown chart, the stats table (ann. return, vol, Sharpe, t, p, max DD), the correlation matrix and,
 // for a security, its factor loadings (OLS of the monthly excess return over CDI) with 36-month rolling betas.
 // "PETR4 FCTR" or "FCTR PETR4" loads the loadings; without a security only the factor panel is shown.
+import { themedChart, tokenSeries } from "./seriespaint";
 import "./fctr.css";
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
@@ -17,8 +18,10 @@ const WINDOWS = ["5Y", "10Y", "15Y", "MAX"];
 const SIZES = ["N50", "N100", "N150"];
 const OPTS = [...WINDOWS, ...SIZES, "PIT", "T30", "CW", "EP", "DD"];
 const IDS = ["MKT", "MKTCW", "SMB", "HML", "EP", "WML", "LOWVOL", "QUAL"];
-/** Line colour of a factor: theme tokens --fctr-1..8 (fctr.css), so every theme can retune them. */
-const colorOf = (id: string) => cssVar(`--fctr-${IDS.indexOf(id) + 1}`) || cssVar("--chart-line");
+/** Line colour of a factor: theme tokens --series-1..8, so every theme can retune them. */
+const tokOf = (id: string) => `--series-${(Math.max(0, IDS.indexOf(id)) % 8) + 1}`;
+/** CSS colour (follows the theme by itself); charts re-read the token through tokenSeries. */
+const colorOf = (id: string) => `var(${tokOf(id)})`;
 const signed = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const pval = (p: number | null | undefined) => (p == null ? "—" : p < 0.001 ? "<0,001" : num(p, 3));
 const gap = () => el("span", { class: "fctr-gap" });
@@ -60,7 +63,7 @@ register({
     const set = (drop: string[], add?: string | false) => v.retail([...tails.filter((x) => !drop.includes(x)), ...(add ? [add] : [])]);
     const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
       el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
-    const tk = el("input", { class: "fctr-tk", value: ticker ?? "", placeholder: t("ativo (cargas)", "security (loadings)"),
+    const tk = el("input", { class: "field fctr-tk", value: ticker ?? "", placeholder: t("ativo (cargas)", "security (loadings)"),
       title: t("Ativo para as cargas fatoriais (Enter); vazio = só o painel", "Security for the factor loadings (Enter); empty = panel only") }) as HTMLInputElement;
     tk.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
@@ -107,11 +110,11 @@ function renderPanel(v: View, d: any, o: { window: string; size: string; ddMode:
   const cards = new Map<string, HTMLElement>();
   for (const id of d.factors as string[]) {
     const s = st[id] ?? {};
-    const card = el("button", { class: `fctr-kpi ${hidden.has(id) ? "off" : ""}`, title: `${name(id)}\n${t("Clique: mostra/oculta a linha", "Click: show/hide the line")}`,
+    const card = el("button", { class: `kpi fctr-kpi ${hidden.has(id) ? "off" : ""}`, title: `${name(id)}\n${t("Clique: mostra/oculta a linha", "Click: show/hide the line")}`,
       onclick: () => toggle(id) },
-      el("span", { class: "fctr-kl" }, el("i", { class: "fctr-sw", style: { background: colorOf(id) } }), id),
-      el("span", { class: `fctr-kv ${signClass(s.ann)}` }, s.n ? signed(s.ann, 1) : "—"),
-      el("span", { class: "fctr-ks" }, s.n ? `t ${num(s.t, 2)}${s.p != null && s.p < 0.05 ? " ●" : ""}` : t("sem dados", "no data")));
+      el("span", { class: "kpi-l fctr-kl" }, el("i", { class: "fctr-sw", style: { background: colorOf(id) } }), id),
+      el("span", { class: `kpi-v fctr-kv ${signClass(s.ann)}` }, s.n ? signed(s.ann, 1) : "—"),
+      el("span", { class: "kpi-f fctr-ks" }, s.n ? `t ${num(s.t, 2)}${s.p != null && s.p < 0.05 ? " ●" : ""}` : t("sem dados", "no data")));
     cards.set(id, card);
     kpis.append(card);
   }
@@ -194,16 +197,16 @@ function renderPanel(v: View, d: any, o: { window: string; size: string; ddMode:
       Object.keys(d.errors ?? {}).length ? t(`Sem histórico: ${Object.keys(d.errors).join(", ")}.`, `No history: ${Object.keys(d.errors).join(", ")}.`) : "")]));
 
   // Chart after the box is in the DOM (autoSize).
-  const chart = makeChart(v, box);
+  const chart = themedChart(v, makeChart(v, box));
   chart.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.08, bottom: 0.06 } },
     localization: { priceFormatter: (x: number) => `${num(x, 0)}%` } });
   for (const id of d.factors as string[]) {
     const vals: (number | null)[] = o.ddMode ? d.drawdown[id] : d.cum[id];
     const pts = (d.dates as string[]).flatMap((dt, i) => (vals[i] == null ? [] : [{ time: dt as Time, value: (o.ddMode ? vals[i]! : vals[i]! - 1) * 100 }]));
     if (!pts.length) continue;
-    const s = chart.addSeries(LineSeries, { color: colorOf(id), lineWidth: id.startsWith("MKT") ? 1 : 2, lineStyle: id.startsWith("MKT") ? 2 : 0,
+    const s = tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar(tokOf(id)), lineWidth: id.startsWith("MKT") ? 1 : 2, lineStyle: id.startsWith("MKT") ? 2 : 0,
       priceLineVisible: false, lastValueVisible: false, visible: !hidden.has(id), crosshairMarkerRadius: 3,
-      priceFormat: { type: "custom", formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 } });
+      priceFormat: { type: "custom", formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 } }), tokOf(id));
     s.setData(pts);
     series.set(id, s);
   }
@@ -254,7 +257,7 @@ function loadingsBlock(lo: any, name: (id: string) => string): HTMLElement {
     { key: "t", label: "t", num: true, fmt: (x) => num(x, 2), cls: (x) => (x != null && Math.abs(x) >= 2 ? "fctr-strong" : "") },
     { key: "p", label: "p", num: true, fmt: (x) => pval(x), cls: (x) => (x != null && x < 0.05 ? "fctr-strong" : "") },
   ];
-  const kpi = (label: string, value: string, title?: string) => el("div", { class: "fctr-mini", title }, el("span", {}, label), el("b", {}, value));
+  const kpi = (label: string, value: string, title?: string) => el("div", { class: "kpi sm fctr-mini", title }, el("span", { class: "kpi-l" }, label), el("b", { class: "kpi-v" }, value));
   return el("section", { class: "fctr-card fctr-lo" },
     el("h4", {}, `${t("Cargas fatoriais", "Factor loadings")} · ${lo.ticker}${lo.name ? ` — ${lo.name}` : ""}`),
     lo.coef ? el("div", { class: "fctr-lo-grid" },
@@ -279,11 +282,11 @@ function loadingsBlock(lo: any, name: (id: string) => string): HTMLElement {
 
 function drawRolling(v: View, lo: any, boxEl: HTMLElement | null) {
   if (!boxEl) return;
-  const chart: IChartApi = makeChart(v, boxEl);
+  const chart: IChartApi = themedChart(v, makeChart(v, boxEl));
   chart.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.1, bottom: 0.1 } }, localization: { priceFormatter: (x: number) => num(x, 2) } });
   for (const f of lo.regressors as string[]) {
-    const s = chart.addSeries(LineSeries, { color: colorOf(f), lineWidth: f.startsWith("MKT") ? 2 : 1, priceLineVisible: false, lastValueVisible: true,
-      title: f, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+    const s = tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar(tokOf(f)), lineWidth: f.startsWith("MKT") ? 2 : 1, priceLineVisible: false, lastValueVisible: true,
+      title: f, priceFormat: { type: "price", precision: 2, minMove: 0.01 } }), tokOf(f));
     s.setData((lo.rolling as any[]).filter((r) => r[f] != null).map((r) => ({ time: `${r.month}-28` as Time, value: r[f] })));
   }
   chart.timeScale().fitContent();

@@ -73,22 +73,24 @@ register({
     const sec = v.ctx.security!;
     let useCtx = !!dcfCtx && dcfCtx.ticker === String(sec).toUpperCase();
     const inputs: Record<string, HTMLInputElement> = {};
-    const mk = (ph: string, w: number, val = "") => el("input", { class: "dmc-in", placeholder: ph, value: val, style: { width: `${w}px` },
+    const mk = (ph: string, w: number, val = "") => el("input", { class: "field num dmc-in", placeholder: ph, value: val, inputmode: "decimal", style: { width: `${w}px` },
       onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") void load(true); } }) as HTMLInputElement;
-    inputs.n = mk("2000", 54, "2000");
-    inputs.seed = mk("7", 40, "7");
-    for (const [k] of SD_FIELDS) inputs[k] = mk(t("auto", "auto"), 46);
+    inputs.n = mk("2000", 58, "2000");
+    inputs.seed = mk("7", 44, "7");
+    for (const [k] of SD_FIELDS) inputs[k] = mk(t("auto", "auto"), 52);
     const tool = () => [
       el("label", { class: "dmc-lb" }, "n", inputs.n),
       el("label", { class: "dmc-lb" }, "seed", inputs.seed),
+      el("span", { class: "tb-sep" }),
       ...SD_FIELDS.map(([k, , lab]) => el("label", { class: "dmc-lb", title: t("Vazio = histórico / padrão", "Empty = history / default") }, tr(lab), inputs[k])),
-      el("button", { class: "btn", onclick: () => void load(true) }, t("Calcular", "Run")),
-      el("button", { class: "btn", title: t("Voltar ao DCF", "Back to the DCF"), onclick: () => v.run(`${sec} DCF`) }, "DCF"),
+      el("span", { class: "tb-sep" }),
+      el("button", { class: "btn primary", onclick: () => void load(true) }, t("Calcular", "Run")),
+      el("button", { class: "btn ghost", title: t("Voltar ao DCF", "Back to the DCF"), onclick: () => v.run(`${sec} DCF`) }, el("span", { class: "mn" }, "DCF")),
       useCtx
         ? el("button", { class: "chip on", title: t("Usa as premissas da tela DCF (cenário, data-base, WACC, g, trajetórias…). Clique para voltar às padrão.",
           "Uses the DCF screen's assumptions (scenario, as-of, WACC, g, paths…). Click to go back to the defaults."),
           onclick: () => { useCtx = false; v.tool.replaceChildren(...tool()); void load(true); } }, t("premissas do DCF ✕", "DCF assumptions ✕"))
-        : el("span", { class: "dmc-lb", title: t("Abra pelo botão DCFMC da tela DCF para usar as premissas dela", "Open it from the DCF screen's DCFMC button to use its assumptions") },
+        : el("span", { class: "dmc-ctx", title: t("Abra pelo botão DCFMC da tela DCF para usar as premissas dela", "Open it from the DCF screen's DCFMC button to use its assumptions") },
           t("premissas padrão do DCF", "default DCF assumptions")),
     ];
     v.tool.replaceChildren(...tool());
@@ -230,7 +232,7 @@ function paint(v: View, d: MC, inputs: Record<string, HTMLInputElement>, fromDcf
     box(boxHead(1, t(`Distribuição do valor por ação (${sym})`, `Per-share value distribution (${sym})`), { label: "DCF", run: () => v.run(`${d.ticker} DCF`) }),
       d.histogram ? histogram(d) : el("div", { class: "scr-note" }, t("Poucos sorteios válidos para o histograma.", "Too few valid draws for a histogram."))),
     box(boxHead(2, t("Percentis", "Percentiles")),
-      pc ? el("table", { class: "scr-tbl dmc-tbl" },
+      pc ? el("table", { class: "grid dmc-tbl" },
         el("thead", {}, el("tr", {}, el("th", {}, ""), ...PCTS.map((k) => el("th", { class: "n" }, k.toUpperCase())),
           el("th", { class: "n" }, t("Média", "Mean")), el("th", { class: "n" }, "σ"))),
         el("tbody", {},
@@ -250,7 +252,7 @@ function paint(v: View, d: MC, inputs: Record<string, HTMLInputElement>, fromDcf
 
   const page2 = () => el("div", { class: "scr-page dmc-pg" },
     box(boxHead(null, t("Premissas sorteadas e incertezas (σ)", "Drawn assumptions and uncertainties (σ)")),
-      el("table", { class: "scr-tbl dmc-tbl" },
+      el("table", { class: "grid dmc-tbl" },
         el("thead", {}, el("tr", {}, el("th", {}, t("Premissa", "Assumption")), el("th", {}, t("Distribuição", "Distribution")), el("th", { class: "n" }, "σ"),
           el("th", {}, t("Origem do σ", "σ source")), el("th", {}, t("Obs.", "Note")))),
         el("tbody", {}, ...(d.drivers ?? []).map((x) => el("tr", { class: x.active ? "" : "dmc-off" },

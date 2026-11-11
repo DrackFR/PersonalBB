@@ -1,6 +1,6 @@
 // SEAS — seasonality, as the launchpad "Custom Seasonality" chart: each calendar year's path rebased to the previous
-// year's last close (% change, so years are comparable), the current year as a thick orange line and the previous
-// years in blues, months on the time axis, a value tag per line on the right axis and a legend box at the bottom.
+// year's last close (% change, so years are comparable), the current year as a thick line in the chart accent and the previous
+// years in fainter shades, months on the time axis, a value tag per line on the right axis and a legend box at the bottom.
 import { LineSeries, type ISeriesApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
@@ -9,18 +9,18 @@ import { date, num, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { cssVar, makeChart, rebuildOnTheme } from "./charts";
 import "./chartgrid.css";
 import "./seassig.css";
 
 const BACK = ["1Y", "2Y", "3Y", "4Y", "5Y"];
 const REF = 2000; // leap year: every calendar day (29 Feb included) maps onto one shared axis
-/** Current year, then 1..5 years ago (reference: orange, light blue, blue, steel blue, navy, slate). */
-const COLORS = ["#f0a830", "#a9cbf7", "#6a97de", "#5a7ab1", "#3f5f8f", "#6b7488"];
-/** Theme override for the previous years' lines (dark theme: greys, so they never read like its navy current year). */
+/** The previous years' lines: the theme's --chart-seas-past list (1..5 years ago, fading); the current year is the chart
+ *  accent. Past the list's end the last shade repeats. */
 const pastColors = () => cssVar("--chart-seas-past").split(",").map((x) => x.trim()).filter(Boolean);
-/** Dashed average line: white, or the theme's --chart-seas-avg (modern-light: dark ink on the white panel). */
-const avgColor = () => cssVar("--chart-seas-avg") || "#ffffff";
+const pastColor = (k: number) => { const p = pastColors(); return p[Math.min(k - 1, p.length - 1)] ?? cssVar("--chart-axis"); };
+/** Dashed average line: the theme's chart ink (--chart-line). */
+const avgColor = () => cssVar("--chart-line");
 
 interface Prefs { n: number; avg: boolean; freq: "DAILY" | "WEEKLY"; sig: boolean; sigYears: number }
 const prefs = (): Prefs => ({ n: 3, avg: false, freq: "DAILY", sig: true, sigYears: 15, ...load<Partial<Prefs>>("pbb.seas", {}) });
@@ -67,10 +67,11 @@ register({
   examples: ["PETR4 SEAS", "IBOV.IDX SEAS", "USDBRL.FX SEAS", "BRENT.CMD SEAS 5Y AVG"],
   usage: "<TICKER> SEAS [1Y|2Y|3Y|4Y|5Y] [AVG] [WEEKLY] [NOSIG]",
   help: [
-    "Sazonalidade: o caminho de cada ano civil rebaseado no último fechamento do ano anterior (variação %, para os anos ficarem comparáveis), com o ano atual em laranja e os N anos anteriores em tons de azul (1Y–5Y; padrão 3). AVG acrescenta a média dos anos anteriores (linha branca tracejada). Eixo de meses Jan–Dez, etiqueta com o último valor de cada linha no eixo direito e legenda com o acumulado no ano (YTD) do ano atual e o resultado de cada ano anterior; passe o mouse para ler todos os anos na mesma data. 'Chart Content' ou um clique na legenda liga/desliga linhas. Funciona com ações (preço de fechamento, sem proventos) e com índices, commodities e câmbio (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Anos sem histórico suficiente aparecem marcados como incompletos (ex.: sem o fechamento do ano anterior a base vira o 1º pregão do ano). Abaixo do gráfico, a significância por mês (e por dia da semana no modo diário) sobre 10–30 anos: média, mediana, % de alta, t e p contra zero e contra os demais meses (Welch), IC 95% por bootstrap e p ajustado por Holm; ● marca o mês com p de Holm < 5% contra zero e ○ contra os demais. NOSIG oculta.",
-    "Seasonality: each calendar year's path rebased to the previous year's last close (% change, so years are comparable), with the current year in orange and the N previous years in blues (1Y–5Y; default 3). AVG adds the average of the previous years (dashed white line). Jan–Dec month axis, a tag with each line's last value on the right axis and a legend with the current year's YTD and each previous year's full-year result; hover to read every year on the same date. 'Chart Content' or a click on the legend toggles lines. Works for equities (closing price, dividends not reinvested) and for indices, commodities and FX (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Years without enough history are flagged as incomplete (e.g. without the prior year's close the base becomes the year's first session). Below the chart, per-month (and per-weekday in daily mode) significance over 10–30 years: mean, median, % up, t and p vs zero and vs the other months (Welch), bootstrap 95% CI and Holm-adjusted p; ● marks a month with Holm p < 5% vs zero and ○ vs the rest. NOSIG hides it.",
+    "Sazonalidade: o caminho de cada ano civil rebaseado no último fechamento do ano anterior (variação %, para os anos ficarem comparáveis), com o ano atual em destaque e os N anos anteriores em tons mais apagados (1Y–5Y; padrão 3). AVG acrescenta a média dos anos anteriores (linha tracejada). Eixo de meses Jan–Dez, etiqueta com o último valor de cada linha no eixo direito e legenda com o acumulado no ano (YTD) do ano atual e o resultado de cada ano anterior; passe o mouse para ler todos os anos na mesma data. 'Chart Content' ou um clique na legenda liga/desliga linhas. Funciona com ações (preço de fechamento, sem proventos) e com índices, commodities e câmbio (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Anos sem histórico suficiente aparecem marcados como incompletos (ex.: sem o fechamento do ano anterior a base vira o 1º pregão do ano). Abaixo do gráfico, a significância por mês (e por dia da semana no modo diário) sobre 10–30 anos: média, mediana, % de alta, t e p contra zero e contra os demais meses (Welch), IC 95% por bootstrap e p ajustado por Holm; ● marca o mês com p de Holm < 5% contra zero e ○ contra os demais. NOSIG oculta.",
+    "Seasonality: each calendar year's path rebased to the previous year's last close (% change, so years are comparable), with the current year highlighted and the N previous years in fainter shades (1Y–5Y; default 3). AVG adds the average of the previous years (dashed line). Jan–Dec month axis, a tag with each line's last value on the right axis and a legend with the current year's YTD and each previous year's full-year result; hover to read every year on the same date. 'Chart Content' or a click on the legend toggles lines. Works for equities (closing price, dividends not reinvested) and for indices, commodities and FX (IBOV.IDX, BRENT.CMD, USDBRL.FX, CDI.IDX). Years without enough history are flagged as incomplete (e.g. without the prior year's close the base becomes the year's first session). Below the chart, per-month (and per-weekday in daily mode) significance over 10–30 years: mean, median, % up, t and p vs zero and vs the other months (Welch), bootstrap 95% CI and Holm-adjusted p; ● marks a month with Holm p < 5% vs zero and ○ vs the rest. NOSIG hides it.",
   ],
   async render(v) {
+    rebuildOnTheme(v);
     const sec = v.ctx.security!;
     const p = prefs();
     const tails = v.ctx.tails;
@@ -85,8 +86,8 @@ register({
       v.retail([`${q.n}Y`, ...(q.avg ? ["AVG"] : []), ...(q.freq === "WEEKLY" ? ["WEEKLY"] : []), ...(q.sig ? [] : ["NOSIG"])]);
     };
     const hidden = new Set<string>();
-    const ccBtn = el("button", { class: "seas-cc", title: t("Linhas exibidas", "Lines shown") }, "« Chart Content");
-    const freqSel = el("select", { class: "cgrid-freq", title: t("Frequência dos pontos", "Point frequency"),
+    const ccBtn = el("button", { class: "btn sm seas-cc", title: t("Linhas exibidas", "Lines shown") }, "« Chart Content");
+    const freqSel = el("select", { class: "dark-select", title: t("Frequência dos pontos", "Point frequency"),
       onchange: (e: Event) => go({ freq: (e.target as HTMLSelectElement).value as Prefs["freq"] }) },
       el("option", { value: "DAILY" }, t("Diário", "Daily")), el("option", { value: "WEEKLY" }, t("Semanal", "Weekly"))) as HTMLSelectElement;
     freqSel.value = freq;
@@ -94,7 +95,7 @@ register({
       ...BACK.map((b, i) => el("button", { class: `chip ${n === i + 1 ? "on" : ""}`, onclick: () => go({ n: i + 1 }),
         title: t(`Ano atual + ${i + 1} ano(s) anterior(es)`, `Current year + ${i + 1} previous year(s)`) }, b)),
       el("button", { class: `chip ${avg ? "on" : ""}`, onclick: () => go({ avg: !avg }), disabled: n < 2 ? true : undefined,
-        title: t("Média dos anos anteriores (linha branca tracejada)", "Average of the previous years (dashed white line)") }, t("Média", "Avg")),
+        title: t("Média dos anos anteriores (linha tracejada)", "Average of the previous years (dashed line)") }, t("Média", "Avg")),
       freqSel,
       el("button", { class: `chip ${sig ? "on" : ""}`, onclick: () => go({ sig: !sig }),
         title: t("Significância estatística por mês / dia da semana (abaixo do gráfico)", "Statistical significance by month / weekday (below the chart)") }, t("Signif.", "Signif.")),
@@ -134,7 +135,7 @@ register({
     for (let k = 0; k <= n; k++) {
       const y = Y - k;
       const label = k === 0 ? `${y} YTD` : `${t(k === 1 ? "1 ANO ATRÁS" : `${k} ANOS ATRÁS`, k === 1 ? "1 YR AGO" : `${k} YRS AGO`)} (${y})`;
-      const line: Line = { key: String(y), label, color: (k === 0 ? cssVar("--chart-accent") : pastColors()[k - 1]) || COLORS[k], width: k === 0 ? 3 : k <= 3 ? 2 : 1, pts: [], last: null, issues: [] };
+      const line: Line = { key: String(y), label, color: k === 0 ? cssVar("--chart-accent") : pastColor(k), width: k === 0 ? 3 : k <= 3 ? 2 : 1, pts: [], last: null, issues: [] };
       lines.push(line);
       const ys = all.filter((b) => b.date.startsWith(`${y}-`));
       if (!ys.length) {
@@ -256,7 +257,7 @@ register({
           const box = el("input", { type: "checkbox" }) as HTMLInputElement;
           box.checked = !hidden.has(l.key);
           box.addEventListener("change", () => toggle(l.key));
-          return el("label", {}, box, el("i", { class: "seas-sw", style: { background: l.dashed ? "transparent" : l.color, borderTop: l.dashed ? "2px dashed #fff" : "" } }), l.label);
+          return el("label", {}, box, el("i", { class: `seas-sw ${l.dashed ? "dash" : ""}`, style: l.dashed ? {} : { background: l.color } }), l.label);
         }));
       const r = ccBtn.getBoundingClientRect();
       Object.assign(pop.style, { top: `${r.bottom + 2}px`, left: `${Math.max(4, Math.min(r.right - 200, innerWidth - 210))}px` });

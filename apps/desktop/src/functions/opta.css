@@ -1,78 +1,73 @@
-/* OPTA (aggregated options analysis): filter line and summary strip under the red bar, the dealer-positioning caveat
-   (always visible), chips, SVG bar/line charts, two-column boxes, the contracts grid and the notes page. One set of
-   rules for both terminal themes, through the --bb-* tokens (theme-classic.css / theme-alt.css). */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-hdr { padding: 1px 0 2px; border-bottom: 1px solid var(--c-line, var(--border)); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-hdr .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-hdr .scr-k { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-partial { color: var(--stale); }
+/* OPTA (aggregated options analysis): filter line and summary strip under the toolbar, the dealer-positioning caveat
+   (always visible), SVG bar/line charts, two-column sections, the contracts grid and the notes page. Chips, buttons,
+   fields and tables come from the kit; one rule set for both themes, tokens only. */
+.opta-hdr { border-bottom: 1px solid var(--border); }
+.opta-hdr .scr-strip { gap: 0 16px; }
+.opta-partial { color: var(--warn); }
 
 /* filters */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-flt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
-  padding: 2px 4px; font: 12px/20px var(--sans); color: var(--text-primary); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-flt label { display: inline-flex; align-items: center; gap: 4px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-k { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-in { width: 44px; height: 17px; padding: 0 3px; border: 0;
-  background: var(--bb-field); color: var(--bb-field-text); font: 12px/17px var(--sans); text-align: right; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-in.wide { width: 86px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-in::placeholder { color: var(--bb-field-ph); }
+.opta-flt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; border-bottom: 1px solid var(--border);
+  color: var(--text-secondary); font-size: var(--fs-sm); }
+.opta-flt label { display: inline-flex; align-items: center; gap: 5px; }
+.opta-flt .field { width: 52px; }
+.opta-flt .field.wide { width: 92px; }
 
-/* caveat and messages */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-caveat { margin: 3px 4px; padding: 3px 8px; border-left: 3px solid var(--bb-amber);
-  background: var(--bg-raised); color: var(--text-primary); font: 12px/1.4 var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-caveat b { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-caveat.big { margin: 4px 0 6px; padding: 6px 10px; font-size: 12.5px; border-left-width: 4px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-hyp { margin-top: 2px; color: var(--text-muted); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-hyp b { color: var(--bb-cyan); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-warn { margin: 2px 4px; padding: 1px 6px; border-left: 3px solid var(--stale);
-  color: var(--stale); font: 12px/18px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-err { margin: 2px 4px; color: var(--down); font: 12px/18px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-empty { padding: 14px 10px; color: var(--text-muted); font: 12.5px/1.45 var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-asof { padding: 2px 6px 3px; color: var(--text-muted); font: 11px/15px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-def { padding: 3px 6px; color: var(--text-muted); font: 11.5px/1.4 var(--sans); }
+/* caveat and messages: the caveat is a note with the warn edge, its lead word and the hypothesis in a stronger tone */
+.opta-caveat { margin: 6px 8px; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+  border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--text-primary);
+  font-size: var(--fs-sm); line-height: 1.45; }
+.opta-caveat b { color: var(--warn); font-weight: 600; }
+.opta-caveat.big { margin: 4px 0 6px; padding: 7px 12px; font-size: var(--fs); }
+.opta-hyp { margin-top: 3px; color: var(--text-secondary); }
+.opta-hyp b { color: var(--text-primary); }
+.opta-warn { margin: 4px 8px; padding: 2px 8px; border-left: 2px solid var(--warn); color: var(--warn); font-size: var(--fs-sm); line-height: 18px; }
+.opta-err { margin: 4px 8px; color: var(--down); font-size: var(--fs-sm); line-height: 18px; }
+.opta-empty { margin: 8px; padding: 14px 12px; border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--text-muted); line-height: 1.45; }
+.opta-asof { padding: 3px 8px 4px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 15px; }
+.opta-def { padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
 
-/* pages, chips, columns */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-page { display: flex; flex-direction: column; gap: 4px; padding: 3px 4px 8px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-chips { display: flex; flex-wrap: wrap; gap: 3px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-chip { height: 18px; padding: 0 7px; border: 0; background: var(--c-btn, var(--btn)); color: var(--text-primary);
-  font: 11.5px/18px var(--sans); cursor: pointer; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-chip:hover { background: var(--c-btn-hover, var(--bg-hover)); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-chip.on { background: var(--c-btn-on, var(--btn-on)); color: #fff; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 4px; }
+/* pages and columns */
+.opta-page { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.opta-page > .chips { padding: 0; }
+.opta-page .scr-box { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); overflow: hidden; }
+.opta-page .scr-box table.grid { flex: none; }
+.opta-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; gap: 8px; }
 
-/* charts */
-html:root:is([data-theme="classic"], [data-theme="dark"]) svg.opta-svg { display: block; width: 100%; height: auto; background: var(--bg-panel); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .b-call { fill: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .b-put { fill: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .opta-zero { stroke: var(--text-muted); stroke-width: 1; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .opta-ax { fill: var(--text-muted); font: 10.5px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .opta-mark { stroke-width: 1; stroke-dasharray: 4 3; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .opta-mlab { font: 10.5px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .m-spot { stroke: var(--text-primary); fill: var(--text-primary); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .m-pain { stroke: var(--bb-amber); fill: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .m-flip { stroke: var(--bb-cyan); fill: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .m-cwall { stroke: var(--up); fill: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg .m-pwall { stroke: var(--down); fill: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg path { fill: none; stroke-width: 1.5; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg path.l-net { stroke: var(--bb-amber); stroke-width: 2; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg path.l-call { stroke: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-svg path.l-put { stroke: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 2px 6px; color: var(--text-muted);
-  font: 11px/15px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.b-call { background: var(--up); height: 8px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.b-put { background: var(--down); height: 8px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.l-net,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.m-pain { background: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.m-spot { background: var(--text-primary); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.m-flip { background: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.m-cwall { background: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-legend i.m-pwall { background: var(--down); }
+/* charts (inline SVG; classes resolve the tokens, so a theme switch repaints them) */
+.opta-chart { padding: 4px 6px 0; }
+svg.opta-svg { display: block; width: 100%; height: auto; background: var(--chart-bg); }
+.opta-svg .b-call { fill: var(--up); }
+.opta-svg .b-put { fill: var(--down); }
+.opta-svg .opta-zero { stroke: var(--chart-axis); stroke-width: 1; }
+.opta-svg .opta-ax { fill: var(--chart-axis); font: 10.5px var(--mono); }
+.opta-svg .opta-mark { stroke-width: 1; stroke-dasharray: 4 3; }
+.opta-svg .opta-mlab { font: 10.5px var(--mono); stroke: none; }
+.opta-svg .m-spot { stroke: var(--text-primary); fill: var(--text-primary); }
+.opta-svg .m-pain { stroke: var(--series-2); fill: var(--series-2); }
+.opta-svg .m-flip { stroke: var(--series-1); fill: var(--series-1); }
+.opta-svg .m-cwall { stroke: var(--up); fill: var(--up); }
+.opta-svg .m-pwall { stroke: var(--down); fill: var(--down); }
+.opta-svg path { fill: none; stroke-width: 1.5; }
+.opta-svg path.l-net { stroke: var(--series-2); stroke-width: 2; }
+.opta-svg path.l-call { stroke: var(--up); }
+.opta-svg path.l-put { stroke: var(--down); }
+.opta-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 15px; }
+.opta-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 5px; border-radius: 1px; vertical-align: middle; }
+.opta-legend i.b-call { height: 8px; background: var(--up); }
+.opta-legend i.b-put { height: 8px; background: var(--down); }
+.opta-legend i.l-net, .opta-legend i.m-pain { background: var(--series-2); }
+.opta-legend i.m-spot { background: var(--text-primary); }
+.opta-legend i.m-flip { background: var(--series-1); }
+.opta-legend i.m-cwall { background: var(--up); }
+.opta-legend i.m-pwall { background: var(--down); }
 
 /* contracts grid */
-html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid tr.opta-out td { color: var(--text-muted); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid td.opta-stale { color: var(--stale); }
+table.grid tr.opta-out > td { color: var(--text-muted); }
+table.grid td.opta-stale { color: var(--warn); }
 
 /* notes */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-notes { padding: 6px 10px; max-width: 1000px; font: 12.5px/1.45 var(--sans); color: var(--text-primary); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-notes p { margin: 0 0 6px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .opta-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }
+.opta-notes { max-width: 1000px; padding: 8px 12px; color: var(--text-primary); line-height: 1.5; }
+.opta-notes p { margin: 0 0 8px; }
+.opta-notes p.opta-caveat { margin: 0 0 8px; }
+.opta-dh { margin: 12px 0 4px; color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.opta-dh:first-child { margin-top: 2px; }

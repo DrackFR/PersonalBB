@@ -1,17 +1,28 @@
-/* FH (FactSet highlights) on top of FIN's grid (fin.css): estimate columns get their own look — cyan italic figures and
-   a rule before the first estimate year. One set of rules for both terminal themes, through the --bb-* tokens. */
-.fh-grid { --fh-est: var(--bb-cyan, var(--accent)); }
+/* FH (FactSet highlights) on top of FIN's grid (fin.css): estimate columns get their own look — accent italic figures and
+   a rule before the first estimate year. Also the COMP and EST pieces (forward / consensus figures, target row, peer
+   aggregates). One set of rules for both themes, through the system tokens. */
+.fh-grid { --fh-est: var(--accent); }
 .fh-grid td.fh-est, .fh-grid th.fh-est { color: var(--fh-est); }
 .fh-grid td.fh-est { font-style: italic; }
 .fh-grid td.fh-e1, .fh-grid th.fh-e1 { border-left: 2px solid var(--fh-est); }
 .fh-grid tr.fa-g td.fh-est { color: color-mix(in srgb, var(--fh-est) 70%, var(--fa-grey)); }
-.fh-foot { color: var(--fa-grey); font: 11px/1 var(--sans); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fh-foot { display: flex; gap: 8px; color: var(--fa-grey); font: var(--fs-sm)/1 var(--sans); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fh-notice { color: var(--fa-grey); font-style: italic; }
 .fh-grid td.fh-up { color: var(--up); }
 .fh-grid td.fh-down { color: var(--down); }
 .fh-pick .fa-fld { min-width: 28px; justify-content: flex-end; }
-.fa-pop .fh-pe { fill: var(--bb-cyan, var(--accent)); }
-.fh-foot { display: flex; gap: 8px; }
-/* COMP forward columns and EST/DCF consensus hints */
-table.grid td.fs-fwd, table.grid th.fs-fwd, .fs-cons { color: var(--bb-cyan, var(--accent)); }
+.fa-pop .fh-pe { fill: var(--accent); }
+
+/* COMP: forward columns (FactSet), computed figures, the target row (tr.sel from the kit) and the peer aggregates */
+table.grid td.fs-fwd, table.grid th.fs-fwd, .fs-cons { color: var(--accent); }
 .fs-cons { font-style: italic; }
+.comp-chips { padding: 6px var(--pad); }
+.covchip.err-chip { background: var(--down-soft); color: var(--down); }
+table.grid td.comp-calc, .covchip.comp-calc { font-style: italic; }
+table.grid th.comp-3p, table.grid td.comp-3p { color: var(--text-muted); }
+table.grid tr.sel td { font-weight: 500; }
+table.grid tr.comp-agg td { background: var(--bg-raised); color: var(--text-secondary); }
+table.grid tr.comp-agg td:first-child { font-weight: 500; color: var(--text-primary); }
+
+/* EST: the revision-history filter line */
+.est-pad { padding: 4px var(--pad); align-items: center; }

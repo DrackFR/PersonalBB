@@ -6,16 +6,21 @@ import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { makeChart } from "./charts";
+import { cssVar, onThemeChange } from "../design/theme";
 
-// Panel-local styles (styles.css is shared; keep it untouched).
+// Panel-local styles (this file has no stylesheet of its own): tokens only, one rule set for both themes.
 function ensureStyle() {
   if (document.getElementById("drv-style")) return;
   document.head.append(el("style", { id: "drv-style" },
-    ".drv-warn { margin: 6px; padding: 4px 8px; border-left: 3px solid var(--accent); color: var(--text-primary); font-size: 12px; }" +
-    ".drv-tool input { width: 58px; } .drv-tool label { display: inline-flex; gap: 3px; align-items: center; color: var(--label); font-size: 11px; }" +
+    ".drv-warn { margin: 8px; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-left: 3px solid var(--accent);" +
+    " border-radius: var(--r-sm); background: var(--accent-soft); color: var(--text-primary); font-size: var(--fs-sm); line-height: 1.45; }" +
+    ".drv-warn b { font-weight: 600; }" +
+    ".drv-tool input { width: 58px; } .drv-tool label { display: inline-flex; gap: 4px; align-items: center; color: var(--text-secondary); font-size: var(--fs-sm); }" +
+    ".drv-strip { padding: 8px 8px 4px; }" +
+    ".drv-area { position: relative; margin: 4px 8px 8px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }" +
     "table.grid tr.drv-open td { color: var(--text-muted); font-style: italic; }" +
-    "table.grid tr.drv-total td { font-weight: 600; background: var(--bg-raised); }" +
+    "table.grid tr.drv-total td { font-weight: 600; background: var(--hdr); }" +
     "table.grid td.drv-no { color: var(--text-muted); }" +
     ".drv-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 8px; align-items: start; }"));
 }
@@ -25,19 +30,24 @@ const p = (x: number | null | undefined, d = 1) => (x == null ? null : pct(x, d)
 const chip = (label: string, val: string | null, cls = "", title?: string) =>
   el("span", { class: `covchip ${cls}`, title }, `${label} `, el("b", {}, val ?? "—"));
 const PCT_FMT = { type: "custom" as const, formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 };
-const BLUE = "#4da6ff", AMBER = "#ffb000";
+// Line colours as token references: legends take them as CSS; the chart series resolve them and follow a theme change.
+const LINE = "var(--chart-line)", BLUE = "var(--series-1)", AMBER = "var(--series-2)";
+const tok = (c: string) => (c.startsWith("var(") ? cssVar(c.slice(4, -1)) : c);
 
 /** Chart area of a given height with a legend line; returns the box for makeChart. */
 function chartArea(height: number, legend: (Node | string | null)[]) {
   const box = el("div", { class: "chart-box" });
-  const area = el("div", { style: { position: "relative", height: `${height}px` } },
+  const area = el("div", { class: "drv-area", style: { height: `${height}px` } },
     el("div", { class: "chart-wrap" }, el("div", { class: "chart-legend" }, ...legend), box));
   return { area, box };
 }
 const pts = (dates: string[], vals: (number | null)[], k = 1, off = 0) =>
   dates.flatMap((d, i) => (vals[i] == null ? [] : [{ time: d as Time, value: (vals[i]! - off) * k }]));
-const line = (chart: IChartApi, color: string, width = 2, style = 0, extra: Record<string, any> = {}) =>
-  chart.addSeries(LineSeries, { color, lineWidth: width as 1 | 2 | 3 | 4, lineStyle: style, priceLineVisible: false, priceFormat: PCT_FMT, ...extra });
+function line(v: View, chart: IChartApi, color: string, width = 2, style = 0, extra: Record<string, any> = {}) {
+  const s = chart.addSeries(LineSeries, { color: tok(color), lineWidth: width as 1 | 2 | 3 | 4, lineStyle: style, priceLineVisible: false, priceFormat: PCT_FMT, ...extra });
+  v.onDispose(onThemeChange(() => { try { s.applyOptions({ color: tok(color) }); } catch { /* chart removed */ } }));
+  return s;
+}
 const legendItem = (color: string, text: string) => el("span", { style: { color, marginRight: "10px" } }, `■ ${text}`);
 
 // ------------------------------------------------------------------ OBT
@@ -48,7 +58,7 @@ const STRATS: [tail: string, api: string, pt: string, en: string][] = [
   ["STRADDLE", "straddle", "Straddle comprado", "Long straddle"],
 ];
 const OBT_PERIODS = ["1Y", "2Y", "3Y", "5Y", "10Y", "MAX"];
-const GREY = "#9a9a9a";
+const GREY = "var(--chart-ma50)";
 
 register({
   name: "OBT",
@@ -87,7 +97,7 @@ register({
     const rIn = el("input", { type: "number", step: "0.01", placeholder: "CDI", title: t("Taxa livre de risco % a.a. (vazio = série histórica)", "Risk-free % p.a. (empty = historical series)"),
                               onkeydown: (e: KeyboardEvent) => e.key === "Enter" && load() }) as HTMLInputElement;
     const lab = (txt: string, input: HTMLElement) => el("label", {}, txt, input);
-    const gap = () => el("span", { style: { width: "6px" } });
+    const gap = () => el("span", { class: "tb-gap" });
     v.tool.replaceChildren(el("span", { class: "chips drv-tool" },
       ...STRATS.map((s) => el("button", { class: `chip ${s === strat ? "on" : ""}`, onclick: () => keep(STRATS.map((x) => x[0]), s[0]), title: t(s[2], s[3]) }, s[0])),
       gap(),
@@ -128,7 +138,7 @@ function renderObt(v: View, d: any) {
   const label = t(d.label, d.label_en);
   const costs = pr.costs_pct ?? {};
   const costTotal = ["fees", "spread", "stock", "exercise"].reduce((a, k) => a + (costs[k] ?? 0), 0);
-  const { area, box } = chartArea(300, [legendItem(cssVar("--chart-line"), `${label}${market ? t(" (mercado)", " (market)") : ""} ${signed(st.total) ?? "—"}`),
+  const { area, box } = chartArea(300, [legendItem(LINE, `${label}${market ? t(" (mercado)", " (market)") : ""} ${signed(st.total) ?? "—"}`),
     mc ? legendItem(GREY, `${t("Só modelo", "Model only")} ${signed(mc.strategy?.total) ?? "—"}`) : null,
     legendItem(BLUE, `${t("Comprar e manter", "Buy & hold")} ${signed(bh.total) ?? "—"}`),
     legendItem(AMBER, `${t("Caixa", "Cash")} ${signed(s.cash?.total) ?? "—"}`)]);
@@ -183,7 +193,7 @@ function renderObt(v: View, d: any) {
     : t(`${p(pr.market_share, 0)} / modelo ${p(pr.model_share, 0)}`, `${p(pr.market_share, 0)} / model ${p(pr.model_share, 0)}`);
   fill(v.body,
     warn,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(market ? t("Preços de mercado", "Market prices") : t("Preços", "Prices"), market ? share : t("modelo 100%", "model 100%"), "",
         market ? t(`Pernas abertas ao fechamento negociado da série listada vs. pelo modelo. Marcação diária: ${p(pr.marks_market_share, 0) ?? "—"} dos pregões pelo fechamento da própria série.`,
                    `Legs opened at the listed series' traded close vs. by the model. Daily marks: ${p(pr.marks_market_share, 0) ?? "—"} of sessions at the series' own close.`) : undefined),
@@ -209,10 +219,10 @@ function renderObt(v: View, d: any) {
     table(rolls, rollCols, { rowClass: (r) => (r.open ? "drv-open" : "") }),
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
   const chart = makeChart(v, box);
-  line(chart, cssVar("--chart-line")).setData(pts(d.dates, d.nav, 1, 100));
-  if (mc?.nav) line(chart, GREY, 1, 2).setData(pts(d.dates, mc.nav, 1, 100));
-  line(chart, BLUE, 1).setData(pts(d.dates, d.bench, 1, 100));
-  line(chart, AMBER, 1, 2).setData(pts(d.dates, d.cash, 1, 100));
+  line(v, chart, LINE).setData(pts(d.dates, d.nav, 1, 100));
+  if (mc?.nav) line(v, chart, GREY, 1, 2).setData(pts(d.dates, mc.nav, 1, 100));
+  line(v, chart, BLUE, 1).setData(pts(d.dates, d.bench, 1, 100));
+  line(v, chart, AMBER, 1, 2).setData(pts(d.dates, d.cash, 1, 100));
   chart.timeScale().fitContent();
   v.subtitle(`${d.ticker} · ${label} · ${market ? t("mercado", "market") : t("modelo", "model")}`);
   v.setExport(() => tableExport(`obt_${d.ticker}_${d.strategy}_${d.params.period}_${d.mode}`, d.rolls ?? [], rollCols));
@@ -269,10 +279,10 @@ register({
     };
     v.tool.replaceChildren(el("span", { class: "chips" },
       ...IV_PERIODS.map((x) => el("button", { class: `chip ${x === period ? "on" : ""}`, onclick: () => v.retail([...tails.filter((y) => !IV_PERIODS.includes(y)), x]) }, x)),
-      el("span", { style: { width: "6px" } }),
+      el("span", { class: "tb-gap" }),
       el("button", { class: `chip ${rv === 21 ? "on" : ""}`, onclick: () => v.retail(tails.filter((y) => y !== "RV63")), title: t("RV de 21 pregões", "21-session RV") }, "RV21"),
       el("button", { class: `chip ${rv === 63 ? "on" : ""}`, onclick: () => v.retail([...tails.filter((y) => y !== "RV63"), "RV63"]), title: t("RV de 63 pregões", "63-session RV") }, "RV63"),
-      el("span", { style: { width: "6px" } }), idxSel,
+      el("span", { class: "tb-gap" }), idxSel,
       b3 ? el("button", { class: "btn", onclick: () => go({ snapshot: "1" }, "brapi Pro"), title: t("Grava a IV no dinheiro do pregão atual", "Records the current session's ATM IV") },
         t("Retrato agora", "Snapshot now")) : null,
       b3 ? el("button", { class: "btn", onclick: () => go({ backfill: "26" }, t("cadeias passadas da brapi Pro (26 semanas)", "brapi Pro past chains (26 weeks)")),
@@ -299,7 +309,7 @@ function renderHivg(v: View, d: any) {
   const s = d.stats ?? {};
   const name = d.kind === "b3" ? `${d.ticker} — ${t("IV no dinheiro 21 DU (retratos locais)", "ATM IV 21 DU (local snapshots)")}`
     : `${d.index} — ${t(d.label, d.label_en)}`;
-  const legend = [legendItem(cssVar("--chart-line"), `IV ${p(s.iv) ?? "—"}`), legendItem(AMBER, `RV${d.rv_window} ${p(s.rv) ?? "—"}`),
+  const legend = [legendItem(LINE, `IV ${p(s.iv) ?? "—"}`), legendItem(AMBER, `RV${d.rv_window} ${p(s.rv) ?? "—"}`),
     d.proxy ? legendItem(BLUE, `${d.proxy.index} (${t("referência", "reference")})`) : null];
   const { area, box } = chartArea(280, legend);
   const blocks: (Node | null)[] = [];
@@ -323,7 +333,7 @@ function renderHivg(v: View, d: any) {
     v.setExport(() => tableExport(`hivg_${d.index}`, rows, [{ key: "date", label: "Data" }, { key: "iv", label: "IV" }, { key: "rv", label: `RV${d.rv_window}` }]));
   }
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip("IV", p(s.iv), "", s.date ? date(s.date) : undefined),
       chip(t("Percentil", "Percentile"), p(s.percentile, 0), "", t(`Fração dos ${s.n ?? "?"} dias do período com IV ≤ atual`, `Share of the period's ${s.n ?? "?"} days with IV ≤ current`)),
       chip("IV rank", p(s.rank, 0)),
@@ -340,10 +350,10 @@ function renderHivg(v: View, d: any) {
     area, ...blocks,
     el("div", { class: "note" }, (d.notes ?? []).join(" "), d.price_source ? ` RV: ${d.price_source}${d.underlying ? ` (${d.underlying})` : ""}.` : ""));
   const chart = makeChart(v, box);
-  line(chart, cssVar("--chart-line"), 2, 0, d.kind === "b3" ? { pointMarkersVisible: true } : {}).setData(pts(d.dates, d.iv, 100));
-  line(chart, AMBER, 1).setData(d.rv_dates ? pts(d.rv_dates, d.rv_all, 100) : pts(d.dates, d.rv, 100));
+  line(v, chart, LINE, 2, 0, d.kind === "b3" ? { pointMarkersVisible: true } : {}).setData(pts(d.dates, d.iv, 100));
+  line(v, chart, AMBER, 1).setData(d.rv_dates ? pts(d.rv_dates, d.rv_all, 100) : pts(d.dates, d.rv, 100));
   if (d.proxy?.points?.length) {
-    line(chart, BLUE, 1, 2).setData(d.proxy.points.map((x: [string, number]) => ({ time: x[0] as Time, value: x[1] * 100 })));
+    line(v, chart, BLUE, 1, 2).setData(d.proxy.points.map((x: [string, number]) => ({ time: x[0] as Time, value: x[1] * 100 })));
   }
   chart.timeScale().fitContent();
   v.subtitle(name);
@@ -394,7 +404,7 @@ const rate = (x: number | null | undefined) => (x == null ? null : `${num(x * 10
 function renderSiBr(v: View, d: any) {
   const L = d.latest ?? {};
   const hist: any[] = d.history ?? [];
-  const { area, box } = chartArea(240, [legendItem(cssVar("--chart-line"), t("Ações emprestadas (mi)", "Shares on loan (mn)")),
+  const { area, box } = chartArea(240, [legendItem(LINE, t("Ações emprestadas (mi)", "Shares on loan (mn)")),
     legendItem(AMBER, t("Taxa tomadora média % a.a. (eixo esq.)", "Avg borrower rate % p.a. (left axis)"))]);
   const mk: Record<string, [string, string]> = { "D+0": ["Eletrônico D+0", "Electronic T+0"], "D+1": ["Eletrônico D+1", "Electronic T+1"], REG: ["Registro (balcão)", "Registration (OTC)"] };
   const mrows = [...Object.entries(L.markets ?? {}).map(([k, m]: [string, any]) => ({ market: t(...(mk[k] ?? [k, k])), ...m })),
@@ -418,7 +428,7 @@ function renderSiBr(v: View, d: any) {
   ];
   const ff = d.free_float, cs = d.class_shares;
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(t("Emprestado", "On loan"), L.qty == null ? null : `${big(L.qty)} ${t("ações", "sh")}`, "", L.date ? date(L.date) : undefined),
       chip(t("Saldo", "Balance"), L.balance == null ? null : `R$ ${big(L.balance)}`),
       chip(t("% free float", "% free float"), p(L.pct_free_float, 2), "", ff ? `${t("Ações em circulação", "Free float shares")} ${num(ff.qty, 0)} · FRE ${ff.year ?? ""}` : t("Sem FRE para a classe", "No FRE for the class")),
@@ -443,8 +453,8 @@ function renderSiBr(v: View, d: any) {
   const chart = makeChart(v, box);
   chart.applyOptions({ leftPriceScale: { visible: true, borderColor: cssVar("--border") } });
   const mn = { type: "custom" as const, formatter: (x: number) => num(x, 1), minMove: 0.01 };
-  line(chart, cssVar("--chart-line"), 2, 0, { priceFormat: mn }).setData(hist.flatMap((h) => (h.qty == null ? [] : [{ time: h.date as Time, value: h.qty / 1e6 }])));
-  line(chart, AMBER, 1, 0, { priceScaleId: "left", priceFormat: { type: "custom", formatter: (x: number) => `${num(x, 2)}%`, minMove: 0.001 } })
+  line(v, chart, LINE, 2, 0, { priceFormat: mn }).setData(hist.flatMap((h) => (h.qty == null ? [] : [{ time: h.date as Time, value: h.qty / 1e6 }])));
+  line(v, chart, AMBER, 1, 0, { priceScaleId: "left", priceFormat: { type: "custom", formatter: (x: number) => `${num(x, 2)}%`, minMove: 0.001 } })
     .setData(hist.flatMap((h) => (h.tkr_avg == null ? [] : [{ time: h.date as Time, value: h.tkr_avg * 100 }])));
   chart.timeScale().fitContent();
   v.subtitle(d.name ?? d.ticker);
@@ -456,7 +466,7 @@ function renderSiBr(v: View, d: any) {
 function renderSiUs(v: View, d: any) {
   const L = d.latest ?? {};
   const hist: any[] = d.history ?? [];
-  const { area, box } = chartArea(240, [legendItem(cssVar("--chart-line"), t("Posição vendida (mi de ações)", "Short interest (mn shares)"))]);
+  const { area, box } = chartArea(240, [legendItem(LINE, t("Posição vendida (mi de ações)", "Short interest (mn shares)"))]);
   const cols: Col<any>[] = [
     { key: "date", label: t("Liquidação", "Settlement"), fmt: (x) => date(x) },
     { key: "short_qty", label: t("Posição vendida", "Short interest"), num: true, fmt: (x) => (x == null ? null : num(x, 0)) },
@@ -468,7 +478,7 @@ function renderSiUs(v: View, d: any) {
   ];
   const so = d.shares_outstanding;
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(t("Posição vendida", "Short interest"), L.short_qty == null ? null : `${big(L.short_qty)} ${t("ações", "sh")}`, "", L.date ? date(L.date) : undefined),
       chip(t("% ações em circ.", "% shares out"), p(L.pct_shares, 2), "", so ? `${num(so.qty, 0)} · ${so.form ?? ""} ${date(so.date)} · ${so.source}` : undefined),
       chip(t("Dias p/ cobrir", "Days to cover"), L.days_to_cover == null ? null : num(L.days_to_cover, 2)),
@@ -479,7 +489,7 @@ function renderSiUs(v: View, d: any) {
     table([...hist].reverse(), cols),
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
   const chart = makeChart(v, box);
-  line(chart, cssVar("--chart-line"), 2, 0, { priceFormat: { type: "custom", formatter: (x: number) => num(x, 1), minMove: 0.01 } })
+  line(v, chart, LINE, 2, 0, { priceFormat: { type: "custom", formatter: (x: number) => num(x, 1), minMove: 0.01 } })
     .setData(hist.flatMap((h) => (h.short_qty == null ? [] : [{ time: h.date as Time, value: h.short_qty / 1e6 }])));
   chart.timeScale().fitContent();
   v.subtitle(d.name ?? d.ticker);
@@ -497,7 +507,7 @@ function renderSiTop(v: View, d: any) {
     { key: "tkr_max", label: t("Máx", "Max"), num: true, width: "64px", fmt: rate },
   ];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(t("Pregão", "Session"), date(d.date)), chip(t("Papéis com empréstimo", "Names on loan"), String(d.universe)),
       d.truncated ? el("span", { class: "covchip down" }, t("lista truncada", "list truncated")) : null,
       ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
@@ -594,7 +604,7 @@ function renderRels(v: View, d: any) {
     [el("div", { class: "sect" }, `${title} (${rows.length})`),
      rows.length ? table(rows, cols, { onRow }) : el("div", { class: "empty" }, empty)];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(t("Emissor", "Issuer"), d.name ?? null), d.cnpj ? chip("CNPJ", d.cnpj) : null, d.root ? chip(t("Raiz", "Root"), d.root) : null,
       ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
     ...sect(us ? t("Classes nos EUA", "US classes") : t("Classes de ação na B3", "B3 share classes"), d.classes ?? [], classCols(us), (r) => v.link(r.ticker),
@@ -646,7 +656,7 @@ register({
     v.tool.replaceChildren(el("span", { class: "chips" }, input,
       el("button", { class: `chip ${all ? "" : "on"}`, onclick: () => v.retail(tails.filter((x) => x !== "ALL")) }, t("Ativas", "Active")),
       el("button", { class: `chip ${all ? "on" : ""}`, onclick: () => v.retail([...tails.filter((x) => x !== "ALL"), "ALL"]) }, t("Todas", "All")),
-      el("span", { style: { width: "6px" } }),
+      el("span", { class: "tb-gap" }),
       el("button", { class: `chip ${idx ? "" : "on"}`, onclick: () => v.retail(tails.filter((x) => !DEB_INDEX.includes(x))) }, t("Todos índices", "All indices")),
       ...DEB_INDEX.map((x) => el("button", { class: `chip ${idx === x ? "on" : ""}`, onclick: () => v.retail([...tails.filter((y) => !DEB_INDEX.includes(y)), x]) }, x))));
     if (!q && !idx) {
@@ -690,7 +700,7 @@ function renderDebList(v: View, d: any) {
     { key: "situation", label: t("Situação", "Status"), width: "84px", fmt: (x, r) => (r.active ? t("ativa", "active") : x) },
   ];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(t("Encontradas", "Found"), `${d.count}${d.truncated ? ` (${t("mostrando", "showing")} ${rows.length})` : ""}`),
       chip(t("Busca", "Match"), d.match === "cnpj" ? `CNPJ${d.issuer_label ? ` · ${d.issuer_label}` : ""}` : d.match),
       chip("ANBIMA", d.anbima_date ? date(d.anbima_date) : t("indisponível", "unavailable")),
@@ -710,7 +720,7 @@ function renderDebDetail(v: View, d: any) {
   const kv = (k: string, val: string | null | undefined) => [el("dt", {}, k), el("dd", {}, val ?? "—")];
   const anb: any[] = d.anbima ?? [];
   const trades: any[] = d.trades ?? [];
-  const { area, box } = chartArea(220, [legendItem(cssVar("--chart-line"), t("B3: preço médio do dia", "B3: day's average price")),
+  const { area, box } = chartArea(220, [legendItem(LINE, t("B3: preço médio do dia", "B3: day's average price")),
     legendItem(AMBER, t("ANBIMA: PU indicativo", "ANBIMA: indicative PU"))]);
   const anbCols: Col<any>[] = [
     { key: "date", label: t("Data", "Date"), fmt: (x) => date(x) },
@@ -735,7 +745,7 @@ function renderDebDetail(v: View, d: any) {
   ];
   const last = anb[anb.length - 1];
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "chips drv-strip" },
       chip(t("Código", "Code"), d.code), chip(t("Tipo", "Kind"), d.kind ?? null),
       last ? chip(t("Taxa ANBIMA", "ANBIMA rate"), `${num(last.rate, 4)}%`, "", date(last.date)) : null,
       last ? chip("PU", num(last.pu, 2)) : null,
@@ -767,8 +777,8 @@ function renderDebDetail(v: View, d: any) {
   if (trades.length || anb.length) {
     const chart = makeChart(v, box);
     const money = { type: "custom" as const, formatter: (x: number) => num(x, 2), minMove: 0.01 };
-    line(chart, cssVar("--chart-line"), 2, 0, { priceFormat: money }).setData(trades.flatMap((x) => (x.avg == null ? [] : [{ time: x.date as Time, value: x.avg }])));
-    line(chart, AMBER, 2, 0, { priceFormat: money }).setData(anb.flatMap((x) => (x.pu == null ? [] : [{ time: x.date as Time, value: x.pu }])));
+    line(v, chart, LINE, 2, 0, { priceFormat: money }).setData(trades.flatMap((x) => (x.avg == null ? [] : [{ time: x.date as Time, value: x.avg }])));
+    line(v, chart, AMBER, 2, 0, { priceFormat: money }).setData(anb.flatMap((x) => (x.pu == null ? [] : [{ time: x.date as Time, value: x.pu }])));
     chart.timeScale().fitContent();
   }
   v.subtitle(`${d.code}${T?.issuer ? ` · ${T.issuer}` : ""}`);

@@ -4,7 +4,6 @@
 // before → close after, and the opening gap) with their stats, the implied-vs-realised comparison and hit ratio. The
 // reaction-session rule (after the close vs before the open) is stated on screen. Tails:
 //   <TICKER> ERNM [AMC|BMO|DMH] [N<n>] [AAAA-MM-DD]
-import "./ostrat.css";
 import "./ernmove.css";
 import { api, qs } from "../api";
 import { register } from "../command";
@@ -90,18 +89,18 @@ function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, s
 function movesChart(d: Ernm): HTMLElement {
   const W = 900, H = 240, PADL = 56, PADR = 12, PADT = 14, PADB = 34;
   const rows = d.history.slice().reverse();
-  const svg = s("svg", { class: "ostr-svg", viewBox: `0 0 ${W} ${H}`, role: "img" });
-  const wrap = el("div", { class: "ostr-chart" }, svg);
-  if (!rows.length) { wrap.append(el("div", { class: "ostr-empty" }, t("sem resultados passados com preços", "no past results with prices"))); return wrap; }
+  const svg = s("svg", { class: "ernm-svg", viewBox: `0 0 ${W} ${H}`, role: "img" });
+  const wrap = el("div", { class: "ernm-chart" }, svg);
+  if (!rows.length) { svg.remove(); wrap.append(el("div", { class: "ernm-empty" }, t("sem resultados passados com preços", "no past results with prices"))); return wrap; }
   const im = d.compare.implied, ev = d.compare.event_move;
   const vals = rows.map((r) => r.move).filter((x): x is number => x != null);
   const lim = Math.max(0.01, ...vals.map(Math.abs), im ?? 0, ev ?? 0) * 1.1;
   const Y = (y: number) => PADT + ((lim - y) / (2 * lim)) * (H - PADT - PADB);
   const bw = (W - PADL - PADR) / rows.length;
-  svg.append(s("line", { class: "ostr-zero", x1: PADL, x2: W - PADR, y1: Y(0), y2: Y(0) }));
+  svg.append(s("line", { class: "ernm-zero", x1: PADL, x2: W - PADR, y1: Y(0), y2: Y(0) }));
   // axis labels at ± the largest |value| (the 10% headroom above it stays unlabelled), each drawn at its own level
   const top = lim / 1.1;
-  for (const y of [top, -top]) svg.append(s("text", { class: "ostr-ax", x: PADL - 4, y: Y(y) + 4, "text-anchor": "end" }, mv(y, 1)));
+  for (const y of [top, -top]) svg.append(s("text", { class: "ernm-ax", x: PADL - 4, y: Y(y) + 4, "text-anchor": "end" }, mv(y, 1)));
   rows.forEach((r, i) => {
     const x = PADL + i * bw + bw * 0.15;
     if (r.move == null) {
@@ -113,13 +112,13 @@ function movesChart(d: Ernm): HTMLElement {
       b.append(s("title", {}, `${date(r.release)} ${r.period ?? ""} · ${t("dia 0", "day 0")} ${date(r.day0)}: ${mv(r.move)} (gap ${mv(r.gap)})`));
       svg.append(b);
     }
-    if (rows.length <= 24 || i % 2 === 0) svg.append(s("text", { class: "ostr-ax", x: x + bw * 0.35, y: H - 20, "text-anchor": "middle" }, r.release.slice(2, 7)));
+    if (rows.length <= 24 || i % 2 === 0) svg.append(s("text", { class: "ernm-ax", x: x + bw * 0.35, y: H - 20, "text-anchor": "middle" }, r.release.slice(2, 7)));
   });
   for (const [v, c] of [[im, "l-implied"], [ev, "l-event"]] as [N, string][]) {
     if (v == null) continue;
     for (const y of [v, -v]) svg.append(s("path", { class: c, d: `M${PADL},${Y(y).toFixed(1)}L${W - PADR},${Y(y).toFixed(1)}` }));
   }
-  return el("div", {}, wrap, el("div", { class: "ostr-legend" },
+  return el("div", {}, wrap, el("div", { class: "ernm-legend" },
     el("span", {}, el("i", { class: "b-up" }), el("i", { class: "b-dn" }), t("movimento fechamento → fechamento (dia 0)", "close → close move (day 0)")),
     im != null ? el("span", {}, el("i", { class: "l-implied" }), `${t("± movimento implícito hoje", "± implied move today")} ${ab(im)}`) : null,
     ev != null ? el("span", {}, el("i", { class: "l-event" }), `${t("± movimento só do evento", "± event-only move")} ${ab(ev)}`) : null));
@@ -141,11 +140,11 @@ function mainPage(d: Ernm): HTMLElement {
     kvRow(t("Movimento só do evento (σₑ√(2/π))", "Event-only move (σₑ√(2/π))"), ab(c.event_move)),
     kvRow(t("Evento / |mov.| médio", "Event / mean |move|"), c.ratio_event == null ? null : `${num(c.ratio_event, 2)}×`),
     kvRow(t("Acerto: |mov.| > evento", "Hit: |move| > event"), c.hit_ratio_event == null ? null : `${pct(c.hit_ratio_event, 0)} (${c.n})`),
-    el("div", { class: "ostr-asof" }, t("O implícito vai até o vencimento (inclui pregões comuns); o realizado é de um pregão.",
+    el("div", { class: "ernm-asof" }, t("O implícito vai até o vencimento (inclui pregões comuns); o realizado é de um pregão.",
                                         "The implied move runs to expiry (ordinary sessions included); the realised one is one session.")));
-  return el("div", { class: "ostr-page" }, movesChart(d),
-    el("div", { class: "ostr-cols" }, cmp, statsBox(t("Fechamento → fechamento", "Close → close"), d.stats.close), statsBox(t("Gap de abertura", "Opening gap"), d.stats.gap)),
-    el("div", { class: "ostr-asof" }, `${t("Preços", "Prices")}: ${d.price_source ?? "—"} (${t("ajustados, até", "adjusted, to")} ${date(d.price_asof)}) · ${t("Datas", "Dates")}: ${d.sources.calendar}`));
+  return el("div", { class: "ernm-page" }, movesChart(d),
+    el("div", { class: "ernm-cols" }, cmp, statsBox(t("Fechamento → fechamento", "Close → close"), d.stats.close), statsBox(t("Gap de abertura", "Opening gap"), d.stats.gap)),
+    el("div", { class: "ernm-asof" }, `${t("Preços", "Prices")}: ${d.price_source ?? "—"} (${t("ajustados, até", "adjusted, to")} ${date(d.price_asof)}) · ${t("Datas", "Dates")}: ${d.sources.calendar}`));
 }
 
 function histPage(d: Ernm): HTMLElement {
@@ -162,8 +161,8 @@ function histPage(d: Ernm): HTMLElement {
     { key: "exceeded", label: t("> implícito", "> implied"), fmt: (v) => (v == null ? "—" : v ? t("sim", "yes") : t("não", "no")) },
     { key: "note", label: t("Nota", "Note"), fmt: (v: Txt | null) => tx(v) },
   ];
-  return el("div", { class: "ostr-page" }, table(d.history, cols, { sortable: true }),
-    el("div", { class: "ostr-asof" }, d.market === "BR"
+  return el("div", { class: "ernm-page" }, table(d.history, cols, { sortable: true }),
+    el("div", { class: "ernm-asof" }, d.market === "BR"
       ? t("CVM só informa a data: convenção após o fechamento (AMC) salvo BMO; a coluna 'Outra convenção' mostra o movimento na outra janela.",
           "CVM gives the date only: after-the-close convention (AMC) unless BMO; the 'Other convention' column shows the move in the other window.")
       : t("Horário de aceitação do 8-K na SEC (Nova York) define AMC/BMO/DMH por divulgação.", "The SEC 8-K acceptance time (New York) sets AMC/BMO/DMH per release.")));
@@ -178,9 +177,9 @@ function legLine(l: Leg | null, flags: string[] | undefined) {
 
 function chainPage(d: Ernm): HTMLElement {
   const ch = d.chain, ev = d.event_vol;
-  if (!ch) return el("div", { class: "ostr-empty" }, t("Sem cadeia de opções para a data: ", "No option chain for the date: "), d.errors.filter((e) => e.startsWith("op")).join(" · ") || "—");
+  if (!ch) return el("div", { class: "ernm-empty" }, t("Sem cadeia de opções para a data: ", "No option chain for the date: "), d.errors.filter((e) => e.startsWith("op")).join(" · ") || "—");
   const st = ch.straddle;
-  return el("div", { class: "ostr-page" }, el("div", { class: "ostr-cols" },
+  return el("div", { class: "ernm-page" }, el("div", { class: "ernm-cols" },
     box(boxHead(null, t("Straddle ATM", "ATM straddle")),
       kvRow(t("Vencimento usado", "Expiry used"), date(st.expiry), st.sessions_after_event != null ? `${st.sessions_after_event} ${t("pregões após o dia 0", "sessions after day 0")}` : undefined),
       kvRow(t("Strike ATM (mais próximo do spot)", "ATM strike (nearest the spot)"), st.atm_strike == null ? null : num(st.atm_strike, 2), `spot ${num(ch.spot, 2)}`),
@@ -190,26 +189,26 @@ function chainPage(d: Ernm): HTMLElement {
       kvRow(t("Interpolado no spot", "Interpolated at spot"), st.straddle_interp == null ? null : `${num(st.straddle_interp, 2)} · ${ab(st.implied_move_interp)}`,
         st.interp_strikes ? `K ${st.interp_strikes.map((k) => num(k, 2)).join(" – ")}` : undefined),
       kvRow(t("IV ATM", "ATM IV"), st.iv_atm == null ? null : pct(st.iv_atm, 1)),
-      st.reason ? el("div", { class: "ostr-warn" }, tx(st.reason)) : null),
+      st.reason ? el("div", { class: "ernm-warn" }, tx(st.reason)) : null),
     box(boxHead(null, t("Vol do evento", "Event vol")),
       kvRow(t("Método", "Method"), ev?.method === "pre_post" ? t("vencimento antes × depois do evento", "expiry before × after the event") : ev?.method === "two_post" ? t("dois vencimentos depois do evento", "two expiries after the event") : null),
       ...(ev?.expiries ?? []).map((e) => kvRow(`IV ATM ${date(e)}`, ev?.iv?.[e] == null ? null : pct(ev!.iv![e]!, 1))),
       kvRow(t("Vol de base", "Base vol"), ev?.base_vol == null ? null : pct(ev.base_vol, 1)),
       kvRow(t("σ do dia do evento", "Event-day σ"), ev?.sigma_event == null ? null : pct(ev.sigma_event, 2)),
       kvRow(t("|movimento| esperado", "Expected |move|"), ab(ev?.expected_abs_move)),
-      el("div", { class: "ostr-asof" }, ev?.method === "two_post" ? "σ_b² = (σ₂²T₂ − σ₁²T₁)/(T₂ − T₁); σₑ² = σ₁²T₁ − σ_b²(T₁ − 1/252)" : "σₑ² = σ₁²T₁ − σ₀²(T₁ − 1/252)"),
-      ev?.reason ? el("div", { class: "ostr-warn" }, tx(ev.reason)) : null)),
-    el("div", { class: "ostr-asof" }, `${ch.source} · ${t("pregão", "session")} ${date(ch.trade_date)} · spot ${ch.spot_source ?? "—"}`));
+      el("div", { class: "ernm-asof" }, ev?.method === "two_post" ? "σ_b² = (σ₂²T₂ − σ₁²T₁)/(T₂ − T₁); σₑ² = σ₁²T₁ − σ_b²(T₁ − 1/252)" : "σₑ² = σ₁²T₁ − σ₀²(T₁ − 1/252)"),
+      ev?.reason ? el("div", { class: "ernm-warn" }, tx(ev.reason)) : null)),
+    el("div", { class: "ernm-asof" }, `${ch.source} · ${t("pregão", "session")} ${date(ch.trade_date)} · spot ${ch.spot_source ?? "—"}`));
 }
 
 function notesPage(d: Ernm): HTMLElement {
   const en = t("pt", "en") === "en";
-  return el("div", { class: "ostr-notes" },
-    el("div", { class: "ostr-dh" }, t("Regra do dia de reação", "Reaction-session rule")),
+  return el("div", { class: "ernm-notes" },
+    el("div", { class: "ernm-dh" }, t("Regra do dia de reação", "Reaction-session rule")),
     ...(["amc", "bmo", "dmh"] as Timing[]).map((k) => el("p", {}, `${k.toUpperCase()}: ${t(d.timing_rules[k].pt, d.timing_rules[k].en)}`)),
-    el("div", { class: "ostr-dh" }, t("Definições", "Definitions")),
+    el("div", { class: "ernm-dh" }, t("Definições", "Definitions")),
     ...(en ? d.notes.en : d.notes.pt).map((x) => el("p", {}, x)),
-    d.errors.length ? el("p", { class: "ostr-err" }, d.errors.join(" · ")) : null);
+    d.errors.length ? el("p", { class: "ernm-err" }, d.errors.join(" · ")) : null);
 }
 
 function strip(d: Ernm) {
@@ -264,12 +263,12 @@ register({
     const bT = menuAct(96, t("Horário", "Timing"), tItems);
     const bN = menuAct(97, t("Histórico", "History"), nItems);
     const bRef = actBtn(99, t("Atualizar", "Refresh"), () => { refreshNow = true; void paint(); });
-    const dIn = el("input", { type: "date", class: "ostr-in w ernm-date", value: o.date ?? "",
+    const dIn = el("input", { type: "date", class: "field sm ernm-date", value: o.date ?? "",
                               title: t("Data do resultado (vazio = a do ERN)", "Results date (empty = ERN's)") }) as HTMLInputElement;
-    const dLine = el("div", { class: "ostr-flt" }, el("span", { class: "ostr-k" }, t("Data do resultado", "Results date")), dIn,
-      el("button", { class: "ostr-chip", onclick: () => go({ date: dIn.value || null }) }, t("Aplicar", "Apply")),
-      o.date ? el("button", { class: "ostr-chip", onclick: () => go({ date: null }) }, t("Usar a do ERN", "Use ERN's")) : null);
-    const hdr = el("div", { class: "ostr-hdr" });
+    const dLine = el("div", { class: "ernm-flt" }, el("span", { class: "ernm-k" }, t("Data do resultado", "Results date")), dIn,
+      el("button", { class: "btn sm", onclick: () => go({ date: dIn.value || null }) }, t("Aplicar", "Apply")),
+      o.date ? el("button", { class: "btn sm", onclick: () => go({ date: null }) }, t("Usar a do ERN", "Use ERN's")) : null);
+    const hdr = el("div", { class: "ernm-hdr" });
     const right = el("span", {}, t("Movimento implícito em resultados", "Earnings implied move"));
     v.tool.replaceChildren(head(redBar({ sec, acts: [bT, bN, bRef], right: [right] }), dLine, hdr));
     numberKeys(v, (k) => {
@@ -286,12 +285,12 @@ register({
         const d = await api<Ernm>(`/api/ernm/${encodeURIComponent(sec)}?${q}`, { signal: v.signal, timeoutMs: 180_000 });
         const nx = d.next;
         fill(hdr, strip(d),
-          nx ? el("div", { class: "ostr-hyp" }, el("b", {}, t("Regra: ", "Rule: ")), t(nx.timing_rule.pt, nx.timing_rule.en),
+          nx ? el("div", { class: "ernm-hyp" }, el("b", {}, t("Regra: ", "Rule: ")), t(nx.timing_rule.pt, nx.timing_rule.en),
             ` · ${t("horário", "timing")}: ${tx(nx.timing_source)} · ${t("fonte da data", "date source")}: ${nx.source ?? "—"}${nx.overdue ? t(" · atrasada", " · overdue") : ""}`)
-            : el("div", { class: "ostr-warn" }, t("Sem próxima data de resultado no ERN — informe a data acima.", "No next results date in ERN — type the date above.")),
+            : el("div", { class: "ernm-warn" }, t("Sem próxima data de resultado no ERN — informe a data acima.", "No next results date in ERN — type the date above.")),
           d.chain?.straddle && ((d.chain.straddle.flags?.call.length ?? 0) + (d.chain.straddle.flags?.put.length ?? 0)) > 0
-            ? el("div", { class: "ostr-warn" }, t("Pernas do straddle com alerta de liquidez/cotação — veja a aba Straddle", "Straddle legs flagged for liquidity/quote age — see the Straddle tab")) : null,
-          d.errors.length ? el("div", { class: "ostr-err" }, d.errors.join(" · ")) : null);
+            ? el("div", { class: "ernm-warn" }, t("Pernas do straddle com alerta de liquidez/cotação — veja a aba Straddle", "Straddle legs flagged for liquidity/quote age — see the Straddle tab")) : null,
+          d.errors.length ? el("div", { class: "ernm-err" }, d.errors.join(" · ")) : null);
         const tabs = pageTabs(v, [
           { label: t("Implícito × realizado", "Implied × realised"), build: () => mainPage(d) },
           { label: t("Histórico", "History"), build: () => histPage(d) },

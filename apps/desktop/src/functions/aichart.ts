@@ -17,6 +17,7 @@ import { load, save } from "../state";
 import type { ExportData, View } from "../types";
 import { type Col, downloadCsv, el, emptyState, table, tableExport, toast } from "../ui";
 import { tokenColor } from "./catchart";
+import { cssVar, onThemeChange, tokens } from "../design/theme";
 
 // ------------------------------------------------------------------ shapes (as the worker sends them)
 
@@ -35,7 +36,9 @@ export interface TableColumn { key: string; label: string; type: "text" | "numbe
 export interface TableSpec { id?: string; title: string; columns: TableColumn[]; rows: Record<string, string | number | null>[]; source?: OutSource }
 export type OutSpec = ({ kind: "chart" } & ChartSpec) | ({ kind: "table" } & TableSpec);
 
-const PALETTE = ["var(--bb-amber)", "var(--bb-cyan)", "var(--accent)", "var(--bb-pale)", "var(--up)", "var(--down)", "var(--label)", "var(--text-muted)"];
+// The categorical series tokens: SVG reads them as CSS (re-themed by the browser); lightweight-charts gets their
+// current values and repaints on a theme change (drawTime).
+const PALETTE = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`);
 const DATE = /^\d{4}-\d{2}(-\d{2})?/;
 
 /** "YYYY-MM-DD" of an x value, or null (YYYY-MM becomes the 1st of the month). */
@@ -79,14 +82,27 @@ async function drawTime(v: View, box: HTMLElement, spec: ChartSpec, pts: { time:
   const [{ makeChart }, lw] = await Promise.all([import("./charts"), import("lightweight-charts")]);
   if (!box.isConnected || v.signal.aborted) return;
   const chart = makeChart(v, box);
-  spec.y_keys.forEach((k, i) => {
+  const colorsOf = (i: number) => {
     const color = tokenColor(PALETTE[i % PALETTE.length]);
-    const series = spec.chart_type === "bar" ? chart.addSeries(lw.HistogramSeries, { color, priceLineVisible: false })
-      : spec.chart_type === "area" ? chart.addSeries(lw.AreaSeries, { lineColor: color, topColor: alpha(color, "55"), bottomColor: alpha(color, "08"), lineWidth: 2, priceLineVisible: false })
-      : chart.addSeries(lw.LineSeries, { color, lineWidth: 2, priceLineVisible: false });
+    return spec.chart_type === "bar" ? { color } : spec.chart_type === "area" ? { lineColor: color, topColor: alpha(color, "55"), bottomColor: alpha(color, "08") } : { color };
+  };
+  const all = spec.y_keys.map((k, i) => {
+    const series = spec.chart_type === "bar" ? chart.addSeries(lw.HistogramSeries, { ...colorsOf(i), priceLineVisible: false })
+      : spec.chart_type === "area" ? chart.addSeries(lw.AreaSeries, { ...colorsOf(i), lineWidth: 2, priceLineVisible: false })
+      : chart.addSeries(lw.LineSeries, { ...colorsOf(i), lineWidth: 2, priceLineVisible: false });
     series.setData(pts.map((p) => (typeof p.row[k] === "number" ? { time: p.time, value: p.row[k] } : { time: p.time })) as any);
+    return series;
   });
   chart.timeScale().fitContent();
+  // series colours follow the theme (the chart's own background, grid and text are charts.ts makeChart's)
+  const stop = onThemeChange(() => {
+    all.forEach((s, i) => s.applyOptions(colorsOf(i) as any));
+    const c = tokens("chart-grid", "border");
+    chart.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+                         grid: { vertLines: { color: c["chart-grid"] }, horzLines: { color: c["chart-grid"] } },
+                         rightPriceScale: { borderColor: c.border }, timeScale: { borderColor: c.border } } as any);
+  });
+  v.onDispose(stop);
 }
 
 const SVGNS = "http://www.w3.org/2000/svg";

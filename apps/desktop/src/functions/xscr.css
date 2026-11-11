@@ -1,38 +1,64 @@
-/* XSCR (XBRL frames screen): condition builder under the red bar, summary strip, results grid and method pages.
-   Written once for both terminal themes with the --bb-* tokens; green/red come from screen.css's scr-up / scr-down,
-   chips from the shared .chip (same look as tscr.css). */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-builder { display: flex; flex-direction: column; gap: 3px; padding: 3px 4px;
-  font: 11.5px/18px var(--sans); border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-cond,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-mp { display: inline-flex; gap: 4px; align-items: center; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-builder .chip { height: 18px; padding: 0 8px; font: 11.5px/18px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-k { color: var(--bb-amber); white-space: nowrap; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-in { height: 18px; padding: 0 4px; border: 0; border-radius: 0;
-  background: var(--bb-field); color: var(--bb-field-text); font: 600 11.5px/18px var(--mono, monospace); max-width: 260px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-in::placeholder { color: var(--bb-field-ph); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-op { width: 46px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-val { width: 92px; text-align: right; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-num { width: 62px; text-align: right; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-concept-in { width: 160px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-in.xscr-bad { outline: 1px solid var(--bb-red, currentColor); }
+/* XSCR (XBRL frames screen) and, shared with TSCR and GEQS (they import this file), the screener layout of
+   reference 12: a filter rail at the left (caps header + hide link, "Add filter" select, the active filters as rows,
+   options, Clear + Run), the results at the right (count + refresh, the table, the bottom bar with the count and the
+   export). Tokens only; one rule set for both themes. */
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-strip:empty { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-strip .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; padding: 1px 4px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-strip .scr-k { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-notes { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 4px 2px;
-  font: 11.5px/16px var(--sans); color: var(--bb-pale); }
+/* ---- screener layout (.scn-*), shared */
+.scn { position: absolute; inset: 0; display: flex; min-height: 0; background: var(--bg-panel); color: var(--text-primary); font: var(--fs)/1.3 var(--sans); }
+.scn-rail { flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+.scn.min > .scn-rail { display: none; }
+.scn-rh { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px var(--pad) 6px; }
+.scn-link { background: none; border: 0; padding: 0 2px; font: inherit; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase;
+  color: var(--text-muted); cursor: pointer; }
+.scn-link:hover { color: var(--accent); }
+.scn-add { flex: none; margin: 0 var(--pad) 8px; width: calc(100% - 2 * var(--pad)); }
+.scn-fl { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--pad) 8px; display: flex; flex-direction: column; gap: 6px; }
+.scn-none { padding: 4px 0; color: var(--text-muted); }
+.scn-f { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--border-faint); border-radius: var(--r-md); background: var(--bg-raised); }
+.scn-fh { display: flex; align-items: center; gap: 8px; min-height: var(--h-ctl); }
+.scn-fh .scn-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-sm); }
+.scn-fh .scn-hint.bad { color: var(--down); }
+.scn-f2 { display: flex; gap: 4px; }
+.scn-f2 > .field:not(select) { flex: 1; min-width: 0; text-align: right; }
+.scn-f select.field, .scn-opt select.field { width: 100%; min-width: 0; }
+.scn-f2 > select.field { width: 64px; flex: none; }
+.scn-mp { display: flex; flex-direction: column; gap: 4px; }
+.scn-f .field.bad { border-color: var(--down); }
+.scn-opts { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px var(--pad); border-top: 1px solid var(--border-faint); }
+.scn-opt { display: flex; flex-direction: column; gap: 3px; }
+.scn-sw { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); cursor: pointer; }
+.scn-act { flex: none; display: flex; gap: 6px; padding: 8px var(--pad) var(--pad); }
+.scn-act .btn { flex: 1; height: var(--h-ctl-lg); justify-content: center; }
+.scn-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.scn-mh { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px var(--pad); min-height: calc(var(--h-ctl) + 8px); }
+.scn-mh .scn-sp { flex: 1; }
+.scn-mh .scn-show { display: none; }
+.scn.min .scn-mh .scn-show { display: inline-flex; }
+.scn-strip:empty { display: none; }
+.scn-strip { flex: none; }
+.scn-res { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.scn-res > .err, .scn-res > .empty, .scn-res > .note, .scn-res > .skeleton { margin: var(--pad); }
+.scn-res table.grid :is(th, td) + :is(th, td) { border-left: 1px solid var(--border); }
+.scn-res table.grid th + th { box-shadow: inset 0 -1px 0 var(--border), inset 1px 0 0 var(--border); border-left: 0; }
+.scn-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 4px var(--pad); border-top: 1px solid var(--border); min-height: calc(var(--h-ctl) + 8px);
+  color: var(--text-secondary); }
+.scn-bar .scn-sp { flex: 1; }
+.scn-bar .dim { color: var(--text-muted); }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-page { display: flex; flex-direction: column; min-height: 100%; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-name { color: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-na { color: var(--bb-pale); opacity: 0.7; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-concept { color: var(--bb-pale); font-family: var(--mono, monospace); font-size: 11px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) td.xscr-sorted { color: var(--bb-amber); font-weight: 600; }
+/* ---- XSCR */
+.xscr-notes { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 var(--pad) 4px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.xscr-strip .scr-strip { padding: 2px var(--pad); }
+.xscr-page { display: flex; flex-direction: column; min-height: 100%; }
+.xscr-name { color: var(--text-secondary); }
+.xscr-na { color: var(--text-muted); }
+.xscr-concept { color: var(--text-muted); font-size: var(--fs-sm); }
+td.xscr-sorted { color: var(--accent); font-weight: 500; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-defs { padding: 6px 10px; max-width: 980px; font: 12.5px/1.45 var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-defs p { margin: 0 0 6px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-defs code { color: var(--bb-pale); font-family: var(--mono, monospace); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-note { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-ft td { padding: 0 12px 0 0; font: 11.5px/17px var(--mono, monospace); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .xscr-ft tr.xscr-bad td { color: var(--bb-amber); }
+.xscr-defs { padding: 8px var(--pad); max-width: 980px; font-size: var(--fs); line-height: 1.5; }
+.xscr-defs p { margin: 0 0 6px; color: var(--text-secondary); }
+.xscr-defs b { color: var(--text-primary); font-weight: 500; }
+.xscr-defs code { color: var(--text-muted); font-family: var(--mono); }
+.xscr-dh { margin: 12px 0 4px; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--text-muted); }
+.xscr-note { color: var(--warn); }
+.xscr-ft td { padding: 0 12px 0 0; font-size: var(--fs-sm); line-height: 20px; }
+.xscr-ft tr.xscr-bad td { color: var(--warn); }

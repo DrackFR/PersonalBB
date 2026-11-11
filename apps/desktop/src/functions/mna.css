@@ -1,34 +1,28 @@
-/* MNA deal scanner: the name filter as an amber field in the red bar, status / confidence marks in the deals grid, the
-   deal header line and the quoted value sentence. One set of rules for both terminal themes, through the --bb-* tokens. */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-q {
-  width: 260px; height: 19px; margin: 0 6px; padding: 0 6px; border: 0; outline: 0;
-  background: var(--bb-field); color: var(--bb-field-text); font: 13px/19px var(--sans);
-}
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-q::placeholder { color: var(--bb-field-ph); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-note { padding: 2px 6px; font-size: 11px; color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-note .muted { color: var(--c-bar-text, inherit); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-busy { color: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-err { color: var(--down); }
+/* MNA deal scanner: the name filter in the toolbar, status / confidence marks in the deals grid, the deal header line and
+   the quoted value sentence. Kit tokens only; one set of rules for both themes. */
+.mna-q { width: 260px; margin: 0 6px; }
+.mna-note { padding: 4px var(--pad); color: var(--text-secondary); font-size: var(--fs-sm); }
+.mna-note .muted { color: var(--text-muted); }
+.mna-busy { color: var(--accent); }
+.mna-err { color: var(--down); }
 
-/* status: announced cyan, pending amber, completed up, terminated down */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-st { font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-st-announced { color: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-st-pending { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-st-completed { color: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-st-terminated { color: var(--down); }
+/* status: announced blue, pending amber, completed up, terminated down */
+.mna-st { font-weight: 500; }
+.mna-st-announced { color: var(--accent); }
+.mna-st-pending { color: var(--warn); }
+.mna-st-completed { color: var(--up); }
+.mna-st-terminated { color: var(--down); }
 
-/* confidence: high bold, low dimmed (the whole row) */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-cf-high { font-weight: 700; color: var(--bb-pale); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-cf-low { opacity: .7; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid tr.mna-c-low td { opacity: .72; }
+/* confidence: high in primary weight, low dimmed (the whole row) */
+.mna-cf-high { color: var(--text-primary); font-weight: 600; }
+.mna-cf-low { opacity: .7; }
+table.grid tr.mna-c-low td { opacity: .72; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-val { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-v-per_share { font-style: italic; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-nov { opacity: .55; font-style: italic; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-party { color: var(--bb-cyan); font-style: italic; }
+.mna-val { color: var(--text-primary); }
+.mna-v-per_share { font-style: italic; }
+.mna-nov { opacity: .55; font-style: italic; }
+.mna-party { color: var(--text-secondary); font-style: italic; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-dhead { padding: 4px 6px; align-items: center; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-dtitle { color: var(--bb-cyan); font: 600 14px/1.2 var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .mna-quote {
-  margin: 2px 6px 4px; padding: 2px 6px; border-left: 2px solid var(--bb-amber); color: var(--bb-pale); font-size: 12px;
-}
+.mna-dhead { padding: 6px var(--pad); align-items: center; }
+.mna-dtitle { color: var(--text-primary); font-size: var(--fs-lg); font-weight: 600; }
+.mna-quote { margin: 4px var(--pad); padding: 2px 8px; border-left: 2px solid var(--accent); color: var(--text-secondary); font-size: var(--fs); }

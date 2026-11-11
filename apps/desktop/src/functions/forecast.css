@@ -1,26 +1,18 @@
-/* FCST (forecast.ts) — written once for both terminal themes with the --bb-* tokens (The Terminal / Alternative
-   Terminal): amber labels and inputs, numbers on the panel background, the forecast in the accent ink. */
-.fc-chart { position: relative; flex: 1; min-height: 300px; }
-.fc-side .grid td, .fc-side .grid th { padding-left: 3px; padding-right: 3px; }
-.fc-svg { display: block; width: 100%; max-width: 860px; height: auto; margin: 2px 0; }
-.fc-diag { display: flex; flex-direction: column; gap: 8px; }
-.fc-gap { width: 6px; }
-.fc-lbl { margin: 0 2px 0 6px; color: var(--text-muted); }
+/* FCST (forecast.ts): the chart beside the forecast table, the model table and the residual ACF. Built on the kit
+   (.field, .chip, table.grid, the screen kit's split / side / scr-tbl); tokens only, one rule set for both themes. The
+   chart's series colours are read in forecast.ts (design/theme.ts) and repainted on theme change. */
+.fc-chart { position: relative; flex: 1; min-height: 300px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.fc-side table.grid :is(td, th) { padding-left: 4px; padding-right: 4px; }
+.fc-svg { display: block; width: 100%; max-width: 860px; height: auto; margin: 4px 0; }
+.fc-diag { display: flex; flex-direction: column; gap: 10px; }
+.fc-lbl { margin: 0 2px 0 6px; }
 .fc-id { width: 190px; text-transform: uppercase; }
-.fc-h { width: 44px; text-align: right; }
-
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-id,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-h {
-  height: 19px; border: 0; padding: 0 5px; background: var(--bb-field); color: var(--bb-field-text); font: 600 13px/19px var(--sans);
-}
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-id::placeholder,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-h::placeholder { color: var(--bb-field-ph); font-weight: 400; text-transform: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-lbl { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-sel { color: var(--bb-amber); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) table.grid tr.fc-row-sel td { background: var(--bg-raised); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-grid { stroke: var(--c-line); stroke-width: 1; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-zero { stroke: var(--text-muted); stroke-width: 1; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-band { stroke: var(--bb-cyan); stroke-width: 1; stroke-dasharray: 4 3; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-ax { fill: var(--text-muted); font: 10px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-bar { fill: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fc-bar.fc-out { fill: var(--down); }
+.fc-h { width: 48px; }
+.fc-id::placeholder { text-transform: none; }
+.fc-sel { color: var(--accent); font-weight: 600; }
+.fc-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.fc-zero { stroke: var(--text-muted); stroke-width: 1; }
+.fc-band { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; }
+.fc-ax { fill: var(--chart-axis); font: 10px var(--stack-num); }
+.fc-bar { fill: var(--text-muted); opacity: .6; }
+.fc-bar.fc-out { fill: var(--down); opacity: .85; }

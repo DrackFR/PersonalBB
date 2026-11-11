@@ -1,83 +1,61 @@
-/* GARCH and VOLS (vol.ts). References: 19 ("GARCH GLDI11" widget: big vol, histogram at the side), 14 ("Vol State":
-   phase space left, ESTADO · GARCH column right, coloured timeline at the bottom), 22 (purple ridgeline). Modern theme
-   tokens (shell.css); numbers in the numeric stack. */
-.vol-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 10px;
-  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
-.vol-lbl { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
-.vol-big { font-family: var(--stack-num); font-size: 34px; line-height: 1.05; font-weight: 600; color: #4ade80; font-variant-numeric: tabular-nums; }
-.vol-unit { font-size: .45em; margin-left: 3px; color: var(--text-secondary); font-weight: 400; }
-.vol-sub { font-size: 11.5px; color: var(--text-secondary); font-family: var(--stack-num); }
-.vol-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.35; margin-top: 4px; caption-side: bottom; text-align: left; }
+/* GARCH and VOLS (vol.ts): the GARCH chart with the vol histogram at its side, the forecast and parameters boxes, the
+   ridgeline; VOLS phase space left, ESTADO · GARCH column right, coloured timeline at the bottom. KPI tiles and tables
+   come from the kit; tokens only (the canvases read them at paint time and repaint on a theme change). */
+.vol-unit { margin-left: 3px; color: var(--text-secondary); font-size: .45em; font-weight: 400; }
+.vol-note { margin-top: 4px; caption-side: bottom; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.4; text-align: left; }
 
-.vol-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 22px; }
-.vol-big-wrap { display: flex; flex-direction: column; gap: 2px; }
-.vol-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
-.vol-kpi { min-width: 74px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
-.vol-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
-.vol-kv { font-family: var(--stack-num); font-size: 15px; font-variant-numeric: tabular-nums; }
-.vol-ks { font-size: 10px; color: var(--text-muted); }
-
-.vol-main { display: flex; gap: 0; min-height: 260px; height: 42vh; flex: none; }
+.vol-main { display: flex; flex: none; gap: 0; height: 42vh; min-height: 260px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .vol-chart { position: relative; flex: 1; min-width: 0; }
-.vol-hist-wrap { position: relative; width: 110px; flex: none; border-left: 1px solid var(--border); }
-.vol-hist-wrap .vol-cap { position: absolute; top: 3px; left: 6px; font-size: 10px; color: var(--text-muted); z-index: 1; }
-.vol-hist { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.vol-hist-wrap { position: relative; flex: none; width: 110px; border-left: 1px solid var(--border); background: var(--chart-bg); }
+.vol-hist-wrap .vol-cap { position: absolute; top: 4px; left: 6px; z-index: 1; }
+.vol-hist { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; }
 
-.vol-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
-.vol-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-raised); padding: 8px 10px; min-width: 0; }
-.vol-card h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
-.vol-card-wide { grid-column: 1 / -1; }
-.vol-svg { width: 100%; height: auto; display: block; }
+.vol-svg { display: block; width: 100%; height: auto; }
 .vol-ridge { max-width: 900px; }
-.vol-grid { stroke: #2a2a2d; stroke-width: 1; }
-.vol-inf { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 4 3; }
-.vol-ax { font-size: 9.5px; fill: var(--text-muted); font-family: var(--stack-num); }
-.vol-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-.vol-tbl th { text-align: left; font-weight: 500; color: var(--text-muted); font-size: 10.5px; padding: 3px 6px; border-bottom: 1px solid var(--border); }
-.vol-tbl td { padding: 3px 6px; border-bottom: 1px solid #1c1c1e; }
-.vol-tbl .num { text-align: right; font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
-.vol-tbl th:not(:first-child) { text-align: right; }
-.vol-params td:first-child { color: var(--text-secondary); white-space: nowrap; }
-.vol-params td:last-child { font-size: 10.5px; }
+.vol-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.vol-inf { stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 4 3; }
+.vol-ax { fill: var(--chart-axis); font-family: var(--stack-num); font-size: 9.5px; }
+table.grid.vol-tbl { width: 100%; }
+table.grid.vol-params td:last-child { font-size: var(--fs-xs); white-space: normal; }
 
 /* ---- VOLS */
-.vols-root { position: absolute; inset: 0; overflow: auto; display: grid; gap: 8px; padding: 8px 10px 10px;
+.vols-root { position: absolute; inset: 0; display: grid; gap: 8px; overflow: auto; padding: 8px;
   grid-template-columns: minmax(260px, 1fr) minmax(250px, 300px); grid-template-rows: minmax(280px, 1fr) 110px;
-  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
+  background: var(--bg-panel); color: var(--text-primary); }
 .vols-root:focus { outline: none; }
-.vols-phase { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.vols-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
-.vols-legend { display: flex; justify-content: center; gap: 14px; font-size: 11px; color: var(--text-secondary); padding-top: 2px; }
-.vols-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.vols-phase { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.vols-canvas { display: block; flex: 1; width: 100%; min-height: 0; }
+.vols-legend { display: flex; justify-content: center; gap: 14px; padding-top: 2px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.vols-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; vertical-align: 0; }
 .vols-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: auto; padding-left: 10px; border-left: 1px solid var(--border); }
 .vols-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vols-live .chip { font-size: 10.5px; }
-.vols-dot { font-size: 10.5px; color: var(--up); letter-spacing: .05em; }
+.vols-live .chip { font-size: var(--fs-xs); }
+.vols-dot { color: var(--up); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); }
 .vols-bigrow { display: flex; align-items: center; gap: 10px; }
-.vols-bigrow .vol-big { font-size: 40px; color: #4ade80; }
-.vols-chip { padding: 3px 9px; border-radius: 4px; color: #0a0a0a; font-weight: 600; font-size: 12px; }
-.vols-delta { font-size: 11.5px; font-family: var(--stack-num); color: var(--text-secondary); }
+.vol-big { color: var(--text-primary); font-family: var(--stack-num); font-size: 40px; font-variant-numeric: tabular-nums; font-weight: 500; line-height: 1.05; }
+.vols-chip { padding: 3px 9px; border-radius: var(--r-sm); color: var(--on-heat); font-size: var(--fs-sm); font-weight: 600; }
+.vols-delta { color: var(--text-secondary); font-family: var(--stack-num); font-size: var(--fs-sm); }
 .vols-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
-.vols-trio .vol-kpi { min-width: 0; }
+.vols-trio .kpi { min-width: 0; padding: 6px 8px; }
+.vols-trio .kpi-v { font-size: var(--fs-md); }
 .vols-matrix { display: grid; grid-template-columns: 18px repeat(3, 1fr); gap: 3px; margin-top: 4px; }
-.vols-mh { font-size: 11px; font-weight: 600; text-align: center; align-self: center; }
-.vols-cell { padding: 7px 2px; border-radius: 4px; text-align: center; font-family: var(--stack-num); font-size: 15px; font-weight: 600; color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
-.vols-cell small { font-size: .6em; font-weight: 400; margin-left: 1px; }
-.vols-cell.cur { outline: 1px solid rgba(255, 255, 255, .55); }
+.vols-mh { align-self: center; font-size: var(--fs-sm); font-weight: 600; text-align: center; }
+.vols-cell { padding: 7px 2px; border-radius: var(--r-sm); color: var(--text-primary); font-family: var(--stack-num); font-size: 15px; font-weight: 600; text-align: center; }
+.vols-cell.dense { color: var(--on-heat); }
+.vols-cell small { margin-left: 1px; font-size: .6em; font-weight: 400; }
+.vols-cell.cur { outline: 1px solid var(--text-primary); outline-offset: -1px; }
 .vols-dur { margin-top: 8px; }
-.vols-sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
-.vols-tl { grid-column: 1 / -1; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); padding-top: 4px; }
-.vols-tl-date { font-family: var(--stack-num); font-size: 11px; color: var(--text-secondary); }
-.vols-tl-canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
+.vols-sw { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+.vols-tl { display: flex; flex-direction: column; grid-column: 1 / -1; min-height: 0; padding-top: 4px; border-top: 1px solid var(--border); }
+.vols-tl-date { color: var(--text-secondary); font-family: var(--stack-num); font-size: var(--fs-sm); }
+.vols-tl-canvas { display: block; flex: 1; width: 100%; min-height: 0; touch-action: none; }
 
-
-/* Terminal layout (pageTabs): the chart fills page 1 beside the box column; forecast/density pages are boxes. */
+/* page layout (pageTabs): the chart fills page 1 beside the box column; forecast/density pages are boxes */
 .scr-main > .vol-main { flex: 1; height: auto; min-height: 0; }
-.vol-pg { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.vol-pg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
 .vol-pg .vol-svg { width: 100%; max-width: 900px; height: auto; }
 .vol-pg-2 { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.4fr); align-items: start; }
-.scr-side .vol-tbl, .vol-pg .vol-tbl { font-size: 13px; }
-.scr-side .vol-tbl td, .vol-pg .vol-tbl td { padding: 0 4px; height: 19px; border: 0; }
-.scr-side .vol-tbl th, .vol-pg .vol-tbl th { font-size: 12px; padding: 0 4px; height: 18px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-side .vol-tbl td:first-child, html:root:is([data-theme="classic"], [data-theme="dark"]) .vol-pg .vol-params td:first-child { color: var(--bb-amber); }
+/* captions and tiles that carry Greek letters keep their case (uppercase would turn σ into Σ, α into Α) */
+.vols-root .cap.keep, .vols-trio .kpi-l { text-transform: none; letter-spacing: 0; }
+.sect.vol-nocaps, table.grid.vol-tbl th { text-transform: none; letter-spacing: 0; }
+table.grid.vols-dur :is(th, td) { padding: 0 4px; }

@@ -1,0 +1,45 @@
+/* OPT (B3 options chain) and OPTUS (US chain): the option ladder after reference 2 — calls left, strike centre, puts
+   right; open interest as a proportional bar behind its figure (calls grow from the strike side, puts likewise), bid
+   in --up and ask in --down, in-the-money cells on --accent-soft, the at-the-money row ruled in the accent. Then the
+   legs grid (bordered inputs, reference 4) and the payoff chart, all from tokens. */
+
+/* ---- chain ---- */
+.opt-chain { max-height: 52vh; overflow: auto; margin: 0 8px 8px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.opt-chain.tall { max-height: 520px; margin: 0; }
+table.grid.opt-ladder :is(td, th) { padding-left: 6px; padding-right: 6px; }
+table.grid.opt-ladder thead tr + tr th { top: var(--h-row); }
+table.grid.opt-ladder th.grp { text-align: center; color: var(--text-secondary); }
+table.grid.opt-ladder th.grp.c { box-shadow: inset 0 -1px 0 var(--up); }
+table.grid.opt-ladder th.grp.p { box-shadow: inset 0 -1px 0 var(--down); }
+table.grid.opt-ladder :is(th, td).k { text-align: center; }
+table.grid.opt-ladder td.k { background: var(--hdr); color: var(--text-primary); font-weight: 600; }
+table.grid.opt-ladder td.itm { background: var(--accent-soft); }
+table.grid.opt-ladder tr:hover > td.k { background: var(--bg-active); }
+table.grid.opt-ladder tr.atm > td { box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+table.grid.opt-ladder tr.atm > td.k { color: var(--accent); }
+table.grid.opt-ladder td.bid { color: var(--up); }
+table.grid.opt-ladder td.ask { color: var(--down); }
+table.grid.opt-ladder td.oi.c { --bar: color-mix(in srgb, var(--up) 22%, transparent); }
+table.grid.opt-ladder td.oi.p { --bar: color-mix(in srgb, var(--down) 22%, transparent); }
+table.grid.opt-ladder td.opt-click { cursor: pointer; }
+table.grid.opt-ladder td.opt-click:hover { box-shadow: inset 0 0 0 1px var(--focus); }
+table.grid td.opt-mid { font-style: italic; }
+table.grid td.opt-stale { color: var(--warn); }
+.opt-behind { color: var(--warn); }
+
+/* ---- legs grid (editable, bordered cells) ---- */
+.opt-legs-bar { padding: 6px 8px; }
+.opt-legs-wrap { margin: 0 8px 6px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: auto; }
+table.grid.opt-legs td { white-space: nowrap; }
+table.grid.opt-legs td .field { width: 76px; }
+table.grid.opt-legs td.act { width: 1%; }
+
+/* ---- result: payoff chart + figures ---- */
+.opt-res { padding: 0 8px; }
+.opt-res .kv dd.up { color: var(--up); }
+.opt-res .kv dd.down { color: var(--down); }
+svg.opt-payoff {
+  display: block; width: 100%; height: 230px; margin: 4px 0; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--chart-bg);
+}
+svg.opt-payoff text { font-family: var(--mono); }

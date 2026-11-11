@@ -8,23 +8,26 @@ export interface Px { l: number; t: number; w: number; h: number }
 /** Resize handle: an edge or a corner (n, s, e, w, ne, nw, se, sw). */
 export type Dir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
-/** Desktop margin and gap between snapped panels, in px (the CSS in panels.ts place() uses the same numbers). */
-export const GAP = 3;
+/** Desktop margin and gap between arranged panels, in px (the CSS in panels.ts place() uses the same numbers). 8 px
+ *  since 2026-11-11 (the grey desk shows between the panels, user reference 21); 3 px before (OLD_GAP). */
+export const GAP = 8;
+/** The gap of earlier versions: panels.ts re-spaces a desk still arranged with it (PanelManager.respace). */
+export const OLD_GAP = 3;
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), Math.max(a, b));
 
-/** Pixel rectangle of a snapped tile (fractional rect of the split tree): a GAP margin around the desktop and a GAP
- *  between neighbours, shared by both sides. */
-export function tilePx(r: Rect, W: number, H: number): Px {
-  const start = (v: number, L: number) => GAP + (L - 2 * GAP) * v + (v > 0 ? GAP / 2 : 0);
-  const size = (a: number, b: number, L: number) => (L - 2 * GAP) * (b - a) - (a > 0 ? GAP / 2 : 0) - (b < 1 ? GAP / 2 : 0);
+/** Pixel rectangle of a snapped tile (fractional rect of the split tree): a `gap` margin around the desktop and a
+ *  `gap` between neighbours, shared by both sides. */
+export function tilePx(r: Rect, W: number, H: number, gap = GAP): Px {
+  const start = (v: number, L: number) => gap + (L - 2 * gap) * v + (v > 0 ? gap / 2 : 0);
+  const size = (a: number, b: number, L: number) => (L - 2 * gap) * (b - a) - (a > 0 ? gap / 2 : 0) - (b < 1 ? gap / 2 : 0);
   return { l: start(r.x0, W), t: start(r.y0, H), w: size(r.x0, r.x1, W), h: size(r.y0, r.y1, H) };
 }
 
 export const toBox = (p: Px, W: number, H: number): Box => ({ x: p.l / W, y: p.t / H, w: p.w / W, h: p.h / H });
 export const toPx = (b: Box, W: number, H: number): Px => ({ l: b.x * W, t: b.y * H, w: b.w * W, h: b.h * H });
 /** A snapped tile as a free-window box (the window stays exactly where it is when snapping is turned off). */
-export const tileBox = (r: Rect, W: number, H: number): Box => toBox(tilePx(r, W, H), W, H);
+export const tileBox = (r: Rect, W: number, H: number, gap = GAP): Box => toBox(tilePx(r, W, H, gap), W, H);
 
 /** Snap zone under the pointer (px relative to the desktop), Windows-style: the pointer at a side of the desktop
  *  (within `edge` px, or past it — over the top bar or the status bar) snaps to that half; near a corner (the outer

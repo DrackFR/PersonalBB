@@ -1,15 +1,16 @@
 // IVS — implied-volatility surface of a B3 underlying (volsurface.py: brapi Pro chains; IV from the source when present,
 // else the in-house Black-Scholes of OPT with T = DU/252 and r = DI1 at each expiry; dividends ignored unless the
-// put-call-parity forward is chosen). Layout: KPI strip; the 3D surface (canvas, isometric projection, drag to rotate,
-// wheel to zoom, double-click to reset; coloured by IV, real quotes as dots) beside the smiles per expiry (IV × K/F,
-// strike or call delta) and the ATM term structure; then the term-structure table and the quotes of one expiry
-// (with the reason each excluded quote was left out). Nothing is extrapolated: empty cells stay empty.
+// put-call-parity forward is chosen). Layout after reference 26 ("Options Volatility Surface"): view tabs (Vol Table ·
+// 3D Surface · Term · Skew · Prices · Notes) with the IV origin, forward and refresh at the right; a controls row (smile
+// axis, number of expiries, weeklies); one line of key figures; then the view. 3D: the surface (canvas, drag to rotate,
+// wheel / + − to zoom, Flat, Copy image, Track, Legend, Reset) beside two small charts — IV vs term at one moneyness
+// and IV vs moneyness at one expiry — that follow the node under the cursor. Nothing is extrapolated.
 import "./volsurface.css";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, t } from "../format";
-import { el, fill, loading, showError, sourceBadge, table, type Col } from "../ui";
-import { cssVar } from "./charts";
+import { el, fill, loading, showError, sourceBadge, table, toast, type Col } from "../ui";
+import { cssVar, onThemeChange, withAlpha } from "../design/theme";
 
 interface SmilePt { strike: number; k: number; mny: number; mnyf: number; iv: number; origin: "bs" | "source"; side: "call" | "put"; delta_call: number | null; symbol: string }
 interface Quote {
@@ -43,9 +44,9 @@ const REASON: Record<string, [string, string]> = {
   invalid_input: ["dados inválidos", "invalid input"], no_iv: ["sem IV", "no IV"],
 };
 const reason = (r: string | null) => (r ? t(...(REASON[r] ?? [r, r])) : "");
-const PALETTE = ["--g-c", "--g-a", "--g-b", "--g-d", "--g-e", "--g-f"];
-const seriesColor = (i: number) => `var(${PALETTE[i % PALETTE.length]})`;
-const dashOf = (i: number) => (i < PALETTE.length ? "" : "5 3");   // 7th+ expiry: same hues, dashed
+const N_SERIES = 8;   // --series-1 … --series-8
+const seriesColor = (i: number) => `var(--series-${(i % N_SERIES) + 1})`;
+const dashOf = (i: number) => (i < N_SERIES ? "" : "5 3");   // 9th+ expiry: same hues, dashed
 const ivp = (x: number | null | undefined, d = 1) => (x == null ? "—" : pct(x, d));
 const pp = (x: number | null | undefined) => (x == null ? "—" : `${x > 0 ? "+" : x < 0 ? "−" : ""}${num(Math.abs(x) * 100, 2)} pp`);
 const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
@@ -64,11 +65,14 @@ register({
   ],
   async render(v) {
     const sec = v.ctx.security!;
-    const st = { n: 6, weekly: false, iv: "auto", fwd: "spot", x: "kf" as XMode };
+    const st = { n: 6, weekly: false, iv: "auto", fwd: "spot", x: "kf" as XMode, view: "3d" as ViewKey };
     let data: Surface | null = null;
     const hidden = new Set<string>();
     let tableExp: string | null = null;
+    // the slices shown beside the 3D surface: a moneyness node (K/F) and an expiry; kept across reloads
+    const pick: { mny: number; expiry: string | null } = { mny: 1, expiry: null };
     const view3d = { yaw: -0.65, pitch: 0.45, zoom: 1 };   // kept across reloads of the same panel
+    const opts3d = { rotate: true, track: true, legend: true };
     let dispose3d = () => {};
     v.onDispose(() => dispose3d());
     const smileHolder = el("div");
@@ -79,23 +83,26 @@ register({
       fill(smileHolder, smileSvg(data, st.x, hidden));
     };
 
-    const sel = (title: string, opts: [string, string][], cur: string, on: (x: string) => void) => {
-      const s = el("select", { title }, ...opts.map(([val, label]) => el("option", { value: val, selected: val === cur }, label))) as HTMLSelectElement;
+    const sel = (title: string, opts: [string, string][], cur: string, on: (x: string) => void, cls = "") => {
+      const s = el("select", { title, class: cls || undefined }, ...opts.map(([val, label]) => el("option", { value: val, selected: val === cur }, label))) as HTMLSelectElement;
       s.addEventListener("change", () => on(s.value));
       return s;
     };
-    const tool = () => v.tool.replaceChildren(el("span", { class: "chips" },
-      ...[4, 6, 9, 12].map((n) => el("button", { class: `chip ${st.n === n ? "on" : ""}`, title: t(`Até ${n} vencimentos`, `Up to ${n} expiries`),
-        onclick: () => { st.n = n; tool(); load(); } }, `${n}V`)),
-      el("button", { class: `chip ${st.weekly ? "on" : ""}`, title: t("Incluir vencimentos semanais", "Include weekly expiries"),
-        onclick: () => { st.weekly = !st.weekly; tool(); load(); } }, t("Semanais", "Weeklies"))),
+    // Toolbar (reference 26): the view tabs as a segmented control at the left; the quote settings IVS has (IV origin,
+    // forward), refresh and the link to the chain at the right.
+    const tool = () => v.tool.replaceChildren(
+      el("span", { class: "seg ivs-views", role: "tablist" }, ...VIEWS.map(([key, pt, en]) => el("button", {
+        role: "tab", "aria-selected": String(st.view === key), class: st.view === key ? "on" : "",
+        onclick: () => { st.view = key; tool(); if (data) showView(data); } }, t(pt, en)))),
+      el("span", { class: "tb-spacer" }),
+      el("span", { class: "cap" }, "IV"),
       sel(t("Origem da IV", "IV origin"), [["auto", t("IV: fonte, senão BS", "IV: source, else BS")], ["own", t("IV: só BS próprio", "IV: own BS only")],
         ["source", t("IV: só da fonte", "IV: source only")]], st.iv, (x) => { st.iv = x; load(); }),
+      el("span", { class: "cap" }, "Forward"),
       sel(t("Forward usado no BS e na moneyness", "Forward used in BS and moneyness"), [["spot", t("Forward: à vista, q = 0", "Forward: spot, q = 0")],
         ["parity", t("Forward: paridade put-call", "Forward: put-call parity")]], st.fwd, (x) => { st.fwd = x; load(); }),
-      sel(t("Eixo do sorriso", "Smile axis"), [["kf", "K/F"], ["strike", "Strike"], ["delta", t("Δ da call", "Call Δ")]], st.x,
-        (x) => { st.x = x as XMode; refreshSmile(); }),
-      el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")),
+      el("button", { class: "ibtn", onclick: () => load(true), title: t("Atualizar — ignorar cache e consultar a brapi", "Refresh — bypass cache and query brapi"),
+        "aria-label": t("Atualizar", "Refresh") }, "⟳"),
       el("button", { class: "btn", onclick: () => v.run(`${sec} OPT`), title: t("Cadeia de opções (OPT)", "Options chain (OPT)") }, "OPT"));
     tool();
 
@@ -106,12 +113,15 @@ register({
           fwd: st.fwd, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
         data = d;
         if (!d.expiries.some((e) => e.expiry === tableExp)) tableExp = d.expiries[0]?.expiry ?? null;
+        if (!d.expiries.some((e) => e.expiry === pick.expiry)) pick.expiry = d.expiries[0]?.expiry ?? null;
         paint(d);
       } catch (e) {
         showError(v, e);
         data = null;
       }
     }
+
+    const viewHost = el("div", { class: "ivs-view" });
 
     function paint(d: Surface) {
       const front = d.term.find((x) => x.atm_iv != null);
@@ -122,49 +132,35 @@ register({
       const rateLbl = r.kind === "di1" ? t(`DI1 por vencimento (${date(r.session)})`, `DI1 per expiry (${date(r.session)})`)
         : r.kind === "cdi" ? t(`CDI ${pct(r.annual, 2)} plano — DI1 indisponível`, `flat CDI ${pct(r.annual, 2)} — DI1 unavailable`)
         : r.kind === "override" ? t(`r informada ${pct(r.annual, 2)}`, `r override ${pct(r.annual, 2)}`) : `r ${pct(r.annual, 2)} (fixture)`;
-      const head = el("div", { class: "ivs-head" },
-        el("div", { class: "ivs-big-wrap" },
-          el("div", { class: "ivs-lbl" }, `IV ATM · ${d.underlying}${front ? ` · ${shortDate(front.expiry)}` : ""}`),
-          el("div", { class: "ivs-big" }, front?.atm_iv != null ? num(front.atm_iv * 100, 1) : "—", el("span", { class: "ivs-unit" }, "%")),
-          el("div", { class: "ivs-sub" }, `${t("Ativo", "Spot")} ${num(d.spot, 2)} · ${t("pregão", "session")} ${date(d.trade_date)}`)),
-        el("div", { class: "ivs-kpis" },
-          kpi("RR 25Δ", pp(fe?.rr25), t("call − put", "call − put"), t("IV da call 25Δ menos a da put 25Δ (vencimento mais curto)", "25Δ call IV minus 25Δ put IV (front expiry)")),
-          kpi("BF 25Δ", pp(fe?.bf25), t("asas − ATM", "wings − ATM"), t("Média das IVs 25Δ menos a ATM", "Mean of the 25Δ IVs minus ATM")),
-          kpi(t("Termo", "Term"), front && back && front !== back ? pp(back.atm_iv! - front.atm_iv!) : "—",
-            front && back && front !== back ? `${shortDate(front.expiry)} → ${shortDate(back.expiry)}` : "", t("IV ATM do último vencimento menos a do primeiro", "Last expiry ATM IV minus the first")),
-          kpi(t("Pontos", "Points"), `${d.n_points}`, t(`de ${d.n_series} séries`, `of ${d.n_series} series`), exclTitle || undefined),
-          kpi("r", r.kind === "di1" ? "DI1" : r.kind === "cdi" ? "CDI" : pct(r.annual, 2), rateLbl, r.source ?? undefined)));
-      const chips = el("div", { class: "chips ivs-chips" },
-        d.fixture ? el("span", { class: "covchip ivs-fixture" }, t("Dados FICTÍCIOS (modo fixtures)", "FICTIONAL data (fixtures mode)")) : null,
-        el("span", { class: "covchip", title: d.spot_source }, `${t("à vista", "spot")}: ${d.spot_source}`),
-        ...d.errors.map((e) => el("span", { class: "covchip down" }, e)));
-
-      dispose3d();
-      const { node: surf, dispose } = surface3d(d, view3d);
-      dispose3d = dispose;
-      refreshSmile();
-      const smileBox = el("section", { class: "ivs-card" },
-        el("div", { class: "ivs-card-h" }, el("h4", {}, t("Sorriso por vencimento", "Smile by expiry")), legendHolder), smileHolder);
-      const termBox = el("section", { class: "ivs-card" }, el("h4", {}, t("Estrutura a termo · IV ATM", "Term structure · ATM IV")), termSvg(d));
-      const main = el("div", { class: "ivs-main" },
-        el("section", { class: "ivs-card ivs-3d" }, el("div", { class: "ivs-card-h" }, el("h4", {}, t("Superfície 3D · K/F × vencimento", "3D surface · K/F × expiry")),
-          el("span", { class: "ivs-hint" }, t("arraste = girar · roda = zoom · duplo clique = voltar", "drag = rotate · wheel = zoom · double-click = reset"))), surf),
-        el("div", { class: "ivs-side" }, smileBox, termBox));
-
-      const expSel = el("select", { title: t("Vencimento da tabela", "Table expiry") },
-        ...d.expiries.map((e) => el("option", { value: e.expiry, selected: e.expiry === tableExp }, `${date(e.expiry)} · ${e.du} DU`))) as HTMLSelectElement;
-      const quotesBox = el("div");
-      const showQuotes = () => {
-        const e = d.expiries.find((x) => x.expiry === tableExp);
-        fill(quotesBox, e ? quotesTable(e) : null);
-      };
-      expSel.addEventListener("change", () => { tableExp = expSel.value; showQuotes(); });
-      showQuotes();
-
-      fill(v.body, el("div", { class: "ivs-root" }, head, chips, main,
-        el("section", { class: "ivs-card" }, el("h4", {}, t("Vencimentos", "Expiries")), termTable(d)),
-        el("section", { class: "ivs-card" }, el("div", { class: "ivs-card-h" }, el("h4", {}, t("Cotações do vencimento", "Quotes of the expiry")), expSel), quotesBox),
-        el("div", { class: "ivs-notes" }, ...(t("pt", "en") === "pt" ? d.notes.pt : d.notes.en).map((x) => el("p", {}, x)))));
+      // Controls row (reference 26): smile axis, how many expiries, weeklies; source marks and the expiry count at the right.
+      const ctrl = el("div", { class: "ivs-ctrl" },
+        sel(t("Eixo do sorriso", "Smile axis"), [["kf", "K/F"], ["strike", "Strike"], ["delta", t("Δ da call", "Call Δ")]], st.x,
+          (x) => { st.x = x as XMode; refreshSmile(); }, "field"),
+        el("span", { class: "seg sm" }, ...[4, 6, 9, 12].map((n) => el("button", { class: st.n === n ? "on" : "", "aria-pressed": String(st.n === n),
+          title: t(`Até ${n} vencimentos`, `Up to ${n} expiries`), onclick: () => { st.n = n; load(); } }, `${n}V`))),
+        el("label", { class: "ivs-ck", title: t("Incluir vencimentos semanais", "Include weekly expiries") },
+          el("input", { type: "checkbox", checked: st.weekly, onchange: (e: Event) => { st.weekly = (e.target as HTMLInputElement).checked; load(); } }),
+          t("Semanais", "Weeklies")),
+        el("span", { class: "tb-spacer" }),
+        d.fixture ? el("span", { class: "badge fixture" }, t("Dados FICTÍCIOS (modo fixtures)", "FICTIONAL data (fixtures mode)")) : null,
+        el("span", { class: "ivs-src", title: d.spot_source }, `${t("à vista", "spot")}: ${d.spot_source}`),
+        ...d.errors.map((e) => el("span", { class: "covchip down" }, e)),
+        el("span", { class: "ivs-src" }, `${d.expiries.length} ${t("VENC.", "EXP")}`));
+      // Figures of the former KPI tiles, as one label/value line (each with its explanation as the tooltip).
+      const item = (k: string, val: string, title?: string, cls = "") =>
+        el("span", { class: "scr-si", title }, el("span", { class: "scr-k" }, k), el("span", { class: `scr-v ${cls}`.trim() }, val));
+      const strip = el("div", { class: "scr-strip ivs-strip" },
+        item(`IV ATM${front ? ` ${shortDate(front.expiry)}` : ""}`, front?.atm_iv != null ? `${num(front.atm_iv * 100, 1)}%` : "—",
+          `${t("Ativo", "Spot")} ${num(d.spot, 2)} · ${t("pregão", "session")} ${date(d.trade_date)}`, "ivs-lead"),
+        item("RR 25Δ", pp(fe?.rr25), t("IV da call 25Δ menos a da put 25Δ (vencimento mais curto) — call − put", "25Δ call IV minus 25Δ put IV (front expiry) — call − put")),
+        item("BF 25Δ", pp(fe?.bf25), t("Média das IVs 25Δ menos a ATM — asas − ATM", "Mean of the 25Δ IVs minus ATM — wings − ATM")),
+        item(t("Termo", "Term"), front && back && front !== back ? pp(back.atm_iv! - front.atm_iv!) : "—",
+          `${t("IV ATM do último vencimento menos a do primeiro", "Last expiry ATM IV minus the first")}${front && back && front !== back ? ` · ${shortDate(front.expiry)} → ${shortDate(back.expiry)}` : ""}`),
+        item(t("Pontos", "Points"), `${d.n_points} ${t(`de ${d.n_series} séries`, `of ${d.n_series} series`)}`, exclTitle || undefined),
+        item("r", r.kind === "di1" ? "DI1" : r.kind === "cdi" ? "CDI" : pct(r.annual, 2), `${rateLbl}${r.source ? ` · ${r.source}` : ""}`),
+        item(t("Ativo", "Spot"), num(d.spot, 2), `${t("pregão", "session")} ${date(d.trade_date)}`));
+      fill(v.body, el("div", { class: "ivs-root" }, ctrl, strip, viewHost));
+      showView(d);
 
       v.subtitle(`${d.underlying} · ${d.expiries.length} ${t("vencimentos", "expiries")}`);
       v.setExport(() => ({
@@ -179,6 +175,68 @@ register({
                  ...sourceBadge(d.source, d.ingested_at, 60 * 12, d.stale) });
     }
 
+    /** The selected view (tab) under the strip; the 3D canvas exists only while its tab is open. */
+    function showView(d: Surface) {
+      dispose3d();
+      dispose3d = () => {};
+      if (st.view === "3d") {
+        const side = sideCharts(d, pick);
+        const { node: surf, dispose, ctl } = surface3d(d, view3d, opts3d, (i, j) => {
+          pick.mny = d.grid.mny[j];
+          pick.expiry = d.grid.rows[i].expiry;
+          side.update();
+        });
+        dispose3d = dispose;
+        // ghost text buttons of the 3D view (reference 26) — the ones the canvas supports
+        const gb = (label: string, title: string, run: (b: HTMLButtonElement) => void, on?: boolean) => {
+          const b = el("button", { class: `btn ghost sm${on ? " on" : ""}`, title, "aria-pressed": on == null ? undefined : String(on) }, label) as HTMLButtonElement;
+          b.addEventListener("click", () => run(b));
+          return b;
+        };
+        const toggle = (k: "rotate" | "track" | "legend") => (b: HTMLButtonElement) => {
+          opts3d[k] = !opts3d[k]; b.classList.toggle("on", opts3d[k]); b.setAttribute("aria-pressed", String(opts3d[k])); ctl.redraw();
+        };
+        const ghosts = el("div", { class: "ivs-ghosts" },
+          gb(t("Girar", "Rotate"), t("Arrastar gira a superfície", "Dragging rotates the surface"), toggle("rotate"), opts3d.rotate),
+          gb("+", t("Aproximar (roda do mouse)", "Zoom in (mouse wheel)"), () => ctl.zoom(1.15)),
+          gb("−", t("Afastar (roda do mouse)", "Zoom out (mouse wheel)"), () => ctl.zoom(1 / 1.15)),
+          gb(t("Plano", "Flat"), t("Vista de cima (mapa de calor)", "View from above (heat map)"), () => ctl.flat()),
+          gb(t("Copiar imagem", "Copy image"), t("Copia a imagem da superfície para a área de transferência", "Copies the surface image to the clipboard"), () => ctl.copy()),
+          gb(t("Rastrear", "Track"), t("Leitura sob o cursor e cortes do ponto", "Readout under the cursor and the point's slices"), toggle("track"), opts3d.track),
+          gb(t("Legenda", "Legend"), t("Escala de cores da IV", "IV colour scale"), toggle("legend"), opts3d.legend),
+          gb(t("Voltar", "Reset"), t("Ângulo e zoom iniciais (duplo clique)", "Initial angle and zoom (double-click)"), () => ctl.reset()));
+        fill(viewHost, el("div", { class: "ivs-main" },
+          el("section", { class: "ivs-3d" }, ghosts, surf),
+          el("div", { class: "ivs-side" }, side.term, side.mny)));
+      } else if (st.view === "table") {
+        fill(viewHost, el("section", { class: "card ivs-card" },
+          el("div", { class: "card-h" }, el("span", {}, t("Superfície · IV por K/F e vencimento", "Surface · IV by K/F and expiry")),
+            el("span", {}, t("vazio = sem cotação (nada é extrapolado)", "empty = no quote (nothing is extrapolated)"))),
+          el("div", { class: "ivs-tbl" }, volTable(d))));
+      } else if (st.view === "term") {
+        fill(viewHost,
+          el("section", { class: "card ivs-card" }, el("div", { class: "card-h" }, el("span", {}, t("Estrutura a termo · IV ATM", "Term structure · ATM IV"))), termSvg(d)),
+          el("section", { class: "card ivs-card" }, el("div", { class: "card-h" }, el("span", {}, t("Vencimentos", "Expiries"))), el("div", { class: "ivs-tbl" }, termTable(d))));
+      } else if (st.view === "skew") {
+        refreshSmile();
+        fill(viewHost, el("section", { class: "card ivs-card" },
+          el("div", { class: "card-h" }, el("span", {}, t("Sorriso por vencimento", "Smile by expiry")), legendHolder), smileHolder));
+      } else if (st.view === "prices") {
+        const expSel = el("select", { class: "field sm", title: t("Vencimento da tabela", "Table expiry") },
+          ...d.expiries.map((e) => el("option", { value: e.expiry, selected: e.expiry === tableExp }, `${date(e.expiry)} · ${e.du} DU`))) as HTMLSelectElement;
+        const quotesBox = el("div");
+        const showQuotes = () => {
+          const e = d.expiries.find((x) => x.expiry === tableExp);
+          fill(quotesBox, e ? quotesTable(e) : null);
+        };
+        expSel.addEventListener("change", () => { tableExp = expSel.value; showQuotes(); });
+        showQuotes();
+        fill(viewHost, el("section", { class: "card ivs-card" }, el("div", { class: "card-h" }, el("span", {}, t("Cotações do vencimento", "Quotes of the expiry")), expSel), quotesBox));
+      } else {
+        fill(viewHost, el("div", { class: "card ivs-card ivs-notes" }, ...(t("pt", "en") === "pt" ? d.notes.pt : d.notes.en).map((x) => el("p", {}, x))));
+      }
+    }
+
     function legend(d: Surface) {
       return el("span", { class: "ivs-legend" }, ...d.expiries.map((e, i) => el("button", {
         class: `ivs-lg ${hidden.has(e.expiry) ? "off" : ""}`, title: t("Mostrar/ocultar", "Show/hide"),
@@ -190,8 +248,124 @@ register({
   },
 });
 
-const kpi = (label: string, value: string, sub?: string, title?: string) =>
-  el("div", { class: "ivs-kpi", title }, el("div", { class: "ivs-kl" }, label), el("div", { class: "ivs-kv" }, value), sub ? el("div", { class: "ivs-ks" }, sub) : null);
+type ViewKey = "table" | "3d" | "term" | "skew" | "prices" | "notes";
+/** View tabs (reference 26: Vol Table · 3D Surface · Term · Skew · … · Prices), mapped to what IVS shows. */
+const VIEWS: [ViewKey, string, string][] = [
+  ["table", "Tabela de vol", "Vol Table"], ["3d", "Superfície 3D", "3D Surface"], ["term", "Termo", "Term"],
+  ["skew", "Sorriso", "Skew"], ["prices", "Cotações", "Prices"], ["notes", "Notas", "Notes"],
+];
+
+/** Vol table: the surface grid (rows = expiries, columns = K/F nodes with any quote); empty cells stay empty. */
+function volTable(d: Surface): HTMLElement {
+  const nodes = d.grid.mny;
+  let c0 = nodes.length, c1 = -1;
+  d.grid.rows.forEach((r) => r.iv.forEach((x, j) => { if (x != null) { c0 = Math.min(c0, j); c1 = Math.max(c1, j); } }));
+  if (c1 < c0) return el("div", { class: "empty" }, t("Sem pontos na grade da superfície.", "No points on the surface grid."));
+  const js = Array.from({ length: c1 - c0 + 1 }, (_, k) => c0 + k);
+  const cols: Col<any>[] = [
+    { key: "expiry", label: t("Vencimento", "Expiry"), fmt: (x) => date(x) },
+    { key: "du", label: "DU", num: true },
+    ...js.map((j) => ({ key: `m${j}`, label: `${num(nodes[j] * 100, 0)}%`, num: true, raw: (r: any) => r.iv[j],
+      fmt: (_: unknown, r: any) => (r.iv[j] == null ? null : ivp(r.iv[j], 1)),
+      cls: () => (Math.abs(nodes[j] - 1) < 1e-9 ? "ivs-atmcol" : "") }) as Col<any>),
+  ];
+  return table(d.grid.rows, cols, {});
+}
+
+// ------------------------------------------------------------------ side charts (3D view)
+/** The two small charts at the right of the 3D surface (reference 26): IV vs term at one moneyness node (a column of the
+ *  surface grid) and IV vs moneyness at one expiry (that expiry's smile quotes). Hovering the surface moves both. */
+function sideCharts(d: Surface, pick: { mny: number; expiry: string | null }) {
+  const nodes = d.grid.mny;
+  const nearest = (m: number) => nodes.reduce((b, x, j) => (Math.abs(x - m) < Math.abs(nodes[b] - m) ? j : b), 0);
+  const mnyIn = el("input", { class: "field sm num", type: "number", step: "1", value: String(Math.round(pick.mny * 100)),
+    title: t("Moneyness (K/F %) — o nó da grade mais próximo", "Moneyness (K/F %) — the nearest grid node") }) as HTMLInputElement;
+  const expSel = el("select", { class: "field sm", title: t("Vencimento", "Expiry") },
+    ...d.expiries.map((e) => el("option", { value: e.expiry }, `${e.du} DU · ${shortDate(e.expiry)}`))) as HTMLSelectElement;
+  const termHost = el("div"), mnyHost = el("div");
+  const termLeg = el("div", { class: "ivs-mini-leg" }), mnyLeg = el("div", { class: "ivs-mini-leg" });
+  const termTrack = { on: true }, mnyTrack = { on: true };
+  let termRows: [number, number][] = [], mnyRows: [number, number][] = [];
+  const paintTerm = () => {
+    const j = nearest(Number(mnyIn.value) / 100 || 1);
+    termRows = d.grid.rows.flatMap((r) => (r.iv[j] == null ? [] : [[r.du, r.iv[j]!] as [number, number]]));
+    fill(termHost, miniChart(termRows, (x) => `${num(x, 0)} DU`, termTrack));
+    fill(termLeg, el("span", {}, "● "), `${num(nodes[j] * 100, 0)}% K/F`);
+  };
+  const paintMny = () => {
+    const e = d.expiries.find((x) => x.expiry === expSel.value);
+    mnyRows = (e?.smile ?? []).map((p) => [p.mnyf, p.iv] as [number, number]).sort((a, b) => a[0] - b[0]);
+    fill(mnyHost, miniChart(mnyRows, (x) => `${num(x * 100, 0)}%`, mnyTrack));
+    fill(mnyLeg, el("span", {}, "● "), e ? `${date(e.expiry)} · ${e.du} DU` : "—");
+  };
+  mnyIn.addEventListener("change", paintTerm);
+  mnyIn.addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && paintTerm());
+  expSel.addEventListener("change", paintMny);
+  const tsv = (head: string, rows: [number, number][], fx: (x: number) => string) =>
+    [head, ...rows.map(([x, y]) => `${fx(x)}\t${num(y * 100, 2)}`)].join("\n");
+  const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast(t("Copiado (TSV)", "Copied (TSV)")), () => toast(t("Não foi possível copiar", "Could not copy")));
+  const tools = (track: { on: boolean }, repaint: () => void, copyRun: () => void) => el("div", { class: "ivs-ghosts sm" },
+    (() => { const b = el("button", { class: `btn ghost sm${track.on ? " on" : ""}`, "aria-pressed": String(track.on),
+      title: t("Leitura sob o cursor", "Readout under the cursor") }, t("Rastrear", "Track")) as HTMLButtonElement;
+      b.addEventListener("click", () => { track.on = !track.on; b.classList.toggle("on", track.on); b.setAttribute("aria-pressed", String(track.on)); repaint(); });
+      return b; })(),
+    el("button", { class: "btn ghost sm", title: t("Copia os pontos (TSV)", "Copies the points (TSV)"), onclick: copyRun }, t("Copiar", "Copy")));
+  const term = el("section", { class: "card ivs-mini" },
+    el("div", { class: "card-h" }, el("span", {}, t("Volatilidade × prazo", "Volatility vs. term")),
+      el("label", { class: "ivs-mini-f" }, "Moneyness", mnyIn)),
+    tools(termTrack, paintTerm, () => copy(tsv("DU\tIV %", termRows, (x) => String(x)))), termHost, termLeg);
+  const mny = el("section", { class: "card ivs-mini" },
+    el("div", { class: "card-h" }, el("span", {}, "Moneyness"), el("label", { class: "ivs-mini-f" }, t("Prazo", "Term"), expSel)),
+    tools(mnyTrack, paintMny, () => copy(tsv("K/F %\tIV %", mnyRows, (x) => num(x * 100, 1)))), mnyHost, mnyLeg);
+  const update = () => {
+    mnyIn.value = String(Math.round(pick.mny * 100));
+    if (pick.expiry) expSel.value = pick.expiry;
+    paintTerm(); paintMny();
+  };
+  update();
+  return { term, mny, update };
+}
+
+/** Small line chart: dotted grid, one red line with point markers, hover readout when `track.on`. */
+function miniChart(pts: [number, number][], fx: (x: number) => string, track: { on: boolean }): SVGSVGElement {
+  const W = 520, H = 190, L = 44, R = 12, T = 10, B = 24;
+  const { s, add } = svgRoot(W, H, "ivs-svg ivs-mini-svg");
+  if (pts.length < 1) {
+    add("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "ivs-ax" }, t("sem pontos", "no points"));
+    return s;
+  }
+  let x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0]));
+  if (x1 - x0 < 1e-9) { x0 -= 1; x1 += 1; }
+  let y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1]));
+  const pad = (y1 - y0) * 0.12 || 0.02;
+  y0 = Math.max(0, y0 - pad); y1 += pad;
+  const X = (x: number) => L + ((x - x0) / (x1 - x0)) * (W - L - R), Y = (y: number) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  for (const y of niceTicks(y0 * 100, y1 * 100, 4)) {
+    add("line", { x1: L, x2: W - R, y1: Y(y / 100), y2: Y(y / 100), class: "ivs-dot" });
+    add("text", { x: L - 5, y: Y(y / 100) + 3, "text-anchor": "end", class: "ivs-ax" }, num(y, 1));
+  }
+  const xt = Array.from({ length: 5 }, (_, i) => x0 + ((x1 - x0) * i) / 4);
+  xt.forEach((x, k) => {
+    add("line", { x1: X(x), x2: X(x), y1: T, y2: H - B, class: "ivs-dot" });
+    add("text", { x: X(x), y: H - 8, "text-anchor": k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle", class: "ivs-ax" }, fx(x));
+  });
+  add("polyline", { points: pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(" "), class: "ivs-mini-line" });
+  for (const [x, y] of pts) add("circle", { cx: X(x), cy: Y(y), r: 2.6, class: "ivs-mini-pt" });
+  if (track.on) {
+    const cross = add("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "ivs-cross", visibility: "hidden" });
+    const lab = add("text", { x: L + 6, y: T + 10, class: "ivs-ax ivs-read" }, "");
+    s.addEventListener("mousemove", (e: MouseEvent) => {
+      const r = s.getBoundingClientRect();
+      const sx = ((e.clientX - r.left) / r.width) * W;
+      let best = pts[0];
+      for (const p of pts) if (Math.abs(X(p[0]) - sx) < Math.abs(X(best[0]) - sx)) best = p;
+      cross.setAttribute("x1", String(X(best[0]))); cross.setAttribute("x2", String(X(best[0]))); cross.setAttribute("visibility", "visible");
+      lab.textContent = `${fx(best[0])} · IV ${num(best[1] * 100, 2)}%`;
+    });
+    s.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); lab.textContent = ""; });
+  }
+  return s;
+}
 
 // ------------------------------------------------------------------ SVG helpers
 const NS = "http://www.w3.org/2000/svg";
@@ -257,7 +431,7 @@ function smileSvg(d: Surface, mode: XMode, hidden: Set<string>): SVGSVGElement {
     add("polyline", { points: ps.map((q) => `${X(q.x!).toFixed(1)},${Y(q.p.iv).toFixed(1)}`).join(" "), fill: "none", stroke: c, "stroke-width": 1.6,
       "stroke-dasharray": dashOf(i), "stroke-linejoin": "round" });
     for (const { p, x } of ps) {
-      const dot = add("circle", { cx: X(x!), cy: Y(p.iv), r: 2.4, fill: p.origin === "source" ? c : "var(--bg-panel)", stroke: c, "stroke-width": 1.2 });
+      const dot = add("circle", { cx: X(x!), cy: Y(p.iv), r: 2.4, fill: p.origin === "source" ? c : "var(--chart-bg)", stroke: c, "stroke-width": 1.2 });
       tip(dot, `${p.symbol} · ${date(e.expiry)} · K ${num(p.strike, 2)} · K/F ${num(p.mnyf * 100, 1)}% · Δ ${num(p.delta_call, 2)}\nIV ${ivp(p.iv, 2)} · ${p.origin === "source" ? t("IV da fonte (brapi)", "source IV (brapi)") : t("BS próprio", "own BS")}`);
     }
   }
@@ -293,10 +467,10 @@ function termSvg(d: Surface): SVGSVGElement {
     if (r.fwd_vol != null) add("line", { x1: X(prev), x2: X(r.du), y1: Y(r.fwd_vol), y2: Y(r.fwd_vol), class: "ivs-fwd" });
     prev = r.du;
   }
-  add("polyline", { points: rows.map((r) => `${X(r.du).toFixed(1)},${Y(r.atm_iv!).toFixed(1)}`).join(" "), fill: "none", stroke: "var(--chart-accent, var(--accent))", "stroke-width": 2 });
+  add("polyline", { points: rows.map((r) => `${X(r.du).toFixed(1)},${Y(r.atm_iv!).toFixed(1)}`).join(" "), fill: "none", stroke: "var(--chart-accent)", "stroke-width": 2 });
   for (const r of rows) {
-    const dot = add("circle", { cx: X(r.du), cy: Y(r.atm_iv!), r: 3.2, fill: r.calendar_arb ? "var(--down)" : "var(--chart-accent, var(--accent))",
-      stroke: r.atm_extrapolated ? "var(--stale)" : "none", "stroke-width": 1.5 });
+    const dot = add("circle", { cx: X(r.du), cy: Y(r.atm_iv!), r: 3.2, fill: r.calendar_arb ? "var(--down)" : "var(--chart-accent)",
+      stroke: r.atm_extrapolated ? "var(--warn)" : "none", "stroke-width": 1.5 });
     tip(dot, `${date(r.expiry)} · ${r.du} DU · IV ATM ${ivp(r.atm_iv, 2)}${r.fwd_vol != null ? ` · vol a termo ${ivp(r.fwd_vol, 2)}` : ""}` +
       `${r.calendar_arb ? t(" · variância total caiu (sem vol a termo)", " · total variance fell (no forward vol)") : ""}` +
       `${r.atm_extrapolated ? t(" · ATM pelo ponto mais próximo", " · ATM from the nearest point") : ""}`);
@@ -356,34 +530,33 @@ function quotesTable(e: Expiry): HTMLElement {
 }
 
 // ------------------------------------------------------------------ 3D surface (canvas)
-type RGB = [number, number, number];
-function parseColor(c: string): RGB | null {
-  const h = /^#([0-9a-f]{6})$/i.exec(c.trim());
-  if (h) { const n = parseInt(h[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-  const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(c.trim());
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
-}
-/** IV colour ramp from the theme's palette tokens: low = blue → teal → green → yellow → orange → red = high. */
+/** Sequential IV ramp from the theme tokens (reference 26: green → yellow by height), mixed with color-mix (oklab):
+ *  low = --up → --series-7 = high. Read at paint time, so a theme or palette switch repaints in the new colours.
+ *  volsurface.css draws the same ramp as the colour-scale gradient. */
+const RAMP = ["--up", "--series-7"];
 function ramp(): (x: number) => string {
-  const stops = ["--g-c", "--g-f", "--g-b", "--g-e", "--g-a", "--down"].map((v) => parseColor(cssVar(v))).filter(Boolean) as RGB[];
+  const stops = RAMP.map((v) => cssVar(v)).filter(Boolean);
   if (stops.length < 2) return () => cssVar("--accent");
   return (x: number) => {
     const u = Math.max(0, Math.min(1, x)) * (stops.length - 1);
     const i = Math.min(stops.length - 2, Math.floor(u)), f = u - i;
-    const a = stops[i], b = stops[i + 1];
-    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)})`;
+    return `color-mix(in oklab, ${stops[i]} ${Math.round((1 - f) * 100)}%, ${stops[i + 1]})`;
   };
 }
-function withAlpha(c: string, a: number): string {
-  const p = parseColor(c);
-  return p ? `rgba(${p[0]},${p[1]},${p[2]},${a})` : c;
-}
 
-function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number }): { node: HTMLElement; dispose: () => void } {
+interface Ctl3d { redraw: () => void; zoom: (f: number) => void; flat: () => void; reset: () => void; copy: () => void }
+
+/** The 3D surface (reference 26): mesh coloured by IV over a floor grid, two back walls with IV gridlines (the walls
+ *  farther from the viewer, so they follow the rotation), axis titles IV % · TERM · Moneyness, real quotes as dots.
+ *  Track: the mesh node under the cursor shows its smile (that expiry) and its term line (that K/F node) on the
+ *  surface, both projected on the walls, a readout box (Term / Moneyness / Volatility), and moves the side charts. */
+function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number }, opts: { rotate: boolean; track: boolean; legend: boolean },
+                   onPick: (i: number, j: number) => void): { node: HTMLElement; dispose: () => void; ctl: Ctl3d } {
   const cv = el("canvas", { class: "ivs-canvas" }) as HTMLCanvasElement;
   const tipBox = el("div", { class: "ivs-tip" });
   const bar = el("div", { class: "ivs-bar" });
   const wrap = el("div", { class: "ivs-3d-wrap" }, cv, tipBox, bar);
+  const noop: Ctl3d = { redraw: () => {}, zoom: () => {}, flat: () => {}, reset: () => {}, copy: () => {} };
   const rows = d.grid.rows;
   const nodes = d.grid.mny;
   // trim grid columns no expiry has data for
@@ -391,7 +564,7 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
   rows.forEach((r) => r.iv.forEach((x, j) => { if (x != null) { c0 = Math.min(c0, j); c1 = Math.max(c1, j); } }));
   if (c1 < c0 || !d.iv_range) {
     fill(wrap, el("div", { class: "ivs-empty" }, t("Sem dados suficientes para a superfície (≥ 2 pontos num vencimento).", "Not enough data for the surface (≥ 2 points in an expiry).")));
-    return { node: wrap, dispose: () => {} };
+    return { node: wrap, dispose: () => {}, ctl: noop };
   }
   const mny = nodes.slice(c0, c1 + 1);
   const grid = rows.map((r) => r.iv.slice(c0, c1 + 1));
@@ -400,9 +573,11 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
   const nx = (m: number) => ((m - mny[0]) / (mny[mny.length - 1] - mny[0] || 1)) * 2 - 1;
   const ny = (tt: number) => (tHi > tLo ? ((tt - tLo) / (tHi - tLo)) * 2 - 1 : 0);
   const nz = (iv: number) => ((iv - ivLo) / (ivHi - ivLo || 1)) * 1.3 - 0.65;
+  const ZF = -0.65, ZT = 0.65;
   const DEF = { yaw: -0.65, pitch: 0.45, zoom: 1 };
-  let hover: { sx: number; sy: number; label: string } | null = null;
-  let proj: { sx: number; sy: number; label: string }[] = [];
+  type Hit = { sx: number; sy: number; label: string; i?: number; j?: number };
+  let hover: Hit | null = null;
+  let proj: Hit[] = [];
 
   const paint = () => {
     const r = cv.getBoundingClientRect();
@@ -413,6 +588,8 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, r.width, r.height);
+    ctx.fillStyle = cssVar("--bg-panel");   // opaque, so Copy image has the panel behind the surface
+    ctx.fillRect(0, 0, r.width, r.height);
     const W = r.width, H = r.height;
     const scale = Math.min(W, H) * 0.34 * view.zoom;
     const cx = W / 2, cy = H / 2 + 10;
@@ -422,29 +599,45 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
       return { sx: cx + x1 * scale, sy: cy - (y1 * sp + z * cp) * scale, depth: y1 * cp - z * sp };
     };
     const col = ramp();
-    const muted = cssVar("--text-muted") || "#888";
-    const gridC = cssVar("--chart-grid") || muted;
-    const panel = cssVar("--bg-panel") || "#000";
-    const font = `10px ${cssVar("--stack-num") || "sans-serif"}`;
-    ctx.font = font;
-    // floor and axes
-    const zf = -0.65;
-    ctx.strokeStyle = withAlpha(gridC, 0.55);
-    ctx.lineWidth = 1;
+    const muted = cssVar("--chart-axis") || cssVar("--text-muted");
+    const gridC = cssVar("--border-strong") || muted;
+    const panel = cssVar("--bg-panel");
+    const ink = cssVar("--text-primary");
+    ctx.font = `10px ${cssVar("--stack-num") || cssVar("--mono")}`;
     const line = (a: { sx: number; sy: number }, b: { sx: number; sy: number }) => { ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); };
+    const poly = (ps: { sx: number; sy: number }[]) => { ctx.beginPath(); ps.forEach((p, k) => (k ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy))); ctx.closePath(); };
     const mTicks = niceTicks(mny[0] * 100, mny[mny.length - 1] * 100, 5).map((x) => x / 100);
-    for (const m of mTicks) line(P(nx(m), -1, zf), P(nx(m), 1, zf));
-    rows.forEach((rw) => line(P(-1, ny(rw.t), zf), P(1, ny(rw.t), zf)));
-    line(P(-1, -1, zf), P(-1, -1, 0.65));
+    const zTicks = niceTicks(ivLo * 100, ivHi * 100, 4).map((x) => x / 100);
+    // back walls: the x = ±1 and y = ±1 planes farther from the viewer
+    const xw = P(1, 0, 0).depth > P(-1, 0, 0).depth ? 1 : -1;
+    const yw = P(0, 1, 0).depth > P(0, -1, 0).depth ? 1 : -1;
+    ctx.fillStyle = withAlpha(cssVar("--chart-grid") || gridC, 0.35);
+    ctx.strokeStyle = withAlpha(gridC, 0.8);
+    ctx.lineWidth = 1;
+    poly([P(xw, -1, ZF), P(xw, 1, ZF), P(xw, 1, ZT), P(xw, -1, ZT)]); ctx.fill(); ctx.stroke();
+    poly([P(-1, yw, ZF), P(1, yw, ZF), P(1, yw, ZT), P(-1, yw, ZT)]); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = withAlpha(gridC, 0.5);
+    for (const z of zTicks) { line(P(xw, -1, nz(z)), P(xw, 1, nz(z))); line(P(-1, yw, nz(z)), P(1, yw, nz(z))); }
+    rows.forEach((rw) => line(P(xw, ny(rw.t), ZF), P(xw, ny(rw.t), ZT)));
+    for (const m of mTicks) line(P(nx(m), yw, ZF), P(nx(m), yw, ZT));
+    // floor
+    poly([P(-1, -1, ZF), P(1, -1, ZF), P(1, 1, ZF), P(-1, 1, ZF)]);
+    ctx.fillStyle = withAlpha(cssVar("--chart-grid") || gridC, 0.5); ctx.fill();
+    ctx.strokeStyle = withAlpha(gridC, 0.55);
+    for (const m of mTicks) line(P(nx(m), -1, ZF), P(nx(m), 1, ZF));
+    rows.forEach((rw) => line(P(-1, ny(rw.t), ZF), P(1, ny(rw.t), ZF)));
+    // axis labels: moneyness on the front edge, expiries on the side, IV on the wall edge; axis titles
     ctx.fillStyle = muted;
     ctx.textAlign = "center";
-    for (const m of mTicks) { const q = P(nx(m), -1.12, zf); ctx.fillText(`${num(m * 100, 0)}%`, q.sx, q.sy + 4); }
-    { const q = P(0, -1.32, zf); ctx.fillText("K/F", q.sx, q.sy + 6); }
+    for (const m of mTicks) { const q = P(nx(m), -yw * 1.12, ZF); ctx.fillText(`${num(m * 100, 0)}%`, q.sx, q.sy + 4); }
+    { const q = P(0, -yw * 1.36, ZF); ctx.fillText("Moneyness (K/F)", q.sx, q.sy + 6); }
     ctx.textAlign = "left";
-    rows.forEach((rw) => { const q = P(1.08, ny(rw.t), zf); ctx.fillText(shortDate(rw.expiry).slice(0, 5), q.sx, q.sy + 3); });
+    rows.forEach((rw) => { const q = P(-xw * 1.08, ny(rw.t), ZF); ctx.fillText(`${rw.du} DU · ${shortDate(rw.expiry).slice(0, 5)}`, q.sx, q.sy + 3); });
+    { const q = P(-xw * 1.3, 0, ZF); ctx.fillText(t("PRAZO", "TERM"), q.sx, q.sy + 3); }
     ctx.textAlign = "right";
-    for (const iv of niceTicks(ivLo * 100, ivHi * 100, 4)) { const q = P(-1.06, -1, nz(iv / 100)); ctx.fillText(`${num(iv, 0)}%`, q.sx, q.sy + 3); }
-    // mesh: quads (or triangles with one missing corner), far to near
+    for (const z of zTicks) { const q = P(xw, -yw, nz(z)); ctx.fillText(`${num(z * 100, 1)}%`, q.sx - 6, q.sy + 3); }
+    { const q = P(xw, -yw, ZT); ctx.fillText("IV %", q.sx - 6, q.sy - 8); }
+    // mesh: quads (or triangles with one missing corner), far to near; wire = panel colour lines
     const polys: { pts: { sx: number; sy: number }[]; depth: number; iv: number }[] = [];
     for (let i = 0; i + 1 < grid.length; i++) {
       for (let j = 0; j + 1 < mny.length; j++) {
@@ -457,12 +650,10 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
     }
     polys.sort((a, b) => b.depth - a.depth);
     ctx.lineWidth = 0.6;
-    ctx.strokeStyle = withAlpha(panel, 0.55);
+    ctx.strokeStyle = withAlpha(panel, 0.5);
     for (const pg of polys) {
-      ctx.beginPath();
-      pg.pts.forEach((p, k) => (k ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)));
-      ctx.closePath();
-      ctx.fillStyle = withAlpha(col((pg.iv - ivLo) / (ivHi - ivLo || 1)), 0.9);
+      poly(pg.pts);
+      ctx.fillStyle = withAlpha(col((pg.iv - ivLo) / (ivHi - ivLo || 1)), 0.92);
       ctx.fill();
       ctx.stroke();
     }
@@ -481,7 +672,6 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
     }
     // real quotes (smile points inside the grid range)
     proj = [];
-    const ink = cssVar("--text-primary") || "#fff";
     d.expiries.forEach((e) => {
       const rw = rows.find((x) => x.expiry === e.expiry);
       if (!rw) return;
@@ -496,51 +686,103 @@ function surface3d(d: Surface, view: { yaw: number; pitch: number; zoom: number 
     rows.forEach((rw, i) => grid[i].forEach((iv, j) => {
       if (iv == null) return;
       const q = P(nx(mny[j]), ny(rw.t), nz(iv));
-      proj.push({ sx: q.sx, sy: q.sy, label: `${date(rw.expiry)} · K/F ${num(mny[j] * 100, 1)}% · IV ${ivp(iv, 2)} (${t("malha", "mesh")})` });
+      proj.push({ sx: q.sx, sy: q.sy, i, j, label: `${date(rw.expiry)} · K/F ${num(mny[j] * 100, 1)}% · IV ${ivp(iv, 2)} (${t("malha", "mesh")})` });
     }));
-    if (hover) {
+    // Track: the hovered node's smile (row) and term line (column), on the surface and projected on the walls
+    if (opts.track && hover) {
+      if (hover.i != null && hover.j != null) {
+        const hi = hover.i, hj = hover.j;
+        const path = (pts: { sx: number; sy: number }[], color: string, w: number, dash: number[]) => {
+          if (pts.length < 2) return;
+          ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash);
+          ctx.beginPath(); pts.forEach((p, k) => (k ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy))); ctx.stroke();
+          ctx.setLineDash([]);
+        };
+        const smileC = cssVar("--series-6"), termC = cssVar("--warn");
+        const rowPts = (yv: (y: number) => number) => grid[hi].flatMap((iv, j) => (iv == null ? [] : [P(nx(mny[j]), yv(ny(rows[hi].t)), nz(iv))]));
+        const colPts = (xv: (x: number) => number) => grid.flatMap((g, i) => (g[hj] == null ? [] : [P(xv(nx(mny[hj])), ny(rows[i].t), nz(g[hj]!))]));
+        path(rowPts(() => yw), smileC, 1.6, []);          // smile projected on the y wall
+        path(colPts(() => xw), termC, 1.6, []);           // term line projected on the x wall
+        path(rowPts((y) => y), smileC, 2, []);
+        path(colPts((x) => x), termC, 2, []);
+        // value marks on the walls
+        const iv = grid[hi][hj]!;
+        const box = (q: { sx: number; sy: number }, text: string, color: string, align: CanvasTextAlign) => {
+          ctx.textAlign = align;
+          const w = ctx.measureText(text).width + 8, x0 = align === "right" ? q.sx - w : q.sx;
+          ctx.fillStyle = withAlpha(panel, 0.9); ctx.fillRect(x0, q.sy - 8, w, 15);
+          ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, q.sy - 7.5, w - 1, 14);
+          ctx.fillStyle = ink; ctx.fillText(text, align === "right" ? q.sx - 4 : q.sx + 4, q.sy + 3);
+        };
+        box(P(xw, -yw, nz(iv)), `${num(iv * 100, 1)}%`, termC, "right");
+        box(P(nx(mny[hj]), -yw * 1.12, ZF), `${num(mny[hj] * 100, 0)}%`, smileC, "left");
+      }
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(hover.sx, hover.sy, 4, 0, Math.PI * 2); ctx.stroke();
     }
+    bar.hidden = !opts.legend;
   };
   let frame = 0;
   const redraw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; paint(); }); };
   const ro = new ResizeObserver(redraw);
   ro.observe(cv);
-  const mo = new MutationObserver(() => { paintBar(); redraw(); });   // theme switch: canvas colours come from tokens
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const dispose = () => { cancelAnimationFrame(frame); ro.disconnect(); mo.disconnect(); };
+  const offTheme = onThemeChange(redraw);   // theme / palette switch: the canvas colours come from tokens
+  const dispose = () => { cancelAnimationFrame(frame); ro.disconnect(); offTheme(); };
 
+  const readout = (h: Hit | null) => {
+    if (!h) { tipBox.replaceChildren(); return; }
+    tipBox.style.left = `${Math.round(h.sx + 14)}px`;
+    tipBox.style.top = `${Math.round(h.sy - 10)}px`;
+    if (h.i != null && h.j != null) {
+      const rw = rows[h.i];
+      fill(tipBox, el("div", {}, `${t("Prazo", "Term")}: ${rw.du} DU · ${date(rw.expiry)}`),
+        el("div", {}, `Moneyness: ${num(mny[h.j] * 100, 1)}%`), el("div", {}, `${t("Volatilidade", "Volatility")}: ${ivp(grid[h.i][h.j], 2)}`));
+    } else fill(tipBox, el("div", {}, h.label));
+  };
   let drag: { x: number; y: number } | null = null;
-  cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointerdown", (e) => { if (!opts.rotate) return; drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", (e) => {
     if (drag) {
       view.yaw += (e.clientX - drag.x) * 0.01;
       view.pitch = Math.max(0.02, Math.min(1.5, view.pitch + (e.clientY - drag.y) * 0.01));
       drag = { x: e.clientX, y: e.clientY };
-      hover = null; tipBox.textContent = "";
+      hover = null; readout(null);
       redraw();
       return;
     }
+    if (!opts.track) return;
     const r = cv.getBoundingClientRect();
     const mx = e.clientX - r.left, my = e.clientY - r.top;
-    let best: typeof hover = null, bd = 144;
+    let best: Hit | null = null, bd = 144;
     for (const p of proj) { const dd = (p.sx - mx) ** 2 + (p.sy - my) ** 2; if (dd < bd) { bd = dd; best = p; } }
-    if (best !== hover) { hover = best; tipBox.textContent = best ? best.label : ""; redraw(); }
+    if (best !== hover) {
+      hover = best; readout(best); redraw();
+      if (best?.i != null && best.j != null) onPick(best.i, best.j + c0);
+    }
   });
   const end = () => { drag = null; };
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
-  cv.addEventListener("pointerleave", () => { if (!drag && hover) { hover = null; tipBox.textContent = ""; redraw(); } });
+  cv.addEventListener("pointerleave", () => { if (!drag && hover) { hover = null; readout(null); redraw(); } });
   cv.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom = Math.max(0.5, Math.min(2.5, view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); redraw(); }, { passive: false });
   cv.addEventListener("dblclick", () => { Object.assign(view, DEF); redraw(); });
 
-  function paintBar() {
-    const col = ramp();
-    const stops = Array.from({ length: 11 }, (_, i) => `${col(i / 10)} ${i * 10}%`).join(", ");
-    fill(bar, el("span", {}, ivp(ivLo, 0)), el("i", { style: { background: `linear-gradient(90deg, ${stops})` } }), el("span", {}, ivp(ivHi, 0)));
-  }
-  paintBar();
-  return { node: wrap, dispose };
+  // colour scale: the same ramp as a CSS gradient of the tokens (volsurface.css), so it follows the theme by itself
+  fill(bar, el("span", {}, ivp(ivLo, 0)), el("i"), el("span", {}, ivp(ivHi, 0)));
+  const ctl: Ctl3d = {
+    redraw: () => { if (!opts.track) { hover = null; readout(null); } redraw(); },
+    zoom: (f) => { view.zoom = Math.max(0.5, Math.min(2.5, view.zoom * f)); redraw(); },
+    flat: () => { view.yaw = 0; view.pitch = 1.5; redraw(); },
+    reset: () => { Object.assign(view, DEF); redraw(); },
+    copy: () => {
+      paint();
+      cv.toBlob((b) => {
+        if (!b || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") { toast(t("Não foi possível copiar a imagem", "Could not copy the image")); return; }
+        navigator.clipboard.write([new ClipboardItem({ "image/png": b })])
+          .then(() => toast(t("Imagem copiada", "Image copied")), () => toast(t("Não foi possível copiar a imagem", "Could not copy the image")));
+      }, "image/png");
+    },
+  };
+  return { node: wrap, dispose, ctl };
 }

@@ -3,7 +3,7 @@
 // (shell/ribbon.ts) its headlines to announceNews(); new ones reach the user as a system notification (Web
 // Notifications API, when the WebView offers it, permission was granted and the app is in the background) or else as
 // a card in an in-app stack. Off until switched on from the toggle in the ALRT/SALT toolbars; the choice is kept in
-// localStorage.
+// localStorage. The cards' look: shell/shell.css (.ntf-stack, .ntf).
 import { t } from "./format";
 import { load, save } from "./state";
 import { el, toast } from "./ui";

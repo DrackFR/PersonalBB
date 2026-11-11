@@ -4,7 +4,6 @@
 // actual-vs-fitted charts), 3) rolling coefficients and t-statistics, 4) how to read each diagnostic.
 // Command: REG <y> ON <x1>,<x2>,… [LEVEL|DIFF|RET|PCT] [D|W|M] [<n>Y] [HC0|HC1|HC3|HAC[<L>]] [AR1] [ROLL<n>] [NOCONST]
 // or with keywords: REG SGS:433 ON SGS:4390,PETR4 FREQ=M TR=LEVEL,RET COV=HAC LAGS=6 ROLL=36.
-import "./sdiag.css";
 import "./reg.css";
 import { api, qs } from "../api";
 import { register, withMarket } from "../command";
@@ -37,20 +36,20 @@ register({
       const q = { ...p, ...o };
       v.retail(toTails(q));
     };
-    const yIn = el("input", { class: "sd-id", value: p.y ?? "", placeholder: t("y (PETR4, SGS:433)", "y (PETR4, SGS:433)") }) as HTMLInputElement;
-    const xIn = el("input", { class: "sd-id rg-x", value: p.x.join(","), placeholder: t("x1,x2,… (SGS:4390,^BVSP)", "x1,x2,… (SGS:4390,^BVSP)") }) as HTMLInputElement;
+    const yIn = el("input", { class: "field rg-y", value: p.y ?? "", placeholder: t("y (PETR4, SGS:433)", "y (PETR4, SGS:433)") }) as HTMLInputElement;
+    const xIn = el("input", { class: "field rg-x", value: p.x.join(","), placeholder: t("x1,x2,… (SGS:4390,^BVSP)", "x1,x2,… (SGS:4390,^BVSP)") }) as HTMLInputElement;
     const enter = (e: KeyboardEvent) => {
       if (e.key !== "Enter") return;
       go({ y: asId(yIn.value), x: splitTop(xIn.value).map(asId) });
     };
     yIn.addEventListener("keydown", enter);
     xIn.addEventListener("keydown", enter);
-    const chip = (label: string, on: boolean, title: string, run: () => void) => el("button", { class: `chip ${on ? "on" : ""}`, title, onclick: run }, label);
-    v.tool.replaceChildren(yIn, el("span", { class: "sd-lbl" }, "ON"), xIn, el("span", { class: "sd-gap" }),
+    const chip = (label: string, on: boolean, title: string, run: () => void) => el("button", { class: `chip ${on ? "on" : ""}`, "aria-pressed": String(on), title, onclick: run }, label);
+    v.tool.replaceChildren(yIn, el("span", { class: "cap" }, "ON"), xIn, el("span", { class: "tb-gap" }),
       ...TRS.filter((x) => x !== "LOGRET").map((x) => chip(x, p.tr === x, t("Transformação de todas as variáveis", "Transform of every variable"), () => go({ tr: p.tr === x ? undefined : x }))),
-      el("span", { class: "sd-gap" }),
+      el("span", { class: "tb-gap" }),
       ...FREQS.map((f) => chip(f, p.freq === f, t("Reamostrar pelo último valor do período", "Resample by last value of the period"), () => go({ freq: p.freq === f ? undefined : f }))),
-      el("span", { class: "sd-gap" }),
+      el("span", { class: "tb-gap" }),
       ...["HC3", "HAC"].map((c) => chip(c, p.cov === c, t("Erros-padrão robustos", "Robust standard errors"), () => go({ cov: p.cov === c ? undefined : c }))),
       chip("AR1", p.method === "GLSAR", t("GLS com erros AR(1)", "GLS with AR(1) errors"), () => go({ method: p.method ? undefined : "GLSAR" })));
     if (!p.y || !p.x.length) {
@@ -83,7 +82,7 @@ const NS = "http://www.w3.org/2000/svg";
 function lineChart(dates: string[], lines: { name: string; ys: (number | null)[]; cls: string }[], refs: { y: number; label?: string }[] = [], w = 760, h = 200): SVGSVGElement {
   const s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  s.setAttribute("class", "sd-svg");
+  s.setAttribute("class", "rg-svg");
   const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
     const e = document.createElementNS(NS, tag);
     for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
@@ -102,14 +101,14 @@ function lineChart(dates: string[], lines: { name: string; ys: (number | null)[]
   const Y = (y: number) => T + (1 - (y - lo) / (hi - lo)) * (h - T - B);
   for (let i = 0; i <= 4; i++) {
     const y = lo + ((hi - lo) * i) / 4;
-    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), class: "sd-grid" });
-    add("text", { x: L - 4, y: Y(y) + 3, "text-anchor": "end", class: "sd-ax" }, fmt(y));
+    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), class: "rg-grid" });
+    add("text", { x: L - 4, y: Y(y) + 3, "text-anchor": "end", class: "rg-ax" }, fmt(y));
   }
   for (let i = 0; i <= 4; i++) {
     const k = Math.round(((dates.length - 1) * i) / 4);
-    add("text", { x: X(k), y: h - 6, "text-anchor": i === 0 ? "start" : i === 4 ? "end" : "middle", class: "sd-ax" }, dates[k].slice(0, 10));
+    add("text", { x: X(k), y: h - 6, "text-anchor": i === 0 ? "start" : i === 4 ? "end" : "middle", class: "rg-ax" }, dates[k].slice(0, 10));
   }
-  for (const r of refs) add("line", { x1: L, x2: w - R, y1: Y(r.y), y2: Y(r.y), class: r.y === 0 ? "sd-zero" : "sd-ref" });
+  for (const r of refs) add("line", { x1: L, x2: w - R, y1: Y(r.y), y2: Y(r.y), class: r.y === 0 ? "rg-zero" : "rg-ref" });
   for (const l of lines) {
     const seg: string[] = [];
     l.ys.forEach((y, i) => { if (y != null) seg.push(`${X(i).toFixed(1)},${Y(y).toFixed(1)}`); });
@@ -117,7 +116,7 @@ function lineChart(dates: string[], lines: { name: string; ys: (number | null)[]
   }
   return s;
 }
-const fig = (s: SVGSVGElement) => el("div", { class: "sd-fig" }, s);
+const fig = (s: SVGSVGElement) => el("div", { class: "rg-fig" }, s);
 const legend = (items: [string, string][]) => el("div", { class: "rg-leg" }, ...items.map(([cls, name]) => el("span", {}, el("i", { class: cls }), name)));
 
 // ------------------------------------------------------------------ the screen
@@ -142,7 +141,7 @@ function renderReg(v: View, d: any) {
   ], `${fTip ? fTip + ". " : ""}${t("* R² não centrado (sem intercepto). DW é só referência (veja Breusch–Godfrey). AIC/BIC: k conta os coeficientes sem σ² (difere em 2 do AIC(lm) do R).",
        "* uncentred R² (no intercept). DW is a reference only (see Breusch–Godfrey). AIC/BIC: k counts the coefficients without σ² (differs by 2 from R's AIC(lm)).")}`);
   const warns = (d.warnings as any[]).map((w) => el("div", { class: w.level === "warn" ? "" : "rg-info" }, `${w.level === "warn" ? "⚠" : "ℹ"} ${t(w.pt, w.en)}`));
-  const warnBox = warns.length ? el("div", { class: "sd-warn" }, ...warns) : null;
+  const warnBox = warns.length ? el("div", { class: "note warn rg-warn" }, ...warns) : null;
 
   const coefCols: Col<any>[] = [
     { key: "name", label: t("Variável", "Variable") },
@@ -190,14 +189,14 @@ function renderReg(v: View, d: any) {
     { key: "dropped", label: t("Descartadas", "Dropped"), num: true, cls: (_v, r) => (r.dropped ? "down" : "") },
   ];
 
-  const page1 = () => el("div", { class: "scr-page sd-page" }, warnBox,
+  const page1 = () => el("div", { class: "scr-page rg-page" }, warnBox,
     box(boxHead(1, t("Coeficientes", "Coefficients")), table(d.coefs, coefCols),
       el("div", { class: "scr-note" }, t(`Variável dependente: ${d.y}. t com ${f.df_resid} graus de liberdade; ${covLabel}. Amostra ${d.align.first ?? ""} … ${d.align.last ?? ""}.`,
         `Dependent variable: ${d.y}. t with ${f.df_resid} degrees of freedom; ${covLabel}. Sample ${d.align.first ?? ""} … ${d.align.last ?? ""}.`))),
     box(boxHead(2, t("Diagnósticos dos resíduos", "Residual diagnostics")), table(diagRows, diagCols),
       el("div", { class: "scr-note" }, t("Verde: não rejeita H0 a 5% (nada a corrigir); vermelho: rejeita (a hipótese do modelo falha — veja a aba Ajuda). Não rejeitar não prova que H0 vale.",
         "Green: H0 not rejected at 5% (nothing to fix); red: rejected (the model assumption fails — see the Help tab). Not rejecting does not prove H0."))),
-    el("div", { class: "sd-two" },
+    el("div", { class: "rg-two" },
       box(boxHead(3, t("Multicolinearidade", "Multicollinearity")), table(d.vif, vifCols),
         el("div", { class: "scr-note" }, t(`Número de condição: ${fmt(cond.unscaled)} (matriz original) · ${fmt(cond.scaled)} (colunas equilibradas; > 30 sugere quase-singularidade, Belsley).`,
           `Condition number: ${fmt(cond.unscaled)} (raw matrix) · ${fmt(cond.scaled)} (equilibrated columns; > 30 suggests near-singularity, Belsley).`))),
@@ -208,20 +207,20 @@ function renderReg(v: View, d: any) {
             `Transforms are computed after the join (same horizon for every variable). Rows dropped for a period gap: ${d.align.span_dropped}. Duplicate dates removed: ${(d.align.duplicates as any[]).reduce((a, x) => a + x.rows, 0)}.`)))));
 
   const S = d.series;
-  const page2 = () => el("div", { class: "scr-page sd-page" },
-    box(boxHead(1, t("Resíduos", "Residuals")), fig(lineChart(S.dates, [{ name: "e", ys: S.resid, cls: "sd-line" }], [{ y: 0 }])),
+  const page2 = () => el("div", { class: "scr-page rg-page" },
+    box(boxHead(1, t("Resíduos", "Residuals")), fig(lineChart(S.dates, [{ name: "e", ys: S.resid, cls: "rg-line" }], [{ y: 0 }])),
       el("div", { class: "scr-note" }, t("Resíduos = y − ŷ. Procure tendência, ondas (autocorrelação), variância que muda no tempo (heterocedasticidade) e picos isolados.",
         "Residuals = y − ŷ. Look for trends, waves (autocorrelation), variance that changes over time (heteroskedasticity) and isolated spikes."))),
     box(boxHead(2, t("Observado × ajustado", "Actual × fitted")), legend([["rg-a", t("observado", "actual")], ["rg-b", t("ajustado", "fitted")]]),
-      fig(lineChart(S.dates, [{ name: "y", ys: S.y, cls: "sd-line" }, { name: "ŷ", ys: S.fitted, cls: "rg-fit" }]))));
+      fig(lineChart(S.dates, [{ name: "y", ys: S.y, cls: "rg-line" }, { name: "ŷ", ys: S.fitted, cls: "rg-fit" }]))));
 
   const R = d.rolling;
   const page3 = () => {
     if (!R) return el("div", { class: "scr-page" }, el("div", { class: "scr-note" },
       t("Adicione ROLL<n> ao comando (ex.: REG PETR4 ON ^BVSP W ROLL52) para ajustar janelas móveis de n observações.", "Add ROLL<n> to the command (e.g. REG PETR4 ON ^BVSP W ROLL52) to fit rolling windows of n observations.")));
-    return el("div", { class: "scr-page sd-page" },
+    return el("div", { class: "scr-page rg-page" },
       ...R.series.map((s: any, i: number) => box(boxHead(i + 1, t(`${s.name}: coeficiente móvel (janela ${R.window})`, `${s.name}: rolling coefficient (window ${R.window})`)),
-        fig(lineChart(R.dates, [{ name: s.name, ys: s.beta, cls: "sd-line" }], [{ y: 0 }], 760, 150)),
+        fig(lineChart(R.dates, [{ name: s.name, ys: s.beta, cls: "rg-line" }], [{ y: 0 }], 760, 150)),
         el("div", { class: "rg-sub" }, t("t móvel (linhas tracejadas: ±1,96)", "rolling t (dashed lines: ±1.96)")),
         fig(lineChart(R.dates, [{ name: "t", ys: s.t, cls: "rg-fit" }], [{ y: 1.96 }, { y: -1.96 }, { y: 0 }], 760, 110)))),
       el("div", { class: "scr-note" }, t("t móvel com erros-padrão não robustos em cada janela; janelas sobrepostas não são independentes. Coeficientes que mudam de sinal ou saem da faixa indicam instabilidade (quebra estrutural).",
@@ -229,7 +228,7 @@ function renderReg(v: View, d: any) {
   };
 
   const H = (pt: string, en: string, ptx: string, enx: string) => el("div", { class: "rg-help" }, el("b", {}, t(pt, en)), el("div", {}, t(ptx, enx)));
-  const page4 = () => el("div", { class: "scr-page sd-page" }, box(boxHead(1, t("Como ler cada diagnóstico", "How to read each diagnostic")),
+  const page4 = () => el("div", { class: "scr-page rg-page" }, box(boxHead(1, t("Como ler cada diagnóstico", "How to read each diagnostic")),
     H("Coeficientes, t e p", "Coefficients, t and p", "t = coef/EP; o p é a probabilidade, se o coeficiente verdadeiro fosse 0, de ver um |t| tão grande (distribuição t, gl = n − k). IC 95% = coef ± t·EP. Com EP robustos o t é assintótico.", "t = coef/SE; p is the probability, if the true coefficient were 0, of a |t| this large (t distribution, df = n − k). 95% CI = coef ± t·SE. With robust SEs t is asymptotic."),
     H("R², R² ajustado, F", "R², adjusted R², F", "R² = fração da variância de y explicada; o ajustado penaliza regressores a mais. F testa se TODOS os coeficientes (exceto o intercepto) são zero. Em níveis de séries com tendência o R² é alto por construção — veja o aviso de regressão espúria.", "R² = share of y's variance explained; the adjusted one penalises extra regressors. F tests whether ALL coefficients (except the intercept) are zero. With trending levels R² is high by construction — see the spurious-regression warning."),
     H("Durbin–Watson", "Durbin–Watson", "Soma dos quadrados das diferenças dos resíduos sobre a soma dos quadrados: ≈ 2(1 − ρ̂). Perto de 2 = sem autocorrelação de 1ª ordem; < 1,5 positiva (EP subestimados, t inflados). Sem p-valor exato (depende dos regressores) e inválido com y defasado como regressor.", "Sum of squared residual differences over the sum of squares: ≈ 2(1 − ρ̂). Near 2 = no first-order autocorrelation; < 1.5 positive (understated SEs, inflated t). No exact p-value (depends on the regressors) and invalid with a lagged y as regressor."),

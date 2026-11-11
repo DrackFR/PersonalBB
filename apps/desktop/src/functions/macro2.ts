@@ -2,16 +2,18 @@
 // rates) and CENB (Copom / FOMC resource hub).
 import { api } from "../api";
 import { register } from "../command";
+import { flagged } from "../design/marks";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { ExportData, View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
-import { lightInk } from "./charts";
 import { canView, openDoc } from "./docview";
+import "./macro.css";
+import { seg, svgBox, swatch, tbGap } from "./macrokit";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const sNum = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}`);
 const rate = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${num(x, d)}%`);
-const gap = () => el("span", { style: { width: "6px" } });
+const gap = tbGap;
 const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
   el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
 const kv = (k: string, val: string, title?: string, cls = "") => el("span", { class: `covchip ${cls}`, title }, `${k} `, el("b", {}, val));
@@ -27,19 +29,7 @@ const month = (ym?: string | null) => {
 const openLink = (v: View, url: string, back: () => void) =>
   canView(url) ? openDoc(v, { link: url }, back) : window.open(url, "_blank", "noopener");
 
-// Panel-local styles (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("macro2-style")) return;
-  document.head.append(el("style", { id: "macro2-style" },
-    ".m2-prob { display: inline-flex; width: 64px; height: 8px; vertical-align: middle; margin-right: 6px; background: var(--bg-raised); }" +
-    ".m2-prob span { display: block; height: 100%; }" +
-    ".m2-links { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; }" +
-    ".m2-doc { padding: 0 6px; height: 17px; font-size: 11px; }" +
-    "table.grid td.m2-interp { font-style: italic; }" +
-    ".m2-reader { padding: 6px 12px 16px; max-width: 920px; line-height: 1.5; user-select: text; }" +
-    ".m2-reader p { margin: 0 0 8px; }" +
-    ".m2-reader h3 { margin: 12px 0 6px; font-size: 13px; color: var(--text-primary); }"));
-}
+// Panel styles: functions/macro.css (m2-*).
 
 // ------------------------------------------------------------------ GLCO
 const GLCO_TAILS: Record<string, string> = {
@@ -64,8 +54,8 @@ register({
   async render(v) {
     const sel = v.ctx.tails.map((x) => GLCO_TAILS[x]).filter(Boolean);
     const show = (id: string) => !sel.length || sel.includes(id);
-    v.tool.replaceChildren(chip(t("Todos", "All"), !sel.length, () => v.retail([])), gap(),
-      ...GLCO_CHIPS.map(([id, pt, en]) => chip(t(pt, en), sel.includes(id), () => v.retail([Object.keys(GLCO_TAILS).find((k) => GLCO_TAILS[k] === id)!]))),
+    v.tool.replaceChildren(seg([{ label: t("Todos", "All"), on: !sel.length, run: () => v.retail([]) },
+      ...GLCO_CHIPS.map(([id, pt, en]) => ({ label: t(pt, en), on: sel.includes(id), run: () => v.retail([Object.keys(GLCO_TAILS).find((k) => GLCO_TAILS[k] === id)!]) }))]),
       gap(), chip("WEI", false, () => v.run("WEI")), chip("FUT", false, () => v.run("FUT BGI")));
     const paint = async (first: boolean) => {
       if (first) loading(v, "brapi · EIA");
@@ -128,7 +118,7 @@ register({
 });
 
 // ------------------------------------------------------------------ WIRP
-const OUTCOME_COLOR = (bp: number) => (bp < 0 ? "#4da6ff" : bp > 0 ? "#ffb000" : "#8c8c8c");
+const OUTCOME_COLOR = (bp: number) => (bp < 0 ? "var(--series-1)" : bp > 0 ? "var(--series-2)" : "var(--text-faint)");
 const outcome = (bp: number) => (bp === 0 ? t("manter", "hold") : `${bp > 0 ? "+" : "−"}${Math.abs(bp)}`);
 
 /** Two-outcome split as a bar plus "−25: 75% · 0: 25%" (most likely first). */
@@ -142,31 +132,20 @@ function probCell(p: any): Node | null {
 
 /** Implied path vs Focus (BR) or vs today's rate (US): step lines over the meetings. */
 function stepChart(xs: string[], lines: { color: string; dash?: string; values: (number | null)[] }[], base: number | null, w = 620, h = 170): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", String(w));
-  svg.setAttribute("height", String(h));
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
-    const e = document.createElementNS(ns, tag);
-    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
-    if (text) e.textContent = text;
-    svg.append(e);
-  };
+  const { s: svg, add } = svgBox(w, h, { cls: "mk-svg", fixed: true });
   const ys = [...lines.flatMap((l) => l.values), base].filter((y): y is number => y != null);
   if (!ys.length || !xs.length) return svg;
   const lo = Math.floor(Math.min(...ys) * 4) / 4 - 0.125, hi = Math.ceil(Math.max(...ys) * 4) / 4 + 0.125;
   const L = 44, R = 10, T = 8, B = 22;
   const X = (i: number) => L + ((i + 0.5) / xs.length) * (w - L - R);
   const Y = (y: number) => T + ((hi - y) / (hi - lo || 1)) * (h - T - B);
-  add("rect", { x: 0, y: 0, width: w, height: h, fill: "#000" });
   const step = hi - lo > 3 ? 1 : hi - lo > 1 ? 0.5 : 0.25;
   for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) {
-    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "#1f1f1f" });
-    add("text", { x: L - 4, y: Y(y) + 3, fill: "#8c8c8c", "font-size": 10, "text-anchor": "end" }, num(y, 2));
+    add("line", { x1: L, x2: w - R, y1: Y(y), y2: Y(y), stroke: "var(--chart-grid)" });
+    add("text", { x: L - 4, y: Y(y) + 3, fill: "var(--chart-axis)", "font-size": 10, "text-anchor": "end" }, num(y, 2));
   }
-  xs.forEach((x, i) => { if (xs.length <= 12 || i % 2 === 0) add("text", { x: X(i), y: h - 6, fill: "#8c8c8c", "font-size": 10, "text-anchor": "middle" }, x); });
-  if (base != null) add("line", { x1: L, x2: w - R, y1: Y(base), y2: Y(base), stroke: "#555", "stroke-dasharray": "4 3" });
+  xs.forEach((x, i) => { if (xs.length <= 12 || i % 2 === 0) add("text", { x: X(i), y: h - 6, fill: "var(--chart-axis)", "font-size": 10, "text-anchor": "middle" }, x); });
+  if (base != null) add("line", { x1: L, x2: w - R, y1: Y(base), y2: Y(base), stroke: "var(--text-faint)", "stroke-dasharray": "4 3" });
   for (const l of lines) {
     const pts = l.values.map((y, i) => (y == null ? null : `${X(i)},${Y(y)}`)).filter(Boolean);
     if (pts.length) add("polyline", { points: pts.join(" "), fill: "none", stroke: l.color, "stroke-width": 1.8, ...(l.dash ? { "stroke-dasharray": l.dash } : {}) });
@@ -175,9 +154,9 @@ function stepChart(xs: string[], lines: { color: string; dash?: string; values: 
   return svg;
 }
 
-const legend = (items: [string, string, string?][]) => el("div", { class: "chips", style: { padding: "2px 6px" } },
-  ...items.map(([label, color, dash]) => el("span", { class: "covchip" }, el("span", { style: { display: "inline-block", width: "16px",
-    borderTop: `2px ${dash ? "dashed" : "solid"} ${color}`, verticalAlign: "middle", marginRight: "4px" } }), label)));
+const legend = (items: [string, string, string?][]) => el("div", { class: "mk-legend" },
+  ...items.map(([label, color, dash]) => el("span", {}, swatch(color, dash ? "dashed" : "solid"), label)));
+const INK = { line: "var(--chart-line)", focus: "var(--series-2)", base: "var(--text-faint)" };
 
 register({
   name: "WIRP",
@@ -190,9 +169,8 @@ register({
     "Implied rates per policy meeting. BR: implied Selic at each Copom meeting from the DI1 curve (B3 settlements via brapi Pro): the CDI is a step function that moves only on each decision's effective date (next business day) and is solved meeting by meeting from today's CDI (SGS 4389), using the last liquid DI1 maturity before the following meeting (DU/252). Only liquid maturities are used (volume ≥ 5% of the most traded); when two or more meetings fall between liquid maturities, equal steps are assumed (⊕). Implied Selic = implied CDI + today's Selic − CDI gap. Compared with the Focus median per meeting. US: implied effective fed funds rate (EFFR) after each FOMC meeting from 30-day fed funds futures (ZQ, CME via brapi, minutes delayed), CME FedWatch's simplified method (month average = days before × old rate + days after × new rate; the next month when the meeting falls in the last days), anchored on FRED's EFFR; current target range from FRED. Probabilities: linear split between the two 25 bp multiples around the implied change (e.g. −37 bp → 52% −25 / 48% −50) — the market shorthand, no risk premium: the DI curve carries a term premium, so distant meetings tend to read high.",
   ],
   async render(v) {
-    ensureStyle();
     const region = v.ctx.tails.includes("US") ? "US" : "BR";
-    v.tool.replaceChildren(chip("Copom (BR)", region === "BR", () => v.retail(["BR"])), chip("FOMC (US)", region === "US", () => v.retail(["US"])), gap(),
+    v.tool.replaceChildren(seg([{ label: "Copom (BR)", on: region === "BR", run: () => v.retail(["BR"]) }, { label: "FOMC (US)", on: region === "US", run: () => v.retail(["US"]) }]), gap(),
       ...(region === "BR" ? [chip("FOCUS COPOM", false, () => v.run("FOCUS COPOM")), chip("FUT DI1", false, () => v.run("FUT DI1")), chip("CURVE BR", false, () => v.run("CURVE BR"))]
         : [chip("SERIES DFF", false, () => v.run("SERIES FRED:DFF 1Y"))]),
       chip("CENB", false, () => v.run("CENB")));
@@ -239,15 +217,15 @@ function renderWirpBR(v: View, d: any) {
   ];
   const xs = ms.map((m: any) => m.key.replace(/^R(\d)\/20(\d\d)$/, "R$1/$2"));
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "mk-info" },
       kv(t("Pregão DI1", "DI1 session"), date(d.session)), kv("CDI", rate(d.cdi), `SGS 4389 · ${date(d.cdi_date)}`),
       kv(t("Selic meta", "Selic target"), rate(d.selic), `${t("diferença Selic − CDI", "Selic − CDI gap")} ${num(d.spread, 2)} p.p.`),
       d.first_vertex ? kv(d.first_vertex.symbol, rate(d.first_vertex.rate, 3), t("1º vértice: deve ficar perto do CDI", "1st vertex: should sit near the CDI")) : null,
       kv("Focus", date(d.focus_date))),
-    el("div", { style: { padding: "2px 6px" } }, stepChart(xs, [
-      { color: lightInk(), values: ms.map((m: any) => m.selic) },
-      { color: "#ffb000", dash: "3 3", values: ms.map((m: any) => m.focus) }], d.selic)),
-    legend([[t("Selic implícita (DI1)", "Implied Selic (DI1)"), lightInk()], [t("Focus (mediana)", "Focus (median)"), "#ffb000", "3 3"], [t("Selic hoje", "Selic today"), "#555", "4 3"]]),
+    stepChart(xs, [
+      { color: INK.line, values: ms.map((m: any) => m.selic) },
+      { color: INK.focus, dash: "3 3", values: ms.map((m: any) => m.focus) }], d.selic),
+    legend([[t("Selic implícita (DI1)", "Implied Selic (DI1)"), INK.line], [t("Focus (mediana)", "Focus (median)"), INK.focus, "3 3"], [t("Selic hoje", "Selic today"), INK.base, "4 3"]]),
     table(ms, cols, { numbered: true }),
     el("div", { class: "note" }, t(
       "Bootstrap do DI1 (DU/252): CDI em degraus nas datas de efetivação do Copom, a partir do CDI de hoje; cada reunião resolvida com o último vencimento líquido antes da seguinte (⊕ = reuniões entre vencimentos líquidos, passos iguais). Sem ajuste de prêmio a termo. Probabilidades: divisão linear entre os dois múltiplos de 25 bp vizinhos.",
@@ -283,11 +261,11 @@ function renderWirpUS(v: View, d: any) {
   const errs = Object.entries(d.errors ?? {});
   const xs = ms.map((m: any) => month(m.decision.slice(0, 7)));
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "4px 6px" } },
+    el("div", { class: "mk-info" },
       d.target ? kv(t("Faixa-alvo", "Target range"), `${num(d.target.lo, 2)}–${num(d.target.hi, 2)}%`, `FRED DFEDTARL/DFEDTARU · ${date(d.target.date)}`) : null,
       kv(t("Âncora", "Anchor"), `${num(d.r0, 2)}%`, d.anchor), d.effr ? kv("EFFR", rate(d.effr.value), `FRED DFF · ${date(d.effr.date)}`) : null),
-    ms.length ? el("div", { style: { padding: "2px 6px" } }, stepChart(xs, [{ color: lightInk(), values: ms.map((m: any) => m.rate) }], d.r0)) : null,
-    ms.length ? legend([[t("EFFR implícita após a reunião", "Implied EFFR after the meeting"), lightInk()], [t("âncora (hoje)", "anchor (today)"), "#555", "4 3"]]) : null,
+    ms.length ? stepChart(xs, [{ color: INK.line, values: ms.map((m: any) => m.rate) }], d.r0) : null,
+    ms.length ? legend([[t("EFFR implícita após a reunião", "Implied EFFR after the meeting"), INK.line], [t("âncora (hoje)", "anchor (today)"), INK.base, "4 3"]]) : null,
     ms.length ? table(ms, cols, { numbered: true }) : el("div", { class: "empty" }, t("Nenhuma reunião do FOMC coberta pelos contratos cotados", "No FOMC meeting covered by the quoted contracts")),
     el("div", { class: "note" }, t(
       "Futuros de fed funds de 30 dias liquidam em 100 − média da EFFR do mês. Mês com reunião no dia d de N: média = d/N × taxa anterior + (N−d)/N × nova taxa; mês sem reunião reancora a cadeia; reunião nos últimos 10 dias usa o mês seguinte (convenção do FedWatch). Preços com atraso de minutos (brapi). Probabilidades: divisão linear entre os dois múltiplos de 25 bp vizinhos.",
@@ -310,7 +288,6 @@ register({
     "Swap rates by tenor. Brazil: DI × pré and DI × IPCA (real coupon) from B3's Market Rates for Swaps (the daily TS file of the Pesquisa por Pregão), at standard calendar-day tenors (1M … 30Y), with implied inflation and bp changes vs the previous session, 1 week and 1 month earlier (each from its own file). Tenors that are not file vertices are interpolated flat-forward on business days (in italics). If no B3 file can be read, the pré curve is derived from DI1 settlements and labelled so (1-day Δ only). US: Treasury par yields (official Treasury CSV) with 1D/1W/1M/1Y Δ — there is no free USD swap curve (SOFR OIS; ICE swap rates left FRED in 2022), so SOFR overnight (FRED) is shown as the floating-leg reference.",
   ],
   async render(v) {
-    ensureStyle();
     v.tool.replaceChildren(chip("CURVE BR", false, () => v.run("CURVE BR")), chip("CURVE US", false, () => v.run("CURVE US")),
       chip("WIRP", false, () => v.run("WIRP")), chip("YIELDS", false, () => v.run("YIELDS")));
     loading(v, "B3 · US Treasury");
@@ -337,12 +314,12 @@ register({
         el("div", { class: "sect" }, br?.method === "di1"
           ? t("Brasil — curva pré derivada do DI1 (arquivo de swaps da B3 indisponível)", "Brazil — pré curve derived from DI1 (B3 swap file unavailable)")
           : t("Brasil — Taxas de Mercado para Swaps (B3)", "Brazil — Market Rates for Swaps (B3)")),
-        br ? el("div", { class: "chips", style: { padding: "4px 6px" } },
+        br ? el("div", { class: "mk-info" },
           kv(t("Pregão", "Session"), date(br.date)), kv(t("Fonte", "Source"), br.source),
           kv(t("Base", "Basis"), t("% a.a., 252 dias úteis", "% p.a., 252 business days"))) : null,
         br ? table(br.tenors, brCols, { numbered: true }) : el("div", { class: "empty" }, t("Curva brasileira indisponível", "Brazilian curve unavailable")),
         el("div", { class: "sect" }, t("EUA — Treasuries, rendimento par", "US — Treasury par yields")),
-        us ? el("div", { class: "chips", style: { padding: "4px 6px" } },
+        us ? el("div", { class: "mk-info" },
           kv(t("Data", "Date"), date(us.date)), kv(t("Fonte", "Source"), us.source ?? "—"),
           us.sofr ? kv("SOFR", rate(us.sofr.value), `FRED SOFR · ${date(us.sofr.date)} · Δ ${sNum(us.sofr.d1D)} bp`) : null) : null,
         us ? table(us.tenors, usCols, { numbered: true, onRow: () => v.run("CURVE US") }) : el("div", { class: "empty" }, t("Curva dos EUA indisponível", "US curve unavailable")),
@@ -374,7 +351,6 @@ register({
     "Monetary-policy document hub. Copom (BCB): current Selic, upcoming meetings (number, dates, 18:30 decision, minutes due the following Tuesday at 08:00, Focus median) and recent decisions with the statement and minutes readable right here (BCB site text) plus the minutes PDF. FOMC (Fed): current target range (FRED), upcoming meetings (* = with projections; minutes due ≈ 3 weeks later, an estimate) and recent meetings with links to the statement (HTML/PDF), implementation note, press conference, projections and minutes (with release date), read from the Fed's calendar page. Fixed links to each bank's main pages. External documents open in the system browser (the internal viewer only takes CVM/SEC).",
   ],
   async render(v) {
-    ensureStyle();
     v.tool.replaceChildren(chip("CAL", false, () => v.run("CAL")), chip("FOCUS COPOM", false, () => v.run("FOCUS COPOM")),
       chip("WIRP BR", false, () => v.run("WIRP BR")), chip("WIRP US", false, () => v.run("WIRP US")),
       chip("SERIES SGS:432", false, () => v.run("SERIES SGS:432 5Y")));
@@ -431,8 +407,8 @@ function renderCenb(v: View, d: any) {
   fill(v.body,
     el("div", { class: "cols" },
       el("div", {},
-        el("div", { class: "sect" }, t("Copom — Banco Central do Brasil", "Copom — Banco Central do Brasil")),
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+        el("div", { class: "sect" }, flagged("BR", t("Copom — Banco Central do Brasil", "Copom — Banco Central do Brasil"))),
+        el("div", { class: "mk-info" },
           c.selic ? kv(t("Selic meta", "Selic target"), rate(c.selic.value), `SGS 432 · ${date(c.selic.date)}`) : null,
           nextC ? kv(t("Próxima decisão", "Next decision"), `${date(nextC.decision)} 18:30`) : null),
         el("div", { class: "sect" }, t("Próximas reuniões", "Upcoming meetings")),
@@ -441,8 +417,8 @@ function renderCenb(v: View, d: any) {
         c.recent.length ? table(c.recent, cRec) : el("div", { class: "empty" }, t("Comunicados indisponíveis", "Statements unavailable")),
         links(c.links)),
       el("div", {},
-        el("div", { class: "sect" }, t("FOMC — Federal Reserve", "FOMC — Federal Reserve")),
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+        el("div", { class: "sect" }, flagged("US", t("FOMC — Federal Reserve", "FOMC — Federal Reserve"))),
+        el("div", { class: "mk-info" },
           f.target ? kv(t("Faixa-alvo", "Target range"), `${num(f.target.lo, 2)}–${num(f.target.hi, 2)}%`, `FRED · ${date(f.target.date)}`)
             : kv(t("Faixa-alvo", "Target range"), "—", t("Requer FRED_API_KEY (SOURCES)", "Needs FRED_API_KEY (SOURCES)")),
           nextF ? kv(t("Próxima decisão", "Next decision"), `${date(nextF.end)} 14:00 ET`) : null),
@@ -469,12 +445,12 @@ async function readCopom(v: View, kind: string, n: number, back: () => void) {
     const d = await api(`/api/cenb/copom/${kind}/${n}`, { signal: v.signal });
     const label = kind === "ata" ? t("Ata", "Minutes") : t("Comunicado", "Statement");
     fill(v.body,
-      el("div", { class: "chips", style: { padding: "4px 6px", alignItems: "center" } },
-        el("button", { class: "chip", onclick: back }, t("◂ Voltar", "◂ Back")),
+      el("div", { class: "mk-info" },
+        el("button", { class: "btn sm", onclick: back }, t("◂ Voltar", "◂ Back")),
         kv(label, `${n}ª ${t("reunião", "meeting")}`), kv(t("Decisão", "Decision"), date(d.date)),
         d.published ? kv(t("Publicada", "Published"), date(d.published)) : null,
-        d.pdf ? el("button", { class: "chip", onclick: () => openLink(v, d.pdf, () => readCopom(v, kind, n, back)) }, "PDF ↗") : null,
-        el("button", { class: "chip", onclick: () => window.open(d.url, "_blank", "noopener") }, t("Copom no BCB ↗", "Copom at BCB ↗"))),
+        d.pdf ? el("button", { class: "btn sm", onclick: () => openLink(v, d.pdf, () => readCopom(v, kind, n, back)) }, "PDF ↗") : null,
+        el("button", { class: "btn sm", onclick: () => window.open(d.url, "_blank", "noopener") }, t("Copom no BCB ↗", "Copom at BCB ↗"))),
       el("div", { class: "m2-reader" },
         el("h3", {}, d.title),
         ...d.blocks.map((b: any) => (b.h ? el("h3", {}, b.text) : el("p", {}, b.text))),

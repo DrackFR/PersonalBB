@@ -2,8 +2,8 @@
 // world map with the China → US West Coast lane, China / China ⇄ EUA cards of port calls by vessel type, a detail card,
 // the policy-maker listener ("Recognizing Data…"), a vertical menu (News, Manufacturing, USOIL, Models, USMCA), two inset
 // maps (China, Shanghai) linked to a box on the main map, scale bar and cursor lat/long; on the right, topic cards with
-// news counts, news cards with image and the Trends tiles. Always in the Terminal Classic orange look, whatever the
-// app's theme, and in a tab of its own (FnDef.ownTab).
+// news counts, news cards with image and the Trends tiles. In a tab of its own (FnDef.ownTab); one look in both themes,
+// from the design tokens (canvas and map layers read them through design/theme.ts and repaint on a theme change).
 // Data (worker krns.py unless noted): IMF PortWatch (port calls by type, ports, shipping routes, trade nowcast), the
 // listener (Fed/ECB/Copom texts read by a lexicon; AI reading on demand), Bing/Google News, FRED trends, CYCL (cycles.py)
 // for the macro cycle per country, SHIP (vessels.py, AISStream) for live vessels, WTI from /api/prices. AIS vessels
@@ -16,6 +16,7 @@ import type { PricesV1 } from "../contracts.gen";
 import { register } from "../command";
 import { date, num, t } from "../format";
 import { settings } from "../state";
+import { isLight, onThemeChange, tokens } from "../design/theme";
 import type { View } from "../types";
 import { el, fill, toast } from "../ui";
 
@@ -26,14 +27,19 @@ const KINDS: Kind[] = ["containers", "tankers", "bulkers", "others"];
 const KIND_NAME: Record<Kind, [string, string]> = {
   containers: ["Contêineres", "Containers"], tankers: ["Petroleiros", "Tankers"], bulkers: ["Graneleiros", "Bulkers"], others: ["Outros", "Others"],
 };
-const KIND_COLOR: Record<Kind, string> = { containers: "#4da6ff", tankers: "#ff5a5a", bulkers: "#ffd23d", others: "#3ecf4c" };
-const ORANGE = "#fb8b1e", AMBER = "#ffa028";
+/** Vessel types on the series palette; the map layers take the token's current value (pal below). */
+const KIND_TOKEN: Record<Kind, "series-1" | "series-5" | "series-7" | "series-3"> = { containers: "series-1", tankers: "series-5", bulkers: "series-7", others: "series-3" };
+/** Current values of the tokens the map and canvas layers paint with (Leaflet and canvas need real colours). */
+const palette = () => tokens("series-1", "series-5", "series-7", "series-3", "accent", "warn", "text-muted", "text-primary", "bg-panel");
+/** Map tiles: darkened in a dark theme, a quiet grey in a light one. */
+const tileFilter = () => (isLight() ? "saturate(.15) contrast(.92) brightness(1.03)" : "invert(1) hue-rotate(180deg) brightness(.62) contrast(1) saturate(.15)");
 
 type Phase = "expansion" | "slowdown" | "recession" | "recovery";
 const PHASE_NAME: Record<Phase, [string, string]> = {
   expansion: ["Expansão", "Expansion"], slowdown: ["Desaceleração", "Slowdown"], recession: ["Recessão", "Recession"], recovery: ["Recuperação", "Recovery"],
 };
-const PHASE_COLOR: Record<Phase, string> = { expansion: "#3ecf4c", slowdown: AMBER, recession: "#ff3b3b", recovery: "#4da6ff" };
+/** Cycle phases as CSS (inline styles of the map labels and chips follow the theme on their own). */
+const PHASE_COLOR: Record<Phase, string> = { expansion: "var(--up)", slowdown: "var(--warn)", recession: "var(--down)", recovery: "var(--accent)" };
 /** Map anchor of each CYCL country (approximate centroid). */
 const CENTROID: Record<string, [number, number]> = {
   USA: [39, -98], BRA: [-10, -52], CHN: [35, 104], DEU: [51, 10], JPN: [36.5, 138.5], GBR: [54, -2], FRA: [46.5, 2.5], ITA: [42.8, 12.5],
@@ -128,7 +134,7 @@ function spark(vals: (number | null)[], avg: number | null, trend: string | null
   const line = (ps: [number, number][]) => ps.map(([i, v], k) => `${k ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
   const gid = `kg${Math.random().toString(36).slice(2, 8)}`;
   root.append(svg("defs", {}, svg("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 },
-    svg("stop", { offset: "0%", "stop-color": "#3ecf4c", "stop-opacity": 0.45 }), svg("stop", { offset: "100%", "stop-color": "#3ecf4c", "stop-opacity": 0 }))));
+    svg("stop", { offset: "0%", style: "stop-color: var(--up)", "stop-opacity": 0.45 }), svg("stop", { offset: "100%", style: "stop-color: var(--up)", "stop-opacity": 0 }))));
   const first = pts[0], last = pts[pts.length - 1];
   root.append(svg("path", { d: `${line(pts)}L${X(last[0]).toFixed(1)},${h}L${X(first[0]).toFixed(1)},${h}Z`, fill: `url(#${gid})` }));
   if (avg != null) root.append(svg("line", { x1: 0, x2: w, y1: Y(avg), y2: Y(avg), class: "krns-spark-avg" }));
@@ -189,8 +195,8 @@ register({
   usage: "KRNS",
   examples: ["KRNS"],
   help: [
-    "KRNS AI — add-on para antecipar movimentos de mercado: (1) logística global — mapa do Pacífico com a rota China → Costa Oeste dos EUA, portos do mundo (IMF PortWatch, AIS) coloridos pelo tipo de navio dominante, rede de rotas marítimas, e cartões China e China ⇄ EUA com escalas diárias por tipo (contêineres, petroleiros, graneleiros, outros; média de 7 dias, última semana vs 4 anteriores; o PortWatch publica com ~1 semana de defasagem) e o nowcast mensal de comércio do FMI; insets China e Shanghai (navios AIS ao vivo em Shanghai via SHIP/AISStream quando há chave); (2) ciclo macro por país (Models: CYCL — OECD CLI, fases expansão/desaceleração/recessão/recuperação, com oportunidades e riscos destacados) e indústria (Manufacturing: produção industrial EUA); (3) listener de policy makers — lê os últimos discursos, comunicados e atas do Fed, BCE e Copom, mede a intenção hawkish/dovish por léxico (inglês e português, com negação), mostra as frases usadas e o impacto provável por ativo; ✦ Ler com IA usa sua chave Anthropic (sob demanda, dentro do teto diário). Notícias por tema (Bing News/Google News) com contagem, USOIL (WTI) e Trends (Emprego EUA, Atividade Industrial, FED Hawkish; FRED). Abre numa aba própria e sempre no visual Terminal Classic (laranja). A camada 'Demo AIS' é FICTÍCIA (não há fonte gratuita de AIS para o oceano todo) e vem desligada.",
-    "KRNS AI — an add-on to anticipate market moves: (1) global logistics — a Pacific map with the China → US West Coast lane, the world's ports (IMF PortWatch, AIS) coloured by dominant vessel type, the shipping-route network, and China and China ⇄ US cards with daily port calls by type (containers, tankers, bulkers, others; 7-day mean, last week vs the 4 before; PortWatch publishes ~1 week behind) and the IMF monthly trade nowcast; China and Shanghai insets (live AIS vessels at Shanghai via SHIP/AISStream when keyed); (2) the macro cycle per country (Models: CYCL — OECD CLI, expansion/slowdown/recession/recovery, with opportunities and risks flagged) and industry (Manufacturing: US industrial production); (3) the policy-maker listener — reads the latest Fed, ECB and Copom speeches, statements and minutes, measures hawkish/dovish intent with a lexicon (English and Portuguese, negation-aware), shows the sentences used and the likely impact per asset; ✦ AI reading uses your Anthropic key (on demand, within the daily ceiling). Topic news (Bing News/Google News) with counts, USOIL (WTI) and Trends (US jobs, industrial activity, Fed hawkish; FRED). Opens in a tab of its own and always in the Terminal Classic (orange) look. The 'AIS demo' layer is FICTITIOUS (there is no free AIS source for the whole ocean) and starts off.",
+    "KRNS AI — add-on para antecipar movimentos de mercado: (1) logística global — mapa do Pacífico com a rota China → Costa Oeste dos EUA, portos do mundo (IMF PortWatch, AIS) coloridos pelo tipo de navio dominante, rede de rotas marítimas, e cartões China e China ⇄ EUA com escalas diárias por tipo (contêineres, petroleiros, graneleiros, outros; média de 7 dias, última semana vs 4 anteriores; o PortWatch publica com ~1 semana de defasagem) e o nowcast mensal de comércio do FMI; insets China e Shanghai (navios AIS ao vivo em Shanghai via SHIP/AISStream quando há chave); (2) ciclo macro por país (Models: CYCL — OECD CLI, fases expansão/desaceleração/recessão/recuperação, com oportunidades e riscos destacados) e indústria (Manufacturing: produção industrial EUA); (3) listener de policy makers — lê os últimos discursos, comunicados e atas do Fed, BCE e Copom, mede a intenção hawkish/dovish por léxico (inglês e português, com negação), mostra as frases usadas e o impacto provável por ativo; ✦ Ler com IA usa sua chave Anthropic (sob demanda, dentro do teto diário). Notícias por tema (Bing News/Google News) com contagem, USOIL (WTI) e Trends (Emprego EUA, Atividade Industrial, FED Hawkish; FRED). Abre numa aba própria. A camada 'Demo AIS' é FICTÍCIA (não há fonte gratuita de AIS para o oceano todo) e vem desligada.",
+    "KRNS AI — an add-on to anticipate market moves: (1) global logistics — a Pacific map with the China → US West Coast lane, the world's ports (IMF PortWatch, AIS) coloured by dominant vessel type, the shipping-route network, and China and China ⇄ US cards with daily port calls by type (containers, tankers, bulkers, others; 7-day mean, last week vs the 4 before; PortWatch publishes ~1 week behind) and the IMF monthly trade nowcast; China and Shanghai insets (live AIS vessels at Shanghai via SHIP/AISStream when keyed); (2) the macro cycle per country (Models: CYCL — OECD CLI, expansion/slowdown/recession/recovery, with opportunities and risks flagged) and industry (Manufacturing: US industrial production); (3) the policy-maker listener — reads the latest Fed, ECB and Copom speeches, statements and minutes, measures hawkish/dovish intent with a lexicon (English and Portuguese, negation-aware), shows the sentences used and the likely impact per asset; ✦ AI reading uses your Anthropic key (on demand, within the daily ceiling). Topic news (Bing News/Google News) with counts, USOIL (WTI) and Trends (US jobs, industrial activity, Fed hawkish; FRED). Opens in a tab of its own. The 'AIS demo' layer is FICTITIOUS (there is no free AIS source for the whole ocean) and starts off.",
   ],
   async render(v: View) {
     v.subtitle(t("Logística", "Logistic"));
@@ -210,6 +216,7 @@ register({
       ai: {} as Record<string, any>,
     };
 
+    let pal = palette();
     // ---------------------------------------------------------------- skeleton
     const mapBox = el("div", { class: "krns-map" });
     const links = svg("svg", { class: "krns-links" }) as SVGSVGElement;
@@ -244,6 +251,7 @@ register({
       t("Pontos de navios: DEMO FICTÍCIO — não são posições reais", "Vessel dots: FICTITIOUS DEMO — not real positions"));
     stage.append(fictTag);
     const root = el("div", { class: "krns" }, top, stage);
+    root.style.setProperty("--krns-tiles", tileFilter());
     v.body.replaceChildren(root);
 
     // ---------------------------------------------------------------- main map
@@ -268,8 +276,8 @@ register({
     const laneLayer = L.layerGroup().addTo(map);
     const scale = L.control.scale({ metric: true, imperial: true, maxWidth: 170, position: "bottomleft" }).addTo(map);
     scaleBox.append(scale.getContainer()!);
-    for (const off of COPIES) L.rectangle([[CHINA_BOX[0], CHINA_BOX[1] + off], [CHINA_BOX[2], CHINA_BOX[3] + off]],
-      { color: ORANGE, weight: 2, fill: false, dashArray: "6 5", interactive: false }).addTo(map);
+    const boxes = COPIES.map((off) => L.rectangle([[CHINA_BOX[0], CHINA_BOX[1] + off], [CHINA_BOX[2], CHINA_BOX[3] + off]],
+      { color: pal.accent, weight: 2, fill: false, dashArray: "6 5", interactive: false }).addTo(map));
     const paintCoords = (ll: L.LatLng | null) => {
       const c = ll ?? map.getCenter();
       const lon = ((((c.lng + 180) % 360) + 360) % 360) - 180;
@@ -278,14 +286,18 @@ register({
     map.on("mousemove", (e: L.LeafletMouseEvent) => paintCoords(e.latlng));
     paintCoords(null);
 
-    // the China → US West Coast lane: halo band, dashed centre line, label
-    for (const off of COPIES) {
-      const lane = greatCircle(SHANGHAI, LA_LB).map(([la, lo]) => [la, lo + off] as L.LatLngTuple);
-      L.polyline(lane, { color: ORANGE, weight: 30, opacity: 0.16, lineCap: "round", interactive: false }).addTo(laneLayer);
-      L.polyline(lane, { color: AMBER, weight: 1.2, opacity: 0.9, interactive: false }).addTo(laneLayer);
-      L.polyline(lane, { color: ORANGE, weight: 5, opacity: 0.95, dashArray: "20 16", interactive: false }).addTo(laneLayer);
-      L.marker(lane[Math.round(lane.length * 0.5)], { interactive: false, icon: L.divIcon({ className: "krns-lane-label", html: t("China - EUA", "China - US"), iconSize: [0, 0] }) }).addTo(laneLayer);
-    }
+    // the China → US West Coast lane: halo band, dashed centre line, label (in the accent colour)
+    const paintLane = () => {
+      laneLayer.clearLayers();
+      for (const off of COPIES) {
+        const lane = greatCircle(SHANGHAI, LA_LB).map(([la, lo]) => [la, lo + off] as L.LatLngTuple);
+        L.polyline(lane, { color: pal.accent, weight: 30, opacity: 0.14, lineCap: "round", interactive: false }).addTo(laneLayer);
+        L.polyline(lane, { color: pal.accent, weight: 1.2, opacity: 0.9, interactive: false }).addTo(laneLayer);
+        L.polyline(lane, { color: pal.accent, weight: 5, opacity: 0.95, dashArray: "20 16", interactive: false }).addTo(laneLayer);
+        L.marker(lane[Math.round(lane.length * 0.5)], { interactive: false, icon: L.divIcon({ className: "krns-lane-label", html: t("China - EUA", "China - US"), iconSize: [0, 0] }) }).addTo(laneLayer);
+      }
+    };
+    paintLane();
 
     // insets (static views; a click flies the main map there)
     const inset = (box: HTMLElement, b: [number, number, number, number]) => {
@@ -343,7 +355,7 @@ register({
         let prev: number | null = null;
         const flush = () => {
           if (seg.length > 1) for (const off of COPIES) {
-            L.polyline(seg.map(([la, lo]) => [la, lo + off] as L.LatLngTuple), { renderer: canvas, color: "#8c8c8c", weight: 0.7, opacity: 0.45, interactive: false }).addTo(routesLayer);
+            L.polyline(seg.map(([la, lo]) => [la, lo + off] as L.LatLngTuple), { renderer: canvas, color: pal["text-muted"], weight: 0.7, opacity: 0.45, interactive: false }).addTo(routesLayer);
           }
           seg = [];
         };
@@ -367,7 +379,7 @@ register({
       const top = Math.max(...vals);
       return top > 0 ? KINDS[vals.indexOf(top)] : null;
     };
-    const kindColor = (k: Kind | null) => (k ? KIND_COLOR[k] : "#8c8c8c");
+    const kindColor = (k: Kind | null) => (k ? pal[KIND_TOKEN[k]] : pal["text-muted"]);
     const portTip = (r: any[]) => `<b>${esc(r[1])}</b> · ${esc(r[2])}<br>${KINDS.map((k, i) => `${t(...KIND_NAME[k])}: ${r[6 + i] == null ? "—" : num(r[6 + i], 0)}`).join(" · ")}`
       + `<br><span class="m">${t("navios distintos (PortWatch)", "distinct vessels (PortWatch)")}</span>`;
     const paintPorts = () => {
@@ -383,7 +395,7 @@ register({
         }
         if (r[3] >= CHINA_BOX[0] - 2 && r[3] <= CHINA_BOX[2] + 2 && r[4] >= CHINA_BOX[1] - 2 && r[4] <= CHINA_BOX[3] + 2) {
           L.circleMarker([r[3], r[4]], { renderer: inChina.can, radius: Math.max(1.5, rad * 0.8), stroke: false, fillColor: kindColor(k), fillOpacity: 0.9 }).addTo(inChina.ports);
-          L.circleMarker([r[3], r[4]], { renderer: inSha.can, radius: Math.max(3, rad), color: "#000", weight: 1, fillColor: kindColor(k), fillOpacity: 0.9 })
+          L.circleMarker([r[3], r[4]], { renderer: inSha.can, radius: Math.max(3, rad), color: pal["bg-panel"], weight: 1, fillColor: kindColor(k), fillOpacity: 0.9 })
             .bindTooltip(portTip(r), { className: "krns-tip" }).addTo(inSha.ports);
         }
       }
@@ -398,7 +410,7 @@ register({
         for (const [lon, lat] of line) {
           if (rnd() > 0.32 || n > 2600) continue;
           n++;
-          const la = lat + (rnd() - 0.5) * 0.8, lo = plon(lon + (rnd() - 0.5) * 0.8), color = KIND_COLOR[kinds[Math.floor(rnd() * kinds.length)]];
+          const la = lat + (rnd() - 0.5) * 0.8, lo = plon(lon + (rnd() - 0.5) * 0.8), color = pal[KIND_TOKEN[kinds[Math.floor(rnd() * kinds.length)]]];
           for (const off of COPIES) {
             L.circleMarker([la, lo + off], { renderer: canvas, radius: 1.6, stroke: false, fillColor: color, fillOpacity: 0.85, interactive: false }).addTo(demoLayer);
           }
@@ -430,7 +442,7 @@ register({
       if (st.aisKey === false) return fill(note, t("AIS: sem fonte — chave AISSTREAM_API_KEY em SOURCES", "AIS: no source — AISSTREAM_API_KEY in SOURCES"));
       if (st.aisKey === null) return fill(note, st.aisErr ? t(`AIS indisponível: ${st.aisErr}`, `AIS unavailable: ${st.aisErr}`) : t("AIS: conectando…", "AIS: connecting…"));
       const vs: any[] = st.ais?.vessels ?? [];
-      const col = (g: string | null) => (g === "tanker" ? KIND_COLOR.tankers : g === "cargo" ? "#ffffff" : "#8c8c8c"); // AIS has no container/bulk split
+      const col = (g: string | null) => (g === "tanker" ? pal[KIND_TOKEN.tankers] : g === "cargo" ? pal["text-primary"] : pal["text-muted"]); // AIS has no container/bulk split
       for (const s of vs.slice(0, 1500)) {
         if (s.lat == null || s.lon == null) continue;
         L.circleMarker([s.lat, s.lon], { renderer: inSha.can, radius: 2.2, stroke: false, fillColor: col(s.type_group), fillOpacity: 0.95 })
@@ -444,7 +456,7 @@ register({
         : t("AIS: desconectado — ", "AIS: disconnected — ") + (st.ais.status?.last_error ?? ""));
     };
     const paintLegend = () => fill(legend,
-      ...KINDS.map((k) => el("span", {}, el("i", { style: { background: KIND_COLOR[k] } }), t(...KIND_NAME[k]))),
+      ...KINDS.map((k) => el("span", {}, el("i", { style: { background: `var(--${KIND_TOKEN[k]})` } }), t(...KIND_NAME[k]))),
       el("span", { class: "m" }, t("portos: tipo dominante (PortWatch)", "ports: dominant type (PortWatch)")),
       st.demo ? el("span", { class: "krns-fict" }, t("DEMO AIS · FICTÍCIO", "AIS DEMO · FICTITIOUS")) : null);
 
@@ -473,7 +485,7 @@ register({
       ? el("div", { class: "krns-err" }, err)
       : el("div", { class: "krns-grid" }, ...KINDS.map((k) => kindCell(d, k)));
     const paintChina = () => {
-      const sel = el("select", { class: "krns-sel", "aria-label": t("Portos", "Ports"),
+      const sel = el("select", { class: "field krns-sel", "aria-label": t("Portos", "Ports"),
         onchange: (e: Event) => { st.chinaGroup = (e.target as HTMLSelectElement).value; st.china = null; st.chinaErr = ""; paintChina(); loadChina(); } },
         ...CHINA_GROUPS.map(([id, name]) => el("option", { value: id, selected: id === st.chinaGroup }, t(...name))));
       fill(chinaCard, el("div", { class: "krns-card-h" }, el("h3", {}, "China"), sel, online(st.china, st.chinaErr)),
@@ -660,18 +672,20 @@ register({
       if (c) {
         const W = wave.width, H = wave.height;
         c.clearRect(0, 0, W, H);
-        const cols = ["rgba(255,160,40,.95)", "rgba(251,139,30,.45)", "rgba(255,160,40,.25)"];
-        for (let k = 0; k < cols.length; k++) {
+        const alphas = [0.95, 0.45, 0.25];
+        c.strokeStyle = pal.accent;
+        for (let k = 0; k < alphas.length; k++) {
+          c.globalAlpha = alphas[k];
           c.beginPath();
           for (let x = 0; x <= W; x += 3) {
             const env = Math.sin((x / W) * Math.PI) ** 2;
             const y = H / 2 + env * (H * 0.36) * Math.sin(x / (16 + k * 5) + ts / (260 + k * 90) + k) * Math.cos(ts / (900 + k * 200));
             x ? c.lineTo(x, y) : c.moveTo(x, y);
           }
-          c.strokeStyle = cols[k];
           c.lineWidth = k ? 1 : 1.4;
           c.stroke();
         }
+        c.globalAlpha = 1;
       }
       raf = requestAnimationFrame(drawWave);
     };
@@ -848,6 +862,13 @@ register({
                                     badgeText: st.china?.stale ? t("cache", "cached") : t("atual", "fresh") });
 
     paintMenu(); paintChina(); paintChus(); paintDetail(); paintListen(); paintTopics(); paintNews(); paintTrends(); paintPills(); paintLegend();
+    // the layers painted with token values follow the theme (labels, cards and charts in CSS do on their own)
+    v.onDispose(onThemeChange(() => {
+      pal = palette();
+      root.style.setProperty("--krns-tiles", tileFilter());
+      boxes.forEach((b) => b.setStyle({ color: pal.accent }));
+      paintLane(); paintRoutes(); paintPorts(); paintDemo(); paintAis();
+    }));
     requestAnimationFrame(paintLinks);
     loadAll();
     every(120_000, loadListener);

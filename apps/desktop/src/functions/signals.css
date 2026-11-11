@@ -1,6 +1,6 @@
-/* RRG, CORM, ANOM, DRAW (signals.ts). References (layout only): 19 and 21 — "Ciclos Globais" quadrant canvas (dim quadrant
-   names in the corners, axes crossing in the middle), the blue correlation cells and the "Alerta de Queda" widget.
-   Modern theme tokens from shell/shell.css. */
+/* RRG, CORM, ANOM, DRAW (signals.ts). Layouts: the quadrant canvas (dim quadrant names in the corners, axes crossing in the middle), the
+   filled correlation cells of reference 13 (diagonal blank) and the drawdown-alert card.
+   Tokens only: both themes come from design/tokens.css. */
 .sg-root { container-type: inline-size; font-family: var(--sans); color: var(--text-primary); padding-bottom: 8px; }
 .sg-lbl { font-size: 10.5px; color: var(--text-muted); margin: 0 4px 0 2px; align-self: center; }
 .sg-src { min-width: 160px; }
@@ -9,7 +9,7 @@
 .sg-muted { padding: 8px; color: var(--text-muted); font-size: 12px; }
 .sg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 
-.sg-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 7px 9px; min-width: 0; }
+.sg-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-panel); padding: 8px 10px; min-width: 0; }
 .sg-h { font-size: 10.5px; font-weight: 600; letter-spacing: .5px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; }
 .sg-hint { font-weight: 400; letter-spacing: 0; text-transform: none; }
 .sg-sub { font-size: 10.5px; color: var(--text-muted); margin: 2px 0 6px; }
@@ -19,7 +19,7 @@
 
 /* ---- RRG: square-ish quadrant canvas */
 .sg-rrg-wrap { padding: 6px; display: flex; justify-content: center; }
-.sg-rrg { width: 100%; max-width: 900px; max-height: 62vh; display: block; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; }
+.sg-rrg { width: 100%; max-width: 900px; max-height: 62vh; display: block; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--r-md); }
 .sg-qname { font: 600 11px var(--sans); letter-spacing: .8px; fill-opacity: .55; }
 .sg-tick { font: 9.5px var(--stack-num); fill: var(--text-muted); }
 .sg-axis { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
@@ -32,20 +32,20 @@
 /* ---- CORM: SVG heatmap + dendrogram, summary at the side */
 .sg-corm-top { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 6px; padding: 6px; align-items: start; }
 @container (max-width: 760px) { .sg-corm-top { grid-template-columns: minmax(0, 1fr); } }
-.sg-corm-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); padding: 4px; }
+.sg-corm-wrap { overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); padding: 4px; }
 .sg-corm { display: block; }
 .sg-dend { fill: none; stroke: var(--text-muted); stroke-width: 1; }
 .sg-clab { font: 10px var(--stack-num); fill: var(--text-secondary); }
 .sg-cell { cursor: pointer; }
 .sg-cell:hover, .sg-cell.on { stroke: var(--accent); stroke-width: 1.5; }
-.sg-cval { font: 600 9.5px var(--stack-num); fill: #fff; pointer-events: none; }
+.sg-cval { font: 500 9.5px var(--stack-num); pointer-events: none; }
 .sg-side { display: flex; flex-direction: column; gap: 6px; }
 .sg-legend { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-muted); padding: 0 4px; }
-.sg-grad { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(220, 38, 38), var(--bg-hover) 50%, rgb(37, 99, 235)); }
+.sg-grad { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--heat-down), var(--bg-panel) 50%, var(--heat-up)); border: 1px solid var(--border); }
 .sg-pair { padding: 6px; }
 .sg-pair-h { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .sg-pair-h b { color: var(--text-primary); }
-.sg-pair-chart { position: relative; height: 200px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.sg-pair-chart { position: relative; height: 200px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 
 /* ---- ANOM */
 .sg-anom-h { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
@@ -57,13 +57,13 @@
 .sg-flag { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 3px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
 .sg-flag.up { color: var(--up); border-color: color-mix(in srgb, var(--up) 50%, transparent); }
 .sg-flag.down { color: var(--down); border-color: color-mix(in srgb, var(--down) 50%, transparent); }
-.sg-flag.warn { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-td.sg-hot { color: var(--accent); font-weight: 700; }
+.sg-flag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+td.sg-hot { color: var(--warn); font-weight: 600; }
 
 /* ---- DRAW: "Alerta de Queda" card + signal history */
 .sg-draw-top { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 6px; padding: 6px; }
 @container (max-width: 720px) { .sg-draw-top { grid-template-columns: minmax(0, 1fr); } }
-.sg-draw-chart { position: relative; min-height: 320px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.sg-draw-chart { position: relative; min-height: 320px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .sg-big { display: flex; align-items: center; gap: 10px; }
 .sg-score { font: 600 34px/1.05 var(--stack-num); }
 .sg-score small { font-size: 13px; color: var(--text-secondary); margin-left: 2px; font-weight: 400; }

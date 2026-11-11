@@ -1,77 +1,41 @@
-/* Accounts v2 (account.ts, login.ts, functions/users.ts): sign-in card, password field, strength meter, activation-key
-   field, dialogs, license banner, avatar alert dot and the USERS tabs. Theme tokens only: the modern palettes define
-   --m-*, terminal / navy / dark define --t-* (theme-shape.css); each token below falls back through both, so every
-   theme paints these parts in its own colours. */
-:root {
-  --acct-acc: var(--m-acc, var(--t-fill, var(--btn-on)));
-  --acct-acc-hi: var(--m-acc-hi, var(--t-fill-hi, var(--btn-on)));
-  --acct-ink: var(--m-acc-ink, var(--t-on-fill, #ffffff));
-  --acct-soft: var(--m-acc-soft, var(--t-acc-soft, rgba(110, 168, 255, .16)));
-  --acct-line: var(--m-line, var(--t-line, var(--border)));
-  --acct-pop: var(--m-pop, var(--t-pop, var(--bg-raised)));
-  --acct-shadow: var(--m-shadow, var(--t-shadow, 0 10px 28px rgba(0, 0, 0, .6)));
-  --acct-radius: var(--m-radius, var(--t-radius, 4px));
-  --acct-warn: var(--stale);
-}
-
-/* ---- sign-in card (inside the existing .lg-wrap frame) ---- */
-.lg-card { display: flex; flex-direction: column; gap: 6px; max-width: 380px; }
-.lg-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--acct-line); margin-bottom: 6px; }
-.lg-tab { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 6px 14px 7px; font: inherit;
-  font-size: 15px; color: var(--text-secondary); cursor: pointer; }
-.lg-tab:hover { color: var(--text-primary); }
-.lg-tab.on { color: var(--text-primary); border-bottom-color: var(--acct-acc); font-weight: 600; }
-.lg-tab:focus-visible { outline: 2px solid var(--acct-acc); outline-offset: -2px; }
-.lg-step { font-size: 12px; letter-spacing: .03em; text-transform: uppercase; color: var(--text-muted); }
-.lg-h2 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
-.lg-p { font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); margin: 0 0 4px; }
-.lg-form { display: flex; flex-direction: column; gap: 2px; }
-.lg-card .lg-label { font-size: 15px; margin-top: 6px; }
-.lg-card .lg-in { width: 100%; box-sizing: border-box; }
-.lg-card .lg-btn { margin-top: 12px; }
-.lg-card .lg-link { font-size: 15px; margin-top: 12px; }
-.lg-card .lg-links { display: flex; flex-direction: column; }
-.lg-card .lg-links .lg-link { font-size: 14px; margin-top: 6px; }
-.lg-actions { display: flex; gap: 8px; align-items: center; }
-.lg-btn.lg-btn-2 { background: transparent; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--acct-line); }
-.lg-btn.lg-btn-2:hover { color: var(--text-primary); background: var(--bg-raised); }
-.lg-card .acct-msg { min-height: 20px; margin-top: 8px; font-size: 13px; }
-.lg-card .acct-btn.primary { margin-top: 12px; height: 30px; padding: 0 26px; font-size: 15px; }
+/* Accounts v2 (account.ts, functions/users.ts, functions/sources.ts): fields, password field, strength meter,
+   activation-key field, dialogs, the license banner and the USERS tabs. The sign-in screen is shell/login.css; the
+   avatar's alert dot is shell/shell.css. Controls carry the kit's .field / .btn (design/kit.css); the .acct-in /
+   .acct-btn rules below only size them, and give the same look to the ones that do not carry the kit class yet. */
 
 /* ---- rows, fields, password, activation key ---- */
-.acct-row { display: flex; flex-direction: column; gap: 3px; }
-.acct-label { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
-.acct-hint { font-size: 11.5px; color: var(--text-muted); }
-.acct-in { height: 28px; box-sizing: border-box; width: 100%; padding: 0 8px; font: inherit; font-size: 13px; color: var(--field-text);
-  background: var(--field-bg); border: 1px solid var(--acct-line); border-radius: var(--acct-radius); }
-.acct-in:focus { outline: none; border-color: var(--acct-acc); box-shadow: 0 0 0 2px var(--acct-soft); }
+.acct-row { display: flex; flex-direction: column; gap: 4px; }
+.acct-label { margin-top: 8px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.acct-hint { font-size: var(--fs-xs); color: var(--text-muted); }
+.acct-in { box-sizing: border-box; width: 100%; height: var(--h-ctl-lg); }
+:where(.acct-in:not(.field)) { padding: 0 8px; font: inherit; color: var(--field-text); background: var(--field-bg);
+  border: 1px solid var(--field-border); border-radius: var(--r-sm); }
+:where(.acct-in:not(.field)):focus { outline: none; border-color: var(--focus); }
 .acct-in[readonly] { color: var(--text-secondary); background: var(--bg-raised); }
 .acct-pw { position: relative; display: flex; }
 .acct-pw > input { flex: 1; padding-right: 34px; }
 .acct-eye { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 26px; height: 22px; display: grid; place-items: center;
-  background: transparent; border: 0; border-radius: 3px; color: var(--text-muted); cursor: pointer; }
-.lg-card .acct-eye { color: inherit; opacity: .7; }
-.acct-eye:hover { color: var(--text-primary); background: var(--acct-soft); opacity: 1; }
-.acct-caps { margin-top: 3px; font-size: 12px; color: var(--acct-warn); }
+  background: transparent; border: 0; border-radius: var(--r-xs); color: var(--text-muted); cursor: pointer; }
+.acct-eye:hover { color: var(--text-primary); background: var(--bg-hover); }
+.acct-caps { margin-top: 3px; font-size: var(--fs-sm); color: var(--warn); }
 .acct-caps::before { content: "⇪ "; }
 .acct-key { display: flex; align-items: stretch; }
-.acct-key-pfx { display: grid; place-items: center; padding: 0 8px; font-family: var(--fixed, Consolas, monospace); font-size: 14px; font-weight: 600;
-  color: var(--text-secondary); background: var(--bg-raised); border: 1px solid var(--acct-line); border-right: 0;
-  border-radius: var(--acct-radius) 0 0 var(--acct-radius); }
-.acct-key > input { flex: 1; min-width: 0; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
-input.acct-key-in { font-family: var(--fixed, Consolas, monospace); letter-spacing: .06em; text-transform: uppercase; }
+.acct-key-pfx { display: grid; place-items: center; padding: 0 8px; font: 500 var(--fs) var(--fixed); color: var(--text-secondary); background: var(--bg-raised);
+  border: 1px solid var(--field-border); border-right: 0; border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.acct-key > input { flex: 1; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+input.acct-key-in { font-family: var(--fixed); letter-spacing: .06em; text-transform: uppercase; }
 
 /* ---- strength meter ---- */
-.acct-strength { margin: 4px 0 2px; }
-.acct-meter { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.acct-strength { margin: 6px 0 2px; }
+.acct-meter { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .acct-meter-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; flex: 1; }
-.acct-meter-bar i { height: 4px; border-radius: 2px; background: var(--acct-line); }
+.acct-meter-bar i { height: 4px; border-radius: 2px; background: var(--border-strong); }
 .acct-meter-l { min-width: 110px; text-align: right; color: var(--text-secondary); }
 .acct-meter[data-score="1"] i:nth-child(-n + 1) { background: var(--down); }
-.acct-meter[data-score="2"] i:nth-child(-n + 2) { background: var(--acct-warn); }
+.acct-meter[data-score="2"] i:nth-child(-n + 2) { background: var(--warn); }
 .acct-meter[data-score="3"] i:nth-child(-n + 3) { background: var(--accent); }
 .acct-meter[data-score="4"] i { background: var(--up); }
-.acct-rules { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11.5px; color: var(--text-muted); }
+.acct-rules { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-xs); color: var(--text-muted); }
 .acct-rules li::before { content: "○ "; }
 .acct-rules li.ok { color: var(--up); }
 .acct-rules li.ok::before { content: "✓ "; }
@@ -80,70 +44,68 @@ input.acct-key-in { font-family: var(--fixed, Consolas, monospace); letter-spaci
 
 /* ---- forms, buttons, messages (dialogs and USERS) ---- */
 .acct-form { display: flex; flex-direction: column; gap: 2px; }
-.acct-p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
-.acct-p.warn, .lg-card .lg-warn { color: var(--acct-warn); }
+.acct-p { margin: 0 0 6px; line-height: 1.5; color: var(--text-secondary); }
+.acct-p.warn { color: var(--warn); }
 .acct-p.ok { color: var(--up); }
-.acct-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
-.acct-btn { height: 26px; padding: 0 14px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--text-primary);
-  background: var(--bg-raised); border: 1px solid var(--acct-line); border-radius: var(--acct-radius); white-space: nowrap; }
-.acct-btn:hover { border-color: var(--acct-acc); }
-.acct-btn.primary { background: var(--acct-acc); border-color: var(--acct-acc); color: var(--acct-ink); }
-.acct-btn.primary:hover { background: var(--acct-acc-hi); }
-.acct-btn:disabled { opacity: .55; cursor: default; }
+.acct-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.acct-btn { white-space: nowrap; }
+:where(.acct-btn:not(.btn)) { height: var(--h-ctl); padding: 0 12px; font: inherit; cursor: pointer; color: var(--btn-text); background: var(--btn);
+  border: 1px solid var(--border-strong); border-radius: var(--r-sm); }
+:where(.acct-btn:not(.btn)):hover { background: var(--btn-hover); }
+:where(.acct-btn.primary:not(.btn)) { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+:where(.acct-btn.primary:not(.btn)):hover { background: var(--accent-fill-hover); }
+:where(.acct-btn:not(.btn)):disabled { opacity: .55; cursor: default; }
 .acct-btn.danger { color: var(--down); }
-.acct-msg { min-height: 18px; margin-top: 6px; font-size: 12.5px; color: var(--text-secondary); }
+.acct-msg { min-height: 18px; margin-top: 6px; color: var(--text-secondary); }
 .acct-msg.bad { color: var(--down); }
 .acct-msg.ok { color: var(--up); }
 
-/* ---- dialogs ---- */
-.acct-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; background: rgba(0, 0, 0, .45); }
-.acct-modal { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; background: var(--acct-pop);
-  color: var(--text-primary); border: 1px solid var(--acct-line); border-radius: var(--acct-radius); box-shadow: var(--acct-shadow); }
-.acct-mh { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--acct-line);
-  font-weight: 600; font-size: 14px; }
-.acct-x { background: none; border: 0; color: var(--text-muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
-.acct-x:hover { color: var(--text-primary); }
-.acct-mb { padding: 12px 14px 14px; }
+/* ---- dialogs: a card over the dimmed window ---- */
+.acct-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; background: var(--overlay); }
+.acct-modal { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; background: var(--bg-panel); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); font: var(--fs)/1.4 var(--sans); }
+.acct-mh { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--border);
+  font: 500 var(--fs-md)/1.2 var(--stack-head); }
+.acct-x { width: 26px; height: 26px; padding: 0; background: none; border: 0; border-radius: var(--r-sm); color: var(--text-muted); font-size: 18px;
+  line-height: 1; cursor: pointer; }
+.acct-x:hover { color: var(--text-primary); background: var(--bg-hover); }
+.acct-mb { padding: 14px 16px 16px; }
 
-/* ---- license banner (above the panels) and avatar dot ---- */
-.acct-banner { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 4px 10px; font-size: 12.5px;
-  color: var(--text-primary); background: var(--bg-raised); border-bottom: 1px solid var(--acct-line);
-  box-shadow: inset 3px 0 0 var(--acct-warn); }
+/* ---- license banner (above the panels) ---- */
+.acct-banner { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 4px 10px; color: var(--text-primary);
+  background: var(--warn-soft); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
 .acct-banner[hidden] { display: none; }
 .acct-banner-t { flex: 1; }
-.acct-banner-t::before { content: "⚠ "; color: var(--acct-warn); }
+.acct-banner-t::before { content: "⚠ "; color: var(--warn); }
 .acct-banner .acct-btn { height: 22px; }
-.tb-avatar { position: relative; }
-.tb-avatar.alert::after { content: ""; position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--acct-warn); box-shadow: 0 0 0 2px var(--bg-base); }
 
 /* ---- USERS (functions/users.ts) ---- */
 .usr-tabs { display: flex; gap: 2px; }
-.usr-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 2px 10px; font: inherit; font-size: 12px;
-  color: var(--text-secondary); cursor: pointer; }
+.usr-tab { padding: 2px 10px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: var(--fs-sm);
+  color: var(--text-muted); cursor: pointer; }
 .usr-tab:hover { color: var(--text-primary); }
-.usr-tab.on { color: var(--text-primary); border-bottom-color: var(--acct-acc); font-weight: 600; }
+.usr-tab.on { color: var(--text-primary); border-bottom-color: var(--accent); }
 .usr-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; padding: 8px; border-bottom: 1px solid var(--border); }
 .usr-bar .acct-row { min-width: 0; }
 .usr-bar .acct-label { margin-top: 0; }
-.usr-bar .acct-in { height: 24px; width: auto; }
-.usr-bar .acct-btn { height: 24px; }
-.usr-shown { margin: 8px; padding: 8px 10px; border: 1px solid var(--acct-acc); border-radius: var(--acct-radius); background: var(--acct-soft); }
+.usr-bar .acct-in { height: var(--h-ctl); width: auto; }
+.usr-bar .acct-btn { height: var(--h-ctl); }
+.usr-shown { margin: 8px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--r-lg); background: var(--accent-soft); }
 .usr-shown .acct-p { margin-bottom: 6px; color: var(--text-primary); }
 .usr-secret { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
-.usr-secret code { font-family: var(--fixed, Consolas, monospace); font-size: 14px; letter-spacing: .04em; user-select: all; color: var(--text-primary); }
-.usr-tag { display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 10.5px; line-height: 16px; border: 1px solid var(--acct-line);
+.usr-secret code { font: var(--fs-md) var(--fixed); letter-spacing: .04em; user-select: all; color: var(--text-primary); }
+.usr-tag { display: inline-block; padding: 0 5px; border-radius: var(--r-xs); font-size: var(--fs-xs); line-height: 16px; border: 1px solid var(--border);
   color: var(--text-secondary); white-space: nowrap; }
 .usr-tag.ok { color: var(--up); border-color: currentColor; }
 .usr-tag.bad { color: var(--down); border-color: currentColor; }
-.usr-tag.warn { color: var(--acct-warn); border-color: currentColor; }
+.usr-tag.warn { color: var(--warn); border-color: currentColor; }
 .usr-acts { display: inline-flex; gap: 4px; }
-.usr-acts .acct-btn { height: 20px; padding: 0 8px; font-size: 11.5px; }
+.usr-acts .acct-btn { height: 20px; padding: 0 8px; font-size: var(--fs-xs); }
 .usr-dev { display: inline-flex; align-items: center; gap: 2px; margin-right: 4px; }
 .usr-dev a { color: var(--text-muted); text-decoration: none; padding: 0 2px; }
 .usr-dev a:hover { color: var(--down); }
 .usr-release { max-width: 560px; padding: 8px; }
 .usr-release textarea.acct-in { height: 80px; padding: 6px 8px; resize: vertical; }
-.usr-kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0 0 10px; font-size: 12.5px; }
+.usr-kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0 0 10px; }
 .usr-kv dt { color: var(--text-muted); }
 .usr-kv dd { margin: 0; }

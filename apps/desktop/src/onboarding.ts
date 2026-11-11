@@ -61,16 +61,16 @@ export function openOnboarding() {
   let step = 0;
   const body = el("div", { class: "onb-body" });
   const stepNo = el("span", { class: "onb-step" });
-  const back = el("button", { type: "button", class: "onb-btn", onclick: () => go(step - 1) }, t("Voltar", "Back"));
-  const next = el("button", { type: "button", class: "onb-btn primary", onclick: () => go(step + 1) });
+  const back = el("button", { type: "button", class: "btn onb-btn", onclick: () => go(step - 1) }, t("Voltar", "Back"));
+  const next = el("button", { type: "button", class: "btn primary onb-btn", onclick: () => go(step + 1) });
   const sheet = el("div", { class: "onb-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "onb-title" },
     el("div", { class: "onb-head" },
       el("h2", { id: "onb-title" }, t("Primeiros passos", "Getting started")), stepNo,
-      el("button", { type: "button", class: "onb-x", title: t("Agora não (Esc)", "Not now (Esc)"), "aria-label": t("Fechar o assistente", "Close the assistant"),
+      el("button", { type: "button", class: "ibtn onb-x", title: t("Agora não (Esc)", "Not now (Esc)"), "aria-label": t("Fechar o assistente", "Close the assistant"),
                      onclick: () => finish("dismissed") }, "×")),
     body,
     el("div", { class: "onb-foot" },
-      el("button", { type: "button", class: "onb-btn link", onclick: () => finish("dismissed") }, t("Agora não", "Not now")),
+      el("button", { type: "button", class: "btn ghost onb-btn link", onclick: () => finish("dismissed") }, t("Agora não", "Not now")),
       el("span", { class: "onb-sp" }), back, next));
   const root = el("div", { class: "onb-overlay" }, sheet);
 
@@ -144,7 +144,7 @@ export function openOnboarding() {
     const inputId = `onb-key-${c.id}`;
     const state = el("span", { class: `onb-state ${c.key_origin ? "ok" : ""}` }, c.key_origin ? t("definida", "set") : t("não definida", "not set"));
     const out = el("div", { class: "onb-out", role: "status" });
-    const input = el("input", { id: inputId, type: c.plain ? "text" : "password", autocomplete: "off", spellcheck: "false",
+    const input = el("input", { id: inputId, class: "field", type: c.plain ? "text" : "password", autocomplete: "off", spellcheck: "false",
                                 placeholder: c.hint ?? c.secret }) as HTMLInputElement;
     const saveAndTest = async () => {
       if (!input.value.trim()) { out.className = "onb-out bad"; out.textContent = t("Cole a chave primeiro.", "Paste the key first."); input.focus(); return; }
@@ -171,7 +171,7 @@ export function openOnboarding() {
         el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, c.id === "edgar" ? t("regras da SEC »", "SEC rules »") : t("obter chave »", "get a key »"))),
       el("p", { class: "onb-what" }, t(...o.what)),
       el("div", { class: "onb-conn-in" }, input,
-        el("button", { type: "button", class: "onb-btn", onclick: saveAndTest }, t("Salvar e testar", "Save and test"))),
+        el("button", { type: "button", class: "btn onb-btn", onclick: saveAndTest }, t("Salvar e testar", "Save and test"))),
       out);
   }
 

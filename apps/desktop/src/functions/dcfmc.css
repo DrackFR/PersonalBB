@@ -1,32 +1,35 @@
-/* DCFMC (DCF Monte Carlo): SVG histogram + tornado, percentile table, controls. One set of rules for both terminal
-   themes through the theme tokens (--bb-* accents, --up/--down, --text-*). No literal colours. */
-.dmc-pg { display: flex; flex-direction: column; gap: 6px; }
-.dmc-in { background: var(--bb-field); color: var(--bb-field-text); border: 0; border-radius: 0; height: 17px; padding: 0 4px; font: inherit; font-weight: 600; text-align: right; }
-.dmc-in::placeholder { color: var(--bb-field-ph); font-weight: 400; }
-.dmc-lb { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--text-muted); font: 11px/16px var(--sans); }
-.dmc-hist { width: 100%; }
+/* DCFMC (DCF Monte Carlo): SVG histogram + tornado, percentile table, toolbar fields. Built on the kit (design/kit.css:
+   .field, .btn, table.grid, .sect) and the screen kit; this file holds only what is specific to the screen. Tokens only,
+   one rule set for both themes: draws in a neutral ink, the base case in the primary ink, the price in the accent. */
+.dmc-pg { display: flex; flex-direction: column; gap: 8px; }
+:is(.ptool, .toolbar) input.field.dmc-in { height: var(--h-ctl); padding: 0 6px; }
+.dmc-in::placeholder { color: var(--field-ph); }
+.dmc-ctx { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.dmc-hist { width: 100%; padding: 4px 0; }
 .dmc-svg { display: block; width: 100%; max-width: 900px; height: auto; margin: 0 auto; }
-.dmc-svg .grid { stroke: var(--chart-grid); stroke-width: 1; stroke-dasharray: 1 3; opacity: .7; }
-.dmc-svg .axis { fill: var(--text-muted); font: 10px var(--stack-num); }
+.dmc-svg .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.dmc-svg .axis { fill: var(--chart-axis); font: 10px var(--stack-num); }
 .dmc-svg .lab { fill: var(--text-primary); font: 11.5px var(--sans); }
-.dmc-svg .bar { fill: var(--bb-cyan); opacity: .8; }
-.dmc-svg .t-lo { fill: var(--down); opacity: .85; }
-.dmc-svg .t-hi { fill: var(--up); opacity: .85; }
+.dmc-svg .bar { fill: var(--text-muted); opacity: .55; }
+.dmc-svg .bar:hover { opacity: .8; }
+.dmc-svg .t-lo { fill: var(--down); opacity: .8; }
+.dmc-svg .t-hi { fill: var(--up); opacity: .8; }
 .dmc-svg .mk-base { stroke: var(--text-primary); stroke-width: 1.5; }
 .dmc-svg .mk-base-t { fill: var(--text-primary); font: 600 10.5px var(--sans); }
-.dmc-svg .mk-price { stroke: var(--bb-amber); stroke-width: 1.5; stroke-dasharray: 5 3; }
-.dmc-svg .mk-price-t { fill: var(--bb-amber); font: 600 10.5px var(--sans); }
-.dmc-svg .mk-med { stroke: var(--bb-pale, var(--text-secondary)); stroke-width: 1; stroke-dasharray: 2 2; }
+.dmc-svg .mk-price { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.dmc-svg .mk-price-t { fill: var(--accent); font: 600 10.5px var(--sans); }
+.dmc-svg .mk-med { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 2 2; }
 .dmc-svg .mk-med-t { fill: var(--text-secondary); font: 10.5px var(--sans); }
-.dmc-leg { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 2px 6px 4px; font: 11px/16px var(--sans); color: var(--text-muted); }
+.dmc-leg { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 4px 8px 6px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 16px; }
 .dmc-lo { color: var(--down); }
 .dmc-hi { color: var(--up); }
-.dmc-tbl { margin: 2px 0; font-variant-numeric: tabular-nums; }
-.dmc-tbl th.n, .dmc-tbl td.n { text-align: right; }
-.dmc-tbl tr.dmc-off td { color: var(--text-muted); }
-.dmc-def { color: var(--bb-amber); }
-.dmc-warn { margin: 3px 0; padding: 1px 6px; border-left: 3px solid var(--down); color: var(--text-primary); font-size: 11.5px; }
-.dmc-warn-soft { border-left-color: var(--bb-amber); color: var(--text-secondary); }
-.dmc-rej { padding: 2px 6px; font: 11.5px/1.4 var(--sans); color: var(--text-muted); }
-.dmc-notes { margin: 2px 0 4px; padding: 0 6px 0 22px; font: 12px/1.45 var(--sans); color: var(--text-primary); }
-.dmc-lk { padding: 4px 6px; }
+.dmc-tbl { font-variant-numeric: tabular-nums; }
+table.grid.dmc-tbl tr.dmc-off > td { color: var(--text-muted); }
+table.grid.dmc-tbl td.dmc-def { color: var(--warn); }
+table.grid.dmc-tbl td.scr-up { color: var(--up); }
+table.grid.dmc-tbl td.scr-down { color: var(--down); }
+.dmc-warn { padding: 4px 10px; border-left: 2px solid var(--down); border-radius: var(--r-xs); background: var(--down-soft); color: var(--text-primary); font-size: var(--fs-sm); }
+.dmc-warn-soft { border-left-color: var(--warn); background: var(--warn-soft); color: var(--text-secondary); }
+.dmc-rej { padding: 2px 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
+.dmc-notes { margin: 6px 0 8px; padding: 0 var(--pad) 0 28px; color: var(--text-primary); font-size: var(--fs); line-height: 1.5; }
+.dmc-lk { padding: 6px 8px; }

@@ -1,275 +1,124 @@
-/* The terminal's screen kit, shared by every function, and Terminal Classic's panel chrome.
+/* The screen kit (screen.ts), shared by FIN, DES, TOP, NSN, SEAR, MODL, WSL and others: the toolbar of a screen
+   (.fa-bar: security, menu buttons, the title in muted caps at the right), the line of labelled fields (.fa-line,
+   .fa-lbl, .fa-pick / .fa-fld), segmented tabs (.seg.fa-tabs, styled by the kit), text sub-tabs (.fa-subs), sections
+   (.scr-box with a .sect header and a mnemonic link chip), label/value rows (.scr-kv, .scr-strip) and page tabs
+   (.tabs.scr-ptabs, styled by the kit). Tokens only (design/tokens.css); one rule set for both themes.
+   The kit classes .btn .seg .tabs .field .sect .mn live in design/kit.css: this file only adds what the screen
+   layout needs, and gives the classic class names (used directly by function files not yet converted) the same look. */
 
-   Screen kit (fa-*): the red action bar (amber security box, "96) Ações ▾" menus, the screen's title on the right), the
-   line under it (white box, company name in cyan, labelled amber fields with a grey arrow box), the numbered tabs with
-   slanted edges and the blue numbered sub-tabs. FIN (FA) defined it; DES, TOP, NSN, SEAR, MODL and WSL use it too.
-   Every theme gets the layout in its own colours; Terminal Classic gets the terminal's own (measured from the user's
-   captures).
-
-   Panel chrome (Terminal Classic): the grey tab strip on top ("DES PETR4 BZ Equity", the open tab black), the
-   navigation line "< > | PETR4 BZ Equity ▾ | DES ▾ | Related Functions Menu »", the panel's own command line (blue
-   arrow, blue frame, block caret), the quote lines, then the red bar of the screen — the function's own, or the
-   panel's 90) Actions / 91) Output / 92) Settings when the function has none. */
-
-/* The FA bar carries the security itself (amber box at its left): the panel's own security field is not shown */
-html:root:not(#_) .ptool:has(.fa-head) { display: block; padding: 0; border: 0; }
+/* The screen's header replaces the panel toolbar's own security field */
+html:root:not(#_) .ptool:has(.fa-head) { display: block; padding: 0; }
 html:root:not(#_) .ptool:has(.fa-head) > .secfield { display: none; }
-.fa-head, .scr-pages {
-  --fa-red: var(--action-bar); --fa-red-top: var(--action-bar); --fa-red-text: var(--action-text); --fa-red-rule: rgba(0, 0, 0, .25);
-  --fa-amber: var(--label); --fa-field: var(--field-bg); --fa-field-text: var(--field-text); --fa-arrow: var(--btn);
-  --fa-cyan: var(--accent); --fa-tab: var(--btn); --fa-tab-text: var(--text-primary); --fa-tab-on: var(--hdr-text); --fa-tab-on-text: #000;
-  --fa-sub-bar: var(--hdr); --fa-sub-text: var(--hdr-text); --fa-sub-on: var(--btn-on); --fa-sub-on-text: #fff;
-  --fa-arrow-text: #fff;
-  font: 12.5px/1 var(--sans); user-select: none;
-}
-.fa-bar { display: flex; align-items: stretch; height: 20px; background: linear-gradient(var(--fa-red-top), var(--fa-red)); color: var(--fa-red-text); white-space: nowrap; overflow: hidden; }
-.fa-sec { display: flex; align-items: center; flex: 0 0 auto; min-width: 150px; padding: 0 6px; background: var(--fa-field); color: var(--fa-field-text); font-size: 13.5px; }
-.fa-act { display: flex; align-items: center; gap: 0; height: 20px; padding: 0 10px 0 14px; border: 0; border-right: 1px solid var(--fa-red-rule);
-  background: none; color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; }
-.fa-act:hover, .fa-act.open { background: rgba(255, 255, 255, .12); }
-.fa-act .fa-dd { margin-left: 14px; font-size: 9px; }
-.fa-title { margin-left: auto; padding: 0 8px; align-self: center; font-size: 13.5px; }
-.fa-line { display: flex; align-items: center; gap: 6px; height: 19px; padding: 0 4px 0 2px; background: var(--bg-panel); white-space: nowrap; overflow: hidden; }
-.fa-adj { padding: 1px 4px; background: #f4f4f4; color: #000; font-weight: 700; font-size: 11px; line-height: 13px; }
-.fa-name { color: var(--fa-cyan); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
-.fa-note { color: var(--text-muted); font-size: 11px; }
-.fa-gap { flex: 1; }
-.fa-lbl { color: var(--fa-amber); font-size: 13px; margin-left: 8px; }
-.fa-fld { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; background: var(--fa-field); color: var(--fa-field-text); font-size: 12.5px; border: 0; }
-.fa-num { width: 26px; text-align: right; outline: 0; font-family: inherit; }
-.fa-pick { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.fa-per .fa-fld { min-width: 104px; }
-.fa-cur .fa-fld { min-width: 40px; }
-.fa-arrow { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; background: var(--fa-arrow); color: var(--fa-arrow-text); font-size: 8px; }
-.fa-tabs { display: flex; align-items: flex-end; height: 19px; padding: 2px 0 0 2px; background: var(--bg-panel); overflow: hidden; }
-.fa-tab, .fa-sub { border: 0; font: inherit; white-space: nowrap; cursor: pointer; }
-/* Tabs with the slanted right edge, overlapping slightly, the open one light grey */
-.fa-tab { height: 17px; margin-right: -6px; padding: 0 22px 0 8px; background: var(--fa-tab); color: var(--fa-tab-text); font-size: 13px;
-  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); }
-.fa-tab:hover { filter: brightness(1.2); }
-.fa-tab.on { background: var(--fa-tab-on); color: var(--fa-tab-on-text); position: relative; z-index: 1; }
-.fa-subs { display: flex; align-items: center; gap: 2px; height: 18px; padding: 0 2px; background: var(--fa-sub-bar); overflow: hidden; }
-.fa-sub { height: 16px; padding: 0 22px 0 10px; background: none; color: var(--fa-sub-text); font-size: 13px; }
-.fa-sub.on { background: var(--fa-sub-on); color: var(--fa-sub-on-text); }
-.fa-tab .nmark, .fa-sub .nmark, .fa-act .nmark { font-size: .92em; }
 
-/* The drop-downs of the red bar and of the amber fields */
+.fa-head { display: flex; flex-direction: column; min-width: 0; font: var(--fs)/1.2 var(--sans); color: var(--text-primary); user-select: none; }
+
+/* ---- toolbar (redBar) ----------------------------------------------------------------------------------------- */
+.fa-bar { display: flex; align-items: center; gap: 2px; min-height: calc(var(--h-ctl) + 8px); padding: 0 var(--pad) 0 calc(var(--pad) - 2px);
+  border-bottom: 1px solid var(--border-faint); white-space: nowrap; overflow: hidden; }
+.fa-sec { display: inline-flex; align-items: center; flex: none; height: var(--h-ctl); margin-right: 6px; padding: 0 10px 0 2px;
+  border-right: 1px solid var(--border); color: var(--text-primary); font-weight: 500; }
+.fa-title { display: inline-flex; align-items: center; gap: 14px; min-width: 0; margin-left: auto; padding-left: 12px; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+/* Toolbar buttons: the kit's .btn.sm.ghost when it is on the element; the rules below give the same look to the
+   buttons function files still build by hand with only .fa-act (storyreader, mna, sear). */
+.fa-act { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--h-ctl); padding: 0 8px; border: 1px solid transparent;
+  border-radius: var(--r-sm); background: transparent; color: var(--btn-text); font: inherit; white-space: nowrap; cursor: pointer; }
+.fa-act:hover:not(:disabled), .fa-act.open { background: var(--btn-hover); }
+.fa-act:disabled { color: var(--text-faint); cursor: default; }
+.fa-act:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.fa-dd, .fa-arrow { display: inline-flex; align-items: center; flex: none; color: var(--text-muted); }
+.fa-dd svg, .fa-arrow svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The menus of the toolbar and of the pick fields (the kit's .menu) */
 .menu.fa-menu { min-width: 170px; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) :is(.fa-head, .scr-pages) {
-  --fa-red: var(--bb-red); --fa-red-top: var(--bb-red-top); --fa-red-text: var(--bb-red-text); --fa-red-rule: var(--bb-red-rule);
-  --fa-amber: var(--bb-amber); --fa-field: var(--bb-field); --fa-field-text: var(--bb-field-text); --fa-arrow: #4f4f4f; --fa-cyan: var(--bb-cyan);
-  --fa-tab: #444; --fa-tab-text: #d2d2d2; --fa-tab-on: #a0a0a0; --fa-tab-on-text: #000;
-  --fa-sub-bar: #9e9e9e; --fa-sub-text: #3c3c3c; --fa-sub-on: #0e58a5; --fa-sub-on-text: #fff;
-}
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-line, html:root:is([data-theme="classic"], [data-theme="dark"]) .fa-tabs { background: #000; }
+/* ---- field line: name, labels and fields ---------------------------------------------------------------------- */
+.fa-line { display: flex; align-items: center; gap: 6px; min-height: calc(var(--h-ctl) + 8px); padding: 0 var(--pad); white-space: nowrap; overflow: hidden; }
+.fa-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); font-weight: 500; }
+.fa-adj { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--r-xs);
+  color: var(--text-secondary); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); }
+.fa-note { color: var(--text-muted); font-size: var(--fs-sm); }
+.fa-gap { flex: 1; }
+.fa-lbl { margin-left: 10px; color: var(--text-muted); }
+/* A field on its own (an input or a value box) */
+.fa-fld { display: inline-flex; align-items: center; box-sizing: border-box; height: var(--h-ctl); padding: 0 6px; border: 1px solid var(--field-border);
+  border-radius: var(--r-sm); background: var(--field-bg); color: var(--field-text); font: inherit; outline: 0; }
+.fa-fld:focus { border-color: var(--focus); }
+.fa-fld::placeholder { color: var(--field-ph); }
+.fa-num { width: 40px; text-align: right; }
+/* pickField: a select-like button (the kit's .field.sm when present); its text box is plain inside */
+.fa-pick { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; width: auto; height: var(--h-ctl); padding: 0 6px 0 8px;
+  border: 1px solid var(--field-border); border-radius: var(--r-sm); background: var(--field-bg); color: var(--field-text); font: inherit;
+  text-align: left; white-space: nowrap; cursor: pointer; }
+.fa-pick:hover { border-color: var(--text-muted); }
+.fa-pick:focus-visible { outline: 0; border-color: var(--focus); }
+.fa-pick > .fa-fld { height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; }
+.fa-pick > .fa-arrow { margin-left: auto; }
+.fa-per > .fa-fld { min-width: 76px; }
+.fa-pick.fa-cur > .fa-fld { min-width: 30px; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .menu.fa-menu { background: var(--bb-menu); border: 0; color: #fff; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .menu.fa-menu [role=menuitem]:hover, html:root:is([data-theme="classic"], [data-theme="dark"]) .menu.fa-menu [role=menuitem].sel { background: var(--bb-menu-hover); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .menu.fa-menu .mhead { color: var(--bb-menu-head); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .menu.fa-menu hr { border-color: var(--bb-red-rule); }
+/* ---- tabs (tabsRow: the kit's .seg) and sub-tabs (subsRow) ------------------------------------------------------ */
+.fa-head > .fa-tabs { align-self: flex-start; margin: 6px var(--pad) 4px; }
+.fa-subs { display: flex; align-items: stretch; gap: 2px; flex: none; height: 28px; padding: 0 calc(var(--pad) - 4px); border-bottom: 1px solid var(--border);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.fa-head > .fa-subs:last-child { border-bottom: 0; }
+.fa-sub { flex: none; margin-bottom: -1px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-secondary);
+  font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.fa-sub:hover:not(:disabled) { color: var(--text-primary); }
+.fa-sub.on { color: var(--accent); border-bottom-color: var(--accent); }
+.fa-sub:disabled { color: var(--text-faint); cursor: default; }
+.fa-sub:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
 
-/* ---- Terminal Classic: panel chrome ---------------------------------------------------------------------------- */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .ptabs { order: 1; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .ptitle { order: 2; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .pcmd { order: 3; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .pquote { order: 4; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .pmenu { order: 5; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .pact { order: 6; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .ptool { order: 7; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .pbody { order: 8; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel > .pstatus { order: 9; }
-
-/* Tab strip: grey, the open tab black; the function's mnemonic small and bold before the security */
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs { height: 21px; padding: 3px 4px 0 0; gap: 0; background: #949494; border-bottom: 0; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab { gap: 0; max-width: 300px; padding: 0 12px; background: transparent; color: #161616; font-size: 12.5px;
-  border-right: 1px solid #808080; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab:hover { background: #a4a4a4; color: #000; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab.on { background: #161616; color: #e6e6e6; border-right-color: #161616; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptab-fn { margin-right: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptab.on .ptab-fn { color: #bdbdbd; }
-.ptab-x { margin: 0 -4px 0 8px; font-size: 14px; line-height: 1; opacity: .8; }
-.ptab-x:hover { opacity: 1; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptab-x { color: #d0d0d0; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add { width: 24px; background: transparent; color: #111; font-size: 19px; box-shadow: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add:is(:hover, :active):not(:disabled) { background: #a4a4a4; color: #000; box-shadow: none; }
-
-/* Navigation line */
-.ptitle .pnav, .ptitle .prel, .pcmd { display: none; }
-.ss-kind { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptitle { height: 21px; min-height: 21px; flex-basis: 21px; gap: 0; padding: 0 3px 0 2px; background: #1c1c1c;
-  color: #e2e2e2; font-size: 12.5px; border-bottom: 1px solid #000; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .pnav { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 20px; padding: 0;
-  border: 0; background: none; color: #e6e6e6; font: 15px/1 var(--sans); cursor: pointer; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .pnav:hover:not(:disabled) { color: #fff; background: #2e2e2e; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .pnav:disabled { color: #5c5c5c; cursor: default; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .pfwd { margin-right: 5px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .gchip { margin-right: 6px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptitle :is(.secsel, .fn, .prel) { display: inline-flex; align-items: center; height: 14px; padding: 0 9px;
-  border-left: 1px solid #4a4a4a; color: #e2e2e2; font-weight: 400; font-size: 12.5px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .ss-kind { display: inline; white-space: pre; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .secsel::after, html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .fn.pick::after { content: "▾"; margin-left: 7px; color: #cfcfcf; font-size: 9px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .prel { cursor: pointer; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .prel-ar { margin-left: 7px; font-size: 13px; line-height: 1; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle :is(.secsel, .fn, .prel):hover { color: #fff; background: #2a2a2a; text-decoration: none; }
-/* The static title is in the tab and the red bar; a subtitle the function sets (a warning, a data mode) stays */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .sub:not([data-fn="1"]) { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .sub[data-fn="1"] { margin-left: 8px; color: #b9b9b9; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .spill { margin-left: 8px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .ptitle .pn { margin-left: auto; }
-
-/* The panel's command line: a framed box about three quarters wide, blue arrow on the left, block caret */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd { display: flex; flex: none; height: 24px; padding: 2px 0; background: #000; cursor: text; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd-box { display: flex; align-items: center; width: min(900px, 78%); border: 1px solid #1d3e6e; background: #000; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel.active .pcmd-box, html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd:focus-within .pcmd-box { border-color: #3e7ad0; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd-ar { flex: none; width: 0; height: 0; margin: 0 7px 0 1px; border-style: solid; border-width: 9px 0 9px 8px;
-  border-color: transparent transparent transparent #3172d6; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel.active .pcmd-ar { border-left-color: #4a8ef3; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd-wrap { position: relative; flex: 1; height: 18px; overflow: hidden; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd-in { position: absolute; inset: 0; width: 100%; height: 18px; padding: 0; border: 0; outline: 0; background: transparent;
-  color: #fff; caret-color: transparent; font: 14px/18px var(--sans); text-transform: uppercase; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd-mirror { position: absolute; left: 0; top: 0; visibility: hidden; white-space: pre; font: 14px/18px var(--sans); text-transform: uppercase; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pcmd-caret { position: absolute; top: 1px; left: 0; width: 9px; height: 16px; background: #1f4aa8; pointer-events: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .panel:not(.active) .pcmd-caret { background: #142e66; }
-
-/* The red bar of every screen: the function's own (FIN, DES…) or else the panel's numbered menus */
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pact { display: flex !important; height: 20px; gap: 0; padding: 0; background: linear-gradient(var(--bb-red-top), var(--bb-red));
-  color: var(--bb-red-text); font: 13.5px/1 var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .panel:has(> .ptool .fa-head) > .pact,
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .panel:has(> .pmenu:not(:empty)) > .pact { display: none !important; }
-.pact .pact-sec { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pact .pact-sec { display: flex; align-items: center; flex: none; min-width: 150px; padding: 0 6px; background: var(--bb-field); color: var(--bb-field-text); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pact .pact-sec[hidden] { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pact button { display: flex; align-items: center; height: 20px; padding: 0 10px 0 14px; border: 0; border-right: 1px solid var(--bb-red-rule);
-  background: none; color: inherit; font: inherit; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pact button:hover, html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pact button.open { background: rgba(255, 255, 255, .12); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .pact .pact-dd { margin-left: 14px; font-size: 9px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pact .ptl { margin-left: auto; padding: 0 8px; align-self: center; font-weight: 400; }
-/* The security now opens the red bar: the toolbar's own amber field is not repeated */
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptool > .secfield { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptool:not(:has(> span > *)) { display: none; }
-
-/* Tables: the FA's grey header band and 1 px column rules on every grid */
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) table.grid th { background: #2d2d2d; color: #d6d6d6; border-right: 1px solid #4f4f4f; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) table.grid td { border-right: 1px solid #2c2c2c; }
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) table.grid td:last-child, html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) table.grid th:last-child { border-right: 0; }
-
-/* ---- Screen kit: section boxes, label/value lines, function links, hint line (DES, MODL, SEAR…) -------------------- */
-.scr-page { padding: 4px 6px 8px; font: 13px/1.25 var(--sans); color: var(--text-primary); }
+/* ---- sections, label/value rows, link lines (box, boxHead, kvRow, fnLink) --------------------------------------- */
+.scr-page { padding: 6px var(--pad) var(--pad); font: var(--fs)/1.3 var(--sans); color: var(--text-primary); }
 .scr-box { display: flex; flex-direction: column; min-width: 0; }
-.scr-bh { display: block; height: 19px; line-height: 19px; padding: 0 4px; background: var(--hdr); color: var(--text-primary); font-size: 13.5px;
-  white-space: nowrap; overflow: hidden; }
-.scr-bl { color: inherit; cursor: pointer; }
-.scr-bl:hover { text-decoration: underline; }
-.scr-kv { display: flex; align-items: baseline; gap: 8px; min-height: 19px; padding: 0 2px; font-size: 13.5px; white-space: nowrap; }
-.scr-k { color: var(--label); overflow: hidden; text-overflow: ellipsis; }
-.scr-kx { margin-left: 8px; }
-.scr-v { margin-left: auto; color: var(--text-primary); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-.scr-fl { color: var(--text-primary); font-size: 13.5px; cursor: pointer; white-space: nowrap; }
-.scr-fl:hover .scr-bl { text-decoration: underline; }
-.scr-hint { height: 20px; padding: 0 4px; color: #e6e6e6; font: 15px/20px var(--sans); background: #000; }
-.scr-amber { color: var(--label); }
-.scr-cyan { color: var(--accent); }
+.scr-bh { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.scr-bt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The mnemonic link chip (FIN, CHART, EST…): mnemonic colour on a raised chip */
+.scr-bl { display: inline-flex; align-items: center; flex: none; height: 16px; padding: 0 5px; border: 0; border-radius: var(--r-xs);
+  background: var(--bg-active); color: var(--mnemonic); font: inherit; font-size: var(--fs-xs); letter-spacing: .03em; text-transform: none; cursor: pointer; }
+.scr-bl:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.scr-bl:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.scr-kv { display: flex; align-items: baseline; gap: 8px; min-height: 20px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.scr-k { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.scr-kx { margin-left: 6px; color: var(--text-muted); font-size: var(--fs-sm); }
+.scr-v { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); text-align: right; font-variant-numeric: tabular-nums; }
+.scr-v.missing { color: var(--text-faint); }
+.scr-fl { display: flex; align-items: center; gap: 8px; min-height: 20px; padding: 0 8px; color: var(--text-primary); white-space: nowrap; cursor: pointer; }
+.scr-flt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.scr-fl:hover .scr-flt { color: var(--accent); }
+.scr-fl:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.scr-hint { display: flex; align-items: center; height: 22px; padding: 0 var(--pad); border-bottom: 1px solid var(--border-faint); color: var(--text-muted);
+  font-size: var(--fs-sm); }
+/* Text tones kept for the classic screens (scr-amber = a label, scr-cyan = a name) */
+.scr-amber { color: var(--text-muted); }
+.scr-cyan { color: var(--text-primary); }
 .scr-grey { color: var(--text-muted); }
 .scr-up { color: var(--up); }
 .scr-down { color: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-bh { background: #1e1e1e; color: #e8e8e8; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-k, html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-amber { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-cyan { color: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-grey { color: #8a8a8a; }
 
-/* fitCenter: a page of fixed natural width, centred in the panel and zoomed to fit it */
-.scr-fit { display: flex; justify-content: center; min-height: 100%; }
-.scr-fit-in { flex: none; padding-top: 6px; }
+/* fitCenter: a plain full-width wrapper (the classic fixed-width zoom is gone) */
+.scr-fit { min-height: 100%; }
+.scr-fit-in { width: 100%; box-sizing: border-box; }
 
-/* "98) Relatório": in flex buttons the space after the number is dropped by the layout, so the number keeps a margin */
-:is(.fa-act, .pact button) > .nmark { margin-right: .3em; }
-
-
-/* ---- Related Functions Menu (relatedmenu.ts): the terminal's security menu over the panel ------------------------ */
-/* A box over the left of the panel, as tall as its content (the screen stays visible beside and under it) */
-.rfm { position: absolute; left: 0; width: max-content; /* size: relatedmenu.ts fits it to the panel */
-  z-index: 30; overflow: auto; padding: 4px 18px 16px 14px;
-  background: #0c0c0c; border: 1px solid #3a3a3a; box-shadow: 0 8px 28px rgba(0, 0, 0, .7); outline: 0; font: 16px/1.2 var(--sans); color: #e8e8e8; }
-.rfm-top { display: flex; justify-content: flex-end; height: 22px; }
-.rfm-cancel { color: #e8e8e8; cursor: pointer; font-size: 16px; }
-.rfm-cancel:hover { color: #fff; text-decoration: underline; }
-.rfm-crumbs { display: flex; align-items: center; gap: 10px; margin: 18px 0 22px 6px; font-style: italic; }
-.rfm-home { font-style: normal; color: #cfcfcf; font-size: 18px; }
-.rfm-link { color: #4f9dff; cursor: pointer; }
-.rfm-link:hover { text-decoration: underline; }
-.rfm-sep { color: #4f9dff; font-style: normal; }
-.rfm-here { color: #e8e8e8; }
-.rfm-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 470px)); gap: 0 38px; padding-right: 24px; }
-.rfm-col { display: flex; flex-direction: column; min-width: 0; }
-.rfm-head, .rfm-row { display: grid; grid-template-columns: 30px 34px 84px minmax(0, 1fr); align-items: center; height: 31px; cursor: pointer; white-space: nowrap; }
-.rfm-head { margin-top: 0; }
-.rfm-row + .rfm-head { margin-top: 31px; }
-.rfm-head .rfm-n { grid-column: 2; }
-.rfm-ht { grid-column: 3 / 5; color: #e8e8e8; }
-.rfm-gt { display: none; }
-.rfm-ht::after { content: " ›"; margin-left: 6px; }
-.rfm-head:hover .rfm-ht { text-decoration: underline; }
-.rfm-n { color: #bdbdbd; text-align: right; padding-right: 8px; font-size: 14px; }
-.rfm-fn { color: #f2f2f2; }
-.rfm-d { color: var(--bb-amber); overflow: hidden; text-overflow: ellipsis; }
-.rfm-ar { display: flex; align-items: center; justify-content: center; }
-.rfm-ar svg { fill: #c8c8c8; display: block; }
-.rfm-ar span:hover svg { fill: #fff; }
-/* the highlight starts after the arrow column, as in the reference */
-.rfm-row:hover, .rfm-row.sel, .rfm-head.sel { background: linear-gradient(to right, transparent 30px, #1a2b45 30px); }
-.rfm-row.on { background: linear-gradient(to right, transparent 30px, #1d4f9c 30px); }
-.rfm-row.on .rfm-d { color: var(--bb-amber); }
-
-/* A popped-out panel window has no top bar: the panel's own command line and header do its job */
-body.solo #topbar { display: none !important; }
-
-/* Black tab strip (:tabs black, Options → Settings), as on the terminal's newer windows: a black strip, the open tab
-   a grey box with its title in capitals, the others dim on black */
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs { background: #000; padding-top: 2px; }
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab {
-  color: #8f8f8f; border-right: 1px solid #1e1e1e; text-transform: uppercase; letter-spacing: .03em; font-size: 12px; }
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab:hover { background: #1c1c1c; color: #d0d0d0; }
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptab.on { background: #3e3e3e; color: #d6d6d6; border-right-color: #3e3e3e; }
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]) .ptab.on .ptab-fn { color: #d6d6d6; }
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add { color: #d0d0d0; }
-html:root[data-tabs="black"]:is([data-theme="classic"], [data-theme="dark"]):not(#_) .ptabs .ptab-add:is(:hover, :active):not(:disabled) { background: #1c1c1c; color: #fff; }
-
-/* ---- Quote lines (panels.ts paintQuote), as the terminal's two-line quote ---------------------------------------- */
-html:root:is([data-theme="classic"], [data-theme="dark"]):not(#_) .pquote.on { display: block; padding: 1px 6px 2px; font-size: 16px; line-height: 21px; }
-.pq-1, .pq-2 { display: flex; align-items: center; gap: 0 14px; white-space: nowrap; overflow: hidden; }
-.pq-1 .tk { font-weight: 400; color: var(--text-primary); letter-spacing: .02em; }
-.pq-cur { color: var(--text-muted); }
-.pq-px { color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.pq-px.up, .pq-chg.up, .pq-pct.up { color: var(--up); }
-.pq-px.down, .pq-chg.down, .pq-pct.down { color: var(--down); }
-.pq-chg, .pq-pct { font-variant-numeric: tabular-nums; }
-.pq-spark { margin-left: 4px; }
-.pq-2 { color: var(--text-primary); }
-.pq-2 .pq-i .l { color: var(--label); margin-right: 5px; }
-.pq-2 .pq-i .v { color: var(--text-primary); margin-left: 0; font-variant-numeric: tabular-nums; }
-.pq-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 13px; }
-.pq-bars i { width: 3px; background: #555; }
-.pq-bars.live i, .pq-bars.delayed i { background: #e0993f; }
-.pq-d { color: var(--label); margin-left: -10px; }
-.pq-src { margin-left: auto; color: var(--text-muted); font-size: 11px; }
-
-/* ---- Summary line and page tabs (kvStrip / pageTabs in screen.ts) -------------------------------------------------- */
-.scr-strip { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 1px 4px; font-size: 13.5px; line-height: 19px; white-space: nowrap; }
-.scr-si { display: inline-flex; gap: 6px; align-items: baseline; }
-.scr-si .scr-v { margin-left: 0; font-variant-numeric: tabular-nums; }
+/* ---- summary line and page tabs (kvStrip / pageTabs) ----------------------------------------------------------- */
+.scr-strip { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 4px var(--pad); line-height: 20px; white-space: nowrap; }
+.scr-si { display: inline-flex; align-items: baseline; gap: 6px; }
+.scr-si .scr-v { margin-left: 0; }
 .scr-pages { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); }
 .scr-ptabs { flex: none; }
 .scr-pages-host { position: relative; flex: 1; min-height: 0; }
 .scr-pg { position: absolute; inset: 0; overflow: auto; }
 .scr-pg[hidden] { display: none; }
-/* A page split in a main area and a right column of boxes (dense, no page scroll). */
-.scr-split { position: absolute; inset: 0; display: flex; gap: 6px; padding: 2px 4px 4px; min-height: 0; }
+/* A page split in a main area and a right column of sections (dense, no page scroll) */
+.scr-split { position: absolute; inset: 0; display: flex; gap: 8px; padding: 6px var(--pad) var(--pad); min-height: 0; }
 .scr-split > .scr-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.scr-split > .scr-side { width: 330px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
-.scr-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.scr-tbl th { text-align: right; font-weight: 400; color: var(--text-muted); padding: 0 4px; height: 18px; border-bottom: 1px solid #333; }
-.scr-tbl td { text-align: right; padding: 0 4px; height: 19px; }
+.scr-split > .scr-side { width: 330px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+/* Small figure tables inside sections */
+.scr-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs); font-variant-numeric: tabular-nums; }
+.scr-tbl th { height: 22px; padding: 0 6px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 400; font-size: var(--fs-xs);
+  letter-spacing: var(--ls-caps); text-transform: uppercase; text-align: right; white-space: nowrap; }
+.scr-tbl td { height: 20px; padding: 0 6px; border-bottom: 1px solid var(--border-faint); text-align: right; }
 .scr-tbl th:first-child, .scr-tbl td:first-child { text-align: left; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .scr-tbl td:first-child { color: var(--bb-amber); }
-.scr-note { font-size: 11.5px; color: var(--text-muted); padding: 3px 2px; line-height: 1.35; }
+.scr-tbl td:first-child { color: var(--text-secondary); }
+.scr-note { padding: 4px 2px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }

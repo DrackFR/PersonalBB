@@ -127,7 +127,7 @@ export function relBars(v: Verdict | undefined): HTMLElement {
   return bars;
 }
 
-/** Headline text: the translation with its yellow "Tradução:" label when there is one and translation is on, else
+/** Headline text: the translation with its "Tradução:" label (accent) when there is one and translation is on, else
  *  the headline itself. */
 export function headlineText(title: string, v: Verdict | undefined, prefs: Pick<NewsPrefs, "translate">): (string | HTMLElement)[] {
   if (v?.tr && prefs.translate) return [el("span", { class: "nws-trl" }, t("Tradução: ", "Translation: ")), v.tr];
@@ -140,7 +140,7 @@ export const shownTr = (v: Verdict | undefined, prefs: Pick<NewsPrefs, "translat
 /** The verdict as far as rating is on: the score and its reason only when `rate` is (translation stays apart). */
 export const rated = (v: Verdict | undefined, prefs: Pick<NewsPrefs, "rate"> = newsPrefs()) => (prefs.rate ? v : undefined);
 
-/** Row class from the score: 4–5 = important (bold headline font), 5 also hot (red, as in the reference), 1 = dimmed. */
+/** Row class from the score: 4–5 = important (bold headline), 5 also hot (red), 1 = dimmed. */
 export const relClass = (v: Verdict | undefined) =>
   (v?.score === 5 ? "nws-hot nws-imp" : v?.score === 4 ? "nws-imp" : v?.score === 1 ? "nws-low" : "");
 

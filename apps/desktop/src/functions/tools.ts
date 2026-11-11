@@ -8,38 +8,15 @@ import { load, save, settings } from "../state";
 import type { ExportData, StatusInfo, View } from "../types";
 import { announce, notifyToggle } from "../notify";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
-import { nlSql } from "./ai";
 import { canView, openDoc } from "./docview";
+import "./system.css";
+import "./tools.css";
 
 const H0 = "\u0002", H1 = "\u0003"; // highlight markers from the worker (NSE)
 const TICKER = /^[A-Z0-9][A-Z0-9.\-^]{0,24}$/;
 
-function ensureStyle() {
-  if (document.getElementById("tools-style")) return;
-  document.head.append(el("style", { id: "tools-style" },
-    ".tl-split { display: flex; height: 100%; min-height: 0; }" +
-    ".tl-side { width: 230px; flex: none; overflow: auto; border-right: 1px solid var(--border); font-size: 11.5px; }" +
-    ".tl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }" +
-    ".tl-sql { width: 100%; box-sizing: border-box; height: 120px; min-height: 60px; resize: vertical; background: var(--bg-raised);" +
-    "  color: var(--text-primary); border: 1px solid var(--border); font-family: var(--fixed); font-size: 12px; padding: 4px 6px; }" +
-    ".tl-res { flex: 1; overflow: auto; min-height: 0; }" +
-    ".tl-tbl { padding: 2px 6px; cursor: pointer; white-space: nowrap; } .tl-tbl:hover, .tl-col:hover { background: var(--bg-hover); }" +
-    ".tl-tbl .n { float: right; color: var(--text-muted); margin-left: 6px; }" +
-    ".tl-col { padding: 0 6px 0 18px; color: var(--text-muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }" +
-    ".tl-blocked { color: var(--down); }" +
-    "mark.tl-hl { background: #6b5200; color: #fff; padding: 0; }" +
-    ".tl-h { margin: 8px 6px 2px; font-size: 12px; color: var(--label); font-weight: 600; }" +
-    ".tl-route { border-top: 1px solid var(--border); padding: 4px 8px; }" +
-    ".tl-route .m { display: inline-block; min-width: 40px; font-weight: 700; } .tl-route .m.get { color: var(--up); } .tl-route .m.post { color: var(--text-secondary); }" +
-    ".tl-route code, .tl-kv code { font-family: var(--fixed); }" +
-    ".tl-route pre { margin: 3px 0; padding: 4px 6px; background: var(--bg-raised); font-family: var(--fixed); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }" +
-    ".tl-route .doc { color: var(--text-muted); font-size: 11.5px; white-space: pre-wrap; margin: 2px 0; }" +
-    ".tl-route .p { font-size: 11.5px; color: var(--text-muted); } .tl-route .p b { color: var(--label); font-weight: 400; }" +
-    ".tl-kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; padding: 6px 8px; font-size: 12px; }" +
-    ".tl-kv > b { color: var(--label); font-weight: 400; }" +
-    "table.grid tr.tl-new td { font-weight: 700; }" +
-    "table.grid tr.tl-new td:first-child::before { content: '● '; color: var(--accent, #ffb000); }"));
-}
+/** Tables that carry vertical column rules (references 4, 12). */
+const lined = <T extends HTMLElement>(tbl: T): T => { tbl.classList.add("lined"); return tbl; };
 
 /** Text with \u0002…\u0003 highlight markers -> nodes with <mark> (everything else stays text, never HTML). */
 function hl(s: string | null | undefined): HTMLElement {
@@ -178,7 +155,6 @@ register({
     "Your own alert rules, evaluated by the worker every 60 s: price crosses above/below a level (it has to cross — if the security is already on the other side, it fires only after coming back and crossing again), day move ≥ X% (up, down or either), distance from the 52-week high/low (near: within X%, 0 = new high/low; away: X% or more), volume ≥ X times the average of the previous 20 sessions, and Brazil feed news (NEWS) with keywords (accent/case-insensitive, whole words) and/or tagged with the ticker. Each rule fires at most once per day (Brasília time); 'Re-arm' allows one more trigger the same day. New triggers are bold and add to the status-bar counter; click to mark as seen (news opens on the outlet's site). Prices: the same as W (brapi cached 15 min, US via Finnhub/Tiingo, end-of-day COTAHIST) — not real time; to spare the brapi quota they are only fetched during trading hours ('Check now' always fetches). SALT PETR4 pre-fills the ticker.",
   ],
   async render(v) {
-    ensureStyle();
     const tk0 = v.ctx.tails.find((x) => TICKER.test(x) && !/^\d+$/.test(x)) ?? "";
     const kindSel = el("select", { title: t("Tipo de regra", "Rule kind") },
       ...KINDS.map(([k, pt, en]) => el("option", { value: k }, t(pt, en)))) as HTMLSelectElement;
@@ -251,7 +227,7 @@ register({
         }
       }, title: t("Avaliar todas as regras agora", "Evaluate every rule now") }, t("Verificar agora", "Check now")),
       el("button", { class: "btn", onclick: () => ackIds("all") }, t("Marcar todos como vistos", "Mark all as seen")),
-      el("span", { style: { width: "6px" } }),
+      el("span", { class: "tb-gap" }),
       notifyToggle());
 
     const trigCols: Col<any>[] = [
@@ -276,16 +252,16 @@ register({
         title: (r) => r.last_error ?? (r.last_checked_at ? `${t("Verificada", "Checked")} ${dateTime(r.last_checked_at)}${r.last_seen?.source ? ` · ${r.last_seen.source}` : ""}` : undefined) },
       { key: "fired_day", label: t("Disparou", "Fired"), fmt: (x, r) => (x ? `${date(x)}${r.rearm ? t(" · rearmada", " · re-armed") : ""}` : "") },
       { key: "enabled", label: t("Ativa", "On"), fmt: (on, r) => {
-          const cb = el("input", { type: "checkbox", checked: on, title: t("Ligar/desligar a regra", "Turn the rule on/off") }) as HTMLInputElement;
+          const cb = el("input", { type: "checkbox", class: "switch", checked: on, "aria-label": t("Regra ligada", "Rule on"), title: t("Ligar/desligar a regra", "Turn the rule on/off") }) as HTMLInputElement;
           cb.addEventListener("click", (e) => e.stopPropagation());
           cb.addEventListener("change", () => ruleOp({ op: "update", id: r.id, rule: { enabled: cb.checked } }));
           return cb;
         } },
       { key: "note", label: t("Nota", "Note"), cls: () => "muted" },
-      { key: "actions", label: "", fmt: (_x, r) => el("span", {},
-          el("button", { class: "chip", disabled: !r.fired_day || r.rearm, title: t("Permitir mais um disparo hoje", "Allow one more trigger today"),
+      { key: "actions", label: "", fmt: (_x, r) => el("span", { class: "tl-acts" },
+          el("button", { class: "btn", disabled: !r.fired_day || r.rearm, title: t("Permitir mais um disparo hoje", "Allow one more trigger today"),
                          onclick: (e: Event) => { e.stopPropagation(); void ruleOp({ op: "rearm", id: r.id }); } }, t("Rearmar", "Re-arm")),
-          el("button", { class: "chip", title: t("Excluir a regra (o histórico de disparos fica)", "Delete the rule (the trigger log stays)"),
+          el("button", { class: "btn danger", title: t("Excluir a regra (o histórico de disparos fica)", "Delete the rule (the trigger log stays)"),
                          onclick: (e: Event) => { e.stopPropagation(); if (confirm(t(`Excluir a regra #${r.id}?`, `Delete rule #${r.id}?`))) void ruleOp({ op: "delete", id: r.id }); } }, "×")) },
     ];
     const openTrigger = (r: any) => {
@@ -308,11 +284,11 @@ register({
         const scroll = v.body.scrollTop;
         const trig = d.triggers as any[];
         fill(holder,
-          el("div", { class: "tl-h" }, t(`Disparos (30 dias) · ${d.unacked_count} novos`, `Triggers (30 days) · ${d.unacked_count} new`)),
-          trig.length ? table(trig, trigCols, { fit: true, numbered: true, onRow: openTrigger, rowClass: (r) => (r.acked ? "" : "tl-new") })
+          el("div", { class: "sect" }, t(`Disparos (30 dias) · ${d.unacked_count} novos`, `Triggers (30 days) · ${d.unacked_count} new`)),
+          trig.length ? lined(table(trig, trigCols, { fit: true, numbered: true, onRow: openTrigger, rowClass: (r) => (r.acked ? "" : "tl-new") }))
             : el("div", { class: "empty" }, t("Nenhum disparo ainda.", "No triggers yet.")),
-          el("div", { class: "tl-h" }, t(`Regras (${d.rules.length})`, `Rules (${d.rules.length})`)),
-          d.rules.length ? table(d.rules, ruleCols, { sortable: true })
+          el("div", { class: "sect" }, t(`Regras (${d.rules.length})`, `Rules (${d.rules.length})`)),
+          d.rules.length ? lined(table(d.rules, ruleCols, { sortable: true }))
             : el("div", { class: "empty" }, t("Nenhuma regra — crie uma acima (ex.: PETR4 cruza acima de 40).", "No rules — create one above (e.g. PETR4 crosses above 40).")),
           el("div", { class: "note" }, d.status?.note ?? "",
             d.status?.last_error ? el("div", { class: "down" }, `${t("Último erro", "Last error")}: ${d.status.last_error}` ) : null,
@@ -350,16 +326,15 @@ register({
     "Read-only SQL console over the worker's local database (SQLite): imported prices, CVM facts, news, alerts, the portfolio ledger, caches. One SELECT or WITH query at a time; writes, ATTACH, PRAGMA and multiple statements are refused in three layers (text check, SQLite authorizer and a connection opened read-only). Limits: up to 5000 rows, 8 s per query, long cells cut at 4000 characters. The kv table (caches) is readable only through the filtered copy kv_public, without credential-like keys or values; API keys live in Windows Credential Manager, never in the database, and any cell holding one's value would come out as [redacted]. Ctrl+Enter runs; click a table on the left to query it or a column to insert it; 'QL price_bar' opens that table. This is SQL, not BQL.",
   ],
   async render(v) {
-    ensureStyle();
-    const ta = el("textarea", { class: "tl-sql", spellcheck: "false", "aria-label": "SQL" }) as HTMLTextAreaElement;
+    const ta = el("textarea", { class: "field tl-sql", spellcheck: "false", "aria-label": "SQL" }) as HTMLTextAreaElement;
     ta.value = load<string>("pbb.ql.sql", QL_DEFAULT);
     const limitSel = el("select", { title: t("Máximo de linhas", "Row limit") },
       ...[100, 1000, 5000].map((n) => el("option", { value: n, selected: n === load<number>("pbb.ql.limit", 1000) }, `${n} ${t("linhas", "rows")}`))) as HTMLSelectElement;
     const exSel = el("select", { title: t("Exemplos", "Examples") }, el("option", { value: "" }, t("Exemplos…", "Examples…"))) as HTMLSelectElement;
-    const side = el("div", { class: "tl-side" }, el("div", { class: "muted", style: { padding: "6px" } }, t("carregando esquema…", "loading schema…")));
-    const msg = el("div", { class: "note", style: { margin: "4px 0" } }, t("Ctrl+Enter executa · somente leitura", "Ctrl+Enter runs · read-only"));
+    const side = el("div", { class: "tl-side" }, el("div", { class: "muted tl-pad" }, t("carregando esquema…", "loading schema…")));
+    const msg = el("div", { class: "note tl-msg" }, t("Ctrl+Enter executa · somente leitura", "Ctrl+Enter runs · read-only"));
     const res = el("div", { class: "tl-res" });
-    const outsideNote = el("div", { class: "note", style: { margin: "4px 0", borderLeftColor: "var(--stale)", display: "none" } });
+    const outsideNote = el("div", { class: "note warn tl-msg", style: { display: "none" } });
     v.body.replaceChildren(el("div", { class: "tl-split" }, side, el("div", { class: "tl-main" }, outsideNote, ta, msg, res)));
 
     const insert = (text: string) => {
@@ -375,7 +350,7 @@ register({
       save("pbb.ql.sql", ta.value);
       save("pbb.ql.limit", Number(limitSel.value));
       const my = ++seq;
-      res.replaceChildren(el("div", { class: "muted", style: { padding: "6px" } }, t("Executando…", "Running…")));
+      res.replaceChildren(el("div", { class: "muted tl-pad" }, t("Executando…", "Running…")));
       try {
         const d = await api(`/api/ql?${qs({ sql, limit: limitSel.value })}`, { signal: v.signal });
         if (my !== seq) return;
@@ -387,7 +362,7 @@ register({
           fmt: (x: unknown) => (typeof x === "number" ? String(x) : (x as any)), title: (r: any) => (typeof r[`c${i}`] === "string" && r[`c${i}`].length > 40 ? r[`c${i}`] : undefined) }));
         const rows = d.rows.map((r: unknown[]) => Object.fromEntries(r.map((x, i) => [`c${i}`, x])));
         res.replaceChildren(d.columns.length
-          ? table(rows, cols, { sortable: true, numbered: true })
+          ? lined(table(rows, cols, { sortable: true, numbered: true }))
           : el("div", { class: "empty" }, t("Consulta sem colunas.", "Query returned no columns.")));
         msg.replaceChildren(`${d.row_count}${d.truncated ? "+" : ""} ${t("linhas", "rows")} · ${d.elapsed_ms} ms`,
           d.truncated ? el("span", { class: "down" }, t(` · cortado em ${d.limit} linhas`, ` · cut at ${d.limit} rows`)) : "",
@@ -426,7 +401,7 @@ register({
       askIn.disabled = true;
       outsideNote.style.display = "none";
       try {
-        const r = await nlSql(askIn.value);
+        const r = await (await import("./ai")).nlSql(askIn.value);  // ASK loads on demand (boot bundle budget)
         ta.value = r.sql;
         const out = r.outside_schema ?? [];
         const cls: Record<string, string> = { personal: t("pessoal", "personal"), never: t("restrita", "restricted"), unclassified: t("sem classe", "unclassified") };
@@ -446,7 +421,7 @@ register({
     try {
       const s = await api("/api/ql/schema", { signal: v.signal });
       exSel.append(...s.examples.map((x: any) => el("option", { value: x.sql }, bi(x.label))));
-      side.replaceChildren(el("div", { class: "tl-h" }, t(`Tabelas (${s.tables.length})`, `Tables (${s.tables.length})`)),
+      side.replaceChildren(el("div", { class: "sect" }, t(`Tabelas (${s.tables.length})`, `Tables (${s.tables.length})`)),
         ...s.tables.map((tb: any) => {
           const cols = el("div", { style: { display: "none" } }, ...tb.columns.map((c: any) =>
             el("div", { class: "tl-col", title: `${c.name} ${c.type}${c.pk ? " PK" : ""}`, onclick: () => insert(c.name) }, `${c.name} `, el("span", { class: "muted" }, c.type.toLowerCase()))));
@@ -484,7 +459,6 @@ register({
     "Full-text search (SQLite FTS5) over what the terminal already stored: Brazil feed news (title and lead), CVM IPE filings of every company in the yearly files already downloaded, SEC filings of the CIKs already looked up, the ALRT log, and documents opened in the viewer (HTML/TXT text; PDFs by title only). Accent- and case-insensitive, automatic prefix (dividend finds dividends), \"exact phrase\" in quotes and -term to exclude. The index is incremental (refreshed on search, at most once a minute) and nothing is downloaded for searching. A click opens the filing in the in-terminal viewer (CVM/SEC) or the story on the outlet's site. F: filters the source, TK: the ticker, ORD:DATA sorts by date (default: relevance).",
   ],
   async render(v) {
-    ensureStyle();
     const tails = v.ctx.tails;
     const isOpt = (x: string) => x.startsWith("F:") || x.startsWith("TK:") || x === "ORD:DATA";
     const src = tails.find((x) => x.startsWith("F:"))?.slice(2).toLowerCase() ?? "";
@@ -494,17 +468,19 @@ register({
     const go = (newTerms: string, opts: string[]) => v.retail([...newTerms.trim().split(/\s+/).filter(Boolean), ...opts]);
     const opts = () => tails.filter(isOpt);
     const setOpt = (prefix: string, value?: string) => go(terms, [...opts().filter((x) => !x.startsWith(prefix)), ...(value ? [value] : [])]);
-    const search = el("input", { value: terms.toLowerCase(), class: "wide", placeholder: t("buscar: petrobras \"fato relevante\" -debêntures", "search: petrobras \"material fact\" -debentures") }) as HTMLInputElement;
+    const search = el("input", { value: terms.toLowerCase(), class: "field wide", placeholder: t("buscar: petrobras \"fato relevante\" -debêntures", "search: petrobras \"material fact\" -debentures") }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") go(search.value, opts()); });
-    const tkIn = el("input", { value: tk, placeholder: "ticker", style: { width: "70px" }, title: t("Filtrar por ticker", "Filter by ticker") }) as HTMLInputElement;
+    const tkIn = el("input", { class: "field", value: tk, placeholder: "ticker", style: { width: "80px" }, title: t("Filtrar por ticker", "Filter by ticker") }) as HTMLInputElement;
     tkIn.addEventListener("keydown", (e) => { if (e.key === "Enter") setOpt("TK:", tkIn.value.trim() ? `TK:${tkIn.value.trim().toUpperCase()}` : undefined); });
-    const chip = (label: string, on: boolean, onclick: () => void) => el("button", { class: `chip ${on ? "on" : ""}`, onclick }, label);
+    const chip = (label: string, on: boolean, onclick: () => void) => el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), onclick }, label);
     v.tool.replaceChildren(search, tkIn,
-      chip(t("Tudo", "All"), !src, () => setOpt("F:")),
-      ...NSE_SOURCES.map(([k, pt, en]) => chip(t(pt, en), src === k, () => setOpt("F:", `F:${k.toUpperCase()}`))),
-      el("span", { style: { width: "6px" } }),
-      chip(t("Relevância", "Relevance"), !byDate, () => setOpt("ORD:")),
-      chip(t("Data", "Date"), byDate, () => setOpt("ORD:", "ORD:DATA")),
+      el("div", { class: "seg", role: "group", "aria-label": t("Fonte", "Source") },
+        chip(t("Tudo", "All"), !src, () => setOpt("F:")),
+        ...NSE_SOURCES.map(([k, pt, en]) => chip(t(pt, en), src === k, () => setOpt("F:", `F:${k.toUpperCase()}`)))),
+      el("span", { class: "tb-gap" }),
+      el("div", { class: "seg", role: "group", "aria-label": t("Ordem", "Order") },
+        chip(t("Relevância", "Relevance"), !byDate, () => setOpt("ORD:")),
+        chip(t("Data", "Date"), byDate, () => setOpt("ORD:", "ORD:DATA"))),
       el("button", { class: "btn", title: t("Indexar agora o que mudou nas fontes", "Index what changed in the sources now"), onclick: async () => {
         toast(t("Indexando…", "Indexing…"));
         try {
@@ -523,7 +499,7 @@ register({
         const st = await api("/api/nse/stats?personal=1", { signal: v.signal });  // + the personal partition's counts
         const own = (id: string): number => st.personal?.[id] ?? 0;
         const all = st.total + Object.values(st.personal ?? {}).reduce((a: number, n: any) => a + Number(n || 0), 0);
-        v.body.querySelector(".empty")?.append(el("div", { class: "muted", style: { marginTop: "8px" } },
+        v.body.querySelector(".empty")?.append(el("div", { class: "muted tl-idx" },
           `${t("Indexado", "Indexed")}: ${st.sources.map((s: any) => `${srcLabel(s.id)} ${num(s.docs + own(s.id), 0)}`).join(" · ")} · ${st.engine.toUpperCase()}`));
         v.status({ source: t("acervo local", "local corpus"), ingested: st.last_refresh, base: `${num(all, 0)} ${t("documentos", "documents")}`,
                    badge: "fresh", badgeText: st.engine.toUpperCase() });
@@ -568,7 +544,7 @@ register({
               }
             } }, t(`Mais resultados (${rows.length} de ${d.total})`, `More results (${rows.length} of ${d.total})`)))
           : null;
-        fill(v.body, shown().length ? table(shown(), cols, { fit: true, numbered: true, onRow: open })
+        fill(v.body, shown().length ? lined(table(shown(), cols, { fit: true, numbered: true, onRow: open }))
           : el("div", { class: "empty" }, t("Nada encontrado. Tente menos termos ou prefixos (ex.: dividend).", "Nothing found. Try fewer terms or prefixes (e.g. dividend).")), more);
       };
       draw();
@@ -623,18 +599,18 @@ async function snapDetail(v: View, id: number, back: () => void) {
     const d = await api(`/api/snapshots/${id}`, { signal: v.signal });
     const doc = d.document;
     const st = doc.status ?? {};
-    const k = (label: string, val: string | Node | null | undefined) => (val ? [el("b", {}, label), el("span", {}, val)] : []);
+    const k = (label: string, val: string | Node | null | undefined) => (val ? [el("dt", {}, label), el("dd", {}, val)] : []);
     const cols: Col<any>[] = doc.header.map((h: string, i: number) => ({ key: `c${i}`, label: h,
       num: doc.rows.some((r: any[]) => typeof r[i] === "number") && doc.rows.every((r: any[]) => r[i] === null || typeof r[i] === "number") }));
     const rows = doc.rows.slice(0, 2000).map((r: unknown[]) => Object.fromEntries(r.map((x, i) => [`c${i}`, x])));
     fill(v.body,
-      el("div", { class: "chips", style: { padding: "4px 6px" } },
-        el("button", { class: "chip", onclick: back }, t("◂ Voltar", "◂ Back")),
-        el("button", { class: "chip", onclick: () => downloadFrom(`/api/snapshots/${id}.json`, `snap-${id}.json`).catch((e) => toast(errMsg(e))) }, "JSON ↓"),
-        el("button", { class: "chip", onclick: () => downloadFrom(`/api/snapshots/${id}.csv`, `snap-${id}.csv`).catch((e) => toast(errMsg(e))) }, "CSV ↓"),
-        el("button", { class: "chip", onclick: () => navigator.clipboard?.writeText(d.sha256).then(() => toast(t("Hash copiado", "Hash copied"))) }, t("Copiar hash", "Copy hash")),
+      el("div", { class: "toolbar" },
+        el("button", { class: "btn", onclick: back }, t("◂ Voltar", "◂ Back")),
+        el("button", { class: "btn", onclick: () => downloadFrom(`/api/snapshots/${id}.json`, `snap-${id}.json`).catch((e) => toast(errMsg(e))) }, "JSON ↓"),
+        el("button", { class: "btn", onclick: () => downloadFrom(`/api/snapshots/${id}.csv`, `snap-${id}.csv`).catch((e) => toast(errMsg(e))) }, "CSV ↓"),
+        el("button", { class: "btn", onclick: () => navigator.clipboard?.writeText(d.sha256).then(() => toast(t("Hash copiado", "Hash copied"))) }, t("Copiar hash", "Copy hash")),
         el("span", { class: `badge ${d.verify.ok ? "fresh" : "error"}` }, d.verify.ok ? t("hash confere", "hash verified") : t("HASH NÃO CONFERE", "HASH MISMATCH"))),
-      el("div", { class: "tl-kv" },
+      el("dl", { class: "kv tl-kv" },
         ...k(t("Comando", "Command"), el("code", {}, doc.command)), ...k(t("Título", "Title"), doc.title), ...k(t("Criado", "Created"), dateTime(doc.created_at)),
         ...k("SHA-256", el("code", {}, d.sha256)), ...k(t("Recalculado", "Recomputed"), el("code", {}, d.verify.recomputed)),
         ...k(t("Fonte", "Source"), st.source), ...k(t("Evento", "Event"), st.event), ...k(t("Publicado", "Published"), st.published),
@@ -646,7 +622,7 @@ async function snapDetail(v: View, id: number, back: () => void) {
         ...k(t("Tamanho", "Size"), `${doc.rows.length} × ${doc.header.length} · ${kb(d.bytes)}`)),
       el("div", { class: "note" }, t("O SHA-256 é do arquivo JSON baixado (Get-FileHash / sha256sum reproduzem). O CSV é uma visão derivada.",
                                      "The SHA-256 is of the downloaded JSON file (Get-FileHash / sha256sum reproduce it). The CSV is a derived view.")),
-      table(rows, cols, { sortable: true, numbered: true }),
+      lined(table(rows, cols, { sortable: true, numbered: true })),
       doc.rows.length > rows.length ? el("div", { class: "note" }, t(`Mostrando ${rows.length} de ${doc.rows.length} linhas — baixe o JSON/CSV para tudo.`,
                                                                     `Showing ${rows.length} of ${doc.rows.length} rows — download the JSON/CSV for all.`)) : null);
     v.setExport(() => ({ name: `snap-${id}`, header: doc.header, rows: doc.rows }));
@@ -667,7 +643,6 @@ register({
     "Snapshots of what a panel showed: function, security, parameters, the table rows, source, ingestion time, app version (and commit, when there is one) and time, stored as canonical JSON with a SHA-256. The downloaded JSON file is exactly what was hashed — Get-FileHash or sha256sum reproduce the hash; 'verify' recomputes it in the worker and flags any change. The CSV carries the same data with the metadata in '#' lines. Take a snapshot from the Output menu (91) of any panel with a table; here you list, open, download and delete them. SNAP 12 opens snapshot 12.",
   ],
   async render(v) {
-    ensureStyle();
     const want = Number(v.ctx.tails.find((x) => /^\d+$/.test(x)));
     const back = () => v.retail([]);
     if (want) return snapDetail(v, want, back);
@@ -676,7 +651,7 @@ register({
     try {
       const d = await api("/api/snapshots", { signal: v.signal });
       const act = (label: string, title: string, fn: () => void) =>
-        el("button", { class: "chip", title, onclick: (e: Event) => { e.stopPropagation(); fn(); } }, label);
+        el("button", { class: `btn ${label === "×" ? "danger" : ""}`, title, onclick: (e: Event) => { e.stopPropagation(); fn(); } }, label);
       const cols: Col<any>[] = [
         { key: "id", label: "#", num: true },
         { key: "created_at", label: t("Criado", "Created"), fmt: (x) => dateTime(x) },
@@ -686,7 +661,7 @@ register({
         { key: "source", label: t("Fonte", "Source") },
         { key: "sha256", label: "SHA-256", fmt: (x) => el("code", {}, x.slice(0, 12)), title: (r) => r.sha256 },
         { key: "bytes", label: t("Tamanho", "Size"), num: true, fmt: (x) => kb(x) },
-        { key: "actions", label: "", fmt: (_x, r) => el("span", {},
+        { key: "actions", label: "", fmt: (_x, r) => el("span", { class: "tl-acts" },
             act("JSON ↓", t("Baixar o JSON assinado", "Download the hashed JSON"), () => downloadFrom(`/api/snapshots/${r.id}.json`, `snap-${r.id}.json`).catch((e) => toast(errMsg(e)))),
             act("CSV ↓", t("Baixar como CSV", "Download as CSV"), () => downloadFrom(`/api/snapshots/${r.id}.csv`, `snap-${r.id}.csv`).catch((e) => toast(errMsg(e)))),
             act("✓", t("Recalcular o SHA-256", "Recompute the SHA-256"), async () => {
@@ -708,7 +683,7 @@ register({
             })) },
       ];
       fill(v.body, d.items.length
-        ? table(d.items, cols, { sortable: true, numbered: true, onRow: (r) => v.retail([String(r.id)]) })
+        ? lined(table(d.items, cols, { sortable: true, numbered: true, onRow: (r) => v.retail([String(r.id)]) }))
         : el("div", { class: "empty" }, t("Nenhum snapshot ainda. Use Output (91) → Snapshot num painel com tabela, ou POST /api/snapshot (veja APIDOC).",
                                           "No snapshots yet. Use Output (91) → Snapshot on a panel with a table, or POST /api/snapshot (see APIDOC).")));
       v.setExport(() => tableExport("snapshots", d.items, cols.slice(0, -1)));
@@ -755,22 +730,24 @@ register({
     "Reference of the worker's local HTTP API (loopback 127.0.0.1; the worker's port in use, 18100 in the installed app), generated from its own routes: method, path, module and function, documentation, parameters read in the code (inferred — those handled in helper functions can be missing) and ready-to-copy curl, PowerShell and Python examples. GETs without path parameters can be tried here. Security, honestly: the API listens on loopback only and has no authentication — any program on your computer can call it; a POST whose Origin header is another site gets 403, but calls without Origin (curl, scripts) are accepted; GET does not check the origin (another site can fire one, not read it); the Host header is not checked. API keys never leave through the API.",
   ],
   async render(v) {
-    ensureStyle();
     const tails = v.ctx.tails;
     const method = tails.find((x) => x === "GET" || x === "POST") ?? "";
     const lang: Lang = tails.includes("PS") ? "ps" : tails.includes("PY") ? "py" : "curl";
     const query = tails.filter((x) => !["GET", "POST", "CURL", "PS", "PY"].includes(x)).join(" ").toLowerCase();
     const set = (drop: string[], add?: string) => v.retail([...tails.filter((x) => !drop.includes(x)), ...(add ? [add] : [])]);
-    const chip = (label: string, on: boolean, onclick: () => void) => el("button", { class: `chip ${on ? "on" : ""}`, onclick }, label);
-    const search = el("input", { value: query, placeholder: t("filtrar rotas (ex.: salt, fin, ledger)", "filter routes (e.g. salt, fin, ledger)"), style: { width: "220px" } }) as HTMLInputElement;
+    const chip = (label: string, on: boolean, onclick: () => void) => el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), onclick }, label);
+    const search = el("input", { class: "field", value: query, placeholder: t("filtrar rotas (ex.: salt, fin, ledger)", "filter routes (e.g. salt, fin, ledger)"), style: { width: "220px" } }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail([...tails.filter((x) => ["GET", "POST", "CURL", "PS", "PY"].includes(x)), ...search.value.trim().toUpperCase().split(/\s+/).filter(Boolean)]);
     });
     v.tool.replaceChildren(search,
-      chip(t("Todas", "All"), !method, () => set(["GET", "POST"])), chip("GET", method === "GET", () => set(["GET", "POST"], "GET")),
-      chip("POST", method === "POST", () => set(["GET", "POST"], "POST")), el("span", { style: { width: "6px" } }),
-      chip("curl", lang === "curl", () => set(["CURL", "PS", "PY"])), chip("PowerShell", lang === "ps", () => set(["CURL", "PS", "PY"], "PS")),
-      chip("Python", lang === "py", () => set(["CURL", "PS", "PY"], "PY")));
+      el("div", { class: "seg", role: "group", "aria-label": t("Método", "Method") },
+        chip(t("Todas", "All"), !method, () => set(["GET", "POST"])), chip("GET", method === "GET", () => set(["GET", "POST"], "GET")),
+        chip("POST", method === "POST", () => set(["GET", "POST"], "POST"))),
+      el("span", { class: "tb-gap" }),
+      el("div", { class: "seg", role: "group", "aria-label": t("Exemplos em", "Examples in") },
+        chip("curl", lang === "curl", () => set(["CURL", "PS", "PY"])), chip("PowerShell", lang === "ps", () => set(["CURL", "PS", "PY"], "PS")),
+        chip("Python", lang === "py", () => set(["CURL", "PS", "PY"], "PY"))));
     loading(v, t("rotas do worker", "worker routes"));
     try {
       const d = await api("/api/_routes", { signal: v.signal });
@@ -779,13 +756,13 @@ register({
       const groups = new Map<string, any[]>();
       for (const r of rows) groups.set(r.module, [...(groups.get(r.module) ?? []), r]);
       const modDoc = new Map<string, string>((d.modules as any[]).map((m) => [m.name, m.doc]));
-      const copyBtn = (pre: HTMLElement) => el("button", { class: "chip", onclick: () => navigator.clipboard?.writeText(pre.textContent ?? "").then(() => toast(t("Copiado", "Copied"))) },
+      const copyBtn = (pre: HTMLElement) => el("button", { class: "btn sm", onclick: () => navigator.clipboard?.writeText(pre.textContent ?? "").then(() => toast(t("Copiado", "Copied"))) },
         t("Copiar", "Copy"));
       const route = (r: any) => {
         const pre = el("pre", {}, examples(r, d.base_url, lang));
         const out = el("div");
         const tryBtn = r.method === "GET" && !r.path_params.length
-          ? el("button", { class: "chip", title: t("Chamar agora e mostrar a resposta (até 20 KB)", "Call it now and show the response (up to 20 KB)"), onclick: async () => {
+          ? el("button", { class: "btn sm", title: t("Chamar agora e mostrar a resposta (até 20 KB)", "Call it now and show the response (up to 20 KB)"), onclick: async () => {
               out.replaceChildren(el("div", { class: "muted" }, t("chamando…", "calling…")));
               try {
                 const res = await fetch(API_BASE + r.example_path, { signal: v.signal });
@@ -800,31 +777,31 @@ register({
           : null;
         const p = (label: string, xs: string[]) => (xs.length ? el("div", { class: "p" }, el("b", {}, `${label}: `), xs.join(", ")) : null);
         return el("div", { class: "tl-route" },
-          el("div", {}, el("span", { class: `m ${r.method.toLowerCase()}` }, r.method), " ", el("code", {}, r.path),
+          el("div", { class: "tl-rh" }, el("span", { class: `m ${r.method.toLowerCase()}` }, r.method), el("code", { class: "mn" }, r.path),
             el("span", { class: "muted" }, `  ${r.module}.${r.handler}${r.origin === "inline" ? t(" (no Handler)", " (inline)") : ""}`)),
           r.doc ? (r.doc.includes("\n\n")
             ? el("details", {}, el("summary", { class: "doc" }, r.summary), el("div", { class: "doc" }, r.doc))
             : el("div", { class: "doc" }, r.doc)) : null,
           r.calls ? el("div", { class: "p" }, el("b", {}, "→ "), el("code", {}, r.calls)) : null,
           p(t("Caminho", "Path"), r.path_params), p("Query", r.query), p(t("Corpo JSON", "JSON body"), r.body),
-          pre, el("div", { class: "chips" }, copyBtn(pre), tryBtn), out);
+          pre, el("div", { class: "tl-acts" }, copyBtn(pre), tryBtn), out);
       };
       const sec = d.security ?? {};
       fill(v.body,
-        el("div", { class: "tl-kv" },
-          el("b", {}, "Base URL"), el("code", {}, d.base_url),
-          el("b", {}, t("Versão", "Version")), el("span", {}, `${d.version} · ${d.count} ${t("rotas", "routes")}`),
-          el("b", {}, t("Autenticação", "Auth")), el("span", {}, bi(sec.auth)),
-          el("b", {}, "GET"), el("span", {}, bi(sec.get)),
-          el("b", {}, "POST"), el("span", {}, bi(sec.post)),
-          el("b", {}, "Host"), el("span", {}, bi(sec.host)),
-          el("b", {}, t("Origens permitidas", "Allowed origins")), el("span", { class: "muted" }, (d.allowed_origins as string[]).join(" · ")),
-          el("b", {}, t("Segredos", "Secrets")), el("span", {}, bi(sec.secrets)),
-          el("b", {}, t("Erros", "Errors")), el("span", {}, el("code", {}, d.errors?.shape ?? ""), " · ",
+        el("dl", { class: "kv tl-kv" },
+          el("dt", {}, "Base URL"), el("dd", {}, el("code", {}, d.base_url)),
+          el("dt", {}, t("Versão", "Version")), el("dd", {}, `${d.version} · ${d.count} ${t("rotas", "routes")}`),
+          el("dt", {}, t("Autenticação", "Auth")), el("dd", {}, bi(sec.auth)),
+          el("dt", {}, "GET"), el("dd", {}, bi(sec.get)),
+          el("dt", {}, "POST"), el("dd", {}, bi(sec.post)),
+          el("dt", {}, "Host"), el("dd", {}, bi(sec.host)),
+          el("dt", {}, t("Origens permitidas", "Allowed origins")), el("dd", { class: "muted" }, (d.allowed_origins as string[]).join(" · ")),
+          el("dt", {}, t("Segredos", "Secrets")), el("dd", {}, bi(sec.secrets)),
+          el("dt", {}, t("Erros", "Errors")), el("dd", {}, el("code", {}, d.errors?.shape ?? ""), " · ",
             Object.entries(d.errors ?? {}).filter(([k]) => k !== "shape").map(([k, s]) => `${k} ${bi(String(s))}`).join(" · "))),
         rows.length ? null : el("div", { class: "empty" }, t("Nenhuma rota com esse filtro.", "No route matches this filter.")),
         ...[...groups.entries()].map(([mod, rs]) => el("div", {},
-          el("div", { class: "tl-h" }, `${mod} `, el("span", { class: "muted", style: { fontWeight: "400" } }, modDoc.get(mod) ?? "")),
+          el("div", { class: "sect" }, `${mod} `, el("span", { class: "tl-moddoc" }, modDoc.get(mod) ?? "")),
           ...rs.map(route))));
       v.setExport(() => ({ name: "api", header: ["metodo", "caminho", "modulo", "funcao", "query", "corpo", "resumo"],
         rows: rows.map((r) => [r.method, r.path, r.module, r.handler, r.query.join(" "), r.body.join(" "), r.summary ?? ""]) }));

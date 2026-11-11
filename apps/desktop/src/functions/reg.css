@@ -1,10 +1,22 @@
-/* REG (reg.ts) — extends sdiag.css (shared .sd-* chart and note classes); tokens only, both terminal themes. */
-.rg-x { width: 300px; }
-.rg-fit { stroke: var(--bb-amber); stroke-width: 1.6; fill: none; }
-.rg-leg { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); padding: 2px 4px; }
-.rg-leg i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--bb-cyan); margin-right: 4px; vertical-align: middle; }
-.rg-leg i.rg-b { border-top-color: var(--bb-amber); }
-.rg-sub { font-size: 11px; color: var(--text-muted); padding: 2px 4px 0; }
+/* REG (reg.ts): page layout, the SVG charts and the help text. Self-contained (no longer extends sdiag.css); tokens only. */
+.rg-page { display: flex; flex-direction: column; gap: 8px; }
+.rg-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+@container (max-width: 760px) { .rg-two { grid-template-columns: minmax(0, 1fr); } }
+.rg-svg { display: block; width: 100%; max-width: 760px; height: auto; margin: 2px 0; }
+.rg-grid { stroke: var(--border-faint); stroke-width: 1; }
+.rg-zero { stroke: var(--text-muted); stroke-width: 1; }
+.rg-ref { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; fill: none; }
+.rg-ax { fill: var(--text-muted); font: 10px var(--sans); }
+.rg-line { stroke: var(--series-1); stroke-width: 1.8; fill: none; }
+.rg-fit { stroke: var(--series-2); stroke-width: 1.6; fill: none; }
+.rg-y { width: 220px; text-transform: uppercase; }
+.rg-x { width: 300px; text-transform: uppercase; }
+.rg-leg { display: flex; gap: 12px; padding: 2px 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.rg-leg i { display: inline-block; width: 14px; height: 0; margin-right: 4px; border-top: 2px solid var(--series-1); vertical-align: middle; }
+.rg-leg i.rg-b { border-top-color: var(--series-2); }
+.rg-sub { padding: 2px 4px 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .rg-info { color: var(--text-muted); }
-.rg-help { font-size: 11.5px; line-height: 1.45; padding: 4px 4px 6px; }
-.rg-help b { color: var(--bb-amber); font-weight: 600; }
+.rg-warn { margin: 0; line-height: 1.45; }
+.rg-help { padding: 4px 4px 6px; font-size: var(--fs-sm); line-height: 1.45; }
+.rg-help b { color: var(--text-primary); font-weight: 600; }
+.rg-fig { min-width: 0; }

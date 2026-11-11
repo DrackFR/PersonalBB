@@ -11,7 +11,8 @@ import { api, post } from "../api";
 import { num, t } from "../format";
 import type { View } from "../types";
 import { el, toast } from "../ui";
-import type { AxisTags } from "./studies";
+import { cssVar } from "../design/theme";
+import { contrastText, type AxisTags } from "./studies";
 import "./charts2.css";
 
 /** Width of the drawing sidebar (px). The chart host reserves this much padding-left so the plot never sits under it. */
@@ -63,27 +64,31 @@ const TOOLS: [Tool, string, string][] = [
   ["alert", "Alerta de preço (1 clique): cria uma regra SALT acima/abaixo do último preço; arraste para mudar, Delete apaga",
             "Price alert (1 click): creates a SALT rule above/below the last price; drag to change it, Delete removes it"],
 ];
-const COLORS = ["#ffb000", "#ffffff", "#3ecf4c", "#ff3b3b", "#4da6ff", "#e05cff"];
+/** Colour swatches: "" = the theme's chart accent (the default, resolved when drawn, so it follows the theme), then design
+ *  tokens resolved when picked: the colour a user picks is stored with the drawing as data and kept as is. */
+const COLORS = ["", "--chart-line", "--up", "--down", "--series-2", "--series-4"];
+const swatchColor = (c: string) => (c ? cssVar(c) : accent());
+/** The worker stores a drawing saved without a colour as this one (drawings.py), the default amber of the old design:
+ *  read it as the default, i.e. the theme's chart accent. */
+const WORKER_DEFAULT = "#ffb000";
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const NS = "http://www.w3.org/2000/svg";
 const TWO_POINT = new Set(["trend", "ray", "arrow", "rect", "fib"]);
 const HORIZ = new Set(["hline", "alert"]);
-const FIRED_GREY = "#71717a";
+/** A fired alert line (today) is drawn in the muted text colour. */
+const firedGrey = () => cssVar("--text-muted");
 
 // Sidebar preferences shared by every chart for the session (the chart is rebuilt on each refresh).
-let curColor = COLORS[0];
+/** The colour new drawings get ("" = the theme accent). */
+let curColor = "";
 let magnet = false;
 let hideAll = false;
 
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const accent = () => cssVar("--chart-accent") || cssVar("--accent") || "#ff8a1f";
-/** Black or white text, whichever reads better on `hex`. */
-const inkOn = (hex: string) => {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return "#000";
-  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#000" : "#fff";
-};
+const accent = () => cssVar("--chart-accent");
+/** The colour a drawing is drawn in: its own, or the theme accent for the default (empty / the worker's default). */
+const colorOf = (c: string | undefined) => (!c || c.toLowerCase() === WORKER_DEFAULT ? accent() : c);
+/** Dark or light text, whichever reads better on `c` (tokens of the current theme). */
+const inkOn = (c: string) => contrastText(c);
 /** An alert level as stored: cents for prices ≥ 1, 4 significant digits below. */
 const level = (x: number) => (Math.abs(x) >= 1 ? Math.round(x * 100) / 100 : Number(x.toPrecision(4)));
 const px = (x: number) => num(x, Math.abs(x) < 1 ? 4 : 2);
@@ -220,7 +225,7 @@ export function attachDrawings(opts: {
     }
     const swatch = el("button", { class: "ds-b ds-color", title: t("Cor do desenho", "Drawing colour"),
                                   onclick: (e: MouseEvent) => { e.stopPropagation(); pop ? closePop() : openColours(swatch); } },
-                      el("i", { style: { background: curColor } }));
+                      el("i", { style: { background: curColor || accent() } }));
     bar.replaceChildren(
       ...TOOLS.filter(([k]) => k !== "alert" || alertsOn).map(([k, pt, en]) => btn(k, t(pt, en), tool === k, () => setTool(tool === k ? "select" : k))),
       el("span", { class: "ds-sep" }),
@@ -243,14 +248,14 @@ export function attachDrawings(opts: {
 
   function openColours(anchor: HTMLElement) {
     pop = el("div", { class: "ds-pop", style: { left: `${SIDEBAR_W + 2}px` } },
-      ...COLORS.map((c) => el("button", { class: `ds-sw ${c === curColor ? "on" : ""}`, title: c, style: { background: c },
+      ...COLORS.map((tk) => { const c = tk ? cssVar(tk) : ""; return el("button", { class: `ds-sw ${c === curColor ? "on" : ""}`, title: tk ? c : t("Destaque do tema", "Theme accent"), style: { background: swatchColor(tk) },
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
           curColor = c;
           const d = cur();
           if (d && d.type !== "alert") { d.color = c; save(); }
           paintBar(); render();
-        } })));
+        } }); }));
     host.append(pop);
     pop.style.top = `${bar.offsetTop + anchor.offsetTop - bar.scrollTop}px`;
   }
@@ -276,7 +281,7 @@ export function attachDrawings(opts: {
   const tagKey = (id: string) => `draw:${id}`;
   const tags = new Map<string, { pl: IPriceLine; key: string; o: ReturnType<typeof tagOf> }>();
   const tagOf = (d: Drawing) => {
-    const color = d.type === "alert" ? (d.fired ? FIRED_GREY : accent()) : d.color;
+    const color = d.type === "alert" ? (d.fired ? firedGrey() : accent()) : colorOf(d.color);
     const title = d.type !== "alert" ? ""
       : `🔔 ${d.fired ? t("disparou", "fired") : d.kind === "above" ? t("acima", "above") : t("abaixo", "below")}`;
     return { price: d.p[0].v, color, lineVisible: false, axisLabelVisible: !tagLayer, title,
@@ -318,6 +323,7 @@ export function attachDrawings(opts: {
   function shape(d: Drawing, preview = false): SVGGElement | null {
     const g = document.createElementNS(NS, "g") as SVGGElement;
     const sel = d.id === selected;
+    const col = colorOf(d.color);
     const w = sel ? 2 : 1.3;
     const xs = HORIZ.has(d.type) ? [0] : d.p.map((p) => toX(p.t)), ys = d.p.map((p) => toY(p.v));
     if (xs.some((x) => x === null) || ys.some((y) => y === null)) return null;
@@ -325,35 +331,35 @@ export function attachDrawings(opts: {
     const W = plotW(), H = paneH();
     const hit = (e: SVGElement) => { e.setAttribute("pointer-events", preview ? "none" : "stroke"); return e; };
     const label = (x: number, y: number, s: string, anchor = "end") =>
-      mk("text", { x, y, fill: d.color, "font-size": 11, "text-anchor": anchor, "pointer-events": "none" }, s);
+      mk("text", { x, y, fill: col, "font-size": 11, "text-anchor": anchor, "pointer-events": "none" }, s);
     // A wide transparent twin under thin lines, so they are easy to grab.
     const grab = (attrs: Record<string, number>) =>
       preview ? null : hit(mk("line", { ...attrs, stroke: "transparent", "stroke-width": 8 }));
     if (d.type === "trend") {
-      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: d.color, "stroke-width": w })));
+      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: col, "stroke-width": w })));
     } else if (d.type === "ray") {
       // From the first point through the second, on to the plot edge.
       const dx = x1 - x0, dy = y1 - y0;
       const tx = dx > 0 ? (W - x0) / dx : dx < 0 ? -x0 / dx : Infinity;
       const ty = dy > 0 ? (H - y0) / dy : dy < 0 ? -y0 / dy : Infinity;
       const k = dx || dy ? Math.max(1, Math.min(tx, ty)) : 1;
-      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x0 + dx * k, y2: y0 + dy * k, stroke: d.color, "stroke-width": w })));
+      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x0 + dx * k, y2: y0 + dy * k, stroke: col, "stroke-width": w })));
     } else if (d.type === "arrow") {
       // Shaft stops at the head's base so the line doesn't poke through the tip; head scales with the stroke.
       const len = Math.hypot(x1 - x0, y1 - y0), head = Math.min(9 + w * 2, len * 0.6);
       const ux = len ? (x1 - x0) / len : 1, uy = len ? (y1 - y0) / len : 0;
       const bx = x1 - ux * head, by = y1 - uy * head, hw = head * 0.5;
-      g.append(hit(mk("line", { x1: x0, y1: y0, x2: bx, y2: by, stroke: d.color, "stroke-width": w })),
+      g.append(hit(mk("line", { x1: x0, y1: y0, x2: bx, y2: by, stroke: col, "stroke-width": w })),
                mk("polygon", { points: `${x1},${y1} ${bx - uy * hw},${by + ux * hw} ${bx + uy * hw},${by - ux * hw}`,
-                               fill: d.color, stroke: d.color, "stroke-width": 1, "stroke-linejoin": "round",
+                               fill: col, stroke: col, "stroke-width": 1, "stroke-linejoin": "round",
                                "pointer-events": preview ? "none" : "visible" }));  // the filled head is grabbable too
     } else if (d.type === "hline") {
       // The price is on the axis tag (syncTags).
       const gr = grab({ x1: 0, y1: y0, x2: W, y2: y0 });
       if (gr) g.append(gr);
-      g.append(hit(mk("line", { x1: 0, y1: y0, x2: W, y2: y0, stroke: d.color, "stroke-width": w, "stroke-dasharray": "6 3" })));
+      g.append(hit(mk("line", { x1: 0, y1: y0, x2: W, y2: y0, stroke: col, "stroke-width": w, "stroke-dasharray": "6 3" })));
     } else if (d.type === "alert") {
-      const c = d.fired ? FIRED_GREY : accent();
+      const c = d.fired ? firedGrey() : accent();
       const gr = grab({ x1: 0, y1: y0, x2: W, y2: y0 });
       if (gr) g.append(gr);
       g.append(hit(mk("line", { x1: 0, y1: y0, x2: W, y2: y0, stroke: c, "stroke-width": w, "stroke-dasharray": "4 3",
@@ -366,14 +372,14 @@ export function attachDrawings(opts: {
     } else if (d.type === "vline") {
       const gr = grab({ x1: x0, y1: 0, x2: x0, y2: H });
       if (gr) g.append(gr);
-      g.append(hit(mk("line", { x1: x0, y1: 0, x2: x0, y2: H, stroke: d.color, "stroke-width": w, "stroke-dasharray": "6 3" })));
+      g.append(hit(mk("line", { x1: x0, y1: 0, x2: x0, y2: H, stroke: col, "stroke-width": w, "stroke-dasharray": "6 3" })));
     } else if (d.type === "rect") {
       const r = mk("rect", { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0),
-                             stroke: d.color, "stroke-width": w, fill: d.color, "fill-opacity": 0.12 });
+                             stroke: col, "stroke-width": w, fill: col, "fill-opacity": 0.12 });
       r.setAttribute("pointer-events", preview ? "none" : "visible");
       g.append(r);
     } else if (d.type === "text") {
-      const tx = mk("text", { x: x0, y: y0, fill: d.color, "font-size": 13, "font-weight": sel ? 700 : 400 }, d.text || "…");
+      const tx = mk("text", { x: x0, y: y0, fill: col, "font-size": 13, "font-weight": sel ? 700 : 400 }, d.text || "…");
       tx.setAttribute("pointer-events", preview ? "none" : "visible");
       g.append(tx);
     } else if (d.type === "fib") {
@@ -382,10 +388,10 @@ export function attachDrawings(opts: {
         const price = d.p[0].v + (d.p[1].v - d.p[0].v) * (1 - L);
         const y = toY(price);
         if (y === null) continue;
-        g.append(hit(mk("line", { x1: left, y1: y, x2: W, y2: y, stroke: d.color, "stroke-width": L === 0.5 || L === 0.618 ? w : 1, "stroke-opacity": 0.85 })),
+        g.append(hit(mk("line", { x1: left, y1: y, x2: W, y2: y, stroke: col, "stroke-width": L === 0.5 || L === 0.618 ? w : 1, "stroke-opacity": 0.85 })),
                  label(left + 4, y - 2, `${(L * 100).toFixed(1)}%  ${num(price)}`, "start"));
       }
-      g.append(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: d.color, "stroke-width": 1, "stroke-dasharray": "2 3", "pointer-events": "none" }));
+      g.append(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: col, "stroke-width": 1, "stroke-dasharray": "2 3", "pointer-events": "none" }));
     }
     if (!preview) {
       g.style.cursor = HORIZ.has(d.type) ? "ns-resize" : d.type === "vline" ? "ew-resize" : "move";
@@ -394,7 +400,7 @@ export function attachDrawings(opts: {
         const corners: [number, number, number][] = [[0, x0, y0], [1, x1, y1]];
         if (d.type === "rect") corners.push([2, x0, y1], [3, x1, y0]);
         for (const [corner, hx, hy] of corners) {
-          const hnd = mk("rect", { x: hx - 4, y: hy - 4, width: 8, height: 8, fill: "#000", stroke: d.color, "pointer-events": "all" });
+          const hnd = mk("rect", { x: hx - 4, y: hy - 4, width: 8, height: 8, fill: cssVar("--chart-bg"), stroke: col, "pointer-events": "all" });
           // Resize cursor follows the corner's diagonal (↖↘ vs ↗↙); line/Fibonacci endpoints use a crosshair.
           const other = corners.find(([c]) => c === [1, 0, 3, 2][corner])!;
           (hnd as SVGElement).style.cursor = d.type !== "rect" ? "crosshair" : (hx - other[1]) * (hy - other[2]) > 0 ? "nwse-resize" : "nesw-resize";
@@ -535,7 +541,7 @@ export function attachDrawings(opts: {
     const x = toX(d.p[0].t), y = toY(d.p[0].v);
     if (x === null || y === null) return;
     const sb = svg.getBoundingClientRect(), hb = host.getBoundingClientRect();
-    Object.assign(editor.style, { left: `${sb.left - hb.left + x}px`, top: `${sb.top - hb.top + y - 16}px`, color: d.color });
+    Object.assign(editor.style, { left: `${sb.left - hb.left + x}px`, top: `${sb.top - hb.top + y - 16}px`, color: colorOf(d.color) });
     editor.value = d.text ?? "";
     editor.hidden = false;
     editor.focus();

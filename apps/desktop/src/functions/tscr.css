@@ -1,53 +1,43 @@
-/* TSCR (technical screen): the condition builder under the red bar (preset chips, the chosen conditions, AND/OR, as-of
-   date), the inline parameter editor, the summary strip, the results grid and the definitions page. Written once for
-   both terminal themes with the --bb-* tokens (theme-classic.css / theme-alt.css); green/red come from screen.css's
-   scr-up / scr-down, chips from the shared .chip. */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-builder { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px;
-  padding: 3px 4px; font: 11.5px/18px var(--sans); border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-builder > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-builder .chip { height: 18px; padding: 0 7px; font: 11.5px/18px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-k { color: var(--bb-amber); margin-right: 3px; white-space: nowrap; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-cond b { color: var(--bb-pale); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-in { height: 18px; padding: 0 4px; border: 0; border-radius: 0;
-  background: var(--bb-field); color: var(--bb-field-text); font: 600 11.5px/18px var(--mono, monospace); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-in::placeholder { color: var(--bb-field-ph); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-date { width: 118px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-num { width: 62px; text-align: right; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-line { width: 74px; text-transform: uppercase; }
+/* TSCR (technical screen): the screener layout comes from xscr.css (.scn-*). Here: the condition rows, the inline
+   parameter editor (a card in the filter rail), the summary strip, the results grid and the definitions page.
+   Tokens only; one rule set for both themes; green/red come from screen.css's scr-up / scr-down. */
+.tscr-ctext { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--text-primary); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tscr-ctext:hover { color: var(--accent); }
+.tscr-date { flex: 1; min-width: 0; }
+.tscr-num { width: 64px; text-align: right; }
+.tscr-line { width: 84px; text-transform: uppercase; }
 
 /* inline parameter editor */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-edhost:empty { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-ed { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding: 3px 4px;
-  font: 11.5px/18px var(--sans); background: color-mix(in srgb, var(--bb-amber) 9%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-ed .chip { height: 18px; padding: 0 8px; font: 11.5px/18px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-edt { color: var(--bb-amber); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-lab { display: inline-flex; align-items: center; gap: 4px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-help { flex-basis: 100%; opacity: 0.75; }
+.tscr-edhost:empty { display: none; }
+.tscr-edhost { flex: none; padding: 0 var(--pad) 8px; }
+.tscr-ed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--accent); border-radius: var(--r-md);
+  background: var(--bg-raised); }
+.tscr-edt { flex-basis: 100%; font-weight: 500; }
+.tscr-lab { display: flex; flex-basis: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+.tscr-k { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.tscr-help { flex-basis: 100%; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
 
 /* summary strip */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-strip:empty { display: none; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-strip .scr-strip { font-size: 12.5px; line-height: 18px; gap: 0 14px; padding: 1px 4px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-strip .scr-k { color: var(--bb-amber); }
-
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-notes { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 4px 2px;
-  font: 11.5px/16px var(--sans); color: var(--bb-pale); }
+.tscr-strip .scr-strip { padding: 2px var(--pad); }
+.tscr-notes { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 var(--pad) 4px; font-size: var(--fs-sm); color: var(--text-secondary); }
 
 /* results */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-page { display: flex; flex-direction: column; min-height: 100%; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-legend { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 2px 4px; font: 11px/16px var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-lg b { color: var(--bb-amber); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-name { color: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-yes { font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-no { opacity: 0.6; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-unk { color: var(--bb-pale); opacity: 0.8; }
+.tscr-page { display: flex; flex-direction: column; min-height: 100%; }
+.tscr-legend { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 4px var(--pad); font-size: var(--fs-sm); color: var(--text-secondary); }
+.tscr-lg b { color: var(--text-muted); font-weight: 500; }
+.tscr-name { color: var(--text-secondary); }
+.tscr-yes { font-weight: 500; }
+.tscr-no { color: var(--text-muted); }
+.tscr-unk { color: var(--text-muted); }
 /* an event that happened but no longer holds on the as-of session */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-rev { color: var(--bb-amber); font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) tr.tscr-hit td:first-of-type,
-html:root:is([data-theme="classic"], [data-theme="dark"]) tr.tscr-hit td:nth-child(2) { color: var(--bb-amber); font-weight: 600; }
+.tscr-rev { color: var(--warn); font-weight: 500; }
+tr.tscr-hit td:first-of-type,
+tr.tscr-hit td:nth-child(2) { font-weight: 500; }
 
 /* definitions */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-defs { padding: 6px 10px; max-width: 980px; font: 12.5px/1.45 var(--sans); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-defs p { margin: 0 0 6px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-defs code { color: var(--bb-pale); font-family: var(--mono, monospace); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .tscr-dh { margin: 8px 0 3px; color: var(--bb-amber); font-weight: 600; }
+.tscr-defs { padding: 8px var(--pad); max-width: 980px; font-size: var(--fs); line-height: 1.5; }
+.tscr-defs p { margin: 0 0 6px; color: var(--text-secondary); }
+.tscr-defs b { color: var(--text-primary); font-weight: 500; }
+.tscr-defs code { color: var(--text-muted); font-family: var(--mono); }
+.tscr-dh { margin: 12px 0 4px; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--text-muted); }

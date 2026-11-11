@@ -1,5 +1,5 @@
-// DEFI — DeFi monitor (worker: defi.py + sources/defillama.py, sources/altme.py; keyless). Screen-kit layout: red bar,
-// summary line, numbered pages 1) Overview (total TVL mountain, chains, crypto Fear & Greed gauge, stablecoins, DEX and
+// DEFI — DeFi monitor (worker: defi.py + sources/defillama.py, sources/altme.py; keyless). Screen-kit layout: toolbar,
+// summary line, pages 1) Overview (total TVL mountain, chains, crypto Fear & Greed gauge, stablecoins, DEX and
 // fees totals) 2) Protocols 3) Stablecoins 4) DEX & fees (blue sub-tabs 11–13) 5) Yields 6) Chains; "DEFI <term>" opens
 // the detail of a chain, protocol (child or parent slug, token symbol) or stablecoin with its history.
 // Page filters live in the page (no re-render of the panel); the page tails (CHAINS, PROTOCOLS, STABLE, DEX, FEES,
@@ -13,7 +13,7 @@ import type { MenuItem } from "../menus";
 import { actBtn, box, boxHead, head, kvRow, kvStrip, menuAct, numberKeys, pageTabs, pickField, redBar, subsRow } from "../screen";
 import type { ExportData, View } from "../types";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
-import { MOUNTAIN } from "./charttools";
+import { onThemeChange } from "../design/theme";
 import { cssVar, makeChart } from "./charts";
 
 type Row = Record<string, any>;
@@ -49,11 +49,22 @@ const errNote = (d: any) => {
   return e.length ? el("div", { class: "scr-note defi-errs" }, `${t("Indisponível", "Unavailable")}: ${e.map(([k, m]) => `${k} (${m})`).join(" · ")}`) : null;
 };
 const toggle = (label: string, on: boolean, run: () => void, title?: string) =>
-  el("button", { class: `defi-tg${on ? " on" : ""}`, "aria-pressed": String(on), title, onclick: run }, label);
+  el("button", { class: `chip${on ? " on" : ""}`, "aria-pressed": String(on), title, onclick: run }, label);
 
 // ------------------------------------------------------------------ chart & gauge
 
-/** History as the terminal's mountain (GP colours); drawn once the box is in the panel. */
+/** A token's colour (#rgb, #rrggbb or rgb()) as rgba() at `a`: lightweight-charts cannot read color-mix(). */
+function rgba(color: string, a: number): string {
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (h) {
+    const x = h[1].length === 3 ? h[1].replace(/./g, "$&$&") : h[1];
+    return `rgba(${parseInt(x.slice(0, 2), 16)}, ${parseInt(x.slice(2, 4), 16)}, ${parseInt(x.slice(4, 6), 16)}, ${a})`;
+  }
+  const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(color.trim());
+  return m ? `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${a})` : color;
+}
+
+/** History as a mountain (accent line over a fading fill); drawn once the box is in the panel, repainted on theme change. */
 function mountain(v: View, hist: Pt[], title: string, fmt: (x: number) => string = (x) => big(x)) {
   const boxEl = el("div", { class: "chart-box" });
   const wrap = el("div", { class: "defi-chart" }, el("div", { class: "chart-wrap" }, el("div", { class: "chart-legend" }, title), boxEl));
@@ -61,11 +72,16 @@ function mountain(v: View, hist: Pt[], title: string, fmt: (x: number) => string
     if (!boxEl.isConnected || !hist.length) return;
     const chart = makeChart(v, boxEl);
     chart.applyOptions({ localization: { priceFormatter: fmt } });
-    const s = chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line") || cssVar("--text-primary"), lineWidth: 1, priceLineVisible: false,
-      topColor: cssVar("--chart-mtn-top") || MOUNTAIN.topColor, bottomColor: cssVar("--chart-mtn-bottom") || MOUNTAIN.bottomColor,
-      priceFormat: { type: "custom", formatter: fmt, minMove: 0.01 } });
+    const look = () => ({ lineColor: cssVar("--chart-accent"), topColor: rgba(cssVar("--chart-accent"), 0.32), bottomColor: rgba(cssVar("--chart-accent"), 0.02) });
+    const s = chart.addSeries(AreaSeries, { ...look(), lineWidth: 1, priceLineVisible: false, priceFormat: { type: "custom", formatter: fmt, minMove: 0.01 } });
     s.setData(hist.map(([d, x]) => ({ time: d as Time, value: x })));
     chart.timeScale().fitContent();
+    v.onDispose(onThemeChange(() => {
+      chart.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+        grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
+        rightPriceScale: { borderColor: cssVar("--border") }, timeScale: { borderColor: cssVar("--border") } });
+      s.applyOptions(look());
+    }));
   });
   return wrap;
 }
@@ -112,7 +128,7 @@ function chainCols(): Col<Row>[] {
     { key: "tvl", label: "TVL US$", num: true, fmt: (x) => big(x) },
     { key: "share", label: t("Part.", "Share"), num: true, fmt: (x) => share(x), headTitle: t("Parcela do TVL somado das redes", "Share of the chains' summed TVL") },
     chgCol("chg_1d", "1D"), chgCol("chg_7d", "7D"), chgCol("chg_30d", "30D"), chgCol("chg_1y", "1A"),
-    { key: "spark", label: "90D", fmt: (x) => (x?.length ? sparkline(x, 70, 14, cssVar("--bb-amber") || cssVar("--accent")) : ""), raw: () => null },
+    { key: "spark", label: "90D", fmt: (x) => (x?.length ? sparkline(x, 70, 14, "var(--chart-accent)") : ""), raw: () => null },
   ];
 }
 
@@ -133,7 +149,7 @@ function pageOverview(c: Ctx, tabs: () => { show: (i: number) => void }) {
       kvRow(t("Ontem", "Yesterday"), String(f.d1 ?? "—")), kvRow(t("Semana passada", "Last week"), String(f.w1 ?? "—")),
       kvRow(t("Mês passado", "Last month"), String(f.m1 ?? "—")), kvRow(t("Ano passado", "Last year"), String(f.y1 ?? "—")),
       f.stats_1y ? kvRow(t("Faixa 1A", "1Y range"), `${f.stats_1y.min}–${f.stats_1y.max}`, t(`média ${num(f.stats_1y.mean, 0)}`, `mean ${num(f.stats_1y.mean, 0)}`)) : null,
-      el("div", { class: "defi-spark" }, sparkline((f.history ?? []).map((p: Pt) => p[1]), 300, 34, cssVar("--bb-amber") || cssVar("--accent"))),
+      el("div", { class: "defi-spark" }, sparkline((f.history ?? []).map((p: Pt) => p[1]), 300, 34, "var(--chart-accent)")),
       el("div", { class: "scr-note" }, `alternative.me · ${date(f.current.date)} · ${t("BTC e cripto em geral, não só DeFi", "BTC and crypto at large, not DeFi only")}`))
       : box(boxHead(null, t("Medo & Ganância (cripto)", "Fear & Greed (crypto)")), el("div", { class: "scr-note" }, t("Indisponível", "Unavailable")));
     const sbox = st ? box(boxHead(null, t("Stablecoins", "Stablecoins"), { label: "STABLE", run: () => tabs().show(2) }),
@@ -142,7 +158,7 @@ function pageOverview(c: Ctx, tabs: () => { show: (i: number) => void }) {
         el("span", { class: "scr-v" }, el("span", { class: sgc(st.chg_1d) }, sg(st.chg_1d, 2)), " ", el("span", { class: sgc(st.chg_7d) }, sg(st.chg_7d)), " ",
           el("span", { class: sgc(st.chg_30d) }, sg(st.chg_30d)))),
       ...(st.pegs ?? []).slice(0, 4).map((p: Row) => kvRow(`${t("Lastro", "Peg")} ${p.peg}`, usd(p.supply_usd), share(p.share))),
-      el("div", { class: "defi-spark" }, sparkline(st.spark ?? [], 300, 28, cssVar("--bb-amber") || cssVar("--accent")))) : null;
+      el("div", { class: "defi-spark" }, sparkline(st.spark ?? [], 300, 28, "var(--chart-accent)"))) : null;
     const flows = box(boxHead(null, t("DEX & taxas (24h)", "DEX & fees (24h)"), { label: "DEX", run: () => tabs().show(3) }),
       dx ? kvRow(t("Volume DEX", "DEX volume"), usd(dx.total24h), el("span", { class: sgc(dx.chg_1d) }, sg(dx.chg_1d))) : null,
       dx ? kvRow(t("Volume DEX 7d", "DEX volume 7d"), usd(dx.total7d), el("span", { class: sgc(dx.chg_7dover7d) }, sg(dx.chg_7dover7d))) : null,
@@ -339,7 +355,7 @@ function pageYields(c: Ctx) {
         { key: "symbol", label: "Pool", title: (r) => r.meta ?? undefined, fmt: (x, r) => (r.meta ? `${x} · ${r.meta}` : x) },
         { key: "chain", label: t("Rede", "Chain") },
         { key: "tvl", label: "TVL US$", num: true, fmt: (x) => big(x) },
-        { key: "apy", label: "APY", num: true, fmt: (x) => (x == null ? "—" : `${num(x, 2)}%`), cls: () => "defi-amber" },
+        { key: "apy", label: "APY", num: true, fmt: (x) => (x == null ? "—" : `${num(x, 2)}%`), cls: () => "defi-apy" },
         { key: "apy_base", label: t("Base", "Base"), num: true, fmt: (x) => (x == null ? "—" : `${num(x, 2)}%`) },
         { key: "apy_reward", label: t("Recomp.", "Reward"), num: true, fmt: (x) => (x == null ? "—" : `${num(x, 2)}%`), headTitle: t("Incentivos em tokens", "Token incentives") },
         { key: "chg_1d", label: "Δ1D", num: true, fmt: (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, 2)}pp`), cls: (x) => signClass(x) },

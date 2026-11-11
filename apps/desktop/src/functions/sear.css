@@ -1,53 +1,40 @@
-/* SEAR in the layout of the terminal's search page: hint line, the question in the amber bar (red to the right),
-   blue / grey result tabs with thumbs, white section heads with a grey "| FN »", numbered table rows with relevance
-   bars, white titles with a grey tag over amber text. */
-.sr-head { font: 13px/1 var(--sans); }
-.sr-qbar { display: flex; height: 21px; background: #000; }
-.sr-q { flex: 0 0 54%; min-width: 0; height: 21px; padding: 0 6px; border: 0; outline: 0; background: var(--field-bg); color: var(--field-text);
-  font: 15px/21px var(--sans); }
-.sr-red { flex: 1; background: var(--action-bar); }
-.sr-tabs { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 0 0 40px; background: #000; }
-.sr-tab { height: 19px; padding: 0 8px; border: 0; background: #2b2b2b; color: #e6e6e6; font: 13px/19px var(--sans); cursor: pointer; }
-.sr-tab.on { background: #1557b0; color: #fff; }
-.sr-tab:disabled { opacity: .5; cursor: default; }
-.sr-tabs .fa-act { height: 19px; padding: 0 8px; margin-left: 10px; background: #2b2b2b; color: #e6e6e6; border: 0; font-size: 13px; }
-.sr-tabs .fa-act .fa-dd { margin-left: 8px; }
-.sr-gap { width: 24px; }
-.sr-th { width: 34px; height: 19px; border: 0; background: #3a3a3a; color: #bbb; font-size: 11px; cursor: pointer; filter: grayscale(1); }
-.sr-th:hover:not(:disabled) { background: #4a4a4a; }
-.sr-page { max-width: 1150px; padding: 6px 8px 14px 40px; font: 14px/1.3 var(--sans); color: var(--text-primary); }
-.sr-sec { margin: 6px 0 14px; }
-.sr-sh { margin: 0 0 3px; color: #f0f0f0; font-size: 15px; }
-.sr-fn { color: #8a8a8a; cursor: pointer; }
+/* SEAR: AI search page. Search field + page tabs on top, then the sections as result lists (reference 9: title,
+   muted description, mnemonic) and tables with relevance bars. Tokens only; one rule set for both themes. */
+.sr-head { font: var(--fs)/1.3 var(--sans); }
+.sr-qbar { display: flex; padding: 8px var(--pad) 4px; }
+.sr-q { flex: 1; min-width: 0; font-size: var(--fs-md); }
+.sr-tabs { display: flex; align-items: center; gap: 2px; }
+.sr-tabs .fa-act { margin-left: 8px; }
+.sr-gap { flex: 1; }
+.sr-th { font-size: var(--fs-sm); filter: grayscale(1); }
+.sr-page { max-width: 1150px; padding: 8px var(--pad) 16px; font-size: var(--fs); line-height: 1.4; color: var(--text-primary); }
+.sr-sec { margin: 6px 0 16px; }
+.sr-sh { margin: 0 0 4px; padding: 3px 0; border-bottom: 1px solid var(--border-faint); font-size: var(--fs-xs); letter-spacing: var(--ls-caps);
+  text-transform: uppercase; color: var(--text-muted); }
+.sr-fn { color: var(--mnemonic); cursor: pointer; }
 .sr-fn:hover { text-decoration: underline; }
-table.sr-tbl { border-collapse: collapse; min-width: 70%; font-size: 14px; }
-.sr-tbl th { height: 19px; padding: 0 6px; background: #2d2d2d; color: #f0f0f0; font-weight: 400; text-align: left; border-right: 1px solid #4f4f4f; white-space: nowrap; }
-.sr-tbl td { height: 19px; padding: 0 6px; color: var(--label); border-right: 1px solid #333; border-bottom: 1px solid #1c1c1c; white-space: nowrap; }
-.sr-tbl :is(th, td).num { text-align: right; }
+table.sr-tbl { min-width: 70%; width: auto; }
+.sr-tbl td { white-space: nowrap; }
 .sr-tbl tr.link { cursor: pointer; }
-.sr-tbl tr.link:hover td { background: #1d2a3d; }
 .sr-r { width: 1%; }
-.sr-no { display: inline-block; min-width: 26px; color: #bdbdbd; }
+.sr-no { display: inline-block; min-width: 26px; color: var(--text-muted); }
 .sr-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 13px; vertical-align: -1px; }
-.sr-bars i { width: 3px; background: #4a4a4a; }
-.sr-bars i.on { background: var(--label); }
-.sr-item { margin: 0 0 12px; }
+.sr-bars i { width: 3px; background: var(--border-strong); }
+.sr-bars i.on { background: var(--accent); }
+.sr-item { margin: 0 0 12px; padding: 6px 8px; border-radius: var(--r-md); }
 .sr-item.link { cursor: pointer; }
-.sr-item.link:hover .sr-t { text-decoration: underline; }
-.sr-t { color: #f0f0f0; font-size: 14.5px; }
-.sr-tag { color: #8a8a8a; }
-.sr-x { color: var(--label); line-height: 1.35; }
-.sr-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 1px; }
-.sr-mk { color: var(--label); }
-.sr-mv { color: #f0f0f0; margin-right: 10px; }
-.sr-cite { margin: 0 1px; padding: 0 3px; background: #26364f; color: #a9c4ee; font-size: 9.5px; border-radius: 2px; vertical-align: 2px; }
-.sr-src { margin-top: 18px; color: #8a8a8a; font-size: 11.5px; line-height: 1.6; }
-.sr-wait { color: var(--label); margin: 4px 0 8px; }
-.sr-log { color: #8a8a8a; font: 12px/1.6 var(--fixed); }
-.sr-empty { color: #bdbdbd; }
+.sr-item.link:hover { background: var(--bg-hover); }
+.sr-item.link:hover .sr-t { color: var(--accent); }
+.sr-ans { border: 1px solid var(--border); background: var(--bg-raised); }
+.sr-t { color: var(--text-primary); font-weight: 500; }
+.sr-tag { color: var(--mnemonic); font-weight: 400; font-size: var(--fs-sm); }
+.sr-x { color: var(--text-secondary); line-height: 1.45; }
+.sr-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
+.sr-mk { color: var(--text-muted); }
+.sr-mv { color: var(--text-primary); margin-right: 10px; }
+.sr-cite { margin: 0 1px; padding: 0 4px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-xs); border-radius: var(--r-xs); vertical-align: 2px; }
+.sr-src { margin-top: 18px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; }
+.sr-wait { color: var(--text-secondary); margin: 4px 0 8px; }
+.sr-log { color: var(--text-muted); font: var(--fs-sm)/1.6 var(--mono); }
+.sr-empty { color: var(--text-secondary); }
 .sr-ex { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .sr-q { background: var(--bb-field); color: var(--bb-field-text); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .sr-red { background: linear-gradient(var(--bb-red-top), var(--bb-red)); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) :is(.sr-x, .sr-mk, .sr-tbl td) { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .sr-bars i.on { background: var(--bb-amber); }
-

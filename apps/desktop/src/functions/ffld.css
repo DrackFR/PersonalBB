@@ -1,26 +1,29 @@
-/* FFLD (valuation football field): the canvas range chart with its hover card, the legend, the table and the
-   "não disponível" list. One set of rules for both terminal themes, through the theme tokens (--bb-* for the amber /
-   cyan / pale accents; theme-classic.css / theme-alt.css). No literal colours. */
-.ffld-pg { display: flex; flex-direction: column; gap: 6px; }
-.ffld-chart { position: relative; width: 100%; min-height: 140px; }
-.ffld-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-.ffld-tip { position: absolute; z-index: 5; max-width: 440px; padding: 4px 7px; pointer-events: none;
-  background: var(--bg-raised); border: 1px solid var(--border); color: var(--text-primary); font: 11.5px/1.35 var(--sans); }
-.ffld-tt { color: var(--bb-amber); font-weight: 600; margin-bottom: 2px; }
-.ffld-tl { color: var(--text-muted); margin: 2px 0; }
+/* FFLD (valuation football field): the canvas range chart with its hover card, the legend, the tables and the
+   "não disponível" list. Built on the kit (table.grid, .sect, .chip, .btn); tokens only, one rule set for both themes.
+   The canvas reads its colours in ffld.ts (design/theme.ts): bars from --series-N, the price line in --accent. */
+.ffld-pg { display: flex; flex-direction: column; gap: 8px; }
+.ffld-chart { position: relative; width: 100%; min-height: 140px; margin: 4px 0; }
+.ffld-cv { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair; }
+.ffld-tip {
+  position: absolute; z-index: 5; max-width: 440px; padding: 6px 9px; pointer-events: none;
+  border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop);
+  color: var(--text-primary); font-size: var(--fs-sm); line-height: 1.4;
+}
+.ffld-tt { margin-bottom: 2px; color: var(--text-primary); font-weight: 600; }
+.ffld-tl { margin: 2px 0; color: var(--hdr-text); }
 .ffld-ttbl { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.ffld-ttbl td { padding: 0 6px 0 0; white-space: nowrap; }
+.ffld-ttbl td { padding: 0 8px 0 0; white-space: nowrap; }
 .ffld-ttbl td.n { text-align: right; }
-.ffld-ttbl td.ffld-d { color: var(--text-muted); }
-.ffld-pers { color: var(--bb-cyan); font-weight: 400; }
-.ffld-warn { margin: 3px 0; padding: 1px 6px; border-left: 3px solid var(--down); color: var(--text-primary); font-size: 11.5px; }
-.ffld-legend { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 2px 6px 4px; font: 11px/16px var(--sans); color: var(--text-muted); }
-.ffld-lg-price { color: var(--bb-amber); }
+.ffld-ttbl td.ffld-d { color: var(--hdr-text); }
+.ffld-pers { color: var(--accent); font-weight: 400; }
+.ffld-warn { margin: 2px 8px; padding: 4px 10px; border-left: 2px solid var(--warn); border-radius: var(--r-xs); background: var(--warn-soft); color: var(--text-primary); font-size: var(--fs-sm); }
+.ffld-tip .ffld-warn { margin: 4px 0 2px; }
+.ffld-legend { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 2px 8px 6px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 16px; }
+.ffld-lg-price { color: var(--accent); }
 .ffld-part { font-style: italic; }
-table.grid tr.ffld-row-part td { color: var(--text-secondary); }
-.ffld-na { margin: 2px 0 4px; padding: 0 6px 0 22px; font: 12px/1.45 var(--sans); color: var(--text-muted); }
-.ffld-nak { color: var(--bb-amber); margin-right: 8px; }
-.ffld-how { padding: 2px 6px; font: 12px/1.4 var(--sans); color: var(--text-primary); }
-.ffld-ctbl { margin: 2px 0; }
-.ffld-ctbl td.ffld-src { color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ffld-notes { margin: 2px 0 4px; padding: 0 6px 0 22px; font: 11.5px/1.4 var(--sans); color: var(--text-muted); }
+table.grid tr.ffld-row-part > td { color: var(--text-secondary); }
+.ffld-na { margin: 6px 0 8px; padding: 0 var(--pad) 0 28px; color: var(--text-muted); font-size: var(--fs); line-height: 1.5; }
+.ffld-nak { margin-right: 8px; color: var(--text-primary); font-weight: 500; }
+.ffld-how { padding: 6px 8px 4px; color: var(--text-secondary); font-size: var(--fs); line-height: 1.45; }
+table.grid.ffld-ctbl td.ffld-src { max-width: 320px; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.ffld-notes { margin: 6px 0 8px; padding: 0 var(--pad) 0 28px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }

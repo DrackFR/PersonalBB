@@ -3,6 +3,7 @@
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api, post, qs } from "../api";
+import { isLight, onThemeChange } from "../design/theme";
 import { register } from "../command";
 import { dateTime, num, t } from "../format";
 import type { StatusInfo, View } from "../types";
@@ -12,35 +13,41 @@ type BBox = [number, number, number, number]; // south, west, north, east
 
 // ------------------------------------------------------------------ shared map plumbing
 
-// Panel-local styles (styles.css is shared; keep it untouched). Dark map = inverted OSM tiles.
+// Panel-local styles, all from design tokens (one rule set for both themes). The only tile style is OpenStreetMap's
+// standard one: on the dark theme it is inverted and dimmed by a CSS filter (class `dk` on the map, set from isLight()
+// and kept current by onThemeChange()); on the light theme the tiles are shown as they are. The map sits in a framed box.
 function ensureStyle() {
   if (document.getElementById("trk-style")) return;
+  const glass = "color-mix(in srgb, var(--bg-panel) 86%, transparent)";
   document.head.append(el("style", { id: "trk-style" },
-    ".trk-wrap{position:absolute;inset:0;display:flex;flex-direction:column}" +
-    ".trk-map{flex:1;min-height:0}" +
-    ".trk-map.leaflet-container{background:#0a0a0a;font:inherit}" +
-    ".trk-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.45)}" +
-    ".trk-map .leaflet-control-attribution{background:rgba(0,0,0,.7);color:#9a9a9a;font-size:10px}" +
-    ".trk-map .leaflet-control-attribution a{color:#cfcfcf}" +
-    ".trk-map .leaflet-bar a{background:#1b1b1b;color:#ddd;border-bottom-color:#333}" +
-    ".trk-map .leaflet-bar a:hover{background:#2a2a2a}" +
-    ".trk-map .leaflet-tooltip{background:#111;color:#fff;border:1px solid #444;font-size:11px;padding:1px 5px;box-shadow:none}" +
+    ".trk-wrap{position:absolute;inset:0;display:flex;flex-direction:column;padding:var(--pad);background:var(--bg-base)}" +
+    ".trk-map{flex:1;min-height:0;border:1px solid var(--border-strong);border-radius:var(--r-md);overflow:hidden}" +
+    ".trk-map.leaflet-container{background:var(--bg-sunken);font:inherit}" +
+    ".trk-map.dk .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.45)}" +
+    `.trk-map .leaflet-control-attribution{background:${glass};color:var(--text-muted);font-size:var(--fs-xs)}` +
+    ".trk-map .leaflet-control-attribution a{color:var(--text-secondary)}" +
+    ".trk-map .leaflet-bar{border:1px solid var(--border-strong);border-radius:var(--r-sm);box-shadow:none}" +
+    ".trk-map .leaflet-bar a{background:var(--btn);color:var(--btn-text);border-bottom-color:var(--border)}" +
+    ".trk-map .leaflet-bar a:hover{background:var(--btn-hover)}" +
+    ".trk-map .leaflet-popup-content-wrapper,.trk-map .leaflet-popup-tip{background:var(--bg-raised);color:var(--text-primary);box-shadow:var(--shadow-pop)}" +
+    ".trk-map .leaflet-tooltip{background:var(--bg-raised);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:var(--r-xs);" +
+    "font-size:var(--fs-sm);padding:1px 5px;box-shadow:var(--shadow-pop)}" +
     ".trk-map .leaflet-tooltip:before{display:none}" +
     ".trk-ic{background:none;border:none}.trk-ic svg{display:block;overflow:visible}" +
-    ".trk-banner{position:absolute;left:46px;top:8px;z-index:1001;max-width:calc(100% - 340px);min-width:180px;font-size:11.5px;" +
-    "background:rgba(0,0,0,.72);border:1px solid #333;padding:2px 7px;color:var(--text-primary);pointer-events:none}" +
-    ".trk-banner .warn{color:var(--stale)}.trk-banner .muted{color:var(--text-muted)}" +
-    ".trk-side{position:absolute;right:8px;top:8px;z-index:1002;width:280px;max-height:calc(100% - 36px);overflow:auto;" +
-    "background:var(--bg-raised);border:1px solid var(--border);font-size:12px}" +
-    ".trk-side .hd{display:flex;align-items:center;gap:6px;background:var(--hdr);padding:2px 6px;font-weight:600}" +
+    ".trk-banner{position:absolute;left:calc(var(--pad) + 46px);top:calc(var(--pad) + 8px);z-index:1001;max-width:calc(100% - 340px);min-width:180px;" +
+    `font-size:var(--fs-sm);background:${glass};border:1px solid var(--border);border-radius:var(--r-sm);padding:3px 8px;color:var(--text-primary);pointer-events:none}` +
+    ".trk-banner .warn{color:var(--warn)}.trk-banner .muted{color:var(--text-muted)}" +
+    ".trk-side{position:absolute;right:calc(var(--pad) + 8px);top:calc(var(--pad) + 8px);z-index:1002;width:280px;max-height:calc(100% - 2 * var(--pad) - 36px);overflow:auto;" +
+    "background:var(--bg-raised);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:var(--shadow-pop);font-size:var(--fs)}" +
+    ".trk-side .hd{display:flex;align-items:center;gap:6px;background:var(--hdr);color:var(--hdr-text);padding:3px 8px;font-weight:600}" +
     ".trk-side .hd span{flex:1}.trk-side .hd button{background:none;border:none;color:var(--text-secondary);cursor:pointer;font:inherit}" +
     ".trk-side dl{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;margin:4px 8px}" +
-    ".trk-side dt{color:var(--label);white-space:nowrap}.trk-side dd{margin:0;color:var(--text-primary);word-break:break-word}" +
-    ".trk-side .acts{display:flex;gap:4px;flex-wrap:wrap;margin:4px 8px 6px}.trk-side .small{margin:2px 8px 6px;color:var(--text-muted);font-size:11px}" +
-    ".trk-table{position:absolute;inset:0;z-index:1100;overflow:auto;background:var(--bg-panel)}" +
-    ".trk-legend{position:absolute;left:8px;bottom:6px;z-index:1001;max-width:calc(100% - 300px);display:flex;gap:2px 8px;flex-wrap:wrap;" +
-    "font-size:10.5px;color:var(--text-muted);background:rgba(0,0,0,.72);border:1px solid #333;padding:1px 6px;pointer-events:none}" +
-    ".trk-legend i{display:inline-block;width:8px;height:8px;margin-right:3px}"));
+    ".trk-side dt{color:var(--text-muted);white-space:nowrap}.trk-side dd{margin:0;color:var(--text-primary);word-break:break-word}" +
+    ".trk-side .acts{display:flex;gap:4px;flex-wrap:wrap;margin:4px 8px 6px}.trk-side .small{margin:2px 8px 6px;color:var(--text-muted);font-size:var(--fs-sm)}" +
+    ".trk-table{position:absolute;inset:var(--pad);z-index:1100;overflow:auto;background:var(--bg-panel);border:1px solid var(--border-strong);border-radius:var(--r-md)}" +
+    ".trk-legend{position:absolute;left:calc(var(--pad) + 8px);bottom:calc(var(--pad) + 22px);z-index:1001;max-width:calc(100% - 300px);display:flex;gap:2px 8px;flex-wrap:wrap;" +
+    `font-size:var(--fs-sm);color:var(--text-secondary);background:${glass};border:1px solid var(--border);border-radius:var(--r-sm);padding:2px 8px;pointer-events:none}` +
+    ".trk-legend i{display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:50%}"));
 }
 
 interface MapHost {
@@ -58,6 +65,9 @@ interface MapHost {
 function makeMap(v: View, start: BBox, attribution: string): MapHost {
   ensureStyle();
   const box = el("div", { class: "trk-map" });
+  const tint = () => box.classList.toggle("dk", !isLight());
+  tint();
+  v.onDispose(onThemeChange(tint));
   const banner = el("div", { class: "trk-banner" });
   const legend = el("div", { class: "trk-legend" });
   const side = el("div", { class: "trk-side", style: { display: "none" } });
@@ -259,7 +269,7 @@ register({
     const watchedIdx = () => new Set(watch.items.map((w: any) => w.ident));
     const isWatched = (a: any) => a.watched || watchedIdx().has(a.icao24) || (a.callsign && watchedIdx().has(a.callsign));
     const posAge = (a: any) => (a.pos_age_s == null ? null : a.pos_age_s + snapAge());
-    const color = (a: any) => (a.emergency || ["7500", "7600", "7700"].includes(a.squawk) ? "#ff3b3b" : isWatched(a) ? "#3dd6d0" : a.on_ground ? "#9a9a9a" : "#ffa028");
+    const color = (a: any) => (a.emergency || ["7500", "7600", "7700"].includes(a.squawk) ? "var(--down)" : isWatched(a) ? "var(--series-6)" : a.on_ground ? "var(--text-muted)" : "var(--series-2)");
     const markers = markerLayer(map, (id) => select(id, false));
 
     function paintMarkers() {
@@ -275,7 +285,7 @@ register({
           id: a.icao24, lat: a.lat, lon: a.lon, look, z: sel ? 1000 : isWatched(a) ? 500 : 0,
           opacity: age > 300 ? 0.35 : age > 60 ? 0.65 : 1,
           tip: `${a.callsign ?? a.icao24.toUpperCase()}${a.type ? ` · ${a.type}` : ""}${a.on_ground ? ` · ${t("solo", "ground")}` : a.alt_baro_m != null ? ` · ${num(ftOf(a.alt_baro_m)!, 0)} ft` : ""}`,
-          html: `<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="${path}" fill="${c}" stroke="${sel ? "#fff" : "#000"}" stroke-width="${sel ? 1.6 : 0.8}"/></svg>`,
+          html: `<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="${path}" style="fill:${c};stroke:${sel ? "var(--text-primary)" : "var(--bg-base)"}" stroke-width="${sel ? 1.6 : 0.8}"/></svg>`,
         };
       }));
     }
@@ -296,10 +306,10 @@ register({
         zoomNote ? el("div", { class: "warn" }, t(`Aproxime o mapa (zoom ≥ ${AIR_MIN_ZOOM}) para consultar.`, `Zoom in (≥ ${AIR_MIN_ZOOM}) to query.`)) : null,
       ];
       fill(host.banner, ...lines);
-      fill(host.legend, el("span", {}, el("i", { style: { background: "#ffa028" } }), t("em voo", "airborne")),
-        el("span", {}, el("i", { style: { background: "#9a9a9a" } }), t("no solo", "on ground")),
-        el("span", {}, el("i", { style: { background: "#3dd6d0" } }), t("vigiada", "watched")),
-        el("span", {}, el("i", { style: { background: "#ff3b3b" } }), t("emergência", "emergency")),
+      fill(host.legend, el("span", {}, el("i", { style: { background: "var(--series-2)" } }), t("em voo", "airborne")),
+        el("span", {}, el("i", { style: { background: "var(--text-muted)" } }), t("no solo", "on ground")),
+        el("span", {}, el("i", { style: { background: "var(--series-6)" } }), t("vigiada", "watched")),
+        el("span", {}, el("i", { style: { background: "var(--down)" } }), t("emergência", "emergency")),
         el("span", {}, t("esmaecida: posição > 60 s", "faded: position > 60 s")));
     }
 
@@ -319,7 +329,7 @@ register({
     async function showTrail(icao: string, fitTo = false) {
       try {
         const tr = await api(`/api/air/trail/${icao}`, { signal: v.signal });
-        drawTrail(host, tr.segments, "#3dd6d0");
+        drawTrail(host, tr.segments, "var(--series-6)");
         if (fitTo && tr.points.length) {
           map.fitBounds(L.latLngBounds(tr.points.map((p: any) => [p.lat, p.lon] as [number, number])).pad(0.3), { maxZoom: 11 });
         }
@@ -518,14 +528,14 @@ const SHIP_BOXES: Record<string, BBox> = {
 };
 const PORT_NAMES: Record<string, string> = { SANTOS: "Santos", PARANAGUA: "Paranaguá", SEPETIBA: "Itaguaí / Sepetiba", TUBARAO: "Tubarão / Vitória" };
 const GROUPS: Record<string, [string, string, string]> = {
-  cargo: ["Carga", "Cargo", "#3ecf4c"], tanker: ["Tanque", "Tanker", "#ff3b3b"], passenger: ["Passageiros", "Passenger", "#4da6ff"],
-  tug: ["Rebocador", "Tug / towing", "#ff8a3d"], service: ["Serviço (prático, SAR, autoridade)", "Service (pilot, SAR, authority)", "#ffd23d"],
-  fishing: ["Pesca", "Fishing", "#e0c060"], pleasure: ["Recreio / vela", "Pleasure / sailing", "#e05cff"],
-  hsc: ["Alta velocidade", "High-speed craft", "#3dd6d0"], dredging: ["Dragagem", "Dredging", "#c08cff"],
-  military: ["Militar", "Military", "#bbbbbb"], wig: ["WIG", "WIG", "#bbbbbb"], other: ["Outro", "Other", "#bbbbbb"],
+  cargo: ["Carga", "Cargo", "var(--series-3)"], tanker: ["Tanque", "Tanker", "var(--series-5)"], passenger: ["Passageiros", "Passenger", "var(--series-1)"],
+  tug: ["Rebocador", "Tug / towing", "var(--series-2)"], service: ["Serviço (prático, SAR, autoridade)", "Service (pilot, SAR, authority)", "var(--series-7)"],
+  fishing: ["Pesca", "Fishing", "var(--warn)"], pleasure: ["Recreio / vela", "Pleasure / sailing", "var(--series-8)"],
+  hsc: ["Alta velocidade", "High-speed craft", "var(--series-6)"], dredging: ["Dragagem", "Dredging", "var(--series-4)"],
+  military: ["Militar", "Military", "var(--text-secondary)"], wig: ["WIG", "WIG", "var(--text-secondary)"], other: ["Outro", "Other", "var(--text-secondary)"],
 };
 const groupTxt = (g: string | null | undefined) => (g && GROUPS[g] ? t(GROUPS[g][0], GROUPS[g][1]) : t("Desconhecido", "Unknown"));
-const groupColor = (g: string | null | undefined) => (g && GROUPS[g] ? GROUPS[g][2] : "#8c8c8c");
+const groupColor = (g: string | null | undefined) => (g && GROUPS[g] ? GROUPS[g][2] : "var(--text-muted)");
 const NAV: Record<number, [string, string]> = {
   0: ["Em movimento (motor)", "Under way (engine)"], 1: ["Fundeado", "At anchor"], 2: ["Sem governo", "Not under command"],
   3: ["Manobra restrita", "Restricted manoeuvrability"], 4: ["Restrito pelo calado", "Constrained by draught"], 5: ["Atracado", "Moored"],
@@ -579,14 +589,14 @@ register({
         const moving = (s.sog_kn ?? 0) >= 0.5 && dir != null;
         const rot = Math.round(dir ?? 0);
         const a = age(s) ?? 0;
-        const stroke = sel ? "#fff" : "#000";
+        const stroke = sel ? "var(--text-primary)" : "var(--bg-base)";
         return {
           id, lat: s.lat, lon: s.lon, look: `${c}|${moving ? rot : "x"}|${sel}`, z: sel ? 1000 : 0,
           opacity: a > 900 ? 0.35 : a > 120 ? 0.65 : 1,
           tip: `${s.name ?? s.mmsi}${s.type_group ? ` · ${groupTxt(s.type_group)}` : ""}${s.sog_kn != null ? ` · ${num(s.sog_kn, 1)} kn` : ""}`,
           html: moving
-            ? `<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="${HULL}" fill="${c}" stroke="${stroke}" stroke-width="${sel ? 1.6 : 0.8}"/></svg>`
-            : `<svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="${c}" stroke="${stroke}" stroke-width="${sel ? 1.6 : 0.8}"/></svg>`,
+            ? `<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="${HULL}" style="fill:${c};stroke:${stroke}" stroke-width="${sel ? 1.6 : 0.8}"/></svg>`
+            : `<svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" style="fill:${c};stroke:${stroke}" stroke-width="${sel ? 1.6 : 0.8}"/></svg>`,
         };
       }));
     }
@@ -612,7 +622,7 @@ register({
         lastErr ? el("div", { class: "warn" }, lastErr) : null);
       fill(host.legend, ...["cargo", "tanker", "passenger", "tug", "service", "pleasure"].map((g) =>
         el("span", {}, el("i", { style: { background: groupColor(g) } }), groupTxt(g))),
-        el("span", {}, el("i", { style: { background: "#8c8c8c" } }), t("sem tipo", "no type")),
+        el("span", {}, el("i", { style: { background: "var(--text-muted)" } }), t("sem tipo", "no type")),
         el("span", {}, t("● parado · ▲ em movimento · esmaecido: > 2 min", "● stopped · ▲ moving · faded: > 2 min")));
     }
 
@@ -656,7 +666,7 @@ register({
       try {
         const d = await api(`/api/ship/vessel/${id}`, { signal: v.signal });
         if (selected !== id) return;
-        drawTrail(host, d.segments, "#3dd6d0");
+        drawTrail(host, d.segments, "var(--series-6)");
         trailNote.textContent = t(`Trilha: ${d.trail.length} pontos desde ${dateTime(d.first_seen)} (só enquanto o coletor está ligado; lacunas > 30 min não são ligadas).`,
                                   `Trail: ${d.trail.length} points since ${dateTime(d.first_seen)} (only while the collector runs; gaps > 30 min are not joined).`);
       } catch { trailNote.textContent = t("Trilha indisponível.", "Trail unavailable."); }

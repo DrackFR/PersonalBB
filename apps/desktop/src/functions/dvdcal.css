@@ -1,11 +1,10 @@
-/* DVDCAL — dividend calendar */
-.dvc-gap { width: 8px; }
-.dvc-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+/* DVDCAL — dividend calendar (kit: .seg, .field, .covchip, .sect, .note, table.grid; tokens only) */
+.dvc-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px var(--pad); }
 .dvc-recv { color: var(--up); }
-.dvc-warn { color: var(--stale); }
-.dvc-errors { margin: 0 8px 4px; padding: 2px 8px; border-left: 3px solid var(--stale); font-size: 11.5px; color: var(--text-muted); }
-.dvc-st { font-size: 10.5px; font-weight: 600; padding: 0 4px; white-space: nowrap; }
-.dvc-st.com_futura { color: var(--accent); }
-.dvc-st.a_pagar { color: var(--up); }
-.dvc-st.pago { color: var(--text-muted); }
+.dvc-warn { color: var(--warn); }
+.dvc-st { display: inline-block; padding: 0 5px; border-radius: var(--r-xs); font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps);
+  line-height: 16px; white-space: nowrap; }
+.dvc-st.com_futura { color: var(--accent); background: var(--accent-soft); }
+.dvc-st.a_pagar { color: var(--up); background: var(--up-soft); }
+.dvc-st.pago { color: var(--text-muted); background: var(--hdr); }
 table.grid tr.dvc-paid td { color: var(--text-muted); }

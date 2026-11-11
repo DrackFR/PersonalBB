@@ -1,50 +1,47 @@
-/* Favourite commands (shell/favorites.ts): the ★ FAV top-bar button (a .tb-tx like HIST, styled by shell.css and the
-   themes), the hotkey hints in its menu, the "Gerenciar favoritos" dialog (inside account.ts openModal, whose fields
-   and buttons it reuses) and nothing for the FAV panel (a plain table). Theme tokens only: the modern palettes define
-   --m-*, terminal / navy / dark define --t-* (theme-shape.css), classic keeps the unscoped palette of styles.css. */
-:root {
-  --fav-line: var(--m-line, var(--t-line, var(--border)));
-  --fav-acc: var(--m-acc, var(--t-fill, var(--btn-on)));
-  --fav-soft: var(--m-acc-soft, var(--t-acc-soft, rgba(110, 168, 255, .16)));
-  --fav-radius: var(--m-radius, var(--t-radius, 4px));
-}
+/* Favourite commands (shell/favorites.ts): the centre of the command row (an outline ★ that opens the menu, then one
+   small filled green shortcut button per favourite, user reference 23), the hotkey hints in the ★ menu, the
+   "Gerenciar favoritos" dialog (inside account.ts openModal, with the kit's .field / .btn) and nothing for the FAV
+   panel (a plain table). */
 
-/* ---- top bar: classic hides the icons of .tb-tx and narrow windows hide their text; keep the star then ---- */
-@media (max-width: 1180px) { html:root:is([data-theme="classic"], [data-theme="dark"]) .tb-tx.fav-btn .ico { display: inline-flex; } }
+/* ---- command row: ☆ + shortcut buttons ---- */
+.fav-bar { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(760px, 46vw); }
+.fav-bar-list { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
+.tb-root .fav-sc { flex: none; height: 18px; max-width: 140px; padding: 0 5px; border-radius: 2px; background: var(--shortcut);
+  color: var(--on-shortcut); font: 700 var(--fs-xs)/18px var(--stack-cmd); letter-spacing: .02em; text-transform: uppercase;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-root .fav-sc:hover { background: var(--shortcut-hover); }
+.tb-root .fav-sc:active { background: var(--shortcut); }
+.tb-root .fav-sc:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.tb-root .fav-btn { width: 20px; height: 20px; color: var(--text-muted); }
+.tb-root .fav-btn:hover, .tb-root .fav-btn.open { color: var(--text-primary); background: var(--bg-hover); }
 
 /* ---- menu: label on the left, hotkey (or the command to add) in grey on the right ---- */
 .menu.fav-menu [role="menuitem"] { display: flex; align-items: baseline; }
 .menu.fav-menu [role="menuitem"] .tx { flex: 1 1 auto; min-width: 0; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
-.fav-key { flex: none; max-width: 200px; margin-left: 28px; overflow: hidden; text-overflow: ellipsis; font-size: 11px;
+.fav-key { flex: none; max-width: 200px; margin-left: 28px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs);
   color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* ---- dialog ---- */
 .acct-modal:has(.fav-mgr) { width: min(660px, calc(100vw - 32px)); }
-.fav-mgr { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.fav-mgr { display: flex; flex-direction: column; gap: 8px; }
 .fav-mgr .acct-p { margin: 0; }
 .fav-list { display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 420px); overflow-y: auto; }
-.fav-row, .fav-hd { display: grid; grid-template-columns: 86px minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
-.fav-hd { padding-right: 2px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
-.fav-k { font: inherit; font-size: 11px; white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.fav-k.none { color: var(--text-muted); }
-.fav-row .acct-in, .fav-add .acct-in { height: 26px; font-size: 12px; }
+.fav-row, .fav-hd { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
+.fav-hd { padding-right: 2px; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--text-muted); }
+.fav-k { font: inherit; font-size: var(--fs-sm); white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.fav-k.none { color: var(--text-faint); }
+.fav-row .acct-in, .fav-add .acct-in { height: var(--h-ctl); }
 .fav-row .acct-in.fav-bad { border-color: var(--down); }
 .fav-acts { display: inline-flex; gap: 2px; }
 .fav-ib { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; font: inherit; cursor: pointer;
-  color: var(--text-secondary); background: transparent; border: 1px solid transparent; border-radius: var(--fav-radius); }
+  color: var(--text-muted); background: transparent; border: 0; border-radius: var(--r-sm); }
 .fav-ib .ico { display: inline-flex; }
-.fav-ib:hover:not(:disabled) { color: var(--text-primary); border-color: var(--fav-line); background: var(--fav-soft); }
+.fav-ib:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-hover); }
 .fav-ib.fav-del:hover:not(:disabled) { color: var(--down); }
 .fav-ib:disabled { opacity: .3; cursor: default; }
-.fav-ib:focus-visible { outline: 2px solid var(--fav-acc); outline-offset: -2px; }
+.fav-ib:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .fav-empty { margin: 2px 0; color: var(--text-muted); line-height: 1.45; }
-.fav-add { display: flex; gap: 6px; align-items: center; padding-top: 8px; border-top: 1px solid var(--fav-line); }
+.fav-add { display: flex; gap: 6px; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); }
 .fav-add .acct-in { flex: 1 1 auto; }
-.fav-add .acct-btn { height: 26px; }
 .fav-mgr .acct-msg { min-height: 0; margin-top: 0; }
 .fav-mgr .acct-msg:empty { display: none; }
-
-/* classic (Bloomberg look): amber hotkeys like the terminal's labels, square controls */
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fav-k { color: var(--label); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .fav-ib:hover:not(:disabled) { background: var(--btn); border-color: var(--btn); }
-

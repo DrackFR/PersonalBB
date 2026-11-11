@@ -50,7 +50,7 @@ register({
       placeholder: t("Ex.: PETR4 sobe na semana seguinte quando o Ibovespa cai mais de 2% num dia",
                      "E.g. PETR4 rises over the next week when the Ibovespa falls more than 2% in a day") }) as HTMLTextAreaElement;
     const subject = el("input", { class: "adn-in", value: subj0, placeholder: t("ativo (opcional)", "security (optional)"), "aria-label": t("Ativo", "Security") }) as HTMLInputElement;
-    const specBox = el("textarea", { class: "adn-ta", spellcheck: "false", style: { minHeight: "120px", fontFamily: "var(--fixed)" },
+    const specBox = el("textarea", { class: "adn-ta", spellcheck: "false", style: { minHeight: "120px", fontFamily: "var(--mono)" },
                                      "aria-label": t("Especificação (JSON)", "Specification (JSON)") }) as HTMLTextAreaElement;
     const parseOut = el("div");
     const specOut = el("div");
@@ -126,8 +126,8 @@ register({
       const H = hs[st.h];
       const eq = H?.equity;
       const dates: string[] = r.dates ?? [];
-      const lines = eq ? [{ name: t(`Operar o sinal (${H.h} pregões)`, `Trade the signal (${H.h} sessions)`), color: "#fb8b1e", values: eq.equity, width: 1.6 },
-                          { name: t("Comprar e segurar", "Buy & hold"), color: "#8c8c8c", values: eq.bh }] : [];
+      const lines = eq ? [{ name: t(`Operar o sinal (${H.h} pregões)`, `Trade the signal (${H.h} sessions)`), color: "var(--accent)", values: eq.equity, width: 1.6 },
+                          { name: t("Comprar e segurar", "Buy & hold"), color: "var(--text-muted)", values: eq.bh }] : [];
       fill(resultBox,
         el("section", { class: "adn-card" },
           el("div", { class: "adn-h" }, el("b", {}, `${r.spec?.subject ?? ""}${r.name ? ` · ${r.name}` : ""}`), el("span", { class: "adn-fill" }),

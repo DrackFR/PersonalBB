@@ -196,10 +196,10 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
       const ohlc = f.bars.some((b) => b.high !== b.low);
       if (!f.main) {
         f.main = ohlc
-          ? chart.addSeries(CandlestickSeries, { upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false,
-                                                 wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down") })
+          ? chart.addSeries(CandlestickSeries, { upColor: cssVar("--chart-candle-up"), downColor: cssVar("--chart-candle-down"), borderVisible: false,
+                                                 wickUpColor: cssVar("--chart-candle-up"), wickDownColor: cssVar("--chart-candle-down") })
           : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1 });
-        f.ma = chart.addSeries(LineSeries, { color: cssVar("--chart-accent") || "#ffb000", lineWidth: 1, title: `MA${MA_N}`,
+        f.ma = chart.addSeries(LineSeries, { color: cssVar("--series-2"), lineWidth: 1, title: `MA${MA_N}`,
                                              priceLineVisible: false, crosshairMarkerVisible: false });
       }
       f.main.setData(f.bars.map((b) => (ohlc ? { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }

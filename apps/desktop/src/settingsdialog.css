@@ -1,29 +1,56 @@
-/* Settings pop-up (settingsdialog.ts), after Bloomberg's "Advanced Connection Options" window: thin grey title bar,
-   a row of flat tabs (active one lighter), black content, a small grey "Done" button at the bottom right. Colours
-   follow the theme through its variables; the shapes stay square. */
-.sd-overlay { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, .45); }
-.sd-win {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(880px, 94vw); height: min(620px, 88vh); display: flex; flex-direction: column;
-  background: var(--bg-panel, #000); color: var(--text-primary, #fff); border: 1px solid #555;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, .7); font: 13px/1.3 var(--sans);
-}
-.sd-head { flex: 0 0 20px; display: flex; align-items: center; padding-left: 6px; background: #3a3a3a; color: #e8e8e8;
-  font-size: 12px; cursor: default; user-select: none; }
-.sd-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sd-x { width: 28px; height: 20px; border: 0; background: none; color: #d0d0d0; font-size: 11px; cursor: pointer; }
-.sd-x:hover { background: #c42b1c; color: #fff; }
-.sd-tabs { flex: none; display: flex; gap: 2px; padding: 2px 4px 0; background: var(--bg-panel, #000); border-bottom: 1px solid #555; }
-.sd-tab { height: 20px; padding: 0 9px; border: 0; background: #2b2b2b; color: #e6e6e6; font: 13px var(--sans); cursor: pointer; }
-.sd-tab:hover { background: #3a3a3a; }
-.sd-tab.on { background: #6a6a6a; color: #fff; }
+/* Settings (settingsdialog.ts), after reference 8: a nav list at the left (the selected entry on --bg-active), the
+   section at the right under an underlined heading, rows "label + muted description left, control right", and
+   "Concluir" at the bottom right. In a browser it is a card over the dimmed window (title bar with ×, draggable); in
+   the Tauri settings window it fills the page under the slim title bar. Tokens only. */
+.sd-overlay { position: fixed; inset: 0; z-index: 2147483000; background: var(--overlay); }
+.sd-win { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box;
+  width: min(960px, 94vw); height: min(680px, 88vh); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop); font: var(--fs)/1.4 var(--sans); }
+.sd-head { flex: none; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--border);
+  cursor: default; user-select: none; }
+.sd-title { flex: 1; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-x { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+.sd-x:hover { background: var(--down); color: var(--on-heat); }
+
+.sd-main { flex: 1 1 auto; min-height: 0; display: flex; }
+/* left: the sections */
+.sd-nav { flex: 0 0 200px; display: flex; flex-direction: column; gap: 2px; padding: 12px 0; background: var(--bg-base); border-right: 1px solid var(--border);
+  overflow-y: auto; }
+.sd-tab { display: block; height: 34px; padding: 0 18px; border: 0; background: none; color: var(--text-secondary); font: var(--fs-md) var(--sans);
+  text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
+.sd-tab.on { background: var(--bg-active); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
+.sd-tab:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+
+/* right: heading, the function's toolbar and body, the footer */
+.sd-pane { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.sd-h { flex: none; margin: 0; padding: 18px 28px 6px; font: 500 var(--fs-lg)/1.3 var(--stack-head); color: var(--text-primary);
+  text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.sd-tool { flex: none; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 28px; border-bottom: 1px solid var(--border-faint); }
 .sd-tool:empty { display: none; }
-.sd-tool { flex: none; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--border, #333); }
-.sd-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; outline: none; }
-.sd-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px; }
-.sd-status { flex: 1; min-width: 0; color: var(--text-muted, #8c8c8c); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sd-done { height: 20px; padding: 0 9px; border: 0; background: #4a4a4a; color: #fff; font: 13px var(--sans); cursor: pointer; }
-.sd-done:hover { background: #5a5a5a; }
-/* settings window (Tauri, ?settings=): the screen fills the window under its thin title bar */
+.sd-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 28px 16px; outline: none; }
+.sd-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px 12px 28px; border-top: 1px solid var(--border); }
+.sd-status { flex: 1; min-width: 0; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-done { min-width: 96px; }
+
+/* section headings and rows (Geral; the hosted screens may use them too) */
+.sd-body .sd-sec { margin: 22px 0 6px; font: 500 var(--fs-md)/1.3 var(--stack-head); color: var(--text-primary);
+  text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.sd-body .sd-sec:first-child { margin-top: 8px; }
+.sd-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 12px 0; border-bottom: 1px solid var(--border-faint); }
+.sd-row-l { min-width: 0; max-width: 560px; }
+.sd-row-t { color: var(--text-primary); font-size: var(--fs-md); }
+.sd-row-d { margin-top: 3px; color: var(--text-muted); line-height: 1.5; }
+.sd-row-c { flex: none; display: flex; justify-content: flex-end; }
+.sd-more { margin: 18px 0 0; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* settings window (Tauri, ?settings=): the screen fills the window under its slim title bar */
 body.settings-window .sd-win.sd-page { position: fixed; left: 0; right: 0; bottom: 0; top: var(--titlebar-h, 0px); width: auto; height: auto;
-  transform: none; border: 0; box-shadow: none; }
+  transform: none; border: 0; border-radius: 0; box-shadow: none; }
+
+@media (max-width: 640px) {
+  .sd-nav { flex-basis: 140px; }
+  .sd-h, .sd-body, .sd-tool { padding-left: 16px; padding-right: 16px; }
+  .sd-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+}

@@ -429,7 +429,7 @@ const tickerCell = (r: any, label?: string, glyph = true) =>
   el("span", { class: "wmon-tk" }, glyph ? volGlyph(r) : el("span", { class: "wmon-vol" }), el("span", { class: "wmon-sym" }, label ?? r.ticker));
 
 /** % change with a bar from the cell's centre (right = up, left = down), scaled to the largest move shown. The bar is
- *  a translucent wash painted behind the figure (styles.css, "W monitor"), so it never hides a digit. */
+ *  a translucent wash painted behind the figure (monitor.css), so it never hides a digit. */
 function pctBar(x: number | null | undefined, maxAbs: number): Node | string {
   if (x == null) return "—";
   const w = Math.min(50, (Math.abs(x) / maxAbs) * 50);
@@ -532,8 +532,8 @@ register({
   aliases: ["MON", "WATCH"],
   usage: "W [@LISTA] [TICKER …]   ·   W + PETR4   ·   W - PETR4",
   help: [
-    "Monitor de ativos em listas nomeadas: último preço com a seta do último tick (verde ↑ / vermelho ↓ entre atualizações; antes da primeira mudança, a direção vs o fechamento anterior), variação, %1D com barra na célula, %1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. À esquerda do ticker, 5 barras de volume relativo (volume do pregão / média dos 20 anteriores; âmbar ≥ 3×); depois do ticker, 'd' = cotação atrasada ou de fim de dia e 'xd' = data ex de dividendo/JCP (a variação inclui a queda do provento; antes da primeira cotação do dia, avisa que a data ex é hoje). O preço pisca verde/vermelho quando muda entre atualizações (a cada 5, 15, 30 ou 60 s). Grupos 5/10/20: Top N e Bottom N pela variação do dia e Demais, cada um com a média, sob a linha do Ibovespa; '-' recolhe e '+' expande; clicar num cabeçalho ordena dentro de cada grupo. Escolha a lista no seletor, crie (Nova), renomeie — inclusive a principal — ou exclua; nomes antigos continuam abrindo a lista ('W @NOME_ANTIGO'). Cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique (ou número da linha + Enter) para carregar o ativo no grupo. Para remover: × na linha, Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio.",
-    "Security monitor with named lists: last price with the last-tick arrow (green ↑ / red ↓ between refreshes; before the first change, the direction vs the previous close), change, %1D with an in-cell bar, %1M/%YTD as heat cells, volume and a 60-session sparkline. Left of the ticker, 5 relative-volume bars (session volume / mean of the previous 20; amber at ≥ 3×); after it, 'd' = delayed or end-of-day quote and 'xd' = dividend/JCP ex-date (the change includes the payout drop; before the day's first quote, it warns that today is the ex-date). The price flashes green/red when it changes between refreshes (every 5, 15, 30 or 60 s). Groups 5/10/20: Top N and Bottom N by the day's change and Everything Else, each with its average, under the Ibovespa row; '-' collapses and '+' expands; clicking a header sorts within each group. Pick the list in the selector, create (New), rename — the main list too — or delete; old names keep opening the list ('W @OLD_NAME'). Each panel can show a different list ('W @DIVIDENDS'). Click (or row number + Enter) to load the security into the group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank.",
+    "Monitor de ativos em listas nomeadas: último preço com a seta do último tick (verde ↑ / vermelho ↓ entre atualizações; antes da primeira mudança, a direção vs o fechamento anterior), variação, %1D com barra na célula, %1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. À esquerda do ticker, 5 barras de volume relativo (volume do pregão / média dos 20 anteriores; âmbar ≥ 3×); depois do ticker, 'd' = cotação atrasada ou de fim de dia e 'xd' = data ex de dividendo/JCP (a variação inclui a queda do provento; antes da primeira cotação do dia, avisa que a data ex é hoje). O preço pisca verde/vermelho quando muda entre atualizações (a cada 5, 15, 30 ou 60 s). Grupos 5/10/20: Top N e Bottom N pela variação do dia e Demais, cada um com a média, sob a linha do Ibovespa; '▾' recolhe e '▸' expande; clicar num cabeçalho ordena dentro de cada grupo. Escolha a lista no seletor, crie (Nova), renomeie — inclusive a principal — ou exclua; nomes antigos continuam abrindo a lista ('W @NOME_ANTIGO'). Cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique (ou número da linha + Enter) para carregar o ativo no grupo. Para remover: × na linha, Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio.",
+    "Security monitor with named lists: last price with the last-tick arrow (green ↑ / red ↓ between refreshes; before the first change, the direction vs the previous close), change, %1D with an in-cell bar, %1M/%YTD as heat cells, volume and a 60-session sparkline. Left of the ticker, 5 relative-volume bars (session volume / mean of the previous 20; amber at ≥ 3×); after it, 'd' = delayed or end-of-day quote and 'xd' = dividend/JCP ex-date (the change includes the payout drop; before the day's first quote, it warns that today is the ex-date). The price flashes green/red when it changes between refreshes (every 5, 15, 30 or 60 s). Groups 5/10/20: Top N and Bottom N by the day's change and Everything Else, each with its average, under the Ibovespa row; '▾' collapses and '▸' expands; clicking a header sorts within each group. Pick the list in the selector, create (New), rename — the main list too — or delete; old names keep opening the list ('W @OLD_NAME'). Each panel can show a different list ('W @DIVIDENDS'). Click (or row number + Enter) to load the security into the group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank.",
   ],
   async render(v) {
     let tails = v.ctx.tails;
@@ -605,11 +605,24 @@ register({
     v.body.addEventListener("keydown", onKey);
     v.onDispose(() => v.body.removeEventListener("keydown", onKey));
 
-    const picker = el("select", { class: "dark-select", title: t("Lista exibida neste painel", "List shown in this panel"),
-                                  onchange: (e: Event) => go((e.target as HTMLSelectElement).value) },
-      Object.keys(all).map((n) => el("option", { value: n }, `${listLabel(n)} (${all[n].length})`))) as HTMLSelectElement;
-    picker.value = id;
-    /** Inline orange name field in place of the picker (Bloomberg editable field): Enter saves, Esc cancels. */
+    // The lists as tabs (reference: MAIN | TECH | +) while they fit; a longer set of lists keeps the selector.
+    const LIST_TABS_MAX = 6;
+    const listIds = Object.keys(all);
+    const listTitle = t("Lista exibida neste painel", "List shown in this panel");
+    const picker: HTMLElement = listIds.length <= LIST_TABS_MAX
+      ? el("span", { class: "wtabs", role: "tablist", "aria-label": listTitle },
+          ...listIds.map((n) => el("button", { type: "button", role: "tab", class: n === id ? "on" : "", "aria-selected": String(n === id),
+                                                title: `${listTitle} · ${listLabel(n)} (${all[n].length})`, onclick: () => { if (n !== id) go(n); } },
+            listLabel(n))),
+          el("button", { type: "button", class: "wtabs-add", title: t("Nova lista (Enter cria, Esc cancela)", "New list (Enter creates, Esc cancels)"),
+                         "aria-label": t("Nova lista", "New list"), onclick: () => editName("new") }, "+"))
+      : (() => {
+          const sel = el("select", { class: "dark-select", title: listTitle, onchange: (e: Event) => go((e.target as HTMLSelectElement).value) },
+            listIds.map((n) => el("option", { value: n }, `${listLabel(n)} (${all[n].length})`))) as HTMLSelectElement;
+          sel.value = id;
+          return sel;
+        })();
+    /** Inline name field in place of the list tabs / selector: Enter saves, Esc cancels. */
     let openField: HTMLInputElement | null = null;
     const editName = (mode: "rename" | "new") => {
       if (openField?.isConnected) openField.replaceWith(picker);
@@ -665,9 +678,9 @@ register({
     const toolbarMenu = foldingToolbar(v, [picker, colsBtn,
       { head: t("LISTA", "LIST"), acts: [
         { label: t("Nova", "New"), menu: t("Nova lista…", "New list…"), run: () => editName("new"),
-          title: t("Criar uma lista (campo laranja: Enter cria, Esc cancela)", "Create a list (orange field: Enter creates, Esc cancels)") },
+          title: t("Criar uma lista (campo de nome: Enter cria, Esc cancela)", "Create a list (name field: Enter creates, Esc cancels)") },
         { label: t("Renomear", "Rename"), menu: t("Renomear a lista…", "Rename the list…"), run: () => editName("rename"),
-          title: t("Renomear esta lista (campo laranja: Enter salva, Esc cancela)", "Rename this list (orange field: Enter saves, Esc cancels)") },
+          title: t("Renomear esta lista (campo de nome: Enter salva, Esc cancela)", "Rename this list (name field: Enter saves, Esc cancels)") },
         ...(id !== MAIN ? [{ label: t("Excluir", "Delete"), menu: t("Excluir a lista", "Delete the list"), run: dropList }] : [])] },
       { head: t("AGRUPAMENTO", "GROUPING"), acts: [
         { label: t("Grupos", "Groups"), menu: t("Agrupar (Top N / Bottom N)", "Group (Top N / Bottom N)"), on: gp.on,
@@ -777,7 +790,7 @@ register({
         paintGrouped();
       };
       const toggle = (sid: string) => el("span", { class: "wmon-tog", title: collapsed.has(sid) ? t("Expandir", "Expand") : t("Recolher", "Collapse"),
-        onclick: (e: Event) => { e.stopPropagation(); flip(sid); } }, collapsed.has(sid) ? "+" : "-");
+        "aria-expanded": String(!collapsed.has(sid)), onclick: (e: Event) => { e.stopPropagation(); flip(sid); } }, collapsed.has(sid) ? "▸" : "▾");
       const picks: { tr: HTMLElement; r: any }[] = [];
       const select = (tr: HTMLElement, r: any) => {
         tbody.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel"));
@@ -837,11 +850,11 @@ register({
           { label: t("Novo grupo…", "New group…"), sep: true, run: () => onList((cur) => { if (newGroup(cur)) paintGrouped(); }) },
         ], { plain: true });
       };
-      if (!(bench && collapsed.has("all"))) sections.forEach((s, i) => {
+      if (!(bench && collapsed.has("all"))) sections.forEach((s) => {
         const gtr = el("tr", { class: "wmon-grp", onclick: () => flip(s.id),
           title: custom ? t("Arraste ações para cá · botão direito: renomear, ordenar, excluir", "Drag stocks here · right-click: rename, reorder, delete") : undefined },
           el("td", { class: "rn" }),
-          el("td", { colspan: String(cols.length) }, el("span", { class: "wmon-glabel" }, toggle(s.id), " ", el("span", { class: "nmark" }, `${i + 1})`), ` ${s.label} (${s.rows.length})`)));
+          el("td", { colspan: String(cols.length) }, el("span", { class: "wmon-glabel" }, toggle(s.id), s.label, el("span", { class: "wmon-gn" }, `(${s.rows.length})`))));
         dropOn(gtr, s.id);
         if (custom) gtr.addEventListener("contextmenu", (e) => { e.preventDefault(); groupMenu(gtr, s.id); });
         tbody.append(gtr);
@@ -1001,8 +1014,9 @@ function bars(values: number[], w = 120, h = 34, color = "var(--chart-volume)"):
 
 function rangeBar(lo: number, hi: number, cur: number): HTMLElement {
   const p = hi > lo ? Math.min(1, Math.max(0, (cur - lo) / (hi - lo))) : 0.5;
-  return el("div", { style: { position: "relative", height: "10px", margin: "8px 2px 2px", background: "#333" } },
-    el("div", { style: { position: "absolute", left: `calc(${(p * 100).toFixed(1)}% - 4px)`, top: "-3px", width: "8px", height: "16px", background: "var(--label)" } }));
+  return el("div", { style: { position: "relative", height: "8px", margin: "10px 2px 4px", borderRadius: "var(--r-xs)", background: "var(--bg-active)" } },
+    el("div", { style: { position: "absolute", left: `calc(${(p * 100).toFixed(1)}% - 2px)`, top: "-4px", width: "4px", height: "16px",
+                         borderRadius: "var(--r-xs)", background: "var(--accent)" } }));
 }
 
 function tile(title: string, period: string, value: Node | string, cls = "", chart?: Node | null, sub?: string, onclick?: () => void) {
@@ -1054,13 +1068,13 @@ register({
       v.subtitle(sec?.security?.name ?? "");
       const cur = curSym(sec?.security?.currency);
       fill(v.body,
-        el("div", { class: "sect", style: { color: "var(--accent)", background: "transparent" } },
-          `${sec?.security?.name ?? s} (${sec?.security?.market === "US" ? "US" : sec?.security?.market === "CRYPTO" ? t("Cripto", "Crypto") : "B3"})`),
-        el("div", { class: "tiles", style: { gridTemplateColumns: "repeat(auto-fill, minmax(128px, 1fr))" } },
+        el("div", { class: "hero" }, el("span", { class: "name" }, sec?.security?.name ?? s),
+          el("span", { class: "pill" }, sec?.security?.market === "US" ? "US" : sec?.security?.market === "CRYPTO" ? t("Cripto", "Crypto") : "B3")),
+        el("div", { class: "tiles", style: { gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "8px", padding: "8px var(--pad)" } },
           tile(t("Preço", "Price"), "60D", num(last.close), "", sparkline(closes, 120, 34, "var(--chart-line)"), undefined, () => v.run(`${s} CHART`)),
           tile("1D %Chg", "30D", `${chg > 0 ? "+" : ""}${pct(chg, 2)}`, signClass(chg), retBars),
           tile("20D AVAT", "20D", big(avat), "", bars(vols)),
-          tile(t("Volat. 30D", "30D Vol"), t("anual.", "ann."), pct(vol30, 1), "", sparkline(rets, 120, 34, "var(--label)")),
+          tile(t("Volat. 30D", "30D Vol"), t("anual.", "ann."), pct(vol30, 1), "", sparkline(rets, 120, 34, "var(--accent)")),
           tile(t("52s Máx/Mín", "52wk High/Low"), "52W", el("span", {}, el("span", { class: "up" }, num(hi52)), " / ", el("span", { class: "down" }, num(lo52))), "", rangeBar(lo52, hi52, last.close)),
           tile(t("Proventos 12m", "Dividends 12M"), "12M", `${cur} ${num(dps, 2)}`, "", null, `DY ${pct(dps / last.close, 2)} · ${divs.length} ${t("eventos", "events")}`, () => v.run(`${s} DIV`)),
           tile(t("Valor de mercado", "Market cap"), "", q.market_cap ? `${cur} ${big(q.market_cap)}` : "—", "", null, q.volume ? `Vol ${big(q.volume)}` : undefined, () => v.run(`${s} DESC`)),
@@ -1191,9 +1205,9 @@ const REGION_IDS = NEWS_REGIONS.map(([r]) => r);
 const KINDS: [id: string, pt: string, en: string][] = [["oficial", "Oficiais", "Official"], ["imprensa", "Imprensa", "Press"]];
 const qTail = (word: string) => (word.trim() ? `Q:${word.trim().replace(/\s*\|\s*/g, "|").replace(/\s+/g, "_")}` : "");
 const qLabel = (term: string) => term.replace(/_/g, " ").replace(/\|/g, " | ");
-/** The Bloomberg "AI" mark: two black sparkles on a yellow square. */
-const SPARK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="2" fill="#f5c400"/>'
-  + '<path d="M6.4 3.2 7.5 6.5 10.8 7.6 7.5 8.7 6.4 12 5.3 8.7 2 7.6 5.3 6.5Z" fill="#111"/><path d="M11.6 2.2 12.1 3.7 13.6 4.2 12.1 4.7 11.6 6.2 11.1 4.7 9.6 4.2 11.1 3.7Z" fill="#111"/></svg>';
+/** The "AI" mark: two sparkles (coloured by news.css from the tokens). */
+const SPARK = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
+  + '<path d="M6.4 3.2 7.5 6.5 10.8 7.6 7.5 8.7 6.4 12 5.3 8.7 2 7.6 5.3 6.5Z"/><path d="M11.6 2.2 12.1 3.7 13.6 4.2 12.1 4.7 11.6 6.2 11.1 4.7 9.6 4.2 11.1 3.7Z"/></svg>';
 /** Opções menus are multiple choice: picking an item re-renders the panel, and this reopens the menu on the new
  *  render of the same panel, so the user keeps ticking. */
 let newsMenuAgain: { panel: number; menu: "opts" | "topic" | "pub" } | null = null;
@@ -1205,8 +1219,8 @@ register({
   tails: ["BR", "US", "CRYPTO", "DOCS", "OFICIAL", "IMPRENSA", "FONTES"],
   usage: "NEWS [BR] [US] [CRYPTO] [DOCS] [FONTES] [OFICIAL|IMPRENSA] [Q:termo]",
   help: [
-    "Brasil: releases oficiais (IBGE, BCB — incluindo comunicados e atas do Copom em vermelho —, CVM) e manchetes de 11 veículos por RSS, coletados a cada 5–15 min. Conteúdo patrocinado, esporte, loteria, entretenimento, ciência/saúde, estilo de vida, carreira e variedades ficam fora (filtro de tema do Soar). Matérias sobre o mesmo fato são agrupadas: a primeira publicação aparece e '+N' mostra os outros veículos. Temas e tickers por dicionário; clique no ticker para carregá-lo no grupo. Só título, link e lead — a matéria abre no site do veículo. EUA/Cripto: Finnhub. Docs CVM: documentos IPE. Opções: escolha várias regiões (aparecem juntas, por hora), tipos, temas e fontes — o menu fica aberto enquanto você marca; tipo, tema e fonte filtram o feed Brasil. Barra laranja: busca nas manchetes (Enter adiciona um termo; use | para OU) e os filtros ativos (× remove). Criar feed: abre a busca atual numa aba nova com nome (a engrenagem da aba renomeia ou limpa o feed). IA (Claude Haiku 5.5, effort médio, requer ANTHROPIC_API_KEY): cada manchete recebe relevância de 1 a 5 (barras; 4–5 em negrito, 5 em vermelho) e tradução ('Tradução:') só quando está em outro idioma que o do terminal — o idioma é conferido antes, sem reescrever manchetes que já estão em português; ordenar por relevância e ocultar as pouco relevantes ficam em Opções. Resumo IA: resumo por tema das manchetes das últimas 24 h deste feed.",
-    "Brazil: official releases (IBGE, BCB — Copom statements and minutes in red —, CVM) and headlines from 11 outlets via RSS, polled every 5–15 min. Sponsored, sports, lottery, entertainment, science/health, lifestyle, careers and miscellany are filtered out (Soar topic filter). Stories about the same event are grouped: the first publication shows and '+N' lists the other outlets. Topics and tickers by dictionary; click a ticker to load it into the group. Title, link and lead only — the story opens on the outlet's site. US/Crypto: Finnhub. CVM Docs: IPE filings. Options: pick several regions (shown together, by time), kinds, topics and outlets — the menu stays open while you tick; kind, topic and outlet filter the Brazil feed. Orange bar: search the headlines (Enter adds a term; | means or) and the active filters (× removes). Create feed: opens the current search in a new named tab (the tab's gear renames or clears the feed). AI (Claude Haiku 5.5, medium effort, needs ANTHROPIC_API_KEY): each headline gets a 1–5 relevance (bars; 4–5 in bold, 5 in red) and a translation ('Translation:') only when it is in another language than the terminal's — the language is checked first, and headlines already in English are never rewritten; sorting by relevance and hiding minor stories are in Options. AI summary: a by-theme summary of this feed's last 24 h of headlines.",
+    "Brasil: releases oficiais (IBGE, BCB — incluindo comunicados e atas do Copom em vermelho —, CVM) e manchetes de 11 veículos por RSS, coletados a cada 5–15 min. Conteúdo patrocinado, esporte, loteria, entretenimento, ciência/saúde, estilo de vida, carreira e variedades ficam fora (filtro de tema do Soar). Matérias sobre o mesmo fato são agrupadas: a primeira publicação aparece e '+N' mostra os outros veículos. Temas e tickers por dicionário; clique no ticker para carregá-lo no grupo. Só título, link e lead — a matéria abre no site do veículo. EUA/Cripto: Finnhub. Docs CVM: documentos IPE. Opções: escolha várias regiões (aparecem juntas, por hora), tipos, temas e fontes — o menu fica aberto enquanto você marca; tipo, tema e fonte filtram o feed Brasil. Barra de busca: busca nas manchetes (Enter adiciona um termo; use | para OU) e os filtros ativos (× remove). Criar feed: abre a busca atual numa aba nova com nome (a engrenagem da aba renomeia ou limpa o feed). IA (Claude Haiku 5.5, effort médio, requer ANTHROPIC_API_KEY): cada manchete recebe relevância de 1 a 5 (barras; 4–5 em negrito, 5 em vermelho) e tradução ('Tradução:') só quando está em outro idioma que o do terminal — o idioma é conferido antes, sem reescrever manchetes que já estão em português; ordenar por relevância e ocultar as pouco relevantes ficam em Opções. Resumo IA: resumo por tema das manchetes das últimas 24 h deste feed.",
+    "Brazil: official releases (IBGE, BCB — Copom statements and minutes in red —, CVM) and headlines from 11 outlets via RSS, polled every 5–15 min. Sponsored, sports, lottery, entertainment, science/health, lifestyle, careers and miscellany are filtered out (Soar topic filter). Stories about the same event are grouped: the first publication shows and '+N' lists the other outlets. Topics and tickers by dictionary; click a ticker to load it into the group. Title, link and lead only — the story opens on the outlet's site. US/Crypto: Finnhub. CVM Docs: IPE filings. Options: pick several regions (shown together, by time), kinds, topics and outlets — the menu stays open while you tick; kind, topic and outlet filter the Brazil feed. Search bar: search the headlines (Enter adds a term; | means or) and the active filters (× removes). Create feed: opens the current search in a new named tab (the tab's gear renames or clears the feed). AI (Claude Haiku 5.5, medium effort, needs ANTHROPIC_API_KEY): each headline gets a 1–5 relevance (bars; 4–5 in bold, 5 in red) and a translation ('Translation:') only when it is in another language than the terminal's — the language is checked first, and headlines already in English are never rewritten; sorting by relevance and hiding minor stories are in Options. AI summary: a by-theme summary of this feed's last 24 h of headlines.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
@@ -1316,7 +1330,7 @@ register({
       ...optionItems().map((it, i) => (i ? it : { ...it, sep: true })),
     ]);
 
-    // ---- orange search bar: active filters and search terms as tokens (× removes), then the search field
+    // ---- search bar: active filters and search terms as tokens (× removes), then the search field
     const token = (label: string, drop: () => void) => el("span", { class: "nws-tok" }, label,
       el("button", { type: "button", class: "nws-x", title: t("Remover", "Remove"), "aria-label": t(`Remover ${label}`, `Remove ${label}`), onclick: drop }, "×"));
     const tokens = [
@@ -1350,14 +1364,14 @@ register({
       aiSt.classList.toggle("busy", !!aiState.pending && aiWanted(prefs));
       aiSt.title = `${t("Cada manchete é classificada uma vez por Claude Haiku 5.5 (effort médio); só as que estão em outro idioma são traduzidas; custo nesta sessão", "Each headline is rated once by Claude Haiku 5.5 (medium effort); only those in another language are translated; cost this session")} US$ ${aiState.cost.toFixed(4)}`;
     };
+    // One row as on the reference: the News tab, AI summary, the search field (filter tokens + input), the AI status.
     v.tool.replaceChildren(
-      el("div", { class: "nws-search" }, ...tokens, input),
-      el("div", { class: "nws-sub" },
-        el("span", { class: "nws-tab on" }, t("Notícias", "News")),
-        hasBR ? el("button", { type: "button", class: "nws-ai", onclick: () => newsBrief(v, undefined, false, q || undefined),
-          title: t("Resumo por IA das manchetes das últimas 24 h do feed Brasil, por tema, com links", "AI summary of the Brazil feed's last 24 h of headlines, by theme, with links") },
-          (() => { const s = el("span", { class: "nws-spark" }); s.innerHTML = SPARK; return s; })(), t("Resumo IA", "AI summary")) : null,
-        aiSt));
+      el("span", { class: "seg nws-tabs" }, el("button", { type: "button", class: "on", "aria-pressed": "true", tabindex: "-1" }, t("Notícias", "News"))),
+      hasBR ? el("button", { type: "button", class: "btn nws-ai", onclick: () => newsBrief(v, undefined, false, q || undefined),
+        title: t("Resumo por IA das manchetes das últimas 24 h do feed Brasil, por tema, com links", "AI summary of the Brazil feed's last 24 h of headlines, by theme, with links") },
+        (() => { const s = el("span", { class: "nws-spark" }); s.innerHTML = SPARK; return s; })(), t("Resumo IA", "AI summary")) : "",
+      el("div", { class: "nws-search", onclick: (e: Event) => { if (e.target === e.currentTarget) input.focus(); } }, ...tokens, input),
+      aiSt);
     paintAi();
     const keepScroll = (draw: () => void) => { const s = v.body.scrollTop; draw(); v.body.scrollTop = s; };
     const regionLabel = (r: string) => { const [, pt, en] = NEWS_REGIONS.find(([x]) => x === r)!; return t(pt, en); };
@@ -1452,8 +1466,8 @@ register({
   ],
   async render(v) {
     const vs = ["BRL", "EUR"].find((x) => v.ctx.tails.includes(x)) ?? "USD";
-    v.tool.replaceChildren(...["USD", "BRL", "EUR"].map((c) =>
-      el("button", { class: `chip ${c === vs ? "on" : ""}`, onclick: () => v.retail(c === "USD" ? [] : [c]) }, c)));
+    v.tool.replaceChildren(el("span", { class: "seg", role: "group", "aria-label": t("Moeda de cotação", "Quote currency") }, ...["USD", "BRL", "EUR"].map((c) =>
+      el("button", { type: "button", class: c === vs ? "on" : "", "aria-pressed": String(c === vs), onclick: () => v.retail(c === "USD" ? [] : [c]) }, c))));
     const paint = async (first: boolean) => {
       if (first) loading(v, "CoinGecko");
       try {

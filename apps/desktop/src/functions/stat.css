@@ -1,0 +1,40 @@
+/* STAT (stat.ts): return and risk statistics, reference 27 — header, Metric / Value tables (kit table.grid.lined),
+   risk-over-time charts (rolling volatility in --series-4, drawdown in --down). Plot basics (rs-*) come from hrh.css.
+   Tokens only, one rule set for both themes. */
+.st-page { position: absolute; inset: 0; overflow: auto; padding: 10px var(--pad) var(--pad); background: var(--bg-panel); }
+.st-head { padding: 2px 4px 12px; }
+.st-title { display: flex; align-items: baseline; gap: 10px; }
+.st-tk { color: var(--text-primary); font-size: var(--fs-lg); font-weight: 500; }
+.st-co { color: var(--text-secondary); font-size: var(--fs-md); }
+.st-range { margin-top: 4px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.st-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px 24px; align-items: start; }
+.st-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; align-content: start; }
+.st-wide { grid-column: 1 / -1; }
+.st-blk { min-width: 0; }
+.st-bh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--text-primary);
+  font-size: var(--fs-sm); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.st-note { color: var(--text-muted); font-weight: 400; letter-spacing: 0; text-transform: none; }
+table.grid.st-mv { border: 1px solid var(--border); }
+table.grid.st-mv td { height: 26px; }
+table.grid.st-mv td.up { color: var(--up); }
+table.grid.st-mv td.down { color: var(--down); }
+table.grid.st-mv td.st-err { color: var(--text-muted) !important; font-style: italic; }
+.st-fn { margin-top: 4px; color: var(--text-muted); font-size: var(--fs-xs); }
+.st-fn.st-warn { color: var(--warn); }
+.st-charts { display: flex; flex-direction: column; }
+.st-ch { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: var(--fs-sm); }
+.st-chr { display: inline-flex; gap: 10px; align-items: baseline; }
+.st-ch b { color: var(--text-primary); font-weight: 600; }
+.st-ch b.down { color: var(--down); }
+.rs-plot.st-plot { height: 220px; }
+.st-vol-a { fill: var(--series-4); fill-opacity: .35; }
+.st-vol-l { fill: none; stroke: var(--series-4); stroke-width: 1.5; }
+.st-bench-l { fill: none; stroke: var(--text-muted); stroke-width: 1.2; }
+.st-dd-a { fill: var(--down); fill-opacity: .28; }
+.st-dd-l { fill: none; stroke: var(--down); stroke-width: 1.3; }
+.st-ep { fill: var(--text-muted); fill-opacity: .08; }
+.st-mark-l { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.st-mark-d { fill: var(--bg-panel); stroke: var(--text-primary); stroke-width: 1.5; }
+.st-mark-t { fill: var(--text-primary); font: 600 11.5px var(--stack-num); }
+@container (max-width: 1100px) { .st-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 620px) { .st-tables { grid-template-columns: minmax(0, 1fr); } }

@@ -4,10 +4,12 @@
 // Also: colour-linked groups (A–F), pin, back-stack, per-panel status line, export. The search/command line writes into the
 // active panel (or opens a panel when there is none); a security change is broadcast to other unpinned panels in the
 // same group.
-// Panel header (modern shell, one 28 px row): [link icon in the group colour ▾ group menu] [security ▾ related
-// functions] [function ▾ picker] [title] [state pill] … [number] [gear = Options (90 Actions · 91 Output · 92 Settings)]
-// [? help] [↗ pop out] [□ maximise] [× close]. The red numbered action bar (.pact) stays in the DOM but is hidden;
-// "90 GO" etc. open those menus anchored to the gear.
+// Panel frame (UI rewrite 2026-11-11, design/panel.css): one title line (--h-title) — [link-group dot ▾ group menu]
+// [function title ▾ picker] [security ▾ related functions] [subtitle] [state pill] [inline command field, shown on
+// demand] … [quote, charts only] [on hover / focus only: number, ‹ ›, function gear, >_ command line, ? help,
+// □ maximise] [↗ pop out] [⋮ one menu: Actions · Output · Settings — "90/91/92 GO" open those sections] [× close]
+// (user reference 21: only pop out, ⋮ and × stay; the rest is also in ⋮ and on its keys); under it the quote strip,
+// the function's menu row, its tab strip (only with several or named tabs), the tool row, the body and the footer.
 import { api, exportManifests } from "./api";
 import type { PriceBarV1, PricesV1 } from "./contracts.gen";
 import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
@@ -15,6 +17,7 @@ import { openSettings, SETTINGS_FNS } from "./settingsdialog";
 import { big, curSym, date, dateTime, num, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
+import { setTheme, type Theme } from "./design/theme";
 import { secPill, subscribeMarkets } from "./shell/markets";
 import { load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
@@ -29,12 +32,31 @@ import { isTauri } from "./api";
 import { ribbonOn, setRibbon } from "./shell/ribbon";
 import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
          type Rect, type Side, type Target, type Tile } from "./tiling";
-import { GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
+import { GAP, OLD_GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
          toBox, toPx, zoneAt, type Box, type Dir, type Px } from "./desktop";
 
 /** Display label in the terminal convention (command.ts, shared with the screen kit): "PETR4 BZ Equity". */
 export { secLabel };
 const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto|Index|Comdty|Curncy)$/, "");
+
+/** Panel-only glyphs (the top bar's svgIcon set has no chevrons, kebab or prompt): same 16-unit grid and stroke. */
+const PANEL_ICONS: Record<string, string> = {
+  back: '<path d="M9.8 3.8L5.6 8l4.2 4.2"/>',
+  fwd: '<path d="M6.2 3.8L10.4 8l-4.2 4.2"/>',
+  more: '<circle cx="8" cy="3.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/>' +
+        '<circle cx="8" cy="12.4" r="1.1" fill="currentColor" stroke="none"/>',
+  prompt: '<path d="M3 4.5L6.5 8 3 11.5M8.5 11.5h4.5"/>',
+};
+const pIcon = (name: string, size = 14): HTMLElement => {
+  if (!PANEL_ICONS[name]) return svgIcon(name, size);
+  const s = el("span", { class: "ico", "aria-hidden": "true" });
+  s.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" ` +
+    `stroke-linecap="round" stroke-linejoin="round" focusable="false">${PANEL_ICONS[name]}</svg>`;
+  return s;
+};
+
+/** Functions whose quote sits in the title line (reference 17) instead of the strip under it. */
+const TITLE_QUOTE = new Set(["CHART"]);
 
 interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null;
                  /** last closes for the sparkline (oldest first), the quote currency and source */ spark: number[]; currency: string | null; source: string | null }
@@ -87,8 +109,10 @@ interface PanelState {
   float?: Box;
   /** Stacking order: the higher, the more in front. */
   z?: number;
-  /** Tabs (the strip under the header, "+" adds one). Each keeps its own command, back-stack and name; the active
-   *  tab's command and back-stack are the live ctx/back above, so its entry here may be stale. Absent = one tab. */
+  /** Tabs (the strip under the header, shown only with several or named tabs). Functions add them (View.newTab, add-ons
+   *  with ownTab), saves from before 2026-11-11 may hold user-made ones; the user no longer adds tabs by hand (a new
+   *  screen is a workspace tab of the window). Each keeps its own command, back-stack and name; the active tab's
+   *  command and back-stack are the live ctx/back above, so its entry here may be stale. Absent = one tab. */
   tabs?: PanelTab[];
   /** Index of the active tab. */
   tab?: number;
@@ -182,16 +206,23 @@ class Panel {
   gchip: HTMLElement;
   pill: HTMLElement;
   maxBtn: HTMLButtonElement | null;
+  /** The ⋮ button: one menu with the Actions / Output / Settings sections ("90/91/92 GO" open one section here). */
+  optsBtn: HTMLElement;
+  /** The function's gear (View.tabGear, e.g. the NEWS feed settings), shown in the title line while set. */
+  gearBtn: HTMLElement;
   abort: AbortController | null = null;
   disposers: (() => void)[] = [];
   exporter: (() => ExportData) | null = null;
   exportManifests: unknown[] = [];  // C12: declared with setExport, sent by SNAP
   lastStatus: StatusInfo | null = null;
 
-  actEl: HTMLElement;
   quoteEl: HTMLElement;
+  /** Compact quote in the title line (charts, reference 17). */
+  tquoteEl: HTMLElement;
   secSel: HTMLElement;
-  /** The panel's own command line (Terminal Classic: blue arrow, block caret, under the header). */
+  /** The panel's own command line: a slim field in the title line, shown on demand (the >_ button, or ">" typed while
+   *  the panel has the focus) and hidden again on Escape or when it loses the focus empty. What is typed here runs in
+   *  this panel (the top bar's line runs in the active panel). */
   cmdEl: HTMLElement;
   cmdIn: HTMLInputElement;
   /** Commands left by "<" (back), for ">" (forward); a new command clears them. */
@@ -213,68 +244,64 @@ class Panel {
   constructor(public s: PanelState, private mgr: PanelManager) {
     this.gchip = el("button", { type: "button", class: "gchip",
                                 onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, this.groupItems(), { plain: true }); } });
-    this.secSel = el("span", { class: "secsel", role: "button",
-                               onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, this.relatedItems()) });
+    this.secSel = el("span", { class: "secsel", role: "button", tabindex: "0",
+                               onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, this.relatedItems()),
+                               onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") openMenu(e.currentTarget as HTMLElement, this.relatedItems()); } });
     this.pill = el("span", { class: "spill", hidden: true });
     // Titles and aria-labels are set in paintChrome(), so a language switch (which re-shows panels) updates them.
     const iconBtn = (name: string, run: (b: HTMLElement) => void, cls = "") =>
       el("button", { type: "button", class: `pib ${cls}`,
-                     onclick: (e: Event) => { e.stopPropagation(); run(e.currentTarget as HTMLElement); } }, svgIcon(name));
+                     onclick: (e: Event) => { e.stopPropagation(); run(e.currentTarget as HTMLElement); } }, pIcon(name));
     this.maxBtn = mgr.solo ? null : iconBtn("max", () => this.mgr.toggleMax(this), "pmax");
-    const opts = iconBtn("gear", (b) => openMenu(b, this.optionItems()), "opts");
-    const navBtn = (cls: string, text: string, run: () => void) =>
-      el("button", { type: "button", class: `pnav ${cls}`, onclick: (e: Event) => { e.stopPropagation(); run(); } }, text);
-    this.titleEl = el("div", { class: "ptitle" },
-      navBtn("pback", "<", () => this.goBack()),
-      navBtn("pfwd", ">", () => this.goForward()),
-      this.gchip,
-      this.secSel,
-      el("span", { class: "fn pick", role: "button",
-                   onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); } }),
-      el("span", { class: "sub" }),
-      el("span", { class: "prel", role: "button", onclick: (e: Event) => { e.stopPropagation(); this.openRelatedMenu(e.currentTarget as HTMLElement); } }),
-      this.pill,
-      el("span", { class: "pn" }, String(s.id)),
-      el("span", { class: "tools" },
-        opts,
-        iconBtn("help", () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`.trim(), this), "phelp"),
-        mgr.solo ? null : iconBtn("popout", () => this.mgr.detach(this), "ppop"),
-        this.maxBtn,
-        iconBtn("close", () => (mgr.solo ? closeThisWindow() : this.mgr.closePanel(this)), "pclose")));
-    const bar = (n: number, label: string, items: () => MenuItem[]) =>
-      el("button", { "data-menu": n, onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, items()) }, `${n}) ${label} ▾`);
-    this.actEl = el("div", { class: "pact" },
-      el("span", { class: "pact-sec", "data-sec": "" }),
-      bar(90, "Actions", () => this.actionItems()),
-      bar(91, "Output", () => this.outputItems()),
-      bar(92, "Settings", () => this.settingsItems()),
-      el("span", { class: "ptl" }));
+    this.optsBtn = iconBtn("more", (b) => openMenu(b, this.optionItems()), "opts");
+    this.gearBtn = iconBtn("gear", (b) => this.gear?.fn(b), "pgear");
+    this.gearBtn.hidden = true;
+    const navBtn = (cls: string, icon: string, run: () => void) =>
+      el("button", { type: "button", class: `pnav ${cls}`, onclick: (e: Event) => { e.stopPropagation(); run(); } }, pIcon(icon, 13));
     // Command line of this panel: what is typed here runs here (the top bar's line runs in the active panel).
     this.cmdIn = el("input", { class: "pcmd-in", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
-    const mirror = el("span", { class: "pcmd-mirror", "aria-hidden": "true" });
-    const caret = el("span", { class: "pcmd-caret", "aria-hidden": "true" });
-    const moveCaret = () => {
-      mirror.textContent = this.cmdIn.value.slice(0, this.cmdIn.selectionStart ?? this.cmdIn.value.length);
-      caret.style.left = `${Math.max(0, mirror.offsetWidth - this.cmdIn.scrollLeft)}px`;
-    };
-    for (const ev of ["input", "keyup", "click", "focus", "select"]) this.cmdIn.addEventListener(ev, moveCaret);
     this.cmdIn.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         e.stopPropagation();
         const cmd = this.cmdIn.value.trim();
         this.cmdIn.value = "";
-        moveCaret();
         if (cmd) this.mgr.run(cmd, this);
       } else if (e.key === "Escape") {
         e.stopPropagation();
         this.cmdIn.value = "";
-        moveCaret();
         this.cmdIn.blur();
+        this.closeCmd();
       }
     });
-    this.cmdEl = el("div", { class: "pcmd", onclick: () => this.cmdIn.focus() },
-      el("div", { class: "pcmd-box" }, el("span", { class: "pcmd-ar" }), el("span", { class: "pcmd-wrap" }, this.cmdIn, mirror, caret)));
+    this.cmdIn.addEventListener("blur", () => { if (!this.cmdIn.value.trim()) this.closeCmd(); });
+    this.cmdEl = el("span", { class: "pcmd", hidden: true }, el("span", { class: "pcmd-ar", "aria-hidden": "true" }, ">"), this.cmdIn);
+    this.tquoteEl = el("span", { class: "ptq", hidden: true });
+    // Always shown at the right: pop out, ⋮, × (user reference 21). The rest of the tools (number, back / forward,
+    // function gear, >_, ?, maximise) show while the pointer is over the title line or the focus is in it, and are in ⋮.
+    this.titleEl = el("div", { class: "ptitle" },
+      this.gchip,
+      el("span", { class: "fn pick", role: "button", tabindex: "0",
+                   onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); },
+                   onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") this.pickFn(e.currentTarget as HTMLElement); } }),
+      this.secSel,
+      el("span", { class: "sub" }),
+      this.pill,
+      this.cmdEl,
+      el("span", { class: "tsp" }),
+      this.tquoteEl,
+      el("span", { class: "tools" },
+        el("span", { class: "phov" },
+          el("span", { class: "pn" }, String(s.id)),
+          navBtn("pback", "back", () => this.goBack()),
+          navBtn("pfwd", "fwd", () => this.goForward()),
+          this.gearBtn,
+          iconBtn("prompt", () => this.openCmd(), "pcmdbtn"),
+          iconBtn("help", () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`.trim(), this), "phelp"),
+          this.maxBtn),
+        mgr.solo ? null : iconBtn("popout", () => this.mgr.detach(this), "ppop"),
+        this.optsBtn,
+        iconBtn("close", () => (mgr.solo ? closeThisWindow() : this.mgr.closePanel(this)), "pclose")));
     this.quoteEl = el("div", { class: "pquote" });
     this.menuEl = el("div", { class: "pmenu" });
     this.tabsEl = el("div", { class: "ptabs", role: "tablist" });
@@ -289,11 +316,11 @@ class Panel {
       el("div", { class: `rz rz-${d}${d === "se" ? " fresize" : ""}`, onpointerdown: (e: PointerEvent) => this.mgr.resizeWindow(this, d, e) }));
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.cmdEl, this.menuEl, this.tabsEl, this.actEl, this.quoteEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
-    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .prel, .opts, .gchip, .spill, input, select");
+      this.titleEl, this.quoteEl, this.menuEl, this.tabsEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
+    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, .pcmd, .ptq, input, select");
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("contextmenu", (e) => {
-      if ((e.target as HTMLElement).closest("[data-sec]")) return; // the header's security: secactions.ts
+      if ((e.target as HTMLElement).closest("[data-sec], input")) return; // the header's security: secactions.ts
       e.preventDefault();
       this.mgr.activate(this);
       const at = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "0", height: "0" } });
@@ -307,6 +334,13 @@ class Panel {
     this.root.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString() && this.exporter) {
         navigator.clipboard?.writeText(toTsv(this.exporter())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
+      }
+      // ">" typed while the panel has the focus (outside a field) opens its command line.
+      const tgt = e.target as HTMLElement;
+      if (e.key === ">" && !e.ctrlKey && !e.altKey && !e.metaKey && !tgt.closest("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.openCmd();
       }
     });
     // Ctrl+wheel zooms this panel's content (not the whole window, as the WebView would).
@@ -355,6 +389,20 @@ class Panel {
     this.applyZoom();
   }
 
+  // ---- inline command line ----
+  /** Show the panel's command line in the title line and focus it. */
+  openCmd() {
+    this.mgr.activate(this);
+    this.cmdEl.hidden = false;
+    this.root.classList.add("cmd-on");
+    this.cmdIn.focus();
+  }
+
+  closeCmd() {
+    this.cmdEl.hidden = true;
+    this.root.classList.remove("cmd-on");
+  }
+
   // ---- zoom ----
   stepZoom(dir: 1 | -1 | 0) {
     const cur = this.s.zoom ?? 1;
@@ -382,55 +430,53 @@ class Panel {
   }
 
   private markTabDrop(at: number | null) {
-    const tabs = [...this.tabsEl.querySelectorAll<HTMLElement>(".ptab, .ptab-add")];
+    const tabs = [...this.tabsEl.querySelectorAll<HTMLElement>(".ptab")];
     tabs.forEach((b, i) => b.classList.toggle("pt-drop", i === at));
   }
 
   paintChrome() {
     const g = this.s.group;
-    this.gchip.replaceChildren(svgIcon(this.s.pinned ? "pin" : "link", 14), ...(g ? [el("b", {}, g)] : []));
-    this.gchip.style.color = g ? `var(--g-${g.toLowerCase()})` : "";
+    // Link group: a dot in the group's colour (hollow without a group), a pin mark when pinned.
+    this.gchip.replaceChildren(el("span", { class: "gdot", style: g ? { background: `var(--g-${g.toLowerCase()})`, borderColor: `var(--g-${g.toLowerCase()})` } : {} }),
+      ...(this.s.pinned ? [svgIcon("pin", 11)] : []));
     this.gchip.classList.toggle("on", !!g);
     this.gchip.classList.toggle("pinned", this.s.pinned);
     this.gchip.title = `${g ? t(`Grupo ${g}`, `Group ${g}`) : t("Sem grupo", "No group")}${this.s.pinned ? t(" · fixado", " · pinned") : ""}` +
       t(" — clique para trocar o grupo ou fixar", " — click to change the group or pin");
+    this.gchip.setAttribute("aria-label", this.gchip.title);
     const def = this.s.ctx && registry.get(this.s.ctx.fn);
     const sec = this.s.ctx?.security;
-    (this.titleEl.querySelector(".fn") as HTMLElement).textContent = this.s.ctx ? this.s.ctx.fn : t("Função", "Function");
-    const sub = this.titleEl.querySelector(".sub") as HTMLElement;
-    if (this.fnSub) { sub.textContent = this.fnSub; sub.dataset.fn = "1"; }
-    else {
-      sub.textContent = def ? t(...def.title) + (this.s.ctx!.tails.length ? " · " + this.s.ctx!.tails.join(" ") : "") : "";
-      delete sub.dataset.fn;
-    }
-    // "PETR4 BZ" + " Equity" (the yellow-key word shows in Terminal Classic, as in the terminal's header).
-    const kind = sec ? secLabel(sec).slice(shortLabel(sec).length) : "";
-    this.secSel.replaceChildren(sec ? shortLabel(sec) : t("sem ativo", "no security"), ...(kind ? [el("span", { class: "ss-kind" }, kind)] : []));
+    // The function's title ("Chart", "Financials"); its mnemonic opens the subtitle.
+    (this.titleEl.querySelector(".fn") as HTMLElement).textContent = !this.s.ctx ? t("Função", "Function") : def ? t(...def.title) : this.s.ctx.fn;
+    this.paintSub();
+    this.secSel.textContent = sec ? shortLabel(sec) : t("sem ativo", "no security");
     // The security in the header is a [data-sec] element: right-click for its functions, drag it onto another panel.
     if (sec) this.secSel.dataset.sec = sec;
     else delete this.secSel.dataset.sec;
     this.secSel.title = `${sec ? `${secLabel(sec)} · ` : ""}${t("funções relacionadas", "related functions")}`;
     // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
-    this.secSel.style.display = def && !def.needsSecurity ? "none" : "";
-    (this.actEl.querySelector(".ptl") as HTMLElement).textContent = def ? t(...def.title) : "";
-    // The red bar opens with the security in an amber box (when the function takes one), as on every terminal screen.
-    const box = this.actEl.querySelector(".pact-sec") as HTMLElement;
-    box.textContent = sec && def?.needsSecurity ? secLabel(sec) : "";
-    box.hidden = !box.textContent;
-    if (sec) box.dataset.sec = sec;
-    const labels: Record<string, [string, string]> = { 90: ["Ações", "Actions"], 91: ["Saída", "Output"], 92: ["Configurações", "Settings"] };
-    this.actEl.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) => {
-      const n = b.dataset.menu!;
-      b.replaceChildren(el("span", { class: "nmark" }, `${n})`), ` ${t(...labels[n])}`, el("span", { class: "pact-dd" }, "▾"));
-    });
-    (this.titleEl.querySelector(".prel") as HTMLElement).replaceChildren(t("Funções relacionadas", "Related Functions Menu"), el("span", { class: "prel-ar" }, "»"));
+    this.secSel.hidden = !!def && !def.needsSecurity;
     (this.titleEl.querySelector(".pback") as HTMLButtonElement).disabled = !this.s.back.length;
     (this.titleEl.querySelector(".pfwd") as HTMLButtonElement).disabled = !this.fwd.length;
     this.cmdIn.setAttribute("aria-label", t(`Linha de comando do painel ${this.s.id}`, `Panel ${this.s.id} command line`));
+    this.cmdIn.placeholder = t("comando neste painel", "command in this panel");
+    this.gearBtn.hidden = !this.gear;
     this.paintTips();
     this.paintPill();
     this.paintMaxIcon();
     this.paintTabs();
+  }
+
+  /** Subtitle: the mnemonic (in the mnemonic colour), then what the function reported (View.subtitle) or the command's
+   *  tails ("CHART 3M VS VALE3"). */
+  paintSub() {
+    const sub = this.titleEl.querySelector(".sub") as HTMLElement;
+    const ctx = this.s.ctx;
+    const rest = this.fnSub || (ctx?.tails.length ? ctx.tails.join(" ") : "");
+    sub.replaceChildren(...(ctx ? [el("span", { class: "sub-mn" }, ctx.fn)] : []), ...(rest ? [el("span", { class: "sub-t" }, rest)] : []));
+    sub.title = ctx ? [ctxToCommand(ctx), this.fnSub].filter(Boolean).join(" — ") : "";
+    if (this.fnSub) sub.dataset.fn = "1";
+    else delete sub.dataset.fn;
   }
 
   // ---- tabs ----
@@ -486,13 +532,13 @@ class Panel {
     }
   }
 
-  /** "+": a new empty tab; the command line then writes into it. Opens `ctx` instead when given (NEWS "Criar feed"). */
-  addTab(ctx: Ctx | null = null, name?: string) {
+  /** A tab a function opens (View.newTab, e.g. NEWS "Criar feed"; add-ons with FnDef.ownTab). The user has no "new tab"
+   *  of their own any more (2026-11-11): a new screen is a workspace tab, "open in new tab" opens a new panel. */
+  addTab(ctx: Ctx, name?: string) {
     const tabs = this.tabsNow();
     tabs.push({ ctx, back: [], ...(name ? { name } : {}) });
     this.openTab(tabs, tabs.length - 1);
     this.mgr.activate(this);
-    if (!ctx) document.getElementById("cmd")?.focus();
   }
 
   switchTab(i: number) {
@@ -552,10 +598,11 @@ class Panel {
     } else this.openTab([tabs[i]], 0);
   }
 
+  /** A copy of tab i in a new panel of the workspace (it used to be a new tab here; the user no longer adds tabs). */
   duplicateTab(i: number) {
-    const tabs = this.tabsNow();
-    tabs.splice(i + 1, 0, { ...tabs[i], back: [] });
-    this.openTab(tabs, i + 1);
+    const x = this.tabsNow()[i];
+    if (this.mgr.solo || !x?.ctx) return;
+    this.mgr.createPanel({ id: 0, group: this.s.group, pinned: false, ctx: { ...x.ctx, tails: [...x.ctx.tails] }, back: [] });
   }
 
   /** Name a tab (an empty name goes back to the function's name). */
@@ -596,10 +643,9 @@ class Panel {
     const n = this.tabsNow().length;
     const fn = i === this.tabIndex(n) ? this.fnItems() : [];
     const panel: MenuItem[] = [
-      { label: t("Nova aba", "New tab"), run: () => this.addTab() },
       { label: t("Renomear aba…", "Rename tab…"), run: () => this.renameTab(i) },
-      { label: t("Duplicar aba", "Duplicate tab"), run: () => this.duplicateTab(i) },
       ...(this.mgr.solo ? [] : [
+        { label: t("Duplicar em um painel novo", "Duplicate into a new panel"), disabled: !this.tabsNow()[i]?.ctx, run: () => this.duplicateTab(i) },
         { label: t("Mover para um painel novo", "Move to a new panel"), disabled: n < 2, run: () => this.mgr.tearOffTab(this, i, "free"), sep: true },
         { label: t("Mover para uma janela própria", "Move to a window of its own"), run: () => this.mgr.tearOffTab(this, i, "window") },
       ]),
@@ -610,11 +656,14 @@ class Panel {
     return [...fn, ...panel.map((it, k) => (k ? it : { ...it, head: t("ABA", "TAB"), sep: fn.length > 0 }))];
   }
 
-  /** Tab strip: one tab per command kept in this panel, the active one lit, then "+". Double-click renames,
-   *  middle-click closes, right-click opens the tab menu. */
+  /** Tab strip: one tab per command kept in this panel, the active one lit; shown only with several tabs or a named
+   *  one. Double-click renames, middle-click closes, right-click opens the tab menu, drag moves. */
   paintTabs() {
     const tabs = this.tabsNow();
     const cur = this.tabIndex(tabs.length);
+    this.tabsEl.hidden = !(tabs.length > 1 || tabs[0]?.name);
+    this.gearBtn.hidden = !this.gear;
+    if (this.gear) this.gearBtn.title = this.gear.title;
     this.tabsEl.replaceChildren(...tabs.map((x, i) => {
       const label = this.tabLabel(x);
       const tab = el("button", { type: "button", class: `ptab${i === cur ? " on" : ""}`, role: "tab", "aria-selected": String(i === cur),
@@ -622,10 +671,8 @@ class Panel {
                                    "Double-click renames · middle-click closes · right-click: menu")}`,
                                  onclick: () => this.switchTab(i) },
         el("span", { class: "ptab-l" }, ...this.tabParts(x, label)),
-        i === cur && tabs.length > 1 ? el("span", { class: "ptab-x", role: "button", title: t("Fechar aba", "Close tab"),
-          onclick: (e: Event) => { e.stopPropagation(); this.closeTab(i); } }, "×") : null,
-        i === cur && this.gear ? el("span", { class: "ptab-g", role: "button", title: this.gear.title,
-          onclick: (e: Event) => { e.stopPropagation(); this.gear?.fn(e.currentTarget as HTMLElement); } }, svgIcon("gear", 12)) : null);
+        tabs.length > 1 ? el("span", { class: "ptab-x", role: "button", title: t("Fechar aba", "Close tab"), "aria-label": t("Fechar aba", "Close tab"),
+          onclick: (e: Event) => { e.stopPropagation(); this.closeTab(i); } }, svgIcon("close", 10)) : null);
       // Drag: reorder in this strip, drop on another panel (moves there), on the desktop (a new window there) or
       // outside the app window (a window of its own).
       tab.draggable = !this.mgr.solo;
@@ -640,8 +687,7 @@ class Panel {
       tab.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); this.closeTab(i); } });
       tab.addEventListener("contextmenu", (e) => { e.preventDefault(); openMenu(tab, this.tabItems(i), { plain: true }); });
       return tab;
-    }), el("button", { type: "button", class: "ptab-add", title: t("Nova aba neste painel", "New tab in this panel"),
-                       "aria-label": t("Nova aba", "New tab"), onclick: () => this.addTab() }, "+"));
+    }));
   }
 
   /** Header tooltips / aria-labels in the current language (repainted on every show, so :lang reaches them). */
@@ -652,7 +698,10 @@ class Panel {
       n.title = s;
       if (aria) n.setAttribute("aria-label", s);
     };
-    tip(q(".ptitle .opts"), t("Opções — 90 Ações · 91 Saída · 92 Configurações", "Options — 90 Actions · 91 Output · 92 Settings"));
+    tip(q(".ptitle .opts"), t("Menu do painel — Ações (90), Saída (91), Configurações (92)", "Panel menu — Actions (90), Output (91), Settings (92)"));
+    tip(q(".ptitle .pback"), t("Voltar (Alt+←)", "Back (Alt+←)"));
+    tip(q(".ptitle .pfwd"), t("Avançar", "Forward"));
+    tip(q(".ptitle .pcmdbtn"), t("Linha de comando deste painel (tecla >)", "This panel's command line (> key)"));
     tip(q(".ptitle .phelp"), t("Ajuda desta função (F1)", "Help on this function (F1)"));
     tip(q(".ptitle .ppop"), t("Destacar em uma nova janela (este espaço fica com um painel vazio)", "Pop out into a new window (this slot becomes an empty panel)"));
     tip(this.maxBtn, t("Maximizar / restaurar (duplo clique no cabeçalho)", "Maximise / restore (double-click the header)"));
@@ -676,22 +725,22 @@ class Panel {
   paintMaxIcon() {
     if (!this.maxBtn) return;
     const on = this.mgr.maxed === this;
-    this.maxBtn.replaceChildren(svgIcon(on ? "restore" : "max"));
+    this.maxBtn.replaceChildren(pIcon(on ? "restore" : "max"));
     this.maxBtn.classList.toggle("on", on);
   }
 
-  // ---- numbered menus ----
-  /** Gear menu: the three numbered menus in one, with section titles (numbers run on across the sections). */
+  // ---- the ⋮ menu ----
+  /** The ⋮ menu: Actions, Output and Settings (the old numbered menus 90/91/92) as titled sections of one menu. */
   optionItems(): MenuItem[] {
     const part = (head: string, items: MenuItem[], first = false) => items.map((it, i) => (i ? it : { ...it, head, sep: !first }));
     return [
-      ...part(t("90 · AÇÕES", "90 · ACTIONS"), this.actionItems(), true),
-      ...part(t("91 · SAÍDA", "91 · OUTPUT"), this.outputItems()),
-      ...part(t("92 · CONFIGURAÇÕES", "92 · SETTINGS"), this.settingsItems()),
+      ...part(t("AÇÕES", "ACTIONS"), this.actionItems(), true),
+      ...part(t("SAÍDA", "OUTPUT"), this.outputItems()),
+      ...part(t("CONFIGURAÇÕES", "SETTINGS"), this.settingsItems()),
     ];
   }
 
-  /** Link icon menu: group A–F / none, pin. */
+  /** Link group menu: group A–F / none, pin. */
   groupItems(): MenuItem[] {
     return [
       ...GROUPS.map((g) => ({ label: t(`Grupo ${g}`, `Group ${g}`), swatch: `var(--g-${g.toLowerCase()})`, checked: this.s.group === g,
@@ -703,11 +752,15 @@ class Panel {
 
   actionItems(): MenuItem[] {
     return [
-      { label: t("Voltar", "Back"), run: () => this.goBack() },
+      { label: t("Voltar", "Back"), disabled: !this.s.back.length, run: () => this.goBack() },
+      { label: t("Avançar", "Forward"), disabled: !this.fwd.length, run: () => this.goForward() },
       { label: this.s.pinned ? t("Desafixar painel", "Unpin panel") : t("Fixar painel", "Pin panel"), run: () => this.togglePin() },
       { label: t("Trocar grupo de vínculo", "Change link group"), run: () => this.cycleGroup() },
       { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
       { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
+      ...(this.s.ctx?.security ? [{ label: t("Funções relacionadas…", "Related functions…"), run: () => this.openRelatedMenu(this.secSel) }] : []),
+      { label: t("Linha de comando do painel (>)", "Panel command line (>)"), run: () => this.openCmd() },
+      ...(this.gear ? [{ label: `${this.gear.title}…`, run: () => this.gear?.fn(this.gearBtn.hidden ? this.optsBtn : this.gearBtn) }] : []),
       ...(this.mgr.solo ? (winModeOn() ? [] : [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }])
         : [...(settings.snap ? [{ label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),
                                   run: () => this.mgr.toggleSnap(this) }] : []),
@@ -734,11 +787,9 @@ class Panel {
   settingsItems(): MenuItem[] {
     return [
       { label: t("Fontes e tema…", "Fonts and theme…"), run: () => this.mgr.run("FONTS", this) },
-      { label: "The Terminal", checked: settings.theme === "classic", run: () => this.mgr.run(":theme classic") },
-      { label: "Alternative Terminal", checked: settings.theme === "dark", run: () => this.mgr.run(":theme dark") },
-      { label: t("Faixa de abas cinza", "Grey tab strip"), checked: settings.tabStrip !== "black", sep: true, run: () => this.mgr.run(":tabs grey") },
-      { label: t("Faixa de abas preta", "Black tab strip"), checked: settings.tabStrip === "black", run: () => this.mgr.run(":tabs black") },
-      { label: settings.lang === "en" ? "Português" : "English", run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
+      { label: t("Escuro", "Dark"), checked: settings.theme !== "light", run: () => this.mgr.run(":theme dark") },
+      { label: t("Claro", "Light"), checked: settings.theme === "light", run: () => this.mgr.run(":theme light") },
+      { label: settings.lang === "en" ? "Português" : "English", sep: true, run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: settings.aliases ? t("Desligar aliases", "Aliases off") : t("Ligar aliases (DES, GP, FA…)", "Aliases on (DES, GP, FA…)"), run: () => this.mgr.run(`:alias ${settings.aliases ? "off" : "on"}`) },
       { label: palette() === "cb" ? t("Paleta para daltonismo (azul/laranja): ligada (desligar)", "Colour-blind palette (blue/orange): on (turn off)")
                                   : t("Paleta para daltonismo (azul/laranja): desligada (ligar)", "Colour-blind palette (blue/orange): off (turn on)"),
@@ -762,10 +813,11 @@ class Panel {
     if (this.related && this.root.querySelector(".rfm")) { this.related.close(); this.related = null; return; }
     if (!sec) return openMenu(anchor, this.relatedItems());
     this.mgr.activate(this);
-    this.related = openRelated(this.root, this.quoteEl.classList.contains("on") ? this.quoteEl : this.cmdEl, {
+    this.related = openRelated(this.root, this.quoteEl.classList.contains("on") ? this.quoteEl : this.titleEl, {
       security: sec, current: this.s.ctx?.fn,
       run: (cmd) => this.mgr.run(cmd, this),
-      runInTab: (cmd) => { const p = parse(cmd, this.s.ctx ?? undefined); if (p.kind === "fn") this.addTab(p.ctx); },
+      // The arrow mark used to open a new tab here; tabs are no longer made by hand, so it opens a new panel.
+      runInNewPanel: (cmd) => this.mgr.runInNewPanel(cmd),
       gallery: () => window.dispatchEvent(new CustomEvent("pbb:gallery")),
     });
   }
@@ -777,7 +829,9 @@ class Panel {
       ["DESC", "Descrição", "Description"], ["FIN", "Demonstrações (anual)", "Financials (annual)"], ["FIN Q", "Demonstrações (trimestral)", "Financials (quarterly)"],
       ["CHART", "Gráfico", "Chart"], ["CHART ADJ", "Gráfico ajustado", "Adjusted chart"], ["DIV", "Proventos", "Dividends"], ["DOCS", "Documentos CVM", "CVM filings"],
     ];
-    return fns.map(([cmd, pt, en]) => ({ label: `${cmd.padEnd(10)} ${t(pt, en)}`, run: () => this.mgr.run(`${sec} ${cmd}`, this) }));
+    return [...fns.map(([cmd, pt, en]) => ({ label: `${cmd.padEnd(10)} ${t(pt, en)}`, run: () => this.mgr.run(`${sec} ${cmd}`, this) })),
+      // The full "Related Functions Menu" overlay (it had its own link in the old header).
+      { label: t("Todas as funções relacionadas… »", "All related functions… »"), sep: true, run: () => this.openRelatedMenu(this.secSel) }];
   }
 
   /** Pick the function by hand; security functions keep this panel's current security. */
@@ -807,49 +861,62 @@ class Panel {
     navigator.clipboard?.writeText(toTsv(this.exporter())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
   }
 
-  /** Quote line: large "Last / Chg / %Chg / Vol / Op / Hi / Lo" strip for security functions. */
+  /** Quote for security functions: a compact strip under the title (ticker, last, change, %, sparkline, then muted
+   *  AT / VOL / O / H / L / VAL and the source); charts carry it in the title line instead (reference 17), the
+   *  secondary figures in its tooltip. */
   async paintQuote(sec: string | undefined) {
     const seq = ++this.quoteSeq;
+    const inTitle = !!sec && TITLE_QUOTE.has(this.s.ctx?.fn ?? "");
+    this.tquoteEl.hidden = true;
+    this.tquoteEl.replaceChildren();
     if (!sec) {
       this.quoteEl.classList.remove("on");
       return;
     }
-    this.quoteEl.classList.add("on");
-    this.quoteEl.replaceChildren(el("span", { class: "tk" }, secLabel(sec)));
+    this.quoteEl.classList.toggle("on", !inTitle);
+    this.quoteEl.replaceChildren(el("span", { class: "pq-1" }, el("span", { class: "tk" }, shortLabel(sec))));
     try {
       const q = await quoteFor(sec);
       if (seq !== this.quoteSeq) return;
       const chg = q.chg, pctv = q.pct;
       const cls = chg == null ? "" : chg > 0 ? "up" : chg < 0 ? "down" : "";
-      const item = (l: string, v: string, c = "") => el("span", { class: "pq-i" }, el("span", { class: "l" }, l), el("span", { class: `v ${c}` }, v));
-      // Two lines, as on the terminal's quote: ticker, currency, ↑/↓ price, change, sparkline — then the market state,
-      // time (d = delayed), volume, open / high / low and traded value. No bid/ask: the sources give none.
+      const item = (l: string, v: string, tip = "") => el("span", { class: "pq-i", ...(tip ? { title: tip } : {}) }, el("span", { class: "l" }, l), el("span", { class: "v" }, v));
+      // Ticker, currency, ▲/▼ price, change, sparkline — then the market state, time (d = delayed, c = closed), volume,
+      // open / high / low and traded value. No bid/ask: the sources give none.
       const pill = secPill(sec);
       const bars = el("span", { class: `pq-bars ${pill?.kind ?? ""}`, title: pill?.title ?? "" },
         ...[1, 2, 3, 4, 5].map((i) => el("i", { style: { height: `${2 + i * 2}px` } })));
       const value = q.vol != null && q.last != null ? q.vol * q.last : null;
       const when = q.date ? (q.date.length > 10 ? q.date.slice(11, 16) : date(q.date)) : "—";
-      const spark = q.spark.length > 2 ? sparkline(q.spark, 64, 16, chg != null && chg < 0 ? "var(--down)" : "var(--up)") : null;
+      const arrow = chg != null && chg !== 0 ? el("span", { class: "pq-ar" }, chg > 0 ? "▲" : "▼") : null;
+      const px = () => el("span", { class: `pq-px ${cls}` }, arrow?.cloneNode(true) ?? "", el("span", { class: "pq-cur" }, curSym(q.currency)), num(q.last));
+      const chgEl = () => el("span", { class: `pq-chg ${cls}` }, chg == null ? "—" : `${chg > 0 ? "+" : ""}${num(chg)}`);
+      const pctEl = () => el("span", { class: `pq-pct ${cls}` }, pctv == null ? "" : `${pctv > 0 ? "+" : ""}${num(pctv)}%`);
+      const valTip = t("Valor negociado ≈ volume × último preço", "Traded value ≈ volume × last price");
+      if (inTitle) {
+        this.tquoteEl.replaceChildren(px(), chgEl(), pctEl(), item("Vol", q.vol != null ? big(q.vol) : "—"));
+        this.tquoteEl.title = [`${secLabel(sec)}${pill ? ` · ${pill.text}` : ""}`, `At ${when}`, `O ${num(q.open)}  H ${num(q.high)}  L ${num(q.low)}`,
+          `Val ${value != null ? big(value) : "—"} (${valTip})`, q.source ? `${t("fonte", "source")} ${q.source}` : ""].filter(Boolean).join("\n");
+        this.tquoteEl.hidden = false;
+        return;
+      }
+      const spark = q.spark.length > 2 ? sparkline(q.spark, 64, 14, chg != null && chg < 0 ? "var(--down)" : "var(--up)") : null;
       if (spark) spark.classList.add("pq-spark");
       this.quoteEl.replaceChildren(
-        el("div", { class: "pq-1" },
-          el("span", { class: "tk" }, shortLabel(sec)),
-          el("span", { class: "pq-cur" }, curSym(q.currency)),
-          el("span", { class: `pq-px ${cls}` }, chg != null && chg !== 0 ? (chg > 0 ? "↑" : "↓") : "", num(q.last)),
-          el("span", { class: `pq-chg ${cls}` }, chg == null ? "—" : `${chg > 0 ? "+" : ""}${num(chg)}`),
-          el("span", { class: `pq-pct ${cls}` }, pctv == null ? "" : `${pctv > 0 ? "+" : ""}${num(pctv)}%`),
-          spark),
-        el("div", { class: "pq-2" },
+        el("span", { class: "pq-1" }, el("span", { class: "tk", "data-sec": sec, title: secLabel(sec) }, shortLabel(sec)), px(), chgEl(), pctEl(), spark ?? ""),
+        el("span", { class: "pq-2" },
           bars,
-          item("At", when, ""), el("span", { class: "pq-d", title: pill?.title ?? "" }, pill?.kind === "delayed" ? "d" : pill?.kind === "closed" ? "c" : ""),
+          item("At", when), el("span", { class: "pq-d", title: pill?.title ?? "" }, pill?.kind === "delayed" ? "d" : pill?.kind === "closed" ? "c" : ""),
           item("Vol", q.vol != null ? big(q.vol) : "—"),
           item("O", num(q.open)), item("H", num(q.high)), item("L", num(q.low)),
-          item("Val", value != null ? big(value) : "—"),
-          q.source ? el("span", { class: "pq-src" }, q.source) : null));
-      const tip = this.quoteEl.querySelector(".pq-i:last-of-type") as HTMLElement | null;
-      if (tip) tip.title = t("Valor negociado ≈ volume × último preço", "Traded value ≈ volume × last price");
+          item("Val", value != null ? big(value) : "—", valTip)),
+        ...(q.source ? [el("span", { class: "pq-src" }, q.source)] : []));
     } catch {
-      if (seq === this.quoteSeq) this.quoteEl.append(el("span", { class: "l muted" }, t(" sem cotação", " no quote")));
+      if (seq !== this.quoteSeq) return;
+      if (inTitle) {
+        this.tquoteEl.replaceChildren(el("span", { class: "pq-none" }, t("sem cotação", "no quote")));
+        this.tquoteEl.hidden = false;
+      } else this.quoteEl.append(el("span", { class: "pq-none" }, t("sem cotação", "no quote")));
     }
   }
 
@@ -949,9 +1016,9 @@ class Panel {
     this.paintChrome();
     this.mgr.persist();
     const def = registry.get(ctx.fn);
-    // Tab row: orange security field first, then the function's own tabs/inputs.
+    // Tool row: the function's own tabs/inputs (the security is in the title line; the row hides while empty).
     const inner = el("span", { style: { display: "contents" } });
-    this.toolEl.replaceChildren(...(def?.needsSecurity && ctx.security ? [el("span", { class: "secfield" }, secLabel(ctx.security))] : []), inner);
+    this.toolEl.replaceChildren(inner);
     this.paintFooter(ctx);
     this.paintQuote(def?.needsSecurity ? ctx.security : undefined);
     this.abort = new AbortController();
@@ -963,7 +1030,7 @@ class Panel {
       tool: inner,
       signal: this.abort.signal,
       status: (s) => this.setStatus(s),
-      subtitle: (s) => { this.fnSub = s; const n = this.titleEl.querySelector(".sub") as HTMLElement; n.textContent = s; n.dataset.fn = s ? "1" : ""; },
+      subtitle: (s) => { this.fnSub = s; this.paintSub(); },
       run: (cmd) => this.mgr.run(cmd, this),
       retail: (tails) => this.show({ ...ctx, tails }, false),
       link: (security) => {
@@ -971,6 +1038,7 @@ class Panel {
         else toast(t("Painel sem grupo — defina um grupo (A–F) para vincular", "Panel has no group — set one (A–F) to link"));
       },
       setExport: (fn, o) => { this.exporter = fn; this.exportManifests = exportManifests(o); },
+      exportCsv: () => this.exportCsv(),
       onDispose: (fn) => { this.disposers.push(fn); },
       menu: this.menuEl,
       tabGear: (fn, title) => {
@@ -1016,20 +1084,22 @@ class Panel {
     this.paintQuote(undefined);
     this.toolEl.replaceChildren();
     this.paintFooter(null);
-    this.bodyEl.replaceChildren(el("div", { class: "empty" },
-      t("Painel vazio — digite um comando (ex.: ", "Empty panel — type a command (e.g. "),
-      el("code", {}, "PETR4 DESC"), ")"));
+    this.bodyEl.replaceChildren(el("div", { class: "empty pempty" },
+      el("div", {}, t("Painel vazio — digite um comando (ex.: ", "Empty panel — type a command (e.g. "), el("code", {}, "PETR4 DESC"), ")"),
+      el("div", { class: "ex" },
+        el("button", { type: "button", class: "btn sm", onclick: (e: Event) => this.pickFn(e.currentTarget as HTMLElement) }, t("Escolher função…", "Choose function…")))));
   }
 }
 
-/** :tabs words: the tab strip's background. */
+/** :tabs words (the old tab strip's grey/black background): still accepted, no visual meaning in the new look. */
 const TAB_STRIP: Record<string, "grey" | "black"> = { grey: "grey", gray: "grey", cinza: "grey", black: "black", preto: "black", preta: "black" };
 
-/** :theme words: The Terminal ("classic") and Alternative Terminal ("dark"); removed themes map to The Terminal. */
-const THEME_WORDS: Record<string, "classic" | "dark"> = {
-  classic: "classic", classico: "classic", terminal: "classic", "the-terminal": "classic",
-  dark: "dark", escuro: "dark", alternative: "dark", alt: "dark", "alternative-terminal": "dark",
-  modern: "classic", moderno: "classic", "modern-light": "classic", "moderno-claro": "classic", light: "classic", navy: "classic", slate: "classic",
+/** :theme words: "dark" (default) and "light"; every word of the removed themes (The Terminal, Alternative Terminal,
+ *  modern, navy…) answers with dark, the light variants with light. */
+const THEME_WORDS: Record<string, Theme> = {
+  dark: "dark", escuro: "dark", classic: "dark", classico: "dark", "clássico": "dark", terminal: "dark", "the-terminal": "dark",
+  alternative: "dark", alt: "dark", "alternative-terminal": "dark", modern: "dark", moderno: "dark", navy: "dark", slate: "dark",
+  light: "light", claro: "light", "modern-light": "light", "moderno-claro": "light",
 };
 
 export class PanelManager {
@@ -1372,7 +1442,29 @@ export class PanelManager {
     const r = t ? rects(t) : null;
     for (const p of this.panels) p.s.float ??= this.restoreSize(r?.get(p.s.id));
     if (!settings.snap) this.unsnapAll();
+    this.respace(layout);
     this.stack();
+  }
+
+  /** Desk gap 3 → 8 px (UI rewrite, 2026-11-11): free windows that are still exactly where a layout preset put them
+   *  with the old 3 px gap (every panel within 1.5 px of its preset place: never moved or resized since) take the same
+   *  preset with the new gap, so the grey desk shows between them. A desk with any panel moved, resized, snapped or
+   *  overlapping is left exactly as saved. Runs on every load (start-up and workspace switch); after the first pass
+   *  the panels no longer match the old gap, so it never repeats. */
+  private respace(layout: Settings["layout"]) {
+    if (this.solo || this.tree || !this.panels.length) return;
+    const { W, H } = this.size();
+    const r = rects(preset(layout === "1" ? "auto" : layout, this.panels.map((p) => p.s.id)));
+    const tx = 1.5 / W, ty = 1.5 / H;
+    const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+    const asOld = this.panels.every((p) => {
+      const tile = r.get(p.s.id), f = p.s.float;
+      if (!tile || !f) return false;
+      const b = tileBox(tile, W, H, OLD_GAP);
+      return near(f.x, b.x, tx) && near(f.y, b.y, ty) && near(f.w, b.w, tx) && near(f.h, b.h, ty);
+    });
+    if (!asOld) return;
+    for (const p of this.panels) p.s.float = tileBox(r.get(p.s.id)!, W, H);
   }
 
   /** Free size of a panel that has none yet: a bit smaller than its tile and centred on it (or a default window). */
@@ -2285,18 +2377,17 @@ export class PanelManager {
     }
   }
 
-  /** "<number> <GO>": 90/91/92 open the panel menus; otherwise pick an item of the open
-   *  menu, a numbered row in the active panel, or a numbered news line (400+). */
+  /** "<number> <GO>": 90/91/92 open the Actions / Output / Settings section of the panel's ⋮ menu; otherwise pick an
+   *  item of the open menu, a numbered row in the active panel, or a numbered news line (400+). */
   pickNumber(n: number, target: Panel | null) {
     if (menuOpen() && pickMenu(n)) return;
     if (target?.related?.pick(n)) return;  // the Related Functions Menu takes "<n> <GO>" while open
     closeMenu();
     if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
     if (n >= 90 && n <= 92) {
-      const btn = target.actEl.querySelector<HTMLElement>(`[data-menu="${n}"]`)!;
-      const anchor = btn.offsetParent ? btn : (target.titleEl.querySelector(".opts") as HTMLElement);
       const items = n === 90 ? target.actionItems() : n === 91 ? target.outputItems() : target.settingsItems();
-      return openMenu(anchor, items);
+      const head = n === 90 ? t("AÇÕES", "ACTIONS") : n === 91 ? t("SAÍDA", "OUTPUT") : t("CONFIGURAÇÕES", "SETTINGS");
+      return openMenu(target.optsBtn, items.map((it, i) => (i ? it : { ...it, head })));
     }
     for (const tbl of target.bodyEl.querySelectorAll<HTMLTableElement>("table[data-numbered]")) {
       if ((tbl as any).pick?.(n)) return;
@@ -2344,11 +2435,10 @@ export class PanelManager {
     if (key === "snap" && (v === "on" || v === "off")) return this.setSnap(v === "on");
     if ((key === "windows" || key === "janelas") && (v === "on" || v === "off")) return void this.setWinMode(v === "on");
     if (key === "tabs" && TAB_STRIP[v]) {
-      // The panel tab strip: grey (default) or black, as on the terminal's newer windows.
+      // The old tab strip's grey/black background: kept and saved, but the new look has one tab strip only.
       settings.tabStrip = TAB_STRIP[v];
-      document.documentElement.dataset.tabs = settings.tabStrip;
       saveSettings();
-      return toast(`:tabs ${settings.tabStrip}`);
+      return toast(t(`:tabs ${settings.tabStrip} — sem efeito no novo visual`, `:tabs ${settings.tabStrip} — no effect in the new look`));
     }
     if (key === "ribbon" && (v === "on" || v === "off")) {
       setRibbon(v === "on");
@@ -2362,12 +2452,10 @@ export class PanelManager {
       applyPalette(PALETTE_WORDS[v]);
     }
     else if (key === "theme" && THEME_WORDS[v]) {
-      // Two themes: The Terminal ("classic", also "terminal") and Alternative Terminal ("dark", "alternative").
-      // The removed ones (modern, navy…) still answer, quietly, with The Terminal.
-      const th = THEME_WORDS[v];
-      settings.theme = th;
-      document.documentElement.dataset.theme = th;
-    } else return toast(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme classic|dark (The Terminal | Alternative Terminal) · :palette default|cb");
+      // Two themes: dark (default) and light. The words of the removed themes still answer (THEME_WORDS).
+      setTheme(THEME_WORDS[v]);
+    } else return toast(t(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light (escuro | claro) · :palette default|cb",
+                          ":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light · :palette default|cb"));
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
     for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());

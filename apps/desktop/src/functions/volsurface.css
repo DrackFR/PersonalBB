@@ -1,60 +1,81 @@
-/* IVS (volsurface.ts): KPI strip, 3D surface beside the smile and term-structure charts, then tables. Colours are theme
-   tokens only (shell.css / styles.css), so modern, modern-light, terminal, navy and dark all read. */
-.ivs-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 10px;
-  font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); }
-.ivs-lbl { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
-.ivs-big { font-family: var(--stack-num); font-size: 34px; line-height: 1.05; font-weight: 600; color: var(--chart-accent, var(--accent));
-  font-variant-numeric: tabular-nums; }
-.ivs-unit { font-size: .45em; margin-left: 3px; color: var(--text-secondary); font-weight: 400; }
-.ivs-sub { font-size: 11.5px; color: var(--text-secondary); font-family: var(--stack-num); }
-.ivs-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 22px; }
-.ivs-big-wrap { display: flex; flex-direction: column; gap: 2px; }
-.ivs-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
-.ivs-kpi { min-width: 78px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
-.ivs-kl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
-.ivs-kv { font-family: var(--stack-num); font-size: 15px; font-variant-numeric: tabular-nums; }
-.ivs-ks { font-size: 10px; color: var(--text-muted); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ivs-chips { gap: 6px; }
-.ivs-fixture { color: var(--fixture); border-color: var(--fixture); }
+/* IVS (volsurface.ts), after reference 26 "Options Volatility Surface": view tabs in the toolbar, a controls row, one
+   line of key figures, then the view — the 3D surface (ghost text buttons above the canvas) beside two small charts
+   (dotted grid, red line with point markers, their own ghost Track / Copy). Cards, segments, fields and tables come
+   from the kit; tokens only: the canvas reads them at paint time and repaints on a theme change. */
+.ivs-root { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; background: var(--bg-panel); color: var(--text-primary); }
+.ivs-views { margin-right: 6px; }
 
-.ivs-main { display: grid; grid-template-columns: minmax(320px, 1.15fr) minmax(300px, 1fr); gap: 10px; flex: none; }
-.ivs-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.ivs-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-raised); padding: 8px 10px; min-width: 0; }
-.ivs-card h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
-.ivs-card-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-bottom: 4px; }
-.ivs-card-h h4 { margin: 0; }
-.ivs-hint { font-size: 10px; color: var(--text-muted); }
-.ivs-3d { display: flex; flex-direction: column; min-height: 380px; }
-.ivs-3d-wrap { position: relative; flex: 1; min-height: 340px; }
-.ivs-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+/* controls row and key figures */
+.ivs-ctrl { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.ivs-ctrl .field { min-width: 90px; }
+.ivs-ck { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); cursor: pointer; }
+.ivs-ck input { margin: 0; accent-color: var(--accent-fill); }
+.ivs-src { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.ivs-strip { flex: none; border-bottom: 1px solid var(--border); }
+.ivs-strip .scr-si { cursor: default; }
+.ivs-strip .scr-v.ivs-lead { color: var(--chart-accent); font-weight: 600; }
+
+.ivs-view { display: flex; flex: 1 0 auto; flex-direction: column; gap: 8px; min-height: 0; padding: 8px; }
+
+/* 3D view: canvas left, small charts right */
+.ivs-main { display: grid; flex: 1 0 auto; grid-template-columns: minmax(360px, 1.5fr) minmax(300px, 1fr); gap: 10px; min-height: 460px; }
+.ivs-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ivs-3d { display: flex; flex-direction: column; min-width: 0; min-height: 420px; }
+.ivs-ghosts { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 0 4px; }
+.ivs-ghosts .btn.ghost { color: var(--text-secondary); }
+.ivs-ghosts .btn.ghost.on { background: var(--bg-active); color: var(--text-primary); }
+.ivs-3d-wrap { position: relative; flex: 1; min-height: 380px; }
+.ivs-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .ivs-canvas:active { cursor: grabbing; }
-.ivs-tip { position: absolute; left: 6px; top: 4px; font-size: 11px; font-family: var(--stack-num); color: var(--text-primary);
-  pointer-events: none; }
-.ivs-tip:not(:empty) { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-panel); }
-.ivs-bar { position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-muted);
-  font-family: var(--stack-num); pointer-events: none; }
-.ivs-bar i { display: inline-block; width: 110px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
-.ivs-empty { padding: 30px 10px; text-align: center; color: var(--text-muted); font-size: 12px; }
+/* hover readout box: Term / Moneyness / Volatility, placed beside the node under the cursor */
+.ivs-tip { position: absolute; left: 6px; top: 4px; z-index: 2; color: var(--text-primary); font-family: var(--stack-num); font-size: var(--fs-sm); line-height: 18px; pointer-events: none; }
+.ivs-tip:not(:empty) { padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-raised); box-shadow: var(--shadow-pop); }
+.ivs-bar { position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 6px; color: var(--text-muted);
+  font-family: var(--stack-num); font-size: var(--fs-xs); pointer-events: none; }
+.ivs-bar[hidden] { display: none; }
+/* the canvas ramp (volsurface.ts RAMP) as a gradient of the same tokens */
+.ivs-bar i { display: inline-block; width: 110px; height: 8px; border: 1px solid var(--border); border-radius: var(--r-xs);
+  background: linear-gradient(90deg in oklab, var(--up), var(--series-7)); }
+.ivs-empty { padding: 30px 10px; color: var(--text-muted); text-align: center; }
 
-.ivs-svg { width: 100%; height: auto; display: block; }
-.ivs-grid { stroke: var(--chart-grid); stroke-opacity: .35; stroke-width: 1; }
-.ivs-ax { font-size: 9.5px; fill: var(--text-muted); font-family: var(--stack-num); }
-.ivs-atm { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+/* small charts */
+.ivs-mini { flex: 1; min-width: 0; padding: 8px 10px; }
+.ivs-mini .card-h { margin-bottom: 2px; color: var(--text-secondary); font-size: var(--fs-md); letter-spacing: 0; text-transform: none; }
+.ivs-mini-f { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-sm); text-transform: none; letter-spacing: 0; }
+.ivs-mini-f .field.num { width: 70px; }
+.ivs-mini-svg { min-height: 150px; }
+.ivs-dot { stroke: var(--chart-grid); stroke-width: 1; stroke-dasharray: 1 3; }
+.ivs-mini-line { fill: none; stroke: var(--series-5); stroke-width: 1.6; stroke-linejoin: round; }
+.ivs-mini-pt { fill: var(--series-5); }
+.ivs-cross { stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 2 2; }
+.ivs-read { fill: var(--text-primary); }
+.ivs-mini-leg { color: var(--series-5); font-size: var(--fs-xs); }
+
+/* other views */
+.ivs-card { flex: none; min-width: 0; padding: 10px 12px; }
+.ivs-card .card-h { flex-wrap: wrap; }
+.ivs-svg { display: block; width: 100%; height: auto; }
+.ivs-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.ivs-ax { fill: var(--chart-axis); font-family: var(--stack-num); font-size: 9.5px; }
+.ivs-atm { stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 3 3; }
 .ivs-fwd { stroke: var(--text-secondary); stroke-width: 1.2; stroke-dasharray: 4 3; }
 .ivs-legend { display: flex; flex-wrap: wrap; gap: 4px; }
-.ivs-lg { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 10.5px; font-family: var(--stack-num);
-  color: var(--text-secondary); background: transparent; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
-.ivs-lg i { display: inline-block; width: 9px; height: 3px; border-radius: 1px; }
+.ivs-lg { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-xs); letter-spacing: 0; text-transform: none; cursor: pointer; }
+.ivs-lg i { display: inline-block; width: 10px; height: 3px; border-radius: 1px; }
 .ivs-lg.off { opacity: .4; text-decoration: line-through; }
-.ivs-lg:hover { border-color: var(--accent); }
+.ivs-lg:hover { border-color: var(--accent); color: var(--text-primary); }
 
-.ivs-quotes { max-height: 46vh; overflow: auto; }
+.ivs-tbl { overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+table.grid td.ivs-atmcol { background: var(--accent-soft); }
+.ivs-quotes { max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
 .ivs-quotes tr.ivs-excl td { color: var(--text-muted); }
 .ivs-quotes tr.ivs-itm td { opacity: .75; }
 .ivs-quotes td.ivs-mid { font-style: italic; }
-.ivs-quotes td.ivs-stale { color: var(--stale); }
-.ivs-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.35; margin-top: 4px; }
-.ivs-notes { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; }
-.ivs-notes p { margin: 0 0 4px; }
+.ivs-quotes td.ivs-stale { color: var(--warn); }
+.ivs-note { margin-top: 6px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.4; }
+.ivs-quotes .ivs-note { padding: 0 8px 6px; }
+.ivs-notes { color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.5; }
+.ivs-notes p { margin: 0 0 6px; }
 
 @media (max-width: 900px) { .ivs-main { grid-template-columns: 1fr; } }

@@ -1,7 +1,167 @@
-/* CHART, Etapa 2 (functions/drawings.ts): the drawing-tool sidebar — a narrow icon column on the left edge of the chart,
-   beside the plot and under the toolbar line (NoFiting 14), active tool in the accent colour — and its colour popover.
-   Width = SIDEBAR_W (30px); the chart host reserves it as padding-left. Built on the theme tokens so it reads in every
-   theme; the "modern" look is the default. */
+/* Charts (charts.ts, charttools.ts, drawings.ts, studies.ts) — design tokens only, one rule set for both themes.
+   Layout of CHART follows the user's chart reference (images 17 / 18): toolbar on top, the plot on --chart-bg with a
+   legend box at the top left, the drawing bar on the left edge, the period row at the bottom.
+   The generic .chart-wrap / .chart-box / .chart-legend rules are used by many function files (makeChart callers). */
+
+/* ---- generic chart host (every makeChart caller) ---------------------------------------------------------------- */
+.chart-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--chart-bg); }
+.chart-legend { position: absolute; left: 8px; top: 4px; z-index: 3; color: var(--text-primary); font-size: var(--fs-sm); pointer-events: none; }
+.chart-box { flex: 1; min-height: 0; }
+
+/* ---- CHART: plot host above the bottom period row --------------------------------------------------------------- */
+.ct-shell { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--chart-bg); }
+.chart-wrap.ct-main { position: relative; inset: auto; flex: 1 1 auto; min-height: 0; }
+
+/* legend box: name + last, then high / average / low over what is on screen, then the crosshair readout */
+.chart-info {
+  position: absolute; left: 6px; top: 6px; z-index: 5; display: flex; flex-direction: column; gap: 0; max-width: min(64%, 520px);
+  padding: 3px 8px 3px 5px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--chart-bg) 86%, transparent); color: var(--text-primary);
+  font-size: var(--fs-sm); line-height: 17px; pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.chart-info .chart-head { display: flex; align-items: flex-start; gap: 6px; }
+/* the legend line carries source · base · currency · bar size as its tooltip */
+.chart-info .chart-legend { position: static; min-width: 0; font-size: var(--fs-sm); pointer-events: auto; cursor: default; }
+.chart-info .ct-fold {
+  flex: none; display: grid; place-items: center; width: 14px; height: 14px; margin-top: 2px; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: var(--r-xs); background: transparent; color: var(--text-muted);
+  cursor: pointer; pointer-events: auto;
+}
+.chart-info .ct-fold:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.chart-info .ct-fold svg { width: 10px; height: 10px; }
+.chart-info.fold .chart-stats { display: none; }
+.ct-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 1px; background: var(--chart-line); vertical-align: -1px; }
+.ct-sw.cmp { width: 14px; height: 0; border-top: 2px dotted var(--chart-axis); border-radius: 0; background: none; vertical-align: middle; }
+.chart-info .chart-stats, .chart-info .chart-cursor {
+  width: auto; max-width: none; padding: 0 0 0 19px; border: 0; border-radius: 0; background: none; font-size: var(--fs-sm);
+}
+.chart-stats { display: flex; flex-direction: column; }
+.chart-stats:empty { display: none; }
+.chart-stats > div, .chart-cursor > div { display: flex; align-items: baseline; gap: 6px; }
+.chart-stats .g { flex: none; width: 12px; color: var(--text-faint); text-align: center; }
+.chart-stats .k, .chart-cursor .k { flex: 1 1 auto; color: var(--text-secondary); white-space: nowrap; }
+.chart-stats .n, .chart-cursor .n { flex: none; min-width: 7ch; margin-left: 14px; color: var(--text-primary); text-align: right; }
+.chart-info .chart-cursor:not(:empty) { margin-top: 3px; padding: 3px 0 0 20px; border-top: 1px solid var(--border); }
+.chart-cursor .doc { display: block; overflow: hidden; color: var(--warn); text-overflow: ellipsis; white-space: nowrap; }
+
+/* bottom row: periods (selected one filled), table, clock, %, log, auto */
+.ct-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px; overflow: hidden;
+  border-top: 1px solid var(--border); background: var(--bg-panel); container: ctfoot / inline-size;
+}
+.ct-per, .ct-fbtn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 28px;
+  height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-secondary);
+  font: inherit; font-size: var(--fs); white-space: nowrap; cursor: pointer;
+}
+.ct-per:hover, .ct-fbtn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+/* selected period / active toggle: a raised block (reference "1Y"), --bg-active with primary text and a strong edge */
+.ct-per.on, .ct-fbtn.on { background: var(--bg-active); color: var(--text-primary); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.ct-fbtn:disabled { opacity: .45; cursor: default; }
+.ct-fbtn svg { width: 14px; height: 14px; }
+.ct-fsep { flex: none; width: 1px; height: 16px; margin: 0 6px; background: var(--border-strong); }
+.ct-clock { flex: none; padding: 0 4px; color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ct-foot .ct-spacer { flex: 1 1 auto; min-width: 4px; }
+@container ctfoot (max-width: 760px) { .ct-clock { display: none; } .ct-fbtn > span { display: none; } }
+@container ctfoot (max-width: 600px) { .ct-per[data-p="2Y"]:not(.on), .ct-per[data-p="5D"]:not(.on), .ct-per[data-p="6M"]:not(.on) { display: none; } }
+@container ctfoot (max-width: 480px) { .ct-per, .ct-fbtn { min-width: 22px; padding: 0 5px; } .ct-fsep { margin: 0 3px; } }
+
+/* table view of the bars (bottom row "Table"): over the plot until toggled off */
+.ct-table { position: absolute; inset: 0 0 28px 0; z-index: 7; overflow: auto; background: var(--bg-panel); }
+.ct-table[hidden] { display: none; }
+.ct-table table.grid { width: 100%; }
+.ct-table thead th { position: sticky; top: 0; z-index: 1; }
+
+/* ---- CHART toolbar: bar size, type, Indicators, Events, compare, … modes and icon tools at the right ------------- */
+.ct-spacer { flex: 1 1 auto; min-width: 8px; }
+.ct-right, .ct-cmp, .ct-slot { display: inline-flex; align-items: center; gap: 2px; }
+.ct-slot:empty, .ct-cmp:empty, .ct-right:empty { display: none; }
+.ct-cmp { gap: 4px; }
+.ct-icon, .ct-content {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs); white-space: nowrap; cursor: pointer;
+}
+.ct-icon { padding: 0 5px; gap: 1px; }
+.ct-bs { min-width: 26px; justify-content: center; color: var(--text-primary); font-weight: 600; }
+.ct-mi-k { min-width: 28px; color: var(--text-muted); font-size: var(--fs-sm); }
+/* right group and Chart Content: icons only (the label stays in the DOM for the tab menu and screen readers) */
+.ct-right .ct-btn > span:not(.ct-badge), .ct-cc > span:not(.ct-badge) { display: none; }
+.ct-cc .ct-badge { max-width: 110px; }
+.ct-icon svg, .ct-content svg { flex: none; }
+.ct-icon:hover:not(:disabled), .ct-content:hover:not(:disabled), .ct-icon.open, .ct-content.open { background: var(--bg-hover); color: var(--text-primary); }
+.ct-icon.on, .ct-btn.on { background: var(--bg-active); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.ct-content.on:not(.ct-btn) .ct-badge { color: var(--accent); }
+.ct-btn:disabled { opacity: .4; cursor: default; }
+.ct-type svg + svg { width: 10px; height: 10px; color: var(--text-muted); }
+.ct-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--border-strong); }
+.ct-badge { max-width: 170px; overflow: hidden; color: var(--accent); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.ct-vs { width: 110px; text-transform: uppercase; }
+.ct-vs.ct-vs-bar { width: 170px; height: 24px; }
+.ct-vs::placeholder { text-transform: none; }
+
+/* popovers under the toolbar buttons (and above the bottom row) */
+.ct-pop {
+  position: fixed; z-index: 60; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--bg-raised); color: var(--text-primary); box-shadow: var(--shadow-pop);
+}
+.ct-pop-body { display: flex; flex-direction: column; gap: 8px; min-width: 280px; }
+.ct-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ct-lbl { min-width: 66px; color: var(--hdr-text); font-size: var(--fs-sm); }
+.ct-hint { color: var(--hdr-text); font-size: var(--fs-xs); }
+.ct-pop-body.ct-menu { gap: 1px; min-width: 170px; margin: -6px -8px; }
+.ct-mi {
+  display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs); text-align: left; cursor: pointer;
+}
+.ct-mi:hover:not(:disabled) { background: var(--bg-hover); }
+.ct-mi.on { background: var(--accent-soft); color: var(--accent); }
+.ct-mi:disabled { opacity: .4; cursor: default; }
+/* Indicadores popover (studies.ts studiesPopover) */
+.st-pop { max-height: 70vh; overflow-y: auto; }
+.st-pop .st-group { display: flex; flex-direction: column; }
+.st-pop .st-group > .ct-lbl { margin-bottom: 2px; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.st-pop .st-item { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.st-pop .st-item > label:first-child { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
+.st-pop .st-name { min-width: 62px; color: var(--text-primary); }
+.st-pop .st-desc { color: var(--hdr-text); font-size: var(--fs-sm); white-space: nowrap; }
+.st-pop .st-ov { display: flex; align-items: center; gap: 3px; color: var(--hdr-text); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.st-pop .st-ov.dis { opacity: .5; cursor: default; }
+/* GARCH bands note (studies.ts) */
+.study-note {
+  position: absolute; left: 8px; bottom: 8px; z-index: 3; padding: 1px 6px; border-radius: var(--r-xs); pointer-events: none;
+  background: color-mix(in srgb, var(--chart-bg) 85%, transparent); color: var(--series-4); font-size: var(--fs-xs);
+}
+.chart-wrap.has-side:not(.side-off) > .study-note { left: calc(var(--ct-side, 30px) + 8px); }
+
+/* CHART toolbar: one row at every width, ~30 px high (reference). charttools.ts fitToolbar tries, in order, until the
+   row fits: .ct-n1 the compare field narrows; .ct-n2 Indicators / Events drop their text (the study count stays);
+   then the right-hand icons fold one by one (.ct-folded) into the ⋯ menu.
+   (The panel may wrap the function's toolbar in a display: contents span, so no child combinators here.) */
+.ptool:has(.ct-slot) { flex-wrap: nowrap; gap: 2px; min-height: 30px; padding-top: 2px; padding-bottom: 2px; overflow: hidden; }
+.ptool:has(.ct-slot) :is(.ct-icon, .ct-content, .ct-slot, .ct-sep, .ct-cmp, .ct-right) { flex-shrink: 0; }
+.ptool:has(.ct-slot) .ct-spacer { flex: 1 1 auto; min-width: 0; }
+.ptool.ct-n1 .ct-vs.ct-vs-bar { width: 90px; }
+.ptool.ct-n1 .ct-cc .ct-badge { max-width: 70px; }
+.ptool.ct-n2 .ct-btn > span:not(.ct-badge) { display: none; }
+.ptool.ct-n2 .ct-btn[data-n]::after { content: attr(data-n); margin-left: 2px; font-size: var(--fs-xs); font-weight: 600; }
+.ptool.ct-n2 .ct-cc .ct-badge { display: none; }
+.ct-right .ct-folded { display: none; }
+.ct-more[hidden] { display: none; }
+/* ---- zoom: transparent layer over the plot while the tool is on -------------------------------------------------- */
+.zoom-layer { position: absolute; inset: 0; z-index: 4; display: none; cursor: col-resize; }
+.zoom-rect { position: absolute; top: 0; bottom: 0; display: none; border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); background: var(--accent-soft); }
+
+/* ---- drawing sidebar (drawings.ts, SIDEBAR_W): the host reserves its width; the plot and the legend start after it */
+.chart-wrap.has-side { padding-left: var(--ct-side, 30px); }
+.chart-wrap.has-side > .chart-legend, .chart-wrap.has-side > .chart-info { left: calc(var(--ct-side, 30px) + 8px); }
+.chart-wrap.has-side.side-off { padding-left: 0; }
+.chart-wrap.has-side.side-off > .chart-legend, .chart-wrap.has-side.side-off > .chart-info { left: 8px; }
+.chart-wrap.side-off > .draw-side, .chart-wrap.side-off > .ds-pop { display: none; }
+.draw-layer { position: absolute; z-index: 4; overflow: visible; pointer-events: none; }
+.draw-text {
+  position: absolute; z-index: 6; min-width: 140px; padding: 1px 4px; border: 1px solid var(--focus); border-radius: var(--r-xs);
+  background: var(--bg-raised); color: var(--text-primary); font: 13px var(--sans);
+}
 .draw-side {
   position: absolute; left: 0; bottom: 0; z-index: 6; box-sizing: border-box;
   display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0;
@@ -10,43 +170,22 @@
 }
 .draw-side::-webkit-scrollbar { display: none; }
 .draw-side .ds-b {
-  flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-sm);
   display: grid; place-items: center; background: transparent; color: var(--text-muted); cursor: pointer;
 }
 .draw-side .ds-b:hover { background: var(--bg-hover); color: var(--text-primary); }
-.draw-side .ds-b.on { color: var(--chart-accent, var(--accent)); background: color-mix(in srgb, var(--chart-accent, var(--accent)) 16%, transparent); }
+.draw-side .ds-b.on { background: var(--accent-soft); color: var(--accent); }
 .draw-side .ds-b:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .draw-side .ds-ico { display: grid; place-items: center; width: 16px; height: 16px; pointer-events: none; }
 .draw-side .ds-ico svg { display: block; }
 .draw-side .ds-sep { flex: 0 0 auto; width: 16px; height: 1px; margin: 4px 0; background: var(--border); }
-.draw-side .ds-color i { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
+.draw-side .ds-color i { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--border-strong); }
 .draw-side .ds-off { display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-muted); opacity: .6; cursor: help; }
 
 .ds-pop {
   position: absolute; z-index: 8; display: flex; gap: 4px; padding: 5px;
-  background: var(--bg-raised); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 22px rgba(0, 0, 0, .55);
+  background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
 }
-.ds-pop .ds-sw { width: 18px; height: 18px; padding: 0; border: 1px solid rgba(255, 255, 255, .18); border-radius: 50%; cursor: pointer; }
+.ds-pop .ds-sw { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; cursor: pointer; }
 .ds-pop .ds-sw:hover { transform: scale(1.12); }
-.ds-pop .ds-sw.on { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3px var(--chart-accent, var(--accent)); }
-
-/* Classic terminal themes keep their square, flatter chrome (both "modern" variants are rounded). */
-:root:not([data-theme^="modern"]) .draw-side .ds-b { border-radius: 0; }
-:root:not([data-theme^="modern"]) .ds-pop { border-radius: 0; }
-
-/* CHART toolbar on one line (NoFiting 14): the bar that holds the calendar slot (charts.ts chartBar) never wraps.
-   As the panel narrows, the toolbar buttons drop their labels (Indicadores keeps its count), then the less used
-   period chips (2Y, 5Y) go, so a quarter tile still reads as one line instead of jumping to two rows. */
-.ptool:has(> .ct-slot) { flex-wrap: nowrap; overflow: hidden; container: ctbar / inline-size; }
-.ptool:has(> .ct-slot) > * { flex-shrink: 0; }
-.ptool:has(> .ct-slot) > .ct-spacer { flex: 1 1 auto; min-width: 0; }
-@container ctbar (max-width: 980px) {
-  .ct-btn > span:not(.ct-badge), .ct-right .ct-content > span:not(.ct-badge) { display: none; }
-  .ct-btn[data-n]::after { content: attr(data-n); margin-left: 3px; font-size: 10px; font-weight: 600; }
-  .ct-right .ct-content .ct-badge { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-@container ctbar (max-width: 640px) {
-  .chip[data-p="2Y"]:not(.on), .chip[data-p="5Y"]:not(.on) { display: none; }
-  .ct-right .ct-content .ct-badge { display: none; }
-}
-
+.ds-pop .ds-sw.on { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3px var(--accent); }

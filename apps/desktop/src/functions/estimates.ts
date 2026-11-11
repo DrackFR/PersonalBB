@@ -33,7 +33,7 @@ const metricLabel = (k: string) => {
 const money = (v: number | null | undefined, metric: string) =>
   v == null ? "—" : PER_SHARE.has(metric) ? num(v, 2) : big(v, 2);
 const today = () => new Date().toISOString().slice(0, 10);
-const sect = (s: string) => el("div", { class: "help" }, el("h3", {}, s));
+const sect = (s: string) => el("div", { class: "sect" }, s);
 
 register({
   name: "EST",
@@ -194,8 +194,8 @@ function currentTable(v: View, rows: any[], onPick: (r: any) => void, cons?: Con
     { key: "revisions", label: t("Rev.", "Rev."), num: true, fmt: (x) => (x ? String(x) : "") },
     { key: "note", label: t("Nota", "Note") },
     { key: "act", label: "", fmt: (_, r) => el("span", { class: "chips" },
-        el("button", { class: "chip", onclick: stop(() => revise(r)) }, t("revisar", "revise")),
-        el("button", { class: "chip", onclick: stop(() => remove(r)) }, t("remover", "remove"))) },
+        el("button", { class: "btn sm", onclick: stop(() => revise(r)) }, t("revisar", "revise")),
+        el("button", { class: "btn sm", onclick: stop(() => remove(r)) }, t("remover", "remove"))) },
   ];
   return table(rows, cols, { sortable: true, onRow: onPick });
 }
@@ -255,9 +255,9 @@ async function showHistory(v: View, target: HTMLElement, sec: string, metric?: s
           : r.supersedes_id ? t(`revisa #${r.supersedes_id}`, `revises #${r.supersedes_id}`) : t("nova", "new") },
       { key: "note", label: t("Nota", "Note") },
     ];
-    const filter = metric ? el("div", { class: "chips", style: { padding: "0 8px" } },
+    const filter = metric ? el("div", { class: "chips est-pad" },
       el("span", { class: "muted" }, `${metricLabel(metric)} ${period} `),
-      el("button", { class: "chip", onclick: () => showHistory(v, target, sec) }, t("ver tudo", "show all"))) : null;
+      el("button", { class: "btn sm", onclick: () => showHistory(v, target, sec) }, t("ver tudo", "show all"))) : null;
     fill(target, filter, d.items.length ? table(d.items.slice().reverse(), cols)
       : el("div", { class: "empty" }, t("Sem histórico", "No history")));
   } catch (e) {

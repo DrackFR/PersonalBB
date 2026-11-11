@@ -21,18 +21,18 @@ register({
   aliases: ["YAS"],
   usage: "BOND <LTN|NTN-F|NTN-B|NTN-B-P|LFT> <ano>",
   help: [
-    "Precificação de títulos do Tesouro pela metodologia DU/252: fluxo de caixa com dias úteis (calendário nacional), PU truncado em 6 casas, cotação em 4, duração Macaulay/modificada, DV01 e cenários ±25/50/100 bp. NTN-B e LFT precisam do VNA (campo editável em âmbar) para o PU. Informe taxa ou preço (PU / cotação %) para resolver a outra. Validação contra os exemplos oficiais do Tesouro ainda pendente.",
-    "Treasury bond pricing under DU/252: business-day cash flows (national calendar), PU truncated to 6 decimals, quote to 4, Macaulay/modified duration, DV01 and ±25/50/100 bp scenarios. NTN-B and LFT need the VNA (amber editable field) for the PU. Enter a rate or a price (PU / quote %) to solve the other. Validation against Tesouro's official worked examples is still pending.",
+    "Precificação de títulos do Tesouro pela metodologia DU/252: fluxo de caixa com dias úteis (calendário nacional), PU truncado em 6 casas, cotação em 4, duração Macaulay/modificada, DV01 e cenários ±25/50/100 bp. NTN-B e LFT precisam do VNA (campo editável) para o PU. Informe taxa ou preço (PU / cotação %) para resolver a outra. Validação contra os exemplos oficiais do Tesouro ainda pendente.",
+    "Treasury bond pricing under DU/252: business-day cash flows (national calendar), PU truncated to 6 decimals, quote to 4, Macaulay/modified duration, DV01 and ±25/50/100 bp scenarios. NTN-B and LFT need the VNA (editable field) for the PU. Enter a rate or a price (PU / quote %) to solve the other. Validation against Tesouro's official worked examples is still pending.",
   ],
   render(v) {
     const kind = KINDS.find((k) => v.ctx.tails.includes(k)) ?? "LTN";
     const year = v.ctx.tails.find((x) => /^\d{4}$/.test(x));
-    const kindSel = el("select", {}, KINDS.map((k) => el("option", { value: k, selected: k === kind }, k))) as HTMLSelectElement;
-    const mat = el("input", { type: "date", value: defaultMaturity(kind, year) }) as HTMLInputElement;
-    const rate = el("input", { type: "number", step: "0.0001", value: kind.startsWith("NTN-B") ? "7.20" : kind === "LFT" ? "0.10" : "13.50", style: { width: "90px" } }) as HTMLInputElement;
-    const price = el("input", { type: "number", step: "0.000001", placeholder: t("opcional", "optional"), style: { width: "120px" } }) as HTMLInputElement;
-    const settle = el("input", { type: "date" }) as HTMLInputElement;
-    const vna = el("input", { type: "number", step: "0.000001", placeholder: t("VNA do dia", "VNA of the day"), style: { width: "120px" } }) as HTMLInputElement;
+    const kindSel = el("select", { class: "field" }, KINDS.map((k) => el("option", { value: k, selected: k === kind }, k))) as HTMLSelectElement;
+    const mat = el("input", { type: "date", class: "field", value: defaultMaturity(kind, year) }) as HTMLInputElement;
+    const rate = el("input", { type: "number", class: "field num", step: "0.0001", value: kind.startsWith("NTN-B") ? "7.20" : kind === "LFT" ? "0.10" : "13.50", style: { width: "90px" } }) as HTMLInputElement;
+    const price = el("input", { type: "number", class: "field num", step: "0.000001", placeholder: t("opcional", "optional"), style: { width: "120px" } }) as HTMLInputElement;
+    const settle = el("input", { type: "date", class: "field" }) as HTMLInputElement;
+    const vna = el("input", { type: "number", class: "field num", step: "0.000001", placeholder: t("VNA do dia", "VNA of the day"), style: { width: "120px" } }) as HTMLInputElement;
     const out = el("div");
     kindSel.addEventListener("change", () => { mat.value = defaultMaturity(kindSel.value, mat.value.slice(0, 4)); calc(); });
     const form = el("div", { class: "form" },
@@ -86,7 +86,7 @@ function renderBond(v: View, out: HTMLElement, r: any) {
     el("div", { class: "cols" },
       el("dl", { class: "kv" },
         el("dt", {}, t("Taxa", "Rate")), el("dd", {}, pct(r.rate, 4)),
-        el("dt", {}, "PU"), el("dd", { style: { color: "var(--editable)", fontSize: "15px" } }, r.pu != null ? `R$ ${num(r.pu, 6)}` : t("— (informe o VNA)", "— (enter VNA)")),
+        el("dt", {}, "PU"), el("dd", { style: { color: "var(--accent)", fontSize: "var(--fs-md)" } }, r.pu != null ? `R$ ${num(r.pu, 6)}` : t("— (informe o VNA)", "— (enter VNA)")),
         el("dt", {}, t("Cotação", "Quote")), el("dd", {}, r.quote != null ? `${num(r.quote, 4)}%` : "—"),
         el("dt", {}, "DU"), el("dd", {}, String(r.du)),
         el("dt", {}, t("Liquidação", "Settlement")), el("dd", {}, date(r.settle))),
@@ -138,14 +138,14 @@ register({
     "Screens every listed company with a consolidated DFP for the year (CVM). Metrics: receita, lucro_bruto, ebit, lucro_liq, ativo, pl, caixa, divida_liq, margem_bruta, margem_ebit, margem_liq, roe, roa, dl_pl, dl_ebit; SCORE scores: piotroski (tests passed), piotroski_max (computable tests), altman_z (Z''-EMS), beneish_m, beneish_flag (1 = M > −1.78) — empty for financials. Operators: < <= > >= = != and or not + - * / and %. Each criterion shows coverage; missing-data policy is explicit (exclude or fail). Sort with 'roe' (asc) or '-roe' (desc).",
   ],
   render(v) {
-    const expr = el("input", { class: "wide", value: v.ctx.tails.join(" ").toLowerCase() || "roe > 15% and margem_liq > 10% and dl_ebit < 2",
+    const expr = el("input", { class: "field wide", value: v.ctx.tails.join(" ").toLowerCase() || "roe > 15% and margem_liq > 10% and dl_ebit < 2",
                                "aria-label": t("Expressão", "Expression") }) as HTMLInputElement;
     const thisYear = new Date().getFullYear();
-    const year = el("select", {}, [1, 2, 3].map((k) => el("option", { value: thisYear - k }, String(thisYear - k)))) as HTMLSelectElement;
-    const policy = el("select", { title: t("Dados ausentes", "Missing data") },
+    const year = el("select", { class: "field" }, [1, 2, 3].map((k) => el("option", { value: thisYear - k }, String(thisYear - k)))) as HTMLSelectElement;
+    const policy = el("select", { class: "field", title: t("Dados ausentes", "Missing data") },
       el("option", { value: "exclude" }, t("ausente: excluir", "missing: exclude")),
       el("option", { value: "fail" }, t("ausente: reprovar", "missing: fail"))) as HTMLSelectElement;
-    const sort = el("input", { value: "-roe", style: { width: "90px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
+    const sort = el("input", { class: "field", value: "-roe", style: { width: "90px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
     const go = el("button", { class: "btn primary", onclick: () => runScreen() }, t("Executar", "Run"));
     v.tool.replaceChildren(expr, year, policy, sort, go);
     expr.addEventListener("keydown", (e) => e.key === "Enter" && runScreen());

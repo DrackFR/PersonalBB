@@ -1,27 +1,23 @@
-/* COT — compact multi-asset quote table (reference "Tabela de Cotações"): dense rows, section bands, numbers in the
-   numeric font, green/red only on the change columns. Uses the shell tokens so it follows the modern theme. */
+/* COT — compact multi-asset quote table (reference 1 / 14 style): dense rows, caps section bands, green/red only on the
+   change columns. Tokens only. */
 .cot { position: absolute; inset: 0; overflow: auto; background: var(--bg-panel); }
-.cot-tbl { font-size: 12px; }
 .cot-tbl thead th { position: sticky; top: 0; z-index: 1; }
-.cot-tbl td { height: 18px; }
-table.grid.cot-tbl td:first-child { color: var(--text-primary); }
 table.grid.cot-tbl td.up { color: var(--up); }
 table.grid.cot-tbl td.down { color: var(--down); }
 table.grid.cot-tbl td.cot-na, table.grid.cot-tbl td.cot-wait { color: var(--text-muted); }
 table.grid.cot-tbl td.cot-when { color: var(--text-secondary); }
-.cot-sym { font-weight: 500; letter-spacing: 0.01em; }
+.cot-sym { font-weight: 500; }
 .cot-tbl tr.go { cursor: pointer; }
 
-/* section band: small caps label on a raised strip */
+/* section band: caps label on a header strip */
 table.grid.cot-tbl tr.cot-sect td {
-  height: 20px; padding-top: 3px; background: var(--bg-raised); color: var(--text-muted);
-  font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; cursor: default;
+  background: var(--hdr); color: var(--hdr-text); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; cursor: default;
 }
-table.grid.cot-tbl tr.cot-sect:hover td { background: var(--bg-raised); }
+table.grid.cot-tbl tr.cot-sect:hover td { background: var(--hdr); }
 
 /* edit mode: × at the end of the row */
 table.grid.cot-tbl td.cot-x { width: 1%; padding: 0 4px; text-align: center; }
-.cot-del { border: 0; background: none; color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer; padding: 0 2px; }
+.cot-del { border: 0; background: none; color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer; padding: 0 2px; border-radius: var(--r-xs); }
 .cot-del:hover { color: var(--down); }
 
 /* toolbar */

@@ -9,17 +9,6 @@ import "./factset.css";
 
 interface Metric { key: string; pt: string; en: string; kind: "multiple" | "pct" | "money" | "price" | "count" | "text"; third_party: boolean }
 
-// Row highlight classes are local to this panel (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("comp-style")) return;
-  document.head.append(el("style", { id: "comp-style" },
-    "table.grid tr.comp-target td { background: var(--select, var(--bg-raised)); font-weight: 600; }" +
-    "table.grid tr.comp-agg td { background: var(--bg-raised); color: var(--text-secondary); }" +
-    "table.grid tr.comp-agg td:first-child { font-weight: 600; }" +
-    "table.grid td.comp-calc { font-style: italic; }" +
-    "table.grid th.comp-3p, table.grid td.comp-3p { color: var(--text-muted); }"));
-}
-
 const fmtBy = (kind: Metric["kind"]) => (x: any) => {
   if (x === null || x === undefined) return null;
   switch (kind) {
@@ -45,7 +34,6 @@ register({
     "Comparable-companies table on brapi Pro data (needs BRAPI_TOKEN): price, market cap, EV, P/E, P/B, EV/EBITDA, EV/Revenue, dividend yield, ROE, ROIC, gross/EBITDA/net margins and net debt/EBITDA. Without explicit peers it takes same-sector companies from brapi's asset list ranked by market-cap closeness (one share class per company; a number on the line sets how many peers). Values brapi provides are used as-is; when brapi has the inputs but not the ratio it is computed here and shown in italics (hover for details). ROIC (annual NOPAT ÷ equity + net debt) and net debt/EBITDA are always computed. Negative multiples (e.g. P/E with a loss) are blank, like missing data — never zero. Median and mean cover peers only; premium/discount = target ÷ median − 1. Target price, recommendation and analyst count are third-party consensus passed through by brapi, not in-house estimates.",
   ],
   async render(v) {
-    ensureStyle();
     const peers = v.ctx.tails.filter(isTicker).filter((p) => p !== v.ctx.security);
     const nTail = v.ctx.tails.find((x) => /^\d{1,2}$/.test(x));
     const load = async (refresh = false) => {
@@ -66,7 +54,7 @@ register({
         showError(v, e);
       }
     };
-    v.tool.replaceChildren(el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
+    v.tool.replaceChildren(el("button", { class: "btn sm", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
       t("Atualizar", "Refresh")));
     await load();
   },
@@ -149,29 +137,29 @@ function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: s
   const mean = { ticker: t("Média", "Mean"), name: t("pares", "peers"), ...d.mean };
   const prem = { ticker: t("Prêmio", "Premium"), name: t(`${d.ticker} vs mediana`, `${d.ticker} vs median`), ...d.premium_vs_median };
   // Peer aggregates sit in the same table (footer rows): same columns and width, never sorted with the peers.
-  const grid = table(shownRows, shownCols, { sortable: true, rowClass: (r) => (r.role === "target" ? "comp-target" : ""),
+  const grid = table(shownRows, shownCols, { sortable: true, rowClass: (r) => (r.role === "target" ? "sel" : ""),
                                    footer: [{ rows: [{ ...med, ...fsMed }, { ...mean, ...fsMean }], cols: aggCols, rowClass: () => "comp-agg" },
                                             { rows: [{ ...prem, ...fsPrem }], cols: premCols, rowClass: () => "comp-agg" }] });
 
   const sel = d.selection ?? {};
   const notes = d.rows.flatMap((r: any) => (r.notes ?? []).map((n: string) => `${r.ticker}: ${n}`));
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
+    el("div", { class: "chips comp-chips" },
       el("span", { class: "covchip" }, sel.method === "sector"
         ? t(`Pares por setor: ${sel.sector} · ${d.peers.length}/${sel.candidates} por proximidade de valor de mercado`,
             `Sector peers: ${sel.sector} · ${d.peers.length}/${sel.candidates} by market-cap closeness`)
         : t(`Pares informados: ${d.peers.length}`, `Explicit peers: ${d.peers.length}`)),
       d.missing?.length ? el("span", { class: "covchip", title: t("Sem dados na fonte", "No data from the source") },
         `${t("Sem dados", "No data")}: ${d.missing.join(", ")}`) : null,
-      el("span", { class: "covchip", style: { fontStyle: "italic" } }, t("itálico = calculado", "italic = computed")),
+      el("span", { class: "covchip comp-calc" }, t("itálico = calculado", "italic = computed")),
       el("span", { class: "covchip" }, t("³ = terceiros (consenso via brapi)", "³ = third-party (consensus via brapi)")),
       notes.length ? el("span", { class: "covchip", title: notes.join("\n") }, `${notes.length} ${t("avisos", "warnings")}`) : null,
       fwd ? el("span", { class: "covchip fs-cons", title: t("P/L e EV/EBITDA sobre o consenso FactSet do próximo exercício (FY1) e do seguinte (FY2). Fora da exportação.",
                                                           "P/E and EV/EBITDA on FactSet consensus for the next fiscal year (FY1) and the one after (FY2). Not exported.") },
         `ᶠ = ${fsNotice()}`) : null,
       fsErrors.length ? el("span", { class: "covchip", title: fsErrors.join("\n") }, `FactSet: ${fsErrors.length} ${t("sem dados", "without data")}`) : null,
-      fwdError ? el("span", { class: "covchip down" }, fwdError) : null,
-      ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
+      fwdError ? el("span", { class: "covchip err-chip" }, fwdError) : null,
+      ...(d.errors ?? []).map((e: string) => el("span", { class: "covchip err-chip" }, e))),
     d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
     grid);
 

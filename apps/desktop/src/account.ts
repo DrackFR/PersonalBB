@@ -138,7 +138,7 @@ const icon = (paths: string) => {
 
 /** Password input with a show/hide button and a Caps Lock warning under it. */
 export function passwordField(opts: { autocomplete: "current-password" | "new-password"; label: string; cls?: string; value?: string }) {
-  const input = el("input", { type: "password", class: opts.cls ?? "acct-in", autocomplete: opts.autocomplete, spellcheck: "false",
+  const input = el("input", { type: "password", class: `${opts.cls ?? "acct-in"} field`, autocomplete: opts.autocomplete, spellcheck: "false",
                               "aria-label": opts.label, value: opts.value ?? "" }) as HTMLInputElement;
   const eye = el("button", { type: "button", class: "acct-eye", tabindex: "-1" }) as HTMLButtonElement;
   const paintEye = () => {
@@ -171,7 +171,7 @@ export function formatActivationKey(raw: string): string {
 
 /** Activation key input: fixed "PBB-" prefix, formatted as it is typed or pasted. */
 export function activationKeyField(cls = "acct-in") {
-  const input = el("input", { class: `${cls} acct-key-in`, autocomplete: "off", spellcheck: "false", inputmode: "text",
+  const input = el("input", { class: `${cls} field acct-key-in`, autocomplete: "off", spellcheck: "false", inputmode: "text",
                               placeholder: "XXXXX-XXXXX-XXXXX-XXXXX", "aria-label": t("Chave de ativação", "Activation key") }) as HTMLInputElement;
   input.addEventListener("input", () => {
     const atEnd = input.selectionStart === input.value.length;
@@ -221,7 +221,7 @@ export function changePasswordForm(opts: { forced?: boolean; cls?: string; onDon
   const pw2 = passwordField({ autocomplete: "new-password", cls: opts.cls, label: t("Confirme a nova senha", "Confirm the new password") });
   const meter = strengthMeter();
   const msg = el("div", { class: "acct-msg", role: "alert" });
-  const btn = el("button", { type: "submit", class: "acct-btn primary" }, t("Alterar senha", "Change password")) as HTMLButtonElement;
+  const btn = el("button", { type: "submit", class: "acct-btn btn primary" }, t("Alterar senha", "Change password")) as HTMLButtonElement;
   pw1.input.addEventListener("input", () => meter.update(pw1.input.value, username));
   const fail = (text: string, field: HTMLInputElement) => { setMsg(msg, text, "bad"); field.focus(); };
   const submit = async (e: Event) => {
@@ -267,12 +267,12 @@ export function changePasswordForm(opts: { forced?: boolean; cls?: string; onDon
 /** Renew-license form: username + password + a new activation key (pbb_redeem_key). */
 export function renewForm(opts: { username?: string; password?: string; lockUser?: boolean; submit: string; cls?: string;
                                   intro?: string; onDone(r: AuthResult): void }): HTMLElement {
-  const user = el("input", { class: opts.cls ?? "acct-in", autocomplete: "username", spellcheck: "false", value: opts.username ?? "",
+  const user = el("input", { class: `${opts.cls ?? "acct-in"} field`, autocomplete: "username", spellcheck: "false", value: opts.username ?? "",
                              readonly: opts.lockUser ? true : undefined, "aria-label": t("Nome de usuário", "Username") }) as HTMLInputElement;
   const pw = passwordField({ autocomplete: "current-password", cls: opts.cls, value: opts.password, label: t("Senha", "Password") });
   const key = activationKeyField(opts.cls);
   const msg = el("div", { class: "acct-msg", role: "alert" });
-  const btn = el("button", { type: "submit", class: "acct-btn primary" }, opts.submit) as HTMLButtonElement;
+  const btn = el("button", { type: "submit", class: "acct-btn btn primary" }, opts.submit) as HTMLButtonElement;
   const fail = (text: string, field: HTMLInputElement) => { setMsg(msg, text, "bad"); field.focus(); };
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -344,7 +344,7 @@ export function openChangePassword() {
       form.replaceWith(el("div", { class: "acct-form" },
         el("p", { class: "acct-p ok" }, t("Senha alterada.", "Password changed.")),
         el("p", { class: "acct-p warn" }, notice),
-        el("div", { class: "acct-actions" }, el("button", { type: "button", class: "acct-btn primary", onclick: () => dlg?.close() }, t("Entendi", "OK")))));
+        el("div", { class: "acct-actions" }, el("button", { type: "button", class: "acct-btn btn primary", onclick: () => dlg?.close() }, t("Entendi", "OK")))));
     },
   });
   dlg = openModal(t("Alterar senha", "Change password"), form);
@@ -430,8 +430,8 @@ function paintBanner(bar: HTMLElement) {
     el("span", { class: "acct-banner-t" }, n === 0
       ? t(`Sua licença vence hoje (${day(s.license_expires_at)}).`, `Your license expires today (${day(s.license_expires_at)}).`)
       : t(`Sua licença vence em ${daysWord(n)} (${day(s.license_expires_at)}).`, `Your license expires in ${daysWord(n)} (${day(s.license_expires_at)}).`)),
-    el("button", { type: "button", class: "acct-btn primary", onclick: openRenewLicense }, t("Renovar licença", "Renew license")),
-    el("button", { type: "button", class: "acct-btn", title: t("Lembrar amanhã", "Remind me tomorrow"), onclick: () => {
+    el("button", { type: "button", class: "acct-btn btn primary", onclick: openRenewLicense }, t("Renovar licença", "Renew license")),
+    el("button", { type: "button", class: "acct-btn btn", title: t("Lembrar amanhã", "Remind me tomorrow"), onclick: () => {
       try { localStorage.setItem(BANNER_KEY, `${new Date().toDateString()}|${s.days_left}`); } catch { /* per-viewer convenience only */ }
       bar.hidden = true;
     } }, t("Agora não", "Not now")));

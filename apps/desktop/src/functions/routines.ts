@@ -40,7 +40,8 @@ const STATUS: Record<string, [string, string]> = {
   pending: ["aguardando", "pending"], running: ["rodando", "running"], ok: ["ok", "ok"], error: ["erro", "error"],
   skipped: ["pulado", "skipped"], stopped: ["parado", "stopped"], invalid: ["inválida", "invalid"], abandoned: ["abandonada", "abandoned"],
 };
-const stBadge = (s: string) => el("span", { class: `rtn-st rtn-st-${s}` }, STATUS[s] ? t(...STATUS[s]) : s);
+const BADGE: Record<string, string> = { ok: "ok", error: "error", invalid: "error", running: "info" };
+const stBadge = (s: string) => el("span", { class: `badge rtn-st rtn-st-${s} ${BADGE[s] ?? ""}`.trim() }, STATUS[s] ? t(...STATUS[s]) : s);
 const dur = (a: string, b: string | null) => {
   if (!b) return "—";
   const ms = Date.parse(b) - Date.parse(a);
@@ -89,7 +90,7 @@ class OutputHost {
     const head = el("div", { class: "rtn-ohead" },
       el("b", {}, `${step.n}`), el("span", { class: "rtn-oline" }, `L${step.line}`), el("span", { class: "rtn-ocmd" }, cmd), sub,
       step.loop ? el("span", { class: "rtn-oloop" }, step.loop) : null,
-      el("button", { class: "chip", title: t("Abrir este comando em um novo painel", "Open this command in a new panel"),
+      el("button", { class: "btn sm", title: t("Abrir este comando em um novo painel", "Open this command in a new panel"),
                      onclick: () => openCommand(cmd, ctx, this.openTab) }, t("Abrir ▸", "Open ▸")));
     const card = el("section", { class: "rtn-card" }, head, tool, body, stat);
     this.el.append(card);
@@ -130,7 +131,7 @@ class OutputHost {
       dispose: () => {
         dispose();
         body.replaceChildren(el("div", { class: "rtn-gone" }, t("Saída liberada para poupar memória.", "Output released to save memory."), " ",
-          el("button", { class: "chip", onclick: () => { entry.reopen(); } }, t("Reabrir", "Reopen"))));
+          el("button", { class: "btn sm", onclick: () => { entry.reopen(); } }, t("Reabrir", "Reopen"))));
       },
       reopen: () => {
         void mount(ctx).catch((e) => { if ((e as Error)?.name !== "AbortError") body.replaceChildren(el("div", { class: "err" }, errMsg(e))); });
@@ -344,9 +345,9 @@ register({
     let draft = load<{ id: number; name: string; notes: string; script: string; args: string }>(`pbb.rtn.draft.${v.panelId}`, { id: 0, name: "", notes: "", script: "", args: "" });
     const saveDraft = () => save(`pbb.rtn.draft.${v.panelId}`, draft);
 
-    const tabs = el("span", { class: "chips" });
+    const tabs = el("span", { class: "seg" });
     const paintTabs = () => fill(tabs, ...(([["edit", "Editor", "Editor"], ["run", "Execução", "Run"], ["hist", "Histórico", "History"]] as const)
-      .map(([k, pt, en]) => el("button", { class: `chip ${tab === k ? "on" : ""}`, onclick: () => { tab = k; save("pbb.rtn.tab", k); paintTabs(); paint(); } }, t(pt, en)))));
+      .map(([k, pt, en]) => el("button", { class: tab === k ? "on" : "", "aria-pressed": String(tab === k), onclick: () => { tab = k; save("pbb.rtn.tab", k); paintTabs(); paint(); } }, t(pt, en)))));
     paintTabs();
     v.tool.replaceChildren(tabs);
     const root = el("div", { class: "rtn-root" });
@@ -416,8 +417,8 @@ register({
       const stop = el("button", { class: "btn", disabled: lr.status !== "running", onclick: () => lr.ctl?.abort() }, t("■ Parar", "■ Stop"));
       const again = el("button", { class: "btn primary", disabled: lr.status === "running" || !draft.script.trim(), onclick: () => void startRun() },
         t(`▶ Executar ${draft.name || ""}`.trim(), `▶ Run ${draft.name || ""}`.trim()));
-      const soe = el("input", { type: "checkbox", checked: load<boolean>("pbb.rtn.stopOnError", false), onchange: () => save("pbb.rtn.stopOnError", soe.checked) }) as HTMLInputElement;
-      const argsIn = el("input", { class: "rtn-in rtn-args", value: draft.args, placeholder: t("argumentos ($ARGV)", "arguments ($ARGV)"), spellcheck: "false",
+      const soe = el("input", { class: "switch", type: "checkbox", checked: load<boolean>("pbb.rtn.stopOnError", false), onchange: () => save("pbb.rtn.stopOnError", soe.checked) }) as HTMLInputElement;
+      const argsIn = el("input", { class: "field rtn-in rtn-args", value: draft.args, placeholder: t("argumentos ($ARGV)", "arguments ($ARGV)"), spellcheck: "false",
                                    oninput: () => { draft.args = argsIn.value; saveDraft(); } }) as HTMLInputElement;
       const head = el("div", { class: "rtn-bar" }, again, stop, argsIn,
         el("label", { class: "rtn-lab" }, soe, t("parar no 1º erro", "stop at 1st error")));
@@ -427,7 +428,7 @@ register({
         const st = lr.steps;
         const done = st.filter((s) => s.status === "ok").length, bad = st.filter((s) => s.status === "error").length;
         fill(summary, lr.status === "idle" ? t("Nenhuma execução neste painel — escolha uma rotina no Editor e Execute.", "No run in this panel yet — pick a routine in the Editor and Run.")
-          : el("span", {}, el("b", {}, lr.name), " ", stBadge(lr.status), ` ${done}/${st.length} ok`, bad ? el("span", { class: "scr-down" }, ` · ${bad} ${t("erro(s)", "error(s)")}`) : null,
+          : el("span", {}, el("b", {}, lr.name), " ", stBadge(lr.status), ` ${done}/${st.length} ok`, bad ? el("span", { class: "down" }, ` · ${bad} ${t("erro(s)", "error(s)")}`) : null,
               lr.args.length ? ` · args: ${lr.args.join(" ")}` : "", lr.exports.length ? ` · ${t("exportados", "exported")}: ${lr.exports.join(", ")}` : "",
               lr.runId ? ` · ${t("execução", "run")} #${lr.runId}` : ""));
         if (lr.errors.length) return fill(table, errorList(lr.errors, null));
@@ -456,19 +457,19 @@ register({
       if (v.signal.aborted || gen !== paintGen) return;
       const list = el("div", { class: "rtn-list" },
         el("div", { class: "rtn-lhead" }, el("b", {}, t("Rotinas", "Routines")),
-          el("button", { class: "chip", onclick: () => { draft = { id: 0, name: "", notes: "", script: EXAMPLE, args: "" }; saveDraft(); paint(); } }, t("+ Nova", "+ New"))),
+          el("button", { class: "btn sm", onclick: () => { draft = { id: 0, name: "", notes: "", script: EXAMPLE, args: "" }; saveDraft(); paint(); } }, t("+ Nova", "+ New"))),
         ...routines.map((r) => el("button", { class: `rtn-item ${r.id === draft.id ? "on" : ""}`, onclick: async () => {
           try { await openRoutine(r.id); paint(); } catch (e) { toast(errMsg(e)); }
         } }, el("span", { class: "rtn-iname" }, r.name), el("span", { class: "rtn-imeta" }, `${r.lines} ${t("linhas", "lines")}`, r.last_run ? stBadge(r.last_run.status) : null))),
         routines.length ? null : el("div", { class: "rtn-pad muted" }, t("Nenhuma rotina salva. + Nova traz um exemplo.", "No saved routine. + New brings an example.")));
 
-      const nameIn = el("input", { class: "rtn-in rtn-name", value: draft.name, placeholder: t("nome (uma palavra)", "name (one word)"), maxlength: "60",
+      const nameIn = el("input", { class: "field rtn-in rtn-name", value: draft.name, placeholder: t("nome (uma palavra)", "name (one word)"), maxlength: "60",
                                    title: t("Uma palavra: letra, depois letras sem acento, números, _ ou - (RTN nome, RTN RUN nome args…)",
                                             "One word: a letter, then ASCII letters, digits, _ or - (RTN name, RTN RUN name args…)"),
                                    oninput: () => { draft.name = nameIn.value; saveDraft(); } }) as HTMLInputElement;
-      const notesIn = el("input", { class: "rtn-in rtn-notes", value: draft.notes, placeholder: t("notas", "notes"),
+      const notesIn = el("input", { class: "field rtn-in rtn-notes", value: draft.notes, placeholder: t("notas", "notes"),
                                     oninput: () => { draft.notes = notesIn.value; saveDraft(); } }) as HTMLInputElement;
-      const argsIn = el("input", { class: "rtn-in rtn-args", value: draft.args, placeholder: t("argumentos ($ARGV)", "arguments ($ARGV)"), spellcheck: "false",
+      const argsIn = el("input", { class: "field rtn-in rtn-args", value: draft.args, placeholder: t("argumentos ($ARGV)", "arguments ($ARGV)"), spellcheck: "false",
                                    oninput: () => { draft.args = argsIn.value; saveDraft(); } }) as HTMLInputElement;
       const gutter = el("pre", { class: "rtn-gutter", "aria-hidden": "true" });
       const ta = el("textarea", { class: "rtn-ta", spellcheck: "false", wrap: "off", "aria-label": t("Roteiro", "Script"),
@@ -504,7 +505,7 @@ register({
           if (v.signal.aborted) return;
           if (!res.ok) return fill(out, errorList(res.errors, goLine));
           const c = res.counts;
-          fill(out, el("div", { class: "rtn-ok" }, el("b", { class: "scr-up" }, t("✓ Rotina válida", "✓ Routine is valid")),
+          fill(out, el("div", { class: "rtn-ok" }, el("b", { class: "up" }, t("✓ Rotina válida", "✓ Routine is valid")),
             c ? ` — ${c.steps} ${t("passos", "steps")}: ${c.commands} ${t("comandos", "commands")}, ${c.exports} ${t("exportações", "exports")}${c.wait ? `, WAIT ${c.wait} s` : ""}` : "",
             res.lists.length ? ` · ${t("listas", "lists")}: ${res.lists.map((x) => "@" + x).join(", ")}` : ""),
             stepsTable(res.steps.slice(0, 60), true),
@@ -555,7 +556,7 @@ register({
           el("button", { class: "btn", title: "Ctrl+S", onclick: () => void doSave() }, draft.id ? t("Salvar", "Save") : t("Salvar nova", "Save new")),
           el("button", { class: "btn primary", onclick: () => { draft.script = ta.value; saveDraft(); void startRun(); } }, t("▶ Executar", "▶ Run")),
           argsIn,
-          draft.id ? el("button", { class: "btn", onclick: () => void doDelete() }, t("Excluir", "Delete")) : null,
+          draft.id ? el("button", { class: "btn danger", onclick: () => void doDelete() }, t("Excluir", "Delete")) : null,
           el("span", { class: "rtn-hint muted" }, t("HELP RTN: gramática", "HELP RTN: grammar"))),
         out);
       fill(root, el("div", { class: "rtn-split" }, list, editor));
@@ -589,22 +590,22 @@ register({
           fill(detail, el("div", { class: "err" }, errMsg(e)));
         }
       };
-      const only = el("input", { type: "checkbox", checked: onlyThis, disabled: !draft.id, onchange: () => { save("pbb.rtn.histOnly", only.checked); paint(); } }) as HTMLInputElement;
+      const only = el("input", { class: "switch", type: "checkbox", checked: onlyThis, disabled: !draft.id, onchange: () => { save("pbb.rtn.histOnly", only.checked); paint(); } }) as HTMLInputElement;
       const clear = el("button", { class: "btn", onclick: async () => {
         const what = onlyThis ? t(`o histórico de ${draft.name}`, `the history of ${draft.name}`) : t("todo o histórico de rotinas", "the whole routine history");
         if (!confirm(t(`Apagar ${what}?`, `Delete ${what}?`))) return;
         try { await post("/api/rtn/run", { op: "clear", routine_id: onlyThis ? draft.id : undefined }); paint(); } catch (e) { toast(errMsg(e)); }
       } }, t("Limpar", "Clear"));
       const rows = data.runs.map((r) => el("tr", { class: "rtn-hrow", tabindex: "0", onclick: () => void showRun(r.id), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") void showRun(r.id); } },
-        el("td", { class: "num" }, `#${r.id}`), el("td", {}, r.routine_name ?? "—"), el("td", {}, dateTime(r.started_at)), el("td", { class: "num" }, dur(r.started_at, r.ended_at)),
-        el("td", {}, stBadge(r.status)), el("td", { class: "num" }, r.steps_total == null ? "—" : `${r.steps_ok ?? 0}/${r.steps_total}`),
-        el("td", { class: "num" }, r.steps_error ? el("span", { class: "scr-down" }, String(r.steps_error)) : "0"),
+        el("td", { class: "n" }, `#${r.id}`), el("td", {}, r.routine_name ?? "—"), el("td", {}, dateTime(r.started_at)), el("td", { class: "n" }, dur(r.started_at, r.ended_at)),
+        el("td", {}, stBadge(r.status)), el("td", { class: "n" }, r.steps_total == null ? "—" : `${r.steps_ok ?? 0}/${r.steps_total}`),
+        el("td", { class: "n" }, r.steps_error ? el("span", { class: "down" }, String(r.steps_error)) : "0"),
         el("td", {}, r.args.join(" ")), el("td", {}, r.exports.length ? String(r.exports.length) : "")));
       fill(root, el("div", { class: "rtn-hist" },
         el("div", { class: "rtn-bar" }, el("label", { class: "rtn-lab" }, only, draft.id ? t(`só ${draft.name}`, `only ${draft.name}`) : t("só a rotina aberta", "only the open routine")),
           el("span", { class: "muted" }, t(`${data.runs.length} de ${data.total} execuções`, `${data.runs.length} of ${data.total} runs`)), clear),
-        data.runs.length ? el("table", { class: "rtn-table" },
-          el("thead", {}, el("tr", {}, ...["#", t("Rotina", "Routine"), t("Início", "Start"), t("Duração", "Duration"), "Status", "OK", t("Erros", "Errors"), "Args", "CSV"].map((h) => el("th", {}, h)))),
+        data.runs.length ? el("table", { class: "grid rtn-table" },
+          el("thead", {}, el("tr", {}, ...["#", t("Rotina", "Routine"), t("Início", "Start"), t("Duração", "Duration"), "Status", "OK", t("Erros", "Errors"), "Args", "CSV"].map((h, i) => el("th", { class: [0, 3, 5, 6].includes(i) ? "n" : "" }, h)))),
           el("tbody", {}, ...rows)) : el("div", { class: "rtn-pad muted" }, t("Nenhuma execução registrada.", "No run recorded.")),
         detail));
       v.setExport(() => ({ name: "rtn_historico", header: ["id", "rotina", "inicio", "fim", "status", "passos", "ok", "erros", "args", "exportados"],
@@ -644,18 +645,18 @@ register({
 
 function errorList(errors: LineError[], goLine: ((line: number) => void) | null) {
   return el("div", { class: "rtn-errs", role: "alert" },
-    el("b", { class: "scr-down" }, t(`${errors.length} erro(s)`, `${errors.length} error(s)`)),
+    el("b", { class: "down" }, t(`${errors.length} erro(s)`, `${errors.length} error(s)`)),
     el("ul", {}, ...errors.map((e) => el("li", {},
       e.line ? el("button", { class: "rtn-lnk", disabled: !goLine, onclick: () => goLine?.(e.line) }, t(`linha ${e.line}`, `line ${e.line}`)) : null,
       " ", e.message))));
 }
 
 function stepsTable(steps: StepState[], preview = false) {
-  return el("table", { class: "rtn-table" },
-    el("thead", {}, el("tr", {}, ...["#", "L", t("Passo", "Step"), "Loop", ...(preview ? [] : ["Status", t("Tempo", "Time"), t("Erro / arquivo", "Error / file")])].map((h) => el("th", {}, h)))),
+  return el("table", { class: "grid rtn-table" },
+    el("thead", {}, el("tr", {}, ...["#", "L", t("Passo", "Step"), "Loop", ...(preview ? [] : ["Status", t("Tempo", "Time"), t("Erro / arquivo", "Error / file")])].map((h, i) => el("th", { class: i < 2 || i === 5 ? "n" : "" }, h)))),
     el("tbody", {}, ...steps.map((s) => el("tr", { class: `rtn-srow rtn-srow-${s.status}` },
-      el("td", { class: "num" }, String(s.n)), el("td", { class: "num" }, String(s.line)), el("td", { class: "rtn-stext" }, s.text),
+      el("td", { class: "n" }, String(s.n)), el("td", { class: "n" }, String(s.line)), el("td", { class: "rtn-stext" }, s.text),
       el("td", { class: "muted" }, s.loop || ""),
-      ...(preview ? [] : [el("td", {}, stBadge(s.status)), el("td", { class: "num" }, fmtMs(s.ms)),
-                          el("td", { class: s.error ? "scr-down" : "" }, s.error ?? s.file ?? "")])))));
+      ...(preview ? [] : [el("td", {}, stBadge(s.status)), el("td", { class: "n" }, fmtMs(s.ms)),
+                          el("td", { class: s.error ? "down rtn-wrap" : "rtn-wrap" }, s.error ?? s.file ?? "")])))));
 }

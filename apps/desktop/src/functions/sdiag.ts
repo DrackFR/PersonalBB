@@ -60,24 +60,24 @@ register({
       v.retail([...(input.length ? input : p.id ? [p.id] : []), ...(tr ? [tr] : []), ...(years ? [`${years}Y`] : []), ...(k ? [`K${k}`] : [])]);
     };
     const shown = p.expr ?? p.id ?? "";
-    const idIn = el("input", { class: "sd-id", value: shown, placeholder: t("ativo, série ou expressão (PETR4, SGS:433, ACC(SGS:433,12))", "security, series or expression (PETR4, SGS:433, ACC(SGS:433,12))") }) as HTMLInputElement;
+    const idIn = el("input", { class: "field sd-id", value: shown, placeholder: t("ativo, série ou expressão (PETR4, SGS:433, ACC(SGS:433,12))", "security, series or expression (PETR4, SGS:433, ACC(SGS:433,12))") }) as HTMLInputElement;
     idIn.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       const toks = idIn.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
       if (toks.length) go({ input: toks });
     });
-    const kIn = el("input", { class: "sd-k", value: p.k ?? "", placeholder: "k", title: t("k do índice de Hill (padrão 5% de n)", "Hill index k (default 5% of n)") }) as HTMLInputElement;
+    const kIn = el("input", { class: "field num sd-k", value: p.k ?? "", placeholder: "k", title: t("k do índice de Hill (padrão 5% de n)", "Hill index k (default 5% of n)") }) as HTMLInputElement;
     kIn.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       const x = kIn.value.trim();
       go({ k: /^\d+$/.test(x) && Number(x) >= 5 ? x : undefined });
     });
-    v.tool.replaceChildren(idIn, el("span", { class: "sd-gap" }),
+    v.tool.replaceChildren(idIn, el("span", { class: "tb-sep" }),
       ...TRS.map((x) => el("button", { class: `chip ${p.tr === x ? "on" : ""}`, title: t(...TR_LABEL[x]), onclick: () => go({ tr: p.tr === x ? undefined : x }) }, x)),
-      el("span", { class: "sd-gap" }),
+      el("span", { class: "tb-sep" }),
       ...YEARS.map((y) => el("button", { class: `chip ${p.years === y.slice(0, -1) ? "on" : ""}`, title: t("Janela de histórico", "History window"),
         onclick: () => go({ years: p.years === y.slice(0, -1) ? undefined : y.slice(0, -1) }) }, y)),
-      el("span", { class: "sd-lbl" }, "Hill k"), kIn);
+      el("span", { class: "tb-sep" }), el("span", { class: "cap sd-lbl" }, "Hill k"), kIn);
     if (!p.id && !p.expr) {
       fill(v.body, el("div", { class: "scr-page" }, el("div", { class: "scr-note" },
         t("Informe um ativo, uma série ou uma expressão: SDIAG PETR4 (log-retornos), SDIAG SGS:433 (IPCA mensal), SDIAG ACC(SGS:433,12) (IPCA 12 meses).",
@@ -105,6 +105,9 @@ function svgBox(w: number, h: number) {
   const s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", `0 0 ${w} ${h}`);
   s.setAttribute("class", "sd-svg");
+  // The drawing scales with its column; capped near its own size so the axis text keeps the body's size (a 300-wide
+  // Q–Q plot stretched over a 700 px column drew its labels at 2.3× size).
+  s.style.maxWidth = `${Math.round(w * 1.35)}px`;
   const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
     const e = document.createElementNS(NS, tag);
     for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));

@@ -1,15 +1,15 @@
-/* PORTOPT additions (quant.ts): views editor, HRP order, option labels — one set of rules for both terminal themes
-   (The Terminal / Alternative Terminal) through the --bb-* tokens. */
-.po-lbl { margin: 0 3px 0 6px; color: var(--text-muted); white-space: nowrap; }
-.po-views { display: flex; flex-direction: column; gap: 3px; padding: 4px 6px; }
+/* PORTOPT / BTST / FACT (quant.ts): frontier SVG, small number fields, the best-method row, the Black–Litterman views
+   editor and the HRP order. Cards, KPI tiles and legends come from the kit and portfolio2.css. Tokens only. */
+.quant-svg { display: block; width: 100%; max-width: 860px; height: auto; margin: 4px 0; }
+.quant-svg .ax { fill: var(--text-muted); font: 10px var(--stack-num); }
+.quant-num { width: 58px; }
+table.grid tr.quant-best > td { background: var(--accent-soft); font-weight: 600; }
+.quant-legend { margin-bottom: 4px; }
+.po-lbl { margin: 0 3px 0 6px; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; white-space: nowrap; }
+.po-views { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .po-view { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.po-sel { height: 19px; }
-.po-in { width: 54px; }
-.po-order { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
-
-html:root:is([data-theme="classic"], [data-theme="dark"]) .po-lbl { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .po-sel,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .po-in {
-  border: 0; padding: 0 4px; background: var(--bb-field); color: var(--bb-field-text); font: 600 12.5px/19px var(--sans);
-}
-html:root:is([data-theme="classic"], [data-theme="dark"]) .po-order span { color: var(--bb-cyan); }
+.po-view .po-lbl { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
+.po-in { width: 58px; }
+.po-order { display: flex; flex-wrap: wrap; gap: 4px 6px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.po-focus { margin-bottom: 8px; }
+.qf-kpis { padding: 8px var(--pad) 0; }

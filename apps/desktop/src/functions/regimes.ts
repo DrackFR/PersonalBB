@@ -9,13 +9,16 @@ import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
+import { onThemeChange } from "../design/theme";
 import { cssVar, makeChart } from "./charts";
+import { themedChart } from "./seriespaint";
 import "./regimes.css";
 
 const PERIODS = ["3Y", "5Y", "10Y", "20Y"];
 const KS = ["K2", "K3", "K4", "K5"];
-const COLORS: Record<string, string> = { alta: "#22c55e", lateral: "#8b8b93", baixa: "#ff8a1f", crash: "#ef4444" };
-const LATERAL2 = "#5f6b7a"; // a second Lateral state (K = 5 without a crash)
+/** Design token of each regime (up / neutral / warning / down). */
+const TOKENS: Record<string, string> = { alta: "--up", lateral: "--text-muted", baixa: "--warn", crash: "--down" };
+const LATERAL2 = "--text-faint"; // a second Lateral state (K = 5 without a crash)
 const signed = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 
 interface State {
@@ -25,12 +28,21 @@ interface State {
 }
 interface Segment { from: string; to: string; state: number; periods: number; return: number }
 
-const color = (s: State) => (s.key === "lateral" && /\d$/.test(s.label) && !s.label.endsWith(" 1") ? LATERAL2 : COLORS[s.key] ?? "#8b8b93");
+const tokenOf = (s: State) => (s.key === "lateral" && /[0-9]$/.test(s.label) && !s.label.endsWith(" 1") ? LATERAL2 : TOKENS[s.key] ?? "--text-muted");
+/** For CSS (inline styles follow the theme by themselves). */
+const color = (s: State) => `var(${tokenOf(s)})`;
+/** The resolved colour, for canvases. */
+const resolved = (s: State) => cssVar(tokenOf(s));
 const name = (s: State) => t(s.label, s.label_en);
-const rgba = (hex: string, a: number) => {
-  const n = parseInt(hex.slice(1), 16);
+/** A resolved token colour at alpha `a` as an rgb() string (charts do not parse color-mix). */
+const rgba = (c: string, a: number) => {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (!m) return c;
+  const h = m[1].length === 3 ? m[1].split("").map((x) => x + x).join("") : m[1];
+  const n = parseInt(h, 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
+const mix = (c: string, pctv: number) => `color-mix(in srgb, ${c} ${Math.round(pctv)}%, transparent)`;
 /** Crosshair time back to the ISO date the series were given (business-day objects or strings). */
 const isoOf = (tm: Time | undefined): string | undefined => {
   if (tm == null) return undefined;
@@ -108,7 +120,7 @@ function draw(v: View, d: any) {
     el("div", { class: "rg-h" }, t("REGIME ATUAL · HMM", "CURRENT REGIME · HMM")),
     el("div", { class: "rg-big" },
       el("span", { class: "rg-prob" }, num(cur.prob * 100, 1), el("small", {}, "%")),
-      el("span", { class: "rg-chip", style: { background: rgba(color(cs), 0.18), color: color(cs), borderColor: rgba(color(cs), 0.5) } }, name(cs).toUpperCase())),
+      el("span", { class: "rg-chip", style: { background: mix(color(cs), 18), color: color(cs), borderColor: mix(color(cs), 50) } }, name(cs).toUpperCase())),
     el("div", { class: "rg-sub" }, t(`probabilidade em ${date(cur.date)}`, `probability on ${date(cur.date)}`)),
     el("div", { class: "rg-bars" }, ...states.map((s, i) => el("div", { class: "rg-bar" },
       el("span", { class: "rg-bl" }, name(s)),
@@ -130,7 +142,7 @@ function draw(v: View, d: any) {
       el("span", { class: "rg-mx-r", style: { color: color(s) }, title: name(s) }, name(s).slice(0, 4).toUpperCase()),
       ...states.map((s2, j) => {
         const p = d.transition[i][j];
-        return el("span", { class: "rg-mx-v", style: { background: rgba(color(s2), 0.12 + 0.68 * p), color: p > 0.45 ? "#0a0a0a" : "var(--text-primary)" },
+        return el("span", { class: "rg-mx-v", style: { background: mix(color(s2), 12 + 68 * p), color: p > 0.45 ? "var(--on-heat)" : "var(--text-primary)" },
                             title: `${name(s)} → ${name(s2)}: ${pct(p, 2)} · ${d.transition_counts[i][j]} ${t("transições no caminho Viterbi", "transitions on the Viterbi path")}` },
           num(p * 100, p < 0.1 ? 1 : 0), el("small", {}, "%"));
       }),
@@ -183,21 +195,28 @@ function draw(v: View, d: any) {
     tbl, stats));
 
   // ---- chart series
-  chart = makeChart(v, box);
+  chart = themedChart(v, makeChart(v, box));
   const c = chart;
   const times = d.prices.map((p: any) => p[0] as Time);
   // one stepped area per regime on a hidden 0–1 scale: 1 on its bars, 0 elsewhere → contiguous bands
   const stateAt: number[] = [d.path[0][1], ...d.path.map((p: any) => p[1])]; // first price bar takes the first return's state
+  const bands: [State, ISeriesApi<"Area">][] = [];
   for (const s of states) {
-    const col = color(s);
-    c.addSeries(AreaSeries, {
-      priceScaleId: "regm", lineType: 1, lineVisible: false, lineWidth: 1, lineColor: "rgba(0,0,0,0)",
+    const col = resolved(s);
+    const band = c.addSeries(AreaSeries, {
+      priceScaleId: "regm", lineType: 1, lineVisible: false, lineWidth: 1, lineColor: "transparent",
       topColor: rgba(col, 0.2), bottomColor: rgba(col, 0.2), crosshairMarkerVisible: false, lastValueVisible: false,
       priceLineVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }),
-    }).setData(times.map((tm: Time, i: number) => ({ time: tm, value: stateAt[i] === s.id ? 1 : 0 })));
+    });
+    band.setData(times.map((tm: Time, i: number) => ({ time: tm, value: stateAt[i] === s.id ? 1 : 0 })));
+    bands.push([s, band]);
   }
   c.priceScale("regm").applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
   const price: ISeriesApi<"Line"> = c.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 2, priceLineVisible: false });
+  v.onDispose(onThemeChange(() => {
+    price.applyOptions({ color: cssVar("--chart-line") });
+    for (const [s, b] of bands) { const col = resolved(s); b.applyOptions({ topColor: rgba(col, 0.2), bottomColor: rgba(col, 0.2) }); }
+  }));
   price.setData(d.prices.map((p: any) => ({ time: p[0] as Time, value: p[1] })));
   c.timeScale().fitContent();
 

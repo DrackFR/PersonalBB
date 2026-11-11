@@ -36,9 +36,9 @@ const cnpjDigits = (s: string) => s.replace(/\D/g, "");
 const className = (k: string | null | undefined) => (k ? t(...(CLASS_NAMES[k] ?? [k, k])) : "—");
 
 const kpi = (label: string, value: string, sub?: string | null, cls = "") =>
-  el("div", { class: "fd-kpi" }, el("div", { class: "fd-kl" }, label), el("div", { class: `fd-kv ${cls}` }, value),
-    sub ? el("div", { class: "fd-ks" }, sub) : null);
-const card = (title: string, ...body: (Node | null)[]) => el("div", { class: "fd-card" }, el("div", { class: "fd-h" }, title), ...body);
+  el("div", { class: "kpi sm" }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}` }, value),
+    sub ? el("div", { class: "kpi-f" }, sub) : null);
+const card = (title: string, ...body: (Node | null)[]) => el("div", { class: "card fd-card" }, el("div", { class: "card-h" }, el("span", {}, title)), ...body);
 const notes = (ns: Note[] | undefined) => (ns ?? []).map((n) => el("div", { class: "fd-note" }, t(n.pt, n.en)));
 const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
   el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
@@ -130,7 +130,7 @@ function holdersKpis(d: any): HTMLElement {
   const s = d.summary;
   const dh = s.holders_prev == null ? null : s.holders - s.holders_prev;
   const dv = s.value_prev ? s.value / s.value_prev - 1 : null;
-  return el("div", { class: "fd-kpis" },
+  return el("div", { class: "kpis sm fd-kpis" },
     kpi(t("Fundos", "Funds"), count(s.holders), dh == null ? null : t(`${signed(dh)} vs ${d.prev_period}`, `${signed(dh)} vs ${d.prev_period}`), signClass(dh)),
     kpi(t("Valor detido", "Value held"), money(s.value), dv == null ? null : `${signedPct(dv)} vs ${d.prev_period}`, signClass(dv)),
     kpi(t("Ações", "Shares"), count(s.qty)),
@@ -274,7 +274,7 @@ function drawFlows(v: View, d: any, win: string) {
   const cov = d.coverage?.[String(w)];
   fill(v.body, el("div", { class: "fd-root" },
     progress(d),
-    el("div", { class: "fd-kpis" },
+    el("div", { class: "kpis sm fd-kpis" },
       ...[1, 3, 12].map((n) => kpi(t(`Captação ${n}M`, `Net flow ${n}M`), signed(tot[`net${n}`]), signedPct(tot[`growth${n}`]), signClass(tot[`net${n}`]))),
       d.partial ? kpi(t(`No mês (${d.partial.month})`, `MTD (${d.partial.month})`), signed(tot.mtd), d.partial.through ? t(`até ${date(d.partial.through)}`, `through ${date(d.partial.through)}`) : null, signClass(tot.mtd)) : null,
       kpi(t("Patrimônio", "Net assets"), money(tot.pl), d.last_month),
@@ -317,7 +317,7 @@ function drawFund(v: View, d: any) {
     { height: 130, color: "var(--up)", neg: "var(--down)" });
   fill(v.body, el("div", { class: "fd-root" },
     progress(d),
-    el("div", { class: "fd-kpis" },
+    el("div", { class: "kpis sm fd-kpis" },
       kpi(t("Patrimônio", "Net assets"), money(d.pl), ym(d.last_month)),
       kpi(t("Cotistas", "Holders"), count(d.cotistas)),
       ...["1", "3", "12"].map((k) => {
@@ -376,7 +376,7 @@ function drawFiiList(v: View, d: any) {
     { key: "ref", label: t("Ref.", "Ref."), fmt: (x) => ym(x) },
   ];
   const body = el("div", {});
-  const sel = el("select", { "aria-label": t("Segmento", "Segment") },
+  const sel = el("select", { class: "field sm", "aria-label": t("Segmento", "Segment") },
     el("option", { value: "" }, t("Todos os segmentos", "All segments")),
     ...(d.segments ?? []).map((s: string) => el("option", { value: s }, s))) as HTMLSelectElement;
   let rows = all;
@@ -414,7 +414,7 @@ function drawFii(v: View, d: any) {
   const last24 = series.slice(-24);
   fill(v.body, el("div", { class: "fd-root" },
     progress(d),
-    el("div", { class: "fd-kpis" },
+    el("div", { class: "kpis sm fd-kpis" },
       kpi(t("Patrimônio", "Net assets"), money(d.pl), d.ref),
       kpi(t("VP/cota", "NAV/unit"), num(d.nav, 2)),
       kpi(t("DY mês", "Yield (month)"), pct(d.dy, 2)),

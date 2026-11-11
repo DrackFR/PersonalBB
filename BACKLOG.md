@@ -510,3 +510,20 @@ Follow-ups (open, unclaimed):
 | "DCF share-unit cross-check by EPS" and "C10 open half" rows above: done in this round (EPS on fixtures; official values with the caveats listed) | — | done |
 | Rest of C15 | C15 | done 2026-11-11 except the decision — (1) real PostgreSQL tests: run in CI on this round's code (run 42983799427, workflow_dispatch on `ca7dccf`): **Accounts SQL (PostgreSQL 16) passed**; (2) remote schema, read-only with the user's authorisation: same 8 migrations, all 52 function bodies identical to the repository, 10 tables with RLS and no policies, execute rights as written, sign-in parameters not logged (`log_statement = ddl`, `log_min_duration_statement = -1`) — `docs/account-vault-sync.md` §5; (3) recovery, sync conflicts and data scope documented there. Open: the machine-vs-account decision (§4) |
 | CI run 42983799427 (`ca7dccf`, 2026-11-11): Desktop UI, Windows (worker, UI build, native shell), Worker with packs (Windows) and Accounts SQL passed; **Worker (Python 3.13, Ubuntu) failed 6 of 3804**, none in stage 3 code: `test_ai_exposure_watchlist.NseWatchList` ×3 (`vtable constructor failed: nse_fts` / `nse_pfts` on Linux) and `test_manifest_redact.RedactTest` ×3 (Windows path redaction asserted on Linux) — both from the G2 privacy work of another session | CI | open (owner: the G2 privacy session) |
+
+## UI rewrite: modern look, dark + light themes — claimed 2026-11-11 (session "ui-rewrite", lead + sub-agents)
+
+User request 2026-11-11: complete rewrite of the interface (cleaner, modern, dark and light themes, no feature lost),
+after the user's reference captures; the Bloomberg-style themes (The Terminal / Alternative Terminal) are retired.
+Contract: `docs/ui-design-system.md`; tokens: `apps/desktop/src/design/tokens.css`. **This session owns every file under
+`apps/desktop/src` until the row below says done — other sessions: do not restyle there, and tell this session before
+editing a UI file.** Test instance 1447 / 18147 (`test-uirw`).
+
+| Item | Owner | Status |
+|---|---|---|
+| Foundation: tokens, base + kit CSS, panel chrome, shell (workspace tab strip + command row with favourite buttons, grey desk, free panels; panel "+" tabs removed), screen kit | ui-rewrite (wave 1) | done 2026-11-11 (not committed) |
+| Function screens converted to the kit, both themes (120 modules); no `[data-theme]` selector, literal colour or legacy token left in `apps/desktop/src` outside `design/tokens.css` | ui-rewrite (wave 2) | done 2026-11-11 (not committed) — many screens seen only empty/with mocked data on the fixtures worker |
+| New functions after the user's captures: `DOM`/`TAS` (orderbook.py, Hyperliquid perps only), `HRH`/`STAT` (retstats.py), `/api/logo/<ticker>` (logos.py) | ui-rewrite | done 2026-11-11 (not committed) — live Hyperliquid/brapi paths not seen in the UI |
+| Checks | ui-rewrite | 2026-11-11: tsc clean, `node --run test` passes, build ok, boot JS 447.4 KB (budget ok; ASK now loads on demand from docview/tools), worker tests test_retstats/test_orderbook/test_logos + guard tests pass (166); full worker suite and Tauri window not run |
+| Open after the rewrite: screens only seen empty on fixtures need a look with live data; DOM ask-side bar alignment; MOST help text (new view segment); `QNT` is an alias only (`:alias on`); `account.css` `.usr-bar .acct-*` rules now dead; map tiles still use an invert filter chosen in TS (KRNS, AIR/SHIP) | ui-rewrite | open |
+| Dependency (CLAUDE.md §3 rule 5), approved by the user 2026-11-11: country flags from **flag-icons 7.6.0** (MIT), 39 SVGs copied into `apps/desktop/public/flags/` (no npm package) — emoji flags do not render on Windows and redrawing 39 flags is not worth it; plus company logos from the URL brapi already publishes (worker route `/api/logo/<ticker>`, nothing bundled). Record: `docs/dependencies.md` "UI assets" | ui-rewrite (uirw-assets) | done 2026-11-11 |

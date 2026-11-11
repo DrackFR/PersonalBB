@@ -37,8 +37,8 @@ export function installSecurityActions(mgr: PanelManager) {
     const items: MenuItem[] = [
       ...fns.map(([fn, pt, en], i) => ({ label: `${fn.padEnd(6)} ${t(pt, en)}`, ...(i ? {} : { head: secLabel(sec) }),
                                          run: () => (target ? mgr.run(`${sec} ${fn}`, target) : mgr.runInNewPanel(`${sec} ${fn}`)) })),
-      ...(target && !mgr.solo ? [{ label: t("Abrir em nova aba", "Open in a new tab"), sep: true, run: () => target.addTab({ fn: "DESC", security: sec, tails: [] }) }] : []),
-      ...(!mgr.solo ? [{ label: t("Abrir em novo painel", "Open in a new panel"), sep: !target, run: () => mgr.runInNewPanel(`${sec} DESC`) }] : []),
+      // "Abrir em nova aba" (a tab in this panel) went away with hand-made tabs (2026-11-11): a new panel does that job.
+      ...(!mgr.solo ? [{ label: t("Abrir em novo painel", "Open in a new panel"), sep: true, run: () => mgr.runInNewPanel(`${sec} DESC`) }] : []),
       ...(target?.s.group ? [{ label: t(`Carregar no grupo ${target.s.group}`, `Load into group ${target.s.group}`), run: () => mgr.broadcast(target, sec) }] : []),
       { label: t("Copiar ticker", "Copy ticker"), run: () => void navigator.clipboard?.writeText(sec).then(() => toast(t(`${sec} copiado`, `${sec} copied`), 1500)) },
     ];

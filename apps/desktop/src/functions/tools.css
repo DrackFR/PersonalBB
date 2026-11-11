@@ -1,0 +1,45 @@
+/* Tools (tools.ts): SALT alert rules, QL SQL console, NSE corpus search, SNAP snapshots, APIDOC reference.
+   Tokens and kit classes only; the old injected <style id="tools-style"> is gone. */
+
+/* ---- QL ---- */
+.tl-split { display: flex; height: 100%; min-height: 0; }
+.tl-side { flex: none; width: 230px; overflow: auto; border-right: 1px solid var(--border); font-size: var(--fs-sm); }
+.tl-main { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 8px 8px 0; gap: 6px; }
+.tl-sql, .field.tl-sql {
+  display: block; width: 100%; height: 120px; min-height: 60px; padding: 6px 8px; box-sizing: border-box; resize: vertical;
+  background: var(--bg-sunken); color: var(--text-primary); font-family: var(--fixed); font-size: var(--fs); line-height: 1.45; tab-size: 2;
+}
+.tl-res { flex: 1; min-height: 0; overflow: auto; }
+.tl-msg { margin: 0; }
+.tl-pad { padding: 6px; }
+.tl-idx { margin-top: 8px; }
+.tl-tbl { padding: 2px 8px; white-space: nowrap; cursor: pointer; }
+.tl-tbl:hover, .tl-col:hover { background: var(--bg-hover); }
+.tl-tbl .n { float: right; margin-left: 6px; color: var(--text-muted); }
+.tl-col { padding: 0 8px 0 20px; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tl-blocked { color: var(--down); }
+
+/* ---- NSE highlight ---- */
+mark.tl-hl { padding: 0; background: color-mix(in srgb, var(--warn) 32%, transparent); color: var(--text-primary); }
+
+/* ---- SALT / SNAP rows ---- */
+table.grid tr.tl-new td { font-weight: 600; }
+table.grid tr.tl-new td:first-child::before { content: "● "; color: var(--accent); }
+.tl-acts { display: inline-flex; gap: 4px; }
+
+/* ---- APIDOC ---- */
+.tl-route { padding: 8px 12px; border-bottom: 1px solid var(--border-faint); }
+.tl-rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.tl-route .m { display: inline-block; min-width: 40px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: var(--ls-caps); }
+.tl-route .m.get { color: var(--up); }
+.tl-route .m.post { color: var(--accent); }
+.tl-route code { font-family: var(--fixed); }
+.tl-route pre {
+  margin: 6px 0; padding: 6px 8px; border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--text-primary);
+  font-family: var(--fixed); font-size: var(--fs-sm); white-space: pre-wrap; word-break: break-all;
+}
+.tl-route .doc { margin: 3px 0; color: var(--text-muted); font-size: var(--fs-sm); white-space: pre-wrap; }
+.tl-route .p { color: var(--text-muted); font-size: var(--fs-sm); }
+.tl-route .p b { color: var(--text-secondary); font-weight: 500; }
+.tl-moddoc { margin-left: 6px; color: var(--hdr-text); font-weight: 400; letter-spacing: 0; text-transform: none; }
+.tl-kv code { padding: 1px 5px; border-radius: var(--r-xs); background: var(--bg-sunken); font-family: var(--fixed); }

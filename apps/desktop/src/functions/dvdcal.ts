@@ -41,16 +41,17 @@ function universe(tails: string[]): Universe {
 
 function toolbar(v: View, horizon: string, u: Universe) {
   const keep = v.ctx.tails.filter((x) => !HORIZONS.includes(x));
-  const input = el("input", { class: "wide", placeholder: t("tickers, @LISTA ou índice (IBOV, IDIV…) — Enter", "tickers, @LIST or index (IBOV, IDIV…) — Enter") }) as HTMLInputElement;
+  const input = el("input", { class: "field wide", placeholder: t("tickers, @LISTA ou índice (IBOV, IDIV…) — Enter", "tickers, @LIST or index (IBOV, IDIV…) — Enter") }) as HTMLInputElement;
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean), horizon]);
   });
+  const sb = (label: string, on: boolean, run: () => void, title?: string) =>
+    el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), title, onclick: run }, label);
   v.tool.replaceChildren(
-    ...HORIZONS.map((h) => el("button", { class: `chip ${h === horizon ? "on" : ""}`, title: t("Horizonte à frente", "Horizon ahead"),
-                                          onclick: () => v.retail([...keep, h]) }, h.replace("D", t(" dias", " days")))),
-    el("span", { class: "dvc-gap" }),
-    el("button", { class: `chip ${u.all ? "on" : ""}`, onclick: () => v.retail([horizon]) }, "W"),
-    ...["IBOV", "IDIV"].map((i) => el("button", { class: `chip ${u.index === i ? "on" : ""}`, onclick: () => v.retail([i, horizon]) }, i)),
+    el("div", { class: "seg" }, ...HORIZONS.map((h) => sb(h.replace("D", t(" dias", " days")), h === horizon, () => v.retail([...keep, h]), t("Horizonte à frente", "Horizon ahead")))),
+    el("span", { class: "tb-gap" }),
+    el("div", { class: "seg" }, sb("W", !!u.all, () => v.retail([horizon])),
+      ...["IBOV", "IDIV"].map((i) => sb(i, u.index === i, () => v.retail([i, horizon])))),
     input);
 }
 
@@ -129,7 +130,7 @@ function render(v: View, d: any, u: Universe) {
       d.receivable ? el("span", { class: "covchip dvc-recv" }, `${t("A receber (carteira)", "Receivable (portfolio)")}: ${money(d.receivable, cur)}`) : null,
       el("span", { class: "covchip" }, `${d.tickers.length} ${t("ativos", "securities")}`),
       d.note ? el("span", { class: "covchip dvc-warn" }, d.note) : null),
-    d.errors.length ? el("div", { class: "dvc-errors", title: d.errors.map((e: any) => `${e.ticker}: ${e.error}`).join("\n") },
+    d.errors.length ? el("div", { class: "note dvc-errors", title: d.errors.map((e: any) => `${e.ticker}: ${e.error}`).join("\n") },
       `${t("Sem dados", "No data")}: ${d.errors.map((e: any) => e.ticker).join(", ")}`) : null,
     el("div", { class: "sect" }, t("Proventos", "Dividends")),
     d.rows.length

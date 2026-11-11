@@ -1,37 +1,46 @@
-/* CLOCK — International Clock (references: Launchpad "International Clock" row; FX tiles left-column stack).
-   Every size is a multiple of --clk-f, the time's font size, which clock.ts sets from the panel size. */
+/* CLOCK — International Clock: one card per city on --bg-raised (phase status dot, time in the numbers font, weather strip).
+   Every size is a multiple of --clk-f, the time's font size, which clock.ts sets from the panel size; the card has no
+   padding of its own so the fit maths in clock.ts (cell heights/widths in multiples of --clk-f) stays valid. */
 .clock-root {
   --clk-f: 30px;
-  --clock-city: #dbb072;
-  --clock-region: #a9a9a9;
-  --clock-strip: #292929;
-  --clock-morning: #bdbfa5;
-  --clock-day: #eacd91;
-  --clock-evening: #b9894a;
-  --clock-night: #78756a;
   position: absolute; inset: 0; overflow: auto;
-  background: var(--bg-panel); color: #fff; font-family: var(--sans);
+  background: var(--bg-base); color: var(--text-primary); font-family: var(--sans);
 }
-.clock-city { min-width: 0; }
-.clock-city[data-phase="morning"] { --clock-phase: var(--clock-morning); }
-.clock-city[data-phase="day"] { --clock-phase: var(--clock-day); }
-.clock-city[data-phase="evening"] { --clock-phase: var(--clock-evening); }
-.clock-city[data-phase="night"] { --clock-phase: var(--clock-night); }
-.clock-rule { height: max(2px, calc(var(--clk-f) * 0.11)); background: var(--clock-phase); }
-.clock-time { font-size: var(--clk-f); line-height: 1; font-weight: 400; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
-.clock-name { color: var(--clock-city); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.clock-region { color: var(--clock-region); white-space: nowrap; }
+.clock-city {
+  --clk-phase: var(--text-faint);
+  min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised);
+}
+.clock-city[data-phase="morning"] { --clk-phase: var(--series-7); }
+.clock-city[data-phase="day"] { --clk-phase: var(--series-2); }
+.clock-city[data-phase="evening"] { --clk-phase: var(--series-4); }
+.clock-city[data-phase="night"] { --clk-phase: var(--text-faint); }
+.clock-rule { height: max(2px, calc(var(--clk-f) * 0.11)); background: var(--clk-phase); }
+.clock-time { font-family: var(--stack-num); font-size: var(--clk-f); line-height: 1; font-weight: 400; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.clock-name { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clock-name::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.45em; border-radius: 50%; background: var(--clk-phase); vertical-align: 0.05em; }
+.clock-region { color: var(--text-muted); white-space: nowrap; }
 .clock-wx { display: flex; align-items: center; justify-content: center; cursor: pointer; white-space: nowrap; overflow: hidden; user-select: none; }
 .clock-wx:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-.clock-temp { color: #fff; font-variant-numeric: tabular-nums; }
+.clock-temp { color: var(--text-primary); font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
 .clock-temp sup { font-size: 0.45em; line-height: 0; vertical-align: 0; position: relative; top: -0.95em; margin-left: 0.1em; }
 .clock-ico { display: inline-flex; align-items: center; }
 .clock-ico svg { display: block; height: 100%; width: auto; }
-.clock-hilo { display: inline-flex; color: #e6e6e6; font-variant-numeric: tabular-nums; }
+.clock-hilo { display: inline-flex; color: var(--text-secondary); font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
 /* Weather kept from an earlier refresh after the latest one failed: dimmed (the tooltip and status badge say "stale"). */
 .clock-wx.stale > * { opacity: 0.5; }
 
-/* Row (wide panels) — "International Clock": black, cities side by side. */
+/* Weather icons (clock.ts ICONS): fills come from tokens so they read on both themes. */
+.clock-ico .ic-sun { fill: var(--warn); }
+.clock-ico .ic-ray { stroke: var(--warn); }
+.clock-ico .ic-moon { fill: var(--text-secondary); }
+.clock-ico .ic-l1 { fill: var(--text-secondary); }
+.clock-ico .ic-l2 { fill: var(--text-muted); }
+.clock-ico .ic-l3 { fill: var(--text-faint); }
+.clock-ico .ic-rain { stroke: var(--info); }
+.clock-ico .ic-snow { fill: var(--text-primary); }
+.clock-ico .ic-bolt { fill: var(--warn); }
+
+/* Row (wide panels): cities side by side. */
 .clock-h .clock-grid {
   display: grid; grid-template-columns: repeat(var(--clk-n), minmax(0, 1fr)); gap: calc(var(--clk-f) * 0.3) calc(var(--clk-f) * 0.2);
   padding: calc(var(--clk-f) * 0.1) calc(var(--clk-f) * 0.2) calc(var(--clk-f) * 0.2);
@@ -41,17 +50,16 @@
 .clock-h .clock-name { font-size: max(11px, calc(var(--clk-f) * 0.53)); line-height: 1.15; margin-top: calc(var(--clk-f) * 0.02); }
 .clock-h .clock-region { display: none; }
 .clock-h .clock-wx {
-  margin-top: calc(var(--clk-f) * 0.4); height: calc(var(--clk-f) * 1.02); background: var(--clock-strip);
+  margin-top: calc(var(--clk-f) * 0.4); height: calc(var(--clk-f) * 1.02); background: var(--bg-hover);
   gap: calc(var(--clk-f) * 0.22); padding: 0 calc(var(--clk-f) * 0.08); justify-content: safe center;
 }
 .clock-h .clock-temp { font-size: max(11px, calc(var(--clk-f) * 0.46)); }
 .clock-h .clock-ico { height: calc(var(--clk-f) * 0.72); }
 .clock-h .clock-hilo { font-size: max(10px, calc(var(--clk-f) * 0.35)); gap: calc(var(--clk-f) * 0.26); }
 
-/* Stack (narrow panels) — FX tiles left column: grey-to-black panel, centred times, weather pill. */
-.clock-v { background: linear-gradient(180deg, #3e3f41 0%, #262729 45%, #090909 100%); }
+/* Stack (narrow panels): cities one under the other, weather pill under the time. */
 .clock-v .clock-grid {
-  display: grid; grid-template-columns: repeat(var(--clk-n), minmax(0, 1fr)); column-gap: calc(var(--clk-f) * 0.4);
+  display: grid; grid-template-columns: repeat(var(--clk-n), minmax(0, 1fr)); gap: calc(var(--clk-f) * 0.3) calc(var(--clk-f) * 0.4);
   padding: calc(var(--clk-f) * 0.12) 6% calc(var(--clk-f) * 0.2);
 }
 .clock-v .clock-city { display: flex; flex-direction: column; }
@@ -62,7 +70,7 @@
 .clock-v .clock-region { font-size: max(10px, calc(var(--clk-f) * 0.32)); line-height: 1.2; }
 .clock-v .clock-wx {
   margin: calc(var(--clk-f) * 0.42) 0 calc(var(--clk-f) * 0.25); height: max(18px, calc(var(--clk-f) * 0.68));
-  background: linear-gradient(180deg, #58595b, #48494b); gap: calc(var(--clk-f) * 0.12);
+  background: var(--bg-hover); gap: calc(var(--clk-f) * 0.12);
 }
 .clock-v .clock-temp { font-size: max(11px, calc(var(--clk-f) * 0.36)); }
 .clock-v .clock-ico { height: max(14px, calc(var(--clk-f) * 0.56)); }

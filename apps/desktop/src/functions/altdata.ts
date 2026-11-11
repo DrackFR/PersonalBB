@@ -4,15 +4,19 @@
 // by state, changes over 1/4/52 weeks) and formal employment (CAGED via BCB SGS: monthly balance and 12-month sum).
 // Also exports the small chart / card helpers NOWC and TERMP (nowcast.ts) use.
 import "./altdata.css";
-import { HistogramSeries, LineSeries, type Time } from "lightweight-charts";
+import { HistogramSeries, LineSeries, type ISeriesApi, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { ExportData, StatusInfo, View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { makeChart } from "./charts";
+import { onThemeChange } from "../design/theme";
+import { cssVar, makeChart } from "./charts";
 
-export const PALETTE = ["#ffb000", "#4da6ff", "#4caf50", "#ff6b6b", "#c8a2ff", "#2ec4b6", "#f4a261"];
+/** Series colours as token references (also used by nowcast.ts, auctions.ts, optionsus.ts): CSS takes them as they are,
+ *  lineChart resolves them with the current theme whenever it paints. */
+export const PALETTE = ["var(--series-2)", "var(--series-1)", "var(--series-3)", "var(--series-5)", "var(--series-4)", "var(--series-6)", "var(--series-8)"];
+const rv = (c: string) => (c.startsWith("var(") ? cssVar(c.slice(4, -1)) : c);
 const TABS = ["COMEX", "ONS", "ANP", "CAGED"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_NAMES: Record<Tab, [string, string]> = {
@@ -32,10 +36,10 @@ export const day = (k: string) => (k.length === 7 ? `${k}-01` : k);
 export const signedPct = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 export const signedNum = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}`);
 export const kpi = (label: string, value: string, sub?: string, cls = "", title?: string) =>
-  el("div", { class: "alt-kpi", title }, el("div", { class: "alt-kl" }, label), el("div", { class: `alt-kv ${cls}` }, value),
-     sub ? el("div", { class: "alt-ks" }, sub) : null);
+  el("div", { class: "kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}` }, value),
+     sub ? el("div", { class: "kpi-f" }, sub) : null);
 export const card = (head: string | Node, ...body: (Node | null)[]) =>
-  el("div", { class: "alt-card" }, el("div", { class: "alt-h" }, head), ...body);
+  el("div", { class: "card alt-card" }, el("div", { class: "card-h" }, head), ...body);
 export const note = (text: string, cls = "") => el("div", { class: `alt-note ${cls}` }, text);
 export const gap = () => el("span", { class: "alt-gap" });
 export const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
@@ -51,15 +55,23 @@ export function lineChart(v: View, height: number, lines: Line[], fmt: (x: numbe
   const draw = () => {
     const chart = makeChart(v, box);
     chart.applyOptions({ localization: { priceFormatter: fmt } });  // the axis uses the chart's formatter, not the series'
+    const made: { s: Line; series: ISeriesApi<"Line"> | ISeriesApi<"Histogram"> }[] = [];
     for (const s of lines) {
       const data = s.dates.flatMap((d, i) => (s.values[i] == null ? [] : [{ time: day(d) as Time, value: s.values[i]! }]));
       const series = s.bars
-        ? chart.addSeries(HistogramSeries, { color: s.color, priceFormat, priceLineVisible: false })
-        : chart.addSeries(LineSeries, { color: s.color, lineWidth: (s.width ?? 2) as any, lineStyle: s.dashed ? 2 : 0, priceFormat,
+        ? chart.addSeries(HistogramSeries, { color: rv(s.color), priceFormat, priceLineVisible: false })
+        : chart.addSeries(LineSeries, { color: rv(s.color), lineWidth: (s.width ?? 2) as any, lineStyle: s.dashed ? 2 : 0, priceFormat,
                                         priceLineVisible: false });
       series.setData(data);
+      made.push({ s, series });
     }
     chart.timeScale().fitContent();
+    v.onDispose(onThemeChange(() => {
+      chart.applyOptions({ layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary") },
+        grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
+        rightPriceScale: { borderColor: cssVar("--border") }, timeScale: { borderColor: cssVar("--border") } });
+      for (const m of made) m.series.applyOptions({ color: rv(m.s.color) });
+    }));
   };
   return { wrap, draw };
 }
@@ -117,7 +129,7 @@ async function comex(v: View, years: number, rest: string[]): Promise<TabOut> {
   return {
     blocks: [fob, yoy],
     body: [
-      el("div", { class: "alt-kpis" },
+      el("div", { class: "kpis sm alt-kpis" },
         kpi(`${flowName} · ${month}`, L ? `US$ ${big(L.fob, 2)}` : "—", `${t("a/a", "y/y")} ${signedPct(L?.fob_yoy)}`, signClass(L?.fob_yoy)),
         kpi(t("Volume", "Volume"), L ? `${big(L.kg / 1000, 1)} t` : "—", `${t("a/a", "y/y")} ${signedPct(L?.kg_yoy)}`, signClass(L?.kg_yoy)),
         kpi(t("Preço implícito", "Implied price"), L?.price != null ? `US$ ${num(L.price, 0)}/t` : "—"),
@@ -164,7 +176,7 @@ async function onsTab(v: View, years: number, rest: string[]): Promise<TabOut> {
   return {
     blocks: [sin, each, yoy],
     body: [
-      el("div", { class: "alt-kpis" },
+      el("div", { class: "kpis sm alt-kpis" },
         ...rows.map((r: any) => kpi(r.id, r.value != null ? `${num(r.value / 1000, 1)} GWmed` : "—", `${t("a/a", "y/y")} ${signedPct(r.yoy)}`,
                                     signClass(r.yoy), r.name))),
       card(`${t("Carga do SIN", "SIN load")} · ${freqName} (MWmed)`, sin.wrap),
@@ -209,7 +221,7 @@ async function anpTab(v: View, years: number, rest: string[]): Promise<TabOut> {
   return {
     blocks: [chart],
     body: [
-      el("div", { class: "alt-kpis" }, ...rows.map((r: any) => kpi(r.name, r.price != null ? `R$ ${num(r.price, 2)}` : "—",
+      el("div", { class: "kpis sm alt-kpis" }, ...rows.map((r: any) => kpi(r.name, r.price != null ? `R$ ${num(r.price, 2)}` : "—",
         `${t("4 sem.", "4 wk")} ${signedPct(r.chg_4w)} · ${t("52 sem.", "52 wk")} ${signedPct(r.chg_52w)}`, signClass(r.chg_4w)))),
       card(`${t("Preço médio de revenda", "Average retail price")} · ${d.uf === "BR" ? t("Brasil", "Brazil") : d.uf} (R$)`, chart.wrap),
       card(t("Última semana", "Latest week"), table(rows, cols)),
@@ -248,7 +260,7 @@ async function cagedTab(v: View, years: number): Promise<TabOut> {
   return {
     blocks: [net, stock],
     body: [
-      el("div", { class: "alt-kpis" },
+      el("div", { class: "kpis sm alt-kpis" },
         kpi(`${t("Saldo", "Balance")} · ${month}`, signedNum(L?.net, 0), undefined, signClass(L?.net)),
         kpi(t("Saldo 12 meses", "12-month balance"), signedNum(L?.net_12m, 0), undefined, signClass(L?.net_12m)),
         kpi(t("Estoque", "Stock"), L ? big(L.stock, 2) : "—", `${t("a/a", "y/y")} ${signedPct(L?.yoy, 2)}`, signClass(L?.yoy))),

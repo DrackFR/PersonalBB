@@ -183,7 +183,8 @@ def quote_list(force: bool = False) -> dict:
             return {"stocks": json.loads(row["payload_json"]), "source": row["source"],
                     "ingested_at": row["ingested_at"], "stale": True}
         raise
-    keep = ("stock", "name", "close", "change", "volume", "market_cap", "sector", "subsector", "type", "subType")
+    # logo: brapi's icon URL (https://icons.brapi.dev/icons/<TICKER>.svg), read by logos.py for GET /api/logo/<ticker>
+    keep = ("stock", "name", "close", "change", "volume", "market_cap", "sector", "subsector", "type", "subType", "logo")
     stocks = [{k: s.get(k) for k in keep} for s in stocks if s.get("stock")]
     ingested = now_iso()
     conn = _db()

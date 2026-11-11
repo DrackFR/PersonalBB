@@ -5,8 +5,9 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, t } from "../format";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, toast, type Col } from "../ui";
+import { themeChart, tok } from "./macrokit";
 
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const cssVar = tok;
 const rate = (x: number | null | undefined) => pct(x, 2, false);
 
 /** Δ cell: engine PU − published PU; green when inside the cent truncation, red otherwise. */
@@ -41,7 +42,7 @@ register({
   async render(v) {
     const at = v.ctx.tails.indexOf("IPCA");
     const proj = at >= 0 ? v.ctx.tails[at + 1]?.replace(",", ".") : undefined;
-    const projIn = el("input", { type: "number", step: "0.01", value: proj ?? "", placeholder: t("proj. IPCA % a.m.", "IPCA proj. % m/m"),
+    const projIn = el("input", { type: "number", class: "field num", step: "0.01", value: proj ?? "", placeholder: t("proj. IPCA % a.m.", "IPCA proj. % m/m"),
                                  title: t("Projeção do IPCA do mês (vazio = ANBIMA)", "IPCA projection for the month (empty = ANBIMA)"),
                                  style: { width: "110px" } }) as HTMLInputElement;
     const apply = () => v.retail(projIn.value ? ["IPCA", projIn.value] : []);
@@ -83,7 +84,8 @@ register({
           });
           const [kb, ks] = mode === "rate" ? ["buy_rate", "sell_rate"] : ["buy_price", "sell_price"];
           const buy = chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, title: t("compra", "buy"), priceLineVisible: false });
-          const sell = chart.addSeries(LineSeries, { color: cssVar("--editable"), lineWidth: 1, title: t("venda", "sell"), priceLineVisible: false });
+          const sell = chart.addSeries(LineSeries, { color: cssVar("--series-2"), lineWidth: 1, title: t("venda", "sell"), priceLineVisible: false });
+          themeChart(v, chart, [[buy, "--chart-line"], [sell, "--series-2"]]);
           const pts = h.points.filter((p: any) => p[kb] != null || p[ks] != null);
           buy.setData(pts.filter((p: any) => p[kb] != null).map((p: any) => ({ time: p.date as Time, value: p[kb] })));
           sell.setData(pts.filter((p: any) => p[ks] != null).map((p: any) => ({ time: p.date as Time, value: p[ks] })));

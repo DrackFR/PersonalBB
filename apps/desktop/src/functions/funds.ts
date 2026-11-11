@@ -5,29 +5,16 @@ import { big, date, num, pct, t } from "../format";
 import type { FnDef, View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { barChart, fmtKind, lineChart } from "./fii";
+import { kpiTile, ownCard, ownCards, ownHead } from "./ownkit";
+import "./ownership.css";
 
 const TYPES: [string, string, string][] = [["fiinfra", "FI-Infra", "FI-Infra"], ["fiagro", "FIAGRO", "FIAGRO"], ["fidc", "FIDC", "FIDC"], ["fip", "FIP", "FIP"]];
 const typeName = (k?: string | null) => TYPES.find(([x]) => x === k)?.[1] ?? k ?? "—";
 
-// Panel-local classes (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("funds-style")) return;
-  document.head.append(el("style", { id: "funds-style" },
-    ".fund-calc .v, td.fund-calc { font-style: italic; }" +
-    ".fund-sect { padding: 8px 8px 2px; color: var(--label); font-size: 11px; text-transform: uppercase; }" +
-    ".fund-chart { padding: 2px 8px; }" +
-    ".fund-chart svg { display: block; width: 100%; max-width: 900px; height: auto; }"));
-}
-
-const sect = (pt: string, en: string, extra = "") => el("div", { class: "fund-sect" }, t(pt, en) + (extra ? ` · ${extra}` : ""));
+const sect = (pt: string, en: string, extra = "") => el("div", { class: "sect" }, t(pt, en) + (extra ? ` · ${extra}` : ""));
 const money = (x: any) => (x == null ? null : big(x));
 const pctc = (d = 2) => (x: any) => (x == null ? null : pct(x, d));
 const count = (x: any) => (x == null ? null : num(x, 0));
-
-function kv(k: string, val: unknown): HTMLElement[] {
-  const missing = val === null || val === undefined || val === "";
-  return [el("dt", {}, k), el("dd", { class: missing ? "muted" : "", title: missing ? t("Não disponível na fonte", "Not available from the source") : undefined }, missing ? "—" : String(val))];
-}
 
 // ------------------------------------------------------------------ field labels
 // The CVM-derived sections (perfil mensal, carteiras FIDC/FIAGRO, CDA) arrive as brapi's camelCase
@@ -244,7 +231,6 @@ const fundDef: FnDef = {
     "Sheet for a listed non-FII fund on brapi Pro (needs BRAPI_TOKEN): registry (type, CVM/ANBIMA/B3 classifications, administrator, manager, fees), indicators (price, NAV/unit, P/NAV, net assets, unitholders, monthly return and yield), NAV/unit history, distributions and whatever the type-specific endpoints return — FIAGRO: monthly reports and portfolio by class (CRA, CRI, FIDC…); FIDC: reports and portfolio (sectors, maturities, delinquency); FIP: reports (committed/paid-in capital, investor mix); FI-Infra and other FI/FIF: CDA portfolio and monthly profile. Computed in-house (italics): 12m yield (12 complete months of distributions ÷ price), P/NAV, months paid, NAV/unit change and drawdown. Percentages brapi gives in points (1.04 = 1.04%) are converted. Missing is blank, never zero. FUND is also a qualifier, so type FUND <ticker> (or <ticker> FUNDO).",
   ],
   async render(v) {
-    ensureStyle();
     const load = async (refresh = false) => {
       loading(v, "brapi Pro");
       try {
@@ -270,38 +256,27 @@ function renderFund(v: View, d: any) {
   v.subtitle(d.name ?? d.symbol);
   const metrics: any[] = d.metrics ?? [];
   const price = metrics.find((m) => m.key === "price");
-  const tiles = el("div", { class: "tiles" }, metrics.map((m) =>
-    el("div", { class: `tile ${m.basis === "computed" ? "fund-calc" : ""}`,
-                title: [m.basis === "computed" ? t("Calculado internamente", "Computed in-house") : m.basis ? t("Fornecido pela brapi", "Provided by brapi") : t("Não disponível na fonte", "Not available from the source"), m.note].filter(Boolean).join(" · ") },
-      el("div", { class: "t" }, el("span", {}, t(m.pt, m.en)), el("span", { class: "u" }, m.basis === "computed" ? "calc." : "brapi")),
-      el("div", { class: `v ${m.value == null ? "muted" : ""}` }, fmtKind(m.kind)(m.value) ?? "—"),
-      m.note ? el("div", { class: "m" }, m.note) : null)));
+  const tiles = el("div", { class: "kpis" }, metrics.map((m) =>
+    kpiTile(t(m.pt, m.en), fmtKind(m.kind)(m.value), m.note ?? (m.basis === "computed" ? "calc." : "brapi"),
+      { calc: m.basis === "computed", missing: m.value == null,
+        title: [m.basis === "computed" ? t("Calculado internamente", "Computed in-house") : m.basis ? t("Fornecido pela brapi", "Provided by brapi") : t("Não disponível na fonte", "Not available from the source"), m.note].filter(Boolean).join(" · ") })));
   const nav: any[] = (d.nav ?? []).filter((x: any) => !x.class_or_series);
   const months: any[] = d.monthly ?? [];
   const fees = r.fees;
   const x = d.extras ?? {};
 
   fill(v.body,
-    el("div", { class: "hero" },
-      el("span", { class: "name" }, d.name ?? d.symbol),
-      el("span", { class: "covchip" }, typeName(d.type)),
-      price?.value != null ? el("span", { class: "px" }, `R$ ${num(price.value, 2)}`) : null),
-    d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
-    d.errors?.length ? el("div", { class: "chips", style: { padding: "4px 8px" } }, d.errors.map((e: string) => el("span", { class: "covchip down" }, e))) : null,
-    el("div", { class: "cols" },
-      el("dl", { class: "kv" },
-        ...kv("Ticker", d.symbol), ...kv("CNPJ", r.cnpj_fmt ?? r.cnpj), ...kv("ISIN", r.isin),
-        ...kv(t("Tipo", "Type"), typeName(d.type)), ...kv(t("Situação", "Status"), r.status),
-        ...kv(t("Classe CVM", "CVM class"), [r.cvm_class_type, r.cvm_class].filter(Boolean).join(" · ") || null),
-        ...kv("ANBIMA", r.anbima_class), ...kv("B3", r.b3_class)),
-      el("dl", { class: "kv" },
-        ...kv(t("Administrador", "Administrator"), r.administrator), ...kv(t("Gestor", "Manager"), r.manager),
-        ...kv(t("Taxa total a.a.", "Total fee p.a."), fees?.total != null ? pct(fees.total, 2) : null),
-        ...kv(t("Taxa de administração", "Admin fee"), fees?.admin != null ? pct(fees.admin, 2) : null),
-        ...kv(t("Taxa de gestão", "Management fee"), fees?.management != null ? pct(fees.management, 2) : null),
-        ...kv(t("Performance", "Performance fee"), fees?.performance),
-        ...kv(t("Indicadores em", "Indicators as of"), d.indicators?.as_of ? date(d.indicators.as_of) : null))),
+    ownHead(d.symbol, d.name, [[t("Tipo", "Type"), typeName(d.type)], price?.value != null ? [t("Cotação", "Price"), `R$ ${num(price.value, 2)}`] : null,
+      d.indicators?.as_of ? [t("Indicadores em", "Indicators as of"), date(d.indicators.as_of)] : null]),
+    d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
+    ...(d.errors ?? []).map((e: string) => el("div", { class: "note warn" }, e)),
     tiles,
+    ownCards(
+      ownCard(t("Cadastro", "Registry"), [["Ticker", d.symbol], ["CNPJ", r.cnpj_fmt ?? r.cnpj], ["ISIN", r.isin], [t("Tipo", "Type"), typeName(d.type)], [t("Situação", "Status"), r.status],
+        [t("Classe CVM", "CVM class"), [r.cvm_class_type, r.cvm_class].filter(Boolean).join(" · ") || null], ["ANBIMA", r.anbima_class], ["B3", r.b3_class]]),
+      ownCard(t("Administração e taxas", "Management and fees"), [[t("Administrador", "Administrator"), r.administrator], [t("Gestor", "Manager"), r.manager],
+        [t("Taxa total a.a.", "Total fee p.a."), fees?.total != null ? pct(fees.total, 2) : null], [t("Taxa de administração", "Admin fee"), fees?.admin != null ? pct(fees.admin, 2) : null],
+        [t("Taxa de gestão", "Management fee"), fees?.management != null ? pct(fees.management, 2) : null], [t("Performance", "Performance fee"), fees?.performance]])),
     nav.length > 1 ? sect("VP/cota (R$)", "NAV/unit (R$)", `${date(nav[0].date)} – ${date(nav[nav.length - 1].date)}`) : null,
     nav.length > 1 ? el("div", { class: "fund-chart" }, lineChart(nav.map((p) => ({ label: date(p.date), value: p.nav_per_share })), (y) => num(y, 2))) : null,
     months.some((m) => m.rendimento) ? sect("Proventos mensais (R$/cota, por data-com)", "Monthly distributions (R$/unit, by last-cum date)") : null,
@@ -371,7 +346,7 @@ function extras(x: any): (HTMLElement | null)[] {
     out.push(sect(key === "profile" ? "Perfil mensal (CVM)" : "Carteira FIDC", key === "profile" ? "Monthly profile (CVM)" : "FIDC portfolio", p ? date(p.reference_date) : ""));
     if (!p || !Object.keys(p.sections).length) out.push(el("div", { class: "note" }, t("Indisponível na fonte.", "Not available from the source.")));
     else for (const [name, rows] of Object.entries(p.sections)) {
-      out.push(el("div", { class: "fund-sect" }, SECTION[name] ? t(...SECTION[name]) : humanize(name)), fieldTable(name, rows as any[]));
+      out.push(el("div", { class: "sect" }, SECTION[name] ? t(...SECTION[name]) : humanize(name)), fieldTable(name, rows as any[]));
     }
   }
   if ("fip_reports" in x) {
@@ -406,9 +381,9 @@ function extras(x: any): (HTMLElement | null)[] {
       if (p.summary.length) out.push(fieldTable("summary", p.summary));
       for (const [g, rows] of Object.entries(p.groups) as [string, any[]][]) {
         if (!rows.length) continue;
-        out.push(el("div", { class: "fund-sect" }, `${SECTION[g] ? t(...SECTION[g]) : humanize(g)} · ${rows.length}`), table(rows, posCols, { sortable: true }));
+        out.push(el("div", { class: "sect" }, `${SECTION[g] ? t(...SECTION[g]) : humanize(g)} · ${rows.length}`), table(rows, posCols, { sortable: true }));
       }
-      if (p.confidential.length) out.push(el("div", { class: "fund-sect" }, t("Posições confidenciais (só total)", "Confidential positions (total only)")), fieldTable("confidential", p.confidential));
+      if (p.confidential.length) out.push(el("div", { class: "sect" }, t("Posições confidenciais (só total)", "Confidential positions (total only)")), fieldTable("confidential", p.confidential));
     }
   }
   return out;
@@ -425,7 +400,6 @@ register({
     "brapi Pro catalogue (needs BRAPI_TOKEN) by type — FI-Infra, FIAGRO, FIDC or FIP — with price, NAV/unit, P/NAV, net assets, unitholders, total fee, administrator and manager (brapi values). Listed funds only by default; tick 'all' to include unlisted ones (most FIDCs). Use the SCREEN grammar with preco, vp_cota, pvp, pl, cotistas and taxa (e.g. pvp < 0.95 and cotistas > 10000 and taxa < 1%). Coverage and missing-data policy are explicit. Click a row to open FUND.",
   ],
   render(v) {
-    ensureStyle();
     const tailType = v.ctx.tails.find((x) => TYPES.some(([k]) => k.toUpperCase() === x))?.toLowerCase();
     const exprTail = v.ctx.tails.filter((x) => !TYPES.some(([k]) => k.toUpperCase() === x)).join(" ").toLowerCase();
     const typ = el("select", { title: t("Tipo", "Type") }, TYPES.map(([k, pt, en]) => el("option", { value: k, selected: k === (tailType ?? "fiinfra") }, t(pt, en)))) as HTMLSelectElement;
@@ -434,9 +408,9 @@ register({
       el("option", { value: "exclude" }, t("ausente: excluir", "missing: exclude")),
       el("option", { value: "fail" }, t("ausente: reprovar", "missing: fail"))) as HTMLSelectElement;
     const sort = el("input", { value: "-pl", style: { width: "70px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
-    const all = el("input", { type: "checkbox", title: t("Incluir fundos sem ticker", "Include unlisted funds") }) as HTMLInputElement;
+    const all = el("input", { type: "checkbox", class: "switch", title: t("Incluir fundos sem ticker", "Include unlisted funds") }) as HTMLInputElement;
     const go = el("button", { class: "btn primary", onclick: () => run() }, t("Executar", "Run"));
-    v.tool.replaceChildren(typ, expr, policy, sort, el("label", { style: { display: "flex", alignItems: "center", gap: "3px" } }, all, t("todos", "all")), go);
+    v.tool.replaceChildren(typ, expr, policy, sort, el("label", {}, all, t("todos", "all")), go);
     expr.addEventListener("keydown", (e) => e.key === "Enter" && run());
     typ.addEventListener("change", () => run());
     all.addEventListener("change", () => run());
@@ -466,7 +440,7 @@ register({
             d.excluded_missing ? el("span", { class: "covchip" }, `${d.excluded_missing} ${t("excluídos por dado ausente", "excluded for missing data")}`) : null,
             el("span", { class: "covchip" }, `${t("métricas", "metrics")}: ${d.metrics.join(" ")}`),
             d.truncated ? el("span", { class: "covchip down" }, t("catálogo truncado", "catalogue truncated")) : null),
-          d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
+          d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
           table(d.funds, cols, { sortable: true, onRow: (r) => r.symbol && v.run(`FUND ${r.symbol}`) }));
         v.setExport(() => tableExport(`fundos_${d.type}`, d.funds, cols));
         v.status({ source: d.source, ingested: d.ingested_at, base: `${t("política", "policy")}: ${d.policy}`,

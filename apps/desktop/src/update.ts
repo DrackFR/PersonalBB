@@ -56,20 +56,13 @@ function show(info: AppInfo): void {
     save(DISMISSED_KEY, version);
     hide();
   };
-  const next = el("div", {
-    class: "update-banner", role: "status",
-    style: {
-      position: "fixed", left: "50%", bottom: "26px", transform: "translateX(-50%)", zIndex: "90",
-      display: "flex", alignItems: "center", gap: "10px", maxWidth: "min(640px, calc(100vw - 32px))",
-      padding: "6px 10px", background: "var(--bg-raised)", color: "var(--text-primary)",
-      border: "1px solid var(--accent)", fontFamily: "var(--sans)", fontSize: "12px",
-    },
-  },
+  // Look: shell/shell.css (.update-banner), with the kit's buttons.
+  const next = el("div", { class: "update-banner", role: "status" },
     el("strong", {}, t(`Nova versão ${version} disponível`, `New version ${version} available`)),
-    el("span", { style: { color: "var(--text-muted)" } }, t(`(você usa a ${info.local})`, `(you have ${info.local})`)),
-    info.notes ? el("span", { title: info.notes, style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, info.notes) : null,
-    info.url ? el("button", { type: "button", class: "chip", onclick: () => void openExternal(info.url!) }, t("Baixar ↗", "Download ↗")) : null,
-    el("button", { type: "button", class: "chip", title: t("Ocultar até a próxima versão", "Hide until the next version"), "aria-label": t("Fechar", "Close"), onclick: dismiss }, "×"),
+    el("span", { class: "upd-local" }, t(`(você usa a ${info.local})`, `(you have ${info.local})`)),
+    info.notes ? el("span", { class: "upd-notes", title: info.notes }, info.notes) : null,
+    info.url ? el("button", { type: "button", class: "btn primary sm", onclick: () => void openExternal(info.url!) }, t("Baixar ↗", "Download ↗")) : null,
+    el("button", { type: "button", class: "ibtn", title: t("Ocultar até a próxima versão", "Hide until the next version"), "aria-label": t("Fechar", "Close"), onclick: dismiss }, "×"),
   );
   if (banner) banner.replaceWith(next);
   else document.body.append(next);

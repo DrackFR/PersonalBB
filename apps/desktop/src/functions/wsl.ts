@@ -60,8 +60,8 @@ register({
   title: ["Biblioteca de modelos", "Sample library"],
   usage: "WSL",
   help: [
-    "Biblioteca de workspaces prontos e telas de exemplo, no leiaute do terminal: categorias à esquerda (áreas, regiões, temas) com a contagem, busca na barra laranja e cartões com o esquema das telas, a finalidade e as funções. Um cartão abre o workspace (painéis ligados no grupo A) ou a tela.",
-    "Library of ready workspaces and sample screens, in the terminal's layout: categories on the left (areas, regions, themes) with counts, search in the orange bar, and cards with a sketch of the screens, what they are for and their functions. A card opens the workspace (panels linked in group A) or the screen.",
+    "Biblioteca de workspaces prontos e telas de exemplo, no leiaute do terminal: categorias à esquerda (áreas, regiões, temas) com a contagem, busca no campo no topo e cartões com o esquema das telas, a finalidade e as funções. Um cartão abre o workspace (painéis ligados no grupo A) ou a tela.",
+    "Library of ready workspaces and sample screens, in the terminal's layout: categories on the left (areas, regions, themes) with counts, search in the field at the top, and cards with a sketch of the screens, what they are for and their functions. A card opens the workspace (panels linked in group A) or the screen.",
   ],
   render(v) {
     let cat = "feat";
@@ -84,7 +84,7 @@ register({
       (!q || `${c.title} ${c.blurb} ${c.fns.join(" ")}`.toLowerCase().includes(q)));
     const nav = el("nav", { class: "wsl-nav" });
     const grid = el("div", { class: "wsl-grid" });
-    const search = el("input", { class: "wsl-q", placeholder: t("Buscar em todos os modelos", "Search All Sample Worksheets"), spellcheck: "false" }) as HTMLInputElement;
+    const search = el("input", { class: "field lg wsl-q", placeholder: t("Buscar em todos os modelos", "Search All Sample Worksheets"), spellcheck: "false" }) as HTMLInputElement;
     search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); if (q) cat = "all"; paint(); });
     search.addEventListener("keydown", (e) => e.stopPropagation());
     const count = (k: string) => (k === "all" ? cards.length : cards.filter((c) => c.cats.includes(k)).length);
@@ -103,7 +103,7 @@ register({
         el("div", { class: "wsl-t" }, `${c.n}: ${c.title}`),
         el("div", { class: "wsl-b" }, c.blurb),
         el("div", { class: "wsl-tags" }, c.fns.join(", ")),
-        el("div", { class: "wsl-f" }, el("span", { class: "wsl-a" }, el("i", {}), " PERSONALBB"), el("span", { class: "wsl-d" }, c.cats.includes("feat") ? t("workspace", "workspace") : t("tela", "screen"))))));
+        el("div", { class: "wsl-f" }, el("span", { class: "pill wsl-a" }, el("span", { class: "dot" }), " PERSONALBB"), el("span", { class: "wsl-d" }, c.cats.includes("feat") ? t("workspace", "workspace") : t("tela", "screen"))))));
       v.setExport(() => ({ name: "WSL", header: ["n", "nome", "funcoes", "descricao"], rows: visible().map((c) => [c.n, c.title, c.fns.join(" "), c.blurb]) }));
     }
     v.tool.replaceChildren(head(backHint(), redBar({ acts: [menuAct(null, t("Exportar", "Export"), () => [

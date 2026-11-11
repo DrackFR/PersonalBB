@@ -6,19 +6,8 @@ import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
 import type { ExportData, View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-
-function ensureStyle() {
-  if (document.getElementById("hdsi-style")) return;
-  document.head.append(el("style", { id: "hdsi-style" },
-    ".hdsi-build { padding: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 720px; }" +
-    ".hdsi-build p { margin: 0; color: var(--text-secondary); line-height: 1.4; }" +
-    ".hdsi-bar { height: 6px; background: var(--bg-raised); border: 1px solid var(--border); }" +
-    ".hdsi-bar > div { height: 100%; background: var(--accent); width: 0; }" +
-    ".hdsi-phase { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }" +
-    "table.grid td.hdsi-mgr { cursor: pointer; text-decoration: underline dotted; }" +
-    "table.grid tr.hdsi-new td:first-child { font-weight: 600; }" +
-    ".hdsi-search { display: flex; flex-direction: column; gap: 4px; }"));
-}
+import { ownCard, ownCards, ownHead, ownSect, ownTable, ownTabs } from "./ownkit";
+import "./ownership.css";
 
 const usd = (x: number | null | undefined) => (x == null ? null : `US$ ${big(x)}`);
 const shares = (x: number | null | undefined) => (x == null ? null : big(x));
@@ -51,7 +40,6 @@ register({
     "Institutional managers reporting the US stock on SEC Form 13F: ranked by reported value, with manager name and CIK, shares, value in US$, % of the total reported by institutions, share change against the previous quarter (new position, increase, decrease and who sold out), put/call value shown apart and amendment flags (RESTATEMENT replaces the original; NEW HOLDINGS adds). Click a manager to see its 13F portfolio (top positions by value, issuer, CUSIP, ticker, % of portfolio, change and positions sold out); the search finds managers by name. 13F is quarterly, filed up to 45 days after quarter end, and covers only long positions in US-listed equities of managers with over US$100 million — no short positions, no smaller investors; options are excluded from shares and value; values in US$ at quarter-end prices. The base comes from the SEC Form 13F data sets (≈100 MB per quarter), downloaded once when you click \"Download 13F base\"; the ticker is mapped to a CUSIP through the SEC fails-to-deliver files. US stocks only (e.g. AAPL US); for B3 use HDS and FHLD.",
   ],
   async render(v) {
-    ensureStyle();
     const sec = v.ctx.security!;
     if (!/\.US$/.test(sec)) {
       return emptyState(v,
@@ -60,14 +48,14 @@ register({
         ["AAPL US HDSI", `${sec} HDS`, `FHLD ${sec}`]);
     }
     let cusip = "";
-    const search = el("input", { placeholder: t("buscar gestora…", "search manager…"), style: { width: "150px" } }) as HTMLInputElement;
+    const search = el("input", { class: "field sm", placeholder: t("buscar gestora…", "search manager…"), style: { width: "150px" } }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") void showSearch(v, search.value.trim(), () => void load()); });
-    const cusipIn = el("input", { placeholder: "CUSIP", maxlength: "9", style: { width: "90px", textTransform: "uppercase" },
+    const cusipIn = el("input", { class: "field sm", placeholder: "CUSIP", maxlength: "9", style: { width: "90px", textTransform: "uppercase" },
                                   title: t("Força o CUSIP se o ticker for mapeado errado", "Force the CUSIP when the ticker maps wrongly") }) as HTMLInputElement;
     cusipIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { cusip = cusipIn.value.trim().toUpperCase(); void load(); } });
-    v.tool.replaceChildren(
-      el("button", { class: "chip", onclick: () => void load() }, t("Detentores", "Holders")),
-      el("span", { style: { width: "6px" } }), search, cusipIn,
+    v.tool.replaceChildren(ownTabs(v, "HDSI"),
+      el("button", { class: "chip", title: t("Recarregar os detentores", "Reload the holders"), onclick: () => void load() }, t("Detentores", "Holders")),
+      el("span", { class: "tb-gap" }), search, cusipIn, el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", title: t("Procura um conjunto 13F mais novo na SEC e reconstrói a base", "Look for a newer 13F set at the SEC and rebuild the base"),
                      onclick: () => void startBuild(v, { refresh: true }, () => void load()) }, t("Atualizar base", "Update base")));
     const load = async () => {
@@ -117,11 +105,11 @@ function renderBuild(v: View, d: any, done: () => void) {
         : failed
           ? t(`Falha na atualização — a base anterior (${per}) continua em uso.`, `Update failed — the previous base (${per}) is still in use.`)
           : t(`Base 13F do trimestre ${per}.`, `13F base for quarter ${per}.`)),
-      el("div", {}, el("button", { class: "chip", onclick: done }, t("← Detentores", "← Holders"))),
+      el("div", {}, el("button", { class: "btn", onclick: done }, t("← Detentores", "← Holders"))),
     ];
   } else {
-    const prev = el("input", { type: "checkbox", checked: true }) as HTMLInputElement;
-    const btn = el("button", { class: "btn", disabled: running ? true : undefined }, t("Baixar base 13F (≈100 MB)", "Download 13F base (≈100 MB)")) as HTMLButtonElement;
+    const prev = el("input", { type: "checkbox", class: "switch", checked: true }) as HTMLInputElement;
+    const btn = el("button", { class: "btn primary", disabled: running ? true : undefined }, t("Baixar base 13F (≈100 MB)", "Download 13F base (≈100 MB)")) as HTMLButtonElement;
     btn.onclick = () => { btn.disabled = true; void startBuild(v, { previous: prev.checked }, done); };
     intro = [
       el("p", {}, t(
@@ -131,7 +119,7 @@ function renderBuild(v: View, d: any, done: () => void) {
       el("div", {}, btn),
     ];
   }
-  fill(v.body, el("div", { class: "hdsi-build" },
+  fill(v.body, el("div", { class: "hdsi-build card" },
     ...intro,
     running || d.job ? el("div", { class: "hdsi-bar" }, bar) : null,
     phase,
@@ -208,27 +196,28 @@ function renderHolders(v: View, d: any, open: (cik: number) => void) {
   ];
   const exits: any[] = d.exits ?? [];
   const prev = d.previous_period;
+  const q = (pt: string, en: string) => t(pt, en);
   fill(v.body,
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
-      el("span", { class: "covchip", title: d.cusip_from === "manual" ? t("CUSIP informado", "CUSIP given") : t("CUSIP pelo arquivo de fails-to-deliver da SEC", "CUSIP from the SEC fails-to-deliver file") },
-        `CUSIP ${d.cusip}${d.class ? ` · ${d.class}` : ""}`),
-      el("span", { class: "covchip" }, `${t("Trimestre", "Quarter")} ${date(d.period)}${prev ? ` · ${t("anterior", "prev.")} ${date(prev)}` : ""}`),
-      el("span", { class: "covchip" }, `${num(d.holders, 0)} ${t("gestoras", "managers")}${d.prev_holders != null ? ` (${t("antes", "before")} ${num(d.prev_holders, 0)})` : ""}`),
-      el("span", { class: "covchip" }, `${t("Total", "Total")} ${usd(d.total_value_usd)} · ${shares(d.total_shares)} ${t("ações", "sh")}`),
-      d.new_holders != null ? el("span", { class: "covchip" }, `${t("Novas", "New")} ${d.new_holders} · ${t("zeraram", "sold out")} ${d.exits_count}`) : null,
-      d.truncated ? el("span", { class: "covchip down", title: t("Tabela, ordenação e exportação cobrem só as maiores por valor", "Table, sorting and export cover only the largest by value") },
-        t(`top ${rows.length} de ${num(d.holders, 0)}`, `top ${rows.length} of ${num(d.holders, 0)}`)) : null,
-      o.put_value_usd || o.call_value_usd ? el("span", { class: "covchip", title: t("Opções ficam fora do ranking", "Options are left out of the ranking") },
-        `Puts ${usd(o.put_value_usd)} (${o.put_holders}) · Calls ${usd(o.call_value_usd)} (${o.call_holders})`) : null),
-    rows.length ? table(rows, cols, { fit: true, sortable: true, numbered: true, rowClass: (r) => (r.change === "new" ? "hdsi-new" : ""),
-                                      onRow: (r) => open(r.cik) })
+    ownHead(d.ticker, d.issuer, [["CUSIP", `${d.cusip}${d.class ? ` · ${d.class}` : ""}`],
+      [q("Trimestre", "Quarter"), `${date(d.period)}${prev ? ` · ${q("anterior", "prev.")} ${date(prev)}` : ""}`]]),
+    d.truncated ? el("div", { class: "note warn" }, t(`Tabela, ordenação e exportação cobrem só as ${rows.length} maiores por valor de ${num(d.holders, 0)}.`,
+      `Table, sorting and export cover only the ${rows.length} largest by value of ${num(d.holders, 0)}.`)) : null,
+    ownCards(
+      ownCard(t("Gestoras", "Managers"), [[t("Gestoras", "Managers"), num(d.holders, 0)], [t("Antes", "Before"), d.prev_holders == null ? null : num(d.prev_holders, 0)],
+        [t("Valor declarado", "Reported value"), usd(d.total_value_usd)], [t("Ações", "Shares"), shares(d.total_shares)]], "13F"),
+      ownCard(t("Movimento no trimestre", "Quarter change"), [[t("Novas posições", "New positions"), d.new_holders == null ? null : String(d.new_holders), "up"],
+        [t("Zeraram", "Sold out"), d.exits_count == null ? null : String(d.exits_count), "down"]]),
+      ownCard(t("Opções (fora do ranking)", "Options (outside the ranking)"), [[`Puts (${o.put_holders ?? 0})`, usd(o.put_value_usd)], [`Calls (${o.call_holders ?? 0})`, usd(o.call_value_usd)]],
+        t("fora das ações e do valor", "not in shares or value"))),
+    ownSect(t("Maiores detentores", "Largest holders")),
+    rows.length ? ownTable(table(rows, cols, { fit: true, sortable: true, numbered: true, rowClass: (r) => (r.change === "new" ? "hdsi-new" : ""),
+                                      onRow: (r) => open(r.cik) }))
       : el("div", { class: "empty" }, t("Nenhuma gestora 13F declarou este CUSIP no trimestre", "No 13F manager reported this CUSIP this quarter")),
-    exits.length ? el("div", { class: "sect" }, t("Zeraram a posição no trimestre", "Sold out this quarter"),
-      d.exits_count > exits.length ? ` · ${t(`maiores ${exits.length} de ${num(d.exits_count, 0)}`, `largest ${exits.length} of ${num(d.exits_count, 0)}`)}` : "") : null,
-    exits.length ? table(exits, [
+    exits.length ? ownSect(`${t("Zeraram a posição no trimestre", "Sold out this quarter")}${d.exits_count > exits.length ? ` · ${t(`maiores ${exits.length} de ${num(d.exits_count, 0)}`, `largest ${exits.length} of ${num(d.exits_count, 0)}`)}` : ""}`) : null,
+    exits.length ? ownTable(table(exits, [
       { key: "manager", label: t("Gestora", "Manager"), cls: () => "hdsi-mgr" },
       { key: "prev_shares", label: t("Ações antes", "Shares before"), num: true, fmt: shares },
-      { key: "prev_value_usd", label: t("Valor antes", "Value before"), num: true, fmt: usd }], { fit: true, onRow: (r) => open(r.cik) }) : null,
+      { key: "prev_value_usd", label: t("Valor antes", "Value before"), num: true, fmt: usd }], { fit: true, onRow: (r) => open(r.cik) })) : null,
     el("div", { class: "note" }, (d.notes ?? []).join(" ")));
   v.setExport(() => tableExport(`${d.ticker}_13f_${d.period}${d.truncated ? `_top${rows.length}` : ""}`, rows, cols));
   v.status({ source: d.source, published: d.period, ingested: d.built_at,
@@ -263,22 +252,21 @@ async function showManager(v: View, cik: number, back: () => void) {
     ];
     const sold: any[] = d.sold_out ?? [];
     fill(v.body,
-      el("div", { class: "chips", style: { padding: "6px 8px" } },
-        el("button", { class: "chip", onclick: back }, t("← Detentores", "← Holders")),
-        el("span", { class: "covchip" }, `CIK ${d.cik}`),
-        el("span", { class: "covchip" }, `${t("Trimestre", "Quarter")} ${date(d.period)}${d.previous_period ? ` · ${t("anterior", "prev.")} ${date(d.previous_period)}` : ""}`),
-        el("span", { class: "covchip" }, `${num(d.positions, 0)} ${t("posições", "positions")} · ${usd(d.total_value_usd)}`),
-        d.truncated ? el("span", { class: "covchip down", title: t("Tabela, ordenação e exportação cobrem só as maiores por valor", "Table, sorting and export cover only the largest by value") },
-          t(`top ${rows.length} de ${num(d.positions, 0)}`, `top ${rows.length} of ${num(d.positions, 0)}`)) : null,
-        ...(d.filings ?? []).map((f: any) => el("a", { class: "covchip", href: f.link, target: "_blank", rel: "noopener noreferrer" },
-          `${f.form} ${date(f.filed)}${f.amendment_type ? ` (${f.amendment_type})` : ""} ↗`))),
-      table(rows, cols, { fit: true, sortable: true, numbered: true, sec: (r) => (r.ticker ? `${r.ticker}.US` : null),
-                          onRow: (r) => { if (r.ticker) v.link(`${r.ticker}.US`); } }),
-      sold.length ? el("div", { class: "sect" }, t("Posições zeradas no trimestre", "Positions sold out this quarter")) : null,
-      sold.length ? table(sold, [
+      el("div", { class: "own-sect" }, el("button", { class: "btn", onclick: back }, t("← Detentores", "← Holders")),
+        el("div", { class: "chips" }, ...(d.filings ?? []).map((f: any) => el("a", { class: "covchip", href: f.link, target: "_blank", rel: "noopener noreferrer" },
+          `${f.form} ${date(f.filed)}${f.amendment_type ? ` (${f.amendment_type})` : ""} ↗`)))),
+      ownHead(`CIK ${d.cik}`, d.manager, [[t("Trimestre", "Quarter"), `${date(d.period)}${d.previous_period ? ` · ${t("anterior", "prev.")} ${date(d.previous_period)}` : ""}`],
+        [t("Posições", "Positions"), `${num(d.positions, 0)} · ${usd(d.total_value_usd)}`]]),
+      d.truncated ? el("div", { class: "note warn" }, t(`Tabela, ordenação e exportação cobrem só as ${rows.length} maiores por valor de ${num(d.positions, 0)}.`,
+        `Table, sorting and export cover only the ${rows.length} largest by value of ${num(d.positions, 0)}.`)) : null,
+      ownSect(t("Maiores posições", "Largest positions")),
+      ownTable(table(rows, cols, { fit: true, sortable: true, numbered: true, sec: (r) => (r.ticker ? `${r.ticker}.US` : null),
+                          onRow: (r) => { if (r.ticker) v.link(`${r.ticker}.US`); } })),
+      sold.length ? ownSect(t("Posições zeradas no trimestre", "Positions sold out this quarter")) : null,
+      sold.length ? ownTable(table(sold, [
         { key: "ticker", label: "Ticker", width: "70px" }, { key: "cusip", label: "CUSIP", width: "86px" },
         { key: "prev_shares", label: t("Ações antes", "Shares before"), num: true, fmt: shares },
-        { key: "prev_value_usd", label: t("Valor antes", "Value before"), num: true, fmt: usd }], { fit: true }) : null,
+        { key: "prev_value_usd", label: t("Valor antes", "Value before"), num: true, fmt: usd }], { fit: true })) : null,
       el("div", { class: "note" }, t(
         "Carteira 13F: só posições compradas em ações e opções listadas nos EUA, pelo preço do fim do trimestre; opções fora do valor e do %. Clique numa linha para carregar o ticker nos painéis do grupo.",
         "13F portfolio: long positions in US-listed equities and options only, at quarter-end prices; options excluded from value and %. Click a row to load the ticker into the group's panels.")));
@@ -309,10 +297,9 @@ async function showSearch(v: View, q: string, back: () => void) {
     ];
     v.subtitle(q ? `${t("Gestoras", "Managers")}: ${q}` : t("Maiores gestoras 13F", "Largest 13F managers"));
     fill(v.body,
-      el("div", { class: "chips", style: { padding: "6px 8px" } },
-        el("button", { class: "chip", onclick: back }, t("← Detentores", "← Holders")),
-        el("span", { class: "covchip" }, `${t("Trimestre", "Quarter")} ${date(d.period)}`)),
-      rows.length ? table(rows, cols, { fit: true, sortable: true, onRow: (r) => void showManager(v, r.cik, back) })
+      el("div", { class: "own-sect" }, el("button", { class: "btn", onclick: back }, t("← Detentores", "← Holders")),
+        el("span", { class: "own-note" }, `${t("Trimestre", "Quarter")} ${date(d.period)}`)),
+      rows.length ? ownTable(table(rows, cols, { fit: true, sortable: true, onRow: (r) => void showManager(v, r.cik, back) }))
         : el("div", { class: "empty" }, t("Nenhuma gestora encontrada", "No manager found")));
     if (rows.length) v.setExport(() => tableExport(`13f_managers_${(q || "top").replace(/[^\w.-]+/g, "_")}_${d.period}`, rows, cols));
   } catch (e) {

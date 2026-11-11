@@ -4,21 +4,11 @@ import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import { kpiTile, ownCard, ownCards, ownHead, segOf } from "./ownkit";
+import "./ownership.css";
 
 type Kind = "price" | "multiple" | "pct" | "money" | "count";
 interface Metric { key: string; pt: string; en: string; kind: Kind; value: number | null; basis: "provided" | "computed" | null; note: string | null }
-
-// Panel-local classes (styles.css is shared; keep it untouched).
-function ensureStyle() {
-  if (document.getElementById("fii-style")) return;
-  document.head.append(el("style", { id: "fii-style" },
-    ".fii-calc .v { font-style: italic; }" +
-    ".fii-sect { padding: 8px 8px 2px; color: var(--label); font-size: 11px; text-transform: uppercase; }" +
-    ".fii-chart { padding: 2px 8px; }" +
-    ".fii-chart svg { display: block; width: 100%; max-width: 900px; height: auto; }" +
-    "table.grid tr.fii-target td { background: var(--select, var(--bg-raised)); font-weight: 600; }" +
-    "table.grid tr.fii-agg td { background: var(--bg-raised); color: var(--text-secondary); }"));
-}
 
 export const fmtKind = (kind: Kind) => (x: number | null | undefined): string | null => {
   if (x === null || x === undefined) return null;
@@ -75,7 +65,7 @@ export function barChart(data: Bar[], fmt: (x: number) => string, opts: { height
       if (d.stack && d.stack > 0) {
         const base = Math.max(v, 0);
         g.append(mk("rect", { x, y: y(base + d.stack), width: bw - 4, height: Math.max(1, y(base) - y(base + d.stack)),
-                              fill: opts.stackColor ?? "var(--editable)" }));
+                              fill: opts.stackColor ?? "var(--series-4)" }));
       }
     }
     // invisible hit area so the tooltip works on short bars too
@@ -123,7 +113,6 @@ register({
   ],
   tails: FII_TABS.map(([k]) => k),
   async render(v) {
-    ensureStyle();
     const tab = FII_TABS.find(([k]) => v.ctx.tails.includes(k)) ?? FII_TABS[0];
     const [key, , , path, draw] = tab;
     const load = async (refresh = false) => {
@@ -136,9 +125,9 @@ register({
       }
     };
     v.tool.replaceChildren(
-      ...FII_TABS.map(([k, pt, en]) => el("button", { class: `chip ${k === key ? "on" : ""}`,
-        onclick: () => v.retail([...v.ctx.tails.filter((x) => !FII_TABS.some(([kk]) => kk === x)), k]) }, t(pt, en))),
-      el("span", { style: { width: "8px" } }),
+      segOf(FII_TABS.map(([k, pt, en]) => ({ label: t(pt, en), on: k === key,
+        run: () => v.retail([...v.ctx.tails.filter((x) => !FII_TABS.some(([kk]) => kk === x)), k]) }))),
+      el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => v.run("FIIS") }, t("Lista FIIs", "FII list")),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
     await load();
@@ -151,11 +140,9 @@ function renderFii(v: View, d: any) {
   v.subtitle(d.name ?? d.symbol);
   const price = metrics.find((m) => m.key === "price");
 
-  const tiles = el("div", { class: "tiles" }, metrics.map((m) =>
-    el("div", { class: `tile ${m.basis === "computed" ? "fii-calc" : ""}`, title: [basisText(m.basis), m.note].filter(Boolean).join(" · ") },
-      el("div", { class: "t" }, el("span", {}, t(m.pt, m.en)), el("span", { class: "u" }, m.basis === "computed" ? t("calc.", "calc.") : "brapi")),
-      el("div", { class: `v ${m.value === null ? "muted" : ""}` }, fmtKind(m.kind)(m.value) ?? "—"),
-      m.note ? el("div", { class: "m" }, m.note) : null)));
+  const tiles = el("div", { class: "kpis" }, metrics.map((m) =>
+    kpiTile(t(m.pt, m.en), fmtKind(m.kind)(m.value), m.note ?? (m.basis === "computed" ? t("calculado", "computed") : "brapi"),
+      { calc: m.basis === "computed", missing: m.value === null, title: [basisText(m.basis), m.note].filter(Boolean).join(" · ") })));
 
   // Rendimentos chart: 24 complete months; amortizações stacked in orange.
   const months: any[] = d.monthly ?? [];
@@ -167,7 +154,7 @@ function renderFii(v: View, d: any) {
           + (m.amortizacao ? ` · ${t("amortização", "amortization")} R$ ${num(m.amortizacao, 4)}` : ""),
     })), (x) => num(x, 2))) : null;
   const c = d.consistency;
-  const consChips = c ? el("div", { class: "chips", style: { padding: "2px 8px 6px" } },
+  const consChips = c ? el("div", { class: "chips", style: { padding: "2px var(--pad) 8px" } },
     el("span", { class: "covchip", title: t("Janela: 12 meses completos anteriores ao mês corrente (data-com)", "Window: 12 complete months before the current one (last-cum date)") },
       `${t("Janela", "Window")} ${c.window?.[0] ?? ""}…${c.window?.[1] ?? ""}`),
     el("span", { class: "covchip" }, `${t("Meses pagos", "Months paid")}: ${c.months_paid ?? "—"}/12`),
@@ -189,7 +176,7 @@ function renderFii(v: View, d: any) {
     { key: "revenue_share", label: t("% receita", "% revenue"), num: true, fmt: (x) => (x == null ? null : pct(x, 1)) },
   ];
   const props = pr?.properties?.length ? [
-    el("div", { class: "fii-sect" }, `${t("Imóveis", "Properties")} · ${t("informe de", "report")} ${date(pr.reference_date)} · ${pr.count ?? pr.properties.length}`
+    el("div", { class: "sect" }, `${t("Imóveis", "Properties")} · ${t("informe de", "report")} ${date(pr.reference_date)} · ${pr.count ?? pr.properties.length}`
       + ` · ${t("vacância física", "physical vacancy")} ${pr.vacancy_rate != null ? pct(pr.vacancy_rate, 2) : "—"}`),
     table(pr.properties, propCols, { sortable: true }),
   ] : [];
@@ -208,7 +195,7 @@ function renderFii(v: View, d: any) {
   ];
   const peerRows = peer ? [...(peer.target ? [{ ...peer.target, role: "target" }] : []), ...peer.rows] : [];
   const peerBlock = peer && peer.segment ? [
-    el("div", { class: "fii-sect" }, `${t("Pares", "Peers")} · ${peer.by === "segment" ? t("segmento", "segment") : t("tipo", "type")} ${peer.by === "segment" ? peer.segment : typeLabel(peer.segment)}`
+    el("div", { class: "sect" }, `${t("Pares", "Peers")} · ${peer.by === "segment" ? t("segmento", "segment") : t("tipo", "type")} ${peer.by === "segment" ? peer.segment : typeLabel(peer.segment)}`
       + ` · ${peer.rows.length}/${peer.count} · ${t("valores da brapi", "brapi values")}`),
     peerRows.length > 1 ? table(peerRows, peerCols, { sortable: true, rowClass: (r) => (r.role === "target" ? "fii-target" : ""),
                                                        onRow: (r) => r.symbol !== d.symbol && v.run(`${r.symbol} FII`),
@@ -220,30 +207,17 @@ function renderFii(v: View, d: any) {
 
   const errs: string[] = d.errors ?? [];
   fill(v.body,
-    el("div", { class: "hero" },
-      el("span", { class: "name" }, d.name ?? d.symbol),
-      price?.value != null ? el("span", { class: "px" }, `R$ ${num(price.value, 2)}`) : null,
-      d.price?.date ? el("span", { class: "muted" }, date(d.price.date)) : null),
-    d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
-    errs.length ? el("div", { class: "chips", style: { padding: "4px 8px" } }, errs.map((e) => el("span", { class: "covchip down" }, e))) : null,
-    el("div", { class: "cols" },
-      el("dl", { class: "kv" },
-        ...kv("Ticker", d.symbol),
-        ...kv("CNPJ", p.cnpj),
-        ...kv(t("Segmento", "Segment"), p.segment),
-        ...kv(t("Tipo", "Type"), typeLabel(p.segment_type)),
-        ...kv(t("Mandato", "Mandate"), p.mandate),
-        ...kv(t("Gestão", "Management"), p.management),
-        ...kv(t("Indicadores em", "Indicators as of"), p.as_of ? date(p.as_of) : null)),
-      el("dl", { class: "kv" },
-        ...kv(t("Administrador", "Administrator"), a.name),
-        ...kv(t("CNPJ adm.", "Admin CNPJ"), a.cnpj),
-        ...kv(t("Cidade/UF", "City/State"), a.city ? `${a.city}${a.state ? "/" + a.state : ""}` : null),
-        ...kv("Site", a.website),
-        ...kv("E-mail", a.email),
-        ...kv(t("Telefone", "Phone"), a.phone))),
+    ownHead(d.symbol, d.name, [price?.value != null ? [t("Cotação", "Price"), `R$ ${num(price.value, 2)}${d.price?.date ? ` · ${date(d.price.date)}` : ""}`] : null,
+      p.segment ? [t("Segmento", "Segment"), p.segment] : null, typeLabel(p.segment_type) ? [t("Tipo", "Type"), typeLabel(p.segment_type)] : null]),
+    d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
+    ...errs.map((e) => el("div", { class: "note warn" }, e)),
     tiles,
-    el("div", { class: "fii-sect" }, t("Rendimentos mensais (R$/cota, por data-com)", "Monthly distributions (R$/unit, by last-cum date)")),
+    ownCards(
+      ownCard(t("Cadastro", "Registry"), [["Ticker", d.symbol], ["CNPJ", p.cnpj], [t("Segmento", "Segment"), p.segment], [t("Tipo", "Type"), typeLabel(p.segment_type)],
+        [t("Mandato", "Mandate"), p.mandate], [t("Gestão", "Management"), p.management], [t("Indicadores em", "Indicators as of"), p.as_of ? date(p.as_of) : null]]),
+      ownCard(t("Administrador", "Administrator"), [[t("Nome", "Name"), a.name], [t("CNPJ adm.", "Admin CNPJ"), a.cnpj],
+        [t("Cidade/UF", "City/State"), a.city ? `${a.city}${a.state ? "/" + a.state : ""}` : null], ["Site", a.website], ["E-mail", a.email], [t("Telefone", "Phone"), a.phone]])),
+    sect("Rendimentos mensais (R$/cota, por data-com)", "Monthly distributions (R$/unit, by last-cum date)"),
     chart ?? el("div", { class: "note" }, t("Rendimentos indisponíveis na fonte.", "Distributions not available from the source.")),
     consChips,
     ...props,
@@ -314,7 +288,7 @@ export function lineChart(pts: Pt[], fmt: (x: number) => string, opts: { height?
   return svg;
 }
 
-const PALETTE = ["var(--g-c)", "var(--g-a)", "var(--g-b)", "var(--g-d)", "var(--g-e)", "var(--g-f)", "var(--accent)", "var(--editable)"];
+const PALETTE = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)", "var(--series-7)", "var(--series-8)"];
 
 /** Stacked bars per period; a null part is simply not drawn (unpriced / absent), with a legend. */
 export function stackedBars(rows: { label: string; parts: Record<string, number | null> }[], keys: string[], name: (k: string) => string,
@@ -349,7 +323,7 @@ export function stackedBars(rows: { label: string; parts: Record<string, number 
   });
   return el("div", { class: "fii-chart" }, svg,
     el("div", { class: "chips" }, keys.map((k, j) => el("span", { class: "covchip" },
-      el("span", { style: { display: "inline-block", width: "8px", height: "8px", background: PALETTE[j % PALETTE.length], marginRight: "4px" } }), name(k)))));
+      el("span", { class: "fii-legend-sq", style: { background: PALETTE[j % PALETTE.length] } }), name(k)))));
 }
 
 const ASSET_CLASS: Record<string, [string, string]> = {
@@ -371,11 +345,11 @@ const REPORT_LINE: Record<string, [string, string]> = {
 };
 const lineName = (k: string) => (REPORT_LINE[k] ? t(...REPORT_LINE[k]) : k);
 
-const sect = (pt: string, en: string, extra = "") => el("div", { class: "fii-sect" }, t(pt, en) + (extra ? ` · ${extra}` : ""));
+const sect = (pt: string, en: string, extra = "") => el("div", { class: "sect" }, t(pt, en) + (extra ? ` · ${extra}` : ""));
 const chip = (text: string, title?: string, italic = false) =>
   el("span", { class: "covchip", title, style: italic ? { fontStyle: "italic" } : undefined }, text);
 const errChips = (d: any) => (d.errors?.length ? el("div", { class: "chips", style: { padding: "4px 8px" } }, d.errors.map((e: string) => el("span", { class: "covchip down" }, e))) : null);
-const fixtureNote = (d: any) => (d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null);
+const fixtureNote = (d: any) => (d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null);
 const sectionStatus = (v: View, d: any, base: string) =>
   v.status({ source: d.source, ingested: d.ingested_at, base, ...sourceBadge(d.source, d.ingested_at, 60 * 12, d.stale) });
 
@@ -424,7 +398,7 @@ function renderHistory(v: View, d: any) {
     ...chart("VP/cota (R$)", "NAV/unit (R$)", "nav_per_share", (x) => num(x, 2)),
     ...chart("Cotação no fim do mês (R$)", "Month-end price (R$)", "price", (x) => num(x, 2)),
     vac.length > 1 ? sect("Vacância física por trimestre", "Physical vacancy by quarter") : null,
-    vac.length > 1 ? el("div", { class: "fii-chart" }, lineChart(vac.map((x) => ({ label: x.reference_date, value: x.vacancy_rate })), (x) => pct(x, 1), { color: "var(--editable)" })) : null,
+    vac.length > 1 ? el("div", { class: "fii-chart" }, lineChart(vac.map((x) => ({ label: x.reference_date, value: x.vacancy_rate })), (x) => pct(x, 1), { color: "var(--series-3)" })) : null,
     ind.length ? sect("Indicadores mensais", "Monthly indicators") : null,
     ind.length ? table(ind.slice().reverse(), cols, { sortable: true }) : el("div", { class: "note" }, t("Histórico indisponível na fonte.", "History not available from the source.")));
   v.setExport(() => tableExport(`${d.symbol}_historico`, ind, cols));
@@ -546,7 +520,7 @@ function renderPortfolio(v: View, d: any) {
 }
 
 /** Open a document link in the system browser / a new window (links come from brapi `fields`). */
-const openLink = (url: string) => el("button", { class: "chip", onclick: () => window.open(url, "_blank", "noopener") }, t("abrir", "open"));
+const openLink = (url: string) => el("button", { class: "btn sm", onclick: () => window.open(url, "_blank", "noopener") }, t("abrir", "open"));
 
 function renderReports(v: View, d: any) {
   v.subtitle(d.symbol);
@@ -609,7 +583,6 @@ register({
     "Every FII on brapi Pro (needs BRAPI_TOKEN) with segment, type (paper/brick/hybrid/FoF), price, NAV/unit, P/NAV, 12m yield and unitholders — values provided by brapi. Filter by segment and type and use the SCREEN grammar with the metrics preco, vp_cota, pvp, dy and cotistas (e.g. dy > 10% and pvp < 1 and cotistas > 10000). Each criterion shows coverage; missing-data policy is explicit (exclude or fail). Sort with 'dy' (asc) or '-dy' (desc). Click a row to open the FII.",
   ],
   render(v) {
-    ensureStyle();
     const expr = el("input", { class: "wide", value: v.ctx.tails.join(" ").toLowerCase(), placeholder: "dy > 10% and pvp < 1",
                                "aria-label": t("Expressão", "Expression") }) as HTMLInputElement;
     const seg = el("select", { title: t("Segmento", "Segment") }, el("option", { value: "" }, t("todos os segmentos", "all segments"))) as HTMLSelectElement;
@@ -654,7 +627,7 @@ register({
             d.excluded_missing ? el("span", { class: "covchip" }, `${d.excluded_missing} ${t("excluídos por dado ausente", "excluded for missing data")}`) : null,
             el("span", { class: "covchip", title: d.metrics.join(", ") }, `${t("métricas", "metrics")}: ${d.metrics.join(" ")}`),
             d.fiis.length < d.matches ? el("span", { class: "covchip" }, t(`mostrando ${d.fiis.length}`, `showing ${d.fiis.length}`)) : null),
-          d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
+          d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
           table(d.fiis, cols, { sortable: true, onRow: (r) => v.run(`${r.symbol} FII`) }));
         v.setExport(() => tableExport("fiis", d.fiis, cols));
         v.status({ source: d.source, ingested: d.ingested_at, base: `${t("política", "policy")}: ${d.policy}`,

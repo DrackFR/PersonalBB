@@ -2,7 +2,8 @@
 // (/api/deci). A thesis's target and invalidation prices are SALT rules (above/below, by side) whose state the card
 // shows; decisions link to a thesis and to LEDGER transactions, and get a later review with the price move since the
 // decision computed by the worker. Layout: list on the left, the selected card on the right (stacked when the panel
-// is narrow). Theme tokens only (styles.css / shell.css), so terminal, navy, dark and both modern variants read well.
+// is narrow), in the tone of reference 3: kit badges, KPI tiles (.kpi), cards (.card) and fields; journal.css holds
+// the screen-specific rules. Tokens only, one rule set for both themes.
 import "./journal.css";
 import { api, post, qs } from "../api";
 import { register } from "../command";
@@ -31,13 +32,20 @@ const ACTION: Record<string, [string, string]> = {
 const OUTCOME: Record<string, [string, string]> = { bom: ["Bom", "Good"], ruim: ["Ruim", "Bad"], neutro: ["Neutro", "Neutral"] };
 const UNIT: Record<string, [string, string]> = { qty: ["ações", "shares"], pct: ["% carteira", "% portfolio"], brl: ["R$", "R$"] };
 
-const badge = (cls: string, text: string, title?: string) => el("span", { class: `jr-badge ${cls}`, title }, text);
+/** Kit badge tone of each state class (green = in favour / done, red = against, blue = live, amber = attention). */
+const TONE: Record<string, string> = {
+  "jr-long": "ok", "jr-st-realizada": "ok", "jr-r-disparou": "ok", "jr-o-bom": "ok", "jr-a-compra": "ok", "jr-a-aumentar": "ok",
+  "jr-short": "error", "jr-st-invalidada": "error", "jr-o-ruim": "error", "jr-a-venda": "error", "jr-a-reduzir": "error",
+  "jr-st-ativa": "info", "jr-r-armada": "info", "jr-a-manter": "info",
+  "jr-r-ausente": "warn", "jr-due": "warn",
+};
+const badge = (cls: string, text: string, title?: string) => el("span", { class: `badge ${TONE[cls] ?? ""} jr-badge ${cls}`, title }, text);
 const statusBadge = (s: string) => badge(`jr-st-${s}`, pick(STATUS, s));
 const sideBadge = (s: string) => badge(s === "long" ? "jr-long" : "jr-short", s === "long" ? "LONG" : "SHORT");
 const dots = (n: number | null | undefined) =>
   n ? el("span", { class: "jr-dots", title: t(`Convicção ${n}/5`, `Conviction ${n}/5`) }, "●".repeat(n), el("i", {}, "●".repeat(5 - n))) : el("span", { class: "muted" }, "—");
 const kpi = (label: string, value: string | Node, sub?: string | Node | null, cls = "", title?: string) =>
-  el("div", { class: "jr-kpi", title }, el("div", { class: "jr-kl" }, label), el("div", { class: `jr-kv ${cls}` }, value), sub ? el("div", { class: "jr-ks" }, sub) : null);
+  el("div", { class: "kpi jr-kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v ${cls}`.trim() }, value), sub ? el("div", { class: "kpi-f jr-ks" }, sub) : null);
 const daysTxt = (d: number | null | undefined) =>
   d == null ? "—" : d === 0 ? t("hoje", "today") : d > 0 ? t(`em ${d} d`, `in ${d} d`) : t(`há ${-d} d`, `${-d} d ago`);
 const field = (pt: string, en: string, input: HTMLElement, cls = "") => el("label", { class: cls }, t(pt, en), input);
@@ -157,7 +165,7 @@ register({
     const sideSel = sel([["", t("Ambos os lados", "Both sides")], ["long", "Long"], ["short", "Short"]], "", t("Lado", "Side"));
     sideSel.classList.add("dark-select");
     sideSel.addEventListener("change", () => { side = sideSel.value; void paint(); });
-    const search = el("input", { class: "jr-search", placeholder: t("buscar no título/texto", "search title/text") }) as HTMLInputElement;
+    const search = el("input", { class: "field jr-search", placeholder: t("buscar no título/texto", "search title/text") }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") { text = search.value.trim(); void paint(); } });
     v.tool.replaceChildren(statusChips, sideSel, search,
       el("button", { class: "btn primary", onclick: () => { mode = "new"; paintCard(); } }, t("+ Nova tese", "+ New thesis")));
@@ -173,7 +181,7 @@ register({
     const cols: Col<any>[] = [
       { key: "ticker", label: "Ticker", width: "70px" },
       { key: "title", label: t("Tese", "Thesis"), title: (r) => r.title },
-      { key: "side", label: t("Lado", "Side"), width: "54px", fmt: (x) => sideBadge(x), raw: (r) => r.side },
+      { key: "side", label: t("Lado", "Side"), width: "64px", fmt: (x) => sideBadge(x), raw: (r) => r.side },
       { key: "status", label: "Status", width: "84px", fmt: (x) => statusBadge(x), raw: (r) => r.status },
       { key: "conviction", label: "Conv.", width: "62px", num: true, fmt: (x) => dots(x) },
       { key: "last", label: t("Último", "Last"), width: "68px", num: true, fmt: (x, r) => (r.price_error ? el("span", { class: "down", title: r.price_error }, "—") : num(x)) },
@@ -196,7 +204,7 @@ register({
         if (!rows.some((r) => r.id === selected) && mode === "view" && selected !== pinned) selected = rows[0]?.id ?? 0;
         const up = (d.upcoming_catalysts as any[]).slice(0, 8);
         fill(L.list,
-          up.length ? el("div", { class: "jr-up" }, el("span", { class: "jr-h" }, t("Próximos catalisadores", "Upcoming catalysts")),
+          up.length ? el("div", { class: "jr-up" }, el("span", { class: "cap jr-h" }, t("Próximos catalisadores", "Upcoming catalysts")),
             ...up.map((c) => el("button", { class: "jr-upc", title: `${c.title}`, onclick: () => { selected = c.thesis_id; mode = "view"; void paint(); } },
               el("b", {}, date(c.date)), ` ${c.ticker} · ${c.text}`, el("span", { class: "muted" }, ` (${daysTxt(c.days)})`)))) : null,
           rows.length ? markRows(table(rows, cols, { fit: true, sortable: true, onRow: (r) => { selected = r.id; mode = "view"; save("pbb.tese.sel", r.id); paintCard(); },
@@ -274,7 +282,7 @@ register({
                     onclick: (e: Event) => { e.preventDefault(); v.link(c.ticker); } }, c.ticker),
           el("h3", {}, c.title), sideBadge(c.side), statusBadge(c.status), dots(c.conviction), el("span", { class: "muted" }, `#${c.id}`)),
         ...flags,
-        el("div", { class: "jr-kpis" },
+        el("div", { class: "kpis sm jr-kpis" },
           kpi(t("Atual", "Now"), c.price_error ? "—" : num(c.last), c.price_error ? el("span", { class: "down" }, c.price_error) : `${date(c.last_date)}${c.price_source ? ` · ${c.price_source}` : ""}`),
           kpi(t("Entrada", "Entry"), num(c.entry_price), c.entry_date ? date(c.entry_date) : t("sem preço ao criar", "no price at creation")),
           kpi(closed ? t("P&L (saída)", "P&L (exit)") : t("P&L desde a criação", "P&L since creation"), signed(c.pnl),
@@ -285,15 +293,15 @@ register({
           kpi(t("Horizonte", "Horizon"), c.horizon ? date(c.horizon) : "—", c.days_to_horizon != null ? daysTxt(c.days_to_horizon) : null, c.days_to_horizon != null && c.days_to_horizon < 0 ? "down" : ""),
           kpi(t("Aberta há", "Open for"), `${c.days_open} d`, c.closed_at ? `${t("encerrada", "closed")} ${date(c.closed_at)}` : `${t("desde", "since")} ${date(c.created_at)}`)),
         levelBar(c),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Alertas SALT ligados", "Linked SALT alerts"),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Alertas SALT ligados", "Linked SALT alerts"),
             el("a", { href: "#", class: "jr-link", onclick: (e: Event) => { e.preventDefault(); v.run(`SALT ${c.ticker}`); } }, t("abrir SALT", "open SALT"))),
           ruleRow("target", c.rules.target, c.target, kinds.target), ruleRow("inval", c.rules.inval, c.inval_price, kinds.inval),
           !c.target && !c.inval_price ? el("div", { class: "muted jr-pad" }, t("Sem níveis de preço — nenhum alerta.", "No price levels — no alerts.")) : null),
-        c.inval_text ? el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Condição de invalidação", "Invalidation condition")), el("div", { class: "jr-pad" }, c.inval_text)) : null,
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Catalisadores", "Catalysts")), catList),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Tese", "Thesis")),
+        c.inval_text ? el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Condição de invalidação", "Invalidation condition")), el("div", { class: "jr-pad" }, c.inval_text)) : null,
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Catalisadores", "Catalysts")), catList),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Tese", "Thesis")),
           c.body ? el("div", { class: "jr-md" }, md(c.body)) : el("div", { class: "muted jr-pad" }, t("Sem texto.", "No text."))),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t(`Decisões ligadas (${decs.length})`, `Linked decisions (${decs.length})`),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t(`Decisões ligadas (${decs.length})`, `Linked decisions (${decs.length})`),
             el("a", { href: "#", class: "jr-link", onclick: (e: Event) => { e.preventDefault(); v.run(`DECI ${c.ticker} T${c.id} NOVA`); } }, t("+ decisão", "+ decision"))),
           decs.length ? table(decs, decCols, { onRow: (r) => v.run(`DECI ${r.id}`) }) : el("div", { class: "muted jr-pad" }, t("Nenhuma decisão ligada.", "No linked decision."))),
         el("div", { class: "jr-actions" },
@@ -318,7 +326,7 @@ register({
       const convIn = sel([["", "—"], ...[1, 2, 3, 4, 5].map((n) => [String(n), `${n}`] as [string, string])], c?.conviction ? String(c.conviction) : "3", t("Convicção 1–5", "Conviction 1–5"));
       const alertsIn = el("input", { type: "checkbox", checked: c ? c.alerts : true }) as HTMLInputElement;
       const invalTxt = el("input", { value: c?.inval_text ?? "", class: "wide", placeholder: t("ex.: margem EBITDA < 30% por 2 trimestres", "e.g. EBITDA margin < 30% for 2 quarters") }) as HTMLInputElement;
-      const body = el("textarea", { class: "jr-ta", rows: 10, placeholder: t("# Por quê\n- ponto 1\n- **ponto 2**", "# Why\n- point 1\n- **point 2**") }) as HTMLTextAreaElement;
+      const body = el("textarea", { class: "field jr-ta", rows: 10, placeholder: t("# Por quê\n- ponto 1\n- **ponto 2**", "# Why\n- point 1\n- **point 2**") }) as HTMLTextAreaElement;
       body.value = c?.body ?? "";
       const catRows = el("div", { class: "jr-catrows" });
       const addCat = (k: any = {}) => {
@@ -354,9 +362,9 @@ register({
           field("Horizonte", "Horizon", horizonIn), el("label", { class: "jr-inline" }, alertsIn, t("criar alertas no SALT", "create SALT alerts"))),
         note,
         el("div", { class: "form" }, field("Invalidação (condição em texto)", "Invalidation (text condition)", invalTxt, "jr-grow")),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Catalisadores", "Catalysts"),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Catalisadores", "Catalysts"),
           el("a", { href: "#", class: "jr-link", onclick: (e: Event) => { e.preventDefault(); addCat(); } }, t("+ catalisador", "+ catalyst"))), catRows),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Tese (markdown simples)", "Thesis (markdown-lite)")), body),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Tese (markdown simples)", "Thesis (markdown-lite)")), body),
         el("div", { class: "jr-actions" },
           el("button", { class: "btn primary", onclick: saveIt }, c ? t("Salvar", "Save") : t("Criar tese", "Create thesis")),
           el("button", { class: "btn", onclick: () => { mode = "view"; paintCard(); } }, t("Cancelar", "Cancel"))));
@@ -399,7 +407,7 @@ register({
     const actSel = sel([["", t("Todas as ações", "All actions")], ...Object.keys(ACTION).map((k) => [k, pick(ACTION, k)] as [string, string])], "", t("Ação", "Action"));
     actSel.classList.add("dark-select");
     actSel.addEventListener("change", () => { action = actSel.value; void paint(); });
-    const search = el("input", { class: "jr-search", placeholder: t("buscar (motivo, plano, revisão) ou #tag", "search (reason, plan, review) or #tag") }) as HTMLInputElement;
+    const search = el("input", { class: "field jr-search", placeholder: t("buscar (motivo, plano, revisão) ou #tag", "search (reason, plan, review) or #tag") }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") { text = search.value.trim(); void paint(); } });
     v.tool.replaceChildren(onlyChips, actSel, search,
       el("button", { class: "btn primary", onclick: () => { mode = "new"; paintCard(); } }, t("+ Nova decisão", "+ New decision")));
@@ -465,9 +473,9 @@ register({
         { key: "avg_move", label: t("Mov. médio", "Avg move"), num: true, fmt: (v: number | null) => signed(v), cls: (v: number | null) => sgnCls(v) },
         { key: "avg_grade", label: t("Nota", "Grade"), num: true, fmt: (v: number | null) => num(v, 1) },
       ];
-      const mini = (title: string, rows: any[], c: Col<any>[]) => rows.length ? el("div", { class: "jr-mini" }, el("div", { class: "jr-h" }, title), table(rows, c)) : null;
+      const mini = (title: string, rows: any[], c: Col<any>[]) => rows.length ? el("div", { class: "card jr-mini" }, el("div", { class: "card-h jr-h" }, title), table(rows, c)) : null;
       fill(statsBox,
-        el("div", { class: "jr-kpis" },
+        el("div", { class: "kpis sm jr-kpis" },
           kpi(t("Decisões", "Decisions"), String(o.n), `${o.reviewed} ${t("revisadas", "reviewed")}`),
           kpi(t("A revisar", "Due"), String(o.due), null, o.due ? "warn" : ""),
           kpi(t("Acerto (revisão)", "Hit rate (review)"), pct(o.hit_rate, 0), o.good + o.bad ? `${o.good} ${t("bons", "good")} · ${o.bad} ${t("ruins", "bad")}` : t("sem revisões", "no reviews"),
@@ -520,11 +528,11 @@ register({
       const reviewForm = () => {
         const outIn = sel(Object.keys(OUTCOME).map((k) => [k, pick(OUTCOME, k)] as [string, string]), rv?.outcome ?? (d.signed != null ? (d.signed > 0 ? "bom" : "ruim") : "neutro"));
         const gradeIn = sel([["", "—"], ...[1, 2, 3, 4, 5].map((n) => [String(n), `${n}`] as [string, string])], rv?.grade ? String(rv.grade) : "");
-        const right = el("textarea", { class: "jr-ta", rows: 3, placeholder: t("o que deu certo", "what went right") }) as HTMLTextAreaElement;
-        const wrong = el("textarea", { class: "jr-ta", rows: 3, placeholder: t("o que deu errado", "what went wrong") }) as HTMLTextAreaElement;
+        const right = el("textarea", { class: "field jr-ta", rows: 3, placeholder: t("o que deu certo", "what went right") }) as HTMLTextAreaElement;
+        const wrong = el("textarea", { class: "field jr-ta", rows: 3, placeholder: t("o que deu errado", "what went wrong") }) as HTMLTextAreaElement;
         right.value = rv?.right ?? "";
         wrong.value = rv?.wrong ?? "";
-        return el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, rv ? t("Editar revisão", "Edit review") : t("Revisão", "Review")),
+        return el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, rv ? t("Editar revisão", "Edit review") : t("Revisão", "Review")),
           el("div", { class: "form" }, field("Resultado", "Outcome", outIn), field("Nota 1–5", "Grade 1–5", gradeIn),
             el("span", { class: "muted" }, d.signed != null ? t(`Movimento com sinal até agora: ${signed(d.signed)}`, `Signed move so far: ${signed(d.signed)}`) : "")),
           el("div", { class: "jr-two" }, right, wrong),
@@ -541,27 +549,27 @@ register({
         d.due ? el("div", { class: "jr-flag warn" }, t(`Revisão prevista para ${date(d.review_date)}.`, `Review due on ${date(d.review_date)}.`)) : null,
         d.stop_hit ? el("div", { class: "jr-flag down" }, t(`Preço além do stop do plano (${num(d.plan_stop)}).`, `Price beyond the plan's stop (${num(d.plan_stop)}).`)) : null,
         d.exit_hit ? el("div", { class: "jr-flag up" }, t(`Preço chegou à saída do plano (${num(d.plan_exit)}).`, `Price reached the plan's exit (${num(d.plan_exit)}).`)) : null,
-        el("div", { class: "jr-kpis" },
+        el("div", { class: "kpis sm jr-kpis" },
           kpi(t("Preço na decisão", "Price at decision"), num(d.price), d.price ? `${d.price_basis ?? ""} · ${date(d.price_day)}` : t("sem preço", "no price")),
           kpi(t("Atual", "Now"), d.price_error ? "—" : num(d.last), d.price_error ? el("span", { class: "down" }, d.price_error) : `${date(d.last_date)}${d.price_source ? ` · ${d.price_source}` : ""}`),
           kpi(t("Movimento", "Move"), signed(d.move), d.move_tr != null ? `${t("total", "total")} ${signed(d.move_tr)}` : null, sgnCls(d.move)),
           kpi(t("Com sinal", "Signed"), signed(d.signed), d.direction > 0 ? t("esperava alta", "expected a rise") : t("esperava não subir", "expected no rise"), sgnCls(d.signed)),
           kpi(t("Desde", "Since"), `${d.days_since} d`, null)),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Motivo", "Reason")), el("div", { class: "jr-md" }, md(d.reason))),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Plano", "Plan")),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Motivo", "Reason")), el("div", { class: "jr-md" }, md(d.reason))),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Plano", "Plan")),
           el("div", { class: "jr-pairs" },
             el("span", {}, t("Saída/alvo", "Exit/target")), el("b", {}, num(d.plan_exit)),
             el("span", {}, "Stop"), el("b", {}, num(d.plan_stop)),
             el("span", {}, t("Revisar em", "Review on")), el("b", {}, d.review_date ? date(d.review_date) : "—")),
           d.plan ? el("div", { class: "jr-md" }, md(d.plan)) : null),
-        (d.emotions.length || d.tags.length) ? el("div", { class: "jr-sec jr-pad" },
+        (d.emotions.length || d.tags.length) ? el("div", { class: "card jr-sec jr-pad" },
           ...d.emotions.map((e: string) => el("span", { class: "jr-tag jr-emo" }, e)), ...d.tags.map((g: string) => el("span", { class: "jr-tag" }, `#${g}`))) : null,
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Tese ligada", "Linked thesis")),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Tese ligada", "Linked thesis")),
           d.thesis ? el("a", { href: "#", class: "jr-link jr-pad", onclick: (e: Event) => { e.preventDefault(); v.run(`TESE ${d.thesis.id}`); } },
             `#${d.thesis.id} ${d.thesis.ticker} · ${d.thesis.title} (${pick(STATUS, d.thesis.status)})`) : el("div", { class: "muted jr-pad" }, "—")),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t(`Transações do LEDGER (${d.ledger.length})`, `LEDGER transactions (${d.ledger.length})`)),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t(`Transações do LEDGER (${d.ledger.length})`, `LEDGER transactions (${d.ledger.length})`)),
           d.ledger.length ? table(d.ledger, ledCols) : el("div", { class: "muted jr-pad" }, "—")),
-        rv && mode !== "review" ? el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Revisão", "Review"),
+        rv && mode !== "review" ? el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Revisão", "Review"),
             el("a", { href: "#", class: "jr-link", onclick: (e: Event) => { e.preventDefault(); mode = "review"; paintCard(); } }, t("editar", "edit"))),
           el("div", { class: "jr-pairs" },
             el("span", {}, t("Resultado", "Outcome")), el("b", {}, badge(`jr-o-${rv.outcome}`, pick(OUTCOME, rv.outcome))),
@@ -586,11 +594,11 @@ register({
       const priceIn = numIn(d && d.price_basis === "manual" ? d.price : null, t("auto", "auto"));
       priceIn.title = t("Vazio = preço da transação do LEDGER ligada, senão o fechamento do dia", "Empty = linked LEDGER transaction's price, else that day's close");
       const confIn = sel([["", "—"], ...[1, 2, 3, 4, 5].map((n) => [String(n), `${n}`] as [string, string])], d?.confidence ? String(d.confidence) : "3", t("Confiança 1–5", "Confidence 1–5"));
-      const reason = el("textarea", { class: "jr-ta", rows: 4, placeholder: t("por que agora? o que você sabe que o mercado não precifica?", "why now? what do you know the market does not price?") }) as HTMLTextAreaElement;
+      const reason = el("textarea", { class: "field jr-ta", rows: 4, placeholder: t("por que agora? o que você sabe que o mercado não precifica?", "why now? what do you know the market does not price?") }) as HTMLTextAreaElement;
       reason.value = d?.reason ?? "";
       const exitIn = numIn(d?.plan_exit), stopIn = numIn(d?.plan_stop);
       const revIn = el("input", { type: "date", value: d?.review_date ?? "" }) as HTMLInputElement;
-      const plan = el("textarea", { class: "jr-ta", rows: 2, placeholder: t("plano: quando sair, quando aumentar, o que mudaria a decisão", "plan: when to exit, when to add, what would change the decision") }) as HTMLTextAreaElement;
+      const plan = el("textarea", { class: "field jr-ta", rows: 2, placeholder: t("plano: quando sair, quando aumentar, o que mudaria a decisão", "plan: when to exit, when to add, what would change the decision") }) as HTMLTextAreaElement;
       plan.value = d?.plan ?? "";
       const thesisIn = el("select", { title: t("Tese ligada", "Linked thesis") }) as HTMLSelectElement;
       const ledgerBox = el("div", { class: "jr-ledger" });
@@ -643,12 +651,12 @@ register({
         el("div", { class: "jr-head" }, el("h3", {}, d ? t(`Editar decisão #${d.id}`, `Edit decision #${d.id}`) : t("Nova decisão", "New decision"))),
         el("div", { class: "form" }, field("Data", "Date", dayIn), field("Ticker", "Ticker", tkIn), field("Ação", "Action", actIn),
           field("Tamanho", "Size", sizeIn), field("Unidade", "Unit", unitIn), field("Preço", "Price", priceIn), field("Confiança", "Confidence", confIn)),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Motivo", "Reason")), reason),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Plano", "Plan")),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Motivo", "Reason")), reason),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Plano", "Plan")),
           el("div", { class: "form" }, field("Saída/alvo", "Exit/target", exitIn), field("Stop", "Stop", stopIn), field("Revisar em", "Review on", revIn)), plan),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Emoções", "Emotions")), emoBox,
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Emoções", "Emotions")), emoBox,
           el("div", { class: "form" }, field("Tags (vírgula)", "Tags (comma)", tagsIn, "jr-grow"))),
-        el("div", { class: "jr-sec" }, el("div", { class: "jr-h" }, t("Tese e LEDGER", "Thesis and LEDGER")),
+        el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Tese e LEDGER", "Thesis and LEDGER")),
           el("div", { class: "form" }, field("Tese ligada", "Linked thesis", thesisIn, "jr-grow")), ledgerBox),
         el("div", { class: "jr-actions" },
           el("button", { class: "btn primary", onclick: saveIt }, d ? t("Salvar", "Save") : t("Registrar decisão", "Log decision")),

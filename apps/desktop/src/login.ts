@@ -7,7 +7,8 @@
 //   * troca obrigatória: a new password after signing in with a temporary one (must_change_password);
 //   * first run of the whole system: create the administrator (shows its personal key once).
 // The worker keeps the session (token in Windows Credential Manager); "Sair" signs out. A development checkout (worker
-// without PERSONALBB_REQUIRE_LOGIN) never shows these screens.
+// without PERSONALBB_REQUIRE_LOGIN) never shows these screens. Look: shell/login.css (a centred card on the desk colour).
+import "./shell/login.css";
 import { post } from "./api";
 import {
   activationKeyField, changePasswordForm, errorText, fieldRow, passwordField, refreshSession, refusalText, renewForm, setMsg,
@@ -97,7 +98,7 @@ function showLogin(s: Session) {
     el("button", { type: "button", role: "tab", class: `lg-tab ${on === "signup" ? "on" : ""}`, "aria-selected": String(on === "signup"),
                    onclick: () => go("signup1") }, t("Criar conta", "Create account"))) : null;
   const userInput = () => {
-    const u = el("input", { class: "lg-in", autocomplete: "username", spellcheck: "false", "aria-label": t("Nome de usuário", "Username"),
+    const u = el("input", { class: "lg-in field", autocomplete: "username", spellcheck: "false", "aria-label": t("Nome de usuário", "Username"),
                             value: draft.username }) as HTMLInputElement;
     u.addEventListener("input", () => { draft.username = u.value.trim(); });
     return u;
@@ -122,7 +123,7 @@ function showLogin(s: Session) {
     const user = userInput();
     const pw = passwordField({ autocomplete: "current-password", cls: "lg-in", label: t("Senha", "Password") });
     const msg = el("div", { class: "lg-msg", role: "alert" }, statusText(s));
-    const btn = el("button", { type: "submit", class: "lg-btn" }, t("Entrar", "Sign in")) as HTMLButtonElement;
+    const btn = el("button", { type: "submit", class: "lg-btn btn primary" }, t("Entrar", "Sign in")) as HTMLButtonElement;
     const submit = async (e: Event) => {
       e.preventDefault();
       if (!user.value.trim()) return fail(msg, t("Informe o nome de usuário.", "Enter your username."), user);
@@ -159,7 +160,7 @@ function showLogin(s: Session) {
   // ---------------------------------------------------------------- Criar conta, passo 1
   function signup1() {
     const user = userInput();
-    const display = el("input", { class: "lg-in", autocomplete: "name", value: draft.display, "aria-label": t("Nome para exibição", "Display name") }) as HTMLInputElement;
+    const display = el("input", { class: "lg-in field", autocomplete: "name", value: draft.display, "aria-label": t("Nome para exibição", "Display name") }) as HTMLInputElement;
     const pw1 = passwordField({ autocomplete: "new-password", cls: "lg-in", value: draft.password, label: t("Senha", "Password") });
     const pw2 = passwordField({ autocomplete: "new-password", cls: "lg-in", value: draft.password, label: t("Confirme a senha", "Confirm the password") });
     const meter = strengthMeter();
@@ -185,7 +186,7 @@ function showLogin(s: Session) {
         fieldRow(t("Senha", "Password"), pw1.root, undefined, "lg-label"),
         meter.root,
         fieldRow(t("Confirme a senha", "Confirm the password"), pw2.root, undefined, "lg-label"),
-        el("button", { type: "submit", class: "lg-btn" }, t("Continuar", "Continue")), msg));
+        el("button", { type: "submit", class: "lg-btn btn primary" }, t("Continuar", "Continue")), msg));
     sideText("Escolha um nome de usuário e uma senha só sua: ela vale em todos os seus computadores e também protege as chaves de API que você salvar na conta (o administrador não consegue lê-las). Uma frase longa é mais forte e mais fácil de lembrar do que uma senha curta cheia de símbolos.",
              "Choose a username and a password of your own: it works on all your computers and also protects the API keys you save in the account (not even the administrator can read them). A long phrase is stronger and easier to remember than a short password full of symbols.");
   }
@@ -194,7 +195,7 @@ function showLogin(s: Session) {
   function signup2() {
     const key = activationKeyField("lg-in");
     const msg = el("div", { class: "lg-msg", role: "alert" });
-    const btn = el("button", { type: "submit", class: "lg-btn" }, t("Criar conta", "Create account")) as HTMLButtonElement;
+    const btn = el("button", { type: "submit", class: "lg-btn btn primary" }, t("Criar conta", "Create account")) as HTMLButtonElement;
     const submit = async (e: Event) => {
       e.preventDefault();
       if (!key.complete()) return fail(msg, t("A chave tem 20 caracteres: PBB-XXXXX-XXXXX-XXXXX-XXXXX.", "The key has 20 characters: PBB-XXXXX-XXXXX-XXXXX-XXXXX."), key.input);
@@ -221,7 +222,7 @@ function showLogin(s: Session) {
                                      `Account “${draft.username}”. Enter the activation key the administrator sent you; it sets how many days the license lasts and works only once.`)),
         fieldRow(t("Chave de ativação", "Activation key"), key.root, undefined, "lg-label"),
         el("div", { class: "lg-actions" },
-          el("button", { type: "button", class: "lg-btn lg-btn-2", onclick: () => go("signup1") }, `← ${t("Voltar", "Back")}`), btn),
+          el("button", { type: "button", class: "lg-btn btn lg-btn-2", onclick: () => go("signup1") }, `← ${t("Voltar", "Back")}`), btn),
         msg));
     sideText("Não tem uma chave? Peça ao administrador (função USERS → Chaves de ativação). A chave fica vinculada à sua conta; para renovar a licença depois, você usará uma chave nova.",
              "No key? Ask the administrator (USERS function → Activation keys). The key is tied to your account; to renew the license later you will use a new key.");
@@ -262,7 +263,7 @@ function showLogin(s: Session) {
           if (!notice) return enterTerminal(card.querySelector(".acct-msg")!);
           card.replaceChildren(el("div", { class: "lg-h2" }, t("Senha alterada", "Password changed")),
             el("p", { class: "lg-warn" }, notice),
-            el("button", { type: "button", class: "lg-btn", onclick: () => location.reload() }, t("Abrir o terminal", "Open the terminal")));
+            el("button", { type: "button", class: "lg-btn btn primary", onclick: () => location.reload() }, t("Abrir o terminal", "Open the terminal")));
         },
       }),
       link(`← ${t("Sair desta conta", "Sign out of this account")}`, async () => {
@@ -276,7 +277,7 @@ function showLogin(s: Session) {
   // ---------------------------------------------------------------- primeiro acesso ao sistema
   function bootstrap() {
     const name = userInput();
-    const display = el("input", { class: "lg-in", placeholder: t("opcional", "optional"), "aria-label": t("Nome para exibição", "Display name") }) as HTMLInputElement;
+    const display = el("input", { class: "lg-in field", placeholder: t("opcional", "optional"), "aria-label": t("Nome para exibição", "Display name") }) as HTMLInputElement;
     const msg = el("div", { class: "lg-msg", role: "alert" });
     const submit = async (e: Event) => {
       e.preventDefault();
@@ -290,9 +291,9 @@ function showLogin(s: Session) {
           el("p", { class: "lg-p" }, t("Este computador já está conectado. Sua chave pessoal (mostrada só agora) — use-a como senha para entrar em outros computadores, ou troque-a por uma senha no menu do usuário → Alterar senha:",
                                        "This computer is signed in. Your personal key (shown only now) — use it as the password on other computers, or replace it with a password in the user menu → Change password:")),
           el("div", { class: "lg-newkey" }, key),
-          el("button", { type: "button", class: "lg-btn lg-btn-2", onclick: () => navigator.clipboard?.writeText(key).then(() => toast(t("Chave copiada", "Key copied"))) }, t("Copiar", "Copy")),
+          el("button", { type: "button", class: "lg-btn btn lg-btn-2", onclick: () => navigator.clipboard?.writeText(key).then(() => toast(t("Chave copiada", "Key copied"))) }, t("Copiar", "Copy")),
           el("p", { class: "lg-warn" }, t("Guarde-a num gerenciador de senhas: ela não será mostrada de novo.", "Keep it in a password manager: it will not be shown again.")),
-          el("button", { type: "button", class: "lg-btn", onclick: () => location.reload() }, t("Abrir o terminal", "Open the terminal")));
+          el("button", { type: "button", class: "lg-btn btn primary", onclick: () => location.reload() }, t("Abrir o terminal", "Open the terminal")));
       } catch (err) {
         setMsg(msg, errorText(err), "bad");
       }
@@ -302,7 +303,7 @@ function showLogin(s: Session) {
       el("form", { class: "lg-form", onsubmit: submit },
         fieldRow(t("Nome de usuário", "Username"), name, t("3 a 32 caracteres: letras, números, ponto, _ ou -", "3 to 32 characters: letters, digits, dot, _ or -"), "lg-label"),
         fieldRow(t("Nome para exibição", "Display name"), display, undefined, "lg-label"),
-        el("button", { type: "submit", class: "lg-btn" }, t("Criar administrador", "Create administrator")), msg));
+        el("button", { type: "submit", class: "lg-btn btn primary" }, t("Criar administrador", "Create administrator")), msg));
     sideText("Nenhuma conta existe ainda no servidor. A primeira conta é a do administrador, que depois gera as chaves de ativação para os outros usuários em USERS. Isto só funciona enquanto não existe nenhum usuário.",
              "No account exists on the server yet. The first account is the administrator's, who then generates activation keys for the other users in USERS. This only works while no user exists.");
   }

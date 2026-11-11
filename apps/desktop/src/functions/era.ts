@@ -16,11 +16,12 @@ const PHASES: Phase[] = ["recovery", "expansion", "slowdown", "recession"];
 const PHASE_NAME: Record<Phase, [string, string]> = {
   recovery: ["Recuperação", "Recovery"], expansion: ["Expansão", "Expansion"], slowdown: ["Desaceleração", "Slowdown"], recession: ["Recessão", "Recession"],
 };
-const PHASE_COLOR: Record<Phase, string> = { recovery: "#4da6ff", expansion: "#3ecf4c", slowdown: "#ffa028", recession: "#ff3b3b" };
+// Phase colours as in CYCL (cycles.ts): tokens, so the chips and headers follow the theme.
+const PHASE_COLOR: Record<Phase, string> = { recovery: "var(--series-1)", expansion: "var(--up)", slowdown: "var(--warn)", recession: "var(--down)" };
 const COUNTRIES: [string, [string, string]][] = [["BRA", ["Brasil", "Brazil"]], ["USA", ["EUA", "USA"]], ["CHN", ["China", "China"]], ["G7", ["G7", "G7"]]];
 const DEFAULT = "BOVA11, DIVO11, IVVB11, GOLD.CMD, USDBRL.FX";
 const mmyy = (m: string | null | undefined) => (m ? `${m.slice(5, 7)}/${m.slice(2, 4)}` : "");
-const chip = (p: Phase | null | undefined) => (p ? el("span", { class: "adn-chip", style: { background: PHASE_COLOR[p] } }, t(...PHASE_NAME[p])) : el("span", {}, "—"));
+const chip = (p: Phase | null | undefined) => (p ? el("span", { class: "adn-chip", style: { background: PHASE_COLOR[p], color: "var(--on-heat)" } }, t(...PHASE_NAME[p])) : el("span", {}, "—"));
 const sg = (v: number | null | undefined, d = 1) => (v == null ? "" : `${v > 0 ? "+" : ""}${num(v === 0 ? 0 : v * 100, d)}%`);
 
 register({
@@ -85,10 +86,10 @@ register({
       const ph = (p: Phase) => d.by_phase[p];
       const curves = d.backtest.curves;
       const lines: Line[] = [
-        { name: t("Era (pela fase)", "Era (by phase)"), color: "#fb8b1e", values: curves.era, width: 1.8 },
-        { name: t("Máx. Sharpe estático", "Static max Sharpe"), color: "#4da6ff", values: curves.static },
-        { name: t("Pesos iguais", "Equal weight"), color: "#cfcfcf", values: curves.ew, dash: "4 3" },
-        { name: "CDI", color: "#8c8c8c", values: curves.cdi },
+        { name: t("Era (pela fase)", "Era (by phase)"), color: "var(--series-2)", values: curves.era, width: 1.8 },
+        { name: t("Máx. Sharpe estático", "Static max Sharpe"), color: "var(--series-1)", values: curves.static },
+        { name: t("Pesos iguais", "Equal weight"), color: "var(--chart-line)", values: curves.ew, dash: "4 3" },
+        { name: "CDI", color: "var(--text-muted)", values: curves.cdi },
       ];
       const stats = d.backtest.stats;
       const SNAMES: [string, [string, string]][] = [["era", ["Era (pela fase)", "Era (by phase)"]], ["static", ["Máx. Sharpe estático", "Static max Sharpe"]],
@@ -118,7 +119,7 @@ register({
             el("tbody", {}, ...names.map((tk) => el("tr", {}, el("td", { title: label(tk) }, tk),
               ...PHASES.map((p) => {
                 const a = ph(p).assets?.[tk];
-                return el("td", { class: `n ${p === now ? "cur" : ""}`, style: p === now ? { background: "#1d1408" } : {} },
+                return el("td", { class: `n ${p === now ? "cur" : ""}`, style: p === now ? { background: "var(--accent-soft)" } : {} },
                   a?.ret == null ? "" : el("span", { class: a.ret > 0 ? "up" : a.ret < 0 ? "down" : "" }, sg(a.ret)),
                   a?.sharpe == null ? "" : el("span", { class: "m" }, ` · ${num(a.sharpe, 2)}`));
               }))),

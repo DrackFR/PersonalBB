@@ -1,22 +1,16 @@
-import "./styles.css";
-import "./theme-dark.css";
-import "./theme-classic.css";
-import "./scrollbars.css";
-import "./paneltabs.css";
-import "./compact.css";
-import "./theme-classic-buttons.css";
-import "./numbers.css";
+import "./design/tokens.css";
+import "./design/base.css";
+import "./design/kit.css";
+import "./design/panel.css";
 import "./screen.css";
-import "./standard.css";
-import "./theme-alt.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
-import { installTitlebar, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
+import { installTitlebar, mountTitlebarContent, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
 import "./functions";
 import { api } from "./api";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
 import { t } from "./format";
-import { PanelManager, VIEWS, type ViewDef } from "./panels";
+import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, type ViewDef } from "./panels";
 import { load, save, settings } from "./state";
 import type { MenuItem } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
@@ -28,11 +22,12 @@ import { maybeShowOnboarding } from "./onboarding";
 import { startSync, syncMenuItems } from "./sync";
 import { mountUpdateBanner } from "./update";
 import { waitForWorker } from "./boot";
-import { createTopbar, type WorkspaceInfo } from "./shell/topbar";
+import { createTopbar, type TopbarHost, type WorkspaceInfo } from "./shell/topbar";
+import { createWsTabs } from "./shell/wstabs";
 import { startMarkets } from "./shell/markets";
 import { installSearch } from "./shell/search";
 import { openGallery, closeGallery } from "./shell/gallery";
-import { listenSettings, mountSettingsPage } from "./settingsdialog";
+import { listenSettings, mountSettingsPage, openSettings } from "./settingsdialog";
 import { installSecurityActions } from "./secactions";
 import { ctxToCommand } from "./command";
 import { handleFavoriteKey } from "./shell/favorites";
@@ -47,11 +42,13 @@ const statusbar = document.getElementById("statusbar")!;
 // workspaces), pbb.view (current), pbb.panels / pbb.tree (live state of the current one).
 const userViews: Record<string, ViewDef> = load("pbb.views", {});
 let currentView: string = load("pbb.view", "Main");
+// Workspace tabs (2026-11-11): the workspaces open as tabs in this window, in order. Absent on the first run after the
+// update: the current workspace and the user's saved ones open as tabs. Closing a tab never deletes a workspace.
+const TABS_KEY = "pbb.tabs";
 
 let health: { ok: boolean; mode?: string; universe?: { tickers: string } } = { ok: false };
 
 document.documentElement.dataset.theme = settings.theme;
-document.documentElement.dataset.tabs = settings.tabStrip ?? "grey";
 applyFonts();
 
 // A popped-out panel opens this same app with ?solo=<token>: one panel, no workspace controls.
@@ -78,6 +75,9 @@ if (settingsCmd) {
   });
 
   let ready = false;
+  // The top bar and tab strip are created further down; licenseGate() above can resolve before that (its
+  // paintChrome() then ran into `topbar` in its temporal dead zone and the boot stopped on the splash).
+  let chromeBuilt = false;
   const grid = document.getElementById("grid")!;
   const mgr = new PanelManager(grid, () => ready && paintChrome(), solo);
   installSecurityActions(mgr);
@@ -106,6 +106,19 @@ if (settingsCmd) {
     d.result = { panelId: p.s.id, undo: () => { if (mgr.panels.includes(p)) mgr.closePanel(p); } };
   });
 
+  // Theme chosen in another window (the settings window's Geral, a popped-out panel): follow the stored setting.
+  addEventListener("storage", (e) => {
+    if (e.key !== "pbb.settings" || !e.newValue) return;
+    try {
+      const th = (JSON.parse(e.newValue) as { theme?: string }).theme;
+      if ((th === "dark" || th === "light") && th !== settings.theme) {
+        settings.theme = th;
+        document.documentElement.dataset.theme = th;
+        if (ready) paintChrome();
+      }
+    } catch { /* not ours to fix */ }
+  });
+
   // Font change (FONTS here or in another window): CSS restyles the page at once, but canvas charts and MMAP (labels
   // sized by measuring text) take the font when they are drawn, so those panels are redrawn, and FONTS shows the choices.
   addEventListener(FONTS_CHANGED, () => {
@@ -115,15 +128,65 @@ if (settingsCmd) {
   });
 
   // ------------------------------------------------------------- workspaces
-  const BUILTIN_LABEL: Record<string, [string, string]> = { Main: ["Principal", "Main"], "Sec Analysis": ["Análise de ativo", "Security analysis"] };
-  const wsLabel = (name: string) => (name in VIEWS && BUILTIN_LABEL[name] ? t(...BUILTIN_LABEL[name]) : name);
+  const wsLabel = (name: string) => (name in VIEWS && VIEW_LABELS[name] ? t(...VIEW_LABELS[name]) : name);
+  const recipeKeys = new Set(RECIPES.map((r) => r.key));
 
   function workspaces(): WorkspaceInfo[] {
     const names = [...Object.keys(VIEWS), ...Object.keys(userViews).filter((n) => !(n in VIEWS))];
     // The open built-in is compared live (edits reach userViews only on a switch), so " *" and "Restaurar padrão"
     // follow the panels as they are now.
     const edited = (name: string) => name in VIEWS && (name === currentView && !solo ? !sameAsTemplate(name, mgr.snapshot()) : name in userViews);
-    return names.map((name) => ({ name, label: wsLabel(name), builtin: name in VIEWS, edited: edited(name) }));
+    return names.map((name) => ({ name, label: wsLabel(name), builtin: name in VIEWS, edited: edited(name), recipe: recipeKeys.has(name) }));
+  }
+
+  // ------------------------------------------------------------- workspace tabs
+  const wsExists = (name: string) => name in VIEWS || name in userViews;
+  let openTabs: string[] = (() => {
+    const saved = load<unknown>(TABS_KEY, null);
+    const list = Array.isArray(saved) ? saved.filter((n): n is string => typeof n === "string") : [currentView, ...Object.keys(userViews)];
+    const out = [...new Set(list)].filter(wsExists);
+    if (!out.includes(currentView)) out.push(currentView);
+    return out;
+  })();
+  const saveTabs = () => { if (!solo) save(TABS_KEY, openTabs); };
+  if (!solo) saveTabs();
+  /** Make sure `name` has a tab (a new one goes right after `after`). */
+  function ensureTab(name: string, after = currentView) {
+    if (openTabs.includes(name)) return;
+    const i = openTabs.indexOf(after);
+    openTabs.splice(i < 0 ? openTabs.length : i + 1, 0, name);
+    saveTabs();
+  }
+  /** Put `to` in the slot of `from` (rename, save as), dropping any other tab of `to`. */
+  function replaceTab(from: string, to: string) {
+    const i = openTabs.indexOf(from);
+    openTabs = openTabs.filter((n) => n !== to);
+    const j = openTabs.indexOf(from);
+    if (j >= 0) openTabs[j] = to;
+    else openTabs.splice(i < 0 ? openTabs.length : Math.min(i, openTabs.length), 0, to);
+    saveTabs();
+  }
+  /** The tab to show when `name`'s tab goes away: the next one, else the previous one, else Main. */
+  const neighbour = (name: string) => { const i = openTabs.indexOf(name); return openTabs[i + 1] ?? openTabs[i - 1] ?? "Main"; };
+  function closeTab(name: string) {
+    if (solo || openTabs.length <= 1 || !openTabs.includes(name)) return;
+    const next = neighbour(name);
+    if (name === currentView) openWorkspace(next); // stores the closed workspace's live panels first
+    openTabs = openTabs.filter((n) => n !== name);
+    saveTabs();
+    paintChrome();
+  }
+  function setTabs(names: string[]) {
+    openTabs = [...new Set(names)].filter(wsExists);
+    if (!openTabs.includes(currentView)) openTabs.push(currentView);
+    saveTabs();
+    paintChrome();
+  }
+  /** Ctrl+Tab / Ctrl+Shift+Tab: the next / previous tab. */
+  function cycleTab(step: number) {
+    if (solo || openTabs.length < 2) return;
+    const i = openTabs.indexOf(currentView);
+    openWorkspace(openTabs[(i + step + openTabs.length) % openTabs.length]!);
   }
 
   /** A built-in workspace left as its template (same panels and layout, windows still in the preset arrangement, free or
@@ -180,6 +243,7 @@ if (settingsCmd) {
     if (!v) return;
     if (keepCurrent && name !== currentView) storeCurrent();
     closeGallery();
+    ensureTab(name);
     currentView = name;
     save("pbb.view", name);
     mgr.applyView(v);
@@ -196,7 +260,7 @@ if (settingsCmd) {
 
   function nextWorkspaceName(): string {
     const taken = new Set(workspaces().map((w) => w.name));
-    for (let n = taken.size + 1; ; n++) if (!taken.has(`Workspace ${n}`)) return `Workspace ${n}`;
+    for (let n = 1; ; n++) if (!taken.has(`Workspace ${n}`)) return `Workspace ${n}`;
   }
 
   function newWorkspace() {
@@ -209,8 +273,9 @@ if (settingsCmd) {
     toast(t(`“${name}” criado — busque um ativo ou função para adicionar painéis`, `“${name}” created — search a security or function to add panels`));
   }
 
-  function askName(title: string, initial: string): string | null {
-    const name = prompt(title, initial)?.trim();
+  /** The name typed (`typed`, from the tab's in-place editor) or asked in a prompt; confirms replacing another workspace. */
+  function askName(title: string, initial: string, typed?: string): string | null {
+    const name = (typed ?? prompt(title, initial))?.trim();
     if (!name) return null;
     if (name !== currentView && (name in VIEWS || name in userViews)) {
       if (!confirm(t(`Já existe um workspace “${name}”. Substituir?`, `A workspace “${name}” already exists. Replace it?`))) return null;
@@ -225,31 +290,51 @@ if (settingsCmd) {
     endLegacy();
     userViews[name] = mgr.snapshot();
     save("pbb.views", userViews);
+    replaceTab(currentView, name);
     currentView = name;
     save("pbb.view", name);
     toast(t(`Workspace “${name}” salvo`, `Workspace “${name}” saved`));
     paintChrome();
   }
 
-  function renameWorkspace() {
+  function renameWorkspace(to?: string) {
     if (currentView in VIEWS) return;
-    const name = askName(t("Novo nome do workspace:", "New workspace name:"), currentView);
-    if (!name || name === currentView) return;
+    const name = askName(t("Novo nome do workspace:", "New workspace name:"), currentView, to);
+    if (!name || name === currentView) return paintChrome();
     endLegacy();
     delete userViews[currentView];
     userViews[name] = mgr.snapshot();
     save("pbb.views", userViews);
+    replaceTab(currentView, name);
     currentView = name;
     save("pbb.view", name);
     paintChrome();
   }
 
+  /** A copy of the current workspace as it is now (its live panels), opened in a new tab next to it. */
+  function duplicateWorkspace() {
+    if (solo) return;
+    const snap = mgr.snapshot();
+    storeCurrent();
+    const base = `${wsLabel(currentView)} (${t("cópia", "copy")})`;
+    let name = base;
+    for (let n = 2; name in VIEWS || name in userViews; n++) name = `${base} ${n}`;
+    userViews[name] = snap;
+    save("pbb.views", userViews);
+    openWorkspace(name, false);
+    toast(t(`“${name}” criado`, `“${name}” created`));
+  }
+
   function deleteWorkspace() {
     if (currentView in VIEWS) return;
     if (!confirm(t(`Excluir o workspace “${currentView}”?`, `Delete the workspace “${currentView}”?`))) return;
-    delete userViews[currentView];
+    const gone = currentView;
+    const next = openTabs.length > 1 ? neighbour(gone) : "Main";
+    delete userViews[gone];
     save("pbb.views", userViews);
-    openWorkspace("Main", false);
+    openTabs = openTabs.filter((n) => n !== gone);
+    saveTabs();
+    openWorkspace(wsExists(next) ? next : "Main", false);
   }
 
   function restoreWorkspace() {
@@ -267,6 +352,7 @@ if (settingsCmd) {
     activeSecurity: () => mgr.active?.s.ctx?.security,
   });
 
+  let alertCount = 0, saltCount = 0; // unseen ALRT / SALT items (badges below)
   const isAdmin = () => !!session?.signed_in && session.role === "admin";
   const helpCmd = () => `HELP ${mgr.active?.s.ctx?.fn ?? ""}`.trim();
 
@@ -283,7 +369,7 @@ if (settingsCmd) {
     ];
   }
 
-  const topbar = createTopbar({
+  const shellHost: TopbarHost = {
     solo: !!solo,
     workspaces,
     current: () => currentView,
@@ -291,6 +377,7 @@ if (settingsCmd) {
     newWorkspace,
     saveWorkspaceAs,
     renameWorkspace,
+    duplicateWorkspace,
     deleteWorkspace,
     restoreWorkspace,
     setLayout: (l) => mgr.setLayout(l),
@@ -304,10 +391,21 @@ if (settingsCmd) {
     activeCommand: () => (mgr.active?.s.ctx ? ctxToCommand(mgr.active.s.ctx) : null),
     winMode: () => mgr.winMode,
     setWinMode: (on) => void mgr.setWinMode(on).then(() => paintChrome()),
-  });
-  // The first row of #app, under the thin window title bar (Tauri) or at the top of the page (plain browser).
+    notices: () => ({ alrt: alertCount, salt: saltCount }),
+    openSettings: () => openSettings({ fn: "GERAL", tails: [] }, (c) => mgr.run(c)),
+  };
+  const topbar = createTopbar(shellHost);
+  // The command row: a row of #app, under the workspace tabs (plain browser) or under the window title bar that holds
+  // them (Tauri).
   document.getElementById("topbar")!.append(topbar.root);
   const cmd = topbar.input;
+  // Workspace tabs: the main window only (popped-out panels and the settings window have none). The shell's controls
+  // (pills, settings, layout, functions, history, clock, notices, language, theme, account) sit at the strip's right
+  // end; a popped-out window keeps them at the right of its command row.
+  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab }, topbar.right);
+  const tabsRow = document.getElementById("wstabs");
+  if (wsTabs && !mountTitlebarContent(wsTabs.root)) tabsRow?.append(wsTabs.root);
+  else tabsRow?.remove();
 
   // Boot focus before the search is wired, so the dropdown does not pop open at launch.
   cmd.focus();
@@ -332,11 +430,11 @@ if (settingsCmd) {
                     "Use the search above to add panels such as charts, analytics and AI chat.")),
       el("p", { class: "ws-hint" }, t("Pressione ", "Press "), el("kbd", {}, "Ctrl K"), t(" para buscar rapidamente", " to search quickly")),
       el("div", { class: "ws-ex" },
-        ...["PETR4 CHART", "W", "ASK"].map((c) => el("button", { type: "button", class: "ws-btn", onclick: () => mgr.run(c) }, c)),
-        el("button", { type: "button", class: "ws-btn primary", onclick: showGallery }, t("Menu de Funções", "Function Menu")))));
+        ...["PETR4 CHART", "W", "ASK"].map((c) => el("button", { type: "button", class: "btn ws-btn", onclick: () => mgr.run(c) }, c)),
+        el("button", { type: "button", class: "btn primary ws-btn", onclick: showGallery }, t("Menu de Funções", "Function Menu")))));
   mgr.paintEmpty();
 
-  // Title bar menu (≡; shown only on the sign-in screen): the app-level actions.
+  // Title bar menu (≡ in the Tauri title bar): the active panel's options and the app-level actions.
   setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
     ...(mgr.active ? mgr.active.optionItems().map((it, i) => (i === 0 ? { ...it, head: `${t("PAINEL", "PANEL")} ${mgr.active!.s.id} · ${it.head ?? ""}` } : it)) : []),
     ...(solo ? [] : [
@@ -348,19 +446,19 @@ if (settingsCmd) {
   ]);
 
   function paintChrome() {
+    if (!chromeBuilt) return;  // the final paintChrome() of this module paints once everything exists
     topbar.paint();
+    wsTabs?.paint();
     const panel = mgr.active?.s.ctx ? `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn}` : "";
     if (solo && panel) document.title = `${panel} — PersonalBB`;
     setTitlebarLabel(solo ? panel : workspaces().find((w) => w.name === currentView)?.label ?? currentView);
     paintStatus();
   }
 
-  // Unread filing alerts (ALRT) for the W lists, polled every 60 s; the main window only.
-  let alertCount = 0;
-  if (!solo) startAlertBadge((n) => { alertCount = n; paintStatus(); });
+  // Unread filing alerts (ALRT) for the W lists, polled every 60 s; the main window only (status bar badge and bell).
+  if (!solo) startAlertBadge((n) => { alertCount = n; paintStatus(); topbar.paint(); });
   // Triggered price/news alerts (SALT) not yet seen.
-  let saltCount = 0;
-  if (!solo) startSaltBadge((n) => { saltCount = n; paintStatus(); });
+  if (!solo) startSaltBadge((n) => { saltCount = n; paintStatus(); topbar.paint(); });
   // Scrolling quotes and top headlines over the footer, and breaking-news notices (score 5); a clicked notice
   // (ALRT, SALT or news) runs its command here.
   if (!solo) {
@@ -385,7 +483,7 @@ if (settingsCmd) {
                                onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
       el("span", { class: "sp", title: t("Ctrl+roda do mouse ou Ctrl+= / Ctrl+- / Ctrl+0: zoom do painel ativo · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty",
                                          "Ctrl+wheel or Ctrl+= / Ctrl+- / Ctrl+0: active panel zoom · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty") },
-        "Ctrl+K · Ctrl+T · F1 · F8–F12 · Alt+← · Ctrl+1–9 · Ctrl+Shift+1–9"),
+        "Ctrl+K · Ctrl+T · Ctrl+Tab · F1 · F8–F12 · Alt+← · Ctrl+1–9 · Ctrl+Shift+1–9"),
       el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
     );
   }
@@ -451,6 +549,10 @@ if (settingsCmd) {
     } else if (SECTOR_KEYS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       yellowKey(e.key);
+    } else if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab" && !solo) {
+      // Ctrl+Tab / Ctrl+Shift+Tab: next / previous workspace tab.
+      e.preventDefault();
+      cycleTab(e.shiftKey ? -1 : 1);
     } else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "t" && !solo) {
       // Ctrl+T: new panel (splits the active one); Ctrl+Shift+T: new panel in its own window.
       e.preventDefault();
@@ -462,5 +564,6 @@ if (settingsCmd) {
   });
 
   setInterval(paintStatus, 30000);
+  chromeBuilt = true;
   paintChrome();
 }

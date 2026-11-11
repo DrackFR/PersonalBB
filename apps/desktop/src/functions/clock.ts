@@ -27,10 +27,10 @@ const REFRESH_MS = 15 * 60_000 + 30_000;
 
 // ---------------------------------------------------------------- weather icons (inline SVG, 36x24)
 /** Cloud whose bottom-left corner is (x, y), w wide (about 0.58w tall): three bumps on a flat base. */
-function cloud(x: number, y: number, w: number, fill: string): string {
+function cloud(x: number, y: number, w: number, cls: string): string {
   const s = w / 24;
   const c = (cx: number, cy: number, r: number) => `<circle cx="${(x + cx * s).toFixed(2)}" cy="${(y - cy * s).toFixed(2)}" r="${(r * s).toFixed(2)}"/>`;
-  return `<g fill="${fill}">${c(5, 4.5, 4.5)}${c(11.5, 7, 7)}${c(19, 5, 5)}<rect x="${(x + 5 * s).toFixed(2)}" y="${(y - 6 * s).toFixed(2)}" width="${(14 * s).toFixed(2)}" height="${(6 * s).toFixed(2)}"/></g>`;
+  return `<g class="${cls}">${c(5, 4.5, 4.5)}${c(11.5, 7, 7)}${c(19, 5, 5)}<rect x="${(x + 5 * s).toFixed(2)}" y="${(y - 6 * s).toFixed(2)}" width="${(14 * s).toFixed(2)}" height="${(6 * s).toFixed(2)}"/></g>`;
 }
 /** Sun: white disc with eight short rays (the reference's dashed rays). */
 function sun(cx: number, cy: number, r: number): string {
@@ -39,19 +39,19 @@ function sun(cx: number, cy: number, r: number): string {
     const p = (k: number) => `${(cx + Math.cos(a) * k).toFixed(2)} ${(cy + Math.sin(a) * k).toFixed(2)}`;
     return `M${p(r * 1.5)}L${p(r * 2.1)}`;
   }).join("");
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fefefe"/><path d="${rays}" stroke="#fefefe" stroke-width="${(r * 0.34).toFixed(2)}" fill="none"/>`;
+  return `<circle class="ic-sun" cx="${cx}" cy="${cy}" r="${r}"/><path class="ic-ray" d="${rays}" stroke-width="${(r * 0.34).toFixed(2)}" fill="none"/>`;
 }
-const MOON = `<path d="M16.96 5.08A7 7 0 1 0 24.68 14.09A6 6 0 0 1 16.96 5.08Z" fill="#ececec"/>`;
+const MOON = `<path d="M16.96 5.08A7 7 0 1 0 24.68 14.09A6 6 0 0 1 16.96 5.08Z" class="ic-moon"/>`;
 const ICONS: Record<string, string> = {
   sun: sun(18, 12, 5),
   moon: MOON,
-  suncloud: sun(13.5, 9, 4) + cloud(11, 21.5, 20, "#c4c4c4"),
-  clouds: cloud(14, 11.5, 16, "#8e8e8e") + cloud(4, 21.5, 18, "#bfbfbf"),
-  cloud: cloud(5, 20, 26, "#787878"),
-  fog: cloud(6, 14.5, 24, "#9a9a9a") + `<g fill="#b5b5b5"><rect x="6" y="16.6" width="24" height="1.7"/><rect x="9" y="20.2" width="18" height="1.7"/></g>`,
-  rain: cloud(6, 15, 24, "#9a9a9a") + `<path d="M12.5 17.6L11 21.8M18.5 17.6L17 21.8M24.5 17.6L23 21.8" stroke="#7fb2e5" stroke-width="1.8" stroke-linecap="round"/>`,
-  snow: cloud(6, 15, 24, "#9a9a9a") + `<g fill="#f2f2f2"><circle cx="12" cy="19" r="1.4"/><circle cx="18" cy="21.6" r="1.4"/><circle cx="24" cy="19" r="1.4"/></g>`,
-  storm: cloud(6, 15, 24, "#6e6e6e") + `<path d="M19.5 13.5L14.6 19.6H17.8L15.6 23.8L22.4 17H19.1L21.4 13.5Z" fill="#ffd23d"/>`,
+  suncloud: sun(13.5, 9, 4) + cloud(11, 21.5, 20, "ic-l1"),
+  clouds: cloud(14, 11.5, 16, "ic-l2") + cloud(4, 21.5, 18, "ic-l1"),
+  cloud: cloud(5, 20, 26, "ic-l3"),
+  fog: cloud(6, 14.5, 24, "ic-l2") + `<g class="ic-l1"><rect x="6" y="16.6" width="24" height="1.7"/><rect x="9" y="20.2" width="18" height="1.7"/></g>`,
+  rain: cloud(6, 15, 24, "ic-l2") + `<path class="ic-rain" d="M12.5 17.6L11 21.8M18.5 17.6L17 21.8M24.5 17.6L23 21.8" stroke-width="1.8" stroke-linecap="round" fill="none"/>`,
+  snow: cloud(6, 15, 24, "ic-l2") + `<g class="ic-snow"><circle cx="12" cy="19" r="1.4"/><circle cx="18" cy="21.6" r="1.4"/><circle cx="24" cy="19" r="1.4"/></g>`,
+  storm: cloud(6, 15, 24, "ic-l3") + `<path class="ic-bolt" d="M19.5 13.5L14.6 19.6H17.8L15.6 23.8L22.4 17H19.1L21.4 13.5Z"/>`,
 };
 function icon(key: string | null): HTMLElement {
   const span = el("span", { class: "clock-ico", "aria-hidden": "true" });
@@ -70,7 +70,7 @@ function hms(tz: string, now: Date): [string, string, string] {
   const p = Object.fromEntries(f.formatToParts(now).map((x) => [x.type, x.value]));
   return [p.hour ?? "--", p.minute ?? "--", p.second ?? "--"];
 }
-/** Rule colour by local time of day, as in the reference (pale morning, gold afternoon, amber evening, grey night). */
+/** Status-dot / rule colour by local time of day (clock.css: morning, day, evening, night). */
 const phase = (h: number) => (h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "day" : h >= 17 && h < 21 ? "evening" : "night");
 function longDate(tz: string, now: Date): string {
   return new Intl.DateTimeFormat(settings.lang === "en" ? "en-GB" : "pt-BR", {

@@ -14,10 +14,13 @@ import { register } from "../command";
 import { big, date, num, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { onThemeChange } from "../design/theme";
+import { makeChart } from "./charts";
+import { seg, seriesVar, svgBox, themeChart, tok } from "./macrokit";
 
 // ------------------------------------------------------------------ shared helpers
-const PALETTE = ["#ff8a1f", "#8b7cf6", "#38bdf8", "#22c55e", "#f472b6", "#eab308", "#a1a1aa", "#ef4444", "#14b8a6", "#c084fc"];
+/** Series colours: the n-th categorical token (--series-1 …); seriesVar() for HTML/SVG, tok() for canvas charts. */
+const PAL = (i: number) => `--series-${(i % 8) + 1}`;
 const NS = "http://www.w3.org/2000/svg";
 const dash = "—";
 const signed = (x: number | null | undefined, d = 0, suffix = "") => (x == null ? dash : `${x > 0 ? "+" : x < 0 ? "−" : ""}${num(Math.abs(x), d)}${suffix}`);
@@ -33,15 +36,15 @@ type Stat = { id: string; name: [string, string]; unit: string; last: number | n
   d3M: number | null; d1Y: number | null; cmd?: string | null; [k: string]: any };
 
 function yearChips(v: View, opts: string[], current: number) {
-  return opts.map((y) => el("button", { class: `chip ${y === `${current}Y` ? "on" : ""}`, title: t(`Janela de ${y.slice(0, -1)} anos`, `${y.slice(0, -1)}-year window`),
-    onclick: () => v.retail([...v.ctx.tails.filter((x) => !opts.includes(x)), y]) }, t(y.replace("Y", "A"), y)));
+  return [seg(opts.map((y) => ({ label: t(y.replace("Y", "A"), y), on: y === `${current}Y`, title: t(`Janela de ${y.slice(0, -1)} anos`, `${y.slice(0, -1)}-year window`),
+    run: () => v.retail([...v.ctx.tails.filter((x) => !opts.includes(x)), y]) })))];
 }
 const yearsIn = (tails: string[], opts: string[], dflt: number) => Number((tails.find((x) => opts.includes(x)) ?? `${dflt}Y`).slice(0, -1));
 
 const kpi = (label: string, value: string, sub?: string | Node, title?: string, cls = "") =>
-  el("div", { class: `rp-kpi ${cls}`, title }, el("div", { class: "rp-kl" }, label), el("div", { class: "rp-kv" }, value), sub ? el("div", { class: "rp-ks" }, sub) : null);
+  el("div", { class: `kpi sm ${cls}`, title }, el("div", { class: "kpi-l" }, label), el("div", { class: "kpi-v" }, value), sub ? el("div", { class: "kpi-f" }, sub) : null);
 const card = (title: string, ...body: (Node | null | false | undefined)[]) =>
-  el("section", { class: "rp-card" }, el("h4", {}, title), ...body.filter(Boolean) as Node[]);
+  el("section", { class: "card rp-card" }, el("div", { class: "card-h" }, title), ...body.filter(Boolean) as Node[]);
 const note = (pt: string, en: string) => el("div", { class: "rp-note" }, t(pt, en));
 
 function statCols(withUnit = true): Col<Stat>[] {
@@ -62,19 +65,8 @@ function statCols(withUnit = true): Col<Stat>[] {
   ];
 }
 
-function svg(w: number, h: number, cls = "rp-svg") {
-  const s = document.createElementNS(NS, "svg");
-  s.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  s.setAttribute("class", cls);
-  const add = (tag: string, attrs: Record<string, string | number>, text?: string, parent: Element = s) => {
-    const e = document.createElementNS(NS, tag);
-    for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
-    if (text != null) e.textContent = text;
-    parent.append(e);
-    return e;
-  };
-  return { s, add };
-}
+/** SVG with themed paint (fill / stroke may be var(--token)). */
+const svg = (w: number, h: number, cls = "rp-svg") => svgBox(w, h, { cls });
 
 /** Lines over history with a chip per series (toggle); one chart created once, series swapped in place. */
 function seriesChart(v: View, rows: Stat[], history: Record<string, [string, number][]>, on: Set<string>, opts: { fmt: (x: number) => string; height?: string } ) {
@@ -83,18 +75,22 @@ function seriesChart(v: View, rows: Stat[], history: Record<string, [string, num
   const legend = el("div", { class: "chart-legend rp-legend" });
   const chips = el("div", { class: "rp-chips" });
   const wrap = el("div", { class: "rp-chart", style: { height: opts.height ?? "300px" } }, el("div", { class: "chart-wrap" }, legend, box));
-  const color = (id: string) => PALETTE[Math.max(0, rows.findIndex((r) => r.id === id)) % PALETTE.length];
+  const idx = (id: string) => Math.max(0, rows.findIndex((r) => r.id === id));
+  const color = (id: string) => seriesVar(idx(id));
   let chart: IChartApi | null = null;
   const live = new Map<string, ISeriesApi<"Line">>();
   const draw = () => {
     if (!chart) {
       chart = makeChart(v, box);
       chart.applyOptions({ localization: { locale: "pt-BR", priceFormatter: opts.fmt } });
+      // theme change: base colours, then every live series from its token
+      themeChart(v, chart);
+      v.onDispose(onThemeChange(() => { for (const [id, s] of live) s.applyOptions({ color: tok(PAL(idx(id))) }); }));
     }
     for (const [id, s] of live) if (!on.has(id)) { chart.removeSeries(s); live.delete(id); }
     for (const id of on) {
       if (live.has(id) || !history[id]?.length) continue;
-      const s = chart.addSeries(LineSeries, { color: color(id), lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+      const s = chart.addSeries(LineSeries, { color: tok(PAL(idx(id))), lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
       s.setData(history[id].map(([d, x]) => ({ time: d as Time, value: x })));
       live.set(id, s);
     }
@@ -237,17 +233,17 @@ function debHistory(hist: any[]): Node {
     add("text", { x: L - 4, y: Y(x) + 3, "text-anchor": "end", class: "rp-ax" }, num(x, 2));
   }
   const band = pts.map((h, i) => `${X(i)},${Y(h.di_plus.p75)}`).concat(pts.slice().reverse().map((h, j) => `${X(pts.length - 1 - j)},${Y(h.di_plus.p25)}`));
-  add("polygon", { points: band.join(" "), fill: "rgba(255,138,31,.15)", stroke: "none" });
-  add("polyline", { points: pts.map((h, i) => `${X(i)},${Y(h.di_plus.median)}`).join(" "), fill: "none", stroke: cssVar("--chart-accent") || "#ff8a1f", "stroke-width": 2 });
-  pts.forEach((h, i) => add("circle", { cx: X(i), cy: Y(h.di_plus.median), r: 2.5, fill: cssVar("--chart-accent") || "#ff8a1f" }));
+  add("polygon", { points: band.join(" "), fill: "color-mix(in srgb, var(--series-1) 15%, transparent)", stroke: "none" });
+  add("polyline", { points: pts.map((h, i) => `${X(i)},${Y(h.di_plus.median)}`).join(" "), fill: "none", stroke: "var(--series-1)", "stroke-width": 2 });
+  pts.forEach((h, i) => add("circle", { cx: X(i), cy: Y(h.di_plus.median), r: 2.5, fill: "var(--series-1)" }));
   const step = Math.max(1, Math.ceil(pts.length / 6));
   pts.forEach((h, i) => { if (i % step === 0 || i === pts.length - 1) add("text", { x: X(i), y: H - 4, "text-anchor": "middle", class: "rp-ax" }, date(h.date)); });
   return el("div", {}, el("div", { class: "rp-sub" }, t("Mediana DI+ por dia guardado (faixa p25–p75), % a.a.", "DI+ median per stored day (p25–p75 band), % p.a.")), s);
 }
 
 const KIND_NAMES: Record<string, [string, string, string]> = {
-  di_plus: ["DI+", "DI+", "#ff8a1f"], pct_di: ["% do DI", "% of DI", "#f59e0b"], ipca: ["IPCA+", "IPCA+", "#8b7cf6"],
-  pre: ["Pré", "Fixed", "#38bdf8"], other: ["Outros", "Other", "#71717a"],
+  di_plus: ["DI+", "DI+", "var(--series-1)"], pct_di: ["% do DI", "% of DI", "var(--series-2)"], ipca: ["IPCA+", "IPCA+", "var(--series-4)"],
+  pre: ["Pré", "Fixed", "var(--series-6)"], other: ["Outros", "Other", "var(--text-faint)"],
 };
 
 function issuanceBlock(iss: any): Node {
@@ -332,8 +328,8 @@ function renderUsd(v: View, d: any) {
   // Broad dollar (left scale) × PTAX (right scale)
   const box = el("div", { class: "chart-box" });
   const legend = el("div", { class: "chart-legend rp-legend" },
-    el("span", { style: { color: PALETTE[1], marginRight: "12px" } }, `■ ${t("Dólar amplo (Fed, esq.)", "Broad dollar (Fed, left)")}`),
-    el("span", { style: { color: PALETTE[0], marginRight: "12px" } }, `■ USD/BRL PTAX (${t("dir.", "right")})`));
+    el("span", { style: { color: seriesVar(0), marginRight: "12px" } }, `■ ${t("Dólar amplo (Fed, esq.)", "Broad dollar (Fed, left)")}`),
+    el("span", { style: { color: seriesVar(1), marginRight: "12px" } }, `■ USD/BRL PTAX (${t("dir.", "right")})`));
   const fx = card(t("Dólar amplo (Fed) × USD/BRL PTAX", "Broad dollar (Fed) × USD/BRL PTAX"),
     el("div", { class: "rp-chart", style: { height: "280px" } }, el("div", { class: "chart-wrap" }, legend, box)),
     el("div", { class: "rp-scroll" }, table([...broad, ...(p ? [{ ...p, id: "SGS:1", name: ["USD/BRL PTAX venda (BCB)", "USD/BRL PTAX ask (BCB)"], cmd: "SERIES SGS:1" }] : [])], fxCols(), { onRow: (r) => r.cmd && v.run(r.cmd) })),
@@ -344,8 +340,8 @@ function renderUsd(v: View, d: any) {
   const vol = card(t("Volatilidade realizada USD/BRL (anualizada)", "USD/BRL realised volatility (annualised)"),
     el("div", { class: "rp-chart", style: { height: "200px" } }, el("div", { class: "chart-wrap" },
       el("div", { class: "chart-legend rp-legend" },
-        el("span", { style: { color: PALETTE[0], marginRight: "12px" } }, `■ 21d ${p?.vol_now?.["21"]?.now == null ? "" : num(p.vol_now["21"].now, 1) + "%"}`),
-        el("span", { style: { color: PALETTE[2] } }, `■ 63d ${p?.vol_now?.["63"]?.now == null ? "" : num(p.vol_now["63"].now, 1) + "%"} (${pctl(p?.vol_now?.["63"]?.percentile)})`)), vbox)),
+        el("span", { style: { color: seriesVar(1), marginRight: "12px" } }, `■ 21d ${p?.vol_now?.["21"]?.now == null ? "" : num(p.vol_now["21"].now, 1) + "%"}`),
+        el("span", { style: { color: seriesVar(5) } }, `■ 63d ${p?.vol_now?.["63"]?.now == null ? "" : num(p.vol_now["63"].now, 1) + "%"} (${pctl(p?.vol_now?.["63"]?.percentile)})`)), vbox)),
     note("Desvio-padrão amostral dos retornos log diários da PTAX × √252.", "Sample stdev of daily PTAX log returns × √252."));
 
   const flowCard = flowBlock(f);
@@ -356,21 +352,25 @@ function renderUsd(v: View, d: any) {
   requestAnimationFrame(() => {
     if (v.signal.aborted) return;
     const ch = makeChart(v, box);
-    ch.applyOptions({ leftPriceScale: { visible: true, borderColor: cssVar("--border") } });
-    const sb = ch.addSeries(LineSeries, { color: PALETTE[1], lineWidth: 2, priceScaleId: "left", priceLineVisible: false });
+    ch.applyOptions({ leftPriceScale: { visible: true, borderColor: tok("--border") } });
+    const sb = ch.addSeries(LineSeries, { color: tok(PAL(0)), lineWidth: 2, priceScaleId: "left", priceLineVisible: false });
+    const parts: [any, string][] = themeChart(v, ch, [[sb, PAL(0)]]);
     sb.setData((d.broad.history.DTWEXBGS ?? []).map(([x, y]: [string, number]) => ({ time: x as Time, value: y })));
     if (p) {
-      const sp = ch.addSeries(LineSeries, { color: PALETTE[0], lineWidth: 2, priceScaleId: "right", priceLineVisible: false,
+      const sp = ch.addSeries(LineSeries, { color: tok(PAL(1)), lineWidth: 2, priceScaleId: "right", priceLineVisible: false,
         priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
+      parts.push([sp, PAL(1)]);
       sp.setData(p.history.map(([x, y]: [string, number]) => ({ time: x as Time, value: y })));
     }
     ch.timeScale().fitContent();
     if (p) {
       const vc = makeChart(v, vbox);
       vc.applyOptions({ localization: { locale: "pt-BR", priceFormatter: (x: number) => `${num(x, 1)}%` } });
-      [["21", PALETTE[0]], ["63", PALETTE[2]]].forEach(([w, col]) => {
-        const s = vc.addSeries(LineSeries, { color: col, lineWidth: w === "21" ? 2 : 1, priceLineVisible: false });
+      const vparts: [any, string][] = themeChart(v, vc);
+      [["21", PAL(1)], ["63", PAL(5)]].forEach(([w, col]) => {
+        const s = vc.addSeries(LineSeries, { color: tok(col), lineWidth: w === "21" ? 2 : 1, priceLineVisible: false });
         s.setData((p.vol[w] ?? []).map(([x, y]: [string, number]) => ({ time: x as Time, value: y })));
+        vparts.push([s, col]);
       });
       vc.timeScale().fitContent();
     }
@@ -395,6 +395,8 @@ function fxCols(): Col<any>[] {
     { key: "date", label: t("Data", "Date"), fmt: date },
   ];
 }
+
+const FLOW_INK = { com: "var(--series-6)", fin: "var(--series-4)" };
 
 function flowBlock(f: any): Node {
   if (!f?.weekly?.total?.length) return card(t("Fluxo cambial (BCB)", "FX flow (BCB)"), note("Sem dados do SGS.", "No SGS data."));
@@ -421,30 +423,29 @@ function flowBlock(f: any): Node {
       const x0 = L + i * bw;
       const bar = (val: number, off: number, col: string) => add("rect", { x: x0 + off, y: Math.min(Y(val), Y(0)), width: Math.max(1, bw / 2 - 1), height: Math.max(0.5, Math.abs(Y(val) - Y(0))), fill: col },
         undefined).append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${k}: ${usdMi(val)}` }));
-      bar(com[i], 0.5, "#38bdf8");
-      bar(fin[i], bw / 2, "#8b7cf6");
-      const dot = add("circle", { cx: x0 + bw / 2, cy: Y(all[i]), r: Math.min(3, bw / 3), fill: all[i] >= 0 ? (cssVar("--up") || "#22c55e") : (cssVar("--down") || "#ef4444") });
+      bar(com[i], 0.5, FLOW_INK.com);
+      bar(fin[i], bw / 2, FLOW_INK.fin);
+      const dot = add("circle", { cx: x0 + bw / 2, cy: Y(all[i]), r: Math.min(3, bw / 3), fill: all[i] >= 0 ? "var(--up)" : "var(--down)" });
       dot.append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${k} ${t("total", "total")}: ${usdMi(all[i])}` }));
     });
     const step = Math.max(1, Math.ceil(keys.length / 8));
     keys.forEach((k, i) => { if (i % step === 0) add("text", { x: L + i * bw + bw / 2, y: H - 5, "text-anchor": "middle", class: "rp-ax" }, freq === "W" ? date(k) : k); });
     holder.replaceChildren(s);
-    chips.replaceChildren(
-      el("button", { class: `chip ${freq === "W" ? "on" : ""}`, onclick: () => { freq = "W"; draw(); } }, t("Semanal", "Weekly")),
-      el("button", { class: `chip ${freq === "M" ? "on" : ""}`, onclick: () => { freq = "M"; draw(); } }, t("Mensal", "Monthly")));
+    chips.replaceChildren(seg([{ label: t("Semanal", "Weekly"), on: freq === "W", run: () => { freq = "W"; draw(); } },
+      { label: t("Mensal", "Monthly"), on: freq === "M", run: () => { freq = "M"; draw(); } }]));
   };
   const chips = el("div", { class: "rp-chips" });
   draw();
   const segs: [string, string, string][] = [["total", "Total", "Total"], ["comercial", "Comercial", "Commercial"], ["financeiro", "Financeiro", "Financial"]];
-  const summary = el("table", { class: "rp-tbl" },
+  const summary = el("table", { class: "grid rp-tbl" },
     el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", {}, `${t("Semana até", "Week to")} ${date(f.last_week_end)}`), el("th", {}, `${t("Mês", "Month")} ${f.last_month_key}`),
       el("th", {}, t("No ano", "YTD")), el("th", {}, t("12 meses", "12 months")))),
     el("tbody", {}, ...segs.map(([k, pt, en]) => el("tr", {}, el("td", {}, t(pt, en)),
-      ...[f.last_week[k], f.last_month[k], f.ytd[k], f.sum12m[k]?.value].map((x) => el("td", { class: `num ${x == null ? "" : x >= 0 ? "up" : "down"}` }, usdMi(x)))))));
+      ...[f.last_week[k], f.last_month[k], f.ytd[k], f.sum12m[k]?.value].map((x) => el("td", { class: `n ${x == null ? "" : x >= 0 ? "up" : "down"}` }, usdMi(x)))))));
   return card(t("Fluxo cambial contratado (BCB)", "Contracted FX flow (BCB)"), chips, holder,
-    el("div", { class: "rp-legend2" }, el("span", {}, el("i", { class: "rp-sw", style: { background: "#38bdf8" } }), t("Comercial", "Commercial")),
-      el("span", {}, el("i", { class: "rp-sw", style: { background: "#8b7cf6" } }), t("Financeiro", "Financial")),
-      el("span", {}, el("i", { class: "rp-sw rp-dot", style: { background: cssVar("--up") || "#22c55e" } }), t("Total (saldo)", "Total (net)"))),
+    el("div", { class: "rp-legend2" }, el("span", {}, el("i", { class: "rp-sw", style: { background: FLOW_INK.com } }), t("Comercial", "Commercial")),
+      el("span", {}, el("i", { class: "rp-sw", style: { background: FLOW_INK.fin } }), t("Financeiro", "Financial")),
+      el("span", {}, el("i", { class: "rp-sw rp-dot", style: { background: "var(--up)" } }), t("Total (saldo)", "Total (net)"))),
     summary,
     note(`BCB SGS 13961 (saldo total), 13967 (comercial), 13970 (financeiro), US$ milhões, dados diários até ${date(f.last_date)} (divulgação semanal, com defasagem). Semana = segunda a sexta, rotulada pela sexta; o mês corrente é parcial. 12 meses = soma dos 365 dias até o último dado. Positivo = entrada líquida.`,
          `BCB SGS 13961 (total net), 13967 (commercial), 13970 (financial), US$ million, daily data to ${date(f.last_date)} (published weekly, with a lag). Week = Monday to Friday, labelled by the Friday; the current month is partial. 12 months = sum of the 365 days to the last print. Positive = net inflow.`));
@@ -467,10 +468,10 @@ function cupomBlock(c: any): Node {
   }
   if (lo < 0 && hi > 0) add("line", { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: "rp-zero" });
   for (const dc of [360, 720, 1080, 1800, 2520, 3600].filter((x) => x <= maxDc)) add("text", { x: X(dc), y: H - 5, "text-anchor": "middle", class: "rp-ax" }, `${Math.round(dc / 360)}A`);
-  add("polyline", { points: live.map((r) => `${X(r.dc)},${Y(r.rate)}`).join(" "), fill: "none", stroke: "#a1a1aa", "stroke-width": 1.5, "stroke-dasharray": "4 2" });
+  add("polyline", { points: live.map((r) => `${X(r.dc)},${Y(r.rate)}`).join(" "), fill: "none", stroke: "var(--text-muted)", "stroke-width": 1.5, "stroke-dasharray": "4 2" });
   const cl = live.filter((r) => r.clean != null);
-  if (cl.length) add("polyline", { points: cl.map((r) => `${X(r.dc)},${Y(r.clean)}`).join(" "), fill: "none", stroke: cssVar("--chart-accent") || "#ff8a1f", "stroke-width": 2 });
-  live.forEach((r) => add("circle", { cx: X(r.dc), cy: Y(r.rate), r: 2, fill: "#a1a1aa" })
+  if (cl.length) add("polyline", { points: cl.map((r) => `${X(r.dc)},${Y(r.clean)}`).join(" "), fill: "none", stroke: "var(--series-1)", "stroke-width": 2 });
+  live.forEach((r) => add("circle", { cx: X(r.dc), cy: Y(r.rate), r: 2, fill: "var(--text-muted)" })
     .append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${r.symbol} · ${r.dc} DC · ${num(r.rate, 3)}%${r.clean == null ? "" : ` · ${t("limpo≈", "clean≈")} ${num(r.clean, 3)}%`}` })));
   const tCols: Col<any>[] = [
     { key: "dc", label: t("Prazo (DC)", "Tenor (cd)"), num: true },
@@ -488,8 +489,8 @@ function cupomBlock(c: any): Node {
     { key: "short", label: "", fmt: (x) => (x ? t("curto: ruído da PTAX", "short: PTAX noise") : ""), cls: () => "muted" },
   ];
   return card(t(`Cupom cambial — futuros DDI (B3), ${date(c.session)}`, `FX coupon — DDI futures (B3), ${date(c.session)}`),
-    el("div", { class: "rp-legend2" }, el("span", {}, el("i", { class: "rp-sw", style: { background: "#a1a1aa" } }), t("Sujo (ajuste B3)", "Dirty (B3 settlement)")),
-      el("span", {}, el("i", { class: "rp-sw", style: { background: cssVar("--chart-accent") || "#ff8a1f" } }), t("Limpo (aprox.)", "Clean (approx.)"))),
+    el("div", { class: "rp-legend2" }, el("span", {}, el("i", { class: "rp-sw", style: { background: "var(--text-muted)" } }), t("Sujo (ajuste B3)", "Dirty (B3 settlement)")),
+      el("span", {}, el("i", { class: "rp-sw", style: { background: "var(--series-1)" } }), t("Limpo (aprox.)", "Clean (approx.)"))),
     s,
     el("div", { class: "rp-grid" }, el("div", {}, el("div", { class: "rp-sub" }, t("Vértices (interpolação linear em DC)", "Tenors (linear in calendar days)")), table(c.tenors, tCols)),
       el("div", {}, el("div", { class: "rp-sub" }, t("Contratos", "Contracts")), el("div", { class: "rp-scroll rp-short" }, table(rows, cCols, { numbered: true })))),
@@ -507,19 +508,19 @@ const SPREAD_GROUPS: [key: string, pt: string, en: string, ids: string[], unit: 
 
 /** Spreads, real yields and breakevens block appended by YIELDS (functions/macro.ts). Loads on its own. */
 export function yieldSpreads(v: View): HTMLElement {
-  const root = el("section", { class: "rp-card rp-yields" });
+  const root = el("section", { class: "card rp-card rp-yields" });
   let years = 10;
   let group = "slope";
   let sc: ReturnType<typeof seriesChart> | null = null;   // one chart for the block's lifetime; data swapped in place
   const load = async () => {
-    root.replaceChildren(el("h4", {}, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")), el("div", { class: "rp-note" }, t("Carregando FRED / DI1…", "Loading FRED / DI1…")),
+    root.replaceChildren(el("div", { class: "card-h" }, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")), el("div", { class: "rp-note" }, t("Carregando FRED / DI1…", "Loading FRED / DI1…")),
       ...(sc ? [sc.el] : []));
     try {
       const d = await api(`/api/yields/spreads?${qs({ years })}`, { signal: v.signal });
       draw(d);
     } catch (e) {
       if ((e as any)?.name === "AbortError") return;
-      root.replaceChildren(el("h4", {}, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")),
+      root.replaceChildren(el("div", { class: "card-h" }, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")),
         el("div", { class: "rp-note rp-err" }, e instanceof Error ? e.message : String(e)));
     }
   };
@@ -540,11 +541,11 @@ export function yieldSpreads(v: View): HTMLElement {
     if (sc) sc.set(grows, d.history, onIds, fmt);
     else sc = seriesChart(v, grows, d.history, onIds, { fmt, height: "240px" });
     const ctl = el("div", { class: "rp-chips" },
-      ...SPREAD_GROUPS.map(([k, pt, en]) => el("button", { class: `chip ${k === group ? "on" : ""}`, onclick: () => { group = k; draw(d); } }, t(pt, en))),
-      el("span", { style: { width: "12px" } }),
-      ...[5, 10, 20].map((y) => el("button", { class: `chip ${y === years ? "on" : ""}`, onclick: () => { years = y; load(); } }, t(`${y}A`, `${y}Y`))));
+      seg(SPREAD_GROUPS.map(([k, pt, en]) => ({ label: t(pt, en), on: k === group, run: () => { group = k; draw(d); } }))),
+      el("span", { class: "tb-gap" }),
+      seg([5, 10, 20].map((y) => ({ label: t(`${y}A`, `${y}Y`), on: y === years, run: () => { years = y; load(); } }))));
     const tbl = table(rows, statCols(true), { onRow: (r) => r.cmd && v.run(r.cmd) });
-    fill(root, el("h4", {}, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")), tiles, ctl, sc.el,
+    fill(root, el("div", { class: "card-h" }, t("Spreads, juros reais e breakevens", "Spreads, real yields and breakevens")), tiles, ctl, sc.el,
       el("div", { class: "rp-scroll" }, tbl),
       note(`EUA: FRED (Treasury constant maturity T10Y2Y/T10Y3M; TIPS DFII5/DFII10; breakevens T5YIE/T10YIE e forward 5A5A T5YIFR). Δ em bp; percentil e z na janela de ${d.years} anos. ${d.di_note?.pt ?? ""}`,
            `US: FRED (Treasury constant maturity T10Y2Y/T10Y3M; TIPS DFII5/DFII10; breakevens T5YIE/T10YIE and 5Y5Y forward T5YIFR). Δ in bp; percentile and z over the ${d.years}-year window. ${d.di_note?.en ?? ""}`),

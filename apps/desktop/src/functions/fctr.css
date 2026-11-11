@@ -1,10 +1,5 @@
 /* FCTR (fctr.ts): factor KPI cards, cumulative / drawdown chart, stats + correlation tables, loadings card with
    rolling betas. Theme tokens only (styles.css / shell/shell.css); the line palette is --fctr-1..8 below. */
-:root {
-  --fctr-1: #f0a830; --fctr-2: #c9a46a; --fctr-3: #4caf50; --fctr-4: #ff6b6b;
-  --fctr-5: #00c8c8; --fctr-6: #4da6ff; --fctr-7: #d86bff; --fctr-8: #e8c547;
-}
-
 .fctr-root { position: absolute; inset: 0; overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 8px;
   font-family: var(--sans); color: var(--text-primary); background: var(--bg-panel); container-type: inline-size; }
 .fctr-gap { display: inline-block; width: 6px; }
@@ -12,47 +7,45 @@
 
 .fctr-head { display: flex; flex-direction: column; gap: 6px; }
 .fctr-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.fctr-lbl { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
-.fctr-sub { font-size: 11px; color: var(--text-muted); font-family: var(--stack-num); }
+.fctr-lbl { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.fctr-sub { font-size: var(--fs-sm); color: var(--text-muted); font-family: var(--mono); }
 
-.fctr-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; }
-.fctr-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 8px; text-align: left; cursor: pointer;
-  border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); color: var(--text-primary); font: inherit; }
+.fctr-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; }
+.fctr-kpi { align-items: flex-start; text-align: left; cursor: pointer; font: inherit; padding: 6px 10px; }
 .fctr-kpi:hover { background: var(--bg-hover); }
 .fctr-kpi.off { opacity: .45; }
-.fctr-kl { font-size: 10px; font-weight: 600; letter-spacing: .05em; color: var(--text-muted); display: inline-flex; align-items: center; gap: 5px; }
-.fctr-kv { font-family: var(--stack-num); font-size: 15px; font-variant-numeric: tabular-nums; }
-.fctr-ks { font-size: 10px; color: var(--text-muted); font-family: var(--stack-num); }
+.fctr-kl { display: inline-flex; align-items: center; gap: 5px; }
+.fctr-kv { font-variant-numeric: tabular-nums; }
+.fctr-ks { font-variant-numeric: tabular-nums; }
 .fctr-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; }
 
-.fctr-chart { position: relative; height: 300px; min-height: 220px; flex: none; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.fctr-chart { position: relative; height: 300px; min-height: 220px; flex: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .fctr-box { position: absolute; inset: 0; }
 .fctr-legend { position: absolute; left: 8px; top: 5px; right: 70px; z-index: 3; display: flex; flex-wrap: wrap; gap: 2px 10px;
-  font-size: 11px; color: var(--text-secondary); pointer-events: none; }
+  font-size: var(--fs-sm); color: var(--text-secondary); pointer-events: none; }
 .fctr-lg-h { color: var(--text-muted); margin-right: 4px; }
 .fctr-lg { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.fctr-lg b { font-family: var(--stack-num); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fctr-lg b { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .fctr-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.fctr-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); padding: 6px 8px; min-width: 0; overflow-x: auto; }
-.fctr-card h4, .fctr-card > summary { margin: 0 0 5px; font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
-  color: var(--text-secondary); }
+.fctr-card { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); padding: 6px 8px; min-width: 0; overflow-x: auto; }
+.fctr-card h4, .fctr-card > summary { margin: 0 0 5px; font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase;
+  color: var(--text-muted); }
 .fctr-card > summary { cursor: pointer; margin: 0; }
 .fctr-card[open] > summary { margin-bottom: 5px; }
 .fctr-fn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .fctr-fn b { font-weight: 600; }
 .fctr-strong { font-weight: 700; color: var(--accent); }
-.fctr-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; padding: 2px 2px 0; }
+.fctr-note { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.4; padding: 2px 2px 0; }
 .fctr-note b { color: var(--text-secondary); }
 .fctr-err { font-size: 12px; color: var(--down); padding: 4px 0; }
-.fctr-muted { font-size: 11px; color: var(--text-muted); padding: 8px; }
+.fctr-muted { font-size: var(--fs-sm); color: var(--text-muted); padding: 8px; }
 
 .fctr-lo-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
 @container (max-width: 720px) { .fctr-lo-grid { grid-template-columns: minmax(0, 1fr); } }
 .fctr-minis { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.fctr-mini { display: flex; flex-direction: column; padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-panel); }
-.fctr-mini span { font-size: 9.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
-.fctr-mini b { font-family: var(--stack-num); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fctr-mini { padding: 4px 8px; }
+.fctr-mini .kpi-v { font-size: var(--fs-md); }
 .fctr-roll { display: flex; flex-direction: column; min-width: 0; }
-.fctr-roll-h { font-size: 10.5px; color: var(--text-muted); margin-bottom: 3px; }
-.fctr-roll-box { position: relative; height: 200px; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.fctr-roll-h { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 3px; }
+.fctr-roll-box { position: relative; height: 200px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }

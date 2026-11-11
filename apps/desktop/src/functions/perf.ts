@@ -1,14 +1,17 @@
 // PERF: portfolio performance from the manual ledger — time-weighted return vs CDI and a benchmark.
 // Page 2 "Statistics": the QuantStats / ffn tear sheet of the same TWR curve (/api/perf/stats).
+// Layout of reference 3: a toolbar (period, benchmark), KPI cards, chart cards and table cards (portfolio.ts helpers).
+// Series colours are tokens: portfolio --chart-line, CDI --series-2, benchmark --series-1 (repainted on theme change).
 import "./perf.css";
 import { LineSeries, type Time } from "lightweight-charts";
 import { apiContract, qs } from "../api";
 import { register, withMarket } from "../command";
 import { big, num, pct, signClass, t } from "../format";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
-import { box as scrBox, boxHead, pageTabs } from "../screen";
+import { makeChart } from "./charts";
+import { pageTabs } from "../screen";
 import type { View } from "../types";
+import { card, kpiCard, seg, swatch, themeChart } from "./portfolio";
 
 const PERIODS = ["1M", "3M", "6M", "YTD", "12M", "ALL"];
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
@@ -27,7 +30,7 @@ register({
     const period = tails.find((x) => PERIODS.includes(x)) ?? "ALL";
     const vsAt = tails.indexOf("VS");
     const bench = vsAt >= 0 ? tails[vsAt + 1] : undefined;
-    const benchInput = el("input", { placeholder: "benchmark (^BVSP)", value: bench ?? "", style: { width: "120px", textTransform: "uppercase" },
+    const benchInput = el("input", { class: "field", placeholder: "benchmark (^BVSP)", value: bench ?? "", style: { width: "140px", textTransform: "uppercase" },
                                      title: t("Ex.: ^BVSP, IVVB11, BOVA11, SPY US", "E.g. ^BVSP, IVVB11, BOVA11, SPY US") }) as HTMLInputElement;
     benchInput.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
@@ -36,22 +39,22 @@ register({
       v.retail(parts[0] ? [...base, "VS", withMarket(parts[0], parts[1])[0]] : base);
     });
     v.tool.replaceChildren(
-      ...PERIODS.map((p) => el("button", { class: `chip ${p === period ? "on" : ""}`, onclick: () => v.retail([...tails.filter((x) => !PERIODS.includes(x)), p]) },
-        p === "ALL" ? t("Início", "Inception") : p)),
-      el("span", { style: { width: "6px" } }), benchInput,
-      el("button", { class: "chip", onclick: () => v.run("LEDGER") }, "LEDGER"), el("button", { class: "chip", onclick: () => v.run("PORT") }, "PORT"));
+      seg(PERIODS.map((p) => [p, p === "ALL" ? t("Início", "Inception") : p]), (x) => x === period, (p) => v.retail([...tails.filter((x) => !PERIODS.includes(x)), p])),
+      el("span", { class: "tb-gap" }), el("span", { class: "cap" }, "vs"), benchInput,
+      el("span", { class: "tb-spacer" }),
+      el("button", { class: "btn sm", onclick: () => v.run("LEDGER") }, "LEDGER"), el("button", { class: "btn sm", onclick: () => v.run("PORT") }, "PORT"));
     loading(v, t("preços da carteira, CDI e benchmark", "portfolio prices, CDI and benchmark"));
     try {
       const d: any = await apiContract("perf.v1", `/api/perf?${qs({ period, bench })}`, { signal: v.signal });
       if (d.empty) return emptyState(v, "Sem lançamentos — registre operações em LEDGER", "No entries — record trades in LEDGER", ["LEDGER"]);
       const m = d.metrics;
-      const chip = (label: string, val: string, cls = "") => el("span", { class: `covchip ${cls}` }, `${label} `, el("b", {}, val));
+      const chip = (label: string, val: string, cls = "", title?: string) => kpiCard(label, val, null, cls, title);
       const box = el("div", { class: "chart-box" });
-      const legend = el("div", { class: "chart-legend" },
-        el("span", { style: { color: "var(--chart-line)" } }, `■ ${t("Carteira", "Portfolio")} ${signed(m.twr)}`), "   ",
-        el("span", { style: { color: "#ffb000" } }, `■ CDI ${signed(m.cdi)}`), "   ",
-        m.bench != null ? el("span", { style: { color: "#4da6ff" } }, `■ ${d.bench_label} ${signed(m.bench)}`) : null);
-      const chartArea = el("div", { style: { position: "relative", height: "300px" } }, el("div", { class: "chart-wrap" }, legend, box));
+      const legend = el("span", { class: "pf-legend" },
+        el("span", {}, swatch("--chart-line"), `${t("Carteira", "Portfolio")} ${signed(m.twr)}`),
+        el("span", {}, swatch("--series-2"), `CDI ${signed(m.cdi)}`),
+        m.bench != null ? el("span", {}, swatch("--series-1"), `${d.bench_label} ${signed(m.bench)}`) : null);
+      const chartArea = el("div", { class: "pf-chart", style: { height: "300px" } }, el("div", { class: "chart-wrap" }, box));
       const cols: Col<any>[] = [
         { key: "month", label: t("Mês", "Month") },
         { key: "port", label: t("Carteira", "Portfolio"), num: true, fmt: (x) => signed(x), heat: true },
@@ -61,18 +64,16 @@ register({
           fmt: (_, r) => (r.port != null && r.cdi != null ? signed(r.port - r.cdi) : "—"), cls: (_, r) => signClass(r.port - r.cdi) },
       ];
       const months = [...d.monthly].reverse();
-      const page1 = el("div", {},
-        el("div", { class: "chips", style: { padding: "4px 6px" } },
+      const page1 = el("div", { class: "pf-page" },
+        el("div", { class: "kpis sm" },
           chip("TWR", signed(m.twr), signClass(m.twr)),
           m.twr_ann != null ? chip(t("a.a.", "p.a."), signed(m.twr_ann), signClass(m.twr_ann)) : null,
           chip("CDI", signed(m.cdi)), chip(t("% do CDI", "% of CDI"), m.pct_cdi == null ? "—" : `${num(m.pct_cdi * 100, 0)}%`),
           chip(d.bench_label, signed(m.bench)), chip(t("Vol. anual", "Ann. vol"), m.vol == null ? "—" : pct(m.vol, 1)),
-          chip(t("Queda máx.", "Max DD"), pct(m.max_drawdown, 1), "down"), el("span", { class: "covchip", title: m.mwr == null ? (m.mwr_reason ?? "") : "" }, "MWR ",
-            el("b", {}, m.mwr == null ? "—" : pct(m.mwr, 2))),
+          chip(t("Queda máx.", "Max DD"), pct(m.max_drawdown, 1), "down"), chip("MWR", m.mwr == null ? "—" : pct(m.mwr, 2), "", m.mwr == null ? (m.mwr_reason ?? "") : ""),
           chip(t("Valor", "Value"), `R$ ${big(d.value)}`), chip(t("Desde", "Since"), m.since.split("-").reverse().join("/"))),
-        chartArea,
-        el("div", { class: "sect" }, t("Retornos mensais", "Monthly returns")),
-        table(months, cols),
+        card(t("Retorno acumulado (TWR)", "Cumulative return (TWR)"), legend, chartArea),
+        card(t("Retornos mensais", "Monthly returns"), null, table(months, cols)),
         el("div", { class: "note" }, d.mode === "conta"
           ? t("Modo conta: aportes (DEPOSIT) e retiradas (WITHDRAW) são os fluxos externos; caixa entra no valor.", "Account mode: DEPOSIT/WITHDRAW are the external flows; cash is part of the value.")
           : t("Modo carteira: cada compra conta como dinheiro novo; vendas e proventos ficam como caixa. Registre DEPOSIT/WITHDRAW no LEDGER para medir a conta inteira.",
@@ -89,9 +90,12 @@ register({
       const pctFmt = { type: "custom" as const, formatter: (x: number) => `${num(x, 1)}%`, minMove: 0.01 };
       const line = (color: string, style = 0) => chart.addSeries(LineSeries, { color, lineWidth: 2, lineStyle: style, priceLineVisible: false, priceFormat: pctFmt });
       const toPts = (s: (number | null)[]) => d.dates.flatMap((dt: string, i: number) => (s[i] == null ? [] : [{ time: dt as Time, value: (s[i]! - 1) * 100 }]));
-      line(cssVar("--chart-line")).setData(toPts(d.port));
-      line("#ffb000", 2).setData(toPts(d.cdi));
-      if (m.bench != null) line("#4da6ff", 1).setData(toPts(d.bench));
+      const sP = line("transparent", 0), sC = line("transparent", 2);
+      sP.setData(toPts(d.port));
+      sC.setData(toPts(d.cdi));
+      const painted: [any, string][] = [[sP, "--chart-line"], [sC, "--series-2"]];
+      if (m.bench != null) { const sB = line("transparent", 1); sB.setData(toPts(d.bench)); painted.push([sB, "--series-1"]); }
+      themeChart(v, chart, painted);
       chart.timeScale().fitContent();
       v.setExport(() => tableExport(`desempenho_${period}`, months, cols), { manifests: [d.manifest] });
       v.status({ source: t("LEDGER + preços · CDI: BCB SGS 12", "LEDGER + prices · CDI: BCB SGS 12"), base: `TWR · ${period}`, badge: "fresh", badgeText: t("calculado", "computed") });
@@ -135,7 +139,7 @@ const NS = "http://www.w3.org/2000/svg";
 function svgBox(W: number, H: number) {
   const s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  s.setAttribute("class", "pf-svg");
+  s.setAttribute("class", "pf-svg pf-svgc");
   const add = (tag: string, attrs: Record<string, string | number>, text?: string, parent: Element = s) => {
     const e = document.createElementNS(NS, tag);
     for (const [k, val] of Object.entries(attrs)) e.setAttribute(k, String(val));
@@ -195,21 +199,25 @@ function mcSvg(mc: any): SVGSVGElement {
   return s;
 }
 
-function rollingChart(v: View, height: number, dates: string[], series: { name: string; color: string; values: (number | null)[]; style?: number }[]) {
+/** A rolling-statistic chart card; `color` is a token name ("--series-1"). */
+function rollingChart(v: View, title: string, height: number, dates: string[], series: { name: string; color: string; values: (number | null)[]; style?: number }[]) {
   const chartBox = el("div", { class: "chart-box" });
-  const legend = el("div", { class: "chart-legend" }, ...series.flatMap((x) => [el("span", { style: { color: x.color } }, `■ ${x.name}`), "   "]));
-  const area = el("div", { class: "pf-roll", style: { height: `${height}px` } }, el("div", { class: "chart-wrap" }, legend, chartBox));
+  const legend = el("span", { class: "pf-legend" }, ...series.map((x) => el("span", {}, swatch(x.color), x.name)));
+  const area = el("div", { class: "pf-chart", style: { height: `${height}px` } }, el("div", { class: "chart-wrap" }, chartBox));
   const chart = makeChart(v, chartBox);
+  const painted: [any, string][] = [];
   for (const x of series) {
-    chart.addSeries(LineSeries, { color: x.color, lineWidth: 2, lineStyle: x.style ?? 0, priceLineVisible: false, priceFormat: { type: "custom", formatter: (y: number) => num(y, 2), minMove: 0.01 } })
-      .setData(dates.flatMap((d, i) => (x.values[i] == null ? [] : [{ time: d as Time, value: x.values[i]! }])));
+    const s = chart.addSeries(LineSeries, { lineWidth: 2, lineStyle: x.style ?? 0, priceLineVisible: false, priceFormat: { type: "custom", formatter: (y: number) => num(y, 2), minMove: 0.01 } });
+    s.setData(dates.flatMap((d, i) => (x.values[i] == null ? [] : [{ time: d as Time, value: x.values[i]! }])));
+    painted.push([s, x.color]);
   }
+  themeChart(v, chart, painted);
   chart.timeScale().fitContent();
-  return area;
+  return card(title, legend, area);
 }
 
 function statsPage(v: View, period: string, bench: string | undefined): HTMLElement {
-  const host = el("div", { class: "scr-page pf-stats" }, el("div", { class: "scr-note" }, t("Calculando estatísticas…", "Computing statistics…")));
+  const host = el("div", { class: "pf-page pf-stats" }, el("div", { class: "scr-note" }, t("Calculando estatísticas…", "Computing statistics…")));
   (async () => {
     try {
       const d: any = await apiContract("perf_stats.v1", `/api/perf/stats?${qs({ period, bench })}`, { signal: v.signal });
@@ -241,35 +249,34 @@ function statsPage(v: View, period: string, bench: string | undefined): HTMLElem
         ...(d.monthly_bench?.length ? [{ key: "bench", label: d.bench_label, num: true, fmt: (x: number | null) => signed(x, 1) } as Col<any>] : []),
       ];
       const mc = d.montecarlo;
-      const accent = cssVar("--bb-amber") || cssVar("--accent");
-      const line = cssVar("--chart-line");
-      const blue = cssVar("--bb-cyan");
+      const accent = "--series-2";
+      const line = "--chart-line";
+      const blue = "--series-1";
       const ro = d.rolling;
       const roB = d.rolling_bench;
       host.replaceChildren(
         el("div", { class: "pf-grid2" },
-          scrBox(boxHead(1, t("Métricas", "Metrics")), table(mRows, mCols)),
+          card(t("Métricas", "Metrics"), null, table(mRows, mCols)),
           el("div", { class: "pf-col" },
-            scrBox(boxHead(2, t("Piores quedas", "Worst drawdowns")), table(d.drawdowns, ddCols)),
-            scrBox(boxHead(3, t(`Monte Carlo — próximos ${mc.horizon} pregões (${mc.sims} caminhos)`, `Monte Carlo — next ${mc.horizon} sessions (${mc.sims} paths)`)),
+            card(t("Piores quedas", "Worst drawdowns"), null, table(d.drawdowns, ddCols)),
+            card(t(`Monte Carlo — próximos ${mc.horizon} pregões (${mc.sims} caminhos)`, `Monte Carlo — next ${mc.horizon} sessions (${mc.sims} paths)`), null,
               mc.error ? el("div", { class: "scr-note" }, mc.error) : el("div", {}, mcSvg(mc),
-                el("table", { class: "scr-tbl" },
+                el("table", { class: "grid pf-mc" },
                   el("thead", {}, el("tr", {}, el("th", {}, ""), ...["p01", "p05", "p25", "p50", "p75", "p95", "p99"].map((k) => el("th", {}, k.replace("p0", "p").replace("p", "")+"%")))),
                   el("tbody", {}, el("tr", {}, el("td", {}, t("Retorno final", "Final return")),
                     ...["p01", "p05", "p25", "p50", "p75", "p95", "p99"].map((k) => el("td", {}, signed(mc.terminal[k], 1)))))),
                 el("div", { class: "scr-note" }, t(
                   `P(perda) = ${pct(mc.prob_loss, 0)}; queda máxima mediana ${pct(mc.max_drawdown.p50, 1)}, 5% pior ${pct(mc.max_drawdown.p05, 1)}. Faixas 5–95% e 25–75%, linha = mediana. Reamostragem i.i.d. dos retornos diários do período: ignora autocorrelação, regimes e mudanças na carteira — não é previsão.`,
                   `P(loss) = ${pct(mc.prob_loss, 0)}; median max drawdown ${pct(mc.max_drawdown.p50, 1)}, worst 5% ${pct(mc.max_drawdown.p05, 1)}. Bands 5–95% and 25–75%, line = median. I.i.d. bootstrap of the period's daily returns: ignores autocorrelation, regimes and portfolio changes — not a forecast.`)))))),
-        scrBox(boxHead(4, t("Retornos mensais (%)", "Monthly returns (%)")), table([...monRows].reverse(), monCols)),
-        scrBox(boxHead(5, t(`Sharpe móvel (${ro.window} pregões, rf = 0)`, `Rolling Sharpe (${ro.window} sessions, rf = 0)`)),
-          rollingChart(v, 180, ro.dates, [{ name: t("Carteira", "Portfolio"), color: line, values: ro.sharpe },
-            ...(roB ? [{ name: d.bench_label, color: blue, values: roB.sharpe, style: 1 }] : [])])),
-        scrBox(boxHead(6, t("Volatilidade móvel a.a.", "Rolling annual volatility")),
-          rollingChart(v, 180, ro.dates, [{ name: t("Carteira", "Portfolio"), color: line, values: ro.vol.map((x: number | null) => (x == null ? null : x * 100)) },
-            ...(roB ? [{ name: d.bench_label, color: blue, values: roB.vol.map((x: number | null) => (x == null ? null : x * 100)), style: 1 }] : [])])),
-        ro.beta ? scrBox(boxHead(7, t(`Beta móvel vs ${d.bench_label}`, `Rolling beta vs ${d.bench_label}`)),
-          rollingChart(v, 160, ro.dates, [{ name: "β", color: accent, values: ro.beta }])) : "",
-        scrBox(boxHead(8, t("Distribuição dos retornos diários", "Daily return distribution")), el("div", {}, histSvg(d.hist, d.bench_label)),
+        card(t("Retornos mensais (%)", "Monthly returns (%)"), null, table([...monRows].reverse(), monCols)),
+        rollingChart(v, t(`Sharpe móvel (${ro.window} pregões, rf = 0)`, `Rolling Sharpe (${ro.window} sessions, rf = 0)`), 180, ro.dates,
+          [{ name: t("Carteira", "Portfolio"), color: line, values: ro.sharpe },
+            ...(roB ? [{ name: d.bench_label, color: blue, values: roB.sharpe, style: 1 }] : [])]),
+        rollingChart(v, t("Volatilidade móvel a.a.", "Rolling annual volatility"), 180, ro.dates,
+          [{ name: t("Carteira", "Portfolio"), color: line, values: ro.vol.map((x: number | null) => (x == null ? null : x * 100)) },
+            ...(roB ? [{ name: d.bench_label, color: blue, values: roB.vol.map((x: number | null) => (x == null ? null : x * 100)), style: 1 }] : [])]),
+        ro.beta ? rollingChart(v, t(`Beta móvel vs ${d.bench_label}`, `Rolling beta vs ${d.bench_label}`), 160, ro.dates, [{ name: "β", color: accent, values: ro.beta }]) : "",
+        card(t("Distribuição dos retornos diários", "Daily return distribution"), null, el("div", {}, histSvg(d.hist, d.bench_label)),
           el("div", { class: "scr-note" }, t(`Média ${pct(d.hist.mean, 3)}, desvio ${pct(d.hist.sd, 2)}, n = ${d.hist.n}; caudas além de 0,5%/99,5% somadas nas barras extremas.`,
             `Mean ${pct(d.hist.mean, 3)}, s.d. ${pct(d.hist.sd, 2)}, n = ${d.hist.n}; tails beyond 0.5%/99.5% folded into the end bars.`))),
         el("div", { class: "scr-note" }, ...d.notes.map((n: string) => `${n}. `),

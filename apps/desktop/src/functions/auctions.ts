@@ -12,13 +12,15 @@ import { big, date, num, pct, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { card, kpi, lineChart } from "./altdata";
-import { catChart, tokenColor } from "./catchart";
+import { catChart } from "./catchart";
+import { seg } from "./macrokit";
 
 const TABS = ["US", "MAT", "BR"] as const;
 type Tab = (typeof TABS)[number];
 const US_TYPES = ["", "Bill", "CMB", "Note", "Bond", "TIPS", "FRN"];
 const YEARS = ["1", "2", "5", "10"];
-const C = { a: "var(--bb-amber)", b: "var(--bb-cyan)", c: "var(--accent)", d: "var(--up)", e: "var(--down)", f: "var(--bb-pale)", g: "var(--text-muted)" };
+// Chart colours: the categorical series tokens (altdata lineChart and catChart resolve var() and follow the theme).
+const C = { a: "var(--series-2)", b: "var(--series-6)", c: "var(--series-1)", d: "var(--series-3)", e: "var(--series-5)", f: "var(--series-4)", g: "var(--text-muted)" };
 const CLASS_COLORS: Record<string, string> = {
   "Bills Maturity Value": C.a, Notes: C.b, Bonds: C.c, "Inflation-Protected Securities": C.d, "Floating Rate Notes": C.f,
 };
@@ -55,8 +57,8 @@ register({
     const tab: Tab = (TABS as readonly string[]).includes(v.ctx.tails[0]?.toUpperCase()) ? (v.ctx.tails[0].toUpperCase() as Tab) : "US";
     const opt = (k: string, d: string) => { const i = v.ctx.tails.indexOf(k); return i >= 0 ? v.ctx.tails[i + 1] ?? d : d; };
     const go = (tb: Tab, extra: string[] = []) => v.retail([tb, ...extra]);
-    const tabs = el("span", { class: "w2-tabs" }, ...TABS.map((x) => el("button", { class: `chip ${x === tab ? "on" : ""}`, onclick: () => go(x) },
-      { US: t("EUA", "US"), MAT: t("EUA vencimentos", "US maturities"), BR: t("Brasil", "Brazil") }[x])));
+    const tabs = seg(TABS.map((x) => ({ label: { US: t("EUA", "US"), MAT: t("EUA vencimentos", "US maturities"), BR: t("Brasil", "Brazil") }[x],
+      on: x === tab, run: () => go(x) })));
     const root = el("div", { class: "alt-root" });
     v.body.replaceChildren(root);
     if (tab === "US") {
@@ -98,11 +100,11 @@ async function renderUS(v: View, root: HTMLElement, years: string, type: string)
   const showDemand = (key: string) => {
     const pts: any[] = d.demand[key] ?? [];
     const dates = pts.map((p) => p.date);
-    const b1 = lineChart(v, 200, [{ name: "bid-to-cover", color: tokenColor(C.a), dates, values: pts.map((p) => p.btc) }], (x) => num(x, 2));
+    const b1 = lineChart(v, 200, [{ name: "bid-to-cover", color: C.a, dates, values: pts.map((p) => p.btc) }], (x) => num(x, 2));
     const b2 = lineChart(v, 200, [
-      { name: "indirect %", color: tokenColor(C.b), dates, values: pts.map((p) => p.indirect_pct) },
-      { name: "direct %", color: tokenColor(C.d), dates, values: pts.map((p) => p.direct_pct) },
-      { name: t("primary dealers %", "primary dealers %"), color: tokenColor(C.e), dates, values: pts.map((p) => p.dealers_pct) },
+      { name: "indirect %", color: C.b, dates, values: pts.map((p) => p.indirect_pct) },
+      { name: "direct %", color: C.d, dates, values: pts.map((p) => p.direct_pct) },
+      { name: t("primary dealers %", "primary dealers %"), color: C.e, dates, values: pts.map((p) => p.dealers_pct) },
     ], (x) => `${num(x, 0)}%`);
     fill(chartBox, card(`${t("Demanda", "Demand")} — ${key} · ${pts.length} ${t("leilões", "auctions")}`,
       el("div", { class: "alt-grid2" }, b1.wrap, b2.wrap)));
@@ -246,9 +248,9 @@ async function renderBR(v: View, root: HTMLElement, years: string, audience: str
   const show = (title: string) => {
     const pts: any[] = d.demand[title] ?? [];
     const dates = pts.map((p) => p.date);
-    const b1 = lineChart(v, 200, [{ name: t("volume R$ mi", "volume R$ mm"), color: tokenColor(TITLE_COLORS[title] ?? C.a), dates, values: pts.map((p) => p.financial_mm), bars: true }], (x) => num(x, 0));
-    const b2 = lineChart(v, 200, [{ name: t("aceito/ofertado %", "accepted/offered %"), color: tokenColor(C.b), dates, values: pts.map((p) => (p.accept_ratio == null ? null : p.accept_ratio * 100)) }], (x) => `${num(x, 0)}%`);
-    const b3 = lineChart(v, 200, [{ name: t("taxa de corte (média ponderada)", "cut-off rate (weighted mean)"), color: tokenColor(C.a), dates, values: pts.map((p) => p.rate_cut_w) }], (x) => num(x, 2));
+    const b1 = lineChart(v, 200, [{ name: t("volume R$ mi", "volume R$ mm"), color: TITLE_COLORS[title] ?? C.a, dates, values: pts.map((p) => p.financial_mm), bars: true }], (x) => num(x, 0));
+    const b2 = lineChart(v, 200, [{ name: t("aceito/ofertado %", "accepted/offered %"), color: C.b, dates, values: pts.map((p) => (p.accept_ratio == null ? null : p.accept_ratio * 100)) }], (x) => `${num(x, 0)}%`);
+    const b3 = lineChart(v, 200, [{ name: t("taxa de corte (média ponderada)", "cut-off rate (weighted mean)"), color: C.a, dates, values: pts.map((p) => p.rate_cut_w) }], (x) => num(x, 2));
     fill(chartBox, card(el("span", { class: "alt-hrow" }, `${t("Demanda", "Demand")} — ${title}`,
         ...titles.map((x) => el("button", { class: `chip ${x === title ? "on" : ""}`, onclick: () => show(x) }, x))),
       el("div", { class: "alt-grid2" }, b1.wrap, b2.wrap, b3.wrap),

@@ -1,18 +1,26 @@
 // PLAN: goals and retirement planning — Monte Carlo of a plan (worker plan.py, /api/plan/*): initial wealth (typed or
 // the LEDGER portfolio), monthly contributions growing in real terms, a real income from retirement, a real wealth
 // target; returns from the LEDGER portfolio's own months, an asset mix (CDI / IBOV / IMA-B / USD / any id) or typed
-// mean/vol; inflation from Focus, IPCA history or a typed rate. Screen: red bar (96 Saved plans, 97 Actions), two lines
-// of amber fields, tabs 1) Projection (fan chart + success gauge + percentiles), 2) Sensitivity (contribution × return,
-// sequence risk), 3) Assumptions; sub-tabs 11) Real / 12) Nominal. "PLAN <name>" opens a saved plan.
+// mean/vol; inflation from Focus, IPCA history or a typed rate. Screen: toolbar (96 Saved plans, 97 Actions), two lines
+// of fields, tabs 1) Projection (fan chart + success gauge + percentiles), 2) Sensitivity (contribution × return,
+// sequence risk), 3) Assumptions; sub-tabs 11) Real / 12) Nominal. "PLAN <name>" opens a saved plan. Results in the
+// layout of reference 3: KPI cards, then chart / table cards (plan.css, portfolio.ts helpers).
 import { api, post } from "../api";
 import { register } from "../command";
 import { big, num, pct, t } from "../format";
 import type { MenuItem } from "../menus";
-import { box, boxHead, head, kvRow, kvStrip, menuAct, numberKeys, pickField, redBar, subsRow, tabsRow } from "../screen";
+import { head, kvRow, menuAct, numberKeys, pickField, redBar, subsRow, tabsRow } from "../screen";
 import { load, save } from "../state";
 import type { View } from "../types";
 import { el, fill, loading, showError, toast } from "../ui";
+import { card, kpiCard } from "./portfolio";
 import "./plan.css";
+
+/** A results card (was a .scr-box section): caps title, then its rows. */
+const box = (title: string, ...rows: (HTMLElement | SVGElement | null | false)[]) => card(title, null, ...rows);
+/** The summary line as KPI cards: [label, value, class]. */
+const kvStrip = (pairs: ([string, string, string?] | null | false | undefined | 0)[]) =>
+  el("div", { class: "kpis sm pl-kpis" }, ...pairs.filter(Boolean).map((p) => { const [k, val, c] = p as [string, string, string?]; return kpiCard(k, val, null, c ?? ""); }));
 
 const SVG = "http://www.w3.org/2000/svg";
 type Model = "LEDGER" | "MIX" | "PARAM";
@@ -172,13 +180,13 @@ register({
     const isMoney = new Set<keyof Params>(["wealth", "contrib", "income", "target"]);
     const field = (k: keyof Params, w: number, title?: string, ph = "") => {
       if (inputs[k]) return inputs[k]!;
-      const i = el("input", { class: "pl-in", value: p[k], style: { width: `${w}px` }, title, placeholder: ph, spellcheck: "false" }) as HTMLInputElement;
+      const i = el("input", { class: "field sm pl-in", value: p[k], style: { width: `${w}px` }, title, placeholder: ph, spellcheck: "false" }) as HTMLInputElement;
       i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); compute(); } });
       i.addEventListener("change", () => { (p as any)[k] = isMoney.has(k) ? moneyText(i.value) : i.value.trim(); if (isMoney.has(k)) i.value = p[k]; });
       inputs[k] = i;
       return i;
     };
-    const nameIn = el("input", { class: "pl-in pl-name", value: name, placeholder: t("nome do plano", "plan name"), spellcheck: "false" }) as HTMLInputElement;
+    const nameIn = el("input", { class: "field sm pl-in pl-name", value: name, placeholder: t("nome do plano", "plan name"), spellcheck: "false" }) as HTMLInputElement;
     nameIn.addEventListener("change", () => { name = nameIn.value.trim(); });
     const lbl = (pt: string, en: string, title?: string) => el("label", { class: "fa-lbl", title }, t(pt, en));
     const repaintFields = () => {
@@ -222,7 +230,7 @@ register({
         lbl("Semente", "Seed"), inputs.seed ?? field("seed", 34),
         el("span", { class: "fa-gap" }),
         nameIn,
-        el("button", { class: "pl-go", onclick: () => compute(), title: t("Calcular (Enter)", "Compute (Enter)") }, t("Calcular", "Compute"), el("b", {}, " <GO>"))),
+        el("button", { class: "btn sm primary pl-go", onclick: () => compute(), title: t("Calcular (Enter)", "Compute (Enter)") }, t("Calcular", "Compute"))),
     ];
     const fields = el("div", { class: "pl-fields" }, ...lines());
 
@@ -341,7 +349,7 @@ register({
         r.required_contribution.p90 != null && [t("Aporte p/ 90%", "Contrib. for 90%"), money(r.required_contribution.p90)],
       ]);
       if (tab === 0) {
-        const res2 = box(boxHead(null, t("Resultados", "Results")),
+        const res2 = box(t("Resultados", "Results"),
           el("div", { class: "pl-gwrap" }, gauge(r.success)),
           kvRow(t("P(meta de patrimônio)", "P(wealth target)"), pc(r.success_wealth, 0)),
           kvRow(t("P(renda até o fim)", "P(income to the end)"), pc(r.success_income, 0)),
@@ -360,21 +368,21 @@ register({
         const every = r.years.length > 40 ? 10 : 5;
         const idx = r.years.map((_: number, i: number) => i).filter((i: number) => i % every === 0 || i === r.years.length - 1);
         const fan = nominal ? r.fan_nominal : r.fan_real;
-        const pt = el("table", { class: "pl-tbl" },
+        const pt = el("table", { class: "grid pl-tbl" },
           el("thead", {}, el("tr", {}, el("th", {}, r.ages ? t("Idade", "Age") : t("Ano", "Year")), ...[5, 25, 50, 75, 95].map((q) => el("th", {}, `p${q}`)))),
           el("tbody", {}, ...idx.map((i: number) => el("tr", { class: i * 12 === r.retire_month ? "pl-rrow" : "" },
             el("td", {}, r.ages ? num(r.ages[i], 0) : String(i)), ...[5, 25, 50, 75, 95].map((q) => el("td", {}, big(fan[`p${q}`][i])))))));
         fill(v.body, el("div", { class: "pl-page" }, strip,
           el("div", { class: "pl-row" },
-            box(boxHead(null, nominal ? t("Patrimônio nominal — percentis 5/25/50/75/95", "Nominal wealth — percentiles 5/25/50/75/95")
-              : t("Patrimônio real (R$ de hoje) — percentis 5/25/50/75/95", "Real wealth (today's BRL) — percentiles 5/25/50/75/95")), el("div", { class: "pl-fanwrap" }, fanChart(r, nominal, target))),
+            box(nominal ? t("Patrimônio nominal — percentis 5/25/50/75/95", "Nominal wealth — percentiles 5/25/50/75/95")
+              : t("Patrimônio real (R$ de hoje) — percentis 5/25/50/75/95", "Real wealth (today's BRL) — percentiles 5/25/50/75/95"), el("div", { class: "pl-fanwrap" }, fanChart(r, nominal, target))),
             res2),
-          box(boxHead(null, t("Percentis por ano", "Percentiles by year") + (nominal ? " · nominal" : ` · ${t("real", "real")}`)), pt),
+          box(t("Percentis por ano", "Percentiles by year") + (nominal ? " · nominal" : ` · ${t("real", "real")}`), pt),
           r.notes?.length ? el("div", { class: "pl-note" }, r.notes.join(" · ")) : null));
       } else if (tab === 1) {
         const sv = r.sensitivity;
         const isP = sv.metric === "success";
-        const tbl = el("table", { class: "pl-tbl pl-sens" },
+        const tbl = el("table", { class: "grid pl-tbl pl-sens" },
           el("thead", {}, el("tr", {}, el("th", {}, t("Aporte/mês ↓  Retorno real →", "Contrib./mo ↓  Real return →")),
             ...sv.shifts.map((s: number) => el("th", {}, s === 0 ? t("base", "base") : `${s > 0 ? "+" : ""}${num(s * 100, 0)} p.p.`)))),
           el("tbody", {}, ...sv.grid.map((row: number[], i: number) => el("tr", { class: i === 2 && Number(p.contrib) > 0 ? "pl-rrow" : "" },
@@ -383,11 +391,11 @@ register({
               isP ? pct(x, 0) : big(x)))))));
         const sq = r.sequence;
         fill(v.body, el("div", { class: "pl-page" }, strip,
-          box(boxHead(null, isP ? t("Probabilidade de sucesso: aporte × deslocamento do retorno real (a.a.)", "Probability of success: contribution × real-return shift (a year)")
-            : t("Patrimônio real mediano na aposentadoria: aporte × retorno", "Median real wealth at retirement: contribution × return")), tbl,
+          box(isP ? t("Probabilidade de sucesso: aporte × deslocamento do retorno real (a.a.)", "Probability of success: contribution × real-return shift (a year)")
+            : t("Patrimônio real mediano na aposentadoria: aporte × retorno", "Median real wealth at retirement: contribution × return"), tbl,
             el("div", { class: "pl-note" }, t(`Mesmas ${sv.paths} trajetórias para todas as células; o deslocamento soma-se ao retorno real de todos os meses.`,
               `The same ${sv.paths} paths for every cell; the shift is added to every month's real return.`))),
-          sq ? box(boxHead(null, t("Risco de sequência de retornos", "Sequence-of-returns risk")),
+          sq ? box(t("Risco de sequência de retornos", "Sequence-of-returns risk"),
             kvRow(t(`Pior quartil dos ${sq.months} primeiros meses`, `Worst quartile of the first ${sq.months} months`), pc(sq.bottom.real_return, 1), t("retorno real", "real return")),
             kvRow(t("  retirada segura mediana", "  median safe withdrawal"), pc(sq.bottom.swr_p50, 2)),
             sq.bottom.success != null ? kvRow(t("  sucesso", "  success"), pc(sq.bottom.success, 0)) : null,
@@ -403,7 +411,7 @@ register({
         const focus = inf.focus ? Object.entries(inf.focus).map(([y, x]) => `${y}: ${pct(x as number, 2)}`).join(" · ") : null;
         fill(v.body, el("div", { class: "pl-page" }, strip,
           el("div", { class: "pl-row" },
-            box(boxHead(null, t("Retornos", "Returns")),
+            box(t("Retornos", "Returns"),
               kvRow(t("Modelo", "Model"), m.label),
               m.sample ? kvRow(t("Amostra", "Sample"), `${m.sample.start} → ${m.sample.end}`, `${m.sample.months} ${t("meses", "months")}`) : null,
               kvRow(t("Retorno real a.a. (geom.)", "Real return p.a. (geom.)"), pc(m.real_return, 2)),
@@ -412,7 +420,7 @@ register({
               m.ipca != null ? kvRow(t("IPCA a.a. na amostra", "IPCA p.a. in sample"), pc(m.ipca, 2)) : null,
               m.worst_12m_real != null ? kvRow(t("Pior 12 meses (real)", "Worst 12 months (real)"), pc(m.worst_12m_real, 1)) : null,
               m.block ? kvRow(t("Bloco do sorteio", "Bootstrap block"), `${m.block} ${t("meses", "months")}`) : null),
-            box(boxHead(null, t("Inflação e plano", "Inflation and plan")),
+            box(t("Inflação e plano", "Inflation and plan"),
               kvRow(t("Inflação", "Inflation"), t(...(INFLS.find((x) => x[0] === inf.kind)?.slice(1) as [string, string] ?? [inf.kind, inf.kind]))),
               focus ? kvRow("Focus", focus) : null,
               inf.rate != null ? kvRow(t("Taxa", "Rate"), pc(inf.rate, 2)) : null,
@@ -422,7 +430,7 @@ register({
               kvRow(t("Horizonte", "Horizon"), `${r.inputs.years} ${t("anos", "years")}`, `${t("aposentadoria em", "retirement in")} ${num(r.retire_month / 12, 1)} ${t("anos", "years")}`),
               kvRow(t("Índice de preços p50 na aposent. / fim", "Price index p50 at retirement / end"),
                 `${num(r.price_index_p50.retire, 2)} / ${num(r.price_index_p50.end, 2)}`))),
-          box(boxHead(null, t("Avisos e limitações", "Caveats and limitations")),
+          box(t("Avisos e limitações", "Caveats and limitations"),
             ...[...(r.notes ?? []), ...(r.caveats ?? [])].map((x: string) => el("div", { class: "pl-cav" }, `• ${x}`)))));
       }
     }

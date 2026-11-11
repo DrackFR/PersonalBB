@@ -1,57 +1,55 @@
-/* CHART replay transport bar (chartreplay.ts) and MTF mini charts (chartmtf.ts). Theme tokens only, so it follows
-   the classic and "modern" themes; modern gets rounded controls at the end. */
+/* CHART replay transport bar (chartreplay.ts) and MTF mini charts (chartmtf.ts). Design tokens only (both themes). */
 
 /* ---- replay bar: in flow at the bottom of the chart host (the chart box shrinks above it) */
 .rp-bar {
-  position: relative; z-index: 4; flex: 0 0 26px; height: 26px; display: flex; align-items: center; gap: 2px;
-  padding: 0 6px; background: var(--bg-raised, #161617); border-top: 1px solid var(--border); color: var(--text-secondary);
-  font-size: 11px; outline: none; user-select: none; font-variant-numeric: tabular-nums;
+  position: relative; z-index: 4; flex: 0 0 28px; height: 28px; display: flex; align-items: center; gap: 2px;
+  padding: 0 6px; background: var(--bg-raised); border-top: 1px solid var(--border); color: var(--text-secondary);
+  font-size: var(--fs-sm); outline: none; user-select: none; font-variant-numeric: tabular-nums;
 }
-.rp-bar:focus-visible { box-shadow: inset 0 0 0 1px var(--focus, var(--accent)); }
-.rp-tag { color: var(--chart-accent, var(--accent)); font-weight: 600; letter-spacing: .4px; font-size: 10px; margin-right: 4px; }
+.rp-bar:focus-visible { box-shadow: inset 0 0 0 1px var(--focus); }
+.rp-tag { margin-right: 4px; color: var(--accent); font-size: var(--fs-xs); font-weight: 600; letter-spacing: var(--ls-caps); }
 .rp-btn {
-  width: 22px; height: 20px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary);
+  width: 22px; height: 20px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-secondary);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
-.rp-btn:hover { background: var(--bg-hover, #2a2a2a); color: var(--text-primary); }
-.rp-btn.rp-play.on { color: var(--chart-accent, var(--accent)); }
+.rp-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.rp-btn.rp-play.on { color: var(--accent); }
 .rp-speed {
-  min-width: 30px; height: 18px; padding: 0 5px; margin: 0 4px; border: 1px solid var(--border); border-radius: 0;
-  background: transparent; color: var(--text-primary); font-size: 10.5px; cursor: pointer;
+  min-width: 30px; height: 20px; padding: 0 6px; margin: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  background: var(--btn); color: var(--btn-text); font: inherit; font-size: var(--fs-xs); cursor: pointer;
 }
-.rp-speed:hover { border-color: var(--text-muted); }
-.rp-slider { flex: 1 1 auto; min-width: 40px; height: 14px; margin: 0 6px; accent-color: var(--chart-accent, var(--accent)); cursor: pointer; }
+.rp-speed:hover { background: var(--btn-hover); color: var(--text-primary); }
+.rp-slider { flex: 1 1 auto; min-width: 40px; height: 14px; margin: 0 6px; accent-color: var(--accent-fill); cursor: pointer; }
 .rp-when { color: var(--text-primary); white-space: nowrap; }
-.rp-count { color: var(--text-muted); white-space: nowrap; margin: 0 4px 0 6px; }
+.rp-count { margin: 0 4px 0 6px; color: var(--text-muted); white-space: nowrap; }
 .rp-btn.rp-x { margin-left: 2px; }
 .rp-btn.rp-x:hover { color: var(--down); }
 
 /* pick mode: hint at the top centre of the chart, crosshair cursor on the plot */
 .rp-hint {
   position: absolute; z-index: 6; top: 26px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
-  padding: 5px 6px 5px 10px; background: var(--bg-raised, #161617); border: 1px solid var(--chart-accent, var(--accent));
-  color: var(--text-primary); font-size: 11.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+  padding: 5px 6px 5px 10px; background: var(--bg-raised); border: 1px solid var(--accent); border-radius: var(--r-md);
+  color: var(--text-primary); font-size: var(--fs-sm); white-space: nowrap; box-shadow: var(--shadow-pop);
 }
 .rp-hint-btn {
-  height: 20px; padding: 0 8px; border: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text-secondary);
-  font-size: 11px; cursor: pointer;
+  height: 20px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--btn); color: var(--btn-text);
+  font: inherit; font-size: var(--fs-sm); cursor: pointer;
 }
-.rp-hint-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.rp-hint-btn:hover { background: var(--btn-hover); color: var(--text-primary); }
 .rp-picking, .rp-picking canvas { cursor: crosshair !important; }
 
 /* ---- MTF: N mini charts side by side; one per row when the panel is narrow */
-.mtf { position: absolute; inset: 0; padding: 4px; container-type: inline-size; }
-.mtf-grid { height: 100%; display: grid; gap: 4px; grid-auto-rows: minmax(0, 1fr); }
+.mtf { position: absolute; inset: 0; padding: 6px; container-type: inline-size; background: var(--bg-panel); }
+.mtf-grid { height: 100%; display: grid; gap: 6px; grid-auto-rows: minmax(0, 1fr); }
 @container (max-width: 560px) { .mtf-grid { grid-template-columns: minmax(0, 1fr) !important; } }
-.mtf-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); }
+.mtf-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); }
 .mtf-h {
-  flex: 0 0 20px; display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 11px; white-space: nowrap; overflow: hidden;
-  color: var(--text-secondary); border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums;
+  flex: 0 0 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px; overflow: hidden; background: var(--hdr);
+  border-bottom: 1px solid var(--border); color: var(--text-secondary); font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.mtf-tk { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 3em; }
+.mtf-tk { min-width: 3em; overflow: hidden; color: var(--text-primary); font-weight: 600; text-overflow: ellipsis; }
 .mtf-px { color: var(--text-primary); }
-.mtf-ma { color: var(--chart-accent, var(--accent)); }
-.mtf-n { margin-left: auto; }
-.mtf-box { flex: 1; min-height: 0; position: relative; }
-.mtf-na { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--text-muted); font-size: 11px; }
-
+.mtf-ma { color: var(--series-2); }
+.mtf-n { margin-left: auto; color: var(--text-muted); }
+.mtf-box { position: relative; flex: 1; min-height: 0; }
+.mtf-na { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px; color: var(--text-muted); font-size: var(--fs-sm); text-align: center; }

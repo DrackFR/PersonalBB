@@ -11,9 +11,10 @@ import type { View } from "../types";
 import { secLabel } from "../panels";
 import { load, save, settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline } from "../ui";
-import { MOUNTAIN, chartTools, closePopover, popover, toolBtn } from "./charttools";
+import { cssVar, onThemeChange } from "../design/theme";
+import { MOUNTAIN, chartTools, closePopover, icon, popover, toolBtn, type BarSlots, type IconName } from "./charttools";
 import { SIDEBAR_W, attachDrawings } from "./drawings";
-import { STUDY_DEFS, STUDY_TAILS, addStudies, axisTags, isOverlayTail, modernTheme, overlayTail, studiesPopover, studyLabel, type AxisTags, type Bar, type Studies } from "./studies";
+import { STUDY_DEFS, STUDY_TAILS, addStudies, axisTags, isOverlayTail, overlayTail, studiesPopover, studyLabel, type AxisTags, type Bar, type Studies } from "./studies";
 import type { MenuItem } from "../menus";
 import { chartIndexAt, replayBar, type Replay } from "./chartreplay";
 import { defaultMtfFrames, renderMtf } from "./chartmtf";
@@ -82,11 +83,11 @@ export function cutoff(p: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** Design token value ("--up"): re-exported from design/theme.ts for the function files that import it from here. */
+export { cssVar };
 
 /** Volume histogram points coloured by the bar's direction: --chart-volume-up when the close is at or above the
- *  previous close (the bar's open for the first one), --chart-volume-down below it. A single dark navy for every bar
- *  (the old --chart-volume) read as greyed out on the black chart. */
+ *  previous close (the bar's open for the first one), --chart-volume-down below it. */
 export function volumePoints<B extends { close?: number | null; open?: number | null; volume?: number | null }>(
   bars: B[], time: (b: B) => Time): { time: Time; value: number; color: string }[] {
   const up = cssVar("--chart-volume-up") || cssVar("--up"), dn = cssVar("--chart-volume-down") || cssVar("--down");
@@ -96,10 +97,9 @@ export function volumePoints<B extends { close?: number | null; open?: number | 
     return { time: time(b), value: b.volume ?? 0, color: c != null && ref != null && c < ref ? dn : up };
   });
 }
-/** modern-light only: the dark ink (--chart-line, #0f172a) for a series every other theme draws in near-white `dflt`
- *  (white on the light panel would vanish). Terminal / navy / dark / modern keep `dflt`, pixel for pixel. */
-export const lightInk = (dflt = "#ffffff") =>
-  document.documentElement.dataset.theme === "modern-light" ? cssVar("--chart-line") || "#0f172a" : dflt;
+/** The ink of a chart's main line in the current theme (--chart-line: near-white on dark, near-black on light), for
+ *  series that used to be drawn white. The argument is ignored (kept for older callers). */
+export const lightInk = (_dflt?: string) => cssVar("--chart-line");
 
 /** INDEX / CMDTY / FX ids from the worker's macroseries (CDI.IDX, BRENT.CMD, USDBRL.FX…). */
 const MACRO_KEY: Record<string, string> = { INDEX: "Index", CMDTY: "Comdty", FX: "Curncy" };
@@ -118,21 +118,37 @@ const QUICK_VS: [id: string, pt: string, en: string, titlePt: string, titleEn: s
 /** "+12.34%" / "-5.00%" coloured by sign (chart legends). */
 const signedPct = (r: number) => el("span", { class: signClass(r) }, `${r > 0 ? "+" : ""}${num(r * 100, 2)}%`);
 
+/** Frame colours of every chart from the design tokens (plot on --chart-bg, fine solid --chart-grid, axis text
+ *  --chart-axis, crosshair labels in the focus colour). Applied at creation and again on every theme change. */
+function frameOptions() {
+  const grid = cssVar("--chart-grid"), border = cssVar("--border"), focus = cssVar("--focus");
+  return {
+    layout: { background: { color: cssVar("--chart-bg") }, textColor: cssVar("--chart-axis"), fontFamily: cssVar("--stack-num") },
+    grid: { vertLines: { color: grid, style: 0 }, horzLines: { color: grid, style: 0 } },
+    rightPriceScale: { borderColor: border },
+    leftPriceScale: { borderColor: border },
+    timeScale: { borderColor: border },
+    crosshair: { vertLine: { color: cssVar("--chart-axis"), labelBackgroundColor: focus }, horzLine: { color: cssVar("--chart-axis"), labelBackgroundColor: focus } },
+  };
+}
+
 export function makeChart(v: View, box: HTMLElement): IChartApi {
+  const f = frameOptions();
   const chart = createChart(box, {
     autoSize: true,
-    layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary"),
-              fontFamily: cssVar("--stack-num"), attributionLogo: true },
-    // Dotted grid in both directions, as on the terminal's charts: sparse dots (LineStyle.SparseDotted), light enough
-    // to read on black; the mountain fill is slightly translucent so it shows through. Grid lines sit on the axis
-    // labels, so the price ticks are spaced out (tickMarkDensity) to about the time-label spacing: near-square cells.
-    grid: { vertLines: { color: cssVar("--chart-grid"), style: 4 }, horzLines: { color: cssVar("--chart-grid"), style: 4 } },
-    rightPriceScale: { borderColor: cssVar("--border"), tickMarkDensity: 7.5 },
+    layout: { ...f.layout, attributionLogo: true },
+    // Fine grid in both directions (reference 17). Grid lines sit on the axis labels, so the price ticks are spaced
+    // out (tickMarkDensity) to about the time-label spacing: near-square cells.
+    grid: f.grid,
+    rightPriceScale: { ...f.rightPriceScale, tickMarkDensity: 7.5 },
+    leftPriceScale: f.leftPriceScale,
     // Low minimum spacing so "fit" can show decades of daily bars (MAX) in a narrow panel.
-    timeScale: { borderColor: cssVar("--border"), minBarSpacing: 0.02 },
-    crosshair: { mode: 0 },
+    timeScale: { ...f.timeScale, minBarSpacing: 0.02 },
+    crosshair: { mode: 0, ...f.crosshair },
     localization: { locale: "pt-BR", priceFormatter: (p: number) => num(p) },
   });
+  // The frame follows the theme; series colours are the caller's (CHART, SERIES and SEAS rebuild on a theme change).
+  const off = onThemeChange(() => { try { chart.applyOptions(frameOptions()); } catch { /* chart already removed */ } });
   // Re-fit when the chart's own width changes (maximise, layout switch, window resize); otherwise it
   // keeps its bar spacing and leaves the new width empty. The time scale reports the size the chart
   // actually applied, so this runs after the resize, not before it. The first real width counts too: data
@@ -143,17 +159,11 @@ export function makeChart(v: View, box: HTMLElement): IChartApi {
     lastW = w;
   };
   chart.timeScale().subscribeSizeChange(onSize);
-  v.onDispose(() => { chart.timeScale().unsubscribeSizeChange(onSize); chart.remove(); });
-  // Modern themes: the crosshair's axis labels in the accent colour (CHART draws its own stacked time + price boxes,
-  // see axisTags in studies.ts). The other themes keep the library default.
-  if (modernTheme()) {
-    const acc = cssVar("--focus");
-    if (acc) chart.applyOptions({ crosshair: { vertLine: { labelBackgroundColor: acc }, horzLine: { labelBackgroundColor: acc } } });
-  }
+  v.onDispose(() => { off(); chart.timeScale().unsubscribeSizeChange(onSize); chart.remove(); });
   return chart;
 }
 
-/** Modern themes: a series' last value (and title) on the axis tag layer instead of the chart's own axis label. */
+/** With the tag layer: a series' last value (and title) on the axis tag layer instead of the chart's own axis label. */
 function tagged(tags: AxisTags | null, series: ISeriesApi<SeriesType>, title?: string) {
   if (!tags) return;
   series.applyOptions({ lastValueVisible: false, title: "" });
@@ -200,14 +210,13 @@ export function heikinAshi(bs: Bar[]): Bar[] {
 /** Main price series of a chart type. Its last value is a tag on the price axis with a dashed price line (Heikin-Ashi:
  *  see realLastLine, its own last value is a synthetic average). With the modern tag layer the tag is a DOM one. */
 function addMain(chart: IChartApi, kind: Kind, extra: { title?: string } = {}, tags: AxisTags | null = null): ISeriesApi<SeriesType> {
-  const up = cssVar("--up"), dn = cssVar("--down");
+  const up = cssVar("--chart-candle-up"), dn = cssVar("--chart-candle-down");
   const ha = kind === "HA" ? { lastValueVisible: false, priceLineVisible: false } : {};
   const tag = { lastValueVisible: true, priceLineVisible: true, priceLineStyle: 2, priceLineWidth: 1, ...extra, ...ha } as const;
   const s = kind === "CANDLE" || kind === "HA"
     ? chart.addSeries(CandlestickSeries, { upColor: up, downColor: dn, borderVisible: false, wickUpColor: up, wickDownColor: dn, ...tag })
     : kind === "BARS" ? chart.addSeries(BarSeries, { upColor: up, downColor: dn, thinBars: true, ...tag })
-    : kind === "MTN" ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, ...MOUNTAIN,
-                                                 topColor: cssVar("--chart-mtn-top") || MOUNTAIN.topColor, bottomColor: cssVar("--chart-mtn-bottom") || MOUNTAIN.bottomColor, ...tag })
+    : kind === "MTN" ? chart.addSeries(AreaSeries, { lineColor: cssVar("--chart-line"), lineWidth: 1, ...MOUNTAIN, ...tag })
     : chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, ...tag });
   if (kind !== "HA") tagged(tags, s, extra.title);  // Heikin-Ashi: realLastLine registers the real close
   return s;
@@ -222,7 +231,7 @@ function realLastLine(series: ISeriesApi<SeriesType>, kind: Kind, tags: AxisTags
   tags?.add({ series, value: () => tag });
   return (b) => {
     if (!b) return;
-    const o = { price: b.close, color: b.close >= b.open ? cssVar("--up") : cssVar("--down"), lineWidth: 1 as const,
+    const o = { price: b.close, color: b.close >= b.open ? cssVar("--chart-candle-up") : cssVar("--chart-candle-down"), lineWidth: 1 as const,
                 lineStyle: 2, axisLabelVisible: !tags, title: "" };
     tag = { price: o.price, color: o.color };
     if (line) line.applyOptions(o); else line = series.createPriceLine(o);
@@ -249,19 +258,20 @@ function mainData(kind: Kind, bs: Bar[]): any[] {
 }
 
 // ------------------------------------------------------------------ toolbar (one line, NoFiting 14)
-/** Compact dark dropdown (the NEWS topic-picker style); `on` paints it blue when it holds a non-default choice. */
-function pick(title: string, options: [value: string, label: string, disabled?: boolean][], value: string, on: boolean,
-              change: (v: string) => void, width?: string): HTMLSelectElement {
-  const s = el("select", { class: `dark-select ${on ? "on" : ""}`, title, style: width ? { width } : {} },
-    ...options.map(([val, label, disabled]) => el("option", { value: val, selected: val === value, disabled: !!disabled }, label))) as HTMLSelectElement;
-  s.addEventListener("change", () => change(s.value));
-  return s;
+interface BarUi {
+  /** Where chartTools puts Events, the compare field + Chart Content, the right-hand icons and the bottom-row extras. */
+  slots: BarSlots;
+  replay: HTMLButtonElement; paper: HTMLButtonElement;
+  /** The bottom row (periods, then chartTools' table / clock / scale); null in MTF mode. */
+  foot: HTMLElement | null;
 }
 
-interface BarUi { slot: HTMLElement; replay: HTMLButtonElement; paper: HTMLButtonElement }
+const KIND_ICON: Record<Kind, IconName> = { LINE: "line", MTN: "mountain", CANDLE: "candle", BARS: "bars", HA: "ha" };
 
-/** "1D 5D 1M … MAX | 1 Min ▾ | calendar | type ▾ | Indicadores (n) | Replay | MTF | Paper"; the right-hand icons are
- *  appended by chartTools. `iv` is the intraday interval tail (also when 1D/5D implied it), `bar` the dropdown value. */
+/** Layout of the user's chart reference (images 17 / 18). Top toolbar: bar size ▾ | type icon ▾ | Indicadores (n) |
+ *  Eventos | compare field + Conteúdo | … | Replay MTF Paper | calendar, Track, Zoom, drawing bar, cog (the last two
+ *  groups filled by chartTools). Bottom row: 1D 5D 1M 3M 6M YTD 1Y 2Y 5Y Tudo, then table, clock, %, log, auto.
+ *  `iv` is the intraday interval tail (also when 1D/5D implied it), `bar` the dropdown value. */
 function chartBar(v: View, o: { period: string; iv?: string; bar: string; kind?: Kind; ohlc?: boolean; mtf?: boolean }): BarUi {
   const tails = v.ctx.tails;
   const sep = () => el("span", { class: "ct-sep" });
@@ -271,8 +281,8 @@ function chartBar(v: View, o: { period: string; iv?: string; bar: string; kind?:
     else if (o.iv || p === "1D" || p === "5D") next = next.filter((x) => !BAR_TAILS.includes(x)); // daily range / implied intraday
     v.retail([...next, p]);
   };
-  const periods = o.mtf ? [] : CHART_PERIODS.map((p) => el("button", { class: `chip ${p === o.period ? "on" : ""}`, "data-p": p, onclick: () => setPeriod(p) }, p));
-  const slot = el("span", { class: "ct-slot" });
+  const setKind = (k: Kind) => v.retail([...tails.filter((x) => !STYLES.includes(x)), ...(k === "LINE" ? [] : [k])]);
+  const slots: BarSlots = { events: el("span", { class: "ct-slot" }), cmp: el("span", { class: "ct-cmp" }), right: el("span", { class: "ct-right" }), foot: null };
   const replay = toolBtn({ icon: "replay", label: "Replay", title: t("Replay: toca as barras históricas em sequência a partir de um ponto escolhido",
                                                                      "Replay: plays the historical bars in sequence from a chosen point") });
   const paper = toolBtn({ icon: "paper", label: "Paper", title: t("Paper trading: ordens simuladas sobre o preço (atrasado), sem corretora",
@@ -281,15 +291,23 @@ function chartBar(v: View, o: { period: string; iv?: string; bar: string; kind?:
   const mtf = toolBtn({ icon: "mtf", label: "MTF", on: !!o.mtf, title: o.iv ? t("Múltiplos tempos gráficos: 5 min | 1 h | diário", "Multiple timeframes: 5 min | 1 h | daily")
                                                                           : t("Múltiplos tempos gráficos: diário | semanal | mensal", "Multiple timeframes: daily | weekly | monthly") });
   mtf.addEventListener("click", () => v.retail(o.mtf ? tails.filter((x) => x !== "MTF") : [...tails, "MTF"]));
+  // Keys of the toolbar's overflow (charttools fitToolbar) and their names in the ⋯ menu.
+  for (const [b, k] of [[replay, "replay"], [mtf, "mtf"], [paper, "paper"]] as const) Object.assign(b.dataset, { k, label: b.textContent?.trim() ?? k });
   if (o.mtf) {
     v.tool.replaceChildren(...barChips(v, o.bar), sep(), mtf);
-    return { slot, replay, paper };
+    return { slots, replay, paper, foot: null };
   }
-  const type = pick(t("Tipo de gráfico", "Chart type"),
-    KINDS.map(([k, pt, en, needs]) => [k, t(pt, en), needs && o.ohlc === false] as [string, string, boolean]),
-    o.kind ?? "LINE", false, (k) => v.retail([...tails.filter((x) => !STYLES.includes(x)), ...(k === "LINE" ? [] : [k])]));
-  if (o.ohlc === false) type.title = t("Tipo de gráfico (série sem abertura/máxima/mínima, ou rebaseada: só linha e montanha)",
-                                       "Chart type (no open/high/low, or rebased: line and mountain only)");
+  // Chart type: the current type's icon; the popover lists the five (OHLC types greyed when the series has no range).
+  const kindNow = o.kind ?? "LINE";
+  const typeTitle = o.ohlc === false ? t("Tipo de gráfico (série sem abertura/máxima/mínima, ou rebaseada: só linha e montanha)",
+                                         "Chart type (no open/high/low, or rebased: line and mountain only)")
+    : t("Tipo de gráfico", "Chart type");
+  const type = el("button", { class: "ct-icon ct-type", title: typeTitle, "aria-label": typeTitle }, icon(KIND_ICON[kindNow]), icon("chev"));
+  const typeBody = el("div", { class: "ct-pop-body ct-menu" },
+    ...KINDS.map(([k, pt, en, needs]) => el("button", { class: `ct-mi ${k === kindNow ? "on" : ""}`, disabled: needs && o.ohlc === false,
+                                                        onclick: () => { closePopover(); setKind(k); } },
+      icon(KIND_ICON[k]), el("span", {}, t(pt, en)))));
+  type.addEventListener("click", () => popover(type, typeBody));
   const on = tails.filter((x) => STUDY_TAILS.includes(x));
   const studyTails = tails.filter((x) => STUDY_TAILS.includes(x) || isOverlayTail(x));
   const ind = toolBtn({ icon: "studies", label: on.length ? `${t("Indicadores", "Indicators")} (${on.length})` : t("Indicadores", "Indicators"), on: on.length > 0,
@@ -304,14 +322,21 @@ function chartBar(v: View, o: { period: string; iv?: string; bar: string; kind?:
   };
   const studiesBody = studiesPopover(studyTails, applyStudies);
   ind.addEventListener("click", () => popover(ind, studiesBody));
-  v.tool.replaceChildren(...periods, sep(), ...barChips(v, o.bar), slot, type, sep(), ind, replay, mtf, paper);
+  // Right group, icon only: Replay, MTF, Paper here; calendar, Track, Zoom, drawing bar and cog from chartTools.
+  slots.right.append(replay, mtf, paper);
+  v.tool.replaceChildren(...barChips(v, o.bar), type, ind, slots.events, sep(), slots.cmp, el("span", { class: "ct-spacer" }), slots.right);
+  // Bottom row: the periods (MAX reads "Tudo" / "All", as in the reference); chartTools appends the rest.
+  const foot = el("div", { class: "ct-foot" },
+    ...CHART_PERIODS.map((p) => el("button", { class: `ct-per ${p === o.period ? "on" : ""}`, "data-p": p, title: p, onclick: () => setPeriod(p) },
+      p === "MAX" ? t("Tudo", "All") : p)));
+  slots.foot = foot;
   // Right-click on the tab or the header: periods, chart type, every study (oscillators: also "over the price") and the
   // modes, without opening the toolbar's popovers.
   v.tabMenu?.(() => [
     ...CHART_PERIODS.map((p, i) => ({ label: p, checked: p === o.period, ...(i ? {} : { head: t("PERÍODO", "PERIOD") }), run: () => setPeriod(p) })),
-    ...KINDS.map(([k, pt, en, needs], i) => ({ label: t(pt, en), checked: (o.kind ?? "LINE") === k, disabled: needs && o.ohlc === false,
+    ...KINDS.map(([k, pt, en, needs], i) => ({ label: t(pt, en), checked: kindNow === k, disabled: needs && o.ohlc === false,
       ...(i ? {} : { head: t("TIPO", "TYPE"), sep: true }),
-      run: () => v.retail([...tails.filter((x) => !STYLES.includes(x)), ...(k === "LINE" ? [] : [k])]) })),
+      run: () => setKind(k) })),
     ...Object.values(STUDY_DEFS).flatMap((d, i): MenuItem[] => {
       const isOn = studyTails.includes(d.tail), isOv = studyTails.includes(overlayTail(d.tail));
       return [
@@ -324,17 +349,26 @@ function chartBar(v: View, o: { period: string; iv?: string; bar: string; kind?:
     ...[replay, mtf, paper].map((b, i) => ({ label: (b.textContent ?? "").trim(), disabled: (b as HTMLButtonElement).disabled,
       ...(i ? {} : { head: t("MODOS", "MODES"), sep: true }), run: () => b.click() })),
   ]);
-  return { slot, replay, paper };
+  return { slots, replay, paper, foot };
 }
 
-/** Bar size in one dropdown: intraday intervals, then daily / weekly / monthly. */
+/** Bar size as a short label button (the reference's "D": D / W / M, 1m … 90m) with the full names in its menu:
+ *  intraday intervals, then daily / weekly / monthly. */
 function barChips(v: View, current: string): HTMLElement[] {
   const set = (tail: string) => v.retail([...v.ctx.tails.filter((x) => !BAR_TAILS.includes(x) && !CHART_PERIODS.includes(x) && !RANGE.test(x)), tail]);
   const names: Record<string, [string, string]> = { DAILY: ["Diário", "Daily"], WEEKLY: ["Semanal", "Weekly"], MONTHLY: ["Mensal", "Monthly"] };
-  return [pick(t("Tamanho da barra", "Bar size"),
-    [...INTERVALS.map(([tail, label]) => [tail, label.replace(/m$/, " min").replace(/h$/, " h")] as [string, string]),
-     ...FREQS.map(([tail]) => [tail, t(...names[tail])] as [string, string])],
-    current, false, set)];
+  const opts: [tail: string, short: string, full: string][] = [
+    ...INTERVALS.map(([tail, label]) => [tail, label, label.replace(/m$/, " min").replace(/h$/, " h")] as [string, string, string]),
+    ...FREQS.map(([tail]) => [tail, t(...names[tail]).charAt(0), t(...names[tail])] as [string, string, string]),  // D / S|W / M
+  ];
+  const cur = opts.find((x) => x[0] === current) ?? opts[opts.length - 3];
+  const title = `${t("Tamanho da barra", "Bar size")}: ${cur[2]}`;
+  const b = el("button", { class: "ct-icon ct-bs", title, "aria-label": title }, cur[1]);
+  const body = el("div", { class: "ct-pop-body ct-menu" },
+    ...opts.map(([tail, short, full]) => el("button", { class: `ct-mi ${tail === cur[0] ? "on" : ""}`, onclick: () => { closePopover(); set(tail); } },
+      el("span", { class: "ct-mi-k" }, short), el("span", {}, full))));
+  b.addEventListener("click", () => popover(b, body));
+  return [b];
 }
 
 // ------------------------------------------------------------------ replay, paper, drawings sidebar
@@ -431,6 +465,17 @@ function reserveSidebar(wrap: HTMLElement) {
   wrap.style.setProperty("--ct-side", `${SIDEBAR_W}px`);
 }
 
+/** CHART's body: the plot host (legend box, chart, drawing bar, replay bar) above the bottom period row. */
+function mountChart(v: View, wrap: HTMLElement, ui: BarUi) {
+  wrap.classList.add("ct-main");
+  v.body.replaceChildren(el("div", { class: "ct-shell" }, wrap, ui.foot));
+}
+
+/** Series colours are read from the tokens when a chart is built: a theme (or palette) switch rebuilds the view. */
+export function rebuildOnTheme(v: View) {
+  v.onDispose(onThemeChange(() => v.retail(v.ctx.tails)));
+}
+
 // ------------------------------------------------------------------ CHART
 register({
   name: "CHART",
@@ -444,6 +489,7 @@ register({
     "Price + volume chart with one toolbar line: periods (1D and 5D are intraday), bar interval, calendar (from/to dates), type (line, mountain, candles, OHLC bars, Heikin-Ashi), Indicators (moving averages, EMA, Bollinger, VWAP, Ichimoku, volume profile, RSI, MACD, stochastic, ADX, ATR, OBV; Keltner, Donchian, Supertrend, parabolic SAR, KAMA, classic and Fibonacci pivots, CCI, Williams %R, MFI, CMF, A/D, Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO; oscillators sit in a pane below or, with 'over price', over the chart on a scale of their own — tail OV:MACD etc.), Replay (plays the bars in sequence from a clicked point), MTF (the same security on 3 timeframes) and Paper (simulated orders on the delayed price, no broker). On the left, the drawing bar (lines, Fibonacci, text, a price alert that becomes a SALT rule). The last price and every study show as a tag on the axis. On the right: Chart Content (ADJ and comparison), Track (crosshair and readout), News (material facts on the price; click opens the document) and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line: 'Base 100' (B100) rebases both to 100; 'Price' (PX) shows both real prices on the same axis. Your last choice becomes the default. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). The base is printed on the chart. Also charts indexes, commodities and FX (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; e.g. BRENT CMDTY CHART). VS CDI/SELIC/IPCA is always base 100, with the stock as total return (dividends reinvested; RAW = price only) and the excess in pp in the legend.",
   ],
   async render(v) {
+    rebuildOnTheme(v);
     const tails = v.ctx.tails;
     const freqTail = tails.find((x) => FREQS.some((f) => f[0] === x));
     // An interval tail, or 1D / 5D without a daily/weekly/monthly tail (the period chips): intraday.
@@ -522,13 +568,15 @@ register({
         const cmpChg = lc ? val(lc) / val(anchor) - 1 : 0;
         const excess = (chg - cmpChg) * 100;
         fill(legend,
-          el("span", { style: { background: "var(--chart-line)", display: "inline-block", width: "8px", height: "8px", marginRight: "4px" } }),
+          el("i", { class: "ct-sw" }),
           chartLabel(v.ctx.security!, sec), trTag(trMain), `  ${num(lb.close)} `, signedPct(chg),
-          lc ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
+          lc ? el("span", {}, "   ", el("i", { class: "ct-sw cmp" }),
             chartLabel(vs!, cmpSec), trTag(trCmp), `  ${num(lc.close)} `, signedPct(cmpChg),
             "   ", el("span", { title: t(`${chartLabel(v.ctx.security!, sec)} − ${chartLabel(vs!, cmpSec)} no período`, `${chartLabel(v.ctx.security!, sec)} − ${chartLabel(vs!, cmpSec)} over the period`) },
               `${t("Excesso", "Excess")} `, el("span", { class: signClass(excess) }, `${excess > 0 ? "+" : ""}${num(excess, 2)} p.p.`))) : null,
-          el("div", { class: "muted" }, `${d.sources.join(" + ")} · ${base} · ${macro ? sec.unit ?? sec.currency : sec.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`));
+          null);
+        // Source · base · currency · bar size: the legend's tooltip (the panel footer shows source and base too).
+        legend.title = `${d.sources.join(" + ")} · ${base} · ${macro ? sec.unit ?? sec.currency : sec.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`;
       };
       const sub = [
         macro ? ((n: string) => (sec.unit && !n.includes(sec.unit) ? `${n} (${sec.unit})` : n))(t(sec.name ?? v.ctx.security ?? "", sec.name_en ?? sec.name ?? v.ctx.security ?? "")) : "",
@@ -545,9 +593,9 @@ register({
       const box = el("div", { class: "chart-box" });
       const wrap = el("div", { class: "chart-wrap" }, legend, box);
       reserveSidebar(wrap);
-      v.body.replaceChildren(wrap);
+      mountChart(v, wrap, ui);
       const chart = makeChart(v, box);
-      // Modern themes: last-value tags stacked with a gap + crosshair time/price boxes (null elsewhere).
+      // Last-value tags stacked with a gap + crosshair time/price boxes.
       const tags = axisTags(chart, wrap, { fmtTime: (x) => date(String(x)) });
       v.onDispose(() => tags?.dispose());
       const scale = (x: number, b0: number) => (norm ? (x / b0) * 100 : x);
@@ -570,7 +618,7 @@ register({
                                      lastPrice: () => (norm ? null : latest?.close ?? last.close), alerts: !macro, tags });
       const lastTag = realLastLine(main, kind, tags);
       // Price mode: both at their real price on the one right axis, each tagged with its ticker.
-      const cmpLine = hasCmp ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
+      const cmpLine = hasCmp ? chart.addSeries(LineSeries, { color: cssVar("--chart-axis"), lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
       if (cmpLine) tagged(tags, cmpLine, norm ? undefined : vs);
       // As-of join onto the main bars: dates the comparison has and the main series lacks (another exchange's
       // holidays, IPCA's month ends) would add slots to the shared time scale and shift every logical index that
@@ -579,7 +627,7 @@ register({
       const cmpPts = cmpVals.flatMap((x, i) => (x == null ? [] : [{ time: bars[i].date as Time, value: x }]));
       const studies = addStudies(chart, tails, { intraday: false, series: main, host: wrap, tags });
       v.onDispose(() => studies.dispose());
-      const adjLine = adj && !norm ? chart.addSeries(LineSeries, { color: cssVar("--editable"), lineWidth: 1, title: "ADJ", priceLineVisible: false }) : null;
+      const adjLine = adj && !norm ? chart.addSeries(LineSeries, { color: cssVar("--chart-accent"), lineWidth: 1, title: "ADJ", priceLineVisible: false }) : null;
       if (adjLine) tagged(tags, adjLine, "ADJ");
       let vol: ISeriesApi<"Histogram"> | null = null;
       if (bars.some((b: any) => b.volume)) {  // CDI, Brent, PTAX… have no volume
@@ -587,7 +635,9 @@ register({
         vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
       }
       let closes = all.map((b) => ({ time: b.time, value: b.close }));
-      const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => closes, slot: ui.slot,
+      const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => closes, bar: ui.slots,
+                                 table: () => ({ header: [t("data", "date"), t("abertura", "open"), t("máxima", "high"), t("mínima", "low"), t("fechamento", "close"), "adj_close", "volume"],
+                                                 rows: bars.slice(0, shownN).map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume]) }),
                                  content: contentPanel(v, false, { rate: !!rate, tr, norm }),
                                  fmtTime: (x) => date(String(x)), valueLabel: norm ? t("Índice (100)", "Index (100)") : undefined,
                                  range: { from: first.date, to: last.date,
@@ -654,23 +704,29 @@ function loadGarchBands(v: View, studies: Studies, freq: string, firstDate: stri
 
 /** "Chart Content" popover: dividend adjustment / total return and the comparison, each as plain buttons; `active`
  *  summarises what is on for the toolbar button. Chart type and studies have their own toolbar controls. */
-function contentPanel(v: View, intraday: boolean, o: { rate?: boolean; tr?: boolean; norm?: boolean } = {}): { body: HTMLElement; active?: string } {
+function contentPanel(v: View, intraday: boolean, o: { rate?: boolean; tr?: boolean; norm?: boolean } = {}): { body: HTMLElement; active?: string; field: HTMLElement } {
   const tails = v.ctx.tails;
   const go = (next: string[]) => { closePopover(); v.retail(next); };
   const vsAt = tails.indexOf("VS");
   const vs = vsAt >= 0 ? tails[vsAt + 1] : undefined;
   const noVs = vsAt >= 0 ? [...tails.slice(0, vsAt), ...tails.slice(vsAt + 2)] : tails;
-  const vsInput = el("input", { placeholder: t("ticker (Enter)", "ticker (Enter)"), value: vs ?? "", class: "ct-vs",
-                                title: t("Comparar com outro ativo", "Compare with another security") }) as HTMLInputElement;
-  vsInput.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key !== "Enter") return;
-    const parts = vsInput.value.trim().toUpperCase().split(/\s+/);  // "BRENT CMDTY", "AAPL US"
-    go(parts[0] ? [...noVs, "VS", withMarket(parts[0], parts[1])[0]] : noVs);
-  });
+  // The compare field: one in the toolbar ("Add data" of the reference), the same one in the popover.
+  const vsField = (placeholder: string, cls: string) => {
+    const inp = el("input", { placeholder, value: vs ?? "", class: cls,
+                              title: t("Comparar com outro ativo (ticker e Enter; vazio e Enter remove)", "Compare with another security (ticker and Enter; empty and Enter removes it)") }) as HTMLInputElement;
+    inp.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key !== "Enter") return;
+      const parts = inp.value.trim().toUpperCase().split(/\s+/);  // "BRENT CMDTY", "AAPL US"
+      go(parts[0] ? [...noVs, "VS", withMarket(parts[0], parts[1])[0]] : noVs);
+    });
+    return inp;
+  };
+  const vsInput = vsField(t("ticker (Enter)", "ticker (Enter)"), "ct-vs");
+  const field = vsField(t("Comparar…", "Add data…"), "ct-vs ct-vs-bar");
   const chip = (label: string, title: string, on: boolean, click: () => void, disabled = false) => {
     const b = el("button", { class: `chip ${on ? "on" : ""}`, title, onclick: disabled ? undefined : click }, label) as HTMLButtonElement;
-    if (disabled) { b.disabled = true; b.style.opacity = "0.4"; }
+    if (disabled) b.disabled = true;
     return b;
   };
   const adjOn = !intraday && tails.includes("ADJ");
@@ -694,7 +750,7 @@ function contentPanel(v: View, intraday: boolean, o: { rate?: boolean; tr?: bool
                      mode === "PX" && !o.rate, () => { saveVsMode("PX"); go([...tails.filter((x) => x !== "PX" && x !== "B100"), "PX"]); }, !!o.rate),
                 chip("×", t("Remover comparação", "Remove comparison"), false, () => go(noVs))] : [])));
   const on = [o.norm ? (o.tr ? "TR" : null) : adjOn ? "ADJ" : null, vs ? `VS ${vs}` : null].filter(Boolean);
-  return { body, active: on.join(" · ") || undefined };
+  return { body, active: on.join(" · ") || undefined, field };
 }
 
 /** VS display: rebased to 100 (performance) or each price on its own axis. An explicit tail wins; otherwise the
@@ -733,7 +789,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     const legend = el("div", { class: "chart-legend" });
     const wrap = el("div", { class: "chart-wrap" }, legend, box);
     reserveSidebar(wrap);
-    v.body.replaceChildren(wrap);
+    mountChart(v, wrap, ui);
     const chart = makeChart(v, box);
     chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
     // Bar times are UTC shifted into settings.tz, so the crosshair's time box formats them as UTC.
@@ -741,7 +797,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     const tags = axisTags(chart, wrap, { fmtTime: (x) => hmTag.format(new Date(Number(x) * 1000)) });
     v.onDispose(() => tags?.dispose());
     const main = addMain(chart, kind, vs && !norm ? { title: v.ctx.security } : {}, tags);
-    const cmpLine = vs ? chart.addSeries(LineSeries, { color: "#9a9a9a", lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
+    const cmpLine = vs ? chart.addSeries(LineSeries, { color: cssVar("--chart-axis"), lineWidth: 1, lineStyle: 1, priceLineVisible: false, ...(norm ? {} : { title: vs }) }) : null;
     if (cmpLine) tagged(tags, cmpLine, norm ? undefined : vs);
     // VWAP resets on the exchange's trading day (per bar, so DST is right), not on midnight of the display zone.
     const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: exchangeTz(v.ctx.security!) });
@@ -759,7 +815,9 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     let pts: { time: Time; value: number }[] = [];
     // Times are UTC shifted into settings.tz, so format them as UTC.
     const hm = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, content: contentPanel(v, true), slot: ui.slot,
+    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, content: contentPanel(v, true), bar: ui.slots,
+                               table: () => ({ header: [t("hora", "time"), t("abertura", "open"), t("máxima", "high"), t("mínima", "low"), t("fechamento", "close"), "volume"],
+                                               rows: data.bars.slice(0, shownN).map((b: any) => [at(b), b.open, b.high, b.low, b.close, b.volume]) }),
                                fmtTime: (x) => hm.format(new Date(Number(x) * 1000)),
                                valueLabel: norm ? t("Índice (100)", "Index (100)") : undefined });
     const tm = (b: any) => (b.time + shift) as Time;
@@ -788,14 +846,15 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       const last = raw[raw.length - 1], first = raw[0];
       const chg = last.close / first.open - 1;
       const cmpPart = !vs ? null : cmpLast != null
-        ? el("span", {}, "   ", el("span", { style: { borderTop: "2px dotted #aaa", display: "inline-block", width: "14px", verticalAlign: "middle", marginRight: "4px" } }),
+        ? el("span", {}, "   ", el("i", { class: "ct-sw cmp" }),
             `${secLabel(vs!)}  ${num(cmpLast)} `, signedPct(cmpLast / cAnchor.close - 1))
         : el("span", { class: "down" }, `   ${vs}: ${cmpData?.error ?? t("sem barras", "no bars")}`);
       fill(legend,
-        el("span", { style: { background: "var(--chart-line)", display: "inline-block", width: "8px", height: "8px", marginRight: "4px" } }),
+        el("i", { class: "ct-sw" }),
         `${secLabel(v.ctx.security!)} · ${label} · ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
         cmpPart,
-        el("div", { class: "muted" }, `${data.source}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : vs ? ` · ${t("preço (mesmo eixo)", "price (same axis)")}` : ""} · ${t("última barra", "last bar")} ${at(last)} · ${n} ${t("barras", "bars")}`));
+        null);
+      legend.title = `${data.source}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : vs ? ` · ${t("preço (mesmo eixo)", "price (same axis)")}` : ""} · ${t("última barra", "last bar")} ${at(last)} · ${n} ${t("barras", "bars")}`;
     };
     let modes: { replaying(): boolean; refresh(): void } | null = null;
     const paint = (nd: any, ncmp: any) => {
@@ -846,6 +905,7 @@ register({
     if (!id) return emptyState(v, "Informe a série, ex.: SERIES SGS:432", "Give a series id, e.g. SERIES SGS:432", ["SERIES SGS:432", "SERIES SGS:1"]);
     const period = v.ctx.tails.find((x) => PERIODS.includes(x)) ?? "5Y";
     periodChips(v, period);
+    rebuildOnTheme(v);
     loading(v, id.split(":")[0]);
     try {
       const years = period === "MAX" ? 25 : Math.max(1, Math.ceil(Number(period.slice(0, -1)) / (period.endsWith("M") ? 12 : 1)) || 1);
@@ -860,7 +920,7 @@ register({
         el("div", { class: "chart-legend" }, `${s.label} · ${num(last.value, 4)} ${s.unit ?? ""} · ${date(last.date)} · ${s.source ?? ""}`
           + ` · ${t("freq.", "freq.")} ${s.metadata?.frequency ?? s.freq ?? "?"}`), box));
       const chart = makeChart(v, box);
-      const line = chart.addSeries(LineSeries, { color: cssVar("--editable"), lineWidth: 2, priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
+      const line = chart.addSeries(LineSeries, { color: cssVar("--chart-accent"), lineWidth: 2, priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
       line.setData(obs.map((o: any) => ({ time: o.date as Time, value: o.value })));
       chart.timeScale().fitContent();
       if (s.metadata?.usage.export !== false) {

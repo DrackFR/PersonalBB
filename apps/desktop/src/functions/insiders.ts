@@ -6,6 +6,8 @@ import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { barChart } from "./fii";
+import { ownCard, ownCards, ownHead, ownSect, ownTable, ownTabs, segOf } from "./ownkit";
+import "./ownership.css";
 
 const PERIODS: Record<string, number> = { "6M": 6, "12M": 12, "24M": 24, "36M": 36, "60M": 60, MAX: 96 };
 const KIND: Record<string, [string, string]> = { buy: ["Compra", "Buy"], sell: ["Venda", "Sell"], other: ["Outra", "Other"] };
@@ -39,9 +41,9 @@ register({
         showError(v, e);
       }
     };
-    v.tool.replaceChildren(
-      ...Object.keys(PERIODS).map((k) => el("button", { class: `chip ${k === per ? "on" : ""}`, onclick: () => v.retail([...v.ctx.tails.filter((x) => !(x in PERIODS)), k]) }, k)),
-      el("span", { style: { width: "8px" } }),
+    v.tool.replaceChildren(ownTabs(v, "INS"), el("span", { class: "tb-sep" }),
+      segOf(Object.keys(PERIODS).map((k) => ({ label: k, on: k === per, run: () => v.retail([...v.ctx.tails.filter((x) => !(x in PERIODS)), k]) }))),
+      el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => load(true), title: us ? t("Reler a lista de filings da SEC", "Re-read the SEC filing list") : t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
     await load();
   },
@@ -54,48 +56,40 @@ function renderIns(v: View, d: any) {
   const filedLabel = us ? t("Entrega SEC", "SEC filed") : t("Entrega CVM", "Filed");
   const s = d.summary ?? {};
   const rows: any[] = d.transactions ?? [];
+  const ratio = (x: number | null | undefined) => (x != null ? `${num(x, 2)}x` : null);
   const head = [
-    el("div", { class: "chips", style: { padding: "6px 8px" } },
-      el("span", { class: "covchip" }, `${date(d.start)} – ${date(d.end)}`),
-      el("span", { class: "covchip" }, us ? `${rows.length} ${t("movimentações", "movements")} · ${d.documents ?? 0} Form 4`
-        : `${rows.length} ${t("movimentações", "movements")}` + (d.total != null && d.total !== rows.length ? ` / ${d.total}` : "")),
-      el("span", { class: "covchip up" }, `${t("Compras", "Buys")}: ${s.buys ?? 0} · ${cur} ${big(s.buy_value)}`),
-      el("span", { class: "covchip down" }, `${t("Vendas", "Sells")}: ${s.sells ?? 0} · ${cur} ${big(s.sell_value)}`),
-      el("span", { class: `covchip ${signClass(s.net_value)}`, style: { fontStyle: "italic" }, title: t("Calculado: compras − vendas", "Computed: buys − sells") },
-        `${t("Saldo", "Net")}: ${signed(s.net_qty, (x) => big(x)) ?? "—"} ${t("ações", "shares")} · ${cur} ${signed(s.net_value, (x) => big(x)) ?? "—"}`),
-      el("span", { class: "covchip", style: { fontStyle: "italic" }, title: t("Calculado: valor comprado ÷ valor vendido (nulo sem vendas)", "Computed: value bought ÷ value sold (null without sells)") },
-        `${t("Compra/venda", "Buy/sell")} (${cur}): ${s.buy_sell_value_ratio != null ? num(s.buy_sell_value_ratio, 2) + "x" : "—"}`),
-      el("span", { class: "covchip", style: { fontStyle: "italic" } },
-        `${t("Compra/venda (nº)", "Buy/sell (#)")}: ${s.buy_sell_count_ratio != null ? num(s.buy_sell_count_ratio, 2) + "x" : "—"}`),
-      s.others ? el("span", { class: "covchip", title: us ? t("Códigos A, M, F, G, derivativos etc. — fora das somas", "Codes A, M, F, G, derivatives etc. — not summed")
-        : t("Posse, saída, transferências etc. — fora das somas", "Grants, departures, transfers etc. — not summed") },
-        `${s.others} ${t("outras", "other")}`) : null,
-      d.latest_filing ? el("span", { class: "covchip" }, `${us ? t("Último Form 4 na SEC", "Latest SEC Form 4") : t("Última entrega CVM", "Latest CVM filing")}: ${date(d.latest_filing)}`) : null,
-      ...(d.notes ?? []).map((n: string) => el("span", { class: "covchip down" }, n))),
-    d.fixture ? el("div", { class: "note" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
-  ];
+    ownHead(d.symbol, d.company, [[t("Período", "Period"), `${date(d.start)} – ${date(d.end)}`],
+      [t("Movimentações", "Movements"), us ? `${rows.length} · ${d.documents ?? 0} Form 4` : `${rows.length}${d.total != null && d.total !== rows.length ? ` / ${d.total}` : ""}`],
+      d.latest_filing ? [us ? t("Último Form 4 na SEC", "Latest SEC Form 4") : t("Última entrega CVM", "Latest CVM filing"), date(d.latest_filing)] : null]),
+    d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
+    ...(d.notes ?? []).map((n: string) => el("div", { class: "note warn" }, n)),
+    ownCards(
+      ownCard(t("Atividade", "Activity"), [[t("Compras", "Buys"), `${s.buys ?? 0} · ${cur} ${big(s.buy_value)}`, "up"], [t("Vendas", "Sells"), `${s.sells ?? 0} · ${cur} ${big(s.sell_value)}`, "down"],
+        s.others ? [t("Outras", "Other"), String(s.others), "", us ? t("Códigos A, M, F, G, derivativos etc. — fora das somas", "Codes A, M, F, G, derivatives etc. — not summed")
+          : t("Posse, saída, transferências etc. — fora das somas", "Grants, departures, transfers etc. — not summed")] : null],
+        t("calculado", "computed")),
+      ownCard(t("Saldo", "Net"), [[t("Ações", "Shares"), signed(s.net_qty, (x) => big(x)), signClass(s.net_qty)], [cur, signed(s.net_value, (x) => big(x)), signClass(s.net_value),
+        t("Calculado: compras − vendas", "Computed: buys − sells")]]),
+      ownCard(t("Razão compra/venda", "Buy/sell ratio"), [[`${t("Em valor", "By value")} (${cur})`, ratio(s.buy_sell_value_ratio), "", t("Calculado: valor comprado ÷ valor vendido (nulo sem vendas)", "Computed: value bought ÷ value sold (null without sells)")],
+        [t("Em nº de negociações", "By trade count"), ratio(s.buy_sell_count_ratio)]]))];
   if (!rows.length) {
     v.body.replaceChildren();
     emptyState(v, "Nenhuma movimentação de insiders no período", "No insider movements in the period", [`${v.ctx.security} INS 36M`]);
-    v.body.prepend(...head.filter((x): x is HTMLDivElement => !!x));
+    v.body.prepend(...head.filter((x): x is HTMLElement => !!x));
     return status(v, d);
   }
 
   // Monthly net value (R$): green = net buying, red = net selling; months without trades are not drawn.
   const months: any[] = d.by_month ?? [];
-  const chart = months.length ? el("div", { style: { padding: "2px 8px" } },
-    el("div", { style: { color: "var(--label)", fontSize: "11px", padding: "4px 0" } }, t(`Saldo mensal (${cur} comprado − vendido)`, `Monthly net (${cur} bought − sold)`)),
+  const chart = months.length ? [ownSect(t(`Saldo mensal (${cur} comprado − vendido)`, `Monthly net (${cur} bought − sold)`)), el("div", { class: "own-chart" },
     (() => {
       const svg = barChart(months.map((m) => ({
         label: `${m.month.slice(5, 7)}/${m.month.slice(2, 4)}`, value: m.net_value,
         title: `${m.month}: ${t("compras", "buys")} ${m.buys} (${cur} ${big(m.buy_value)}) · ${t("vendas", "sells")} ${m.sells} (${cur} ${big(m.sell_value)})`
           + ` · ${t("saldo", "net")} ${cur} ${signed(m.net_value, (x) => big(x)) ?? "—"} · ${signed(m.net_qty, (x) => big(x)) ?? "—"} ${t("ações", "shares")}`,
       })), (x) => big(x), { color: "var(--up)", neg: "var(--down)" });
-      svg.style.width = "100%";
-      svg.style.maxWidth = "900px";
-      svg.style.height = "auto";
       return svg;
-    })()) : null;
+    })())] : [];
 
   const moneyCol = (key: string, label: string, sign = false): Col<any> =>
     ({ key, label, num: true, fmt: (x) => (x == null ? null : sign ? signed(x, (n) => big(n)) : big(x)), cls: sign ? (x) => signClass(x) : undefined });
@@ -112,7 +106,7 @@ function renderIns(v: View, d: any) {
     moneyCol("net_value", t(`Saldo ${cur}`, `Net ${cur}`), true),
   ];
 
-  const kindSel = el("select", { title: t("Tipo", "Type") },
+  const kindSel = el("select", { class: "field sm", title: t("Tipo", "Type") },
     el("option", { value: "" }, t("todas", "all")), ...Object.entries(KIND).map(([k, l]) => el("option", { value: k }, t(...l)))) as HTMLSelectElement;
   const usCols: Col<any>[] = [
     { key: "shares_after", label: t("Ações após", "Shares after"), num: true, fmt: (x) => (x == null ? null : num(x, 0)) },
@@ -139,17 +133,16 @@ function renderIns(v: View, d: any) {
     ]),
   ];
   const txHolder = el("div");
-  const paintTx = () => txHolder.replaceChildren(table(rows.filter((r) => !kindSel.value || r.kind === kindSel.value), txCols, { sortable: true }));
+  const paintTx = () => txHolder.replaceChildren(ownTable(table(rows.filter((r) => !kindSel.value || r.kind === kindSel.value), txCols, { sortable: true })));
   kindSel.addEventListener("change", paintTx);
   paintTx();
 
-  fill(v.body, ...head, chart,
-    el("div", { style: { color: "var(--label)", fontSize: "11px", padding: "8px 8px 2px" } }, t("Por cargo (calculado)", "By role (computed)")),
-    table(d.by_role ?? [], roleCols, { sortable: true }),
-    el("div", { style: { display: "flex", gap: "8px", alignItems: "center", padding: "8px 8px 2px" } },
-      el("span", { style: { color: "var(--label)", fontSize: "11px" } }, t("Movimentações", "Movements")), kindSel,
+  fill(v.body, ...head, ...chart,
+    ownSect(t("Por cargo (calculado)", "By role (computed)")),
+    ownTable(table(d.by_role ?? [], roleCols, { sortable: true })),
+    ownSect(t("Movimentações", "Movements"), el("div", { class: "chips" },
       s.buy_qty != null && s.sell_qty != null && s.buy_qty + s.sell_qty > 0
-        ? el("span", { class: "muted", style: { fontSize: "11px" } }, `${t("compras", "buys")} ${pct(s.buy_qty / (s.buy_qty + s.sell_qty), 0)} ${t("das ações negociadas", "of shares traded")}`) : null),
+        ? el("span", { class: "own-note" }, `${t("compras", "buys")} ${pct(s.buy_qty / (s.buy_qty + s.sell_qty), 0)} ${t("das ações negociadas", "of shares traded")}`) : null, kindSel)),
     txHolder);
   v.setExport(() => tableExport(`${d.symbol}_insiders`, rows, txCols));
   status(v, d);

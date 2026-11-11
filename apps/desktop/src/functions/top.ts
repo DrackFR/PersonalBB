@@ -68,10 +68,10 @@ register({
       { label: t("Mostrar o original", "Show the original"), checked: !prefs.translate, run: () => { saveNewsPrefs({ translate: false }); v.retail(v.ctx.tails); } },
       { label: t("Classificar a relevância com IA", "Rate relevance with AI"), sep: true, checked: prefs.rate, run: () => { saveNewsPrefs({ rate: !prefs.rate }); v.retail(v.ctx.tails); } },
     ];
-    const input = el("input", { class: "top-narrow", placeholder: t("<Filtrar>", "<Narrow>"), spellcheck: "false" }) as HTMLInputElement;
+    const input = el("input", { class: "field top-narrow", placeholder: t("<Filtrar>", "<Narrow>"), spellcheck: "false" }) as HTMLInputElement;
     input.addEventListener("input", () => { narrow = input.value.trim().toLowerCase(); draw(); });
     input.addEventListener("keydown", (e) => e.stopPropagation());
-    const pause = el("button", { class: "top-pause", onclick: () => {
+    const pause = el("button", { class: "btn sm top-pause", onclick: () => {
       paused = !paused;
       pause.replaceChildren(paused ? "▶ " : "❚❚ ", paused ? t("Continuar", "Resume") : t("Pausar", "Pause"));
       if (!paused) draw();
@@ -79,8 +79,18 @@ register({
     v.tool.replaceChildren(head(
       redBar({ acts: [actBtn(null, t("Todas as notícias", "All Stories"), () => v.run("NEWS")), menuAct(null, t("Páginas", "Pages"), pages),
                       menuAct(null, t("Buscas salvas", "Custom Searches"), searches, false), menuAct(null, t("Traduzir", "Translate"), translate)] }),
-      el("div", { class: "top-line" }, el("span", { class: "top-nbox" }, input, el("span", { class: "top-mag" }, "⌕")), pause)));
+      el("div", { class: "top-line" }, input, pause)));
 
+    const dateEl = el("span", { class: "top-date" }, new Intl.DateTimeFormat(settings.lang === "en" ? "en-GB" : "pt-BR", { timeZone: settings.tz, weekday: "short", day: "2-digit", month: "short", year: "numeric" }).format(new Date()).replace(/[.,]/g, "").toUpperCase());
+    const seg = el("span", { class: "top-clock" });
+    const stamp = () => {
+      const p = new Intl.DateTimeFormat("en-GB", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()).split(":");
+      seg.replaceChildren(...p.map((x) => el("b", {}, x)));
+    };
+    const dayRow = el("div", { class: "top-day" }, dateEl, el("span", { class: "top-today cap" }, t("Hoje", "Today")), el("span", { class: "top-sp" }),
+      el("span", { class: "cap" }, t("Atualizado", "Updated")), seg);
+    stamp();
+    v.tool.append(dayRow);
     let shown: any[] = [];
     numberKeys(v, (n) => (shown[n - 1] ? (openStory(v, shown, n - 1, prefs), true) : false));
     const keep = (x: any) => !narrow || `${x.title} ${shownTr(verdictOf(x.key), prefs)}`.toLowerCase().includes(narrow);
@@ -94,11 +104,12 @@ register({
         const i = shown.length - 1;
         const vd = verdictOf(g.key);
         const rv = rated(vd, prefs);
+        const meta = [code(g.publisher ?? ""), clock(g.published_at ?? g.latest)].filter(Boolean).join(" · ");
         return el("div", { class: `top-row ${relClass(rv)}`, role: "button", onclick: () => openStory(v, shown, i, prefs), title: rv?.why ? `${rv.score}/5 — ${rv.why}` : g.title },
           el("span", { class: "top-n nmark" }, `${i + 1})`),
-          el("span", { class: `top-hl ${relClass(rv)}` }, ...headlineText(g.title, vd, prefs)),
-          el("span", { class: "top-src", title: g.publisher }, code(g.publisher ?? "")),
-          el("span", { class: "top-tm" }, clock(g.published_at ?? g.latest)));
+          el("div", { class: "top-body" },
+            el("div", { class: `top-hl ${relClass(rv)}` }, ...headlineText(g.title, vd, prefs)),
+            el("div", { class: "top-sum" }, g.summary ? `${String(g.summary).slice(0, 400)} ` : "", el("span", { class: "top-src", title: g.publisher }, meta))));
       };
       const list = groups.filter(keep);
       const ranked = [...list].sort((a, b) => score(b) - score(a) || (Date.parse(b.latest) || 0) - (Date.parse(a.latest) || 0));
@@ -109,26 +120,27 @@ register({
       featured = Math.min(featured, pagesN - 1);
       const feat = rest.slice(featured * FEATURED_PAGE, (featured + 1) * FEATURED_PAGE);
       feat.forEach((g) => used.add(g.key));
-      const pager = (label: string, cur: number, n: number, go: (k: number) => void, more?: () => void) =>
-        el("div", { class: "top-sh" }, label,
+      const pager = (label: string, cur: number, n: number, go: (k: number) => void, more?: () => void, count = 0) =>
+        el("div", { class: "top-sh" }, el("span", {}, label),
           n > 1 ? el("span", { class: "top-pg" },
-            el("button", { class: "top-arr", disabled: cur === 0, onclick: () => go(cur - 1) }, "◀"),
+            el("button", { class: "ibtn sm top-arr", disabled: cur === 0, onclick: () => go(cur - 1) }, "◀"),
             ` ${cur + 1} ${t("de", "of")} ${n} `,
-            el("button", { class: "top-arr", disabled: cur >= n - 1, onclick: () => go(cur + 1) }, "▶")) : null,
-          more ? el("span", { class: "top-more", role: "button", onclick: more }, ` | ${t("Mais", "More")} »`) : null);
+            el("button", { class: "ibtn sm top-arr", disabled: cur >= n - 1, onclick: () => go(cur + 1) }, "▶")) : null,
+          more ? el("span", { class: "top-more", role: "button", onclick: more }, `${t("Mais", "More")} »`) : null,
+          el("span", { class: "top-cnt" }, count ? String(count) : ""));
       const sections: HTMLElement[] = [];
-      if (topSet.length) sections.push(pager(t("Principais notícias selecionadas pela IA", "Top Stories Selected by AI"), 0, 1, () => {}, () => v.run("NEWS")), ...topSet.map(row));
-      if (feat.length) sections.push(pager(t("Destaques", "Featured Stories"), featured, pagesN, (k) => { featured = k; draw(); }, () => v.run("NEWS")), ...feat.map(row));
+      if (topSet.length) sections.push(pager(t("Principais notícias selecionadas pela IA", "Top Stories Selected by AI"), 0, 1, () => {}, () => v.run("NEWS"), topSet.length), ...topSet.map(row));
+      if (feat.length) sections.push(pager(t("Destaques", "Featured Stories"), featured, pagesN, (k) => { featured = k; draw(); }, () => v.run("NEWS"), feat.length), ...feat.map(row));
       for (const [k, pt, en, topics] of THEMES) {
         if (!on.has(k)) continue;
         const items = list.filter((g) => !used.has(g.key) && (topics.length ? g.topics.some((x: string) => topics.includes(x)) : g.kind === "oficial")).slice(0, 8);
         if (!items.length) continue;
         items.forEach((g) => used.add(g.key));
-        sections.push(pager(t(pt, en), 0, 1, () => {}, () => v.run(topics.length ? `NEWS ${topics.map((x) => `T:${x}`).join(" ")}` : "NEWS OFICIAL")), ...items.map(row));
+        sections.push(pager(t(pt, en), 0, 1, () => {}, () => v.run(topics.length ? `NEWS ${topics.map((x) => `T:${x}`).join(" ")}` : "NEWS OFICIAL"), items.length), ...items.map(row));
       }
       const foot = el("div", { class: "top-foot" }, el("span", { class: "top-fl" }, t("Rolar até:", "Scroll Down For:")),
         ...THEMES.map(([k, pt, en]) => el("label", { class: "top-ck" },
-          el("input", { type: "checkbox", checked: on.has(k), onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? on.add(k) : on.delete(k); save(SECTIONS_KEY, [...on]); draw(); } }),
+          el("input", { type: "checkbox", class: "switch", checked: on.has(k), onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? on.add(k) : on.delete(k); save(SECTIONS_KEY, [...on]); draw(); } }),
           ` ${t(pt, en)}`)));
       v.body.replaceChildren(el("div", { class: "top-wrap" },
         el("div", { class: "top-page", "data-stories": "" }, ...(sections.length ? sections : [el("div", { class: "empty" }, t("Nenhuma notícia (a primeira coleta leva ~1 min).", "No news yet (the first poll takes ~1 min)."))])),
@@ -143,6 +155,7 @@ register({
       try {
         const d = await api(`/api/news?${qs({ limit: 200 })}`, { signal: v.signal });
         groups = d.groups ?? [];
+        stamp();
         draw();
         v.status({ source: t(`${(d.sources ?? []).filter((s: any) => s.enabled).length} fontes`, `${(d.sources ?? []).filter((s: any) => s.enabled).length} sources`),
                    base: `${d.total_groups ?? groups.length} ${t("notícias", "stories")}`, badge: "fresh", badgeText: t("ao vivo", "live") });

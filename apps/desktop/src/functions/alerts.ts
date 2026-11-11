@@ -60,9 +60,9 @@ export function startAlertBadge(onCount: (n: number) => void): () => void {
 function ensureStyle() {
   if (document.getElementById("alrt-style")) return;
   document.head.append(el("style", { id: "alrt-style" },
-    "table.grid tr.alrt-unread td { font-weight: 700; }" +
-    "table.grid tr.alrt-unread td:first-child::before { content: '● '; color: var(--accent, #ffb000); }" +
-    ".alrt-note { padding: 2px 6px; font-size: 11px; }"));
+    "table.grid tr.alrt-unread td { font-weight: 600; }" +
+    "table.grid tr.alrt-unread td:first-child::before { content: '● '; color: var(--accent); }" +
+    ".alrt-note { padding: 6px var(--pad); font-size: var(--fs-sm); }"));
 }
 
 /** "16:05" for today, "27/10" otherwise (display time zone); CVM gives a date only. */
@@ -93,7 +93,8 @@ register({
     const tk = tails.find((x) => !FILTERS.includes(x) && !MARKETS.includes(x)) ?? "";
     const only = tk && market === "US" && !tk.endsWith(".US") ? `${tk}.US` : tk; // "ALRT AAPL US"
     const set = (drop: string[], add?: string) => v.retail([...tails.filter((x) => !drop.includes(x)), ...(add ? [add] : [])]);
-    const chip = (label: string, on: boolean, onclick: () => void, title?: string) => el("button", { class: `chip ${on ? "on" : ""}`, onclick, title }, label);
+    const chip = (label: string, on: boolean, onclick: () => void, title?: string) =>
+      el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), onclick, title }, label);
     const markAll = async () => {
       try {
         await post("/api/alerts/read", { ids: "all" });
@@ -114,18 +115,20 @@ register({
       }
     };
     v.tool.replaceChildren(
-      chip(t("Todos", "All"), !filter, () => set(FILTERS)),
-      chip(t("Não lidos", "Unread"), filter === "NL", () => set(FILTERS, "NL")),
-      chip(t("Alta importância", "High importance"), filter === "ALTA", () => set(FILTERS, "ALTA")),
-      el("span", { style: { width: "6px" } }),
-      chip("BR + US", !market, () => set(MARKETS)),
-      chip("BR", market === "BR", () => set(MARKETS, "BR"), "CVM IPE"),
-      chip(t("EUA", "US"), market === "US", () => set(MARKETS, "US"), "SEC EDGAR"),
-      el("span", { style: { width: "6px" } }),
+      el("span", { class: "seg", role: "group" },
+        chip(t("Todos", "All"), !filter, () => set(FILTERS)),
+        chip(t("Não lidos", "Unread"), filter === "NL", () => set(FILTERS, "NL")),
+        chip(t("Alta importância", "High importance"), filter === "ALTA", () => set(FILTERS, "ALTA"))),
+      el("span", { class: "tb-gap" }),
+      el("span", { class: "seg", role: "group" },
+        chip("BR + US", !market, () => set(MARKETS)),
+        chip("BR", market === "BR", () => set(MARKETS, "BR"), "CVM IPE"),
+        chip(t("EUA", "US"), market === "US", () => set(MARKETS, "US"), "SEC EDGAR")),
+      el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: markAll }, t("Marcar todos como lidos", "Mark all as read")),
       el("button", { class: "btn", onclick: refresh, title: t("Consultar as fontes agora (SEC no máximo a cada ~10 min)", "Check the sources now (SEC at most every ~10 min)") },
         t("Atualizar", "Refresh")),
-      el("span", { style: { width: "6px" } }),
+      el("span", { class: "tb-gap" }),
       notifyToggle());
 
     const open = async (r: any) => {

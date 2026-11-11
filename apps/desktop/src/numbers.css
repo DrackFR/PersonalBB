@@ -1,6 +1,0 @@
-/* "X)" number markers (table rows, numbered menus, W group headings) in Blpunt, the Bloomberg terminal's own font for
-   them. It is the font a Bloomberg install registers in Windows (blpunt.ttf, "Blp Unicode Font"); PersonalBB never
-   ships it. Its style is named "Font", not "Regular", so the family alone ("Blpunt") does not match: it is taken by
-   its full and PostScript names. Without it the markers keep the theme's numbers font. */
-@font-face { font-family: "PBB Blpunt"; src: local("Blpunt-Font"), local("Blp Unicode Font"); }
-html:root:not(#_) :is(table.grid td.rn, .menu .no, .nmark) { font-family: "PBB Blpunt", "Blpunt Font", var(--stack-num); }

@@ -1,8 +1,9 @@
 // Ticker ribbon: a thin strip above the footer that scrolls right to left, as on the Bloomberg terminal: quotes of the
 // main W list (/api/monitor, as W reads them) and the Brazil feed's top headlines (/api/news: AI score 4–5 or a
-// regulator alert, rated by functions/newsai.ts, translations with the yellow "Tradução:" label). It pauses under the
+// regulator alert, rated by functions/newsai.ts, translations with the "Tradução:" label). It pauses under the
 // pointer or keyboard focus; a quote opens its CHART, a headline opens NEWS. The same 60 s poll hands the headlines to
 // notify.ts, which turns new score-5 / alert ones into breaking-news notices (also while the strip is switched off).
+// Look: ribbon.css (tokens; the "Tradução:" label in --warn).
 // Main window only (main.ts mounts it there). With reduced motion the items stand still and scroll by hand.
 import { api, qs } from "../api";
 import { num, pct, t } from "../format";

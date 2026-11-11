@@ -1,6 +1,6 @@
 // Story reader for NEWS and TOP: a headline opened inside the panel, over the list, in the layout of the terminal's
-// story screen (NSN) — the red bar (Anterior | Próxima | Enviar ▾ | Ações ▾ … n de N), the date and source band, the
-// white headline, the amber "Buscar por palavra-chave" box, the Sidebar / Abrir no site strip, and a sidebar
+// story screen (NSN) — the action bar (Anterior | Próxima | Enviar ▾ | Ações ▾ … n de N), the date and source band, the
+// headline, the "Buscar por palavra-chave" box, the Sidebar / Abrir no site strip, and a sidebar
 // (relevance, tickers, other outlets, current news) beside the lead. Only what the RSS terms allow is shown (title, lead
 // and link): nothing is fetched here, the full story opens on the outlet's site.
 import { t } from "../format";
@@ -229,7 +229,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
 
   v.body.style.position = "relative";
   v.body.style.overflow = "hidden"; // the list stays put under the reader, which scrolls on its own
-  // The reader is its own screen (NSN): the list's bars (red bar, filter, menu row) step aside while it is open.
+  // The reader is its own screen (NSN): the list's bars (toolbar, search, menu row) step aside while it is open.
   const panelEl = v.body.closest(".panel");
   panelEl?.classList.add("nwr-open");
   v.body.append(root);

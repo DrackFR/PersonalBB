@@ -1,5 +1,5 @@
-// Numbered dropdown menus ("90) Actions ▾"). Items can be picked with the
-// mouse, arrow keys + Enter, or by typing the item number in the command line.
+// Dropdown menus (look: design/kit.css .menu). Items can be picked with the mouse, arrow keys + Enter, or by typing
+// the item number in the command line; numbered menus show that number as a key hint at the right of each item.
 // The top bar's menus (workspaces, HIST, theme, user) use the plain look: no numbers, a check column, an optional
 // section title above an item and a colour swatch (panel link groups); numbers still pick their items.
 import { el } from "./ui";
@@ -60,13 +60,14 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], opts: MenuOpts 
   if (reopen) return;
   const r = anchor.getBoundingClientRect();
   const checks = items.some((it) => it.checked !== undefined);
-  const node = el("div", { class: `menu${opts.plain ? " plain" : ""}${opts.cls ? ` ${opts.cls}` : ""}`, role: "menu", style: { left: `${r.left}px`, top: `${r.bottom + (opts.plain ? 4 : 0)}px` } });
+  const node = el("div", { class: `menu${opts.plain ? " plain" : ""}${opts.cls ? ` ${opts.cls}` : ""}`, role: "menu", style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } });
   items.forEach((it, i) => {
     if (it.sep) node.append(el("hr"));
     if (it.head) node.append(el("p", { class: "mhead" }, it.head));
     node.append(el("div", { role: "menuitem", class: it.disabled ? "dis" : "", "aria-disabled": it.disabled ? "true" : null,
                             onmousedown: (e: Event) => { e.preventDefault(); pickMenu(i + 1); } },
-      opts.plain ? null : el("span", { class: "no" }, `${i + 1})`),
+      // the item's number: a muted key hint drawn at the right (kit.css .menu .no); "<n> <GO>" still picks it
+      opts.plain ? null : el("span", { class: "no" }, String(i + 1)),
       checks ? el("span", { class: "ck" }, it.checked ? "✓" : "") : null,
       it.swatch ? el("span", { class: "sw", style: { background: it.swatch } }) : null,
       el("span", { class: "tx" }, it.label)));

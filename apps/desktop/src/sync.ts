@@ -14,7 +14,8 @@ import { t } from "./format";
 import type { MenuItem } from "./menus";
 
 /** localStorage keys that travel with the account. Everything else stays on this computer: pbb.solo.* (popped-out
- *  panels), pbb.panels / pbb.tree / pbb.view (this screen's live arrangement and the workspace open here),
+ *  panels), pbb.panels / pbb.tree / pbb.view / pbb.tabs (this screen's live arrangement, the workspace open here and
+ *  the workspace tabs open in this window),
  *  pbb.history, pbb.ask.* (conversations in progress), pbb.notify* (the system permission is per computer),
  *  pbb.licenseBanner, pbb.wsLegacy (a one-time migration flag), last-used form inputs of single functions, caches,
  *  font files (IndexedDB; the font choice in pbb.settings does travel) and this module's own SYNC_META. */

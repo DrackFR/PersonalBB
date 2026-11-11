@@ -1,36 +1,48 @@
 // EXPO: exposure of the LEDGER portfolio by sector, asset class, currency, factor and regime / vol state (worker
 // exposure.py). SCEN: scenario shocks (Ibovespa, USDBRL, DI 1y, Brent, S&P 500) through per-holding OLS betas, presets
-// and historical replays (worker scenarios.py). Bars and tables only (no chart library); modern theme tokens.
+// and historical replays (worker scenarios.py). Bars and tables only (no chart library). Layout of reference 5: the
+// suite's page tabs, a navigator with the report definition (SCEN: also the shocks), KPI cards, bar cards and grouped
+// tables (portfolio.ts helpers, portfolio2.css). Colours are tokens.
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
+import { head } from "../screen";
 import { load, save } from "../state";
 import type { View } from "../types";
-import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
+import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
+import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, suiteTabs } from "./portfolio";
+
+/** EXPO's classifications for the aggregate table (navigator "Classification"); the choice is kept per user. */
+const CLS_KEY = "pbb.expo.cls";
+const CLASSES: [id: string, bucket: string, pt: string, en: string][] = [
+  ["sector", "by_sector", "Setor (B3 / brapi)", "Sector (B3 / brapi)"], ["class", "by_class", "Classe de ativo", "Asset class"],
+  ["ccy", "by_currency", "Moeda (exposição econômica)", "Currency (economic exposure)"], ["regime", "by_regime", "Regime HMM", "HMM regime"],
+  ["vol", "by_vol_state", "Estado de vol (GARCH)", "Vol state (GARCH)"],
+];
 import "./portfolio2.css";
 
 const signed = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const brl = (x: number | null | undefined) => (x == null ? "—" : `R$ ${big(x)}`);
 const sbrl = (x: number | null | undefined) => (x == null ? "—" : `${x > 0 ? "+" : x < 0 ? "−" : ""}R$ ${big(Math.abs(x))}`);
-const REGIME_COLORS: Record<string, string> = { alta: "#22c55e", lateral: "#8b8b93", baixa: "#ff8a1f", crash: "#ef4444" };
-const VOL_COLORS: Record<string, string> = { calm: "#22c55e", transition: "#f59e0b", stress: "#ef4444" };
-const PALETTE = ["#ff8a1f", "#60a5fa", "#a78bfa", "#34d399", "#f472b6", "#facc15", "#22d3ee", "#fb7185", "#a3e635", "#94a3b8"];
+const REGIME_COLORS: Record<string, string> = { alta: "var(--up)", lateral: "var(--text-muted)", baixa: "var(--warn)", crash: "var(--down)" };
+const VOL_COLORS: Record<string, string> = { calm: "var(--up)", transition: "var(--warn)", stress: "var(--down)" };
+const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--series-${i})`);
+const NEUTRAL = "var(--text-muted)";
 
 interface Bucket { id: string; pt: string; en: string; mv: number; weight: number; n: number; tickers: string[] }
 
-const kpi = (label: string, value: string, sub?: string, cls = "") =>
-  el("div", { class: "px-kpi" }, el("div", { class: "px-kl" }, label), el("div", { class: `px-kv ${cls}` }, value), sub ? el("div", { class: "px-ks" }, sub) : null);
+const kpi = (label: string, value: string, sub?: string, cls = "") => kpiCard(label, value, sub, cls);
 
 /** Horizontal weight bars (one row per bucket). */
 function bars(buckets: Bucket[], color: (b: Bucket, i: number) => string, title: string) {
   const mx = Math.max(0.0001, ...buckets.map((b) => b.weight));
-  return el("div", { class: "px-card" }, el("h4", {}, title),
+  return card(title, null,
     buckets.length ? el("div", { class: "px-bars" }, ...buckets.map((b, i) =>
       el("div", { class: "px-bar", title: `${t(b.pt, b.en)}: ${pct(b.weight, 1)} · ${brl(b.mv)} · ${b.tickers.join(", ")}` },
         el("span", { class: "px-bl" }, el("i", { style: { background: color(b, i) } }), t(b.pt, b.en)),
         el("span", { class: "px-bt" }, el("i", { style: { width: `${(b.weight / mx) * 100}%`, background: color(b, i) } })),
         el("span", { class: "px-bv" }, pct(b.weight, 1)))))
-      : el("div", { class: "px-empty" }, "—"));
+      : el("div", { class: "pf-empty" }, "—"));
 }
 
 /** Diverging bars around zero: [{label, value, title}] scaled to the largest |value|. */
@@ -48,7 +60,7 @@ function diverging(items: { label: string; value: number | null; text: string; t
 }
 
 const chip = (text: string, color: string, title?: string) =>
-  el("span", { class: "px-chip", title, style: { color, borderColor: color, background: `color-mix(in srgb, ${color} 14%, transparent)` } }, text);
+  el("span", { class: "px-chip", title, style: { color } }, text);
 
 // ------------------------------------------------------------------ EXPO
 
@@ -63,53 +75,63 @@ register({
   ],
   async render(v) {
     const compute = v.ctx.tails.includes("FACT");
-    v.tool.replaceChildren(
-      el("button", { class: `chip ${compute ? "on" : ""}`, onclick: () => v.retail(compute ? [] : ["FACT"]),
-                     title: t("Calcula o painel de fatores do FACT se não estiver em cache (20–60 s)", "Computes FACT's factor panel when not cached (20–60 s)") },
-        t("Calcular fatores", "Compute factors")),
-      el("span", { style: { width: "6px" } }),
-      ...["SCEN", "RISK", "FACT", "PORT", "LEDGER"].map((f) => el("button", { class: "chip", onclick: () => v.run(f) }, f)));
-    loading(v, t("preços das posições, setores e betas", "holding prices, sectors and betas"));
+    v.tool.replaceChildren(head(suiteTabs(v, "EXPO")));
+    const st = staged({ factors: compute ? "FACT" : "", cls: load<string>(CLS_KEY, "sector") },
+      (s) => { save(CLS_KEY, s.cls); v.retail(s.factors ? ["FACT"] : []); });
+    const asOf = el("span", { class: "pf-nav-v" }, "—");
+    const sh = reportShell(v, navigator(t("Navegador de exposição", "Exposure Navigator"), st.apply,
+      navSec(t("Definição do relatório", "Report Definition"), ...bookRows(),
+        navRow(t("Data-base", "As of"), asOf),
+        navRow(t("Fatores", "Factors"), st.seg("factors", [["", t("cache", "cached"), t("Usa o painel do FACT em cache", "Uses FACT's cached panel")],
+          ["FACT", t("calcular", "compute"), t("Calcula o painel de fatores do FACT se não estiver em cache (20–60 s)", "Computes FACT's factor panel when not cached (20–60 s)")]]))),
+      navSec(t("Classificação", "Classification"), st.select("cls", CLASSES.map(([id, , pt, en]) => [id, t(pt, en)]))),
+      navSec(t("Relacionadas", "Related"), el("div", { class: "pf-nav-links" },
+        el("button", { class: "btn sm", onclick: () => v.run("FACT"), title: t("Pesquisa de fatores", "Factor research") }, "FACT"))),
+      st.foot));
+    sh.into(() => loading(v, t("preços das posições, setores e betas", "holding prices, sectors and betas")));
     let d: any;
     try {
       // exposure tables first; the per-holding HMM + GARCH fits (slow when the caches are cold) come in a second request
       d = await api(`/api/expo?${qs({ factors: compute ? 1 : undefined })}`, { signal: v.signal });
-      if (d.empty) return emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]);
-      drawExpo(v, d, "pending");
+      if (d.empty) return sh.into(() => emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]));
+      drawExpo(v, sh, d, "pending");
+      asOf.textContent = date(d.as_of);
     } catch (e) {
-      return showError(v, e);
+      return sh.into(() => showError(v, e));
     }
     try {
       const full = await api(`/api/expo?${qs({ factors: compute ? 1 : undefined, states: 1 })}`, { signal: v.signal });
-      if (!full.empty) drawExpo(v, full, "done");
+      if (!full.empty) drawExpo(v, sh, full, "done");
     } catch (e) {
       if (v.signal.aborted) return;
-      drawExpo(v, d, `${t("Regime/vol indisponíveis", "Regime/vol unavailable")}: ${e instanceof Error ? e.message : String(e)}`);
+      drawExpo(v, sh, d, `${t("Regime/vol indisponíveis", "Regime/vol unavailable")}: ${e instanceof Error ? e.message : String(e)}`);
     }
   },
 });
 
+type Shell = ReturnType<typeof reportShell>;
+
 /** states: "pending" while the regime/vol request runs, "done" once it is in, else the error text of that request. */
-function drawExpo(v: View, d: any, states: string) {
+function drawExpo(v: View, sh: Shell, d: any, states: string) {
   const rows: any[] = d.holdings;
   const usd = (d.by_currency as Bucket[]).filter((b) => b.id !== "BRL").reduce((s, b) => s + b.weight, 0);
   const c = d.concentration;
   const fac = d.factors ?? {};
   const fids: string[] = fac.available ? (fac.portfolio?.regressors ?? []) : [];
 
-  const head = el("div", { class: "px-kpis" },
+  const kpis = el("div", { class: "kpis sm" },
     kpi(t("Valor investido", "Invested value"), brl(d.value), `${d.n} ${t("posições", "holdings")}`),
     kpi(t("Beta Ibovespa", "Ibovespa beta"), num(d.beta.portfolio, 2), t(`diário 1A · cobre ${pct(d.beta.coverage, 0)}`, `daily 1Y · covers ${pct(d.beta.coverage, 0)}`)),
     kpi(t("Nº efetivo", "Effective N"), num(c.effective_n, 1), `HHI ${num(c.hhi, 3)}`),
     kpi(t("Maior peso", "Largest weight"), pct(c.top1, 1), t(`top 5: ${pct(c.top5, 0)}`, `top 5: ${pct(c.top5, 0)}`)),
     kpi(t("Fora do real", "Non-BRL"), pct(usd, 1), t("USD (inclui BDRs) + cripto", "USD (incl. BDRs) + crypto")));
 
-  const cards = el("div", { class: "px-cards" },
+  const cards = el("div", { class: "pf-cards" },
     bars(d.by_sector, (_b, i) => PALETTE[i % PALETTE.length], t("Setor", "Sector")),
     bars(d.by_class, (_b, i) => PALETTE[(i + 1) % PALETTE.length], t("Classe de ativo", "Asset class")),
-    bars(d.by_currency, (b) => (b.id === "BRL" ? "#22c55e" : b.id === "USD" ? "#60a5fa" : "#f59e0b"), t("Moeda (exposição econômica)", "Currency (economic exposure)")),
-    d.by_regime.length ? bars(d.by_regime, (b) => REGIME_COLORS[b.id] ?? "#8b8b93", t("Regime HMM (peso)", "HMM regime (weight)")) : null,
-    d.by_vol_state.length ? bars(d.by_vol_state, (b) => VOL_COLORS[b.id] ?? "#8b8b93", t("Estado de volatilidade (GARCH)", "Volatility state (GARCH)")) : null);
+    bars(d.by_currency, (b) => (b.id === "BRL" ? "var(--series-3)" : b.id === "USD" ? "var(--series-1)" : "var(--series-2)"), t("Moeda (exposição econômica)", "Currency (economic exposure)")),
+    d.by_regime.length ? bars(d.by_regime, (b) => REGIME_COLORS[b.id] ?? NEUTRAL, t("Regime HMM (peso)", "HMM regime (weight)")) : null,
+    d.by_vol_state.length ? bars(d.by_vol_state, (b) => VOL_COLORS[b.id] ?? NEUTRAL, t("Estado de volatilidade (GARCH)", "Volatility state (GARCH)")) : null);
 
   // factor card
   let facCard: HTMLElement;
@@ -117,19 +139,18 @@ function drawExpo(v: View, d: any, states: string) {
     const coef = (fac.portfolio.coef as any[]).filter((x) => x.factor !== "ALPHA");
     const alpha = (fac.portfolio.coef as any[]).find((x) => x.factor === "ALPHA");
     const name = (id: string) => { const f = (fac.factors as any[]).find((x) => x.id === id); return f ? t(f.pt, f.en) : id; };
-    facCard = el("div", { class: "px-card px-wide" },
-      el("h4", {}, t("Exposição a fatores (FACT, mensal)", "Factor exposure (FACT, monthly)")),
+    facCard = card(t("Exposição a fatores (FACT, mensal)", "Factor exposure (FACT, monthly)"), null,
       diverging(coef.map((x) => ({ label: x.factor, value: x.beta, text: num(x.beta, 2),
         title: `${name(x.factor)} · β ${num(x.beta, 3)} · t ${num(x.t, 2)}${Math.abs(x.t ?? 0) < 2 ? t(" (não significativo a 5%)", " (not significant at 5%)") : ""}` }))),
-      el("div", { class: "px-foot" },
+      el("div", { class: "pf-foot2" },
         `α ${signed(alpha?.beta, 1)} ${t("a.a.", "p.a.")} (t ${num(alpha?.t, 1)}) · R² ${num(fac.portfolio.r2, 2)} · ${fac.portfolio.n_months} ${t("meses", "months")} `,
         `(${fac.portfolio.since} – ${fac.portfolio.until}) · ${t("painel", "panel")} ${fac.panel.n} ${t("ações", "stocks")} ${fac.panel.mode} · ${t("calculado em", "computed on")} ${date(fac.computed_at)}`));
   } else {
     const msg = fac.note ? t(fac.note.pt, fac.note.en) : fac.error ? `${t("Fatores indisponíveis", "Factors unavailable")}: ${fac.error}`
       : fac.portfolio?.reason ?? fac.portfolio?.error ?? t("Sem regressão de fatores", "No factor regression");
-    facCard = el("div", { class: "px-card px-wide" }, el("h4", {}, t("Exposição a fatores (FACT, mensal)", "Factor exposure (FACT, monthly)")),
-      el("div", { class: "px-empty" }, msg),
-      !fac.available ? el("button", { class: "chip", onclick: () => v.retail(["FACT"]) }, t("Calcular fatores", "Compute factors")) : null);
+    facCard = card(t("Exposição a fatores (FACT, mensal)", "Factor exposure (FACT, monthly)"), null,
+      el("div", { class: "pf-empty" }, msg),
+      !fac.available ? el("button", { class: "btn sm pf-self", onclick: () => v.retail(["FACT"]) }, t("Calcular fatores", "Compute factors")) : null);
   }
 
   const cols: Col<any>[] = [
@@ -141,21 +162,49 @@ function drawExpo(v: View, d: any, states: string) {
     { key: "ccy", label: t("Moeda", "Ccy"), fmt: (x) => (x === "CRYPTO" ? t("Cripto", "Crypto") : x) },
     { key: "beta", label: "β IBOV", num: true, fmt: (x) => num(x, 2), title: (r) => (r.r2 != null ? `R² ${num(r.r2, 2)} · n ${r.n}` : undefined) },
     { key: "regime_pt", label: t("Regime HMM", "HMM regime"), raw: (r) => r.regime_pt ?? null,
-      fmt: (_x, r) => (r.regime ? el("span", {}, chip(t(r.regime_pt, r.regime_en), REGIME_COLORS[r.regime] ?? "#8b8b93"), " ", pct(r.regime_prob, 0)) : r.regime_error ? "—" : "—"),
+      fmt: (_x, r) => (r.regime ? el("span", {}, chip(t(r.regime_pt, r.regime_en), REGIME_COLORS[r.regime] ?? NEUTRAL), " ", pct(r.regime_prob, 0)) : r.regime_error ? "—" : "—"),
       title: (r) => (r.regime ? t(`Viterbi: ${r.regime_viterbi_pt} desde ${date(r.regime_since)} (${r.regime_days} pregões) · dado de ${date(r.regime_as_of)}`,
                                   `Viterbi: ${r.regime_viterbi_en} since ${date(r.regime_since)} (${r.regime_days} sessions) · data as of ${date(r.regime_as_of)}`) : r.regime_error) },
     { key: "vol_state_pt", label: t("Estado vol", "Vol state"), raw: (r) => r.vol_state_pt ?? null,
-      fmt: (_x, r) => (r.vol_state ? chip(t(r.vol_state_pt, r.vol_state_en), VOL_COLORS[r.vol_state]) : "—"),
+      fmt: (_x, r) => (r.vol_state ? chip(t(r.vol_state_pt, r.vol_state_en), VOL_COLORS[r.vol_state] ?? NEUTRAL) : "—"),
       title: (r) => (r.vol_state ? t(`há ${r.vol_spell} pregões · dado de ${date(r.vol_as_of)}`, `for ${r.vol_spell} sessions · data as of ${date(r.vol_as_of)}`) : r.vol_error) },
     { key: "garch_vol", label: t("σ GARCH", "GARCH σ"), num: true, fmt: (x) => (x == null ? "—" : `${num(x, 1)}%`) },
     { key: "vol_pct", label: t("Pctl σ", "σ pctl"), num: true, fmt: (x) => (x == null ? "—" : num(x, 0)),
       headTitle: t("Percentil do σ atual no histórico do próprio ativo", "Percentile of today's σ in the asset's own history") },
     ...fids.map((f): Col<any> => ({ key: `f_${f}`, label: f, num: true, raw: (r) => r.factor?.coef?.[f]?.beta ?? null,
-      fmt: (_x, r) => { const cf = r.factor?.coef?.[f]; return cf ? el("span", { class: Math.abs(cf.t ?? 0) >= 2 ? "px-sig" : "px-ns" }, num(cf.beta, 2)) : "—"; },
+      fmt: (_x, r) => { const cf = r.factor?.coef?.[f]; return cf ? el("span", { class: Math.abs(cf.t ?? 0) >= 2 ? "pf-sig" : "pf-ns" }, num(cf.beta, 2)) : "—"; },
       title: (r) => { const cf = r.factor?.coef?.[f]; return cf ? `t ${num(cf.t, 2)} · R² ${num(r.factor.r2, 2)} · ${r.factor.n_months} ${t("meses", "months")}` : undefined; },
       headTitle: t("Beta mensal ao fator (negrito: |t| ≥ 2)", "Monthly factor beta (bold: |t| ≥ 2)") })),
   ];
-  const tbl = table(rows, cols, { sortable: true, onRow: (r) => v.run(`${r.ticker} REGM`) });
+  const GRP: Record<string, string> = { weight: t("Posição", "Position"), mv: t("Posição", "Position"), sector_pt: t("Classificação", "Classification"),
+    asset_class: t("Classificação", "Classification"), ccy: t("Classificação", "Classification"), beta: t("Risco", "Risk"), regime_pt: t("Risco", "Risk"),
+    vol_state_pt: t("Risco", "Risk"), garch_vol: t("Risco", "Risk"), vol_pct: t("Risco", "Risk"), ...Object.fromEntries(fids.map((f) => [`f_${f}`, t("Fatores (β mensal)", "Factors (monthly β)")])) };
+  const shown = shownCols("EXPO", cols);
+  const tbl = findable(groupHead(table(rows, shown, { sortable: true, onRow: (r) => v.run(`${r.ticker} REGM`) }), shown, (k) => GRP[k] ?? null));
+
+  // Aggregate table (reference 5): Total, then one row per class of the chosen classification, each opening onto
+  // its holdings. Portfolio side only (no benchmark weights for exposure).
+  const clsId = load<string>(CLS_KEY, "sector");
+  const cdef = CLASSES.find((x) => x[0] === clsId) ?? CLASSES[0];
+  const buckets: Bucket[] = d[cdef[1]] ?? [];
+  const aggRows: any[] = [{ id: "_total", pt: "Total", en: "Total", weight: buckets.reduce((s, b) => s + b.weight, 0), mv: buckets.reduce((s, b) => s + b.mv, 0),
+                     n: buckets.reduce((s, b) => s + b.n, 0), tickers: [], _total: true }, ...buckets];
+  const WG = t("% Peso", "% Wgt");
+  const aggCols: Col<any>[] = [
+    { key: "pt", label: t("Classe", "Class"), fmt: (_x, r) => t(r.pt, r.en) },
+    { key: "weight", label: "Port", num: true, fmt: (x) => num(x * 100, 2) },
+    { key: "mv", label: "R$", num: true, fmt: (x) => big(x) },
+    { key: "n", label: t("Posições", "Holdings"), num: true },
+  ];
+  const byTk = new Map(rows.map((r) => [r.ticker, r]));
+  const agg = buckets.length ? expandable(groupHead(table(aggRows, aggCols, { rowClass: (r: any) => (r._total ? "risk-total" : "") }), aggCols,
+    (k) => (k === "weight" ? [WG] : k === "mv" ? [t("Valor", "Value")] : null)),
+    (i) => aggRows[i]._total ? [] : (aggRows[i].tickers as string[]).map((tk) => {
+      const h = byTk.get(tk);
+      return el("tr", {}, el("td", { class: "pf-cl" }, tk), el("td", { class: "n" }, h ? num(h.weight * 100, 2) : "—"),
+        el("td", { class: "n" }, h ? big(h.mv) : "—"), el("td", {}, ""));
+    })) : el("div", { class: "pf-empty" }, t("Sem dados para esta classificação (ainda calculando ou indisponível).", "No data for this classification (still computing or unavailable)."));
+  if (agg instanceof HTMLTableElement) agg.classList.add("pf-find");
 
   const notes: string[] = [];
   if (d.fx_note) notes.push(t(d.fx_note, "USD converted at the PTAX closing (sell) rate"));
@@ -167,14 +216,22 @@ function drawExpo(v: View, d: any, states: string) {
   else if (states !== "done") notes.push(states);
   else if (d.states_for < d.n) notes.push(t(`Regime/vol calculados para as ${d.states_for} maiores posições.`, `Regime/vol computed for the ${d.states_for} largest holdings.`));
 
-  fill(v.body, el("div", { class: "px-root" },
-    head, cards, facCard,
-    el("div", { class: "sect" }, t("Posições — clique para abrir o REGM", "Holdings — click to open REGM")), tbl,
+  sh.show(el("div", { class: "pf-page" },
+    card(t(`Exposição agregada — ${t(cdef[2], cdef[3])}`, `Aggregate exposure — ${t(cdef[2], cdef[3])}`), null, agg),
+    kpis, cards, facCard,
+    card(t("Posições — clique para abrir o REGM", "Holdings — click to open REGM"), null, tbl),
     el("div", { class: "note" },
       t("Pesos sobre o valor investido (sem caixa). Setor: B3 (IBrA) / listas B3 e brapi; BDRs como exposição em USD. Regime (HMM) e estado de vol (GARCH) ajustados em toda a amostra de 10 anos — descrevem o presente, não preveem. ",
         "Weights of the invested value (no cash). Sector: B3 (IBrA) / B3 and brapi lists; BDRs as USD exposure. Regime (HMM) and vol state (GARCH) fitted on the whole 10-year sample — they describe the present, not forecast. "),
       ...notes.map((n) => el("div", {}, n)))));
   v.subtitle(`${brl(d.value)} · β ${num(d.beta.portfolio, 2)} · ${t("N efetivo", "eff. N")} ${num(c.effective_n, 1)}`);
+  sh.bar.loaded(cols);
+  setExceptions(v, [
+    ...(d.unpriced ?? []).map((x: string) => t(`${x}: sem preço — fora`, `${x}: no price — left out`)),
+    ...(d.excluded ?? []).map((x: string) => t(`${x}: moeda não suportada — fora`, `${x}: unsupported currency — left out`)),
+    ...rows.filter((r) => r.beta == null).map((r) => t(`${r.ticker}: sem beta (histórico insuficiente ou Ibovespa ausente)`, `${r.ticker}: no beta (short history or no Ibovespa)`)),
+    ...Object.entries(d.errors ?? {}).map(([k, e]) => `${k}: ${e}`),
+  ]);
   v.setExport(() => tableExport("expo", rows, cols));
   v.status({ source: t("LEDGER + preços CHART + B3/brapi + REGM/VOLS", "LEDGER + CHART prices + B3/brapi + REGM/VOLS"),
              base: `${d.as_of} · ${d.seconds}s`, ingested: undefined, badge: "fresh", badgeText: t("calculado", "computed") });
@@ -208,30 +265,46 @@ register({
       const w = o.window ?? window, f = o.freq ?? freq, of = o.off ?? off;
       v.retail([...(w !== "2Y" ? [w] : []), ...(f !== "W" ? [f] : []), ...[...of].map((x) => `-${x}`)]);
     };
-    v.tool.replaceChildren(
-      ...WINDOWS.map((w) => el("button", { class: `chip ${w === window ? "on" : ""}`, onclick: () => go({ window: w }), title: t("Janela de estimação", "Estimation window") }, w)),
-      el("span", { style: { width: "6px" } }),
-      ...[["W", t("semanal", "weekly")], ["D", t("diário", "daily")]].map(([f, lab]) =>
-        el("button", { class: `chip ${f === freq ? "on" : ""}`, onclick: () => go({ freq: f }) }, lab)),
-      el("span", { style: { width: "6px" } }),
-      ...FIDS.map((f) => el("button", { class: `chip ${off.has(f) ? "" : "on"}`, title: t("Incluir/retirar o fator do modelo", "Include/drop the factor"),
-        onclick: () => { const n = new Set(off); n.has(f) ? n.delete(f) : n.add(f); go({ off: n }); } }, f)),
-      el("span", { style: { width: "6px" } }),
-      ...["EXPO", "RISK"].map((f) => el("button", { class: "chip", onclick: () => v.run(f) }, f)));
+    v.tool.replaceChildren(head(suiteTabs(v, "SCEN")));
+    const shockHost = el("div", { class: "pf-nav-s" });
+    const st = staged({ window, freq, off: FIDS.filter((f) => off.has(f)).join(",") },
+      (s) => go({ window: s.window, freq: s.freq, off: new Set(s.off.split(",").filter(Boolean)) }));
+    const asOf = el("span", { class: "pf-nav-v" }, "—");
+    const facChips = el("div", { class: "chips" }, ...FIDS.map((f) => {
+      const b: HTMLElement = el("button", { type: "button", class: `chip ${off.has(f) ? "" : "on"}`, "aria-pressed": String(!off.has(f)),
+        title: t("Incluir/retirar o fator do modelo", "Include/drop the factor"),
+        onclick: () => {
+          const n = new Set(st.val.off.split(",").filter(Boolean));
+          n.has(f) ? n.delete(f) : n.add(f);
+          st.set("off", FIDS.filter((x) => n.has(x)).join(","));
+          b.classList.toggle("on", !n.has(f));
+          b.setAttribute("aria-pressed", String(!n.has(f)));
+        } }, f);
+      return b;
+    }));
+    const sh = reportShell(v, navigator(t("Navegador de cenários", "Scenario Navigator"), st.apply,
+      navSec(t("Definição do relatório", "Report Definition"), ...bookRows(),
+        navRow(t("Data-base", "As of"), asOf),
+        navRow(t("Janela", "Window"), st.seg("window", WINDOWS.map((w) => [w, w, t("Janela de estimação", "Estimation window")]))),
+        navRow(t("Frequência", "Frequency"), st.seg("freq", [["W", t("semanal", "weekly")], ["D", t("diário", "daily")]]))),
+      navSec(t("Fatores", "Factors"), facChips),
+      st.foot,
+      shockHost));
     if (off.size === FIDS.length)
-      return emptyState(v, "Nenhum fator selecionado — inclua ao menos um fator", "No factor selected — include at least one factor", ["SCEN"]);
-    loading(v, t("preços das posições e dos fatores (Ibovespa, PTAX, DI1, Brent, S&P)", "holding and factor prices (Ibovespa, PTAX, DI1, Brent, S&P)"));
+      return sh.into(() => emptyState(v, "Nenhum fator selecionado — inclua ao menos um fator", "No factor selected — include at least one factor", ["SCEN"]));
+    sh.into(() => loading(v, t("preços das posições e dos fatores (Ibovespa, PTAX, DI1, Brent, S&P)", "holding and factor prices (Ibovespa, PTAX, DI1, Brent, S&P)")));
     try {
       const d = await api(`/api/scen?${qs({ window, freq, factors: FIDS.filter((f) => !off.has(f)).join(",") })}`, { signal: v.signal });
-      if (d.empty) return emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]);
-      drawScen(v, d);
+      if (d.empty) return sh.into(() => emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]));
+      drawScen(v, sh, shockHost, d);
+      asOf.textContent = date(d.as_of);
     } catch (e) {
-      showError(v, e);
+      sh.into(() => showError(v, e));
     }
   },
 });
 
-function drawScen(v: View, d: any) {
+function drawScen(v: View, sh: Shell, shockHost: HTMLElement, d: any) {
   const used: string[] = d.used;
   const facs: any[] = d.factors;
   const fname = (id: string) => { const f = facs.find((x) => x.id === id); return f ? t(f.pt, f.en) : id; };
@@ -243,9 +316,9 @@ function drawScen(v: View, d: any) {
 
   // ---- shock inputs
   const inputs: Record<string, HTMLInputElement> = {};
-  const shockBox = el("div", { class: "px-card px-shocks" }, el("h4", {}, t("Choques", "Shocks")),
+  shockHost.replaceChildren(el("div", { class: "pf-nav-h" }, t("Choques", "Shocks")),
     ...facs.map((f) => {
-      const inp = el("input", { type: "number", step: f.unit === "bp" ? "25" : "1", value: String(shocks[f.id] ?? 0), class: "px-in",
+      const inp = el("input", { type: "number", step: f.unit === "bp" ? "25" : "1", value: String(shocks[f.id] ?? 0), class: "field num",
         disabled: !used.includes(f.id), oninput: () => recalc() }) as HTMLInputElement;
       inputs[f.id] = inp;
       return el("label", { class: `px-shock${used.includes(f.id) ? "" : " off"}`,
@@ -256,10 +329,11 @@ function drawScen(v: View, d: any) {
       ...(d.presets as any[]).map((p) => el("button", { class: "chip", title: Object.entries(p.shocks).map(([k, x]) => `${k} ${(x as number) > 0 ? "+" : ""}${x}${unit(k)}`).join(" · "),
         onclick: () => { for (const f of FIDS) inputs[f].value = String(p.shocks[f] ?? 0); recalc(); } }, t(p.pt, p.en))),
       el("button", { class: "chip", onclick: () => { for (const f of FIDS) inputs[f].value = "0"; recalc(); } }, t("Zerar", "Reset"))));
+  const cardH = (title: string) => el("div", { class: "card-h" }, el("span", {}, title));
 
-  const total = el("div", { class: "px-kpis" });
-  const byHolding = el("div", { class: "px-card" });
-  const byFactor = el("div", { class: "px-card" });
+  const total = el("div", { class: "kpis sm" });
+  const byHolding = el("section", { class: "card pf-card" });
+  const byFactor = el("section", { class: "card pf-card" });
 
   // ---- beta table (P&L column refreshed by recalc)
   const pnlOf = new Map<string, number | null>();
@@ -267,7 +341,7 @@ function drawScen(v: View, d: any) {
     { key: "ticker", label: "Ticker" },
     { key: "weight", label: t("Peso", "Weight"), num: true, fmt: (x) => pct(x, 1) },
     ...used.map((f): Col<any> => ({ key: `b_${f}`, label: `β ${f}`, num: true, raw: (r) => r.betas?.[f] ?? null,
-      fmt: (_x, r) => (r.betas ? el("span", { class: Math.abs(r.t?.[f] ?? 0) >= 2 ? "px-sig" : "px-ns" }, num(r.betas[f], f === "DI" ? 1 : 2)) : "—"),
+      fmt: (_x, r) => (r.betas ? el("span", { class: Math.abs(r.t?.[f] ?? 0) >= 2 ? "pf-sig" : "pf-ns" }, num(r.betas[f], f === "DI" ? 1 : 2)) : "—"),
       title: (r) => (r.betas ? `t ${num(r.t?.[f], 2)} · ${t("erro-padrão", "std. error")} ${num(r.se?.[f], 3)}` : why(r)),
       headTitle: f === "DI" ? t("Retorno por 1,00 de variação da taxa (−2 = −0,02% por bp)", "Return per 1.00 rate change (−2 = −0.02% per bp)")
                             : t("Negrito: |t| ≥ 2", "Bold: |t| ≥ 2") })),
@@ -277,7 +351,7 @@ function drawScen(v: View, d: any) {
     { key: "pnl", label: t("P&L cenário", "Scenario P&L"), num: true, raw: (r) => pnlOf.get(r.ticker) ?? null,
       fmt: (_x, r) => { const p = pnlOf.get(r.ticker); return p == null ? (why(r) ?? "—") : sbrl(p); }, cls: (_x, r) => signClass(pnlOf.get(r.ticker)) },
   ];
-  const tblBox = el("div", {});
+  const tblBox = el("div", { class: "pf-scroll" });
 
   const recalc = () => {
     const s: Record<string, number> = {};
@@ -300,13 +374,15 @@ function drawScen(v: View, d: any) {
       kpi(t("Retorno da carteira", "Portfolio return"), signed(mvAll ? tot / mvAll : null, 2), t("valor investido total", "total invested value"), signClass(tot)),
       kpi(t("Cobertura do modelo", "Model coverage"), pct(mvAll ? mvMod / mvAll : null, 0), t(`${models.filter((m) => m.betas).length}/${models.length} posições`, `${models.filter((m) => m.betas).length}/${models.length} holdings`)),
       ...used.map((f) => kpi(`β ${f} ${t("carteira", "portf.")}`, num(d.portfolio_beta[f], f === "DI" ? 1 : 2), fname(f))));
-    byHolding.replaceChildren(el("h4", {}, t("P&L por posição", "P&L by holding")),
+    byHolding.replaceChildren(cardH(t("P&L por posição", "P&L by holding")),
       diverging(models.map((m) => ({ label: m.ticker, value: pnlOf.get(m.ticker) ?? null,
         text: pnlOf.get(m.ticker) == null ? "—" : sbrl(pnlOf.get(m.ticker)), title: why(m), onclick: () => v.run(`${m.ticker} BETA`) }))));
-    byFactor.replaceChildren(el("h4", {}, t("P&L por fator", "P&L by factor")),
+    byFactor.replaceChildren(cardH(t("P&L por fator", "P&L by factor")),
       diverging(used.map((f) => ({ label: f, value: fac[f], text: sbrl(fac[f]),
         title: `${fname(f)}: ${s[f] > 0 ? "+" : ""}${s[f]}${unit(f)}` }))));
-    tblBox.replaceChildren(table(models, cols, { sortable: true, onRow: (r) => v.run(`${r.ticker} BETA`) }));
+    const shown = shownCols("SCEN", cols);
+    tblBox.replaceChildren(findable(groupHead(table(models, shown, { sortable: true, onRow: (r) => v.run(`${r.ticker} BETA`) }), shown,
+      (k) => (k.startsWith("b_") ? t("Betas", "Betas") : ["r2", "resid_vol", "n"].includes(k) ? t("Ajuste", "Fit") : k === "pnl" ? t("Cenário", "Scenario") : null))));
   };
 
   // ---- historical replays
@@ -326,13 +402,14 @@ function drawScen(v: View, d: any) {
       title: (h) => t(`${h.realised_n} posições com preço na janela (${pct(h.realised_coverage, 0)} do valor)`, `${h.realised_n} holdings priced in the window (${pct(h.realised_coverage, 0)} of value)`) },
     { key: "realised_pnl", label: t("Realizado R$", "Realised R$"), num: true, fmt: (x) => sbrl(x), cls: (x) => signClass(x) },
   ];
-  const htbl = table(hrows, hcols, { onRow: (h) => {
+  const htbl = groupHead(table(hrows, hcols, { onRow: (h) => {
     for (const f of FIDS) {
       const x = h.moves[f];
       inputs[f].value = x == null ? "0" : String(Math.round(f === "DI" ? x * 10000 : x * 1000) / (f === "DI" ? 1 : 10));
     }
     recalc();
-  } });
+  } }), hcols, (k) => (k.startsWith("m_") ? t("Movimento dos fatores", "Factor moves") : k.startsWith("model") ? t("Modelo (betas de hoje)", "Model (today's betas)")
+    : k.startsWith("realised") ? t("Realizado", "Realised") : null));
 
   const notes: string[] = (d.notes ?? []).map((n: any) => (typeof n === "string" ? n : t(n.pt, n.en)));
   for (const f of facs) if (f.requested && !f.used && f.error) notes.push(`${f.id}: ${f.error}`);
@@ -340,12 +417,10 @@ function drawScen(v: View, d: any) {
   if (d.unpriced?.length) notes.push(t(`Sem preço (fora): ${d.unpriced.join(", ")}`, `No price (left out): ${d.unpriced.join(", ")}`));
   if (d.excluded?.length) notes.push(t(`Moeda não suportada (fora): ${d.excluded.join(", ")}`, `Unsupported currency (left out): ${d.excluded.join(", ")}`));
 
-  fill(v.body, el("div", { class: "px-root" },
-    el("div", { class: "px-scen-top" }, shockBox, el("div", { class: "px-scen-res" }, total, el("div", { class: "px-cards px-two" }, byHolding, byFactor))),
-    el("div", { class: "sect" }, t(`Betas (${d.freq === "W" ? "semanais" : "diários"}, ${d.window}) — clique para abrir o BETA`, `Betas (${d.freq === "W" ? "weekly" : "daily"}, ${d.window}) — click to open BETA`)),
-    tblBox,
-    el("div", { class: "sect" }, t("Cenários históricos — clique para carregar os movimentos nos choques", "Historical scenarios — click to load the moves into the shocks")),
-    htbl,
+  sh.show(el("div", { class: "pf-page" },
+    total, el("div", { class: "pf-cards two" }, byHolding, byFactor),
+    card(t(`Betas (${d.freq === "W" ? "semanais" : "diários"}, ${d.window}) — clique para abrir o BETA`, `Betas (${d.freq === "W" ? "weekly" : "daily"}, ${d.window}) — click to open BETA`), null, tblBox),
+    card(t("Cenários históricos — clique para carregar os movimentos nos choques", "Historical scenarios — click to load the moves into the shocks"), null, htbl),
     el("div", { class: "note" },
       t("Modelo linear e estático: P&L = valor × Σ β × choque, sem intercepto, sem convexidade (opções), sem mudança de correlação. Betas estimados no passado; R² baixo = fatores explicam pouco do ativo. Fontes: ",
         "Linear, static model: P&L = value × Σ β × shock, no intercept, no convexity (options), no correlation change. Betas estimated on the past; low R² = the factors explain little of the asset. Sources: "),
@@ -353,6 +428,13 @@ function drawScen(v: View, d: any) {
       ...notes.map((n) => el("div", {}, n)))));
   recalc();
   v.subtitle(`${used.join(" · ")} · ${d.window} ${d.freq}`);
+  sh.bar.loaded(cols);
+  setExceptions(v, [
+    ...models.filter((m) => !m.betas).map((m) => `${m.ticker}: ${why(m) ?? t("sem modelo", "no model")}`),
+    ...facs.filter((f) => f.requested && !f.used && f.error).map((f) => `${f.id}: ${f.error}`),
+    ...(d.unpriced ?? []).map((x: string) => t(`${x}: sem preço — fora`, `${x}: no price — left out`)),
+    ...(d.excluded ?? []).map((x: string) => t(`${x}: moeda não suportada — fora`, `${x}: unsupported currency — left out`)),
+  ]);
   v.setExport(() => tableExport("scen_betas", models, cols));
   v.status({ source: t("LEDGER + Ibovespa/PTAX/DI1/Brent/S&P", "LEDGER + Ibovespa/PTAX/DI1/Brent/S&P"), base: `${d.as_of} · ${d.seconds}s`,
              badge: "fresh", badgeText: t("calculado", "computed") });

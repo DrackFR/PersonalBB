@@ -1,6 +1,6 @@
 // FH: FactSet financial highlights — annual actuals and broker-majority consensus estimates, in the FA screen's layout:
-// red bar (96 Actions, 98 Settings), a field line with the Actuals / Estimates pickers, numbered tabs (1–5) for the
-// sections, blue sub-tabs (11 Values, 12 YoY %), a chart icon per line. Every choice is a tail token, so the panel
+// toolbar (Actions, Settings), a field line with the Actuals / Estimates pickers, segmented tabs for the sections
+// (keys 1–5), sub-tabs (keys 11 Values, 12 YoY %), a chart icon per line. Every choice is a tail token, so the panel
 // keeps it: N<actual years>, E<estimate years>, INC|BS|CF|RAT, YOY.
 // Display only (licence): no export, no SNAP, nothing saved; the worker keeps it in memory (factset.py).
 import { register } from "../command";
@@ -105,7 +105,7 @@ function lineChart(anchor: HTMLElement, title: string, d: FsHighlights, r: FsRow
   });
   const pop = el("div", { class: "fa-pop", role: "dialog", "aria-label": title },
     el("div", { class: "fa-pt" }, el("span", {}, title), el("button", { class: "fa-px", "aria-label": t("Fechar", "Close"), onclick: () => close() }, "×")),
-    svg, el("div", { class: "fa-pl" }, `${unitNote(r, d.currency ?? "")} · ${t("ciano = consenso", "cyan = consensus")}`));
+    svg, el("div", { class: "fa-pl" }, `${unitNote(r, d.currency ?? "")} · ${t("azul = consenso", "blue = consensus")}`));
   document.body.append(pop);
   const ar = anchor.getBoundingClientRect(), w = pop.getBoundingClientRect();
   pop.style.left = `${Math.min(innerWidth - w.width - 6, ar.right + 6)}px`;
@@ -125,8 +125,8 @@ register({
   usage: "<TICKER> FH",
   examples: ["PETR4 FH", "BBAS3 FH", "AAPL.US FH"],
   help: [
-    "Destaques financeiros da FactSet (Overview Report Builder, sua licença), no leiaute da análise financeira: abas 1) Destaques, 2) Resultado, 3) Balanço, 4) Fluxo de caixa e 5) Indicadores; sub-abas 11) Valores e 12) Variação a/a. Os campos Realizado e Estimativas escolhem quantos anos mostrar (até 15 realizados e 5 de CONSENSO, maioria dos analistas); o ícone de cada linha abre o gráfico dela, com os anos estimados em ciano. Padronizado em GAAP/IFRS pela FactSet, na moeda da empresa; leiaute próprio para bancos. Ações B3 (PETR4) e EUA (AAPL.US). Só exibição: nada é gravado, exportado, enviado ao SNAP ou ao ASK. Requer FACTSET_USERNAME_SERIAL e FACTSET_API_KEY em SOURCES.",
-    "FactSet financial highlights (Overview Report Builder, your licence) in the financial-analysis layout: tabs 1) Highlights, 2) Income, 3) Balance Sheet, 4) Cash Flow and 5) Ratios; sub-tabs 11) Values and 12) YoY change. The Actuals and Estimates fields pick how many years to show (up to 15 actual and 5 CONSENSUS years, broker majority); each line's icon charts it, estimate years in cyan. Standardised to GAAP/IFRS by FactSet, in the company's currency; banks get their own layout. B3 (PETR4) and US (AAPL.US) stocks. Display only: nothing is stored, exported, sent to SNAP or to ASK. Needs FACTSET_USERNAME_SERIAL and FACTSET_API_KEY in SOURCES.",
+    "Destaques financeiros da FactSet (Overview Report Builder, sua licença), no leiaute da análise financeira: abas 1) Destaques, 2) Resultado, 3) Balanço, 4) Fluxo de caixa e 5) Indicadores; sub-abas 11) Valores e 12) Variação a/a. Os campos Realizado e Estimativas escolhem quantos anos mostrar (até 15 realizados e 5 de CONSENSO, maioria dos analistas); o ícone de cada linha abre o gráfico dela, com os anos estimados em azul. Padronizado em GAAP/IFRS pela FactSet, na moeda da empresa; leiaute próprio para bancos. Ações B3 (PETR4) e EUA (AAPL.US). Só exibição: nada é gravado, exportado, enviado ao SNAP ou ao ASK. Requer FACTSET_USERNAME_SERIAL e FACTSET_API_KEY em SOURCES.",
+    "FactSet financial highlights (Overview Report Builder, your licence) in the financial-analysis layout: tabs 1) Highlights, 2) Income, 3) Balance Sheet, 4) Cash Flow and 5) Ratios; sub-tabs 11) Values and 12) YoY change. The Actuals and Estimates fields pick how many years to show (up to 15 actual and 5 CONSENSUS years, broker majority); each line's icon charts it, estimate years in blue. Standardised to GAAP/IFRS by FactSet, in the company's currency; banks get their own layout. B3 (PETR4) and US (AAPL.US) stocks. Display only: nothing is stored, exported, sent to SNAP or to ASK. Needs FACTSET_USERNAME_SERIAL and FACTSET_API_KEY in SOURCES.",
   ],
   async render(v) {
     const sec = v.ctx.security ?? "";
@@ -169,7 +169,7 @@ register({
       if (n === 96 || n === 98) return acts[n === 96 ? 0 : 1].click(), true;
       return false;
     });
-    v.tabMenu?.(() => TABS.map(([, , pt, en], i): MenuItem => ({ label: `${i + 1}) ${t(pt, en)}`, checked: i === tabIx, run: () => goTab(i) })));
+    v.tabMenu?.(() => TABS.map(([, , pt, en], i): MenuItem => ({ label: t(pt, en), checked: i === tabIx, run: () => goTab(i) })));
     const nameEl = el("span", { class: "fa-name" });
     const curText = el("span", { class: "fa-fld" }, "—");
     v.tool.replaceChildren(head(

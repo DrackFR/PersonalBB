@@ -260,7 +260,7 @@ function marksFor(d: Opta, painStrike: N): Mark[] {
 }
 
 const chips = (items: { label: string; on: boolean; run: () => void; title?: string }[]) =>
-  el("div", { class: "opta-chips" }, ...items.map((c) => el("button", { class: `opta-chip${c.on ? " on" : ""}`, title: c.title, onclick: c.run }, c.label)));
+  el("div", { class: "chips" }, ...items.map((c) => el("button", { class: `chip${c.on ? " on" : ""}`, title: c.title, onclick: c.run }, c.label)));
 
 // ---------------------------------------------------------------- caveat (always visible)
 
@@ -687,9 +687,9 @@ register({
     const bSign = menuAct(97, t("Hipótese GEX", "GEX hypothesis"), signItems);
     const bIv = menuAct(98, "IV", ivItems);
     const bRef = actBtn(99, t("Atualizar", "Refresh"), () => { refreshNow = true; void paint(); });
-    const ageIn = el("input", { type: "number", min: "0", max: "60", step: "1", class: "opta-in", value: o.maxAge ?? "", placeholder: "—",
+    const ageIn = el("input", { type: "number", min: "0", max: "60", step: "1", class: "field sm num", value: o.maxAge ?? "", placeholder: "—",
                                 title: t("Excluir séries sem negócio há mais de N pregões (vazio = não excluir)", "Drop series without a trade for over N sessions (empty = keep)") }) as HTMLInputElement;
-    const oiIn = el("input", { type: "number", min: "0", step: "100", class: "opta-in wide", value: o.minOi ?? "", placeholder: "0",
+    const oiIn = el("input", { type: "number", min: "0", step: "100", class: "field sm num wide", value: o.minOi ?? "", placeholder: "0",
                                title: t("OI mínimo por série, em opções (vazio = sem mínimo)", "Minimum OI per series, in options (empty = none)") }) as HTMLInputElement;
     const applyFilters = () => {
       const a = ageIn.value.trim() === "" ? null : Math.max(0, Math.min(60, Math.round(Number(ageIn.value))));
@@ -698,11 +698,11 @@ register({
     };
     for (const inp of [ageIn, oiIn]) inp.addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && applyFilters());
     const filters = el("div", { class: "opta-flt" },
-      el("span", { class: "opta-k" }, t("Filtros", "Filters")),
+      el("span", { class: "cap" }, t("Filtros", "Filters")),
       el("label", {}, t("excluir sem negócio há >", "drop if no trade for >"), ageIn, t("pregões", "sessions")),
       el("label", {}, t("OI mínimo", "min OI"), oiIn),
-      el("button", { class: "opta-chip", onclick: applyFilters }, t("Aplicar", "Apply")),
-      (o.maxAge != null || o.minOi) ? el("button", { class: "opta-chip", onclick: () => go({ maxAge: null, minOi: null }) }, t("Limpar", "Clear")) : null);
+      el("button", { class: "btn sm", onclick: applyFilters }, t("Aplicar", "Apply")),
+      (o.maxAge != null || o.minOi) ? el("button", { class: "btn sm ghost", onclick: () => go({ maxAge: null, minOi: null }) }, t("Limpar", "Clear")) : null);
     const hdr = el("div", { class: "opta-hdr" });
     const right = el("span", {}, t("Análise agregada de opções", "Aggregated options analysis"));
     v.tool.replaceChildren(head(redBar({ sec, acts: [bExp, bSign, bIv, bRef], right: [right] }), filters, hdr));

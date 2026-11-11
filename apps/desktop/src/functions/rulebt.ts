@@ -12,6 +12,7 @@ import type { View } from "../types";
 import { downloadCsv, el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
 import { pageTabs } from "../screen";
 import { cssVar, makeChart } from "./charts";
+import { themedChart, tokenSeries } from "./seriespaint";
 import "./rulebt.css";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -99,7 +100,7 @@ register({
 
 function toolbar(o: Opts, go: (p: Partial<Opts>) => void): (Node | string)[] {
   const inp = (val: string | undefined, ph: string, title: string, on: (x: string | undefined) => void, cls = "rb-num") => {
-    const e = el("input", { class: cls, value: val ?? "", placeholder: ph, title }) as HTMLInputElement;
+    const e = el("input", { class: `field sm ${cls}`, value: val ?? "", placeholder: ph, title }) as HTMLInputElement;
     const fire = () => { const x = e.value.trim().replace(",", "."); if (x !== (val ?? "")) on(x || undefined); };
     e.addEventListener("keydown", (ev) => { if (ev.key === "Enter") fire(); });
     e.addEventListener("change", fire);
@@ -156,27 +157,27 @@ function toolbar(o: Opts, go: (p: Partial<Opts>) => void): (Node | string)[] {
 
 // ------------------------------------------------------------------ charts
 
-interface Line { name: string; short?: string; color: string; values: (number | null)[]; width?: number; style?: number }
+interface Line { name: string; short?: string; /** a design token ("--accent"), re-read when the theme changes */ color: string; values: (number | null)[]; width?: number; style?: number }
 
 function lines(v: View, height: number, dates: string[], series: Line[], opts: { oosFrom?: string; markers?: SeriesMarker<Time>[]; step?: boolean; pctAxis?: boolean } = {}) {
   const box = el("div", { class: "chart-box" });
   const base = series.map((s) => s.name);
-  const legend = el("div", { class: "chart-legend" }, ...series.flatMap((s, i) => [el("span", { style: { color: s.color } }, `■ ${base[i]}`), "   "]));
+  const legend = el("div", { class: "chart-legend" }, ...series.flatMap((s, i) => [el("span", { style: { color: `var(${s.color})` } }, `■ ${base[i]}`), "   "]));
   const area = el("div", { class: "rb-chart", style: { height: `${height}px` } }, el("div", { class: "chart-wrap" }, legend, box));
   const draw = (): IChartApi => {
-    const chart = makeChart(v, box);
+    const chart = themedChart(v, makeChart(v, box));
     if (opts.oosFrom) {
       // out-of-sample span shaded on a hidden 0–1 scale (stepped area: 1 from the split on)
       const tint = cssVar("--bg-hover") || cssVar("--border");
       chart.addSeries(AreaSeries, { priceScaleId: "oos", lineVisible: false, lineWidth: 1, lineType: 1, topColor: tint, bottomColor: tint,
-        lineColor: "rgba(0,0,0,0)", crosshairMarkerVisible: false, lastValueVisible: false, priceLineVisible: false,
+        lineColor: "transparent", crosshairMarkerVisible: false, lastValueVisible: false, priceLineVisible: false,
         autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) })
         .setData(dates.map((d) => ({ time: d as Time, value: d >= opts.oosFrom! ? 1 : 0 })));
       chart.priceScale("oos").applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
     }
     const made = series.map((s) => {
-      const ser = chart.addSeries(LineSeries, { color: s.color, lineWidth: (s.width ?? 2) as any, lineStyle: s.style ?? 0, lineType: opts.step ? 1 : 0,
-        priceLineVisible: false, priceFormat: opts.pctAxis === false ? { type: "price", precision: 2, minMove: 0.01 } : pctFmt });
+      const ser = tokenSeries(v, chart.addSeries(LineSeries, { color: cssVar(s.color), lineWidth: (s.width ?? 2) as any, lineStyle: s.style ?? 0, lineType: opts.step ? 1 : 0,
+        priceLineVisible: false, priceFormat: opts.pctAxis === false ? { type: "price", precision: 2, minMove: 0.01 } : pctFmt }), s.color);
       ser.setData(dates.flatMap((d, i) => (s.values[i] == null ? [] : [{ time: d as Time, value: s.values[i]! * (opts.pctAxis === false ? 1 : 100) }])));
       return ser;
     });
@@ -184,10 +185,10 @@ function lines(v: View, height: number, dates: string[], series: Line[], opts: {
     chart.timeScale().fitContent();
     chart.subscribeCrosshairMove((p) => {
       const tm = isoOf(p.time);
-      if (!tm) { legend.replaceChildren(...series.flatMap((s, i) => [el("span", { style: { color: s.color } }, `■ ${base[i]}`), "   "])); return; }
+      if (!tm) { legend.replaceChildren(...series.flatMap((s, i) => [el("span", { style: { color: `var(${s.color})` } }, `■ ${base[i]}`), "   "])); return; }
       legend.replaceChildren(`${date(tm)}  `, ...series.flatMap((s, i) => {
         const val = (p.seriesData.get(made[i]) as any)?.value;
-        return [el("span", { style: { color: s.color } }, `■ ${s.short ?? s.name.split(" ")[0]} ${val == null ? "—" : opts.pctAxis === false ? num(val, 2) : `${num(val, 1)}%`}`), "   "];
+        return [el("span", { style: { color: `var(${s.color})` } }, `■ ${s.short ?? s.name.split(" ")[0]} ${val == null ? "—" : opts.pctAxis === false ? num(val, 2) : `${num(val, 1)}%`}`), "   "];
       }));
     });
     return chart;
@@ -239,13 +240,13 @@ const paramText = (p: any) => [
 function draw(v: View, d: any) {
   const m = d.metrics.strategy, mb = d.metrics.bh, mc = d.metrics.cdi;
   const sp = d.split;
-  const colS = cssVar("--accent"), colB = cssVar("--g-a"), colC = cssVar("--g-e"), colW = cssVar("--g-d"), colD = cssVar("--down");
+  const colS = "--accent", colB = "--series-2", colC = "--series-7", colW = "--series-4", colD = "--down";
   const ruleText = d.rules.map((r: any) => t(r.pt, r.en)).join(" · ");
   const kpi = (label: string, val: string, sub: string, cls = "", title?: string) =>
-    el("div", { class: "rb-kpi", title }, el("div", { class: "rb-kl" }, label), el("div", { class: `rb-kv ${cls}` }, val), el("div", { class: "rb-ks" }, sub));
+    el("div", { class: "kpi rb-kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: `kpi-v rb-kv ${cls}` }, val), el("div", { class: "kpi-f" }, sub));
 
   // ---- KPIs
-  const kpis = el("div", { class: "rb-kpis" },
+  const kpis = el("div", { class: "kpis rb-kpis" },
     kpi("CAGR", signed(m.cagr), `${t("C&M", "B&H")} ${signed(mb.cagr)} · CDI ${signed(mc?.cagr)}`, signClass(m.cagr),
       t(`Retorno total ${signed(m.total)} (compra e mantém ${signed(mb.total)})`, `Total return ${signed(m.total)} (buy & hold ${signed(mb.total)})`)),
     kpi(t("Vol. anual", "Ann. vol"), pct(m.vol, 1), `${t("C&M", "B&H")} ${pct(mb.vol, 1)}`),
@@ -268,7 +269,7 @@ function draw(v: View, d: any) {
     return d.dates.map((_: string, i: number) => (i < i0 ? null : (wf.equity[i - i0] * base) - 1));
   })() : [];
   const markers: SeriesMarker<Time>[] = d.trades.length <= 250 ? d.trades.flatMap((tr: any) => [
-    { time: tr.entry as Time, position: tr.side > 0 ? "belowBar" : "aboveBar", shape: tr.side > 0 ? "arrowUp" : "arrowDown", color: tr.side > 0 ? cssVar("--up") : colD, size: 0.6 },
+    { time: tr.entry as Time, position: tr.side > 0 ? "belowBar" : "aboveBar", shape: tr.side > 0 ? "arrowUp" : "arrowDown", color: tr.side > 0 ? cssVar("--up") : cssVar(colD), size: 0.6 },
     ...(tr.open ? [] : [{ time: tr.exit as Time, position: "inBar", shape: "circle", color: cssVar("--text-muted"), size: 0.4 } as SeriesMarker<Time>]),
   ] as SeriesMarker<Time>[]) : [];
   const eq = lines(v, 300, d.dates, [
@@ -391,7 +392,7 @@ function draw(v: View, d: any) {
     { label: "Walk-forward", disabled: !wfBlock.length, build: () => pg(...wfBlock) },
     { label: t(`Operações (${d.trades.length})`, `Trades (${d.trades.length})`), build: () => pg(
         el("div", { class: "sect rb-sect" }, t("Operações (mais recentes primeiro)", "Trades (most recent first)"),
-          el("button", { class: "chip rb-exp", onclick: tradeExport, title: t("Exportar operações (CSV)", "Export trades (CSV)") }, "CSV")),
+          el("button", { class: "btn sm rb-exp", onclick: tradeExport, title: t("Exportar operações (CSV)", "Export trades (CSV)") }, "CSV")),
         d.trades.length ? el("div", { class: "rb-x" }, table(trades, tcols, { sortable: true })) : el("div", { class: "note" }, t("Nenhuma operação no período.", "No trades in the period.")),
         el("div", { class: "note" },
           t(d.timing.pt, d.timing.en), " ",

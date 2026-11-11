@@ -250,9 +250,9 @@ function payoffPage(d: Ostr, state: { perUnit: boolean }): HTMLElement {
   const host = el("div");
   const draw = () => fill(host, payoffChart(d, state.perUnit));
   draw();
-  const unitChips = el("div", { class: "ostr-chips" },
+  const unitChips = el("div", { class: "chips" },
     ...[[false, t("Posição", "Position")], [true, t("Por unidade (prêmio por ação)", "Per unit (premium per share)")]].map(([v, label]) => {
-      const b = el("button", { class: `ostr-chip${state.perUnit === v ? " on" : ""}`, onclick: () => {
+      const b = el("button", { class: `chip${state.perUnit === v ? " on" : ""}`, onclick: () => {
         state.perUnit = v as boolean; draw(); unitChips.querySelectorAll("button").forEach((x, i) => x.classList.toggle("on", (i === 1) === state.perUnit));
       } }, label as string);
       return b;
@@ -309,20 +309,24 @@ function legsPage(d: Ostr, apply: (legs: Record<string, unknown>[] | null) => vo
   const grid = table(ro, cols, { numbered: true });
   const edHost = el("div", { class: "ostr-edit" });
   const drawEd = () => {
-    fill(edHost, el("div", { class: "ostr-k" }, t("Editar pernas (prêmio vazio = o da cadeia)", "Edit legs (empty premium = the chain's)")),
-      ...eds.map((e, i) => el("div", { class: "ostr-erow" },
-        el("span", { class: "ostr-n" }, `${i + 1})`),
-        inp(e.qty, "qty", (v) => (e.qty = v), "ostr-in"),
-        sel(e.kind, (v) => (e.kind = v as "call" | "put")),
-        inp(e.strike, "strike", (v) => (e.strike = v), "ostr-in w"),
-        selExp(d, e.expiry, (v) => (e.expiry = v)),
-        inp(e.premium, t("prêmio", "premium"), (v) => (e.premium = v), "ostr-in w"),
-        el("button", { class: "ostr-chip", title: t("Remover", "Remove"), onclick: () => { eds.splice(i, 1); drawEd(); } }, "×"))),
-      el("div", { class: "ostr-chips" },
-        el("button", { class: "ostr-chip", onclick: () => { eds.push({ kind: "call", qty: "1", strike: String(d.legs[0]?.strike ?? d.spot), expiry: d.first_expiry, premium: "" }); drawEd(); } }, t("+ perna", "+ leg")),
-        el("button", { class: "ostr-chip on", onclick: () => apply(eds.map((e) => ({ kind: e.kind, qty: Number(e.qty), strike: Number(e.strike.replace(",", ".")), expiry: e.expiry,
+    // Editable grid (reference 4): one row per leg, bordered inputs in the cells; the row number is the leg's number.
+    const hd = ["", t("Qtd", "Qty"), t("Tipo", "Type"), "Strike", t("Venc.", "Expiry"), t("Prêmio", "Premium"), ""];
+    fill(edHost, el("div", { class: "sect" }, t("Editar pernas (prêmio vazio = o da cadeia)", "Edit legs (empty premium = the chain's)")),
+      eds.length ? el("div", { class: "ostr-edit-wrap" }, el("table", { class: "grid lined ostr-ed" },
+        el("thead", {}, el("tr", {}, ...hd.map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...eds.map((e, i) => el("tr", {},
+          el("td", { class: "rn" }, String(i + 1)),
+          el("td", {}, inp(e.qty, "qty", (v) => (e.qty = v), "field num")),
+          el("td", {}, sel(e.kind, (v) => (e.kind = v as "call" | "put"))),
+          el("td", {}, inp(e.strike, "strike", (v) => (e.strike = v), "field num w")),
+          el("td", {}, selExp(d, e.expiry, (v) => (e.expiry = v))),
+          el("td", {}, inp(e.premium, t("prêmio", "premium"), (v) => (e.premium = v), "field num w")),
+          el("td", { class: "act" }, el("button", { class: "btn ghost", title: t("Remover", "Remove"), onclick: () => { eds.splice(i, 1); drawEd(); } }, "×"))))))) : null,
+      el("div", { class: "chips" },
+        el("button", { class: "btn", onclick: () => { eds.push({ kind: "call", qty: "1", strike: String(d.legs[0]?.strike ?? d.spot), expiry: d.first_expiry, premium: "" }); drawEd(); } }, t("+ perna", "+ leg")),
+        el("button", { class: "btn primary", onclick: () => apply(eds.map((e) => ({ kind: e.kind, qty: Number(e.qty), strike: Number(e.strike.replace(",", ".")), expiry: e.expiry,
                                                                                ...(e.premium.trim() ? { premium: Number(e.premium.replace(",", ".")) } : {}) }))) }, t("Aplicar pernas editadas", "Apply edited legs")),
-        d.selection.method === "user" ? el("button", { class: "ostr-chip", onclick: () => apply(null) }, t("Voltar ao modelo", "Back to the template")) : null));
+        d.selection.method === "user" ? el("button", { class: "btn", onclick: () => apply(null) }, t("Voltar ao modelo", "Back to the template")) : null));
   };
   drawEd();
   const sel0 = d.selection;
@@ -341,12 +345,12 @@ function legsPage(d: Ostr, apply: (legs: Record<string, unknown>[] | null) => vo
 const inp = (v: string, ph: string, set: (v: string) => void, cls: string) =>
   el("input", { class: cls, value: v, placeholder: ph, oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
 const sel = (v: string, set: (v: string) => void) => {
-  const s0 = el("select", { class: "ostr-sel", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+  const s0 = el("select", { class: "field", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
     ...["call", "put"].map((k) => el("option", { value: k, selected: k === v }, k)));
   return s0;
 };
 const selExp = (d: Ostr, v: string, set: (v: string) => void) =>
-  el("select", { class: "ostr-sel", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+  el("select", { class: "field", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
     ...[...new Set([v, ...d.expirations.filter((e) => e >= d.settle).slice(0, 16)])].sort().map((e) => el("option", { value: e, selected: e === v }, date(e))));
 
 function notesPage(d: Ostr): HTMLElement {
@@ -439,10 +443,10 @@ register({
     const bHyp = menuAct(98, t("Hipótese", "Hypothesis"), hypItems);
     const bRef = actBtn(99, t("Atualizar", "Refresh"), () => { refreshNow = true; void paint(); });
     const n = (x: number | null) => (x == null ? "" : String(x));
-    const ageIn = el("input", { type: "number", min: "0", max: "60", class: "ostr-in", value: n(o.maxAge), placeholder: "5",
+    const ageIn = el("input", { type: "number", min: "0", max: "60", class: "field sm num", value: n(o.maxAge), placeholder: "5",
                                 title: t("Excluir séries sem negócio há mais de N pregões (padrão 5)", "Drop series without a trade for over N sessions (default 5)") }) as HTMLInputElement;
-    const oiIn = el("input", { type: "number", min: "0", step: "100", class: "ostr-in w", value: n(o.minOi), placeholder: "0" }) as HTMLInputElement;
-    const qIn = el("input", { type: "number", min: "1", class: "ostr-in w", value: n(o.size), placeholder: t("padrão", "default"),
+    const oiIn = el("input", { type: "number", min: "0", step: "100", class: "field sm num w", value: n(o.minOi), placeholder: "0" }) as HTMLInputElement;
+    const qIn = el("input", { type: "number", min: "1", class: "field sm num w", value: n(o.size), placeholder: t("padrão", "default"),
                               title: t("Opções (B3) ou contratos (EUA) por unidade de quantidade", "Options (B3) or contracts (US) per unit of quantity") }) as HTMLInputElement;
     const applyF = () => {
       const a = ageIn.value.trim() === "" ? null : Math.max(0, Math.min(60, Math.round(Number(ageIn.value))));
@@ -452,11 +456,11 @@ register({
     };
     for (const i of [ageIn, oiIn, qIn]) i.addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && applyF());
     const filters = el("div", { class: "ostr-flt" },
-      el("span", { class: "ostr-k" }, t("Liquidez", "Liquidity")),
+      el("span", { class: "cap" }, t("Liquidez", "Liquidity")),
       el("label", {}, t("sem negócio há ≤", "no trade for ≤"), ageIn, t("pregões", "sessions")),
       el("label", {}, t("OI mínimo", "min OI"), oiIn),
       el("label", {}, t("Tamanho", "Size"), qIn),
-      el("button", { class: "ostr-chip", onclick: applyF }, t("Aplicar", "Apply")));
+      el("button", { class: "btn sm", onclick: applyF }, t("Aplicar", "Apply")));
     const hdr = el("div", { class: "ostr-hdr" });
     const right = el("span", {}, t("Construtor de estratégias", "Strategy builder"));
     v.tool.replaceChildren(head(redBar({ sec, acts: [bTpl, bSel, bHyp, bRef], right: [right] }), filters, hdr));

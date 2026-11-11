@@ -6,11 +6,12 @@
 //   TSCR [IBOV|IBRA|SMLL|<index>|@<W list>|<tickers…>] [<condition>…] [AND|OR] [AAAA-MM-DD] [HITS]
 // <condition> = a preset (MA200, BRK52, RSI, VOLX, BRK20, GOLDEN, DEATH, MA200DN, LOW52, RSIOB, ABOVE200, GAP) or a
 // token CODE:param:… (XA:CLOSE:SMA200:5, HIGH:252:CLOSE:1, RSIUP:14:30:5, VOL:20:2:1 — catalogue from the worker).
+import "./xscr.css";
 import "./tscr.css";
 import { api, post, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, t } from "../format";
-import { openMenu, type MenuItem } from "../menus";
+import type { MenuItem } from "../menus";
 import { actBtn, head, kvStrip, menuAct, numberKeys, pageTabs, redBar } from "../screen";
 import { load } from "../state";
 import type { View } from "../types";
@@ -160,13 +161,13 @@ function editor(cat: Catalogue, token: string, label: { pt: string; en: string }
   const inputs = def.params.map((p, i) => {
     const value = String(given[i] ?? p.default);
     if (p.type === "enum") {
-      return el("select", { class: "tscr-in", "data-k": p.key }, ...(p.choices ?? []).map((c) => el("option", { value: c, selected: c === value }, c)));
+      return el("select", { class: "field", "data-k": p.key }, ...(p.choices ?? []).map((c) => el("option", { value: c, selected: c === value }, c)));
     }
     if (p.type === "line") {
-      return el("input", { class: "tscr-in tscr-line", "data-k": p.key, value, list: "tscr-lines", spellcheck: "false",
+      return el("input", { class: "field tscr-line", "data-k": p.key, value, list: "tscr-lines", spellcheck: "false",
                            title: t("CLOSE, SMAn ou EMAn (n de 2 a 400)", "CLOSE, SMAn or EMAn (n from 2 to 400)") });
     }
-    return el("input", { class: "tscr-in tscr-num", "data-k": p.key, type: "number", value, min: p.min ?? undefined, max: p.max ?? undefined,
+    return el("input", { class: "field tscr-num", "data-k": p.key, type: "number", value, min: p.min ?? undefined, max: p.max ?? undefined,
                          step: p.type === "int" ? 1 : "any" });
   }) as (HTMLInputElement | HTMLSelectElement)[];
   const apply = () => done([code, ...inputs.map((x) => x.value.trim().toUpperCase())].join(":"));
@@ -174,9 +175,9 @@ function editor(cat: Catalogue, token: string, label: { pt: string; en: string }
     el("span", { class: "tscr-edt" }, t(def.pt, def.en)),
     el("datalist", { id: "tscr-lines" }, ...["CLOSE", "SMA20", "SMA50", "SMA100", "SMA200", "EMA9", "EMA21", "EMA50", "EMA200"].map((x) => el("option", { value: x }))),
     ...def.params.map((p, i) => el("label", { class: "tscr-lab" }, el("span", { class: "tscr-k" }, t(p.pt, p.en)), inputs[i])),
-    el("button", { class: "chip on", onclick: apply }, t("Aplicar", "Apply")),
-    el("button", { class: "chip", onclick: () => done(null) }, t("Remover", "Remove")),
-    el("button", { class: "chip", onclick: cancel }, t("Cancelar", "Cancel")),
+    el("button", { class: "btn sm primary", onclick: apply }, t("Aplicar", "Apply")),
+    el("button", { class: "btn sm", onclick: () => done(null) }, t("Remover", "Remove")),
+    el("button", { class: "btn sm", onclick: cancel }, t("Cancelar", "Cancel")),
     el("span", { class: "tscr-help" }, label ? `${t(label.pt, label.en)} — ` : "", t(def.help.pt, def.help.en)));
   node.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter") { e.preventDefault(); apply(); } });
   return node;
@@ -365,6 +366,7 @@ register({
     const bRef = actBtn(99, t("Atualizar", "Refresh"), () => { refreshNow = true; void paint(); });
     const right = el("span", {}, t(`Screen técnico — ${uniTitle}`, `Technical screen — ${uniTitle}`));
 
+    // ---- the filter rail (reference 12): "Add filter", the conditions as rows (click = parameters), options, Clear + Run
     const edHost = el("div", { class: "tscr-edhost" });
     const setConds = (conds: string[]) => go({ conds: conds.length ? conds : DEFAULT_CONDS });
     const openEditor = (i: number | null, token: string, label?: { pt: string; en: string }) => {
@@ -378,38 +380,64 @@ register({
       edHost.querySelector<HTMLElement>("input,select")?.focus();
     };
     const labels = () => new Map(((lastData?.conditions ?? []) as { label: { pt: string; en: string } }[]).map((c, i) => [i, c.label]));
-    const condChips = el("span", { class: "tscr-conds" }, ...p.conds.map((c, i) =>
-      el("button", { class: "chip on tscr-cond", title: t("Editar parâmetros", "Edit parameters"), onclick: () => openEditor(i, c, labels().get(i)) },
-        el("b", {}, `C${i + 1}`), ` ${condLabel(cat, c)}`)));
-    const addItems = (): MenuItem[] => [
-      ...cat.presets.map((x, i): MenuItem => ({ label: `${x.key} — ${t(x.pt, x.en)}`, head: i === 0 ? t("Prontas", "Presets") : undefined,
-                                               disabled: p.conds.includes(x.key), run: () => setConds([...p.conds, x.key]) })),
-      ...cat.conditions.map((c, i): MenuItem => ({ label: `${c.code} — ${t(c.pt, c.en)}…`, sep: i === 0, head: i === 0 ? t("Personalizada", "Custom") : undefined,
-                                                  run: () => openEditor(null, c.code) })),
-    ];
-    const headline = el("span", { class: "tscr-presets" }, el("span", { class: "tscr-k" }, t("Condições", "Conditions")),
-      ...cat.headline.map((k) => {
+    const condRows = el("div", { class: "scn-fl" }, ...p.conds.map((c, i) =>
+      el("div", { class: "scn-f tscr-cond" },
+        el("div", { class: "scn-fh" }, el("span", { class: "cap" }, `C${i + 1}`),
+          el("button", { class: "tscr-ctext", title: t("Editar parâmetros", "Edit parameters"), onclick: () => openEditor(i, c, labels().get(i)) }, condLabel(cat, c)),
+          el("button", { class: "ibtn sm", title: t("Remover filtro", "Remove filter"), "aria-label": t("Remover filtro", "Remove filter"),
+                         onclick: () => setConds(p.conds.filter((_x, j) => j !== i)) }, "✕")))));
+    const addSel = el("select", { class: "field scn-add", title: t("Adicionar filtro", "Add filter"), disabled: p.conds.length >= cat.max_conditions },
+      el("option", { value: "" }, `+ ${t("Adicionar filtro", "Add filter")}`),
+      el("optgroup", { label: t("Prontas", "Presets") }, ...cat.presets.map((x) =>
+        el("option", { value: `p:${x.key}`, disabled: p.conds.includes(x.key) }, `${x.key} — ${t(x.pt, x.en)}`))),
+      el("optgroup", { label: t("Personalizada", "Custom") }, ...cat.conditions.map((c) => el("option", { value: `c:${c.code}` }, `${c.code} — ${t(c.pt, c.en)}…`)))) as HTMLSelectElement;
+    addSel.onchange = () => {
+      const [k, id] = [addSel.value.slice(0, 1), addSel.value.slice(2)];
+      addSel.value = "";
+      if (k === "p") setConds([...p.conds, id]);
+      else if (k === "c") openEditor(null, id);
+    };
+    const headline = el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Atalhos", "Shortcuts")),
+      el("div", { class: "chips" }, ...cat.headline.map((k) => {
         const on = p.conds.includes(k);
         const pr = cat.presets.find((x) => x.key === k);
         return el("button", { class: `chip${on ? " on" : ""}`, title: pr ? `${t(pr.label.pt, pr.label.en)} (${pr.token})` : k,
                               onclick: () => setConds(on ? p.conds.filter((x) => x !== k) : [...p.conds, k]) }, pr ? t(pr.pt, pr.en) : k);
-      }),
-      el("button", { class: "chip", disabled: p.conds.length >= cat.max_conditions,
-                     onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, addItems(), { plain: true, cls: "fa-menu" }) },
-        t("+ Condição ▾", "+ Condition ▾")));
-    const logicChips = el("span", { class: "tscr-logic" }, el("span", { class: "tscr-k" }, t("Combinar", "Combine")),
-      ...(["AND", "OR"] as const).map((x) => el("button", { class: `chip${p.logic === x ? " on" : ""}`, onclick: () => go({ logic: x }) },
-        x === "AND" ? t("E (todas)", "AND (all)") : t("OU (qualquer)", "OR (any)"))));
-    const asofIn = el("input", { type: "date", class: "tscr-in tscr-date", value: p.asof ?? "", max: new Date().toISOString().slice(0, 10),
+      })));
+    const logicChips = el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Combinar", "Combine")),
+      el("div", { class: "seg" }, ...(["AND", "OR"] as const).map((x) => el("button", { class: p.logic === x ? "on" : "", "aria-pressed": String(p.logic === x), onclick: () => go({ logic: x }) },
+        x === "AND" ? t("E (todas)", "AND (all)") : t("OU (qualquer)", "OR (any)")))));
+    const asofIn = el("input", { type: "date", class: "field tscr-date", value: p.asof ?? "", max: new Date().toISOString().slice(0, 10),
       title: t("Rodar como se fosse este dia (só dados até ele); vazio = último pregão", "Run as if it were this day (data up to it only); empty = latest session"),
       onchange: () => go({ asof: asofIn.value || null }) }) as HTMLInputElement;
-    const asof = el("span", { class: "tscr-asof" }, el("span", { class: "tscr-k" }, t("Data de referência", "As of")), asofIn,
-      p.asof ? el("button", { class: "chip", onclick: () => go({ asof: null }) }, t("Hoje", "Today")) : null);
-    const hits = el("button", { class: `chip${p.hits ? " on" : ""}`, onclick: () => go({ hits: !p.hits }),
-                                title: t("Mostrar só os ativos que atendem", "Show only the securities that match") }, t("Só 'Sim'", "Only 'Yes'"));
-    const builder = el("div", { class: "tscr-builder" }, headline, condChips, logicChips, asof, hits);
-    const strip = el("div", { class: "tscr-strip" });
-    v.tool.replaceChildren(head(redBar({ acts: [bUni, bList, bAlert, bRef], right: [right] }), builder, edHost, strip));
+    const asof = el("div", { class: "scn-opt" }, el("span", { class: "cap" }, t("Data de referência", "As of")),
+      el("div", { class: "scn-f2" }, asofIn, p.asof ? el("button", { class: "btn", onclick: () => go({ asof: null }) }, t("Hoje", "Today")) : null));
+    const hitsIn = el("input", { type: "checkbox", class: "switch", checked: p.hits, onchange: () => go({ hits: hitsIn.checked }) }) as HTMLInputElement;
+    const hits = el("label", { class: "scn-sw", title: t("Mostrar só os ativos que atendem", "Show only the securities that match") }, hitsIn, t("Só 'Sim'", "Only 'Yes'"));
+    const root = el("div", { class: "scn" });
+    const rail = el("aside", { class: "scn-rail" },
+      el("div", { class: "scn-rh" }, el("span", { class: "cap" }, t("Filtros", "Filters")),
+        el("button", { class: "scn-link", onclick: () => root.classList.add("min") }, t("Ocultar", "Hide"))),
+      addSel, condRows, edHost,
+      el("div", { class: "scn-opts" }, headline, logicChips, asof, hits),
+      el("div", { class: "scn-act" },
+        el("button", { class: "btn", onclick: () => go({ conds: DEFAULT_CONDS, asof: null, hits: false }),
+                       title: t("Volta às condições padrão, sem data de referência", "Back to the default conditions, no as-of date") }, t("Limpar", "Clear")),
+        el("button", { class: "btn primary", onclick: () => { refreshNow = false; void paint(); } }, t("Rodar", "Run"))));
+
+    // ---- results side: count + refresh, summary strip, results, bottom bar
+    const countEl = el("span", { class: "cap" }, "");
+    const refreshIcon = el("button", { class: "ibtn", title: t("Atualizar", "Refresh"), "aria-label": t("Atualizar", "Refresh"),
+                                       onclick: () => { refreshNow = true; void paint(); } }, "↻");
+    const showRail = el("button", { class: "scn-link scn-show", onclick: () => root.classList.remove("min") }, t("Filtros", "Filters"));
+    const strip = el("div", { class: "scn-strip tscr-strip" });
+    const res = el("div", { class: "scn-res" });
+    const pageEl = el("span", { class: "dim" }, "");
+    root.append(rail, el("div", { class: "scn-main" }, el("div", { class: "scn-mh" }, showRail, el("span", { class: "scn-sp" }), countEl, refreshIcon), strip, res,
+      el("div", { class: "scn-bar" }, pageEl)));
+    v.body.replaceChildren(root);
+    const vm = { ...v, body: res } as View;
+    v.tool.replaceChildren(head(redBar({ acts: [bUni, bList, bAlert, bRef], right: [right] })));
     numberKeys(v, (n) => {
       const b = ({ 96: bUni, 97: bList, 98: bAlert, 99: bRef } as Record<number, HTMLElement>)[n];
       if (b) { b.click(); return true; }
@@ -420,7 +448,7 @@ register({
     const paint = async () => {
       const refresh = refreshNow;
       refreshNow = false;
-      loading(v, t("preços do CHART (brapi/COTAHIST)", "CHART prices (brapi/COTAHIST)"));
+      loading(vm, t("preços do CHART (brapi/COTAHIST)", "CHART prices (brapi/COTAHIST)"));
       try {
         const tickers = p.list != null ? listTickers : p.tickers;
         const q = qs({ conds: p.conds.join(","), logic: p.logic.toLowerCase(), asof: p.asof ?? undefined,
@@ -448,7 +476,9 @@ register({
           { label: t("Resultados", "Results"), build: () => resultsPage(v, d, p) },
           { label: t("Definições e premissas", "Definitions & assumptions"), build: () => notesPage(d) },
         ], { key: "tscr" });
-        fill(v.body, tabs.el);
+        fill(res, tabs.el);
+        countEl.textContent = `${c.matched} ${t("SIM", "YES")} / ${c.total}`;
+        pageEl.textContent = `${p.hits ? c.matched : c.total} ${t("linhas", "rows")}`;
         v.setExport(() => tableExport(`tscr_${(u.code || "list").toLowerCase()}${d.asof_requested ? `_${d.asof_requested}` : ""}`, d.rows as Row[], [
           { key: "ticker", label: "ticker" }, { key: "name", label: "name" },
           { key: "matched", label: "matched", fmt: (x) => (x === true ? "yes" : x === false ? "no" : "") },
@@ -470,7 +500,9 @@ register({
             sourceBadge(d.source, d.ingested_at, 15, d.stale)),
         });
       } catch (e) {
-        showError(v, e);
+        showError(vm, e);
+        countEl.textContent = "";
+        pageEl.textContent = "";
       }
     };
     await paint();

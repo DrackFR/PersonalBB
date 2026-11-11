@@ -1,4 +1,4 @@
-// Shared pieces of the KRNS-family add-ons REIA and ERA (no register: a helper module): the Terminal Classic header,
+// Shared pieces of the KRNS-family add-ons REIA and ERA (no register: a helper module): the header strip,
 // a skeleton, and a small multi-line SVG chart.
 import { t } from "../format";
 import { el } from "../ui";

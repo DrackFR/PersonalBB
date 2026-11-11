@@ -7,38 +7,19 @@ import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { cssVar, makeChart } from "./charts";
+import { makeChart } from "./charts";
+import { seg, seriesVar, themeChart, tok } from "./macrokit";
 
 const DATE = /^@?(\d{4}-\d{2}-\d{2})$/;
 const YEARS = ["5Y", "10Y", "20Y", "MAX"];
 const WORDS = new Set([...YEARS, "TODAS", "ALL", "SEM1", "NOFIRST"]);
 const MAX_PICKS = 6;
-const PALETTE: [string, string][] = [["--g-c", "#4da6ff"], ["--g-b", "#3ecf4c"], ["--g-d", "#e05cff"], ["--g-e", "#ffd23d"], ["--g-f", "#3dd6d0"], ["--g-a", "#ff8a3d"]];
-const color = (i: number) => cssVar(PALETTE[i % PALETTE.length][0]) || PALETTE[i % PALETTE.length][1];
+/** Colour of the i-th picked date: the series tokens after the accent (--series-1 is the latest line's neighbour). */
+const PICK = (i: number) => `--series-${(i % 6) + 1}`;
+const color = (i: number) => seriesVar(i % 6);
 const EXAMPLES = ["VINT FRED:GDPC1", "VINT FRED:PAYEMS", "VINT FRED:CPIAUCSL", "VINT SGS:24364", "VINT SGS:433"];
 
-function ensureStyle() {
-  if (document.getElementById("vint-style")) return;
-  document.head.append(el("style", { id: "vint-style" },
-    ".vint-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; }" +
-    ".vint-chart { position: relative; flex: 1; min-height: 170px; display: flex; }" +
-    ".vint-chart > .chart-box { flex: 1; }" +
-    ".vint-legend { position: absolute; top: 3px; left: 6px; z-index: 3; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; color: var(--text-primary); pointer-events: none; }" +
-    ".vint-legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; margin-right: 4px; vertical-align: middle; }" +
-    ".vint-legend i.dash { border-top-style: dashed; }" +
-    ".vint-picks { flex: none; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 2px 6px; font-size: 11px; color: var(--label); }" +
-    ".vint-picks .chip { padding: 0 5px; }" +
-    ".vint-note { flex: none; margin: 1px 6px; font-size: 11px; color: var(--text-muted); }" +
-    ".vint-note.warn { color: var(--stale); }" +
-    ".vint-table { flex: none; max-height: 45%; overflow: auto; border-top: 1px solid var(--border); }" +
-    ".vint-tool input[type=date] { width: 128px; }" +
-    ".vint-tool input.vint-id { width: 150px; }" +
-    ".vint-tool .chip i, .vint-picks .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }" +
-    "table.grid td.vint-rel::after { content: ' •'; color: var(--accent); }" +
-    ".vint-help p { margin: 4px 0; }" +
-    ".vint-note .vint-i { color: var(--accent); cursor: help; }" +
-    ".vint-wrap > .vint-note[title] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }"));
-}
+// Styles: functions/macro.css (vint-*), loaded through macrokit.
 
 /** Series id from the tails: "FRED:GDPC1", or a bare code (digits → SGS:, letters → FRED:). */
 function parseId(tails: string[]): string | undefined {
@@ -95,7 +76,6 @@ register({
     "Revision history of any SERIES id: the chart shows the latest series, each observation's first release (dashed) and the series as known on the chosen dates (up to 6: type YYYY-MM-DD, use the date picker or click a vintage/row). The table lists, per observation, the first release, latest value, Δ, number of revisions and last revision date. Coverage: US/FRED via ALFRED (the St. Louis Fed's vintage archive, needs the free FRED key); Brazil (BCB SGS, Ipeadata/IBGE) and the IMF publish no vintages — the terminal captures every fetch and builds the history from the first capture. Daily series (rates, FX) are not revised. TODAS (ALL) also lists observations never revised.",
   ],
   async render(v) {
-    ensureStyle();
     const tails = v.ctx.tails;
     const id = parseId(tails);
     const picks = [...new Set(tails.map((x) => DATE.exec(x)?.[1]).filter((x): x is string => !!x))].slice(0, MAX_PICKS);
@@ -111,21 +91,20 @@ register({
       go({ picks: [...picks, day].slice(-MAX_PICKS) });
     };
 
-    const idIn = el("input", { class: "vint-id", value: id ?? "", placeholder: "FRED:GDPC1 · SGS:433",
+    const idIn = el("input", { class: "field vint-id", value: id ?? "", placeholder: "FRED:GDPC1 · SGS:433",
       title: t("Série (mesmos IDs do SERIES/ECON)", "Series (same ids as SERIES/ECON)") }) as HTMLInputElement;
     idIn.addEventListener("keydown", (e) => {
       if (e.key === "Enter") go({ id: idIn.value.trim().toUpperCase(), picks: [] });
     });
-    const dayIn = el("input", { type: "date", value: isoMinusYears(1), title: t("Série como era conhecida nesta data", "Series as known on this date") }) as HTMLInputElement;
+    const dayIn = el("input", { type: "date", class: "date-in", value: isoMinusYears(1), title: t("Série como era conhecida nesta data", "Series as known on this date") }) as HTMLInputElement;
     dayIn.addEventListener("keydown", (e) => {
       if (e.key === "Enter") addPick(dayIn.value);
     });
     v.tool.classList.add("vint-tool");
     v.tool.replaceChildren(idIn,
-      ...YEARS.map((y) => el("button", { class: `chip ${y === years ? "on" : ""}`, onclick: () => go({ years: y }),
-        title: t("Janela de observações", "Observation window") }, y)),
-      el("span", { style: { width: "8px" } }),
-      el("span", { class: "muted", style: { fontSize: "11px" } }, t("Em", "As of")), dayIn,
+      seg(YEARS.map((y) => ({ label: y, on: y === years, run: () => go({ years: y }), title: t("Janela de observações", "Observation window") }))),
+      el("span", { class: "tb-gap" }),
+      el("span", { class: "cap" }, t("Em", "As of")), dayIn,
       el("button", { class: "chip", onclick: () => addPick(dayIn.value), title: t("Adicionar ao gráfico", "Add to the chart") }, "+"),
       ...picks.map((p, i) => el("button", { class: "chip on", title: t("Remover", "Remove"), onclick: () => go({ picks: picks.filter((x) => x !== p) }) },
         el("i", { style: { background: color(i) } }), `${date(p)} ×`)),
@@ -175,20 +154,21 @@ function render(v: View, d: any, o: { picks: string[]; first: boolean; all: bool
   // ---- chart: latest, first release, and the series as of each picked date
   const box = el("div", { class: "chart-box" });
   const legend = el("div", { class: "vint-legend" });
+  // color = token name (painted with tok() on the canvas, var() in the legend)
   const lines: { name: string; color: string; dash?: boolean; data: { time: Time; value: number }[] }[] = [];
-  lines.push({ name: t("Atual", "Latest"), color: cssVar("--editable") || "#fb8b1e",
+  lines.push({ name: t("Atual", "Latest"), color: "--chart-line",
     data: revs.filter((r) => r.current).map((r) => ({ time: r.date as Time, value: r.latest })) });
   if (o.first) {
-    lines.push({ name: d.kind === "alfred" ? t("1ª divulgação", "First release") : t("1º valor visto", "First seen"), color: cssVar("--text-muted") || "#8c8c8c", dash: true,
+    lines.push({ name: d.kind === "alfred" ? t("1ª divulgação", "First release") : t("1º valor visto", "First seen"), color: "--text-muted", dash: true,
       data: revs.map((r) => ({ time: r.date as Time, value: r.first })) });
   }
   o.picks.forEach((p, i) => {
     const c = d.curves?.[p];
     const obs: any[] = c?.obs ?? [];
     lines.push({ name: `${t("em", "as of")} ${date(p)}${c?.vintage && c.vintage !== p ? ` (vintage ${date(c.vintage)})` : ""}${obs.length ? "" : t(" — nada conhecido", " — nothing known")}`,
-      color: color(i), data: obs.map((x) => ({ time: x.date as Time, value: x.value })) });
+      color: PICK(i), data: obs.map((x) => ({ time: x.date as Time, value: x.value })) });
   });
-  legend.append(...lines.map((l) => el("span", {}, el("i", { class: l.dash ? "dash" : "", style: { borderTopColor: l.color } }), l.name)));
+  legend.append(...lines.map((l) => el("span", {}, el("i", { class: l.dash ? "dash" : "", style: { borderTopColor: `var(${l.color})` } }), l.name)));
 
   // ---- quick picks: recent vintages and relative dates
   const recent: string[] = (d.vintages ?? []).slice(-8).reverse();
@@ -237,11 +217,13 @@ function render(v: View, d: any, o: { picks: string[]; first: boolean; all: bool
 
   const chart = makeChart(v, box);
   const precision = Math.max(...revs.slice(-20).map((r) => Math.abs(r.latest))) >= 1000 ? 0 : 2;
+  const painted = themeChart(v, chart);
   for (const l of lines) {
     if (!l.data.length) continue;
-    const s = chart.addSeries(LineSeries, { color: l.color, lineWidth: l.dash ? 1 : 2, lineStyle: l.dash ? 2 : 0,
+    const s = chart.addSeries(LineSeries, { color: tok(l.color), lineWidth: l.dash ? 1 : 2, lineStyle: l.dash ? 2 : 0,
       priceLineVisible: false, lastValueVisible: !l.dash, priceFormat: { type: "price", precision, minMove: precision ? 0.01 : 1 } });
     s.setData(l.data);
+    painted.push([s, l.color]);
   }
   chart.timeScale().fitContent();
   v.setExport(() => {
@@ -259,7 +241,7 @@ async function renderIndex(v: View) {
     el("h3", {}, t("Vintages: o que se sabia e quando", "Vintages: what was known, and when")),
     el("p", {}, t("EUA: qualquer série do FRED via ALFRED (ex.: PIB, payroll, CPI). Brasil: BCB SGS, Ipeadata e FMI não publicam vintages, então o terminal captura cada busca (SERIES, ECON, MACRO, CALC) e monta as revisões a partir da 1ª captura.",
                   "US: any FRED series via ALFRED (e.g. GDP, payrolls, CPI). Brazil: BCB SGS, Ipeadata and the IMF publish no vintages, so the terminal captures every fetch (SERIES, ECON, MACRO, CALC) and builds revisions from the first capture.")),
-    el("p", {}, ...EXAMPLES.map((x) => el("button", { class: "chip", onclick: () => v.run(x), style: { marginRight: "4px" } }, x))));
+    el("p", {}, ...EXAMPLES.map((x) => el("button", { class: "chip", onclick: () => v.run(x) }, x))));
   fill(v.body, help);
   try {
     const d = await api("/api/vint", { signal: v.signal });

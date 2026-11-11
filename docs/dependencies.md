@@ -142,6 +142,37 @@ Versions are pinned with checksums in `sidecar/native/Cargo.lock` (`cargo build 
 
 Run `cargo tree --locked` in `sidecar/native` for the exact graph after an update; update this table in the same change.
 
+## UI assets (files copied into the app, no package)
+
+Approved by the user on **2026-11-11** (UI rewrite): **country flags from flag-icons**, copied as plain SVG files. The
+package is **not** a dependency: it is not in `package.json` or any lock file, no install script ran, and only the flags
+the screens show are shipped. Why not hand-drawn: 39 accurate national flags (coats of arms included) are not worth
+redrawing, and emoji flags do not render on Windows.
+
+| Asset | Version | Licence | Where | Size | Why it is there |
+|---|---|---|---|---|---|
+| flag-icons (github.com/lipis/flag-icons), 4×3 set | 7.6.0 (npm, published 2026-10-15) | MIT (`LICENSE` copied next to the files) | `apps/desktop/public/flags/<cc>.svg` | 39 SVGs, 200,248 bytes (+ LICENSE 1,087 bytes) | `design/marks.ts` `flag()`: CAL country column, CROSS matrix / fixings / converter, WEI index names, CENB section heads |
+
+- **Tarball:** `flag-icons-7.6.0.tgz` from `npm pack flag-icons@7.6.0 --ignore-scripts` (registry
+  `https://registry.npmjs.org/flag-icons/-/flag-icons-7.6.0.tgz`), SHA-256
+  `99d6feb80562dcaa83700ef184094d7c7b6587cc216b3fab1546cb1643e611a9` (SHA-1 `79668a719f1ca591002ddda20dbe7e364bb96621`, equal
+  to the registry's `dist.shasum`). Files taken from `package/flags/4x3/`, byte for byte; none contains script, event
+  handlers or external references (checked).
+- **Codes (39):** ar au br ca ch cl cn co cz de dk es eu fr gb hk hu id il in is it jp kr mx my nl no nz ph pl ro se sg
+  th tr tw us za — the union of the economic-calendar countries (`tradingview_calendar.COUNTRIES`, BR/US official rows,
+  UK→gb), the CROSS currencies (PTAX and ECB lists in `fx.py`, mapped currency→country, EUR→eu), the WEI indices
+  (`worldmarkets.GROUPS`) and CENB (br, us). `marks.ts` `FLAG_CODES` lists the same codes; any other code shows its two
+  letters in a bordered box. Largest files: mx 84.8 kB, es 81.0 kB (coats of arms); the rest are under 7.2 kB.
+- **Not in the JS budget:** files in `public/` are copied to `dist/` as they are and loaded as images on demand;
+  `scripts/budget.mjs` counts only the boot JavaScript.
+- **Updating:** pack the new version into an empty folder, copy only the listed codes, update the version, hash, sizes
+  and this list. Adding a flag the screens need is a copy from the same tarball (no new approval); another icon set
+  needs one.
+
+**Company logos** (same approval) are **not** bundled and add no dependency: the worker serves the image brapi already
+publishes per B3 ticker (`GET /api/logo/<ticker>`, `logos.py`; host `icons.brapi.dev`, listed under brapi in
+`docs/sources.md`).
+
 ## Dev/test tools (not shipped)
 
 Approved by the user on 2026-11-10 (roadmap-w1): **Playwright**, the browser driver that `apps/desktop/tests/smoke.mjs`

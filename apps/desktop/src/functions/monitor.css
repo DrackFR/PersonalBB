@@ -1,59 +1,83 @@
-/* W monitor (functions/launchpad.ts): relative-volume bars, last-tick arrow, d/xd flag, in-cell % bar,
-   grouped view (root index row, '- 1) Top N (n)' sections, Average rows) and the inline list-name field. */
+/* W monitor (functions/launchpad.ts): list tabs and folding toolbar, relative-volume bars, last-tick arrow, d/xd flag,
+   %1D bar wash, grouped view (root index row, collapsible group rows with counts, Average rows), the inline list-name
+   field and My-groups drag and drop. Tokens only (design/tokens.css), one rule set for both themes. */
 
-/* thin row rules, as in the reference monitor */
-table.grid.wmon td { border-bottom: 1px solid #1c1c1c; }
+/* ---- toolbar: list tabs (reference 1: MAIN | TECH | +); chip groups fold into "⋯" when the row would wrap
+   (hidden attribute, set by a ResizeObserver) */
+.wtb > .wtb-gap { flex: none; width: 6px; }
+.wtb > [hidden] { display: none; }
+.wtb > .wtb-more { min-width: 28px; font-weight: 700; letter-spacing: .08em; }
+/* references 1 and 22: plain caps names, the shown list a filled blue tab with a slanted right edge, then "+" */
+.wtabs { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-right: 6px; }
+.wtabs > button {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 10px; border: 0; border-radius: var(--r-xs) 0 0 var(--r-xs);
+  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); font-weight: 600; letter-spacing: .03em;
+  text-transform: uppercase; white-space: nowrap; cursor: pointer;
+}
+.wtabs > button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.wtabs > button.on, .wtabs > button.on:hover {
+  padding-right: 16px; background: var(--accent-fill); color: var(--on-accent);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.wtabs > button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.wtabs > button.wtabs-add { min-width: 22px; padding: 0 6px; font-size: var(--fs); font-weight: 400; }
+/* inline list-name field (New / Rename): Enter saves, Esc cancels */
+.ptool input.wmon-name { width: 150px; text-transform: uppercase; }
+.ptool input.wmon-name.wmon-bad { border-color: var(--down); box-shadow: 0 0 0 2px var(--down-soft); }
 
-/* ticker cell: [volume bars] ticker ........ flag */
+/* ---- rows: text columns in the body font, figures in the numbers stack */
+:root table.grid.wmon tr:not(.wmon-grp) > td:not(.n, .rn, .wmon-date) { font-family: var(--sans); }
+
+/* ticker cell: [volume bars] ticker */
 .wmon-tk { display: flex; align-items: center; }
 .wmon-vol { display: inline-flex; flex: 0 0 14px; width: 14px; height: 11px; margin-right: 7px; }
 .wmon-vol svg { display: block; }
-.wmon-vol rect.wmon-off { fill: #2b2b2b; }
-.wmon-vol rect.wmon-on { fill: #e8e8e8; }
-.wmon-vol svg.wmon-hot rect.wmon-on { fill: var(--label); }
-.wmon-sym { color: var(--label); }
-.wmon-flag { display: inline-block; min-width: 12px; text-align: center; color: var(--label); }
-.wmon-xd { color: var(--label); }
+.wmon-vol rect.wmon-off { fill: var(--border-strong); }
+.wmon-vol rect.wmon-on { fill: var(--text-secondary); }
+.wmon-vol svg.wmon-hot rect.wmon-on { fill: var(--warn); }
+.wmon-sym { color: var(--text-primary); font-weight: 500; }
 .wmon-hicon { display: inline-block; margin-right: 7px; vertical-align: -1px; }
 .wmon-hicon svg { display: block; }
-.wmon-hicon rect.wmon-on { fill: #e8e8e8; }
+.wmon-hicon rect.wmon-on { fill: currentColor; }
+.wmon-hicon rect.wmon-off { fill: var(--border-strong); }
+
+/* d / xd flag badges */
+.wmon-fl { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: var(--r-xs); font: 600 10px/14px var(--sans); text-align: center; letter-spacing: .02em; }
+.wmon-fl-d { color: var(--text-muted); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.wmon-fl-xd { background: var(--warn-soft); color: var(--warn); }
+.wmon-fl-xd.wmon-fl-pend { background: none; color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--warn); }
 
 /* last price: tick arrow then the price, coloured by the day's change */
 .wmon-px { display: inline-flex; align-items: baseline; justify-content: flex-end; }
-.wmon-tick { display: inline-block; min-width: 9px; margin-right: 1px; text-align: center; font-weight: 700; }
+.wmon-tick { display: inline-block; min-width: 9px; margin-right: 2px; text-align: center; font-weight: 700; }
 .wmon-tup { color: var(--up); }
 .wmon-tdn { color: var(--down); }
 table.grid tbody td.wmon-up { color: var(--up); }
 table.grid tbody td.wmon-down { color: var(--down); }
 
-/* %1D: bar from the cell's centre, number on top */
-.wmon-bar { position: relative; display: block; }
-.wmon-bar-fill { position: absolute; top: 1px; bottom: 1px; }
-.wmon-bar-fill.wmon-pos { left: 50%; background: var(--up); }
-.wmon-bar-fill.wmon-neg { right: 50%; background: var(--down); }
-.wmon-bar-tx { position: relative; z-index: 1; color: var(--text-primary); }
-table.grid tr.sel .wmon-bar-tx { color: #fff; }
+/* %1D: a translucent wash from the cell's centre (right = up, left = down) behind the figure, never over a digit */
+.wmon-pb { position: relative; display: block; isolation: isolate; }
+.wmon-pb-fill { position: absolute; top: 3px; bottom: 3px; z-index: -1; border-radius: var(--r-xs); }
+.wmon-pb-fill.wmon-pos { left: 50%; background: color-mix(in srgb, var(--up) 26%, transparent); }
+.wmon-pb-fill.wmon-neg { right: 50%; background: color-mix(in srgb, var(--down) 26%, transparent); }
+.wmon-pb-tx { color: var(--text-primary); }
 
-/* grouped view */
-table.grid.wmon-groups th.wmon-rank { color: var(--label); }
-table.grid.wmon-groups tr.wmon-root td { background: #3d4046; color: #fff; }
-table.grid.wmon-groups tr.wmon-root .wmon-sym, table.grid.wmon-groups tr.wmon-root .wmon-flag { color: #fff; }
-table.grid.wmon-groups tr.wmon-root td.wmon-up { color: var(--up); }
-table.grid.wmon-groups tr.wmon-root td.wmon-down { color: var(--down); }
-table.grid.wmon-groups tr.wmon-grp td { background: #2b2c30; color: #a6a8ad; cursor: pointer; }
-table.grid.wmon-groups tr.wmon-avg td { color: #fff; }
-table.grid.wmon-groups tbody tr:not(.wmon-root) .wmon-sym { padding-left: 24px; }
-table.grid.wmon-groups .wmon-sym.wmon-avglbl { color: #fff; }
-.wmon-glabel { display: inline-block; padding-left: 33px; }
-.wmon-tog { display: inline-block; min-width: 9px; cursor: pointer; }
-.wmon-tog:hover { color: #fff; }
+/* ---- grouped view (reference 14): the index as root row, then collapsible group rows "▾ Top 10 (10)" with their
+   Average row */
+table.grid.wmon-groups th.wmon-rank { color: var(--text-primary); }
+table.grid.wmon-groups tr.wmon-root > td { background: var(--hdr); font-weight: 600; }
+table.grid.wmon-groups tr.wmon-grp > td { background: var(--bg-raised); color: var(--text-primary); font-weight: 500; cursor: pointer; }
+table.grid.wmon-groups tr.wmon-grp:hover > td { background: var(--bg-hover); }
+table.grid.wmon-groups tr.wmon-grp .wmon-gn { color: var(--text-muted); font-weight: 400; }
+table.grid.wmon-groups tr.wmon-avg > td { color: var(--text-secondary); }
+table.grid.wmon-groups .wmon-sym.wmon-avglbl { color: var(--text-muted); font-weight: 400; font-style: italic; }
+table.grid.wmon-groups tbody tr:not(.wmon-root) .wmon-sym { padding-left: 14px; }
+.wmon-glabel { display: inline-flex; align-items: center; gap: 4px; padding-left: 4px; }
+.wmon-tog { display: inline-block; min-width: 12px; color: var(--text-muted); text-align: center; cursor: pointer; }
+.wmon-tog:hover { color: var(--text-primary); }
 
-/* inline list-name field in the toolbar (orange = editable) */
-.ptool input.wmon-name { width: 150px; text-transform: uppercase; }
-.ptool input.wmon-name.wmon-bad { outline: 1px solid var(--down); outline-offset: 0; }
-
-/* My groups (W, grouped by the user's groups): drag a row onto a group header or one of its rows. */
+/* My groups (W, grouped by the user's groups): drag a row onto a group header or one of its rows */
 table.grid.wmon-groups tr[draggable="true"] { cursor: grab; }
 body.wmon-dragging table.grid.wmon-groups tr[draggable="true"] { cursor: grabbing; }
-table.grid.wmon-groups tr.wmon-drop > td { box-shadow: inset 0 2px 0 var(--t-acc, var(--m-acc, #fb8b1e)), inset 0 -2px 0 var(--t-acc, var(--m-acc, #fb8b1e)); }
-table.grid.wmon-groups tr.wmon-grp.wmon-drop > td { background: color-mix(in srgb, var(--t-acc, var(--m-acc, #fb8b1e)) 22%, transparent); }
+table.grid.wmon-groups tr.wmon-drop > td { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+table.grid.wmon-groups tr.wmon-grp.wmon-drop > td { background: var(--accent-soft); }

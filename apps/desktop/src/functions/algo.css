@@ -1,16 +1,15 @@
 /* ALGO (algo.ts) — LEAN algorithm catalogue, run fields and results. Layout rules are theme-neutral; colours come
-   from the --bb-* tokens of the two terminal themes (The Terminal, Alternative Terminal), written once. */
+   from the system tokens, written once for both themes. */
 .al-root { font-family: var(--sans); color: var(--text-primary); padding: 4px 6px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.al-q { width: 260px; outline: 0; font-family: inherit; }
-.al-in { outline: 0; font-family: inherit; }
+.al-q { width: 260px; }
 .al-date { width: 78px; }
 .al-cash { width: 72px; text-align: right; }
 .al-sym { width: 92px; }
 .al-pair { display: inline-flex; align-items: center; gap: 4px; }
 .al-line { gap: 4px; }
-.al-run { height: 16px; padding: 0 10px; border: 0; font: 600 12px var(--sans); cursor: pointer; }
+.al-run { min-width: 90px; }
 .al-run:disabled { opacity: .5; cursor: default; }
-.al-bar { display: none; width: 90px; height: 6px; overflow: hidden; }
+.al-bar { display: none; width: 90px; height: 6px; overflow: hidden; border-radius: 3px; }
 .al-bar.on { display: inline-block; }
 .al-bar-in { display: block; height: 100%; width: 0; transition: width .3s; }
 .al-state { min-width: 60px; text-align: right; }
@@ -20,59 +19,54 @@
 .al-desc { font-size: 13px; line-height: 1.4; }
 .al-reason { font-size: 12px; }
 .al-err { padding: 8px; font-size: 12.5px; white-space: pre-wrap; }
-.al-tb { margin: 0; padding: 6px 8px; font: 11.5px/1.35 var(--stack-num); white-space: pre-wrap; overflow-x: auto; }
+.al-tb { margin: 0; padding: 6px 8px; font: 11.5px/1.35 var(--mono); white-space: pre-wrap; overflow-x: auto; }
 
-.al-strip { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 4px 4px 2px; font-size: 12.5px; }
-.al-si { display: inline-flex; gap: 6px; white-space: nowrap; }
-.al-v { font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
+.al-strip { padding: 4px 0; }
+.al-si { white-space: nowrap; }
+.al-v { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .al-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; align-items: start; }
 @media (max-width: 900px) { .al-grid { grid-template-columns: minmax(0, 1fr); } }
 .al-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.al-box { min-width: 0; }
-.al-bh { font-size: 12.5px; padding: 2px 4px; margin-bottom: 3px; }
+.al-box { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-panel); }
+.al-bh { font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; padding: 2px 0; margin-bottom: 4px; }
 .al-kv { display: flex; justify-content: space-between; gap: 10px; padding: 1px 4px; font-size: 12.5px; }
 .al-x { overflow-x: auto; max-width: 100%; }
 .al-month { border-collapse: collapse; font-size: 11.5px; width: 100%; }
 .al-month th { font-weight: 500; padding: 2px 5px; text-align: right; }
 .al-month th:first-child, .al-month td:first-child { text-align: left; }
-.al-month td { padding: 2px 5px; font-family: var(--stack-num); font-variant-numeric: tabular-nums; }
+.al-month td { padding: 2px 5px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .al-month td.num { text-align: right; }
 .al-notes ul { margin: 0; padding: 0 0 0 18px; font-size: 11.5px; line-height: 1.4; }
-.al-sect { font-size: 12.5px; padding: 4px 4px 2px; }
+.al-sect { font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; padding: 6px 4px 2px; }
 .al-chart { position: relative; margin: 0 2px 4px; overflow: hidden; }
-.al-code { margin: 0; padding: 4px 0; font: 12px/1.45 var(--stack-num); overflow: auto; max-height: calc(100vh - 220px); }
+.al-code { margin: 0; padding: 4px 0; font: 12px/1.45 var(--mono); overflow: auto; max-height: calc(100vh - 220px); }
 .al-ln { white-space: pre; padding-right: 12px; }
 .al-lno { display: inline-block; width: 42px; padding-right: 10px; text-align: right; user-select: none; }
 .al-codehint { padding: 2px 4px; }
 
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-root { background: var(--bg-panel); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-run { background: var(--bb-field); color: var(--bb-field-text); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-run:hover:not(:disabled) { filter: brightness(1.12); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-bar { background: var(--c-line, var(--border)); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-bar-in { background: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-q::placeholder,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-in::placeholder { color: var(--bb-field-ph); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-k { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-bh,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-sect { color: var(--bb-amber); border-bottom: 1px solid var(--border); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-desc { color: var(--bb-pale); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-mine { color: var(--bb-cyan); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-ok { color: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-warn { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-no,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-reason { color: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-reason.al-warn { color: var(--bb-amber); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-err { color: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-tb,
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-code { background: var(--bg-raised, var(--bg-panel)); color: var(--text-primary); border: 1px solid var(--border); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-lno { color: var(--text-muted); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month th { color: var(--bb-amber); border-bottom: 1px solid var(--border); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month td { border-bottom: 1px solid var(--border); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month td.al-pos { color: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month td.al-neg { color: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month td.al-yr { font-weight: 600; }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month td.al-dim { color: var(--text-muted); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-v.up, html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month .up { color: var(--up); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-v.down, html:root:is([data-theme="classic"], [data-theme="dark"]) .al-month .down { color: var(--down); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-chart { border: 1px solid var(--border); }
-html:root:is([data-theme="classic"], [data-theme="dark"]) .al-notes li.al-warn { color: var(--bb-amber); }
+.al-root { background: var(--bg-panel); }
+.al-bar { background: var(--border); }
+.al-bar-in { background: var(--accent); }
+.al-bh,
+.al-sect { color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.al-desc { color: var(--text-secondary); }
+.al-mine { color: var(--accent); }
+.al-ok { color: var(--up); }
+.al-warn { color: var(--warn); }
+.al-no,
+.al-reason { color: var(--down); }
+.al-reason.al-warn { color: var(--warn); }
+.al-err { color: var(--down); }
+.al-tb,
+.al-code { background: var(--bg-raised, var(--bg-panel)); color: var(--text-primary); border: 1px solid var(--border); }
+.al-lno { color: var(--text-muted); }
+.al-month th { color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.al-month td { border-bottom: 1px solid var(--border); }
+.al-month td.al-pos { color: var(--up); }
+.al-month td.al-neg { color: var(--down); }
+.al-month td.al-yr { font-weight: 600; }
+.al-month td.al-dim { color: var(--text-muted); }
+.al-v.up, .al-month .up { color: var(--up); }
+.al-v.down, .al-month .down { color: var(--down); }
+.al-chart { border: 1px solid var(--border); }
+.al-notes li.al-warn { color: var(--warn); }

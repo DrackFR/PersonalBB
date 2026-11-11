@@ -12,6 +12,7 @@ import { settings } from "../state";
 import type { View } from "../types";
 import { el, toast } from "../ui";
 import "./paper.css";
+import { cssVar } from "../design/theme";
 import type { AxisTags } from "./studies";
 
 type Side = "buy" | "sell";
@@ -201,7 +202,7 @@ export function attachPaper(opts: {
       if (time === null || !have.has(String(time))) continue;
       const buy = o.side === "buy";
       ms.push({ time, position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown", size: 1,
-                color: buy ? "#22c55e" : "#ef4444", text: `${buy ? t("C", "B") : t("V", "S")} ${num(o.qty, qtyDigits(o.qty))}` });
+                color: buy ? cssVar("--up") : cssVar("--down"), text: `${buy ? t("C", "B") : t("V", "S")} ${num(o.qty, qtyDigits(o.qty))}` });
     }
     const k = (x: Time) => (typeof x === "number" ? x : String(x));
     ms.sort((a, b) => (k(a.time) < k(b.time) ? -1 : k(a.time) > k(b.time) ? 1 : 0)); // the plugin wants time order
@@ -242,7 +243,7 @@ export function attachPaper(opts: {
 
     // position line at the average price (axis tag shows the price), DOM tag with side, size and P&L
     if (pos.qty && pos.avg != null) {
-      const o = { price: pos.avg, color: pos.qty > 0 ? "#3b82f6" : "#f59e0b", lineWidth: 1 as const, lineStyle: LineStyle.Dashed, axisLabelVisible: !tagLayer, title: "" };
+      const o = { price: pos.avg, color: pos.qty > 0 ? cssVar("--chart-accent") : cssVar("--warn"), lineWidth: 1 as const, lineStyle: LineStyle.Dashed, axisLabelVisible: !tagLayer, title: "" };
       if (line) line.applyOptions(o); else line = series.createPriceLine(o);
       posTag = { price: o.price, color: o.color };
     } else {

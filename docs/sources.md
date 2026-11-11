@@ -143,14 +143,14 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## brapi (`brapi`)
 
 - **Kind**: market_data; SOURCES panel connector
-- **Endpoints**: `https://brapi.dev/api/quote/`, `https://brapi.dev/api`
+- **Endpoints**: `https://brapi.dev/api/quote/`, `https://brapi.dev/api`, `https://icons.brapi.dev/icons/`
 - **Auth**: key_optional — BRAPI_TOKEN as the `token` query parameter only (no Bearer header); without it only 4 public test tickers and ~3 months of history
 - **Coverage**: B3 quotes, daily history, dividends and share events; Pro: fundamentals, FIIs, funds, futures, options, Tesouro, CVM insiders
 - **Delay**: delayed — quote latency not measured here; futures/options/FII data are end of day, refreshed by brapi once a night (code comments of brapi_futures / brapi_options) (basis: unverified)
 - **Revisions**: dividend and share-event lists are replaced on each refetch (cache version v4); restated bars follow brapi's events
 - **Automatic fallback**: `fred` (preços WTI/BRENT) — WTI/BRENT only: FRED's public CSV (macroseries.py; not the keyed FRED API); quotes of other tickers have no substitute; a cached answer is served stale after a failed refresh (brapi.py stale_error); longer history: see the manual alternatives
 - **Manual alternatives**: `b3`
-- **Cache**: 15min `sources/brapi.py:TTL` (ttl); 6h `sources/brapi.py:LONG_TTL` (ttl); 12h `sources/brapi_pro.py:TTL` (ttl); 6h `sources/brapi_pro.py:LIST_TTL` (ttl); 12h `sources/brapi_fii.py:TTL` (ttl); 1h `sources/brapi_options.py:CHAIN_TTL` (ttl); 6h `sources/brapi_futures.py:TTL` (ttl); 3h `sources/brapi_tesouro.py:TTL` (ttl); 1d `sources/brapi_insiders.py:TTL` (ttl); raw payloads are cached per request in the raw file cache as well
+- **Cache**: 15min `sources/brapi.py:TTL` (ttl); 6h `sources/brapi.py:LONG_TTL` (ttl); 12h `sources/brapi_pro.py:TTL` (ttl); 6h `sources/brapi_pro.py:LIST_TTL` (ttl); 12h `sources/brapi_fii.py:TTL` (ttl); 1h `sources/brapi_options.py:CHAIN_TTL` (ttl); 6h `sources/brapi_futures.py:TTL` (ttl); 3h `sources/brapi_tesouro.py:TTL` (ttl); 1d `sources/brapi_insiders.py:TTL` (ttl); 30d `logos.py:TTL` (ttl); 6h `logos.py:MISS_TTL` (negative cache); raw payloads are cached per request in the raw file cache as well; company logos (logos.py, GET /api/logo/<ticker>, UI only) are fetched from the icon URL in the cached quote / asset-list payloads and kept in the raw cache (brapi_logos)
 - **Rate limits**: monthly request quota counted per process (net.QUOTA_LIMITS['brapi'], PERSONALBB_BRAPI_QUOTA, default 500000); Pro: up to 20 tickers per request; sandbox options host 20 requests/min (0.05 s / 3.1 s gaps below); code gaps `brapi Pro (opções, histórico)` 0.05s, `brapi sandbox (opções)` 3.1s
 - **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — brapi terms; Pro fields need the user's own plan
 - **Declared exceptions**: none
@@ -785,18 +785,18 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: market_data; SOURCES panel connector
 - **Endpoints**: `https://api.hyperliquid.xyz/info`
 - **Auth**: none — public info endpoint
-- **Coverage**: Perpetuals on the main DEX and HIP-3 DEXes (stocks, indices, pre-IPO): mark, oracle, funding, candles
-- **Delay**: realtime — markets snapshot cached 40 s (the GMM payload polls every 60 s) (basis: code)
+- **Coverage**: Perpetuals on the main DEX and HIP-3 DEXes (stocks, indices, pre-IPO): mark, oracle, funding, candles; live order book (20 levels a side) and recent prints for DOM / TAS
+- **Delay**: realtime — markets snapshot cached 40 s (the GMM payload polls every 60 s); order book 1 s and recent trades 4 s in memory (DOM / TAS) (basis: code)
 - **Revisions**: quotes are overwritten; delisted markets are flagged
 - **Automatic fallback**: none — PERP lists both venues; a stale snapshot of the same venue is served up to STALE_MAX old
 - **Manual alternatives**: `pmperps`
-- **Cache**: 40s `sources/hyperliquid.py:MARKETS_TTL` (ttl); 1h `sources/hyperliquid.py:DEXS_TTL` (ttl)
+- **Cache**: 40s `sources/hyperliquid.py:MARKETS_TTL` (ttl); 1h `sources/hyperliquid.py:DEXS_TTL` (ttl); 1s `sources/hyperliquid.py:BOOK_TTL` (ttl); 4s `sources/hyperliquid.py:TRADES_TTL` (ttl)
 - **Rate limits**: 1200 weight per minute per IP (Hyperliquid docs)
-- **Storage / export / ASK**: sqlite_cache / allowed / public — API pública (info)
+- **Storage / export / ASK**: sqlite_cache / allowed / public — API pública (info); livro e negócios só em memória
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/perps$`
-- **Fixtures**: `hyperliquid` (success, empty, revision, error); older tests: test_hyperliquid.py
+- **Routes checked against ai_exposure**: `^/api/perps$`, `^/api/dom/([A-Za-z0-9._\-]+)$`, `^/api/tas/([A-Za-z0-9._\-]+)$`
+- **Fixtures**: `hyperliquid` (success, empty, revision, error); older tests: test_hyperliquid.py, test_orderbook.py
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 

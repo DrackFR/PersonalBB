@@ -1,11 +1,14 @@
-// FIN — financial analysis in the terminal's FA layout: the red action bar (96 Actions · 97 Output · 98 Settings ·
-// "Financial Analysis"), the company line with Periods / periodicity / Currency fields, numbered statement tabs and
-// sub-tabs, a two-row header (scale and period · months ending and date), a chart icon on every line, and the paging
-// and zoom bar at the bottom. Figures are the as-filed CVM DFP/ITR (Brazil) or SEC XBRL (US) statements.
+// FIN — financial analysis (reference: the "Financials" screen): the screen toolbar (Actions · Output · Settings, keys
+// 96–98, "Financial Analysis" at the right), the company line with Periods / periodicity / Currency fields, the
+// statement tabs as a segmented control (keys 1–5) with the unit note at the right, the sub-tabs (keys 11…), the
+// statement table (period and date header rows, a chart icon on every line, hairlines between blocks, detail lines
+// indented and muted), the key metrics under Key Stats, and the paging and zoom bar at the bottom. Figures are the
+// as-filed CVM DFP/ITR (Brazil) or SEC XBRL (US) statements.
 import { apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, t } from "../format";
-import { closeMenu, openMenu, type MenuItem } from "../menus";
+import { closeMenu, type MenuItem } from "../menus";
+import { head, menuAct, pickField, redBar, subsRow, tabsRow } from "../screen";
 import type { ExportData } from "../types";
 import { downloadCsv, el, emptyState, loading, showError, sourceBadge, toast, toTsv } from "../ui";
 import "./fin.css";
@@ -166,10 +169,7 @@ register({
     const goTab = (tab: Tab) => set((x) => isTab(x) || x === "FILED" || RAT_GROUPS.some((g) => g[0] === x), tab);
     let exportData: (() => ExportData) | null = null;
 
-    // ---- header: red action bar, company line, tabs, sub-tabs (fixed above the grid)
-    const menuBtn = (n: number, label: string, items: () => MenuItem[], arrow = true) =>
-      el("button", { class: "fa-act", "data-n": n, onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, items(), { plain: true, cls: "fa-menu" }) },
-        el("span", { class: "nmark" }, `${n})`), ` ${label}`, arrow ? el("span", { class: "fa-dd" }, "▾") : null);
+    // ---- header: toolbar, company line, tabs, sub-tabs (fixed above the grid)
     const copy = () => {
       if (!exportData) return toast(t("Nada para copiar", "Nothing to copy"));
       navigator.clipboard?.writeText(toTsv(exportData())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
@@ -192,12 +192,11 @@ register({
       { label: t("Coluna Δ% a/a", "Δ% YoY column"), checked: st.delta, sep: true, run: () => toggle("DELTA") },
       { label: t("Códigos das contas", "Account codes"), checked: st.codes, disabled: st.tab === "KEY" || st.tab === "RAT", run: () => toggle("COD") },
     ];
-    const ticker = us ? `${sec.slice(0, -3)} US Equity` : `${sec} BZ Equity`;
     const docBox = el("span", { class: "fa-adj", title: t("Demonstrações como arquivadas (sem ajustes)", "Statements as filed (unadjusted)") },
       us ? (st.doc === "ITR" ? "10-Q" : "10-K") : st.doc);
     const nameEl = el("span", { class: "fa-name" });
-    const noteEl = el("span", { class: "fa-note" });
-    const nInput = el("input", { class: "fa-fld fa-num", value: st.n ? String(st.n) : "", inputmode: "numeric", maxlength: "2",
+    const noteEl = el("span", { class: "fa-note fin-flags" });
+    const nInput = el("input", { class: "field sm fa-fld fa-num", value: st.n ? String(st.n) : "", inputmode: "numeric", maxlength: "2",
       "aria-label": t("Períodos", "Periods"), title: t("Número de colunas (Enter)", "Number of columns (Enter)") }) as HTMLInputElement;
     const applyN = () => {
       const k = Math.round(Number(nInput.value));
@@ -205,39 +204,31 @@ register({
     };
     nInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyN(); } e.stopPropagation(); });
     nInput.addEventListener("change", applyN);
-    const field = (text: string, items: () => MenuItem[], cls = "") => {
-      const f: HTMLElement = el("span", { class: `fa-pick ${cls}`, tabindex: "0", onclick: () => openMenu(f, items(), { plain: true, cls: "fa-menu" }) },
-        el("span", { class: "fa-fld" }, text), el("span", { class: "fa-arrow" }, "▾"));
-      return f;
-    };
-    const perField = field(st.doc === "ITR" ? t("Trimestral", "Quarterlies") : t("Anual", "Annuals"), () => [
+    const perField = pickField(st.doc === "ITR" ? t("Trimestral", "Quarterlies") : t("Anual", "Annuals"), () => [
       { label: t("Anual", "Annuals"), checked: st.doc === "DFP", run: () => set((x) => x === "A" || x === "Q" || /^\d{4}$/.test(x) || /^N\d{1,2}$/.test(x), "A") },
       { label: t("Trimestral", "Quarterlies"), checked: st.doc === "ITR", run: () => set((x) => x === "A" || x === "Q" || /^\d{4}$/.test(x) || /^N\d{1,2}$/.test(x), "Q") },
     ], "fa-per");
-    const curText = el("span", { class: "fa-fld" }, us ? "USD" : "BRL");
-    const curField: HTMLElement = el("span", { class: "fa-pick fa-cur", tabindex: "0",
-      onclick: () => openMenu(curField, [{ label: t(`${us ? "USD" : "BRL"} — moeda das demonstrações`, `${us ? "USD" : "BRL"} — reporting currency`), checked: true, run: () => {} }], { plain: true, cls: "fa-menu" }) },
-      curText, el("span", { class: "fa-arrow" }, "▾"));
+    const curField = pickField(us ? "USD" : "BRL", () =>
+      [{ label: t(`${us ? "USD" : "BRL"} — moeda das demonstrações`, `${us ? "USD" : "BRL"} — reporting currency`), checked: true, run: () => {} }], "fa-cur");
+    const curText = curField.querySelector<HTMLElement>(".fa-fld")!;
 
-    const tab = (i: number, [k, pt, en]: [Tab, string, string]) =>
-      el("button", { class: `fa-tab${k === st.tab ? " on" : ""}`, role: "tab", "aria-selected": String(k === st.tab), onclick: () => goTab(k) },
-        el("span", { class: "nmark" }, `${i + 1})`), ` ${t(pt, en)}`);
     const subs: [string, string, boolean, () => void][] = st.tab === "KEY" ? [[t("Destaques", "Highlights"), "", true, () => {}]]
       : st.tab === "RAT" ? RAT_GROUPS.map(([k, pt, en]) => [t(pt, en), k, k === st.group, () => set((x) => RAT_GROUPS.some((g) => g[0] === x), k)])
       : [[t("Padronizado", "Standardized"), "", !st.filed, () => set((x) => x === "FILED")],
          ...(us ? [] : [[t("Como arquivado", "As Reported"), "FILED", st.filed, () => set((x) => x === "FILED", "FILED")] as [string, string, boolean, () => void]])];
-    const subBtns = subs.map(([label, , on, run], i) =>
-      el("button", { class: `fa-sub${on ? " on" : ""}`, onclick: run }, el("span", { class: "nmark" }, `${11 + i})`), ` ${label}`));
-    const acts = [menuBtn(96, t("Ações", "Actions"), actions), menuBtn(97, t("Saída", "Output"), output), menuBtn(98, t("Configurações", "Settings"), settings, false)];
-    v.tool.replaceChildren(el("div", { class: "fa-head" },
-      el("div", { class: "fa-bar" }, el("span", { class: "fa-sec" }, ticker), ...acts, el("span", { class: "fa-title" }, t("Análise financeira", "Financial Analysis"))),
+    const acts = [menuAct(96, t("Ações", "Actions"), actions), menuAct(97, t("Saída", "Output"), output), menuAct(98, t("Configurações", "Settings"), settings)];
+    // "[In Millions of BRL]" at the right of the tabs: filled when the statement arrives.
+    const unitEl = el("span", { class: "fin-unit" });
+    v.tool.replaceChildren(head(
+      redBar({ sec, acts, right: [t("Análise financeira", "Financial Analysis")] }),
       el("div", { class: "fa-line" }, docBox, nameEl, noteEl, el("span", { class: "fa-gap" }),
         el("label", { class: "fa-lbl" }, t("Períodos", "Periods")), nInput, perField,
         el("label", { class: "fa-lbl" }, t("Moeda", "Currency")), curField),
-      el("div", { class: "fa-tabs", role: "tablist" }, ...TABS.map((x, i) => tab(i, x))),
-      el("div", { class: "fa-subs" }, ...subBtns)));
+      el("div", { class: "fin-tabs" },
+        tabsRow(TABS.map(([k, pt, en], i) => ({ label: t(pt, en), n: i + 1, on: k === st.tab, run: () => goTab(k) }))), unitEl),
+      subsRow(subs.map(([label, , on, run], i) => ({ label, on, run, n: 11 + i })))));
     v.tabMenu?.(() => [
-      ...TABS.map(([k, pt, en], i): MenuItem => ({ label: `${i + 1}) ${t(pt, en)}`, checked: k === st.tab, run: () => goTab(k) })),
+      ...TABS.map(([k, pt, en]): MenuItem => ({ label: t(pt, en), checked: k === st.tab, run: () => goTab(k) })),
       { label: t("Anual", "Annuals"), sep: true, checked: st.doc === "DFP", run: () => set((x) => x === "A" || x === "Q" || /^\d{4}$/.test(x), "A") },
       { label: t("Trimestral", "Quarterlies"), checked: st.doc === "ITR", run: () => set((x) => x === "A" || x === "Q" || /^\d{4}$/.test(x), "Q") },
     ]);
@@ -270,8 +261,10 @@ register({
         manifests = [d.manifest];
       }
       nameEl.textContent = d.security?.name ?? "";
-      noteEl.textContent = [d.restated ? t("Reapresentado", "Restated") : d.fixture ? "FIXTURE" : "",
-        d.metadata?.stale ? t("Desatualizado", "Stale") : ""].filter(Boolean).join(" · ");
+      noteEl.replaceChildren(...[
+        d.restated ? el("span", { class: "badge warn" }, t("Reapresentado", "Restated")) : d.fixture ? el("span", { class: "badge fixture" }, "FIXTURE") : null,
+        d.metadata?.stale ? el("span", { class: "badge stale" }, t("Desatualizado", "Stale")) : null,
+      ].filter((x): x is HTMLSpanElement => !!x));
       noteEl.title = d.metadata?.stale_reason ?? "";
       if (!st.n) nInput.value = String(d.columns.length || "");
       if (!us && d.moeda && d.moeda !== "REAL") curText.textContent = d.moeda;
@@ -281,16 +274,17 @@ register({
         return emptyState(v, `Sem dados para ${sec} neste período (${st.doc} ${d.year ?? ""})`,
           `No data for ${sec} in this period (${st.doc} ${d.year ?? ""})`, [`${sec} FIN ${st.doc === "DFP" ? "Q" : "A"}`]);
       }
-      // Oldest on the left, newest on the right, as on the terminal; the newest column is shaded.
+      // Oldest on the left, newest on the right, as on the terminal; the newest column's header is marked.
       const cols: string[] = [...d.columns].reverse();
       const newest = cols[cols.length - 1];
       // Money in millions with one decimal ("In Millions of BRL"); per-share lines stay in currency units.
-      const factor = us ? 1 : d.escala === "MIL" ? 1e-3 : d.escala === "UNIDADE" ? 1e-6 : 1;
+      const scaleOf = (escala: unknown) => (us ? 1 : escala === "MIL" ? 1e-3 : escala === "UNIDADE" ? 1e-6 : 1);
+      const factor = scaleOf(d.escala);
       const cur = us ? "USD" : d.moeda && d.moeda !== "REAL" ? d.moeda : "BRL";
       const perShare = (r: Line) => r.unit === "eps" || r.decimals === 2 || /^3\.99/.test(r.code);
       const shown = (r: Line, c: string): string => {
         const x = r.values[c];
-        if (x === null || x === undefined) return st.tab === "KEY" || st.tab === "RAT" ? "" : "—";
+        if (x === null || x === undefined) return "—";
         if (r.unit === "pct") return num(x * 100, 1);
         if (r.unit === "x") return num(x, 2);
         if (perShare(r)) return num(x, 2);
@@ -308,36 +302,45 @@ register({
       const yoyOf = yoyMatch ?? (st.delta && cols.length >= 2 ? cols[cols.length - 2] : undefined);
       const label = (r: Line) => (r.unit || r.kind === "sep" ? t(r.label, (rows.find((x) => x.code === r.code)?.label_en) ?? r.label) : r.label);
 
-      // ---- grid
+      // ---- grid (the kit's statement table: table.grid.stmt; the fa-* classes are shared with the FH screen)
       const collapsed = new Set<string>();
+      unitEl.textContent = `[${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}${hasEps ? t(" exceto por ação", " except Per Share") : ""}]`;
       const head1 = el("tr", {},
-        el("th", { class: "fa-lc", colspan: "2" }, `${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}${hasEps ? t(" exceto por ação", " except Per Share") : ""}`),
+        el("th", { class: "fa-lc", colspan: "2" }),
         ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "", title: d.col_meta?.[c]
           ? `PIT ${date(d.col_meta[c].available_at)} · v${d.col_meta[c].versao}${d.col_meta[c].derived ? t(" · derivado: ano − 9 meses", " · derived: full year − 9 months") : ""}` : undefined },
           periodLabel(c))),
         yoyOf ? el("th", { class: "fa-dl" }, yoyMatch ? t("Δ% a/a", "Δ% YoY") : "Δ%") : null);
-      const head2 = el("tr", {},
+      const head2 = el("tr", { class: "fin-dates" },
         el("th", { class: "fa-lc", colspan: "2" }, endingLabel(cols, st.tab, st.doc)),
         ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "" }, colDate(c, cols))),
         yoyOf ? el("th", { class: "fa-dl" }) : null);
+      // Lines the source writes as "- Cash & equivalents" / "+ Total debt" belong to the line above (no hairline).
+      const isOp = (r: Line) => st.tab === "KEY" && /^[-+] /.test(r.label);
       const trs = grid.map((r) => {
-        const kind = r.kind === "sec" ? "fa-s" : r.kind === "sep" ? "fa-sep" : r.kind === "tot" ? "fa-t" : r.sub || (r.unit === "pct" && st.tab === "KEY") ? "fa-g" : r.level >= 2 ? "fa-p" : "fa-a";
-        const tr = el("tr", { class: kind, "data-key": r.key, "data-parent": r.parent ?? "" });
+        const detail = !!r.sub || (r.unit === "pct" && st.tab === "KEY");
+        const kind = r.kind === "sec" ? "fa-s" : r.kind === "sep" ? "fa-sep" : r.kind === "tot" ? "fa-t" : detail ? "fa-g" : r.level >= 2 ? "fa-p" : "fa-a";
+        const tr = el("tr", { class: `${kind}${r.level >= 1 && kind === "fa-a" ? " fin-l1" : ""}${isOp(r) ? " fin-op" : ""}`, "data-key": r.key, "data-parent": r.parent ?? "" });
         if (r.kind === "sep") {
           tr.append(el("td", { class: "fa-ic" }), el("td", { class: "fa-lb" }), ...cols.map((c) => el("td", { class: c === newest ? "fa-cur" : "" })), yoyOf ? el("td", { class: "fa-dl" }) : "");
           return tr;
         }
         const chartable = r.kind !== "sec" && cols.some((c) => r.values[c] != null);
-        const icon = chartable ? el("button", { class: "fa-chart", title: t("Gráfico desta linha", "Chart this line"),
+        const icon = chartable ? el("button", { type: "button", class: "fa-chart", title: t("Gráfico desta linha", "Chart this line"), "aria-label": t("Gráfico desta linha", "Chart this line"),
           onclick: (e: Event) => { e.stopPropagation(); lineChart(e.currentTarget as HTMLElement, label(r), cols, cols.map((c) => value(r, c)), (x) => num(x, perShare(r) || r.unit === "x" ? 2 : 1)); } }, chartIcon()) : null;
-        const tg = r.kids && r.kind !== "tot" ? el("span", { class: "fa-tg", title: t("Recolher / expandir", "Collapse / expand"),
+        const tg = r.kids && r.kind !== "tot" ? el("button", { type: "button", class: "fa-tg", title: t("Recolher / expandir", "Collapse / expand"),
           onclick: (e: Event) => { e.stopPropagation(); fold(r, e.currentTarget as HTMLElement); } }, "−") : null;
+        const indent = 8 + r.level * 14 + (detail || isOp(r) ? 16 : 0);
         tr.append(
           el("td", { class: "fa-ic" }, icon),
-          el("td", { class: "fa-lb", title: r.unit ? undefined : `${r.code} ${r.label}`, style: { paddingLeft: `${4 + r.level * 12}px` } },
-            tg, r.plus && r.kind === "row" ? "+ " : "", st.codes && !r.unit ? el("span", { class: "fa-code" }, `${r.code} `) : null, label(r)),
-          ...cols.map((c) => el("td", { class: c === newest ? "fa-cur" : "", title: r.values[c] != null && d.rows.find((x: any) => x.code === r.code)?.split_adjusted?.[c]
-            ? t("Ajustado por desdobramento posterior ao arquivamento", "Adjusted for a split after filing") : undefined }, r.kind === "sec" ? "" : shown(r, c))),
+          el("td", { class: "fa-lb", title: r.unit ? undefined : `${r.code} ${r.label}`, style: { paddingLeft: `${indent}px` } },
+            tg, r.plus && r.kind === "row" ? "+ " : "", detail && st.tab === "KEY" ? "- " : "", st.codes && !r.unit ? el("span", { class: "fa-code" }, `${r.code} `) : null, label(r)),
+          ...cols.map((c) => {
+            const miss = r.kind !== "sec" && r.values[c] == null;
+            return el("td", { class: [c === newest ? "fa-cur" : "", miss ? "missing" : ""].filter(Boolean).join(" "),
+              title: r.values[c] != null && d.rows.find((x: any) => x.code === r.code)?.split_adjusted?.[c]
+                ? t("Ajustado por desdobramento posterior ao arquivamento", "Adjusted for a split after filing") : undefined }, r.kind === "sec" ? "" : shown(r, c));
+          }),
           yoyOf ? el("td", { class: "fa-dl" }, (() => {
             const a = r.values[newest], b = r.values[yoyOf];
             return r.kind !== "sec" && r.unit !== "pct" && a != null && b ? num(((a - b) / Math.abs(b)) * 100, 1) : "";
@@ -358,11 +361,12 @@ register({
         };
         tbody.querySelectorAll<HTMLElement>("tr[data-key]").forEach((tr) => { tr.hidden = under(tr.dataset.key!); });
       }
-      const tbl = el("table", { class: "fa-grid" }, el("thead", {}, head1, head2), tbody);
+      const tbl = el("table", { class: "grid stmt fa-grid fin-grid" }, el("thead", {}, head1, head2), tbody);
       const zoomBox = el("div", { class: "fa-zoomed" }, tbl);
       let zoom = readZoom();
-      const zoomPct = el("span", { class: "fa-fld fa-zv" }, `${zoom}%`);
       const slider = el("input", { type: "range", min: "50", max: "200", step: "5", value: String(zoom), class: "fa-slider", "aria-label": "Zoom" }) as HTMLInputElement;
+      const zoomPick = pickField(`${zoom}%`, () => [50, 75, 90, 100, 110, 125, 150, 175, 200].map((z) => ({ label: `${z}%`, checked: z === zoom, run: () => setZoom(z) })), "fa-zp");
+      const zoomPct = zoomPick.querySelector<HTMLElement>(".fa-fld")!;
       const setZoom = (z: number) => {
         zoom = Math.min(200, Math.max(50, Math.round(z / 5) * 5));
         (zoomBox.style as any).zoom = String(zoom / 100);
@@ -372,9 +376,6 @@ register({
       };
       slider.addEventListener("input", () => setZoom(Number(slider.value)));
       setZoom(zoom);
-      const zoomPick: HTMLElement = el("span", { class: "fa-pick fa-zp", tabindex: "0",
-        onclick: () => openMenu(zoomPick, [50, 75, 90, 100, 110, 125, 150, 175, 200].map((z) => ({ label: `${z}%`, checked: z === zoom, run: () => setZoom(z) })), { plain: true, cls: "fa-menu" }) },
-        zoomPct, el("span", { class: "fa-arrow" }, "▾"));
       // Paging: one year per step, a page (the columns shown) per double step; >> back to the latest.
       // US filers page by fiscal year ("FY27" can end in January 2027): read it from the column label.
       const fy = /FY ?(\d{2,4})/.exec(newest.split("|")[0])?.[1];
@@ -384,7 +385,7 @@ register({
       const maxYear = new Date().getFullYear() + (us ? 1 : 0);
       const goYear = (y: number | null) => set((x) => /^\d{4}$/.test(x), ...(y && y < maxYear ? [String(y)] : []));
       const pg = (text: string, title: string, run: () => void, disabled = false) =>
-        el("button", { class: "fa-pg", title, onclick: run, disabled }, text);
+        el("button", { type: "button", class: "btn sm fa-pg", title, "aria-label": title, onclick: run, disabled }, text);
       const foot = el("div", { class: "fa-foot" },
         pg("<<", t("Página anterior", "Previous page"), () => goYear(shownYear - page)),
         pg("<", t("Ano anterior", "Previous year"), () => goYear(shownYear - 1)),
@@ -392,11 +393,28 @@ register({
         pg(">>", t("Mais recente", "Latest"), () => goYear(null), !st.year),
         el("span", { class: "fa-gap" }),
         el("span", { class: "fa-zl" }, "Zoom"),
-        el("button", { class: "fa-zb", onclick: () => setZoom(zoom - 10), "aria-label": t("Diminuir", "Zoom out") }, "−"),
+        el("button", { type: "button", class: "ibtn fa-zb", onclick: () => setZoom(zoom - 10), "aria-label": t("Diminuir", "Zoom out"), title: t("Diminuir", "Zoom out") }, "−"),
         slider,
-        el("button", { class: "fa-zb", onclick: () => setZoom(zoom + 10), "aria-label": t("Aumentar", "Zoom in") }, "+"),
+        el("button", { type: "button", class: "ibtn fa-zb", onclick: () => setZoom(zoom + 10), "aria-label": t("Aumentar", "Zoom in"), title: t("Aumentar", "Zoom in") }, "+"),
         zoomPick);
-      v.body.replaceChildren(el("div", { class: "fa-wrap" }, el("div", { class: "fa-scroll" }, zoomBox), foot));
+      // Key Stats: the latest period's ratios (FIN RAT, same filing) as a grid of label/value pairs under the table.
+      const kmGrid = el("div", { class: "fin-km" });
+      const km = el("section", { class: "fin-kms", hidden: true }, el("div", { class: "sect" }, t("Indicadores-chave", "Key metrics")), kmGrid);
+      v.body.replaceChildren(el("div", { class: "fa-wrap" }, el("div", { class: "fa-scroll" }, zoomBox, km), foot));
+      if (st.tab === "KEY") {
+        get("RAT").then((r: any) => {
+          const col = r.columns?.[0];
+          if (!col || !v.body.contains(km)) return;
+          const k = scaleOf(r.escala);
+          const fmt = (unit: string | undefined, x: number) => (unit === "pct" ? `${num(x * 100, 1)}%` : unit === "x" || unit === "eps" ? num(x, 2) : num(x * k, 1));
+          const pairs = (r.rows ?? []).filter((x: any) => x.values?.[col] != null).map((x: any) =>
+            el("div", { class: "fin-kv", title: `${t(x.label, x.label_en ?? x.label)} · ${periodLabel(col)} ${colDate(col)}` },
+              el("span", { class: "fin-kk" }, t(x.label, x.label_en ?? x.label)), el("span", { class: "fin-kvv" }, fmt(x.unit, x.values[col]))));
+          if (!pairs.length) return;
+          kmGrid.replaceChildren(...pairs);
+          km.hidden = false;
+        }).catch(() => { /* no ratios for this filing: the section stays hidden */ });
+      }
 
       exportData = () => ({
         name: `${sec}_${st.doc}_${st.tab}${st.filed ? "_filed" : ""}_${d.dt_refer ?? ""}`,
