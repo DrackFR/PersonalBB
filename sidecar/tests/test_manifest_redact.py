@@ -7,7 +7,7 @@ from _isolation import TMP as _TMP  # noqa: F401  (must come before personalbb_w
 import json
 import os
 import unittest
-from pathlib import Path
+from pathlib import PureWindowsPath
 from unittest import mock
 
 from personalbb_worker import ai, manifest, mcp
@@ -19,7 +19,8 @@ FILE = f"{HOME}\\AppData\\Local\\PersonalBB\\state\\x.sqlite"
 
 def _as_user(name=USER, home=HOME):
     env = mock.patch.dict(os.environ, {"USERNAME": name, "USER": name})
-    hm = mock.patch.object(manifest.Path, "home", return_value=Path(home))
+    # PureWindowsPath: on a POSIX runner Path("C:\Users\x").name is the whole string, not the user folder
+    hm = mock.patch.object(manifest.Path, "home", return_value=PureWindowsPath(home))
     return env, hm
 
 

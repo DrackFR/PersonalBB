@@ -175,6 +175,12 @@ def _build_kv_public(conn: sqlite3.Connection, kv_key=None) -> None:
 
 
 def _authorizer(action, arg1, arg2, dbname, source):
+    # FTS5 reads `PRAGMA data_version` (a change counter, no argument) when a statement first touches one of its
+    # tables. Denied, no FTS table is readable at all, and on SQLite < 3.47 the denial comes before any table read,
+    # so the caller sees "vtable constructor failed" instead of the table's own refusal. Statements cannot write
+    # PRAGMA themselves (check_sql), and the tables FTS5 then reads still go through SQLITE_READ below.
+    if action == sqlite3.SQLITE_PRAGMA and arg1 == "data_version" and arg2 is None:
+        return sqlite3.SQLITE_OK
     if action not in _ALLOWED_ACTIONS:
         return sqlite3.SQLITE_DENY
     if action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() in _DENIED_FUNCTIONS:
