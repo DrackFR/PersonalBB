@@ -39,6 +39,11 @@ class CryptoTest(unittest.TestCase):
         with self.assertRaises(ValueError):  # and a vault item never opens as a setting
             settingsync.unseal(MASTER, "BRAPI_TOKEN", vault.encrypt(MASTER, "BRAPI_TOKEN", "segredo"))
 
+    def test_lone_surrogate_and_non_ascii_survive(self):
+        for value in ("a\ud800b", "ação ✓ 日本", "\U0001f600"):  # second review K13: seal used to raise on the first
+            self.assertEqual(settingsync.unseal(MASTER, "pbb.views", settingsync.seal(MASTER, "pbb.views", value, 5)),
+                             (value, 5))
+
     def test_large_json_is_compressed(self):
         views = json.dumps({f"View {i}": {"panels": [{"cmd": "PETR4 GP", "w": 0.5}] * 20} for i in range(500)})
         self.assertGreater(len(views), settingsync.MAX_BLOB)

@@ -37,7 +37,8 @@ O hash continua em `key_hash` (bcrypt via `extensions.crypt`). Senhas novas usam
 
 `pbb.user_settings` (nova, sincronização de preferências cifradas): `user_id → users`, `name text`
 (`^[a-z][a-z0-9._-]{1,63}$`), `blob text` (16..262144), `updated_at`, `updated_device text`; pk (`user_id`,`name`).
-O conteúdo é cifrado no worker com a mesma chave do cofre (o servidor só vê texto cifrado).
+O conteúdo é cifrado no worker com a mesma chave do cofre (o banco só guarda texto cifrado; a senha, da qual a chave
+do cofre deriva, passa pelo servidor no login — garantia e limites em `docs/vault-crypto-review.md`).
 
 `pbb.app_release` (nova, linha única `id = 1`): `version text`, `url text`, `notes text`, `published_at timestamptz`.
 

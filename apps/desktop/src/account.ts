@@ -234,7 +234,12 @@ export function changePasswordForm(opts: { forced?: boolean; cls?: string; onDon
     btn.disabled = true;
     setMsg(msg, t("Alterando a senha e cifrando de novo o cofre…", "Changing the password and re-encrypting the vault…"));
     try {
-      const r = await post<AuthResult>("/api/license/password", { current: cur.input.value, new: pw1.input.value });
+      const body = { current: cur.input.value, new: pw1.input.value };
+      let r = await post<AuthResult>("/api/license/password", body);
+      // The worker asks before a password change deletes vault items or synced settings it could not read.
+      if (!r.ok && r.code === "vault_loss" && window.confirm(
+        `${r.error ?? ""}\n\n${t("Trocar a senha mesmo assim e apagar esses itens da conta?", "Change the password anyway and delete those items from the account?")}`))
+        r = await post<AuthResult>("/api/license/password", { ...body, discard_unreadable: true });
       if (!r.ok) {
         setMsg(msg, r.code === "bad_credentials" ? t("Senha atual incorreta.", "Wrong current password.") : refusalText(r), "bad");
         btn.disabled = false;

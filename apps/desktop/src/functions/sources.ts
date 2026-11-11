@@ -99,14 +99,22 @@ register({
         box.append(head, el("div", { class: "down", style: { margin: "2px 0 6px" } }, t(
           "O cofre da conta foi cifrado com outra senha (o administrador gerou uma senha temporária). As chaves antigas não podem ser lidas: redefina o cofre e salve as chaves de novo.",
           "The account vault was encrypted with another password (the administrator issued a temporary one). The old keys cannot be read: reset the vault and save the keys again.")),
+          el("div", { class: "muted", style: { margin: "0 0 6px" } }, t(
+            "Antes de redefinir: se você trocou a senha em outro computador, saia e entre de novo aqui — isso basta. Redefinir apaga as chaves da conta em todos os computadores.",
+            "Before resetting: if you changed the password on another computer, sign out and in again here — that is enough. Resetting deletes the account's keys on every computer.")),
           el("button", { class: "btn", onclick: () => confirm(t("Apagar todas as chaves do cofre da conta?", "Delete every key in the account vault?"))
                                                      && run(() => post("/api/vault/reset", {}), t("Cofre redefinido", "Vault reset")) },
              t("Redefinir cofre", "Reset vault")));
         return box;
       }
       const pending = (s.local ?? []).filter((x: any) => !x.in_vault);
+      // Items that do not open although the vault key is right (damaged, or written by a newer version): the rest works.
+      const unreadable: string[] = s.unreadable ?? [];
+      const unreadNote = !unreadable.length ? [] : [el("div", { class: "down", style: { margin: "2px 0 6px" } }, t(
+        `Não foi possível ler no cofre: ${unreadable.join(", ")}. As outras chaves funcionam; salve essas de novo (ou atualize o PersonalBB, se foram gravadas por uma versão mais nova). Não é preciso redefinir o cofre.`,
+        `Could not read from the vault: ${unreadable.join(", ")}. The other keys work; save these again (or update PersonalBB if a newer version wrote them). No need to reset the vault.`))];
       const del = el("input", { type: "checkbox" }) as HTMLInputElement;
-      box.append(head,
+      box.append(head, ...unreadNote,
         el("div", { style: { margin: "2px 0 6px" } },
           el("span", { class: "up" }, `● ${t("Cofre ativo", "Vault active")}`), ` · ${s.username} · `,
           s.names.length ? `${s.names.length} ${t("chaves na conta", "keys in the account")}: ${s.names.join(", ")}` : t("nenhuma chave na conta ainda", "no keys in the account yet"),

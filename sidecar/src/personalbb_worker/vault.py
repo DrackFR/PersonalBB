@@ -1,5 +1,9 @@
-"""Per-account API key vault: each user's keys live in the PersonalBB accounts database (Supabase), encrypted end to
-end, so a signed-in computer (Windows app, Mac browser…) gets them without typing them again.
+"""Per-account API key vault: each user's keys live in the PersonalBB accounts database (Supabase), encrypted on this
+computer before they leave it, so a signed-in computer (Windows app, Mac browser…) gets them without typing them again.
+
+What that protects (docs/vault-crypto-review.md): the stored rows. A copy of the database holds only ciphertext, and
+opening it means guessing the password through scrypt. It does not protect against the accounts server itself: the
+password is sent to it at sign-in, and the vault key derives from that password.
 
   * Vault key, derived when the user signs in (the only moment the worker sees the secret) and kept in this
     computer's secure store (Credential Manager / Keychain) as VAULT_KEY; logging out forgets it:
@@ -35,12 +39,15 @@ SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
 _SFX = os.environ.get("PERSONALBB_SESSION_SUFFIX", "")
 KEY_SECRET = f"VAULT_KEY{_SFX}"
 CACHE_KV = f"vault:cache{_SFX}"
-NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
+NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}\Z")
 # Names the vault never serves (the session itself and the vault key live only on this computer).
 # FACTSET_: the FactSet key is tied to this computer's IP allowlist and the user's own seat; it stays local.
 LOCAL_ONLY = ("SESSION_", "VAULT_", "FACTSET_")
 
-_state = {"values": {}, "names": [], "loaded_at": 0.0, "check": None, "error": None, "mismatch": False}
+# "unreadable": names whose blob does not open although the check tag says the key is right (a damaged item, or one
+# written in a format this version does not know); "epoch" counts sign-outs and key changes (see _refresh_held).
+_state = {"values": {}, "names": [], "loaded_at": 0.0, "check": None, "error": None, "mismatch": False,
+          "unreadable": [], "epoch": 0}
 _lock = threading.Lock()
 _loading = threading.Lock()
 
@@ -79,22 +86,37 @@ def _stream(key: bytes, nonce: bytes, n: int) -> bytes:
     return bytes(out[:n])
 
 
+# Names that may be bound into a tag: a vault item (NAME_RE) or a synced setting ("settings|<name>", settingsync).
+# The v1 tag covers VERSION|name|nonce+ct with no length prefix, so a name carrying a "|" of its own would make the
+# split between name and nonce ambiguous (a blob stored as NAME could be presented as "NAME|<its first bytes>" with
+# the rest shifted, and its tag would still verify). Refusing such names here closes that for v1 without changing a
+# single stored byte; docs/vault-crypto-review.md, finding F2.
+BOUND_RE = re.compile(r"^(?:settings\|)?[A-Za-z][A-Za-z0-9._-]{1,63}\Z")
+
+
+def _tag(master: bytes, name: str, nonce: bytes, ct: bytes) -> bytes:
+    if not isinstance(name, str) or not BOUND_RE.match(name):
+        raise ValueError(f"nome inválido para o cofre: {name!r}")
+    return hmac.new(_sub(master, "mac"), VERSION + b"|" + name.encode() + b"|" + nonce + ct, hashlib.sha256).digest()
+
+
 def encrypt(master: bytes, name: str, value: str) -> str:
     data = value.encode()
     nonce = os.urandom(16)
     ct = bytes(a ^ b for a, b in zip(data, _stream(_sub(master, "enc"), nonce, len(data))))
-    tag = hmac.new(_sub(master, "mac"), VERSION + b"|" + name.encode() + b"|" + nonce + ct, hashlib.sha256).digest()
-    return VERSION.decode() + "." + base64.urlsafe_b64encode(nonce + ct + tag).decode()
+    return VERSION.decode() + "." + base64.urlsafe_b64encode(nonce + ct + _tag(master, name, nonce, ct)).decode()
 
 
 def decrypt(master: bytes, name: str, blob: str) -> str:
-    ver, _, body = (blob or "").partition(".")
+    """The value, or ValueError (also for a blob or name of the wrong type: the server's answer is not trusted)."""
+    if not isinstance(blob, str):
+        raise ValueError(f"{name}: valor cifrado inválido")
+    ver, _, body = blob.partition(".")
     raw = base64.urlsafe_b64decode(body.encode()) if ver == VERSION.decode() else b""
     if len(raw) < 48:
         raise ValueError(f"{name}: valor cifrado inválido")
     nonce, ct, tag = raw[:16], raw[16:-32], raw[-32:]
-    want = hmac.new(_sub(master, "mac"), VERSION + b"|" + name.encode() + b"|" + nonce + ct, hashlib.sha256).digest()
-    if not hmac.compare_digest(tag, want):
+    if not hmac.compare_digest(tag, _tag(master, name, nonce, ct)):
         raise ValueError(f"{name}: não confere com a chave do cofre")
     return bytes(a ^ b for a, b in zip(ct, _stream(_sub(master, "enc"), nonce, len(ct)))).decode()
 
@@ -111,9 +133,10 @@ def _master() -> bytes | None:
         return None
     v = secrets.read_local(KEY_SECRET)
     try:
-        return base64.b64decode(v) if v else None
+        key = base64.b64decode(v) if v else None
     except ValueError:
         return None
+    return key if key and len(key) == SCRYPT["dklen"] else None  # a damaged entry is "locked", never a wrong key
 
 
 def remember_key(secret: str, username: str, pw_kind: str = "key") -> None:
@@ -126,6 +149,8 @@ def store_master(master: bytes) -> None:
     if not enabled():
         return
     secrets.write_local(KEY_SECRET, base64.b64encode(master).decode())
+    with _lock:
+        _state["epoch"] += 1
     invalidate()
 
 
@@ -134,7 +159,8 @@ def forget() -> None:
         secrets.delete_local(KEY_SECRET)
     store.kv_set(CACHE_KV, "{}")
     with _lock:
-        _state.update(values={}, names=[], loaded_at=0.0, check=None, error=None, mismatch=False)
+        _state.update(values={}, names=[], loaded_at=0.0, check=None, error=None, mismatch=False, unreadable=[],
+                      epoch=_state["epoch"] + 1)
 
 
 def invalidate() -> None:
@@ -155,20 +181,37 @@ def _rpc(fn: str, **params):
 
 # ------------------------------------------------------------------ load / lookup
 
-def _apply(master: bytes | None, payload: dict, error: str | None) -> None:
-    values, mismatch = {}, False
-    check = payload.get("check")
-    if master and check and check != check_tag(master):
+def _apply(master: bytes | None, payload: dict, error: str | None, epoch: int | None = None) -> None:
+    """Take the server's (or the offline copy's) answer. Nothing in it is trusted: an item that is not
+    {"name": <vault name>, "blob": <text>} is skipped and never listed.
+
+    "mismatch" means this computer's key is not the vault's (the check tag differs, or there is no check tag and an
+    item fails): nothing is served and saving is refused until the user signs in again or resets the vault. An item
+    that fails under the right key is only named in "unreadable": the others keep working and saving that key again
+    replaces it. Reset is never the answer to one bad item.
+
+    `epoch`: the answer is dropped when a sign-out or key change happened since the download started."""
+    values, names, mismatch, unreadable = {}, [], False, []
+    payload = payload if isinstance(payload, dict) else {}
+    check = payload.get("check") if isinstance(payload.get("check"), str) else None
+    items = payload.get("items") if isinstance(payload.get("items"), list) else []
+    items = [it for it in items if isinstance(it, dict) and isinstance(it.get("name"), str) and NAME_RE.match(it["name"])
+             and not it["name"].startswith(LOCAL_ONLY)]
+    names = [it["name"] for it in items]
+    if master and check and check != check_tag(master):  # a public value: no need for a constant-time comparison
         mismatch = True
     elif master:
-        for it in payload.get("items") or []:
+        for it in items:
             try:
-                values[it["name"]] = decrypt(master, it["name"], it["blob"])
-            except (ValueError, KeyError, UnicodeDecodeError):
-                mismatch = True
+                values[it["name"]] = decrypt(master, it["name"], it.get("blob"))
+            except ValueError:  # includes UnicodeDecodeError and a bad base64 body
+                unreadable.append(it["name"])
+        mismatch = bool(unreadable) and not check
     with _lock:
-        _state.update(values=values, names=[it["name"] for it in payload.get("items") or []], check=check,
-                      error=error, mismatch=mismatch, loaded_at=time.time())
+        if epoch is not None and epoch != _state["epoch"]:
+            return
+        _state.update(values={} if mismatch else values, names=names, check=check, error=error, mismatch=mismatch,
+                      unreadable=[] if mismatch else unreadable, loaded_at=time.time())
 
 
 def load(force: bool = False) -> None:
@@ -193,24 +236,37 @@ def _refresh_held(force: bool = False) -> None:
     try:
         if not force and time.time() - _state["loaded_at"] < REFRESH_S:
             return  # another thread loaded it while this one waited
+        epoch = _state["epoch"]  # a sign-out or key change while the server answers makes this download void
         sess = _session() if enabled() else None
         if not sess:
             with _lock:
-                _state.update(values={}, names=[], check=None, error=None, mismatch=False, loaded_at=time.time())
+                _state.update(values={}, names=[], check=None, error=None, mismatch=False, unreadable=[],
+                              loaded_at=time.time())
             return
         user, device, token = sess
         master = _master()
         try:
             payload = _rpc("pbb_vault_get", p_username=user, p_device=device, p_token=token) or {}
+            if epoch != _state["epoch"]:
+                return
             store.kv_set(CACHE_KV, json.dumps({"user": user, "at": time.time(), "payload": payload}))
-            _apply(master, payload, None)
+            _apply(master, payload, None, epoch)
         except (ValueError, SourceError, OSError) as e:
             from . import license
-            c = json.loads(store.kv_get(CACHE_KV) or "{}")
+            c = _cached()
             fresh = c.get("user") == user and time.time() - c.get("at", 0) < license.OFFLINE_DAYS * 86400
-            _apply(master, (c.get("payload") or {}) if fresh else {}, f"cofre indisponível ({e})")
+            _apply(master, (c.get("payload") or {}) if fresh else {}, f"cofre indisponível ({e})", epoch)
     finally:
         _loading.release()
+
+
+def _cached() -> dict:
+    """The last downloaded copy (ciphertext), or {} when the stored text is not what this module wrote."""
+    try:
+        c = json.loads(store.kv_get(CACHE_KV) or "{}")
+    except ValueError:
+        return {}
+    return c if isinstance(c, dict) and isinstance(c.get("at", 0), (int, float)) else {}
 
 
 def peek(name: str) -> str | None:
@@ -276,7 +332,8 @@ def rekey(old_secret: str, old_kind: str, new_password: str, username: str) -> t
     if check and check != check_tag(old):
         if not rows:
             return None, {**report, "items": len(items), "unreadable": True}, new
-        payload = {"check": check, "items": [{"name": it["name"], "blob": it["blob"]} for it in items]}
+        payload = {"check": check, "items": [{"name": it.get("name"), "blob": it.get("blob")} for it in items
+                                             if isinstance(it, dict)]}
         report.update(items=len(items), unreadable=True)
     else:
         moved, lost = _reencrypt(old, new, items, decrypt, encrypt)
@@ -292,7 +349,9 @@ def _reencrypt(old: bytes, new: bytes, rows: list, open_, close) -> tuple[list, 
     """[{name, blob}] opened with `old` and closed with `new`; rows that do not open are left out and named."""
     moved, lost = [], []
     for it in rows:
-        name = it.get("name") or ""
+        if not isinstance(it, dict):
+            continue  # not a row this client wrote; nothing to name
+        name = it.get("name") if isinstance(it.get("name"), str) else ""
         try:
             moved.append({"name": name, "blob": close(new, name, open_(old, name, it.get("blob") or ""))})
         except (ValueError, KeyError, UnicodeDecodeError):
@@ -344,6 +403,7 @@ def h_status(q):
     local = local_keys()
     return {"signed_in": st["signed_in"], "username": st.get("username"), "unlocked": bool(_master()),
             "mismatch": _state["mismatch"], "error": _state["error"], "names": _state["names"],
+            "unreadable": _state["unreadable"],
             "loaded_at": _state["loaded_at"] or None,
             "local": [{"name": n, "in_vault": n in _state["names"],
                        "origin": "credential" if secrets.read_local(n) else "env"} for n in sorted(local)]}
@@ -368,7 +428,8 @@ def h_migrate(body):
     deleted = []
     if body.get("delete_local"):
         for n in names:
-            if n in _state["names"] and secrets.read_local(n):
+            # only once the vault copy opened to this very value (a name the server lists is not proof)
+            if n in local and _state["values"].get(n) == local[n].strip() and secrets.read_local(n):
                 secrets.delete_local(n)
                 deleted.append(n)
     return {"sent": sent, "deleted_local": deleted, "vault": h_status({})}

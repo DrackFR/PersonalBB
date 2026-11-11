@@ -404,11 +404,17 @@ def h_password(body):
         raise Refused("a nova senha deve ser diferente da atual", "weak_password")
     from . import vault
     payload, report, master = vault.rekey(current, _kind(), new, user)
+    # The server replaces the whole vault with what is sent: rows that did not open would be deleted. Ask first.
+    # (A vault the current secret cannot open at all is sent back untouched; its settings are unreadable anyway.)
+    gone = [] if report["unreadable"] else report["lost"] + report["settings_lost"]
+    if gone and not body.get("discard_unreadable"):
+        raise Refused("não foi possível ler: " + ", ".join(gone) + ". Trocar a senha agora apaga esses itens da conta; "
+                      "confirme para continuar ou salve-os de novo antes", "vault_loss")
     out = rpc("pbb_change_password", p_username=user, p_device=device_hash(), p_token=token, p_current=current,
               p_new=new, p_vault=payload)
     kind = out.get("pw_kind") or "password"
+    vault.store_master(master)  # key first: a crash here leaves a session the server already ended, not a stale key
     _save_session(user, out["token"], kind)
-    vault.store_master(master)
     _accept({**(_state["info"] or {"username": user}), "pw_kind": kind, "must_change_password": False})
     return {"ok": True, **_view(), "vault": report}
 

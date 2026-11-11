@@ -43,7 +43,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
   - factor research, portfolio optimiser and back-testers
   - pairs and cointegration, vol targeting, scenarios, VaR/ES and Brinson attribution
 - 🤖 **ASK, an AI analyst** on your own Anthropic key. It answers from the terminal's own data with source chips, can open panels for you, and summarises filings and news. A daily spending cap applies.
-- 🔐 **Accounts and an encrypted key vault.** Sign in once per computer. Your API keys and workspaces sync between computers, end-to-end encrypted.
+- 🔐 **Accounts and an encrypted key vault.** Sign in once per computer. Your API keys and workspaces sync between computers, encrypted on your computer before they are stored (what that does and does not protect: `docs/vault-crypto-review.md`).
 - 🎨 **Six themes**, from a NoFiting-style modern look to *Terminal Classic*, a faithful Bloomberg Launchpad look.
 
 ## 🎨 Themes

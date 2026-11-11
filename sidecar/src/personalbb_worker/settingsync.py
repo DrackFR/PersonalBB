@@ -1,11 +1,11 @@
 """Account settings sync (docs/auth-v2.md, pbb.user_settings): the UI's preferences and workspaces travel with the
-account, encrypted end to end like the API key vault, so another computer signed in to the same account gets them.
+account, encrypted on this computer like the API key vault, so another computer signed in to the same account gets them.
 
   * Each item is one UI setting (a localStorage key such as "pbb.views") holding an opaque string, plus the time the
     UI wrote it (`at`, ms). The UI merges per item, last writer wins on `at` (apps/desktop/src/sync.ts).
   * Encryption: vault.encrypt/decrypt (HMAC-SHA256 keystream + tag, standard library only) under a subkey of the vault
     key dedicated to settings, with the item name bound into the tag as "settings|<name>". A settings blob therefore
-    never opens as a vault item (or as another setting), and the server only ever sees ciphertext.
+    never opens as a vault item (or as another setting), and the database only ever stores ciphertext (limits: docs/vault-crypto-review.md, F1).
   * The plaintext ({"v": value, "at": at}) is zlib-compressed first: workspaces are verbose JSON and the server caps
     each blob at 256 KB.
   * A deletion is stored as an encrypted tombstone (value null) instead of dropping the row, so it reaches the other
@@ -26,7 +26,7 @@ from datetime import datetime
 
 from . import license, vault
 
-NAME_RE = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+NAME_RE = re.compile(r"^[a-z][a-z0-9._-]{1,63}\Z")
 MAX_BLOB = 262144  # pbb.user_settings.blob check
 MAX_ITEMS = 128  # per account (pbb_settings_put)
 PUT_BATCH = 64  # per call (pbb_settings_put)
@@ -48,7 +48,7 @@ def _key(master: bytes) -> bytes:
 
 
 def seal(master: bytes, name: str, value: str | None, at: int) -> str:
-    plain = zlib.compress(json.dumps({"v": value, "at": at}, ensure_ascii=False, separators=(",", ":")).encode(), 9)
+    plain = zlib.compress(json.dumps({"v": value, "at": at}, separators=(",", ":")).encode(), 9)  # ASCII: a lone surrogate must not raise
     return vault.encrypt(_key(master), f"settings|{name}", base64.b64encode(plain).decode())
 
 
@@ -97,7 +97,9 @@ def pull() -> dict:
     rows = (license.rpc("pbb_settings_get", **sess) or {}).get("items") or []
     items, unreadable = [], []
     for r in rows:
-        name = r.get("name") or ""
+        if not isinstance(r, dict):
+            continue  # not a row: the server's answer is not trusted
+        name = r.get("name") if isinstance(r.get("name"), str) else ""
         try:
             value, at = unseal(master, name, r.get("blob") or "")
         except (ValueError, UnicodeDecodeError):
