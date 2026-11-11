@@ -128,18 +128,13 @@ def _objective(e2: list[float], h0: float):
     return lambda w, a, b: series.nll(w, a, b, h0)
 
 
-def fit(returns: list[float]) -> dict:
-    """GARCH(1,1) QMLE on daily log returns (decimal). Raises ValueError on short or constant series."""
-    n = len(returns)
-    if n < MIN_RETURNS:
-        raise ValueError(f"histórico curto: {n} retornos (mínimo {MIN_RETURNS})")
-    mu = sum(returns) / n
-    e = [(r - mu) * 100 for r in returns]          # percent: better-conditioned likelihood surface
-    e2 = [x * x for x in e]
-    var = sum(e2) / n
-    if var <= 1e-12:
-        raise ValueError("série sem variação (retornos nulos)")
-    # Variance-targeted starts on a small grid; the best one seeds Nelder–Mead and is the fallback.
+def _search(e2: list[float], var: float) -> tuple:
+    """Variance-targeted starts on a small (α, β) grid, then Nelder–Mead from the best one and a restarted second
+    pass: (best start (nll, ω, α, β), θ, nll(θ), iterations).
+
+    Reference implementation of the Rust twin GarchSeries.fit (sidecar/native/src/garch.rs) that fit() runs when the
+    extension is built; it returns None (and fit runs this) when a NaN reaches a sort. Change both together;
+    test_native_garch checks that they agree exactly."""
     obj = _objective(e2, var)
     starts = []
     for p in (0.90, 0.95, 0.98, 0.995):
@@ -155,6 +150,24 @@ def fit(returns: list[float]) -> dict:
     if fx2 < fx:
         x, fx = x2, fx2
     iters += it2
+    return s0, x, fx, iters
+
+
+def fit(returns: list[float]) -> dict:
+    """GARCH(1,1) QMLE on daily log returns (decimal). Raises ValueError on short or constant series."""
+    n = len(returns)
+    if n < MIN_RETURNS:
+        raise ValueError(f"histórico curto: {n} retornos (mínimo {MIN_RETURNS})")
+    mu = sum(returns) / n
+    e = [(r - mu) * 100 for r in returns]          # percent: better-conditioned likelihood surface
+    e2 = [x * x for x in e]
+    var = sum(e2) / n
+    if var <= 1e-12:
+        raise ValueError("série sem variação (retornos nulos)")
+    # The whole search in one Rust call when the extension is built (None: a NaN reached a sort, Python decides).
+    nat = native.module()
+    got = nat.GarchSeries(e2).fit(var) if nat is not None else None
+    s0, x, fx, iters = got if got is not None else _search(e2, var)
     if math.isfinite(fx) and fx <= s0[0]:
         omega, alpha, beta = _unpack(x)
         method, ll = "qmle", -fx
@@ -170,7 +183,15 @@ def fit(returns: list[float]) -> dict:
 
 
 def filter_next(returns: list[float], mu: float, omega: float, alpha: float, beta: float, h0: float) -> list[float]:
-    """Next-session conditional variance after each return: out[i] = h_{i+2} (decimal²), i.e. known at close i."""
+    """Next-session conditional variance after each return: out[i] = h_{i+2} (decimal²), i.e. known at close i.
+
+    Reference implementation of the Rust twin garch_filter_next (sidecar/native/src/garch.rs), used when the
+    extension is built and every input is a float. Change both together; test_native_garch checks they agree."""
+    nat = native.module()
+    if nat is not None:
+        got = nat.garch_filter_next(returns, mu, omega, alpha, beta, h0)
+        if got is not None:
+            return got
     out, h = [], h0
     for r in returns:
         x = (r - mu) ** 2
@@ -198,7 +219,14 @@ def forecast(h1: float, omega: float, persistence: float, horizon: int = HORIZON
 
 
 def realised(returns: list[float], window: int = RV_WINDOW) -> list[float | None]:
-    """Rolling sample stdev of the last `window` returns, annualised %; None before the window fills."""
+    """Rolling sample stdev of the last `window` returns, annualised %; None before the window fills.
+
+    Reference implementation of the Rust twin garch_realised (float inputs, int window ≥ 2). Change both together."""
+    nat = native.module()
+    if nat is not None:
+        got = nat.garch_realised(returns, window)
+        if got is not None:
+            return got
     out: list[float | None] = []
     s = s2 = 0.0
     for i, r in enumerate(returns):
@@ -227,6 +255,14 @@ def quantile(sorted_xs: list[float], q: float) -> float:
 
 
 def histogram(xs: list[float], lo: float, hi: float, bins: int) -> list[int]:
+    """Counts of xs in `bins` equal bins over [lo, hi] (outside values go to the end bins).
+
+    Reference implementation of the Rust twin garch_histogram (float inputs, int bins ≥ 1). Change both together."""
+    nat = native.module()
+    if nat is not None:
+        got = nat.garch_histogram(xs, lo, hi, bins)
+        if got is not None:
+            return got
     w = (hi - lo) / bins or 1.0
     out = [0] * bins
     for x in xs:
@@ -242,11 +278,41 @@ def analyse(dates: list[str], closes: list[float]) -> dict:
         rets.append(math.log(b / a))
         rdates.append(d)
     p = fit(rets)
-    hs = filter_next(rets, p["mu"], p["omega"], p["alpha"], p["beta"], p["sample_var"])
+    pers = p["persistence"]
+    args = (rets, rdates, p["mu"], p["omega"], p["alpha"], p["beta"], p["sample_var"], pers)
+    nat = native.module()
+    got = nat.garch_analyse_core(*args) if nat is not None else None
+    (vol, rv), (s_inf, pct, mean, lo, hi, top, median, h_last), (hist, edges, rid_edges, rows) = \
+        got if got is not None else _analyse_core(*args)
+    ridge = [{"year": y, "n": n_y, "mean": m_y, "density": dens} for y, n_y, m_y, dens in rows]
+    now = vol[-1]
+    return {
+        "params": {"omega": p["omega"], "alpha": p["alpha"], "beta": p["beta"], "persistence": pers,
+                   "sigma_inf": s_inf, "half_life": half_life(pers), "mu_ann": p["mu"] * ANN * 100,
+                   "loglik": p["loglik"], "aic": p["aic"], "bic": p["bic"], "n": p["n"], "method": p["method"],
+                   "iterations": p["iterations"]},
+        "dates": rdates, "vol": [round(x, 4) for x in vol], "rv": [None if x is None else round(x, 4) for x in rv],
+        "returns": [round(r * 100, 4) for r in rets],
+        "now": now, "prev": vol[-2] if len(vol) > 1 else None, "as_of": rdates[-1],
+        "percentile": pct, "mean": mean, "min": lo, "max": top, "median": median,
+        "forecast": forecast(h_last, p["omega"], pers),
+        "hist": {"edges": edges, "counts": hist},
+        "ridge": {"edges": rid_edges, "years": ridge},
+    }
+
+
+def _analyse_core(rets: list[float], rdates: list[str], mu: float, omega: float, alpha: float, beta: float,
+                  h0: float, pers: float) -> tuple:
+    """The numbers of analyse() after the fit: ((vol, rv), (σ∞, percentile, mean, min, hist top, max, median,
+    h_{T+1}), (hist counts, hist edges, ridge edges, ridge rows (year, n, mean, density))).
+
+    Reference implementation of the Rust twin garch_analyse_core (sidecar/native/src/garch.rs), which returns None
+    (and this runs) for non-float inputs or a NaN in the vol series. Change both together; test_native_garch checks
+    that they agree exactly."""
+    hs = filter_next(rets, mu, omega, alpha, beta, h0)
     vol = [math.sqrt(h * ANN) * 100 for h in hs]
     rv = realised(rets)
-    pers = p["persistence"]
-    lr_var = p["omega"] / (1 - pers) if pers < 1 else None
+    lr_var = omega / (1 - pers) if pers < 1 else None
     s_inf = math.sqrt(lr_var * ANN) * 100 if lr_var is not None else None
     now = vol[-1]
     srt = sorted(vol)
@@ -260,24 +326,13 @@ def analyse(dates: list[str], closes: list[float]) -> dict:
     for d, x in zip(rdates, vol):
         years.setdefault(d[:4], []).append(x)
     rid_edges = [lo + (hi - lo) * i / RIDGE_BINS for i in range(RIDGE_BINS + 1)]
-    ridge = []
+    rows = []
     for y in sorted(years):
         xs = years[y]
         c = histogram(xs, lo, hi, RIDGE_BINS)
-        ridge.append({"year": y, "n": len(xs), "mean": sum(xs) / len(xs), "density": [k / len(xs) for k in c]})
-    return {
-        "params": {"omega": p["omega"], "alpha": p["alpha"], "beta": p["beta"], "persistence": pers,
-                   "sigma_inf": s_inf, "half_life": half_life(pers), "mu_ann": p["mu"] * ANN * 100,
-                   "loglik": p["loglik"], "aic": p["aic"], "bic": p["bic"], "n": p["n"], "method": p["method"],
-                   "iterations": p["iterations"]},
-        "dates": rdates, "vol": [round(x, 4) for x in vol], "rv": [None if x is None else round(x, 4) for x in rv],
-        "returns": [round(r * 100, 4) for r in rets],
-        "now": now, "prev": vol[-2] if len(vol) > 1 else None, "as_of": rdates[-1],
-        "percentile": pct, "mean": sum(vol) / len(vol), "min": lo, "max": srt[-1], "median": quantile(srt, 0.5),
-        "forecast": forecast(hs[-1], p["omega"], pers),
-        "hist": {"edges": edges, "counts": hist},
-        "ridge": {"edges": rid_edges, "years": ridge},
-    }
+        rows.append((y, len(xs), sum(xs) / len(xs), [k / len(xs) for k in c]))
+    return ((vol, rv), (s_inf, pct, sum(vol) / len(vol), lo, hi, srt[-1], quantile(srt, 0.5), hs[-1]),
+            (hist, edges, rid_edges, rows))
 
 
 # ---------------------------------------------------------------- VOLS
@@ -290,8 +345,27 @@ def vol_state(dates: list[str], vol: list[float]) -> dict:
     """Calmo / Transição / Estresse by the p50 / p85 of the vol history; transitions, spells and the timeline."""
     if len(vol) < 2:
         raise ValueError("histórico curto para estados de vol")
+    nat = native.module()
+    got = nat.garch_vol_state_core(vol, Q_LO, Q_HI) if nat is not None else None
+    q_lo, q_hi, st, counts, probs, rows, run = got if got is not None else _vol_state_core(vol, Q_LO, Q_HI)
+    states = []
+    for (sid, pt, en), (share, dur, mean_spell, n_spells) in zip(STATES, rows):
+        states.append({"id": sid, "pt": pt, "en": en, "share": share, "expected_duration": dur,
+                       "mean_spell": mean_spell, "spells": n_spells})
+    cur = st[-1]
+    return {"thresholds": {"p50": q_lo, "p85": q_hi}, "state": st, "current": cur, "current_spell": run,
+            "now": vol[-1], "delta_pp": vol[-1] - vol[-2], "counts": counts, "probs": probs, "states": states,
+            "phase": [[round(a, 3), round(b, 3), s] for a, b, s in zip(vol, vol[1:], st[1:])]}
+
+
+def _vol_state_core(vol: list[float], p_lo: float, p_hi: float) -> tuple:
+    """The numbers of vol_state(): (q_lo, q_hi, state per bar, transition counts, transition probabilities, per state
+    (share %, expected duration, mean spell, spells), current spell length). len(vol) ≥ 2.
+
+    Reference implementation of the Rust twin garch_vol_state_core (sidecar/native/src/garch.rs), which returns None
+    (and this runs) for non-float input or a NaN. Change both together; test_native_garch checks they agree."""
     srt = sorted(vol)
-    q_lo, q_hi = quantile(srt, Q_LO), quantile(srt, Q_HI)
+    q_lo, q_hi = quantile(srt, p_lo), quantile(srt, p_hi)
     st = [state_of(x, q_lo, q_hi) for x in vol]
     counts = [[0] * 3 for _ in range(3)]
     for a, b in zip(st, st[1:]):
@@ -306,16 +380,12 @@ def vol_state(dates: list[str], vol: list[float]) -> dict:
             spells[a].append(run)
             run = 1
     spells[st[-1]].append(run)   # the current spell (still open)
-    states = []
-    for i, (sid, pt, en) in enumerate(STATES):
+    rows = []
+    for i in range(len(STATES)):
         pii = probs[i][i]
-        states.append({"id": sid, "pt": pt, "en": en, "share": st.count(i) / len(st) * 100,
-                       "expected_duration": (1 / (1 - pii)) if pii is not None and pii < 1 else None,
-                       "mean_spell": sum(spells[i]) / len(spells[i]) if spells[i] else None, "spells": len(spells[i])})
-    cur = st[-1]
-    return {"thresholds": {"p50": q_lo, "p85": q_hi}, "state": st, "current": cur, "current_spell": run,
-            "now": vol[-1], "delta_pp": vol[-1] - vol[-2], "counts": counts, "probs": probs, "states": states,
-            "phase": [[round(a, 3), round(b, 3), s] for a, b, s in zip(vol, vol[1:], st[1:])]}
+        rows.append((st.count(i) / len(st) * 100, (1 / (1 - pii)) if pii is not None and pii < 1 else None,
+                     sum(spells[i]) / len(spells[i]) if spells[i] else None, len(spells[i])))
+    return q_lo, q_hi, st, counts, probs, rows, run
 
 
 # ---------------------------------------------------------------- data, cache and routes

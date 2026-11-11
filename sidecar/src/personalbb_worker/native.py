@@ -2,9 +2,17 @@
 scripts/build-native.ps1 (PyO3, abi3: one build for Python >= 3.12).
 
 What runs in Rust (each twin is bit-identical to its Python code, which stays the reference and the fallback):
-  - garch.fit: the GARCH(1,1) likelihood (garch.nll) called by the Nelder–Mead search, via GarchSeries;
-  - regimes.fit: the k-means rounds of the HMM start (regimes._kmeans_rounds) and the Baum–Welch EM with its final
-    E-step (regimes._em).
+  - garch: the GARCH(1,1) likelihood and the whole parameter search (GarchSeries), the variance filter, realised
+    vol, histogram and the numeric core of analyse / vol_state;
+  - regimes: the HMM start (features, k-means), Baum–Welch EM, Viterbi, input clipping and the analyse summary;
+  - perfstats (summary, drawdowns, monthly, rolling), techind (every indicator), calendar_br (business-day counts
+    over longer spans), bonds (float present value, yield bisection, day counts);
+  - dcf (sensitivity grids, reverse-DCF solves), dcfmc (the Monte Carlo draws, with pyrand.rs = random.Random);
+  - risk (covariance, Euler, VaR/ES cores), backtest (simulate, metrics, schedule), rulebt (indicators, HMM forward
+    filter, simulate, Monte Carlo paths, walk-forward grid).
+One Rust file per module in sidecar/native/src; sidecar/native/README.md lists what is routed and what stays in
+Python (I/O, handlers, Decimal and statistics.* arithmetic, rounding, dict assembly). A kernel returns None for
+input it cannot twin exactly (ints in a float series, NaN reaching a sort, …) and the Python code then answers.
 The kernels release the GIL while they run, so other requests keep their share of the worker.
 
 module() returns the extension or None: not built (source checkout, Linux CI), built for another ABI_VERSION (stale:
@@ -16,7 +24,7 @@ import os
 import threading
 from contextlib import contextmanager
 
-ABI_VERSION = 1  # must equal ABI_VERSION in sidecar/native/src/lib.rs
+ABI_VERSION = 3  # must equal ABI_VERSION in sidecar/native/src/lib.rs
 
 _lock = threading.Lock()
 _loaded = False
@@ -65,7 +73,8 @@ def status() -> dict:
     reason = "switched off (PERSONALBB_NATIVE=0)" if disabled else _reason
     return {"available": _mod is not None and not disabled, "disabled": disabled, "reason": reason,
             "abi": ABI_VERSION, "version": getattr(_mod, "__version__", None),
-            "file": getattr(_mod, "__file__", None), "kernels": ["garch.nll", "regimes.kmeans", "regimes.em"]}
+            "file": getattr(_mod, "__file__", None),
+            "kernels": sorted(n for n in dir(_mod) if not n.startswith("_") and n != "ABI_VERSION") if _mod else []}
 
 
 @contextmanager

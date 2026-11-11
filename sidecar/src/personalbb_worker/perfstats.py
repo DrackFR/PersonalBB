@@ -13,10 +13,16 @@ Definitions follow QuantStats where it has one: Sharpe/Sortino on excess returns
 Sortino uses the downside deviation over all periods, Omega at a 0 threshold, tail ratio = |p95 / p5|, Ulcer index =
 RMS of percentage drawdowns, VaR/CVaR historical at 95 %, kurtosis is excess kurtosis, capture ratios compare the
 compounded returns of the up / down benchmark periods.
+
+summary, drawdowns, monthly and rolling run in Rust when the extension is built (native.py; sidecar/native/src/
+perfstats.rs), bit-identical to the `_py` reference functions here; the kernel hands back to Python (returns None)
+for inputs outside what it twins exactly (non-ISO dates, NaN reaching a sort, a complex power, odd types).
 """
 
 import math
 from datetime import date
+
+from . import native
 
 
 def _rets(values: list[float]) -> list[float]:
@@ -94,6 +100,22 @@ def summary(dates: list[str], values: list[float], rf_index: list[float] | None 
     n = len(values)
     if n < 2 or not values[0]:
         return {"error": "série curta demais"}
+    nat = native.module()
+    if nat is not None:
+        out = nat.perfstats_summary(dates, values, rf_index, bench, periods)
+        if out is not None:
+            return out
+    return _summary_py(dates, values, rf_index, bench, periods)
+
+
+def _summary_py(dates: list[str], values: list[float], rf_index: list[float] | None = None,
+                bench: list[float | None] | None = None, periods: int = 252) -> dict:
+    """Reference implementation of the Rust twin (native/src/perfstats.rs, summary_core) that summary runs when the
+    extension is built (native.py) and the inputs are in its domain (the kernel returns None otherwise). Change
+    both together; test_native_perfstats checks that they agree exactly."""
+    n = len(values)
+    if n < 2 or not values[0]:
+        return {"error": "série curta demais"}
     rets = _rets(values)
     rf = _rets(rf_index) if rf_index and len(rf_index) == n else [0.0] * len(rets)
     ex = [r - f for r, f in zip(rets, rf)]
@@ -124,7 +146,7 @@ def summary(dates: list[str], values: list[float], rf_index: list[float] | None 
     payoff = (_mean(wins) / abs(_mean(loss))) if wins and loss else None
     monthly_r = _period_returns(dates, values, lambda d: d[:7])
     yearly_r = _period_returns(dates, values, lambda d: d[:4])
-    eps = drawdowns(dates, values, top=1000)
+    eps = _drawdowns_py(dates, values, top=1000)
     out = {
         "start": dates[0], "end": dates[-1], "days": days, "periods": periods,
         "total": total, "cagr": cagr, "vol": vol, "sharpe": sharpe, "sortino": sortino, "calmar": calmar,
@@ -169,6 +191,19 @@ def summary(dates: list[str], values: list[float], rf_index: list[float] | None 
 def drawdowns(dates: list[str], values: list[float], top: int = 5) -> list[dict]:
     """Drawdown episodes, deepest first: {start (peak), trough, end (recovery or None), depth, days (peak→recovery
     or →last date while still under water)}."""
+    if type(top) is int:
+        nat = native.module()
+        if nat is not None:  # out[:top] is the same for any |top| >= the episode count, hence the clamp
+            out = nat.perfstats_drawdowns(dates, values, max(min(top, 1 << 40), -(1 << 40)))
+            if out is not None:
+                return out
+    return _drawdowns_py(dates, values, top)
+
+
+def _drawdowns_py(dates: list[str], values: list[float], top: int = 5) -> list[dict]:
+    """Reference implementation of the Rust twin (native/src/perfstats.rs, drawdown_episodes) that drawdowns runs when the
+    extension is built (native.py) and the inputs are in its domain (the kernel returns None otherwise). Change
+    both together; test_native_perfstats checks that they agree exactly."""
     eps, peak_i, trough_i, in_dd = [], 0, 0, False
     peak = values[0] if values else 0
     for i, v in enumerate(values):
@@ -194,6 +229,18 @@ def drawdowns(dates: list[str], values: list[float], top: int = 5) -> list[dict]
 
 def monthly(dates: list[str], values: list[float]) -> list[dict]:
     """Calendar table: one row per year with 12 monthly returns (None = no data) and the year's total."""
+    nat = native.module()
+    if nat is not None:
+        out = nat.perfstats_monthly(dates, values)
+        if out is not None:
+            return out
+    return _monthly_py(dates, values)
+
+
+def _monthly_py(dates: list[str], values: list[float]) -> list[dict]:
+    """Reference implementation of the Rust twin (native/src/perfstats.rs, perfstats_monthly) that monthly runs when the
+    extension is built (native.py) and the inputs are in its domain (the kernel returns None otherwise). Change
+    both together; test_native_perfstats checks that they agree exactly."""
     m = _period_returns(dates, values, lambda d: d[:7])
     y = _period_returns(dates, values, lambda d: d[:4])
     rows = []
@@ -205,6 +252,19 @@ def monthly(dates: list[str], values: list[float]) -> list[dict]:
 def rolling(dates: list[str], values: list[float], window: int = 126, bench: list[float | None] | None = None,
             periods: int = 252) -> dict:
     """Rolling annualised Sharpe (rf = 0) and volatility, and beta when a benchmark is given, over `window` returns."""
+    nat = native.module()
+    if nat is not None:
+        out = nat.perfstats_rolling(dates, values, window, bench, periods)
+        if out is not None:
+            return out
+    return _rolling_py(dates, values, window, bench, periods)
+
+
+def _rolling_py(dates: list[str], values: list[float], window: int = 126, bench: list[float | None] | None = None,
+                periods: int = 252) -> dict:
+    """Reference implementation of the Rust twin (native/src/perfstats.rs, rolling_core) that rolling runs when the
+    extension is built (native.py) and the inputs are in its domain (the kernel returns None otherwise). Change
+    both together; test_native_perfstats checks that they agree exactly."""
     rets = _rets(values)
     b = [(y / x - 1) if x and y else None for x, y in zip(bench, bench[1:])] if bench and len(bench) == len(values) else None
     out = {"dates": [], "sharpe": [], "vol": [], "beta": [] if b else None}

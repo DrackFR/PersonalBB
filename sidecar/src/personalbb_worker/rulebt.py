@@ -46,6 +46,13 @@ strategy returns (block 21 sessions, N = 500, fixed seed 7) → percentiles of C
 and of trailing the CDI.
 
 Results are cached in the kv table per parameters, keyed by the last bar date, the number of bars and the last close.
+
+Rust kernels (sidecar/native/src/rulebt.rs, through native.py): the indicators, the HMM forward filter and the GARCH
+paths between refits, directions, targets, the bar-by-bar simulation, the walk-forward grid runs and selection, the
+Monte Carlo paths, Sortino and the exposure shares run as bit-identical Rust twins when the extension is built; each
+public function below keeps its Python reference (`_name`) and falls back to it when the kernel is absent or returns
+None (an argument of a type the twin does not cover). garch.fit / regimes.fit / backtest.metrics stay calls into
+their modules.
 """
 
 import math
@@ -54,7 +61,7 @@ import time
 from bisect import bisect_left
 from datetime import date, timedelta
 
-from . import kvcache
+from . import kvcache, native
 from .backtest import metrics as _base_metrics
 
 ANN = 252
@@ -75,9 +82,24 @@ WF_MAX_COMBOS = 144
 LONG_KEYS = ("alta", "lateral")
 
 
+def _kernel(name: str):
+    """The Rust twin `rulebt_<name>` when the extension is loaded (native.py), else None. A kernel returns None for
+    arguments it does not cover; the caller then runs its Python reference."""
+    nat = native.module()
+    return getattr(nat, "rulebt_" + name, None) if nat is not None else None
+
+
 # ---------------------------------------------------------------- indicators (all causal: value at i uses ≤ i)
 
 def sma(x: list[float], n: int) -> list[float | None]:
+    k = _kernel("sma")
+    out = k(x, n) if k is not None else None
+    return out if out is not None else _sma(x, n)
+
+
+def _sma(x: list[float], n: int) -> list[float | None]:
+    """Reference implementation of the Rust twin rulebt_sma (sidecar/native/src/rulebt.rs) that sma runs when the
+    extension is built (native.py). Change both together; test_native_rulebt checks that they agree exactly."""
     out: list[float | None] = []
     s = 0.0
     for i, v in enumerate(x):
@@ -89,11 +111,27 @@ def sma(x: list[float], n: int) -> list[float | None]:
 
 
 def log_returns(c: list[float]) -> list[float | None]:
+    k = _kernel("log_returns")
+    out = k(c) if k is not None else None
+    return out if out is not None else _log_returns(c)
+
+
+def _log_returns(c: list[float]) -> list[float | None]:
+    """Reference implementation of the Rust twin rulebt_log_returns (sidecar/native/src/rulebt.rs). Change both
+    together; test_native_rulebt checks that they agree exactly."""
     return [None] + [math.log(b / a) for a, b in zip(c, c[1:])]
 
 
 def ewma_sigma(r: list[float | None], lam: float = LAMBDA, seed: int = EWMA_SEED) -> list[float | None]:
     """Annualised next-session σ known at close i (None until `seed` returns exist)."""
+    k = _kernel("ewma_sigma")
+    out = k(r, lam, seed) if k is not None else None
+    return out if out is not None else _ewma_sigma(r, lam, seed)
+
+
+def _ewma_sigma(r: list[float | None], lam: float = LAMBDA, seed: int = EWMA_SEED) -> list[float | None]:
+    """Reference implementation of the Rust twin rulebt_ewma_sigma (sidecar/native/src/rulebt.rs). Change both
+    together; test_native_rulebt checks that they agree exactly."""
     out: list[float | None] = [None] * len(r)
     var = None
     buf: list[float] = []
@@ -113,6 +151,14 @@ def ewma_sigma(r: list[float | None], lam: float = LAMBDA, seed: int = EWMA_SEED
 
 def refit_points(dates: list[str], first: int) -> list[int]:
     """Bar indices where the expanding fits run: `first`, then the first session of each later calendar year."""
+    k = _kernel("refit_points")
+    out = k(dates, first) if k is not None else None
+    return out if out is not None else _refit_points(dates, first)
+
+
+def _refit_points(dates: list[str], first: int) -> list[int]:
+    """Reference implementation of the Rust twin rulebt_refit_points (sidecar/native/src/rulebt.rs). Change both
+    together; test_native_rulebt checks that they agree exactly."""
     pts = [first]
     for i in range(first + 1, len(dates)):
         if dates[i][:4] != dates[i - 1][:4]:
@@ -140,20 +186,48 @@ def garch_sigma(r: list[float | None], mode: str, first: int, dates: list[str]) 
             p = garch.fit(xs)
             segs.append((j, pts[k + 1] if k + 1 < len(pts) else n, p, lo))
             fits.append({"date": dates[j], "n": p["n"], "persistence": p["persistence"], "method": p["method"]})
-    for j, end, p, lo in segs:
-        mu, w, a, b = p["mu"], p["omega"], p["alpha"], p["beta"]
-        h = p["sample_var"]
-        start = 1 if lo is None else lo
+    paths = [(j, end, 1 if lo is None else lo, p["mu"], p["omega"], p["alpha"], p["beta"], p["sample_var"])
+             for j, end, p, lo in segs]
+    k = _kernel("garch_paths")
+    res = k(r, paths) if k is not None else None
+    if res is not None:
+        out = res
+    else:
+        out = _garch_paths(r, paths, out)
+    return out, fits
+
+
+def _garch_paths(r: list[float | None], paths: list[tuple], out: list[float | None] | None = None) -> list[float | None]:
+    """The GARCH filter of each segment (j, end, start, mu, omega, alpha, beta, h0): run from `start` with h0, σ
+    written from j on (into `out`, a fresh [None] * len(r) when not given).
+
+    Reference implementation of the Rust twin rulebt_garch_paths (sidecar/native/src/rulebt.rs) that garch_sigma runs
+    when the extension is built (native.py). Change both together; test_native_rulebt checks that they agree exactly."""
+    if out is None:
+        out = [None] * len(r)
+    for j, end, start, mu, w, a, b, h in paths:
         for i in range(start, end):
             x = r[i]
             h = w + a * (x - mu) ** 2 + b * h
             if i >= j:
                 out[i] = math.sqrt(max(h, 0.0) * ANN)
-    return out, fits
+    return out
 
 
 def _clip_bounds(x: list[float]) -> tuple[float, float] | None:
     """The robust clip of regimes.prepare (median ± 10·1.4826·MAD of the non-zero returns) computed on a fit window."""
+    k = _kernel("clip_bounds")
+    if k is not None:
+        from .regimes import CLIP_MADS
+        res = k(x, CLIP_MADS)
+        if res is not None:
+            return res[0]
+    return _clip_bounds_py(x)
+
+
+def _clip_bounds_py(x: list[float]) -> tuple[float, float] | None:
+    """Reference implementation of the Rust twin rulebt_clip_bounds (sidecar/native/src/rulebt.rs). Change both
+    together; test_native_rulebt checks that they agree exactly."""
     nz = sorted(v for v in x if v != 0.0)
     if not nz:
         return None
@@ -172,8 +246,26 @@ def _clip_bounds(x: list[float]) -> tuple[float, float] | None:
     return med - CLIP_MADS * sc, med + CLIP_MADS * sc
 
 
+def _filtered_states(xs: list[float], f: dict, bounds, k: int, skip: int = 0) -> list[int]:
+    """Index of the most probable filtered state (`max(range(k), …)`: the first on ties) after each return, from
+    step `skip` on."""
+    kern = _kernel("forward_states")
+    out = kern(xs, f["means"], f["vars"], f["A"], f["pi"], bounds, k, skip) if kern is not None else None
+    return out if out is not None else _filtered_states_py(xs, f, bounds, k, skip)
+
+
+def _filtered_states_py(xs: list[float], f: dict, bounds, k: int, skip: int = 0) -> list[int]:
+    """Reference implementation of the Rust twin rulebt_forward_states (sidecar/native/src/rulebt.rs) that
+    hmm_states runs when the extension is built (native.py). Change both together; test_native_rulebt checks that
+    they agree exactly."""
+    return [max(range(k), key=lambda s: p[s]) for p in _forward(xs, f, bounds)[skip:]]
+
+
 def _forward(xs: list[float], f: dict, bounds, alpha0=None):
-    """Forward (filtered) state probabilities after each return; zero returns are missing observations."""
+    """Forward (filtered) state probabilities after each return; zero returns are missing observations.
+
+    Reference implementation of the Rust twin rulebt_forward (sidecar/native/src/rulebt.rs; hmm_states uses its
+    argmax form, rulebt_forward_states). Change both together; test_native_rulebt checks that they agree exactly."""
     K = len(f["means"])
     A = f["A"]
     cols = list(zip(*A))
@@ -209,9 +301,8 @@ def hmm_states(r: list[float | None], k: int, mode: str, first: int, dates: list
         xs = [x for x in r[1:]]
         f = regimes.fit(xs, k)
         keys = regimes.label_states(f["means"], [math.sqrt(v) for v in f["vars"]])
-        probs = _forward(xs, f, _clip_bounds(xs))
-        for i, p in enumerate(probs, start=1):
-            out[i] = keys[max(range(k), key=lambda j: p[j])]
+        for i, s in enumerate(_filtered_states(xs, f, _clip_bounds(xs), k), start=1):
+            out[i] = keys[s]
         fits.append({"date": dates[-1], "n": len(xs), "states": _fit_summary(f, keys), "full": True})
         return out, fits
     pts = refit_points(dates, first)
@@ -222,11 +313,8 @@ def hmm_states(r: list[float | None], k: int, mode: str, first: int, dates: list
         keys = regimes.label_states(f["means"], [math.sqrt(v) for v in f["vars"]])
         bounds = _clip_bounds(xs)
         end = pts[kk + 1] if kk + 1 < len(pts) else n
-        probs = _forward(xs + r[j + 1:end], f, bounds)
-        for off, p in enumerate(probs):
-            i = lo + off
-            if i >= j:
-                out[i] = keys[max(range(k), key=lambda s: p[s])]
+        for i, s in enumerate(_filtered_states(xs + r[j + 1:end], f, bounds, k, j - lo), start=j):
+            out[i] = keys[s]
         fits.append({"date": dates[j], "n": len(xs), "states": _fit_summary(f, keys)})
     return out, fits
 
@@ -238,8 +326,28 @@ def _fit_summary(f: dict, keys: list[str]) -> list[dict]:
 
 # ---------------------------------------------------------------- signals
 
+def _rule_args(rules: dict) -> tuple:
+    """The active rules as the Rust kernels take them: (fast, slow, pma, mom, momref is CDI), None for an inactive one
+    (the same truthiness tests and `f, s = rules["ma"]` unpacking as _directions)."""
+    ma = rules.get("ma")
+    f, s = ma if ma else (None, None)
+    return f, s, rules.get("pma") or None, rules.get("mom") or None, rules.get("momref") == "CDI"
+
+
 def directions(c: list[float], rules: dict, cdi_idx: list[float] | None, regime: list[str | None] | None) -> list[int | None]:
     """Combined direction at each close: +1 / −1 when every active rule agrees, 0 otherwise, None while warming up."""
+    k = _kernel("directions")
+    if k is not None:
+        ra = _rule_args(rules)
+        out = k(c, ra, cdi_idx if ra[3] and ra[4] else None, regime, LONG_KEYS)
+        if out is not None:
+            return out
+    return _directions(c, rules, cdi_idx, regime)
+
+
+def _directions(c: list[float], rules: dict, cdi_idx: list[float] | None, regime: list[str | None] | None) -> list[int | None]:
+    """Reference implementation of the Rust twin rulebt_directions (sidecar/native/src/rulebt.rs). Change both
+    together; test_native_rulebt checks that they agree exactly."""
     n = len(c)
     parts: list[list[int | None]] = []
     if rules.get("ma"):
@@ -281,6 +389,14 @@ def directions(c: list[float], rules: dict, cdi_idx: list[float] | None, regime:
 
 def targets(direction: list[int | None], sigma: list[float | None] | None, side: str, vt: float | None, cap: float) -> list[float | None]:
     """Desired exposure decided at each close (fraction of equity, signed)."""
+    k = _kernel("targets")
+    out = k(direction, sigma, side, vt, cap) if k is not None else None
+    return out if out is not None else _targets(direction, sigma, side, vt, cap)
+
+
+def _targets(direction: list[int | None], sigma: list[float | None] | None, side: str, vt: float | None, cap: float) -> list[float | None]:
+    """Reference implementation of the Rust twin rulebt_targets (sidecar/native/src/rulebt.rs). Change both together;
+    test_native_rulebt checks that they agree exactly."""
     out: list[float | None] = []
     for i, d in enumerate(direction):
         if d is None:
@@ -310,6 +426,30 @@ def simulate(dates: list[str], c: list[float], o: list[float | None], cash_r: li
              band: float = 0.0) -> dict:
     """Daily equity from the close of `start` (1.0, flat). want[i] = exposure decided at close i, executed at the open
     (or close) of i+1. Returns equity, exposure at each close, trades and cost totals."""
+    kern = _kernel("simulate")
+    res = kern(c, o, cash_r, want, start, len(dates), exec_mode, cost_bps, slip_bps, borrow, band) if kern is not None else None
+    if res is None:
+        return _simulate(dates, c, o, cash_r, want, start, exec_mode, cost_bps, slip_bps, borrow, band)
+    eq, expo, held, rows, costs, turnover, executions, no_open = res
+    trades: list[dict] = []
+    for e_i, e_open, side, x_i, x_kind, ret, px_ret, sessions, is_open in rows:
+        # prices, dates and the exposure are the caller's own objects (an int want or price stays an int)
+        tr = {"entry": dates[e_i], "entry_px": (o if e_open else c)[e_i], "side": side, "exposure": want[e_i - 1],
+              "exit": dates[x_i] if x_kind < 2 else dates[-1],
+              "exit_px": (o if x_kind == 0 else c)[x_i] if x_kind < 2 else c[-1],
+              "ret": ret, "px_ret": px_ret, "sessions": sessions}
+        if is_open:
+            tr["open"] = True
+        trades.append(tr)
+    return {"equity": eq, "exposure": expo, "held": held, "trades": trades, "costs": costs, "turnover": turnover,
+            "executions": executions, "no_open": no_open}
+
+
+def _simulate(dates: list[str], c: list[float], o: list[float | None], cash_r: list[float], want: list[float | None],
+              start: int, exec_mode: str = "OPEN", cost_bps: float = 5.0, slip_bps: float = 5.0, borrow: float = 0.0,
+              band: float = 0.0) -> dict:
+    """Reference implementation of the Rust twin rulebt_simulate (sidecar/native/src/rulebt.rs; the trade dicts are
+    built by simulate). Change both together; test_native_rulebt checks that they agree exactly."""
     k = (cost_bps + slip_bps) / 1e4
     fee_d = borrow / 100 / ANN
     E, A, last = 1.0, 0.0, 0.0
@@ -383,6 +523,18 @@ def simulate(dates: list[str], c: list[float], o: list[float | None], cash_r: li
 def perf(values: list[float], dates: list[str], rf_index: list[float]) -> tuple[dict, list[float]]:
     """backtest.metrics (total, CAGR, vol, Sharpe vs the rf index, max DD) + Sortino and Calmar."""
     m, dd = _base_metrics(values, dates, rf_index)
+    k = _kernel("sortino")
+    res = k(values, rf_index) if k is not None else None
+    sortino = res[0] if res is not None else _sortino(values, rf_index)
+    calmar = (m["cagr"] / abs(m["max_drawdown"])) if m["cagr"] is not None and m["max_drawdown"] < 0 else None
+    return m | {"sortino": sortino, "calmar": calmar}, dd
+
+
+def _sortino(values: list[float], rf_index: list[float]) -> float | None:
+    """Sortino of the daily excess over the rf index (None without returns or downside).
+
+    Reference implementation of the Rust twin rulebt_sortino (sidecar/native/src/rulebt.rs) that perf runs when the
+    extension is built (native.py). Change both together; test_native_rulebt checks that they agree exactly."""
     rets = [b / a - 1 for a, b in zip(values, values[1:]) if a]
     rf = [b / a - 1 for a, b in zip(rf_index, rf_index[1:])]
     ex = [r - f for r, f in zip(rets, rf)]
@@ -390,28 +542,40 @@ def perf(values: list[float], dates: list[str], rf_index: list[float]) -> tuple[
     if ex:
         down = math.sqrt(sum(min(x, 0.0) ** 2 for x in ex) / len(ex) * ANN)
         sortino = (sum(ex) / len(ex) * ANN / down) if down > 0 else None
-    calmar = (m["cagr"] / abs(m["max_drawdown"])) if m["cagr"] is not None and m["max_drawdown"] < 0 else None
-    return m | {"sortino": sortino, "calmar": calmar}, dd
+    return sortino
 
 
 def trade_stats(trades: list[dict], exposure_held: list[float], years: float, sim: dict) -> dict:
     closed = [t for t in trades if not t.get("open")]
     wins = [t for t in closed if t["ret"] > 0]
-    n = len(exposure_held) or 1
-    return {
+    out = {
         "trades": len(trades), "closed": len(closed),
         "win_rate": len(wins) / len(closed) if closed else None,
         "avg_trade": sum(t["ret"] for t in closed) / len(closed) if closed else None,
         "avg_win": sum(t["ret"] for t in wins) / len(wins) if wins else None,
         "avg_loss": (sum(t["ret"] for t in closed if t["ret"] <= 0) / (len(closed) - len(wins))) if len(closed) > len(wins) else None,
         "avg_sessions": sum(t["sessions"] for t in trades) / len(trades) if trades else None,
-        "exposure": sum(abs(x) for x in exposure_held) / n,
-        "time_in_market": sum(1 for x in exposure_held if abs(x) > 1e-9) / n,
-        "long_share": sum(1 for x in exposure_held if x > 1e-9) / n,
-        "short_share": sum(1 for x in exposure_held if x < -1e-9) / n,
+    }
+    k = _kernel("held_stats")
+    res = k(exposure_held) if k is not None else None
+    exposure, in_market, long_share, short_share = res if res is not None else _held_stats(exposure_held)
+    return out | {
+        "exposure": exposure, "time_in_market": in_market, "long_share": long_share, "short_share": short_share,
         "turnover_ann": sim["turnover"] / years if years > 0 else None,
         "costs": sim["costs"], "executions": sim["executions"],
     }
+
+
+def _held_stats(exposure_held: list[float]) -> tuple[float, float, float, float]:
+    """(average |exposure|, time in market, long share, short share) of the exposures held over each session.
+
+    Reference implementation of the Rust twin rulebt_held_stats (sidecar/native/src/rulebt.rs) that trade_stats runs
+    when the extension is built (native.py). Change both together; test_native_rulebt checks that they agree exactly."""
+    n = len(exposure_held) or 1
+    return (sum(abs(x) for x in exposure_held) / n,
+            sum(1 for x in exposure_held if abs(x) > 1e-9) / n,
+            sum(1 for x in exposure_held if x > 1e-9) / n,
+            sum(1 for x in exposure_held if x < -1e-9) / n)
 
 
 def _segment(series: dict[str, list[float] | None], dates: list[str], a: int, b: int, cdi: list[float]) -> dict:
@@ -436,6 +600,14 @@ def quantile(xs: list[float], q: float) -> float:
 
 
 def _hist(xs: list[float], bins: int = 24) -> dict:
+    k = _kernel("hist")
+    res = k(xs, bins) if k is not None else None
+    return {"edges": res[0], "counts": res[1]} if res is not None else _hist_py(xs, bins)
+
+
+def _hist_py(xs: list[float], bins: int = 24) -> dict:
+    """Reference implementation of the Rust twin rulebt_hist (sidecar/native/src/rulebt.rs). Change both together;
+    test_native_rulebt checks that they agree exactly."""
     lo, hi = min(xs), max(xs)
     if hi - lo < 1e-12:
         hi = lo + 1e-6
@@ -449,9 +621,30 @@ def _hist(xs: list[float], bins: int = 24) -> dict:
 def monte_carlo(rets: list[float], days: int, n_paths: int = MC_DEFAULT, block: int = BLOCK_DEFAULT, seed: int = MC_SEED,
                 cdi_cagr: float | None = None) -> dict:
     """Circular block bootstrap of daily returns: CAGR (over the same calendar span) and max drawdown per path."""
-    rng = random.Random(seed)
     n = len(rets)
     years = days / 365.25
+    k = _kernel("mc_paths")
+    res = k(rets, years, n_paths, block, seed) if k is not None else None
+    cagrs, mdds, finals = res if res is not None else _mc_paths(rets, years, n_paths, block, seed)
+    qs = (0.05, 0.25, 0.5, 0.75, 0.95)
+    return {
+        "n": n_paths, "block": block, "seed": seed, "sessions": n,
+        "cagr": {f"p{int(q * 100)}": quantile(cagrs, q) for q in qs} | {"mean": sum(cagrs) / n_paths},
+        "max_drawdown": {f"p{int(q * 100)}": quantile(mdds, q) for q in qs} | {"mean": sum(mdds) / n_paths},
+        "prob_loss": sum(1 for f in finals if f < 1) / n_paths,
+        "prob_below_cdi": (sum(1 for g in cagrs if g < cdi_cagr) / n_paths) if cdi_cagr is not None else None,
+        "hist_cagr": _hist(cagrs), "hist_mdd": _hist(mdds),
+    }
+
+
+def _mc_paths(rets: list[float], years: float, n_paths: int, block: int, seed: int) -> tuple[list, list, list]:
+    """(CAGR, max drawdown, final value) of each bootstrap path.
+
+    Reference implementation of the Rust twin rulebt_mc_paths (sidecar/native/src/rulebt.rs) that monte_carlo runs
+    when the extension is built (native.py). Change both together; test_native_rulebt checks that they agree exactly.
+    (The twin raises ValueError for block < 1, where this loops forever.)"""
+    rng = random.Random(seed)
+    n = len(rets)
     cagrs, mdds, finals = [], [], []
     for _ in range(n_paths):
         v, peak, mdd, got = 1.0, 1.0, 0.0, 0
@@ -467,18 +660,12 @@ def monte_carlo(rets: list[float], days: int, n_paths: int = MC_DEFAULT, block: 
         finals.append(v)
         cagrs.append(v ** (1 / years) - 1 if years > 0 and v > 0 else -1.0)
         mdds.append(mdd)
-    qs = (0.05, 0.25, 0.5, 0.75, 0.95)
-    return {
-        "n": n_paths, "block": block, "seed": seed, "sessions": n,
-        "cagr": {f"p{int(q * 100)}": quantile(cagrs, q) for q in qs} | {"mean": sum(cagrs) / n_paths},
-        "max_drawdown": {f"p{int(q * 100)}": quantile(mdds, q) for q in qs} | {"mean": sum(mdds) / n_paths},
-        "prob_loss": sum(1 for f in finals if f < 1) / n_paths,
-        "prob_below_cdi": (sum(1 for g in cagrs if g < cdi_cagr) / n_paths) if cdi_cagr is not None else None,
-        "hist_cagr": _hist(cagrs), "hist_mdd": _hist(mdds),
-    }
+    return cagrs, mdds, finals
 
 
 # ---------------------------------------------------------------- walk-forward
+
+_SIM_KEYS = {"exec_mode", "cost_bps", "slip_bps", "borrow", "band"}
 
 def walk_forward(dates, c, o, cash_r, cdi_idx, rules, regime, sigma, side, vt, cap, start, sim_kw) -> dict | None:
     """Anchored yearly re-selection of the MA / price-MA / momentum parameters by in-sample Sharpe."""
@@ -495,14 +682,17 @@ def walk_forward(dates, c, o, cash_r, cdi_idx, rules, regime, sigma, side, vt, c
     for key, vals in grids:
         combos = [cb | {key: v} for cb in combos for v in vals]
     combos = combos[:WF_MAX_COMBOS]
-    runs = []
-    for cb in combos:
-        rl = rules | cb
-        d = directions(c, rl, cdi_idx, regime)
-        w = targets(d, sigma, side, vt, cap)
-        s = simulate(dates, c, o, cash_r, w, start, **sim_kw)
-        e = s["equity"]
-        runs.append({"params": cb, "rets": [b / a - 1 for a, b in zip(e, e[1:])], "expo": s["exposure"]})
+    rule_sets = [rules | cb for cb in combos]
+    runs = None
+    kern = _kernel("wf_runs")
+    if kern is not None and set(sim_kw) <= _SIM_KEYS:
+        args = [_rule_args(rl) for rl in rule_sets]
+        runs = kern(c, o, cash_r, cdi_idx if any(a[3] and a[4] for a in args) else None, args, regime, LONG_KEYS,
+                    sigma, side, vt, cap, start, len(dates), sim_kw.get("exec_mode", "OPEN"),
+                    sim_kw.get("cost_bps", 5.0), sim_kw.get("slip_bps", 5.0), sim_kw.get("borrow", 0.0),
+                    sim_kw.get("band", 0.0))
+    if runs is None:
+        runs = _wf_runs(dates, c, o, cash_r, cdi_idx, rule_sets, regime, sigma, side, vt, cap, start, sim_kw)
     td = dates[start:]
     rf = [b / a - 1 for a, b in zip(cdi_idx[start:], cdi_idx[start + 1:])] if cdi_idx else [0.0] * (len(td) - 1)
     year_first = {}
@@ -514,11 +704,50 @@ def walk_forward(dates, c, o, cash_r, cdi_idx, rules, regime, sigma, side, vt, c
     if not oos_years:
         return {"years": [], "note": "período curto: o walk-forward precisa de 2 anos completos dentro da amostra"}
     k = (sim_kw.get("cost_bps", 0) + sim_kw.get("slip_bps", 0)) / 1e4
-    stitched, sel, prev = [], [], None
+    spans = []
     for yi, y in enumerate(oos_years):
         a = year_first[y] - 1
         b = (year_first[oos_years[yi + 1]] - 1) if yi + 1 < len(oos_years) else len(td) - 1
+        spans.append((a, b))
+    select = getattr(runs, "select", None)   # the Rust RulebtWfRuns keeps the grid's series on its side
+    res = select(rf, spans, k) if select is not None else None
+    if res is None:
+        if select is not None:
+            runs = [runs.run(j) for j in range(len(runs))]
+        res = _wf_select([r for r, _ in runs], [e for _, e in runs], rf, spans, k)
+    picks, eq = res
+    sel = [{"year": int(y), "params": combos[best], "is_sharpe": score, "ret": ret}
+           for y, (best, score, ret) in zip(oos_years, picks)]
+    a0 = year_first[oos_years[0]] - 1
+    wf_dates = td[a0:a0 + len(eq)]
+    return {"years": sel, "start": wf_dates[0], "dates": wf_dates, "equity": eq, "grid": len(combos), "_a0": a0}
 
+
+def _wf_runs(dates, c, o, cash_r, cdi_idx, rule_sets, regime, sigma, side, vt, cap, start, sim_kw) -> list[tuple]:
+    """(daily strategy returns, exposure) of each rule set over the whole test.
+
+    Reference implementation of the Rust twin rulebt_wf_runs (sidecar/native/src/rulebt.rs) that walk_forward runs
+    when the extension is built (native.py). Change both together; test_native_rulebt checks that they agree exactly."""
+    runs = []
+    for rl in rule_sets:
+        d = directions(c, rl, cdi_idx, regime)
+        w = targets(d, sigma, side, vt, cap)
+        s = simulate(dates, c, o, cash_r, w, start, **sim_kw)
+        e = s["equity"]
+        runs.append(([b / a - 1 for a, b in zip(e, e[1:])], s["exposure"]))
+    return runs
+
+
+def _wf_select(rets: list[list[float]], expos: list[list[float]], rf: list[float], spans: list[tuple[int, int]],
+               k: float) -> tuple[list[tuple], list[float]]:
+    """For each out-of-sample span [a, b) of the return lists: the rule set with the best Sharpe on the returns before
+    a, its score and its return over the span (a switch pays k × the change of exposure); and the stitched equity.
+
+    Reference implementation of the Rust twin RulebtWfRuns.select (sidecar/native/src/rulebt.rs) that walk_forward
+    runs when the extension is built (native.py). Change both together; test_native_rulebt checks that they agree
+    exactly."""
+    stitched, picks, prev = [], [], None
+    for a, b in spans:
         def sharpe(r):
             ex = [x - f for x, f in zip(r[:a], rf[:a])]
             if len(ex) < 60:
@@ -526,22 +755,19 @@ def walk_forward(dates, c, o, cash_r, cdi_idx, rules, regime, sigma, side, vt, c
             m = sum(ex) / len(ex)
             sd = math.sqrt(sum((x - m) ** 2 for x in ex) / (len(ex) - 1))
             return m / sd * math.sqrt(ANN) if sd > 0 else -math.inf
-        scores = [sharpe(rn["rets"]) for rn in runs]
-        best = max(range(len(runs)), key=lambda j: scores[j])
-        seg = list(runs[best]["rets"][a:b])
+        scores = [sharpe(r) for r in rets]
+        best = max(range(len(rets)), key=lambda j: scores[j])
+        seg = list(rets[best][a:b])
         if prev is not None and prev != best and seg:
-            dpos = abs(runs[best]["expo"][a] - runs[prev]["expo"][a])
+            dpos = abs(expos[best][a] - expos[prev][a])
             seg[0] = (1 + seg[0]) * (1 - k * dpos) - 1
         stitched += seg
-        sel.append({"year": int(y), "params": runs[best]["params"], "is_sharpe": scores[best],
-                    "ret": math.prod(1 + x for x in seg) - 1 if seg else None})
+        picks.append((best, scores[best], math.prod(1 + x for x in seg) - 1 if seg else None))
         prev = best
-    a0 = year_first[oos_years[0]] - 1
     eq = [1.0]
     for x in stitched:
         eq.append(eq[-1] * (1 + x))
-    wf_dates = td[a0:a0 + len(eq)]
-    return {"years": sel, "start": wf_dates[0], "dates": wf_dates, "equity": eq, "grid": len(combos), "_a0": a0}
+    return picks, eq
 
 
 # ---------------------------------------------------------------- data

@@ -35,7 +35,7 @@ import random
 import statistics
 from datetime import date
 
-from . import dcf
+from . import dcf, native
 
 N_DEFAULT, N_MIN, N_MAX = 2000, 100, 20000
 SEED_DEFAULT = 7
@@ -119,9 +119,25 @@ class Base:
         self.timing, _ = dcf.date_timing(date.fromisoformat(st["base_end"]), n,
                                          date.fromisoformat(out["basis"]["valuation_date"]))
 
+    def _native_args(self) -> tuple:
+        """The base as the Rust kernels take it (read at call time, so the kernels see the current attributes)."""
+        ctx = (self.rev0, self.nwc0, self.timing, self.net_debt, self.minorities, self.nonop, self.shares, self.price,
+               self.mid, self.n)
+        return ctx, [self.drv[k] for k in dcf.DRIVERS], self.wacc, self.g, self.exit, self.method == "gordon"
+
     def value(self, dg=0.0, dm=0.0, fc=1.0, dw=0.0, dgt=0.0) -> tuple[float | None, str | None]:
         """(per-share value, None) or (None, rejection reason) with the drivers perturbed: growth/margin +pp, capex ×fc,
         WACC/g +pp. All zero / 1.0 is the engine's own computation."""
+        nat = native.module()
+        if nat is not None:
+            r = nat.dcfmc_value(self._native_args(), dg, dm, fc, dw, dgt)
+            if r is not None:
+                return r
+        return self._value(dg, dm, fc, dw, dgt)
+
+    def _value(self, dg=0.0, dm=0.0, fc=1.0, dw=0.0, dgt=0.0) -> tuple[float | None, str | None]:
+        """Reference implementation of the Rust twin dcfmc_value (sidecar/native/src/dcfmc.rs) — change both
+        together; test_native_dcfmc checks that they agree exactly."""
         w, gg = self.wacc + dw, self.g + dgt
         if w <= 0:
             return None, "wacc_nonpositive"
@@ -238,22 +254,7 @@ def simulate(out: dict, n: int = N_DEFAULT, seed: int = SEED_DEFAULT, sd_overrid
         if x is not None:
             sds[k] = {"sd": float(x), "source": "user", "n_hist": sds[k]["n_hist"]}
     use_g = base.method == "gordon"
-    rng = random.Random(seed)
-    vals: list[float] = []
-    rej = {k: 0 for k in REASONS}
-    for _ in range(n):
-        dg = rng.gauss(0.0, sds["growth"]["sd"])        # always draw all five: a σ change keeps the other streams
-        dm = rng.gauss(0.0, sds["margin"]["sd"])
-        fc = math.exp(rng.gauss(0.0, sds["capex"]["sd"]))
-        dw = rng.gauss(0.0, sds["wacc"]["sd"])
-        dgt = rng.gauss(0.0, sds["g"]["sd"]) if use_g else 0.0
-        if not use_g:
-            rng.gauss(0.0, 1.0)
-        v, why = base.value(dg, dm, fc, dw, dgt)
-        if why:
-            rej[why] += 1
-        else:
-            vals.append(v)
+    vals, rej = _draws(base, n, seed, sds, use_g)
     valid = len(vals)
     price = base.price if (base.price or 0) > 0 else None
     res = {"available": True, "ticker": out.get("ticker"), "name": out.get("name"), "model": out.get("model"),
@@ -304,29 +305,93 @@ def simulate(out: dict, n: int = N_DEFAULT, seed: int = SEED_DEFAULT, sd_overrid
                                        "No price: value distribution without probability or upside vs price."))
     if valid >= 2:
         xs = sorted(vals)
+        share, pcts, hist, prob, ups = _summary(xs, price)
         res["stats"] = {"mean": statistics.fmean(xs), "sd": statistics.stdev(xs), "min": xs[0], "max": xs[-1],
-                        "share_nonpositive": sum(1 for x in xs if x <= 0) / valid}
-        res["percentiles"] = {f"p{p}": percentile(xs, p) for p in PCTS}
-        lo, hi = percentile(xs, 1), percentile(xs, 99)
-        if hi > lo:
-            w = (hi - lo) / BINS
-            counts, under, over = [0] * BINS, 0, 0
-            for x in xs:
-                if x < lo:
-                    under += 1
-                elif x > hi:
-                    over += 1
-                else:
-                    counts[min(BINS - 1, int((x - lo) / w))] += 1
-            res["histogram"] = {"edges": [lo + w * i for i in range(BINS + 1)], "counts": counts, "under": under, "over": over,
-                                "range": "P1–P99"}
-        else:
-            res["histogram"] = {"edges": [lo, hi], "counts": [valid], "under": 0, "over": 0, "range": "P1–P99"}
+                        "share_nonpositive": share}
+        res["percentiles"] = pcts
+        res["histogram"] = hist
         if price:
-            res["prob_above_price"] = sum(1 for x in xs if x > price) / valid
-            res["upside_percentiles"] = {f"p{p}": (percentile(xs, p) / price - 1) * 100 for p in PCTS}
+            res["prob_above_price"] = prob
+            res["upside_percentiles"] = ups
     res["tornado"] = tornado(base, sds, use_g)
     return res
+
+
+def _draws(base: Base, n: int, seed: int, sds: dict, use_g: bool) -> tuple[list[float], dict[str, int]]:
+    """The Monte Carlo loop: valid per-share values in draw order and the rejection count per reason (native kernel
+    when built; any int seed random.Random accepts as an int — other seeds and sizes run in Python)."""
+    nat = native.module()
+    if nat is not None and type(seed) is int and abs(seed) < 2 ** 127 and type(n) is int and n >= 0:
+        r = nat.dcfmc_simulate(base._native_args(), n, seed, [sds[k]["sd"] for k in ("growth", "margin", "capex", "wacc", "g")],
+                               use_g)
+        if r is not None:
+            return r[0], dict(zip(REASONS, r[1]))
+    return _draws_ref(base, n, seed, sds, use_g)
+
+
+def _draws_ref(base: Base, n: int, seed: int, sds: dict, use_g: bool) -> tuple[list[float], dict[str, int]]:
+    """Reference implementation of the Rust twin dcfmc_simulate (sidecar/native/src/dcfmc.rs) — change both
+    together; test_native_dcfmc checks that they agree exactly."""
+    rng = random.Random(seed)
+    vals: list[float] = []
+    rej = {k: 0 for k in REASONS}
+    for _ in range(n):
+        dg = rng.gauss(0.0, sds["growth"]["sd"])        # always draw all five: a σ change keeps the other streams
+        dm = rng.gauss(0.0, sds["margin"]["sd"])
+        fc = math.exp(rng.gauss(0.0, sds["capex"]["sd"]))
+        dw = rng.gauss(0.0, sds["wacc"]["sd"])
+        dgt = rng.gauss(0.0, sds["g"]["sd"]) if use_g else 0.0
+        if not use_g:
+            rng.gauss(0.0, 1.0)
+        v, why = base.value(dg, dm, fc, dw, dgt)
+        if why:
+            rej[why] += 1
+        else:
+            vals.append(v)
+    return vals, rej
+
+
+def _summary(xs: list[float], price: float | None) -> tuple:
+    """(share ≤ 0, percentiles, histogram, P(value > price), upside percentiles) of the sorted valid draws (≥ 2);
+    the last two are None without a price (native kernel when built)."""
+    nat = native.module()
+    if nat is not None:
+        r = nat.dcfmc_summary(xs, price)
+        if r is not None:
+            share, pcts, (edges, counts, under, over), prob, ups = r
+            keys = [f"p{p}" for p in PCTS]
+            return (share, dict(zip(keys, pcts)),
+                    {"edges": edges, "counts": counts, "under": under, "over": over, "range": "P1–P99"},
+                    prob, dict(zip(keys, ups)) if ups is not None else None)
+    return _summary_ref(xs, price)
+
+
+def _summary_ref(xs: list[float], price: float | None) -> tuple:
+    """Reference implementation of the Rust twin dcfmc_summary (sidecar/native/src/dcfmc.rs) — change both
+    together; test_native_dcfmc checks that they agree exactly."""
+    valid = len(xs)
+    share = sum(1 for x in xs if x <= 0) / valid
+    pcts = {f"p{p}": percentile(xs, p) for p in PCTS}
+    lo, hi = percentile(xs, 1), percentile(xs, 99)
+    if hi > lo:
+        w = (hi - lo) / BINS
+        counts, under, over = [0] * BINS, 0, 0
+        for x in xs:
+            if x < lo:
+                under += 1
+            elif x > hi:
+                over += 1
+            else:
+                counts[min(BINS - 1, int((x - lo) / w))] += 1
+        hist = {"edges": [lo + w * i for i in range(BINS + 1)], "counts": counts, "under": under, "over": over,
+                "range": "P1–P99"}
+    else:
+        hist = {"edges": [lo, hi], "counts": [valid], "under": 0, "over": 0, "range": "P1–P99"}
+    prob = ups = None
+    if price:
+        prob = sum(1 for x in xs if x > price) / valid
+        ups = {f"p{p}": (percentile(xs, p) / price - 1) * 100 for p in PCTS}
+    return share, pcts, hist, prob, ups
 
 
 def tornado(base: Base, sds: dict, use_g: bool) -> list[dict]:

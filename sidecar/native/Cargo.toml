@@ -2,7 +2,7 @@
 name = "pbbnative"
 version = "0.1.0"
 edition = "2021"
-description = "Optional Rust kernels for the PersonalBB worker (GARCH likelihood, HMM EM), bit-identical to the Python code"
+description = "Optional Rust kernels for the PersonalBB worker (statistics, indicators, valuation, risk and backtest loops), bit-identical to the Python code"
 license = "UNLICENSED"
 publish = false
 
@@ -14,6 +14,21 @@ path = "src/lib.rs"
 [dependencies]
 # Approved by the user on 2026-11-10 (BACKLOG N01). abi3: one build serves Python 3.12 (dev) and 3.13 (embedded).
 pyo3 = { version = "=0.30.1", default-features = false, features = ["macros", "abi3-py312"] }
+
+[features]
+# One per worker module, all built by default; `--no-default-features --features <name>` builds one alone.
+default = ["garch", "regimes", "perfstats", "techind", "calendar_br", "bonds", "dcf", "dcfmc", "risk", "backtest", "rulebt"]
+garch = []
+regimes = []
+perfstats = []
+techind = []
+calendar_br = []
+bonds = []
+dcf = []
+dcfmc = ["dcf"]  # re-values the DCF engine per draw
+risk = []
+backtest = []
+rulebt = []
 
 [profile.release]
 opt-level = 3

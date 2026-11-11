@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from statistics import NormalDist
 
-from . import manifest
+from . import manifest, native
 from .performance import carry_forward, stats as index_stats
 from .stats import PERIODS, regress, since_for
 
@@ -53,13 +53,27 @@ _N = NormalDist()
 
 
 # ---------------------------------------------------------------- pure statistics
+# Rust twins (sidecar/native/src/risk.rs, via native.py): the public functions below call the kernel when the extension
+# is built; a kernel returns None when it declines the input (ints, NaN through sorted(), inputs on which Python raises)
+# and the reference implementation (the _-prefixed function, or the body itself) runs. Each reference says "change
+# both together": test_native_risk checks native == python_only() exactly.
+
+def _nat(name: str, *args):
+    """The named Rust twin's result, or None (extension not built or built without this module's kernels, or the
+    kernel declined: run the Python reference)."""
+    fn = getattr(native.module(), name, None)
+    return None if fn is None else fn(*args)
+
 
 def tail_k(n: int, conf: float) -> int:
     return max(1, math.ceil(n * (1 - conf) - 1e-9))
 
 
 def hist_var_es(rets: list[float], conf: float) -> tuple[float, float]:
-    """(VaR, ES) as positive loss fractions: k-th worst return and the mean of the k worst."""
+    """(VaR, ES) as positive loss fractions: k-th worst return and the mean of the k worst.
+
+    Reference implementation of the Rust twin risk_hist_var_es (sidecar/native/src/risk.rs; used inside
+    risk_analyse_core and risk_garch_core, not routed alone: no faster at ~250 returns): change both together."""
     s = sorted(rets)
     k = tail_k(len(s), conf)
     return -s[k - 1], -sum(s[:k]) / k
@@ -72,6 +86,12 @@ def param_var_es(sigma: float, conf: float) -> tuple[float, float]:
 
 def cov_matrix(cols: list[list[float]]) -> list[list[float]]:
     """Sample covariance (n − 1) of equally long return columns."""
+    out = _nat("risk_cov_matrix", cols)
+    return out if out is not None else _cov_matrix(cols)
+
+
+def _cov_matrix(cols: list[list[float]]) -> list[list[float]]:
+    """Reference implementation of the Rust twin risk_cov_matrix (sidecar/native/src/risk.rs): change both together."""
     n = len(cols[0])
     mu = [sum(c) / n for c in cols]
     return [[sum((a - mu[i]) * (b - mu[j]) for a, b in zip(cols[i], cols[j])) / (n - 1) for j in range(len(cols))]
@@ -80,6 +100,12 @@ def cov_matrix(cols: list[list[float]]) -> list[list[float]]:
 
 def euler(weights: list[float], cov: list[list[float]]) -> tuple[float, list[float], list[float]]:
     """σ_p, marginal (∂σ/∂w_i) and component (w_i × marginal) contributions; components add up to σ_p."""
+    out = _nat("risk_euler", weights, cov)
+    return out if out is not None else _euler(weights, cov)
+
+
+def _euler(weights: list[float], cov: list[list[float]]) -> tuple[float, list[float], list[float]]:
+    """Reference implementation of the Rust twin risk_euler (sidecar/native/src/risk.rs): change both together."""
     sw = [sum(cov[i][j] * weights[j] for j in range(len(weights))) for i in range(len(weights))]
     sigma = math.sqrt(max(0.0, sum(w * s for w, s in zip(weights, sw))))
     marginal = [s / sigma if sigma else 0.0 for s in sw]
@@ -87,7 +113,10 @@ def euler(weights: list[float], cov: list[list[float]]) -> tuple[float, list[flo
 
 
 def tail_contrib(weights: list[float], cols: list[list[float]], port: list[float], conf: float) -> list[float]:
-    """Each holding's share of the historical ES: −w_i × its mean return on the k worst portfolio days."""
+    """Each holding's share of the historical ES: −w_i × its mean return on the k worst portfolio days.
+
+    Reference implementation of the Rust twin risk_tail_contrib (sidecar/native/src/risk.rs; used inside
+    risk_analyse_core, not routed alone: converting the columns costs more than the C sort): change both together."""
     k = tail_k(len(port), conf)
     tail = sorted(range(len(port)), key=lambda t: port[t])[:k]
     return [-w * sum(c[t] for t in tail) / k for w, c in zip(weights, cols)]
@@ -95,22 +124,46 @@ def tail_contrib(weights: list[float], cols: list[list[float]], port: list[float
 
 def common_dates(series: dict[str, dict[str, float]], since: str) -> list[str]:
     """Dates (on/after since) every series has a close."""
+    out = _nat("risk_common_dates", series, since) if isinstance(since, str) else None
+    return out if out is not None else _common_dates(series, since)
+
+
+def _common_dates(series: dict[str, dict[str, float]], since: str) -> list[str]:
+    """Reference implementation of the Rust twin risk_common_dates (sidecar/native/src/risk.rs): change both together."""
     sets = [{d for d, c in s.items() if c and d >= since} for s in series.values()]
     return sorted(set.intersection(*sets)) if sets else []
 
 
 def align(series: dict[str, dict[str, float]], since: str) -> tuple[list[str], dict[str, list[float]]]:
     """Dates (on/after since) every series traded, and each series' simple returns between consecutive ones."""
-    common = common_dates(series, since)
+    out = _nat("risk_align", series, since) if isinstance(since, str) else None
+    return out if out is not None else _align(series, since)
+
+
+def _align(series: dict[str, dict[str, float]], since: str) -> tuple[list[str], dict[str, list[float]]]:
+    """Reference implementation of the Rust twin risk_align (sidecar/native/src/risk.rs): change both together."""
+    common = _common_dates(series, since)
     return common[1:], {k: [s[b] / s[a] - 1 for a, b in zip(common, common[1:])] for k, s in series.items()}
 
 
 def span_sigma(own: list[str], by: dict[str, float], a: str, b: str) -> tuple[float, int]:
     """(σ, sessions) of a holding's return from common date a to b: the root of the summed one-session GARCH variances
-    of its own sessions x with a < x ≤ b (a return over a holiday of another market spans 2+ of its sessions)."""
+    of its own sessions x with a < x ≤ b (a return over a holiday of another market spans 2+ of its sessions).
+
+    Twin: risk_span_sigma (exported, not routed: one FFI call per date costs more than the bisect); garch_var runs the
+    whole per-holding loop in Rust (RiskSpans.z, twin of _garch_z) unless this function has been replaced (mock)."""
     span = own[bisect_right(own, a):bisect_right(own, b)]
     var = sum(by[x] ** 2 for x in span)
     return math.sqrt(var), len(span)
+
+
+_SPAN_SIGMA = span_sigma
+
+
+def _n_since(c: dict[str, float], since: str) -> int:
+    """Number of dates on/after since (analyse's n_in)."""
+    out = _nat("risk_n_since", c, since) if isinstance(since, str) else None
+    return out if out is not None else sum(1 for d in c if d >= since)
 
 
 def window_return(closes: dict[str, float], start: str, end: str) -> float | None:
@@ -123,6 +176,27 @@ def window_return(closes: dict[str, float], start: str, end: str) -> float | Non
 
 
 # ---------------------------------------------------------------- analysis
+
+def _analyse_core(cols: list[list[float]], w: list[float], n: int, confs: list[float], conf: float) -> tuple:
+    """analyse()'s numeric core on the aligned returns: (portfolio returns, covariance, σ, marginal, component,
+    [(hist VaR, hist ES) per conf in confs], portfolio index from 1.0, tail (ES) contributions at conf)."""
+    out = _nat("risk_analyse_core", cols, w, n, confs, conf)
+    return out if out is not None else _analyse_core_py(cols, w, n, confs, conf)
+
+
+def _analyse_core_py(cols: list[list[float]], w: list[float], n: int, confs: list[float], conf: float) -> tuple:
+    """Reference implementation of the Rust twin risk_analyse_core (sidecar/native/src/risk.rs), extracted from
+    analyse() without changing its results: change both together (test_native_risk)."""
+    port = [sum(wi * c[t] for wi, c in zip(w, cols)) for t in range(n)]
+    cov = cov_matrix(cols)
+    sigma, marginal, component = euler(w, cov)
+    hist = [hist_var_es(port, c) for c in confs]
+    idx = [1.0]
+    for r in port:
+        idx.append(idx[-1] * (1 + r))
+    tails = tail_contrib(w, cols, port, conf)
+    return port, cov, sigma, marginal, component, hist, idx, tails
+
 
 def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: dict[str, float] | None,
             conf: float = 0.95, horizon: int = 1, since: str = "") -> dict:
@@ -138,7 +212,7 @@ def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: di
     value = sum(h["mv"] for h in priced)
     if not priced or value <= 0:
         raise LookupError("nenhuma posição com preço")
-    n_in = lambda c: sum(1 for d in c if d >= since)
+    n_in = lambda c: _n_since(c, since)
     modelled = [h for h in priced if n_in(closes[h["ticker"]]) >= MIN_OBS]
     short = [h["ticker"] for h in priced if h not in modelled]
     if not modelled:
@@ -151,13 +225,11 @@ def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: di
     if len(dates) < 20:
         raise LookupError(f"poucos pregões em comum entre as posições ({len(dates)})")
     cols = [rets[h["ticker"]] for h in modelled]
-    port = [sum(wi * c[t] for wi, c in zip(w, cols)) for t in range(len(dates))]
-    cov = cov_matrix(cols)
-    sigma, marginal, component = euler(w, cov)
+    confs = sorted({*CONFS, conf})
+    port, cov, sigma, marginal, component, hist, idx, tails = _analyse_core(cols, w, len(dates), confs, conf)
 
     var_rows = []
-    for c in sorted({*CONFS, conf}):
-        hv, he = hist_var_es(port, c)
+    for c, (hv, he) in zip(confs, hist):
         pv, pe = param_var_es(sigma, c)
         for h in sorted({*HORIZONS, horizon}):
             s = math.sqrt(h)
@@ -178,11 +250,7 @@ def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: di
             port_reg = regress(list(zip(dates, xb, port)), 252)
         except ValueError:
             port_reg = None
-    idx = [1.0]
-    for r in port:
-        idx.append(idx[-1] * (1 + r))
     ist = index_stats(idx)
-    tails = tail_contrib(w, cols, port, conf)
     hs = math.sqrt(horizon)
     z = _N.inv_cdf(conf)
     positions = []
@@ -300,10 +368,66 @@ def garch_sigmas(ticker: str, closes: dict[str, float]) -> dict:
 
 
 def _corr(cols: list[list[float]]) -> list[list[float]]:
+    out = _nat("risk_corr", cols)
+    return out if out is not None else _corr_py(cols)
+
+
+def _corr_py(cols: list[list[float]]) -> list[list[float]]:
+    """Reference implementation of the Rust twin risk_corr (sidecar/native/src/risk.rs): change both together."""
     cov = cov_matrix(cols)
     sd = [math.sqrt(cov[i][i]) for i in range(len(cols))]
     return [[(cov[i][j] / (sd[i] * sd[j]) if sd[i] and sd[j] else (1.0 if i == j else 0.0)) for j in range(len(cols))]
             for i in range(len(cols))]
+
+
+def _garch_z(own: list[str], by: dict[str, float], prev_dates: list[str], dates: list[str], c: list[float], g: dict,
+             last: float) -> list[float]:
+    """One holding's standardised residuals over the common dates (garch_var's loop, extracted without changing its
+    results). Reference implementation of the Rust twin RiskSpans.z (sidecar/native/src/risk.rs): change both
+    together (test_native_risk)."""
+    z = []
+    for a, d, r in zip(prev_dates, dates, c):
+        # standardise by the GARCH σ over every own session the aligned return spans (√2 for a 2-session gap)
+        s, m = span_sigma(own, by, a, d)
+        if not s:
+            s, m = last, 1
+        z.append((r - m * g["mu"]) / s if s else 0.0)
+    return z
+
+
+def _sample_z(c: list[float], n: int) -> tuple[float, list[float]]:
+    """(window sample σ, residuals) of a holding without a GARCH fit."""
+    out = _nat("risk_sample_z", c, n)
+    return out if out is not None else _sample_z_py(c, n)
+
+
+def _sample_z_py(c: list[float], n: int) -> tuple[float, list[float]]:
+    """Reference implementation of the Rust twin risk_sample_z (sidecar/native/src/risk.rs), extracted from
+    garch_var() without changing its results: change both together."""
+    mu = sum(c) / n
+    sd = math.sqrt(sum((x - mu) ** 2 for x in c) / (n - 1)) if n > 1 else 0.0
+    return sd, [(x - mu) / sd if sd else 0.0 for x in c]
+
+
+def _garch_core(w: list[float], s_next: list[float], zc: list[list[float]], cols: list[list[float]], n: int,
+                confs: tuple) -> tuple:
+    """garch_var()'s numeric core: (residual correlation R, σ_p, Euler components, [(FHS VaR, FHS ES) per conf],
+    window sample σ per holding)."""
+    out = _nat("risk_garch_core", w, s_next, zc, cols, n, list(confs))
+    return out if out is not None else _garch_core_py(w, s_next, zc, cols, n, confs)
+
+
+def _garch_core_py(w: list[float], s_next: list[float], zc: list[list[float]], cols: list[list[float]], n: int,
+                   confs: tuple) -> tuple:
+    """Reference implementation of the Rust twin risk_garch_core (sidecar/native/src/risk.rs), extracted from
+    garch_var() without changing its results: change both together (test_native_risk)."""
+    scen = [sum(wi * si * zi[t] for wi, si, zi in zip(w, s_next, zc)) for t in range(n)]
+    R = _corr(zc)
+    cov = [[s_next[i] * s_next[j] * R[i][j] for j in range(len(s_next))] for i in range(len(s_next))]
+    sigma_p, _, comp = euler(w, cov)
+    hist = [hist_var_es(scen, c) for c in confs]
+    window_sd = [math.sqrt(sum((x - sum(c) / n) ** 2 for x in c) / (n - 1)) for c in cols]
+    return R, sigma_p, comp, hist, window_sd
 
 
 def garch_var(res: dict, closes: dict[str, dict[str, float]], since: str, sigmas_fn=garch_sigmas) -> dict:
@@ -317,39 +441,33 @@ def garch_var(res: dict, closes: dict[str, dict[str, float]], since: str, sigmas
     prev_dates = common[:-1]
     cols = [rets[t] for t in tick]
     n = len(dates)
+    nat = native.module()
+    # the Rust residual loop, unless span_sigma was replaced (a test spying on it must see the Python loop)
+    mk = getattr(nat, "RiskSpans", None)
+    spans = mk(prev_dates, dates) if mk is not None and span_sigma is _SPAN_SIGMA else None
     sig, fallback = [], []
     for t, c in zip(tick, cols):
         try:
             g = sigmas_fn(t, closes[t])
             by = g["by_date"]
             own = sorted(by)
-            z = []
             last = g["next"]
-            for a, d, r in zip(prev_dates, dates, c):
-                # standardise by the GARCH σ over every own session the aligned return spans (√2 for a 2-session gap)
-                s, m = span_sigma(own, by, a, d)
-                if not s:
-                    s, m = last, 1
-                z.append((r - m * g["mu"]) / s if s else 0.0)
+            z = spans.z(own, by, c, g, last) if spans is not None else None
+            if z is None:
+                z = _garch_z(own, by, prev_dates, dates, c, g, last)
             sig.append({"next": g["next"], "z": z, "method": g["method"], "persistence": g["persistence"]})
         except (ValueError, LookupError) as e:
-            mu = sum(c) / n
-            sd = math.sqrt(sum((x - mu) ** 2 for x in c) / (n - 1)) if n > 1 else 0.0
-            sig.append({"next": sd, "z": [(x - mu) / sd if sd else 0.0 for x in c], "method": "sample", "persistence": None})
+            sd, z = _sample_z(c, n)
+            sig.append({"next": sd, "z": z, "method": "sample", "persistence": None})
             fallback.append({"ticker": t, "reason": str(e)})
     s_next = [s["next"] for s in sig]
     zc = [s["z"] for s in sig]
-    scen = [sum(wi * si * zi[t] for wi, si, zi in zip(w, s_next, zc)) for t in range(n)]
-    R = _corr(zc)
-    cov = [[s_next[i] * s_next[j] * R[i][j] for j in range(len(tick))] for i in range(len(tick))]
-    sigma_p, _, comp = euler(w, cov)
+    R, sigma_p, comp, hist, window_sd = _garch_core(w, s_next, zc, cols, n, CONFS)
     rows = []
-    for c in CONFS:
-        fv, fe = hist_var_es(scen, c)
+    for c, (fv, fe) in zip(CONFS, hist):
         pv, pe = param_var_es(sigma_p, c)
         row = {"conf": c, "horizon": 1, "fhs_var": fv, "fhs_es": fe, "param_var": pv, "param_es": pe}
         rows.append(row | {k + "_brl": v * m_value for k, v in row.items() if k not in ("conf", "horizon")})
-    window_sd = [math.sqrt(sum((x - sum(c) / n) ** 2 for x in c) / (n - 1)) for c in cols]
     pos = [{"ticker": t, "weight_model": wi, "sigma_next_ann": s["next"] * math.sqrt(252),
             "sigma_window_ann": sd * math.sqrt(252), "ratio": s["next"] / sd if sd else None,
             "persistence": s["persistence"], "method": s["method"], "risk_share": ci / sigma_p if sigma_p else None}

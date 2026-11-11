@@ -56,7 +56,7 @@ import unicodedata
 import zipfile
 from datetime import date
 
-from . import store
+from . import native, store
 from .net import now_iso
 
 TTL = 6 * 3600          # history + shares (filings change at most daily)
@@ -359,6 +359,126 @@ def solve(f, lo: float, hi: float, steps: int = 60) -> float | None:
             return bisect(f, px, x)
         px, pv = x, v
     return None
+
+
+# ------------------------------------------------------------------ the runs of _eval_fcff / _eval_rim
+# One valuation run per scenario, sensitivity cell and root-finder step. The grids and the reverse-DCF solves run in
+# Rust when the extension is built (sidecar/native/src/dcf.rs, through native.py); the *_ref functions are the
+# reference implementations of those kernels and the fallback. Change both together; test_native_dcf checks that
+# they agree exactly.
+
+def _fcff_run(ctx: dict, n: int, drv_pct: dict, w, gg, x, meth: str, shift: dict | None = None) -> dict:
+    """One FCFF valuation of _eval_fcff: drivers / WACC / g / exit in %, shifted, then project → fcff_value → bridge.
+
+    Reference implementation of the Rust twins dcf_fcff_sensitivity / dcf_fcff_solve (sidecar/native/src/dcf.rs),
+    which evaluate it with an empty shift — change both together."""
+    shift = shift or {}
+    d = {k: [v + shift.get(k, 0.0) for v in drv_pct[k]] for k in DRIVERS}
+    w, gg = w + shift.get("wacc", 0.0), gg + shift.get("g", 0.0)
+    x = x + shift.get("exit", 0.0) if x is not None else None
+    rows = project(ctx["rev0"], ctx["nwc0"], {k: [v / 100 for v in d[k]] for k in DRIVERS}, n)
+    val = fcff_value(rows, w / 100, gg / 100, x, ctx["timing"], ctx["mid"], meth)
+    return {"rows": rows, "drivers": d, "wacc": w, "g": gg, "exit": x,
+            **val, **bridge(val["ev"], ctx["net_debt"], ctx["minorities"], ctx["nonop"], ctx["shares"], ctx["price"])}
+
+
+def _fcff_native_ctx(ctx: dict, n: int) -> tuple:
+    return (ctx["rev0"], ctx["nwc0"], ctx["timing"], ctx["net_debt"], ctx["minorities"], ctx["nonop"], ctx["shares"],
+            ctx["price"], ctx["mid"], n)
+
+
+def _fcff_sensitivity(ctx: dict, n: int, d_main: dict, ws: list, gs: list, xs: list, Gm, Xm) -> tuple[list, list]:
+    """Per-share values of the WACC × g (Gordon) and WACC × exit-multiple grids (native kernel when built)."""
+    nat = native.module()
+    if nat is not None:
+        res = nat.dcf_fcff_sensitivity(_fcff_native_ctx(ctx, n), [d_main[k] for k in DRIVERS], ws, gs, xs, Gm, Xm)
+        if res is not None:
+            return res[0], res[1]
+    return _fcff_sensitivity_ref(ctx, n, d_main, ws, gs, xs, Gm, Xm)
+
+
+def _fcff_sensitivity_ref(ctx: dict, n: int, d_main: dict, ws: list, gs: list, xs: list, Gm, Xm) -> tuple[list, list]:
+    """Reference implementation of the Rust twin dcf_fcff_sensitivity (sidecar/native/src/dcf.rs) — change both
+    together."""
+    ps = lambda r: r["per_share"]  # noqa: E731
+    wg = [[ps(_fcff_run(ctx, n, d_main, w, gg, Xm, "gordon")) if w > gg else None for gg in gs] for w in ws]
+    wx = [[ps(_fcff_run(ctx, n, d_main, w, Gm, x, "exit")) for x in xs] for w in ws]
+    return wg, wx
+
+
+def _fcff_solve(ctx: dict, n: int, d_main: dict, Wm, Gm, Xm, method: str, price, key: str,
+                lo: float, hi: float, steps: int) -> float | None:
+    """Reverse DCF: the flat value of driver `key` (all years) that makes the per-share value equal the price."""
+    nat = native.module()
+    if nat is not None:
+        ok, root = nat.dcf_fcff_solve(_fcff_native_ctx(ctx, n), [d_main[k] for k in DRIVERS], Wm, Gm, Xm, method,
+                                      price, DRIVERS.index(key), lo, hi, steps)
+        if ok:
+            return root
+    return _fcff_solve_ref(ctx, n, d_main, Wm, Gm, Xm, method, price, key, lo, hi, steps)
+
+
+def _fcff_solve_ref(ctx: dict, n: int, d_main: dict, Wm, Gm, Xm, method: str, price, key: str,
+                    lo: float, hi: float, steps: int) -> float | None:
+    """Reference implementation of the Rust twin dcf_fcff_solve (sidecar/native/src/dcf.rs) — change both
+    together."""
+    def f(x):
+        v = _fcff_run(ctx, n, {**d_main, key: [x] * n}, Wm, Gm, Xm, method)["per_share"]
+        return v - price if v is not None else None
+    return solve(f, lo, hi, steps)
+
+
+def _rim_run(bv0, shares, price, drv_pct: dict, ke, gg, shift: dict | None = None) -> dict:
+    """One residual-income valuation of _eval_rim (ROE / payout / Ke / g in %, shifted) plus the Gordon DDM.
+
+    Reference implementation of the Rust twins dcf_rim_sensitivity / dcf_rim_solve (sidecar/native/src/dcf.rs),
+    which evaluate its per-share value with an empty shift — change both together."""
+    shift = shift or {}
+    d = {k: [v + shift.get(k, 0.0) for v in drv_pct[k]] for k in FIN_DRIVERS}
+    ke, gg = ke + shift.get("ke", 0.0), gg + shift.get("g", 0.0)
+    r = rim(bv0, [x / 100 for x in d["roe"]], [_clamp(x, 0, 100) / 100 for x in d["payout"]], ke / 100, gg / 100)
+    dd = ddm_gordon(bv0, d["roe"][0] / 100, _clamp(d["payout"][0], 0, 100) / 100, ke / 100, gg / 100)
+    per = r["value"] / shares if r["value"] is not None and shares else None
+    return {**r, "drivers": d, "ke": ke, "g": gg, "ddm": dd, "per_share": per,
+            "upside": per / price - 1 if per is not None and price else None,
+            "ddm_per_share": dd["value"] / shares if dd["value"] is not None and shares else None}
+
+
+def _rim_sensitivity(bv0, shares, price, d_main: dict, ks: list, gs: list, rs: list, Gm) -> tuple[list, list]:
+    """Per-share values of the Ke × g and Ke × ROE-shift grids (native kernel when built)."""
+    nat = native.module()
+    if nat is not None:
+        res = nat.dcf_rim_sensitivity(bv0, shares, d_main["roe"], d_main["payout"], ks, gs, rs, Gm)
+        if res is not None:
+            return res[0], res[1]
+    return _rim_sensitivity_ref(bv0, shares, price, d_main, ks, gs, rs, Gm)
+
+
+def _rim_sensitivity_ref(bv0, shares, price, d_main: dict, ks: list, gs: list, rs: list, Gm) -> tuple[list, list]:
+    """Reference implementation of the Rust twin dcf_rim_sensitivity (sidecar/native/src/dcf.rs) — change both
+    together."""
+    ke_g = [[_rim_run(bv0, shares, price, d_main, k, gg)["per_share"] if k > gg else None for gg in gs] for k in ks]
+    ke_roe = [[_rim_run(bv0, shares, price, {**d_main, "roe": [x + r for x in d_main["roe"]]}, k, Gm)["per_share"]
+               if k > Gm else None for r in rs] for k in ks]
+    return ke_g, ke_roe
+
+
+def _rim_solve(bv0, shares, price, d_main: dict, Km, Gm, n: int, lo: float, hi: float, steps: int) -> float | None:
+    """Reverse RIM: the flat ROE (all years) that makes the per-share value equal the price."""
+    nat = native.module()
+    if nat is not None:
+        ok, root = nat.dcf_rim_solve(bv0, shares, price, d_main["payout"], Km, Gm, n, lo, hi, steps)
+        if ok:
+            return root
+    return _rim_solve_ref(bv0, shares, price, d_main, Km, Gm, n, lo, hi, steps)
+
+
+def _rim_solve_ref(bv0, shares, price, d_main: dict, Km, Gm, n: int, lo: float, hi: float, steps: int) -> float | None:
+    """Reference implementation of the Rust twin dcf_rim_solve (sidecar/native/src/dcf.rs) — change both together."""
+    def f(x):
+        v = _rim_run(bv0, shares, price, {**d_main, "roe": [x] * n}, Km, Gm)["per_share"]
+        return v - price if v is not None else None
+    return solve(f, lo, hi, steps)
 
 
 # ------------------------------------------------------------------ CVM facts -> fields (pure)
@@ -1454,14 +1574,7 @@ def _eval_fcff(base: dict, A: dict, wres: dict | None, px: dict | None, today: d
            "nonop": nonop, "shares": shares, "price": price, "mid": mid}
 
     def run(drv_pct, w, gg, x, meth, shift=None):
-        shift = shift or {}
-        d = {k: [v + shift.get(k, 0.0) for v in drv_pct[k]] for k in DRIVERS}
-        w, gg = w + shift.get("wacc", 0.0), gg + shift.get("g", 0.0)
-        x = x + shift.get("exit", 0.0) if x is not None else None
-        rows = project(ctx["rev0"], ctx["nwc0"], {k: [v / 100 for v in d[k]] for k in DRIVERS}, n)
-        val = fcff_value(rows, w / 100, gg / 100, x, ctx["timing"], ctx["mid"], meth)
-        return {"rows": rows, "drivers": d, "wacc": w, "g": gg, "exit": x,
-                **val, **bridge(val["ev"], ctx["net_debt"], ctx["minorities"], ctx["nonop"], ctx["shares"], ctx["price"])}
+        return _fcff_run(ctx, n, drv_pct, w, gg, x, meth, shift)
 
     result = dict(drivers=drivers, inputs=sc, medians=med_pct, notes=notes, warnings=warnings, missing=missing,
                   settings={"years": n, "base": "ltm" if use_ltm else "fy", "tv": method, "mid": mid, "scenario": scen,
@@ -1543,24 +1656,16 @@ def _eval_fcff(base: dict, A: dict, wres: dict | None, px: dict | None, today: d
     sx = _num(A.get("grid_x")) or (1.0 if (Xm or 0) >= 6 else 0.5)
     ws, gs = _grid_steps(Wm, sw), _grid_steps(Gm, sg)
     xs = [x for x in _grid_steps(Xm, sx) if x > 0] if Xm is not None else []
-    ps = lambda r: r["per_share"]
+    wg, wx = _fcff_sensitivity(ctx, n, d_main, ws, gs, xs, Gm, Xm)
     result["sensitivity"] = {
-        "wacc_g": {"rows": ws, "cols": gs, "row_key": "wacc", "col_key": "g", "method": "gordon",
-                   "values": [[ps(run(d_main, w, gg, Xm, "gordon")) if w > gg else None for gg in gs] for w in ws]},
-        "wacc_exit": {"rows": ws, "cols": xs, "row_key": "wacc", "col_key": "exit", "method": "exit",
-                      "values": [[ps(run(d_main, w, Gm, x, "exit")) for x in xs] for w in ws]},
+        "wacc_g": {"rows": ws, "cols": gs, "row_key": "wacc", "col_key": "g", "method": "gordon", "values": wg},
+        "wacc_exit": {"rows": ws, "cols": xs, "row_key": "wacc", "col_key": "exit", "method": "exit", "values": wx},
         "price": price,
     }
     # Reverse DCF.
     if price and shares:
-        def f_growth(x):
-            v = run({**d_main, "growth": [x] * n}, Wm, Gm, Xm, method)["per_share"]
-            return v - price if v is not None else None
-
-        def f_margin(x):
-            v = run({**d_main, "margin": [x] * n}, Wm, Gm, Xm, method)["per_share"]
-            return v - price if v is not None else None
-        gx, mx = solve(f_growth, -30.0, 60.0, 90), solve(f_margin, -30.0, 80.0, 110)
+        gx = _fcff_solve(ctx, n, d_main, Wm, Gm, Xm, method, price, "growth", -30.0, 60.0, 90)
+        mx = _fcff_solve(ctx, n, d_main, Wm, Gm, Xm, method, price, "margin", -30.0, 80.0, 110)
         result["reverse"] = {"price": price,
                              "growth": {"value": gx, "range": [-30.0, 60.0], "hold": "margin"},
                              "margin": {"value": mx, "range": [-30.0, 80.0], "hold": "growth"}}
@@ -1617,15 +1722,7 @@ def _eval_rim(base: dict, A: dict, wres: dict | None, px: dict | None, today: da
     dv = {k: drivers[k]["values"] for k in FIN_DRIVERS}
 
     def run(drv_pct, ke, gg, shift=None):
-        shift = shift or {}
-        d = {k: [v + shift.get(k, 0.0) for v in drv_pct[k]] for k in FIN_DRIVERS}
-        ke, gg = ke + shift.get("ke", 0.0), gg + shift.get("g", 0.0)
-        r = rim(bv0, [x / 100 for x in d["roe"]], [_clamp(x, 0, 100) / 100 for x in d["payout"]], ke / 100, gg / 100)
-        dd = ddm_gordon(bv0, d["roe"][0] / 100, _clamp(d["payout"][0], 0, 100) / 100, ke / 100, gg / 100)
-        per = r["value"] / shares if r["value"] is not None and shares else None
-        return {**r, "drivers": d, "ke": ke, "g": gg, "ddm": dd, "per_share": per,
-                "upside": per / price - 1 if per is not None and price else None,
-                "ddm_per_share": dd["value"] / shares if dd["value"] is not None and shares else None}
+        return _rim_run(bv0, shares, price, drv_pct, ke, gg, shift)
 
     main = run(dv, KE, G, shifts[scen])
     result["projection"] = [_pct_out({**r, "label": lab, "end": e.isoformat()}) for r, lab, e in zip(main["rows"], labels, ends)]
@@ -1670,19 +1767,15 @@ def _eval_rim(base: dict, A: dict, wres: dict | None, px: dict | None, today: da
     sk, sg = _num(A.get("grid_w")) or 1.0, _num(A.get("grid_g")) or 0.5
     ks, gs, rs = _grid_steps(Km, sk), _grid_steps(Gm, sg), _grid_steps(0.0, 2.0)
     roe_avg = statistics.fmean(d_main["roe"])
+    ke_g, ke_roe = _rim_sensitivity(bv0, shares, price, d_main, ks, gs, rs, Gm)
     result["sensitivity"] = {
-        "ke_g": {"rows": ks, "cols": gs, "row_key": "ke", "col_key": "g",
-                 "values": [[run(d_main, k, gg)["per_share"] if k > gg else None for gg in gs] for k in ks]},
-        "ke_roe": {"rows": ks, "cols": [roe_avg + r for r in rs], "row_key": "ke", "col_key": "roe",
-                   "values": [[run({**d_main, "roe": [x + r for x in d_main["roe"]]}, k, Gm)["per_share"] if k > Gm else None
-                               for r in rs] for k in ks]},
+        "ke_g": {"rows": ks, "cols": gs, "row_key": "ke", "col_key": "g", "values": ke_g},
+        "ke_roe": {"rows": ks, "cols": [roe_avg + r for r in rs], "row_key": "ke", "col_key": "roe", "values": ke_roe},
         "price": price,
     }
     if price and shares:
-        def f_roe(x):
-            v = run({**d_main, "roe": [x] * n}, Km, Gm)["per_share"]
-            return v - price if v is not None else None
-        result["reverse"] = {"price": price, "roe": {"value": solve(f_roe, -10.0, 60.0, 70), "range": [-10.0, 60.0], "hold": "payout"}}
+        roe_x = _rim_solve(bv0, shares, price, d_main, Km, Gm, n, -10.0, 60.0, 70)
+        result["reverse"] = {"price": price, "roe": {"value": roe_x, "range": [-10.0, 60.0], "hold": "payout"}}
     return result
 
 

@@ -47,7 +47,7 @@ import statistics
 from bisect import bisect_left, bisect_right
 from datetime import date, timedelta
 
-from . import optimiser
+from . import native, optimiser
 from .optimiser import parse_pct, parse_tickers
 
 PERIODS = {"3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15, "MAX": 30}
@@ -75,8 +75,21 @@ B3_FEES_BPS = 3.0        # B3 emolumentos 0,005% + liquidação 0,025% (pessoa f
 
 
 # ---------------------------------------------------------------- pure engine
+# Rust twins (sidecar/native/src/backtest.rs, via native.py): the public functions below call the kernel when the
+# extension is built; a kernel returns None when it declines the input (ints where Python's results or types could
+# differ, non-ASCII dates, inputs on which Python raises) and the reference implementation (the _-prefixed function, or
+# the body itself) runs. Each reference says "change both together": test_native_backtest checks native ==
+# python_only() exactly.
+
+def _nat(name: str, *args):
+    """The named Rust twin's result, or None (extension not built or built without this module's kernels, or the
+    kernel declined: run the Python reference)."""
+    fn = getattr(native.module(), name, None)
+    return None if fn is None else fn(*args)
+
 
 def period_key(d: str, rebal: str) -> str:
+    """Twin: backtest_period_key (exported, not routed: a single key costs less in Python than the FFI call)."""
     if rebal == "M":
         return d[:7]
     if rebal == "Q":
@@ -86,6 +99,14 @@ def period_key(d: str, rebal: str) -> str:
 
 def schedule(dates: list[str], i0: int, rebal: str) -> list[int]:
     """Rebalance indices: i0, then the last session of each period after it (never the final session alone)."""
+    ok = type(i0) is int and 0 <= i0 < 1 << 62 and isinstance(rebal, str)
+    out = _nat("backtest_schedule", dates, i0, rebal) if ok else None
+    return out if out is not None else _schedule(dates, i0, rebal)
+
+
+def _schedule(dates: list[str], i0: int, rebal: str) -> list[int]:
+    """Reference implementation of the Rust twin backtest_schedule (sidecar/native/src/backtest.rs): change both
+    together."""
     out = [i0]
     for i in range(i0 + 1, len(dates) - 1):
         if period_key(dates[i], rebal) != period_key(dates[i + 1], rebal):
@@ -95,6 +116,13 @@ def schedule(dates: list[str], i0: int, rebal: str) -> list[int]:
 
 def on_calendar(dates: list[str], obs_dates: list[str], values: list[float]) -> list[float | None]:
     """Values carried forward onto the calendar (None before the first observation)."""
+    out = _nat("backtest_on_calendar", dates, obs_dates, values)
+    return out if out is not None else _on_calendar(dates, obs_dates, values)
+
+
+def _on_calendar(dates: list[str], obs_dates: list[str], values: list[float]) -> list[float | None]:
+    """Reference implementation of the Rust twin backtest_on_calendar (sidecar/native/src/backtest.rs): change both
+    together."""
     out, j = [], -1
     for d in dates:
         while j + 1 < len(obs_dates) and obs_dates[j + 1] <= d:
@@ -105,7 +133,10 @@ def on_calendar(dates: list[str], obs_dates: list[str], values: list[float]) -> 
 
 def trade(value: float, current: dict[str, float], target: dict[str, float], bps: float) -> tuple[float, float]:
     """(post-cost value, traded notional) when moving holdings worth `current` (by asset, plus implicit cash) to
-    `target` weights of the post-cost value; cost = bps/10⁴ × traded, paid out of the portfolio."""
+    `target` weights of the post-cost value; cost = bps/10⁴ × traded, paid out of the portfolio.
+
+    Reference implementation of the Rust twin backtest_trade (exported, not routed: simulate() runs the whole loop in
+    Rust); change both together."""
     c = bps / 1e4
     post = value
     names = set(current) | set(target)
@@ -123,6 +154,18 @@ def trade(value: float, current: dict[str, float], target: dict[str, float], bps
 def simulate(dates: list[str], px: dict[str, list[float | None]], targets: dict[int, dict[str, float]],
              bps: float, capital: float) -> dict:
     """Daily values from the first rebalance; targets: {calendar index: {asset: weight}} (weights may sum < 1: cash)."""
+    # the Rust loop, unless trade() was replaced (a test spying on it must see the Python loop)
+    out = _nat("backtest_simulate", dates, px, targets, bps, capital) if trade is _TRADE else None
+    return out if out is not None else _simulate(dates, px, targets, bps, capital)
+
+
+_TRADE = trade
+
+
+def _simulate(dates: list[str], px: dict[str, list[float | None]], targets: dict[int, dict[str, float]],
+              bps: float, capital: float) -> dict:
+    """Reference implementation of the Rust twin backtest_simulate (sidecar/native/src/backtest.rs): change both
+    together (test_native_backtest)."""
     first = min(targets)
     units: dict[str, float] = {}
     cash = capital
@@ -148,6 +191,20 @@ def simulate(dates: list[str], px: dict[str, list[float | None]], targets: dict[
 
 
 def metrics(values: list[float], dates: list[str], rf_index: list[float]) -> dict:
+    if native.module() is not None:
+        try:
+            days = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days
+        except Exception:  # noqa: BLE001 — the reference below raises it, in its own order
+            days = None
+        out = _nat("backtest_metrics", values, rf_index, days) if type(days) is int else None
+        if out is not None:
+            return out
+    return _metrics(values, dates, rf_index)
+
+
+def _metrics(values: list[float], dates: list[str], rf_index: list[float]) -> dict:
+    """Reference implementation of the Rust twin backtest_metrics (sidecar/native/src/backtest.rs), which receives the
+    day count computed here: change both together (test_native_backtest)."""
     rets = [b / a - 1 for a, b in zip(values, values[1:]) if a]
     rf = [b / a - 1 for a, b in zip(rf_index, rf_index[1:])]
     days = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days
@@ -169,6 +226,13 @@ def metrics(values: list[float], dates: list[str], rf_index: list[float]) -> dic
 
 def yearly(dates: list[str], series: dict[str, list[float]]) -> list[dict]:
     """Calendar-year returns of each series (the first year measured from the start: partial)."""
+    out = _nat("backtest_yearly", dates, series)
+    return out if out is not None else _yearly(dates, series)
+
+
+def _yearly(dates: list[str], series: dict[str, list[float]]) -> list[dict]:
+    """Reference implementation of the Rust twin backtest_yearly (sidecar/native/src/backtest.rs): change both
+    together."""
     ends: dict[str, int] = {}
     for i, d in enumerate(dates):
         ends[d[:4]] = i
@@ -188,11 +252,19 @@ def yearly(dates: list[str], series: dict[str, list[float]]) -> list[dict]:
 # ---------------------------------------------------------------- target weights
 
 def _window(obs_dates: list[str], obs: list[float], end_excl: str, since: str) -> dict[str, float]:
+    """Twin: backtest_window (exported, not routed: bisect and dict(zip()) are C already, the FFI call costs more)."""
     a, b = bisect_left(obs_dates, since), bisect_left(obs_dates, end_excl)
     return dict(zip(obs_dates[a:b], obs[a:b]))
 
 
 def _sample_var(c: list[float]) -> float:
+    out = _nat("backtest_sample_var", c)
+    return out if out is not None else _sample_var_py(c)
+
+
+def _sample_var_py(c: list[float]) -> float:
+    """Reference implementation of the Rust twin backtest_sample_var (sidecar/native/src/backtest.rs): change both
+    together."""
     m = sum(c) / len(c)
     return sum((x - m) ** 2 for x in c) / (len(c) - 1)
 

@@ -79,6 +79,21 @@ def _rolling(x: list[float], w: int) -> tuple[list[float], list[float]]:
 
 def kmeans_init(x: list[float], k: int, window: int = 20, rounds: int = 25) -> list[int]:
     """Deterministic cluster label per observation (see the module docstring)."""
+    nat = native.module()
+    got = nat.regimes_kmeans_start(x, k, window) if nat is not None else None
+    f1, f2, cents = got if got is not None else _kmeans_start(x, k, window)
+    if nat is not None:
+        return nat.hmm_kmeans(f1, f2, cents, rounds)
+    return _kmeans_rounds(f1, f2, cents, rounds)
+
+
+def _kmeans_start(x: list[float], k: int, window: int) -> tuple[list[float], list[float], list[list[float]]]:
+    """Standardised features (trailing mean, trailing sd) and the k starting centroids: K equal groups of the series
+    sorted by trailing volatility.
+
+    Reference implementation of the Rust twin regimes_kmeans_start (sidecar/native/src/regimes.rs) that kmeans_init
+    runs when the extension is built; it returns None (and this runs) for non-float input or a NaN in the sort key.
+    Change both together; test_native_regimes checks that they agree exactly."""
     T = len(x)
     m, s = _rolling(x, window)
 
@@ -92,10 +107,7 @@ def kmeans_init(x: list[float], k: int, window: int = 20, rounds: int = 25) -> l
     for g in range(k):
         idx = order[g * T // k:(g + 1) * T // k] or order[-1:]
         cents.append([sum(f1[i] for i in idx) / len(idx), sum(f2[i] for i in idx) / len(idx)])
-    nat = native.module()
-    if nat is not None:
-        return nat.hmm_kmeans(f1, f2, cents, rounds)
-    return _kmeans_rounds(f1, f2, cents, rounds)
+    return f1, f2, cents
 
 
 def _kmeans_rounds(f1: list[float], f2: list[float], cents: list[list[float]], rounds: int) -> list[int]:
@@ -118,6 +130,15 @@ def _kmeans_rounds(f1: list[float], f2: list[float], cents: list[list[float]], r
 
 
 def _init_params(x: list[float], k: int, lab: list[int], floor: float):
+    """Starting μ, σ² per cluster (σ² floored), A from the label transition counts (+1) and a uniform π.
+
+    Reference implementation of the Rust twin regimes_init_params (sidecar/native/src/regimes.rs), used when the
+    extension is built and the inputs are plain floats / ints in range. Change both together."""
+    nat = native.module()
+    if nat is not None:
+        got = nat.regimes_init_params(x, k, lab, floor)
+        if got is not None:
+            return got
     tot_m = sum(x) / len(x)
     tot_v = sum((v - tot_m) ** 2 for v in x) / len(x)
     means, vars_ = [], []
@@ -159,6 +180,14 @@ CLIP_MADS = 10.0
 def prepare(x: list[float]) -> tuple[list[float], list[int]]:
     """(clipped returns, observed mask): clip at median ± CLIP_MADS·1.4826·MAD of the non-zero returns; mask 0 on
     exact-zero returns (treated as missing)."""
+    nat = native.module()
+    got = nat.regimes_prepare(x, CLIP_MADS) if nat is not None else None
+    return (got[0], got[1]) if got is not None else _prepare(x)
+
+
+def _prepare(x: list[float]) -> tuple[list[float], list[int]]:
+    """Reference implementation of the Rust twin regimes_prepare (sidecar/native/src/regimes.rs), which returns None
+    (and this runs) for non-float input or a NaN. Change both together; test_native_regimes checks they agree."""
     mask = [0 if v == 0.0 else 1 for v in x]
     nz = sorted(v for v in x if v != 0.0)
     if not nz:
@@ -214,22 +243,35 @@ def fit(x: list[float], k: int = K_DEFAULT, max_iter: int = MAX_ITER, tol: float
     T = len(x)
     if T < 10 * k:
         raise ValueError(f"poucos retornos ({T}) para {k} estados")
-    x, mask = prepare(x)
-    n_obs = sum(mask)
+    nat = native.module()
+    got = nat.regimes_prepare(x, CLIP_MADS) if nat is not None else None
+    if got is not None:
+        x, mask, n_obs, tot_v = got
+    else:
+        x, mask = _prepare(x)
+        n_obs, tot_v = sum(mask), None
     if n_obs < 10 * k:
         raise ValueError(f"poucos retornos não nulos ({n_obs}) para {k} estados")
-    obs = [v for v, o in zip(x, mask) if o]
-    mu0 = sum(obs) / n_obs
-    tot_v = sum((v - mu0) ** 2 for v in obs) / n_obs
+    if tot_v is None:
+        tot_v = _observed_var(x, mask, n_obs)
     if tot_v <= 0:
         raise ValueError("série sem variação")
     floor = max(VAR_FLOOR * tot_v, 1e-14)
     means, vars_, A, pi = _init_params(x, k, kmeans_init(x, k, window), floor)
-    nat = native.module()
     em = nat.hmm_em if nat is not None else _em
     means, vars_, A, pi, gamma, ll, it, converged = em(x, mask, means, vars_, A, pi, floor, max_iter, tol)
     return {"means": means, "vars": vars_, "A": A, "pi": pi, "gamma": gamma, "ll": ll, "iterations": it,
             "converged": converged, "x_fit": x, "mask": mask, "n_obs": n_obs}
+
+
+def _observed_var(x: list[float], mask: list[int], n_obs: int) -> float:
+    """Population variance of the observed (mask 1) returns.
+
+    Reference implementation of the variance regimes_prepare (sidecar/native/src/regimes.rs) returns with the
+    clipped series (None when n_obs is 0 or `** 2` overflows: fit then runs this). Change both together."""
+    obs = [v for v, o in zip(x, mask) if o]
+    mu0 = sum(obs) / n_obs
+    return sum((v - mu0) ** 2 for v in obs) / n_obs
 
 
 def _em(x: list[float], mask: list[int], means: list[float], vars_: list[float], A: list[list[float]],
@@ -281,6 +323,16 @@ def _em(x: list[float], mask: list[int], means: list[float], vars_: list[float],
 
 
 def viterbi(x: list[float], means, vars_, A, pi, mask=None) -> list[int]:
+    """Most likely state path (log space; mask 0 = missing observation, emission 1 in every state).
+
+    Reference implementation of the Rust twin regimes_viterbi (sidecar/native/src/regimes.rs), used when the
+    extension is built and the inputs are plain floats / ints with agreeing shapes. Change both together;
+    test_native_regimes checks that they agree exactly."""
+    nat = native.module()
+    if nat is not None:
+        got = nat.regimes_viterbi(x, means, vars_, A, pi, mask)
+        if got is not None:
+            return got
     K, T = len(means), len(x)
     lA = [[math.log(max(a, 1e-300)) for a in row] for row in A]
     lAT = [list(col) for col in zip(*lA)]
@@ -364,6 +416,25 @@ def dur_hist(lengths_days: list[int]) -> list[dict]:
     return out
 
 
+def _summary(path: list[int], order: list[int], gamma: list[list[float]]) -> tuple:
+    """Viterbi path and γ in display order: (path renumbered, share of time per state, mean γ per state, γ rows
+    reordered, transition counts of the path, γ of the path's state at each bar).
+
+    Reference implementation of the Rust twin regimes_summary (sidecar/native/src/regimes.rs) that analyse() runs
+    when the extension is built (None for unexpected types or shapes: then this runs). Change both together;
+    test_native_regimes checks that they agree exactly."""
+    T, k = len(path), len(order)
+    new_id = {old: n for n, old in enumerate(order)}
+    path = [new_id[s] for s in path]
+    shares = [sum(1 for s in path if s == n) / T for n in range(k)]
+    share_prob = [sum(g[j] for g in gamma) / T for j in order]
+    gamma = [[g[j] for j in order] for g in gamma]
+    counts = [[0] * k for _ in range(k)]
+    for a, b in zip(path, path[1:]):
+        counts[a][b] += 1
+    return path, shares, share_prob, gamma, counts, [gamma[t][path[t]] for t in range(T)]
+
+
 def analyse(dates: list[str], closes: list[float], k: int = K_DEFAULT, freq: str = "D") -> dict:
     """dates/closes: price series (ascending, positive). Returns the REGM payload (without ticker/source)."""
     t0 = time.perf_counter()
@@ -376,8 +447,9 @@ def analyse(dates: list[str], closes: list[float], k: int = K_DEFAULT, freq: str
     keys = label_states(f["means"], sds)
     # display order: Alta, Lateral(s), Baixa, Crash; ids are renumbered in that order
     order = sorted(range(k), key=lambda j: (ORDER[_base(keys[j])], keys[j]))
-    new_id = {old: n for n, old in enumerate(order)}
-    path = [new_id[s] for s in path]
+    nat = native.module()
+    got = nat.regimes_summary(path, order, f["gamma"]) if nat is not None else None
+    path, shares, share_prob, gamma, counts, gpath = got if got is not None else _summary(path, order, f["gamma"])
     segs = segments(path, dates, closes)
     states = []
     for n, j in enumerate(order):
@@ -391,16 +463,12 @@ def analyse(dates: list[str], closes: list[float], k: int = K_DEFAULT, freq: str
             "id": n, "key": _base(key), "label": pt + suffix, "label_en": en + suffix,
             "mu_ann": f["means"][j] * ppy, "sigma_ann": sds[j] * math.sqrt(ppy),
             "mu": f["means"][j], "sigma": sds[j],
-            "share": sum(1 for s in path if s == n) / T, "share_prob": sum(g[j] for g in f["gamma"]) / T,
+            "share": shares[n], "share_prob": share_prob[n],
             "duration_periods": dur, "duration_days": dur * dpp if dur else None,
             "segments": len(segl), "active": bool(segl), "avg_segment_days": sum(segl) / len(segl) if segl else None,
             "dur_hist": dur_hist(segl),
         })
     A = [[f["A"][i][j] for j in order] for i in order]
-    gamma = [[g[j] for j in order] for g in f["gamma"]]
-    counts = [[0] * k for _ in range(k)]
-    for a, b in zip(path, path[1:]):
-        counts[a][b] += 1
     n_par = k * k + 2 * k - 1
     probs = gamma[-1]
     cur = max(range(k), key=lambda j: probs[j])  # filtered = smoothed at the last bar
@@ -412,7 +480,7 @@ def analyse(dates: list[str], closes: list[float], k: int = K_DEFAULT, freq: str
                     "viterbi_state": path[-1], "since": segs[-1]["from"], "periods": segs[-1]["periods"],
                     "days": segs[-1]["periods"] * dpp, "return": segs[-1]["return"]},
         "segments": segs,
-        "path": [[dates[t + 1], path[t], round(gamma[t][path[t]], 4)] for t in range(T)],
+        "path": [[dates[t + 1], path[t], round(gpath[t], 4)] for t in range(T)],
         "prices": [[d, c] for d, c in zip(dates, closes)],
         "ll": f["ll"], "bic": -2 * f["ll"] + n_par * math.log(f["n_obs"]), "aic": -2 * f["ll"] + 2 * n_par, "params": n_par,
         "iterations": f["iterations"], "converged": f["converged"],

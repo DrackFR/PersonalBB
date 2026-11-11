@@ -1,7 +1,14 @@
-"""Brazilian national (ANBIMA-style) business-day calendar and DU/252 counting."""
+"""Brazilian national (ANBIMA-style) business-day calendar and DU/252 counting.
+
+business_days and add_business_days run in Rust when the extension is built (native.py; sidecar/native/src/
+calendar_br.rs, on date ordinals) for spans / steps long enough to pay for the call; the `_py` functions are the
+reference. easter, holidays and is_business_day stay Python: one date is faster here than through the FFI.
+"""
 
 from datetime import date, timedelta
 from functools import lru_cache
+
+from . import native
 
 
 def easter(year: int) -> date:
@@ -34,8 +41,27 @@ def is_business_day(d: date) -> bool:
     return d.weekday() < 5 and d not in holidays(d.year)
 
 
+# Below these sizes the Python loop beats the FFI round trip (measured: span 2 days 1.0 vs 1.2 µs, span 5 days 2.1
+# vs 1.0 µs; n = 1 business day 0.8 vs 1.0+ µs), so the wrappers keep it.
+_NATIVE_MIN_SPAN = 4
+_NATIVE_MIN_STEPS = 3
+
+
 def business_days(start: date, end: date) -> int:
     """Business days in [start, end) — the DU count used by ANBIMA/Tesouro."""
+    if type(start) is date and type(end) is date:  # datetimes / subclasses keep the Python path
+        a, b = start.toordinal(), end.toordinal()
+        if b - a >= _NATIVE_MIN_SPAN:  # shorter walks are faster in Python than through the FFI
+            nat = native.module()
+            if nat is not None:
+                return nat.calendar_br_business_days(a, b)
+    return _business_days_py(start, end)
+
+
+def _business_days_py(start: date, end: date) -> int:
+    """Reference implementation of the Rust twin (sidecar/native/src/calendar_br.rs, business_days_ord) that
+    business_days runs when the extension is built (native.py). Change both together; test_native_calendar_br checks
+    that they agree exactly."""
     if end <= start:
         return 0
     n = 0
@@ -48,6 +74,16 @@ def business_days(start: date, end: date) -> int:
 
 
 def add_business_days(d: date, n: int) -> date:
+    if type(d) is date and type(n) is int and _NATIVE_MIN_STEPS <= n < 1 << 62:
+        nat = native.module()
+        if nat is not None:
+            return date.fromordinal(nat.calendar_br_add_business_days(d.toordinal(), n))
+    return _add_business_days_py(d, n)
+
+
+def _add_business_days_py(d: date, n: int) -> date:
+    """Reference implementation of the Rust twin (calendar_br.rs, add_business_days_ord) that add_business_days
+    runs when the extension is built. Change both together; test_native_calendar_br checks that they agree."""
     while n > 0:
         d += timedelta(days=1)
         if is_business_day(d):

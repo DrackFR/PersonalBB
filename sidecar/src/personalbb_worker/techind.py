@@ -18,10 +18,14 @@ Screening helpers with no exported TypeScript twin (rolling_max / rolling_min mi
 indicators.ts; vol_avg_prev / vol_zscore are built from sma()/stdev()) are covered by the same golden file, where the
 generator derives them from the TypeScript primitives.
 
-Pure functions, stdlib only.
+Pure functions, stdlib only. Every indicator function (sma … pivots) has a bit-identical Rust twin (sidecar/native,
+techind.rs) that runs when the extension is built: see _rs(). The registry, study_params, run_study (one kernel call
+per study through the public functions) and the pivot period helpers stay in Python.
 """
 
 import math
+
+from . import native
 
 Num = float | int | None
 Series = list[Num]
@@ -32,8 +36,22 @@ def is_num(x) -> bool:
     return x is not None and not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)
 
 
+def _rs(name: str, *args):
+    """The Rust twin of techind.<name> (sidecar/native/src/techind.rs, built through native.py) on these arguments, or
+    None: extension not built, switched off or built without the kernel, or an input the twin does not take (a series
+    holding anything but floats, None and bools — ints keep their Python result types; series of different lengths; a
+    period that is not an int in 1..2^31; a float parameter that is not a float or a small int). The Python body after
+    the `_rs(...)` line of each function is the reference implementation of its twin: change both together;
+    test_native_techind checks that they agree exactly (same floats to the bit, same None, same int outputs)."""
+    nat = native.module()
+    fn = None if nat is None else getattr(nat, "techind_" + name, None)
+    return None if fn is None else fn(*args)
+
+
 def sma(v: Series, n: int) -> Series:
     """Simple moving average; None while the window is short or holds a missing value."""
+    if (r := _rs("sma", v, n)) is not None:
+        return r
     total, gaps = 0.0, 0
     out: Series = []
     for i, x in enumerate(v):
@@ -77,17 +95,23 @@ def _seeded(v: Series, n: int, step) -> Series:
 
 def ema(v: Series, n: int) -> Series:
     """Exponential moving average (k = 2/(n+1)), seeded with the SMA of the first n values."""
+    if (r := _rs("ema", v, n)) is not None:
+        return r
     k = 2 / (n + 1)
     return _seeded(v, n, lambda x, prev: x * k + prev * (1 - k))
 
 
 def wilder(v: Series, n: int) -> Series:
     """Wilder's running average (alpha = 1/n), seeded with the SMA of the first n values."""
+    if (r := _rs("wilder", v, n)) is not None:
+        return r
     return _seeded(v, n, lambda x, prev: (prev * (n - 1) + x) / n)
 
 
 def stdev(v: Series, n: int) -> Series:
     """Rolling population standard deviation over n values (the Bollinger convention)."""
+    if (r := _rs("stdev", v, n)) is not None:
+        return r
     m = sma(v, n)
     out: Series = []
     for i, mu in enumerate(m):
@@ -103,6 +127,8 @@ def stdev(v: Series, n: int) -> Series:
 
 def bollinger(v: Series, n: int = 20, k: float = 2) -> dict[str, Series]:
     """Bollinger bands: SMA(n) +/- k * sigma(n) -> {mid, upper, lower}."""
+    if (r := _rs("bollinger", v, n, k)) is not None:
+        return r
     mid, sd = sma(v, n), stdev(v, n)
     return {"mid": mid,
             "upper": [None if m is None else m + k * sd[i] for i, m in enumerate(mid)],
@@ -112,6 +138,8 @@ def bollinger(v: Series, n: int = 20, k: float = 2) -> dict[str, Series]:
 def rsi(v: Series, n: int = 14) -> Series:
     """Wilder's RSI: average gain/loss seeded with the mean of the first n changes, first value at index n. A flat
     window (no loss) gives 100, or 50 when there was no gain either."""
+    if (r := _rs("rsi", v, n)) is not None:
+        return r
     up: Series = []
     dn: Series = []
     for i, x in enumerate(v):
@@ -135,6 +163,8 @@ def rsi(v: Series, n: int = 14) -> Series:
 
 def macd(v: Series, fast: int = 12, slow: int = 26, sig: int = 9) -> dict[str, Series]:
     """MACD = EMA(fast) - EMA(slow); signal = EMA(sig) of the MACD line; hist = MACD - signal."""
+    if (r := _rs("macd", v, fast, slow, sig)) is not None:
+        return r
     f, s = ema(v, fast), ema(v, slow)
     line = [None if a is None or s[i] is None else a - s[i] for i, a in enumerate(f)]
     signal = ema(line, sig)
@@ -144,6 +174,8 @@ def macd(v: Series, fast: int = 12, slow: int = 26, sig: int = 9) -> dict[str, S
 
 def true_range(high: Series, low: Series, close: Series) -> Series:
     """True range; the first bar (no previous close) is high - low."""
+    if (r := _rs("true_range", high, low, close)) is not None:
+        return r
     out: Series = []
     for i in range(len(close)):
         h, lo = high[i], low[i]
@@ -157,12 +189,16 @@ def true_range(high: Series, low: Series, close: Series) -> Series:
 
 def atr(high: Series, low: Series, close: Series, n: int = 14) -> Series:
     """Average true range (Wilder): first value at index n-1 = mean of the first n true ranges."""
+    if (r := _rs("atr", high, low, close, n)) is not None:
+        return r
     return wilder(true_range(high, low, close), n)
 
 
 def rolling_max(v: Series, n: int) -> Series:
     """Highest value of the n bars ending at i (bar i included); None while the window is short or holds a missing
     value (highest() of indicators.ts)."""
+    if (r := _rs("rolling_max", v, n)) is not None:
+        return r
     out: Series = []
     for i in range(len(v)):
         if i < n - 1:
@@ -182,6 +218,8 @@ def rolling_max(v: Series, n: int) -> Series:
 
 def rolling_min(v: Series, n: int) -> Series:
     """Lowest value of the n bars ending at i (lowest() of indicators.ts)."""
+    if (r := _rs("rolling_min", v, n)) is not None:
+        return r
     out: Series = []
     for i in range(len(v)):
         if i < n - 1:
@@ -206,17 +244,23 @@ def shift(v: Series, k: int = 1) -> Series:
 
 def vol_avg_prev(volume: Series, n: int) -> Series:
     """Average volume of the n sessions BEFORE bar i (bar i excluded): sma(volume, n)[i - 1]."""
+    if (r := _rs("vol_avg_prev", volume, n)) is not None:
+        return r
     return shift(sma(volume, n), 1)
 
 
 def vol_ratio(volume: Series, n: int) -> Series:
     """Volume of bar i / average of the n sessions before it; None without volume or with a zero average."""
+    if (r := _rs("vol_ratio", volume, n)) is not None:
+        return r
     avg = vol_avg_prev(volume, n)
     return [None if not is_num(x) or a is None or a <= 0 else x / a for x, a in zip(volume, avg)]
 
 
 def vol_zscore(volume: Series, n: int) -> Series:
     """(volume_i - mean of the n sessions before i) / their population sigma; None when sigma is 0 (no variation)."""
+    if (r := _rs("vol_zscore", volume, n)) is not None:
+        return r
     avg, sd = vol_avg_prev(volume, n), shift(stdev(volume, n), 1)
     return [None if not is_num(x) or a is None or s is None or s == 0 else (x - a) / s
             for x, a, s in zip(volume, avg, sd)]
@@ -236,12 +280,16 @@ def _nones(n: int) -> Series:
 
 def typical_price(high: Series, low: Series, close: Series) -> Series:
     """(h + l + c) / 3; None where any of the three is missing."""
+    if (r := _rs("typical_price", high, low, close)) is not None:
+        return r
     return [(high[i] + low[i] + c) / 3 if is_num(c) and is_num(high[i]) and is_num(low[i]) else None
             for i, c in enumerate(close)]
 
 
 def keltner(high: Series, low: Series, close: Series, n: int = 20, atr_n: int = 10, k: float = 2) -> dict[str, Series]:
     """Keltner channels (StockCharts / Raschke): mid = EMA(close, n), bands = mid +/- k * Wilder ATR(atr_n)."""
+    if (r := _rs("keltner", high, low, close, n, atr_n, k)) is not None:
+        return r
     mid, a = ema(close, n), atr(high, low, close, atr_n)
 
     def band(sgn):
@@ -251,6 +299,8 @@ def keltner(high: Series, low: Series, close: Series, n: int = 20, atr_n: int = 
 
 def donchian(high: Series, low: Series, n: int = 20) -> dict[str, Series]:
     """Donchian channel: n-bar highest high / lowest low (bar i included) and their average."""
+    if (r := _rs("donchian", high, low, n)) is not None:
+        return r
     upper, lower = rolling_max(high, n), rolling_min(low, n)
     mid = [None if u is None or lower[i] is None else (u + lower[i]) / 2 for i, u in enumerate(upper)]
     return {"upper": upper, "mid": mid, "lower": lower}
@@ -258,6 +308,8 @@ def donchian(high: Series, low: Series, n: int = 20) -> dict[str, Series]:
 
 def supertrend(high: Series, low: Series, close: Series, n: int = 10, mult: float = 3) -> dict[str, Series]:
     """Supertrend (the usual TradingView form, first bar counted as a down trend) -> {line, up, down, trend}."""
+    if (r := _rs("supertrend", high, low, close, n, mult)) is not None:
+        return r
     a = atr(high, low, close, n)
     ln = len(close)
     line, up, down, trend = _nones(ln), _nones(ln), _nones(ln), _nones(ln)
@@ -288,6 +340,8 @@ def supertrend(high: Series, low: Series, close: Series, n: int = 10, mult: floa
 def psar(high: Series, low: Series, step: float = 0.02, max_af: float = 0.2) -> dict[str, Series]:
     """Wilder's parabolic SAR with TA-Lib's start (psar() of indicators.ts) -> {sar, trend}; a missing bar restarts. A
     step above the maximum is cut to the maximum (TA-Lib: the starting acceleration and the increment)."""
+    if (r := _rs("psar", high, low, step, max_af)) is not None:
+        return r
     ln = len(high)
     sar, trend = _nones(ln), _nones(ln)
     st = min(step, max_af)
@@ -370,6 +424,8 @@ def psar(high: Series, low: Series, step: float = 0.02, max_af: float = 0.2) -> 
 
 def cci(high: Series, low: Series, close: Series, n: int = 20, c: float = 0.015) -> Series:
     """Lambert's CCI: (TP - SMA(TP)) / (c * mean absolute deviation from that SMA); None without deviation."""
+    if (r := _rs("cci", high, low, close, n, c)) is not None:
+        return r
     tp = typical_price(high, low, close)
     m = sma(tp, n)
     out: Series = []
@@ -388,6 +444,8 @@ def cci(high: Series, low: Series, close: Series, n: int = 20, c: float = 0.015)
 
 def williams_r(high: Series, low: Series, close: Series, n: int = 14) -> Series:
     """Williams %R: -100 * (HH - C) / (HH - LL) over n bars; None when the window has no range."""
+    if (r := _rs("williams_r", high, low, close, n)) is not None:
+        return r
     hh, ll = rolling_max(high, n), rolling_min(low, n)
     out: Series = []
     for i, c in enumerate(close):
@@ -400,6 +458,8 @@ def williams_r(high: Series, low: Series, close: Series, n: int = 14) -> Series:
 
 def mfi(high: Series, low: Series, close: Series, volume: Series | None, n: int = 14) -> Series:
     """Money Flow Index (Quong & Soudack): 100 * positive / (positive + negative) money flow over n bars."""
+    if (r := _rs("mfi", high, low, close, volume, n)) is not None:
+        return r
     if not _has_volume(volume):
         return _nones(len(close))
     tp = typical_price(high, low, close)
@@ -447,6 +507,8 @@ def _money_flow_volume(high: Series, low: Series, close: Series, volume: Series)
 
 def cmf(high: Series, low: Series, close: Series, volume: Series | None, n: int = 20) -> Series:
     """Chaikin Money Flow: sum of money flow volume / sum of volume over n bars."""
+    if (r := _rs("cmf", high, low, close, volume, n)) is not None:
+        return r
     if not _has_volume(volume):
         return _nones(len(close))
     mf = _money_flow_volume(high, low, close, volume)
@@ -470,6 +532,8 @@ def cmf(high: Series, low: Series, close: Series, volume: Series | None, n: int 
 
 def acc_dist(high: Series, low: Series, close: Series, volume: Series | None) -> Series:
     """Chaikin's accumulation/distribution line (running sum of money flow volume; a missing bar is None)."""
+    if (r := _rs("acc_dist", high, low, close, volume)) is not None:
+        return r
     if not _has_volume(volume):
         return _nones(len(close))
     acc = 0.0
@@ -485,6 +549,8 @@ def acc_dist(high: Series, low: Series, close: Series, volume: Series | None) ->
 
 def chaikin_osc(high: Series, low: Series, close: Series, volume: Series | None, fast: int = 3, slow: int = 10) -> Series:
     """Chaikin oscillator: EMA(fast) - EMA(slow) of the A/D line."""
+    if (r := _rs("chaikin_osc", high, low, close, volume, fast, slow)) is not None:
+        return r
     ad = acc_dist(high, low, close, volume)
     f, s = ema(ad, fast), ema(ad, slow)
     return [None if a is None or s[i] is None else a - s[i] for i, a in enumerate(f)]
@@ -492,6 +558,8 @@ def chaikin_osc(high: Series, low: Series, close: Series, volume: Series | None,
 
 def aroon(high: Series, low: Series, n: int = 25) -> dict[str, Series]:
     """Aroon (Chande) over n periods, a window of n + 1 bars, ties to the most recent bar -> {up, down, osc}."""
+    if (r := _rs("aroon", high, low, n)) is not None:
+        return r
     ln = len(high)
     up, down, osc = _nones(ln), _nones(ln), _nones(ln)
     for i in range(n, ln):
@@ -514,6 +582,8 @@ def aroon(high: Series, low: Series, n: int = 25) -> dict[str, Series]:
 
 def vortex(high: Series, low: Series, close: Series, n: int = 14) -> dict[str, Series]:
     """Vortex (Botes & Siepman): VI+ = sum|H - prev L| / sum TR, VI- = sum|L - prev H| / sum TR over n bars."""
+    if (r := _rs("vortex", high, low, close, n)) is not None:
+        return r
     ln = len(close)
     vp, vm, tr = _nones(ln), _nones(ln), _nones(ln)
     for i in range(1, ln):
@@ -542,6 +612,8 @@ def vortex(high: Series, low: Series, close: Series, n: int = 14) -> dict[str, S
 
 def roc(v: Series, n: int = 12) -> Series:
     """Rate of change in %: 100 * (x - x[n ago]) / x[n ago]; None when the old value is 0 or missing."""
+    if (r := _rs("roc", v, n)) is not None:
+        return r
     out: Series = []
     for i, x in enumerate(v):
         p = v[i - n] if i >= n else None
@@ -551,6 +623,8 @@ def roc(v: Series, n: int = 12) -> Series:
 
 def trix(close: Series, n: int = 15, sig: int = 9) -> dict[str, Series]:
     """TRIX (Hutson): 1-bar % change of the triple EMA(n); signal = EMA(sig) of it."""
+    if (r := _rs("trix", close, n, sig)) is not None:
+        return r
     e3 = ema(ema(ema(close, n), n), n)
     tx: Series = []
     for i, x in enumerate(e3):
@@ -562,6 +636,8 @@ def trix(close: Series, n: int = 15, sig: int = 9) -> dict[str, Series]:
 def kst(close: Series, r1: int = 10, r2: int = 15, r3: int = 20, r4: int = 30, s1: int = 10, s2: int = 10,
         s3: int = 10, s4: int = 15, sig: int = 9) -> dict[str, Series]:
     """Know Sure Thing (Pring): 1*SMA(ROC r1) + 2*SMA(ROC r2) + 3*SMA(ROC r3) + 4*SMA(ROC r4); signal = SMA(sig)."""
+    if (r := _rs("kst", close, r1, r2, r3, r4, s1, s2, s3, s4, sig)) is not None:
+        return r
     a, b, c, d = sma(roc(close, r1), s1), sma(roc(close, r2), s2), sma(roc(close, r3), s3), sma(roc(close, r4), s4)
     k = [None if x is None or b[i] is None or c[i] is None or d[i] is None else x + 2 * b[i] + 3 * c[i] + 4 * d[i]
          for i, x in enumerate(a)]
@@ -570,6 +646,8 @@ def kst(close: Series, r1: int = 10, r2: int = 15, r3: int = 20, r4: int = 30, s
 
 def stoch_rsi(close: Series, rsi_n: int = 14, n: int = 14, k: int = 3, d: int = 3) -> dict[str, Series]:
     """Stochastic RSI (Chande & Kroll) x 100: %K = SMA(k) of it, %D = SMA(d) of %K; None when RSI did not move."""
+    if (r := _rs("stoch_rsi", close, rsi_n, n, k, d)) is not None:
+        return r
     r = rsi(close, rsi_n)
     hh, ll = rolling_max(r, n), rolling_min(r, n)
     raw: Series = []
@@ -585,6 +663,8 @@ def stoch_rsi(close: Series, rsi_n: int = 14, n: int = 14, k: int = 3, d: int = 
 def kama(close: Series, n: int = 10, fast: int = 2, slow: int = 30) -> Series:
     """Kaufman's adaptive moving average, seeded with the previous close (first value at index n). A window with no
     move at all takes ER 0 (TA-Lib: 1), like kama() of indicators.ts."""
+    if (r := _rs("kama", close, n, fast, slow)) is not None:
+        return r
     fsc, ssc = 2 / (fast + 1), 2 / (slow + 1)
     prev = None
     out: Series = []
@@ -614,11 +694,20 @@ def kama(close: Series, n: int = 10, fast: int = 2, slow: int = 30) -> Series:
 
 def ppo(v: Series, fast: int = 12, slow: int = 26, sig: int = 9) -> dict[str, Series]:
     """Percentage price oscillator (Appel): 100 * (EMA fast - EMA slow) / EMA slow; signal = EMA(sig); hist."""
+    if (r := _rs("ppo", v, fast, slow, sig)) is not None:
+        return r
     f, s = ema(v, fast), ema(v, slow)
     line = [None if a is None or s[i] is None or s[i] == 0 else (100 * (a - s[i])) / s[i] for i, a in enumerate(f)]
     signal = ema(line, sig)
     hist = [None if m is None or signal[i] is None else m - signal[i] for i, m in enumerate(line)]
     return {"ppo": line, "signal": signal, "hist": hist}
+
+
+def _pivot_ref(prev: dict | None):
+    """(high, low, close) of the period before the first bar given to pivots(), or None (prev missing or incomplete)."""
+    if prev and is_num(prev.get("high")) and is_num(prev.get("low")) and is_num(prev.get("close")):
+        return (prev["high"], prev["low"], prev["close"])
+    return None
 
 
 def pivots(high: Series, low: Series, close: Series, keys=None, fib: bool = False, prev: dict | None = None,
@@ -629,13 +718,13 @@ def pivots(high: Series, low: Series, close: Series, keys=None, fib: bool = Fals
     low, close} of the period before the first bar, which gives the first period its levels and implies
     first_complete) — PivotStart of indicators.ts."""
     ln = len(close)
+    ref = _pivot_ref(prev)
+    if (r := _rs("pivots", high, low, close, keys, fib, ref, first_complete)) is not None:
+        return r
     out = {k: _nones(ln) for k in ("p", "r1", "r2", "r3", "s1", "s2", "s3")}
     key = None
     groups, ok = 0, True
     ch, cl, cc = -math.inf, math.inf, 0.0
-    ref = None
-    if prev and is_num(prev.get("high")) and is_num(prev.get("low")) and is_num(prev.get("close")):
-        ref = (prev["high"], prev["low"], prev["close"])
     complete0 = bool(first_complete) or ref is not None
     for i in range(ln):
         k = keys[i] if keys is not None else i

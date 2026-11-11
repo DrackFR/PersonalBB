@@ -271,5 +271,26 @@ class ConcurrencyTest(unittest.TestCase):
             self.assertTrue(same(w, g))
 
 
+@BUILT
+class PyRandomParityTest(unittest.TestCase):
+    """pyrand.rs is random.Random(int seed) draw for draw (the Monte Carlo kernels rely on it)."""
+
+    def test_stream_equals_random_random(self):
+        mixes = (["random"], ["gauss"], ["gauss", "random", "7", "2520", "1"], ["4294967296", "5000000000", "gauss"])
+        for seed in (0, 1, 7, 20251110, 2 ** 32 - 1, 2 ** 32, 2 ** 40 + 5, -3, 2 ** 70 + 1):
+            for kinds in mixes:
+                rng = random.Random(seed)
+                want = []
+                for i in range(2000):
+                    k = kinds[i % len(kinds)]
+                    want.append(rng.random() if k == "random" else rng.gauss(0, 1) if k == "gauss"
+                                else float(rng.randrange(int(k))))
+                self.assertEqual(NAT._pyrandom_stream(seed, kinds, 2000), want, (seed, kinds))
+
+    def test_empty_range_raises_like_python(self):
+        with self.assertRaises(ValueError):
+            NAT._pyrandom_stream(1, ["0"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
