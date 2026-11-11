@@ -18,6 +18,12 @@ def load(name: str) -> dict[str, dict]:
     return {c["id"]: c for c in doc["cases"]}
 
 
+def fixture(name: str) -> dict:
+    """corpus/fixtures/<name>.json: values fetched from an official publisher and stored with their provenance
+    (publisher, exact URL, retrieval date). Tests read them offline; nothing is fetched at test time."""
+    return json.loads((HERE / "fixtures" / f"{name}.json").read_text(encoding="utf-8"))
+
+
 def tolerance(case: dict, metric: str | None = None) -> dict:
     if metric is not None and "tolerances" in case:
         return {"abs": case["tolerances"][metric]}

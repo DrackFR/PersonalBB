@@ -309,9 +309,8 @@ def h_events(q, ticker):
         params["token"] = config.BRAPI_TOKEN
     res = (get_json(f"https://brapi.dev/api/quote/{urllib.parse.quote(ticker.upper())}?{urllib.parse.urlencode(params)}", "brapi")
            .get("results") or [{}])[0]
-    items = [{"date": (s.get("lastDatePrior") or "")[:10], "approved": (s.get("approvedOn") or "")[:10], "label": s.get("label"),
-              "factor": s.get("factor"), "text": s.get("completeFactor"), "isin": s.get("isinCode")}
-             for s in ((res.get("dividendsData") or {}).get("stockDividends") or [])]
+    from .sources import brapi  # net-zero events (a reverse split and the split back in one act) get factor 1
+    items = [brapi.share_event_item(s) for s in ((res.get("dividendsData") or {}).get("stockDividends") or [])]
     data = {"items": sorted(items, key=lambda x: x["date"], reverse=True), "source": "brapi"}
     store.kv_set(key, json.dumps({"epoch": time.time(), "data": data}))
     return data

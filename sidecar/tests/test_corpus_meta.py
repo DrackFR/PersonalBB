@@ -12,6 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 CORPUS = HERE / "corpus"
+FIXTURES = CORPUS / "fixtures"
 CLASSES = {"synthetic", "official", "published_reference"}
 TOL_KEYS = {"abs", "rel", "exact", "abs_scaled", "per_metric", "min_vega"}
 CHECKS = {"check", "check_all"}
@@ -112,6 +113,37 @@ class CorpusMetadataTest(unittest.TestCase):
         ids = {c["id"] for _, c in cases()}
         used = set().union(*(checked_ids(tree, ids) for _, tree in test_modules()))
         self.assertEqual(sorted(ids - used), [], "pass these cases to corpus.check so their JSON tolerance is the one applied")
+
+    def test_live_claims_are_backed_by_a_stored_answer(self):
+        """A case may say it was checked against a live source only if the fetched answer is stored: 'retrieved' names
+        the day, 'fixtures' the files of corpus/fixtures holding the answer with its publisher, URL and the same day.
+        Anything else is 'recalled offline' and says so."""
+        used = set()
+        for name, c in cases():
+            with self.subTest(case=c["id"], file=name):
+                claims = any(w in str(c.get("source_date", "")).lower() for w in ("live official source", "live published source", "retrieved"))
+                self.assertEqual(claims, "retrieved" in c, "source_date and 'retrieved' must agree")
+                if name == "official.json":
+                    self.assertIn("retrieved", c, "official.json holds fetched cases only")
+                    self.assertEqual(c["class"], "official")
+                    self.assertTrue((c.get("product") or {}).get("checked"), "record what the product computed, and when")
+                if "retrieved" not in c:
+                    self.assertNotIn("fixtures", c)
+                    continue
+                self.assertNotEqual(c["class"], "synthetic")
+                self.assertRegex(c["retrieved"], r"^\d{4}-\d{2}-\d{2}$")
+                self.assertIn("http", c["source"], "the exact URL of the publisher")
+                self.assertTrue(c.get("fixtures"), "name the stored answer")
+                for f in c["fixtures"]:
+                    path = FIXTURES / f"{f}.json"
+                    self.assertTrue(path.is_file(), path)
+                    text = path.read_text(encoding="utf-8")
+                    doc = json.loads(text)
+                    self.assertEqual(doc.get("retrieved"), c["retrieved"], f)
+                    self.assertIn("publisher", text, f)
+                    self.assertIn("http", text, f)
+                    used.add(f)
+        self.assertEqual(sorted(p.stem for p in FIXTURES.glob("*.json")), sorted(used), "every stored answer belongs to a case")
 
     def test_both_kinds_are_present(self):
         kinds = {c["class"] for _, c in cases()}

@@ -93,7 +93,7 @@
       },
       "expected": {
         "invariant": "weights decided on R and portfolio values up to R unchanged (docs/backtest-eligibility.md, 'No look-ahead')",
-        "non_vacuity": "closes changed BEFORE R (inside the lookback window) do change the optimised weights on R"
+        "non_vacuity": "closes changed BEFORE R (inside the lookback window) do change the optimised weights on R; a proceed dated the session before R raises the DY score by amount / close (one dated R does not), and a close at the end of the momentum window scales 1 + MOM by the same factor"
       },
       "derivation": "Eligibility and estimation windows end on the session before R; the trade uses R's close.",
       "tolerance": {

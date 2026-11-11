@@ -5,7 +5,7 @@ from _isolation import TMP as _TMP  # noqa: F401
 
 import unittest
 from datetime import date, timedelta
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import Decimal, localcontext
 
 from corpus import check, check_all, load
 from personalbb_worker import bonds, futures, quantdata
@@ -28,12 +28,20 @@ def ref_du(a: date, b: date) -> int:
     return sum(1 for k in range((b - a).days) if (d := a + timedelta(days=k)).weekday() < 5 and d not in BR[d.year])
 
 
-def trunc6(x: float) -> float:
-    return float(Decimal(repr(x)).quantize(Decimal("0.000001"), rounding=ROUND_DOWN))
+def ltn_pu_exact(rate: str, du: int) -> Decimal:
+    """1000 / (1 + rate)^(du/252) in 50-digit decimal arithmetic from the decimal rate (no binary float anywhere)."""
+    with localcontext() as ctx:
+        ctx.prec = 50
+        return Decimal(1000) / ((1 + Decimal(rate)).ln() * du / 252).exp()
 
 
-def round6(x: float) -> float:
-    return float(Decimal(repr(x)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP))
+def trunc6(x: Decimal) -> float:
+    """Truncation to 6 decimals as integer arithmetic (floor of x * 10^6), not the product's Decimal.quantize."""
+    return int(x * 10 ** 6) / 10 ** 6
+
+
+def round6(x: Decimal) -> float:
+    return int(x * 10 ** 6 + Decimal("0.5")) / 10 ** 6
 
 
 class Di1Test(unittest.TestCase):
@@ -68,20 +76,23 @@ class LtnTest(unittest.TestCase):
         out = bonds.price("LTN", mat, i["rate"], settle=settle)
         self.assertEqual(out["du"], e["du"])
         check(self, out["pu"], e["pu"], c)
-        # the case separates the two rules: truncation 892.857142, rounding 892.857143
-        exact = 1000 / (1 + i["rate"]) ** (e["du"] / 252)
+        # the case separates the two rules: truncation 892.857142, rounding 892.857143 (exact decimal arithmetic)
+        exact = ltn_pu_exact(str(i["rate"]), e["du"])
         self.assertEqual(trunc6(exact), e["pu"])
         self.assertEqual(round6(exact), e["pu_if_rounded"])
         self.assertNotEqual(e["pu"], e["pu_if_rounded"])
 
     def test_ltn_second_settle(self):
+        # A fractional exponent (130/252): the hand value is pinned in the case and re-derived here in exact decimal
+        # arithmetic, so neither the float power nor the truncation helper is shared with bonds.py.
         c = CASES["RT-LTN"]
-        i = c["inputs"]
-        s, mat = date(2025, 7, 1), date.fromisoformat(i["maturity"])
-        du = ref_du(s, mat)
+        i, e = c["inputs"], c["expected"]["second_settle"]
+        s, mat = date.fromisoformat(e["settle"]), date.fromisoformat(i["maturity"])
+        self.assertEqual(ref_du(s, mat), e["du"])
+        self.assertEqual(trunc6(ltn_pu_exact(str(i["rate"]), e["du"])), e["pu"])
         out = bonds.price("LTN", mat, i["rate"], settle=s)
-        self.assertEqual(out["du"], du)
-        check(self, out["pu"], trunc6(1000 / (1 + i["rate"]) ** (du / 252)), c, msg="settle 2025-07-01")
+        self.assertEqual(out["du"], e["du"])
+        check(self, out["pu"], e["pu"], c, msg="settle 2025-07-01")
 
 
 class CdiTest(unittest.TestCase):

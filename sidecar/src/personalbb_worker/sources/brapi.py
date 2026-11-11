@@ -43,6 +43,46 @@ def check_range(range_: str) -> str:
 SHARE_EVENTS = ("DESDOBRAMENTO", "GRUPAMENTO", "BONIFICACAO")
 
 
+# Events B3 (and brapi after it) list as a one-way reverse split although the company did the reverse split and the
+# split back in the same act, so the share never changed unit. Applying the listed factor made every earlier close
+# and proceed 100 times too large (corpus C10-B3). Only events confirmed on B3's own as-traded quotes are listed:
+# ITUB3 closed 28.06 on 2011-10-31 and 27.49 on 2011-11-01, ITUB4 32.73 and 32.13 (COTAHIST_A2011, fetched
+# 2026-11-10/11). The set also holds Vale's BONIFICACAO of 100% listed with last cum date 1997-04-18, which did not
+# change the share's unit either (not a reverse split with a split back: the quotes only show that the price did not
+# halve, so the note share_event_item attaches does not describe it): Vale ON closed 29.95 on 1997-04-18 and 29.90
+# on 1997-04-22, Vale PN 26.10 and 25.75 (COTAHIST_A1997, fetched 2026-11-11; corpus case OFF-B3-VALE-1997).
+# The corpus test requires this set to equal the pairs backed by stored B3 records. (ISIN, last cum date).
+NET_ZERO_EVENTS = frozenset({("BRITUBACNOR4", "2011-10-31"), ("BRITUBACNPR1", "2011-10-31"),
+                             ("BRVALEACNOR0", "1997-04-18"), ("BRVALEACNPR7", "1997-04-18")})
+
+
+# Provider rows ("manual" ones, not in B3's events answer) that carry the first ex session as the last cum date, so
+# that session was restated once too often (corpus C10-B4). (ISIN, listed date) -> the real last cum session, from
+# B3's as-traded quotes: ITUB4 closed 92.15 on 2007-09-28 and 47.40 on 2007-10-01 (ex marker; factor 2), 50.46 on
+# 2008-05-30 and 38.60 on 2008-06-02 (factor 1.25). A list of confirmed rows, not a rule.
+MISDATED_EVENTS = {("BRITUBACNPR1", "2007-10-01"): "2007-09-28", ("BRITUBACNPR1", "2008-06-02"): "2008-05-30"}
+
+
+def share_event_item(e: dict) -> dict:
+    """One brapi stockDividends row as the product keeps it. A listed event that did not change the share's unit
+    (NET_ZERO_EVENTS) keeps its label and date but gets factor 1, so every consumer leaves prices, proceeds and share
+    counts alone, with the listed factor in `factor_listed` and a note; a row listed on its first ex session
+    (MISDATED_EVENTS) gets the real last cum date, with the listed one in `date_listed`."""
+    item = {"date": (e.get("lastDatePrior") or "")[:10], "approved": (e.get("approvedOn") or "")[:10],
+            "label": e.get("label"), "factor": e.get("factor"), "text": e.get("completeFactor"), "isin": e.get("isinCode")}
+    key = (item["isin"], item["date"])
+    if key in NET_ZERO_EVENTS:
+        item.update(factor=1.0, factor_listed=e.get("factor"),
+                    note="as cotações da B3 mostram que a ação não mudou de unidade neste evento (fator listado não "
+                         "aplicado) / B3's quotes show the share did not change unit at this event (listed factor "
+                         "not applied)")
+    elif key in MISDATED_EVENTS:
+        item.update(date=MISDATED_EVENTS[key], date_listed=item["date"],
+                    note="data listada era o primeiro pregão ex; corrigida para o último pregão com / listed date "
+                         "was the first ex session; corrected to the last cum session")
+    return item
+
+
 def share_events(events: list[dict]) -> list[tuple[str, float]]:
     """(last cum date, factor = new shares per old share) of the splits, reverse splits and bonus issues."""
     import unicodedata
@@ -149,7 +189,7 @@ def _ingest(ticker: str, range_: str, payload: dict) -> dict:
          "related": d.get("relatedTo"), "isin": d.get("isinCode")}
         for d in ((res.get("dividendsData") or {}).get("cashDividends") or [])
     ]
-    events = [{"date": (e.get("lastDatePrior") or "")[:10], "factor": e.get("factor"), "label": e.get("label")}
+    events = [{k: v for k, v in share_event_item(e).items() if k in ("date", "factor", "label", "factor_listed", "note")}
               for e in ((res.get("dividendsData") or {}).get("stockDividends") or [])]
     divs = restate_dividends(divs, events)
     # Without dividendsData the answer says nothing about proceeds or share events: the keys stay out, so callers

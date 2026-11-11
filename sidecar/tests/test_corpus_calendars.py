@@ -1,18 +1,22 @@
 from _isolation import TMP as _TMP  # noqa: F401
 
 # Financial corpus (C10), calendars: corpus/calendars.json. Holiday lists are typed from the legal/exchange rules in the
-# corpus; DU counts are recomputed here by a separate weekday loop over those lists (never with calendar_br).
+# corpus; DU counts are recomputed here by a separate weekday loop over those lists (never with calendar_br). The
+# Brazilian lists and the B3 session dates are also held against the official lists fetched on 2026-11-10
+# (corpus/fixtures: ANBIMA national holidays, B3 trading calendar); every year of those lists is in test_corpus_official.
 
 import math
 import unittest
 from datetime import date, timedelta
 
-from corpus import check, load
+from corpus import check, fixture, load
 from personalbb_worker import calendar_br, futures, markethours, options, totalreturn
 from personalbb_worker.sources import cboe
 
 CASES = load("calendars")
 BR = {int(y): {date.fromisoformat(d) for d in ds} for y, ds in CASES["CAL-BR-HOLIDAYS"]["expected"].items()}
+ANBIMA = {int(y): {date.fromisoformat(d) for d in ds} for y, ds in fixture("anbima_feriados_nacionais")["years"].items()}
+B3_NO_SESSION = {r["date"] for rows in fixture("b3_calendario")["years"].values() for r in rows if r["equities"] == "no_trading"}
 
 
 def ref_du(a: date, b: date) -> int:
@@ -32,10 +36,15 @@ class BrazilCalendarTest(unittest.TestCase):
             want = date.fromisoformat(want)
             self.assertEqual(want.weekday(), 6, want)
             check(self, calendar_br.easter(y), want, c, msg=y)
+            if y in ANBIMA:        # official: ANBIMA's Good Friday (the Friday holiday of March/April that is not 21 April) + 2
+                good_friday = [d for d in ANBIMA[y] if d.weekday() == 4 and d.month in (3, 4) and (d.month, d.day) != (4, 21)]
+                self.assertEqual([d + timedelta(days=2) for d in good_friday], [want], y)
+        self.assertEqual(sum(1 for y in c["inputs"]["years"] if y in ANBIMA), 8)
 
     def test_national_holidays_by_law(self):
         c = CASES["CAL-BR-HOLIDAYS"]
         for y, want in BR.items():
+            self.assertEqual(want, ANBIMA[y], y)       # the lists typed from the laws are ANBIMA's (fetched 2026-11-10)
             check(self, set(calendar_br.holidays(y)), want, c, msg=y)
 
     def test_du_counts_and_additions(self):
@@ -62,7 +71,9 @@ class BrazilCalendarTest(unittest.TestCase):
     def test_b3_sessions(self):
         c = CASES["CAL-B3-SESSIONS"]
         for d, s, bd in zip(c["inputs"]["dates"], c["expected"]["session"], c["expected"]["business_day"], strict=True):
+            self.assertEqual(s, d not in B3_NO_SESSION, d)                           # the expected values are B3's calendar
             d = date.fromisoformat(d)
+            self.assertEqual(bd, d.weekday() < 5 and d not in ANBIMA[d.year], d)     # and ANBIMA's list
             check(self, futures.is_trading_day(d), s, c, msg=d)
             check(self, calendar_br.is_business_day(d), bd, c, msg=d)
 

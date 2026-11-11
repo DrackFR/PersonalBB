@@ -7,6 +7,7 @@ import math
 import random
 import unittest
 from datetime import date, timedelta
+from fractions import Fraction
 
 from corpus import check, load
 from personalbb_worker import risk
@@ -26,6 +27,10 @@ class HistoricalTest(unittest.TestCase):
             check(self, var, e["var"], c, msg=("var", conf))
             check(self, es, e["es"], c, msg=("es", conf))
         self.assertGreater(100 * (1 - 0.95), 5)            # the float noise the k guard exists for
+        # k from exact rational arithmetic (no float, no guard): ceil(n (1 - c)) for sizes around the corpus cases
+        for n in (1, 19, 20, 21, 79, 99, 100, 101, 250, 252, 1000):
+            for conf in ("0.9", "0.95", "0.975", "0.99"):
+                self.assertEqual(risk.tail_k(n, float(conf)), max(1, math.ceil(n * (1 - Fraction(conf)))), (n, conf))
 
     def test_fractional_k_rounds_up(self):
         c = CASES["VAR-HIST-FRACTIONAL-K"]
@@ -79,7 +84,8 @@ class PortfolioTest(unittest.TestCase):
         r = {t: [closes[t][b] / closes[t][a] - 1 for a, b in zip(dates, dates[1:])] for t in closes}
         port = [sum(w[t] * r[t][k] for t in w) for k in range(len(dates) - 1)]
         n = len(port)
-        k = math.ceil(round(n * (1 - i["conf"]), 9))
+        k = math.ceil(n * (1 - Fraction(str(i["conf"]))))        # exact rational arithmetic: 79 x 1/20 = 3.95 -> 4
+        self.assertEqual(k, 4)
         worst = sorted(port)[:k]
         h = math.sqrt(i["horizon"])
         mean = {t: sum(x) / n for t, x in r.items()}

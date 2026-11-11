@@ -60,13 +60,18 @@
         "du": 252,
         "pu": 892.857142,
         "pu_if_rounded": 892.857143,
-        "pu_formula": "trunc6(1000 / 1.12^(DU/252))"
+        "pu_formula": "trunc6(1000 / 1.12^(DU/252))",
+        "second_settle": {
+          "settle": "2025-07-01",
+          "du": 130,
+          "pu": 943.212939
+        }
       },
-      "derivation": "DU from CAL-BR-DU: [2025-01-02, 2026-01-01) = 252 (2025 has 252 business days; 1 Jan 2025 is before the settle date). PU = 1000/1.12^(252/252) = 892.857142857..., truncated (STN T-6 rule as bonds.py documents) = 892.857142; rounding would give 892.857143, so this case separates truncation from rounding. A second settle (2025-07-01) is computed in the test with its own DU count and Decimal truncation.",
+      "derivation": "DU from CAL-BR-DU: [2025-01-02, 2026-01-01) = 252 (2025 has 252 business days; 1 Jan 2025 is before the settle date). PU = 1000/1.12^(252/252) = 892.857142857..., truncated (STN T-6 rule as bonds.py documents) = 892.857142; rounding would give 892.857143, so this case separates truncation from rounding. Second settle 2025-07-01: DU = 130 (business days Jul 23, Aug 21, Sep 22, Oct 23, Nov 19 [20 Nov is a holiday; 15 Nov a Saturday], Dec 22 [25 Dec]); PU = 1000 / 1.12^(130/252) = 1000 / exp(0.515873 x 0.113328685) = 943.212939929..., truncated 943.212939. The test re-derives both values in 50-digit decimal arithmetic (ln/exp) and truncates by integer floor.",
       "tolerance": {
         "abs": 1e-09
       },
-      "tolerance_reason": "The product truncates to 6 decimals; the expected value is truncated the same way (Decimal, ROUND_DOWN), so they must agree to the representation of a 6-decimal number (1e-9 only absorbs float formatting). One unit of the 6th decimal (1e-6, truncation vs rounding) fails it."
+      "tolerance_reason": "The product truncates to 6 decimals; the expected values are hand numbers with 6 decimals, re-derived in the test from exact decimal arithmetic truncated by integer floor (not with the product's Decimal.quantize), so they must agree to the representation of a 6-decimal number (1e-9 only absorbs float formatting). One unit of the 6th decimal (1e-6, truncation vs rounding) fails it."
     },
     {
       "id": "RT-CDI-CONSTANT",

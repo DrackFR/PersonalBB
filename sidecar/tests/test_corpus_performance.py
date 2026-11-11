@@ -3,10 +3,10 @@ from _isolation import TMP as _TMP  # noqa: F401
 # Financial corpus (C10), TWR with cash flows and MWR: corpus/performance.json. Values by hand in the JSON.
 
 import unittest
-from datetime import date
+from datetime import date, datetime
 from unittest import mock
 
-from corpus import check, check_all, load
+from corpus import check, check_all, fixture, load
 from personalbb_worker import ledger, performance, stats_api, store, totalreturn
 from personalbb_worker.sources import bcb
 
@@ -58,6 +58,19 @@ class MwrTest(unittest.TestCase):
     def test_excel_documentation_example(self):
         c = CASES["MWR-EXCEL-XIRR"]
         check(self, ledger.xirr(self._flows(c["inputs"]["flows"])), c["expected"]["irr"], c)
+        # the case is the table Microsoft publishes (fetched 2026-11-10, fixture microsoft_xirr)
+        doc = fixture("microsoft_xirr")
+        table = [[datetime.strptime(d, "%d-%b-%y").date().isoformat(), float(v.replace(",", ""))] for v, d in doc["table"]]
+        self.assertEqual(table, c["inputs"]["flows"])
+        self.assertIn(f"({c['expected']['irr']} or 37.34%)", doc["description"])
+        # and an independent bisection of the Actual/365 present value agrees with the published figure
+        flows = self._flows(c["inputs"]["flows"])
+        lo, hi = 0.0, 1.0
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            pv = sum(v / (1 + mid) ** ((d - flows[0][0]).days / 365) for d, v in flows)
+            lo, hi = (mid, hi) if pv > 0 else (lo, mid)
+        check(self, lo, c["expected"]["irr"], c, msg="independent bisection")
 
     def test_mwr_depends_on_timing_twr_does_not(self):
         # Same two daily returns (+10%, -10%); 1000 added before the bad day. TWR ignores the flow; MWR weights it.

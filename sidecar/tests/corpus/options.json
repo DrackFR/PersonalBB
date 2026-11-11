@@ -282,6 +282,47 @@
         "abs": 1e-12
       },
       "tolerance_reason": "One log; exact counts."
+    },
+    {
+      "id": "OPT-QUADRATURE",
+      "class": "synthetic",
+      "target": "options.bs_price",
+      "inputs": {
+        "grid": "same as OPT-GRID",
+        "n": 6400,
+        "z_max": 12.0
+      },
+      "expected": {
+        "note": "price = e^{-rT} E[payoff(S_T)] with S_T = S exp((r - q - sigma^2/2) T + sigma sqrt(T) z), z standard normal: the integral of the payoff against the normal density, by Simpson's rule in the test. No closed form and no N()."
+      },
+      "derivation": "Risk-neutral valuation (the definition the Black-Scholes-Merton formula is the solution of). The integral runs over the side of the kink z* = (ln(K/S) - (r - q - sigma^2/2)T)/(sigma sqrt T) where the payoff is positive, so the integrand is smooth, out to 12 standard deviations past max(z*, 0) (call) or min(z*, 0) (put). This does not share d1/d2, N() or any formula with the product or with OPT-GRID's reference, so a mistake common to both closed forms would show here.",
+      "tolerance": {
+        "abs_scaled": 1e-10
+      },
+      "tolerance_reason": "Simpson with 6400 steps: the largest difference from the closed form over the 144 grid points is 6.4e-13 x max(1, price) (2.6e-9 with 800 steps, falling 16x per doubling as the h^4 rule says); 1e-10 leaves two orders of headroom and is far below any formula error."
+    },
+    {
+      "id": "OPT-GREEKS-FD",
+      "class": "synthetic",
+      "target": "options.greeks",
+      "inputs": {
+        "grid": "same as OPT-GRID",
+        "n": 1600,
+        "steps": {
+          "S": "0.002 S",
+          "sigma": "0.001 sigma",
+          "T": "0.001 T",
+          "r": 0.0001
+        }
+      },
+      "expected": {
+        "note": "delta = dV/dS, gamma = d2V/dS2, vega = dV/dsigma, theta = -dV/dT (per year: value lost as time passes), rho = dV/dr, by five-point central differences of the OPT-QUADRATURE price."
+      },
+      "derivation": "The greeks are the partial derivatives of the price by definition; differentiating the quadrature price numerically checks the sign and unit conventions (theta negative per year, rho per unit of rate, vega per unit of volatility, the q terms) without the textbook greek formulas that the product and OPT-GRID's reference both type in.",
+      "tolerance": {
+        "abs_scaled": 2e-06
+      },
+      "tolerance_reason": "Five-point stencil error h^4 f'''''/30 plus quadrature noise / h: the largest difference from the closed-form greeks over the grid is 1.4e-7 x max(1, |greek|) (delta of the 18-day at-the-money 15% vol put, where gamma changes fastest). 2e-6 leaves an order of headroom; a wrong sign, a per-day theta (/252 or /365) or a missing q term is off by 1e-2 or more."
     }
   ]
 }

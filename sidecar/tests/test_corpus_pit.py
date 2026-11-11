@@ -233,6 +233,28 @@ class BacktestPitTest(unittest.TestCase):
                 self.assertEqual([p["ticker"] for p in pa], [p["ticker"] for p in pb])
                 check_all(self, [y["score"] for y in pb], [x["score"] for x in pa], self.c, msg=kind)
 
+    def test_screens_do_move_with_data_before_r(self):
+        # non-vacuity of the screen invariance above: the same kind of change dated BEFORE R does move the scores
+        # (a proceed on the session before R for DY; a close inside the momentum window for MOM), and the proceed
+        # dated R itself does not.
+        prev = self.dates[self.r - 1]
+        base = {p["ticker"]: p["score"] for p in backtest.screen_weights("DY", self.data, self.day, 3)[1]}
+        self.assertEqual(set(base), {"AAA3", "BBB3", "CCC3"})
+        for when, moves in ((prev, True), (self.day, False)):
+            moved = copy.deepcopy(self.data)
+            moved["AAA3"]["divs"] = sorted(moved["AAA3"]["divs"] + [[when, 9.0]])
+            got = {p["ticker"]: p["score"] for p in backtest.screen_weights("DY", moved, self.day, 3)[1]}
+            self.assertEqual(got["AAA3"] != base["AAA3"], moves, when)
+            if moves:       # by hand: the yield rises by 9.00 / the close of the session before R
+                check(self, got["AAA3"] - base["AAA3"], 9.0 / self.data["AAA3"]["close"][self.r - 1], self.c, msg="DY + 9/close")
+        base = {p["ticker"]: p["score"] for p in backtest.screen_weights("MOM", self.data, self.day, 3)[1]}
+        moved = copy.deepcopy(self.data)
+        k = self.dates.index("2023-03-01")               # R - 30 days (31 Mar -> Wed 1 Mar 2023): the end of the 12-1 window
+        moved["AAA3"]["tr"][k] = moved["AAA3"]["close"][k] = moved["AAA3"]["tr"][k] * 1.25
+        got = {p["ticker"]: p["score"] for p in backtest.screen_weights("MOM", moved, self.day, 3)[1]}
+        check(self, (1 + got["AAA3"]) / (1 + base["AAA3"]), 1.25, self.c, msg="MOM x 1.25")
+        self.assertEqual(got["BBB3"], base["BBB3"])
+
     def test_simulated_values_up_to_r(self):
         targets = {i: {"AAA3": 0.3, "BBB3": 0.3, "CCC3": 0.4} for i in backtest.schedule(self.dates, 0, "M")}
         px = {t: s["tr"] for t, s in self.data.items()}

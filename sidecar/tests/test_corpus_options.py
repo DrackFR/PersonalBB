@@ -2,7 +2,9 @@ from _isolation import TMP as _TMP  # noqa: F401
 
 # Financial corpus (C10), options: corpus/options.json. Published values (Haug, Hull) plus a grid checked against an
 # independent textbook Black-Scholes-Merton implementation written below (statistics.NormalDist, not the product's
-# erfc-based helpers).
+# erfc-based helpers). That reference types the same closed form as the product, so the grid is also priced with no
+# closed form at all (quad_price: the discounted expected payoff by Simpson's rule) and the greeks are checked as
+# numerical derivatives of that price (fd_greeks).
 
 import itertools
 import math
@@ -43,6 +45,36 @@ def grid():
     g = CASES["OPT-GRID"]["inputs"]
     for S, K, T, r, sigma, q, kind in itertools.product(g["S"], g["K"], g["T"], g["r"], g["sigma"], g["q"], g["kind"]):
         yield S, K, T, r, sigma, q, kind
+
+
+def quad_price(S, K, T, r, sigma, kind, q=0.0, n=6400, z_max=12.0) -> float:
+    """e^{-rT} E[payoff(S_T)] by Simpson's rule over z ~ N(0, 1), S_T = S exp((r - q - sigma^2/2) T + sigma sqrt(T) z).
+    No closed form and no N(): the integral runs over the side of the kink where the payoff is positive."""
+    mu, st = (r - q - sigma * sigma / 2) * T, sigma * math.sqrt(T)
+    zk = (math.log(K / S) - mu) / st                                   # S_T = K
+    a, b = (zk, max(zk, 0.0) + z_max) if kind == "call" else (min(zk, 0.0) - z_max, zk)
+    sign = 1.0 if kind == "call" else -1.0
+    h = (b - a) / n
+
+    def f(z):
+        return sign * (S * math.exp(mu + st * z) - K) * math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+    s = f(a) + f(b) + 4 * sum(f(a + k * h) for k in range(1, n, 2)) + 2 * sum(f(a + k * h) for k in range(2, n, 2))
+    return math.exp(-r * T) * s * h / 3
+
+
+def fd_greeks(S, K, T, r, sigma, kind, q, n) -> dict:
+    """The greeks as five-point central differences of the quadrature price (theta = -dV/dT, per year)."""
+    def V(S=S, T=T, r=r, sigma=sigma):
+        return quad_price(S, K, T, r, sigma, kind, q, n)
+
+    def d1(f, x, h):
+        return (8 * (f(x + h) - f(x - h)) - (f(x + 2 * h) - f(x - 2 * h))) / (12 * h)
+    hS = 0.002 * S
+    return {"delta": d1(lambda x: V(S=x), S, hS),
+            "gamma": (-V(S=S + 2 * hS) + 16 * V(S=S + hS) - 30 * V() + 16 * V(S=S - hS) - V(S=S - 2 * hS)) / (12 * hS * hS),
+            "vega": d1(lambda x: V(sigma=x), sigma, 0.001 * sigma),
+            "theta": -d1(lambda x: V(T=x), T, 0.001 * T),
+            "rho": d1(lambda x: V(r=x), r, 0.0001)}
 
 
 class PublishedValuesTest(unittest.TestCase):
@@ -87,6 +119,27 @@ class GridTest(unittest.TestCase):
                 check(self, got[k], w, c, msg=(S, T, r, sigma, q, kind, k))
             n += 1
         self.assertEqual(n, 3 * 3 * 2 * 2 * 2 * 2)
+
+    def test_prices_against_quadrature_of_the_payoff(self):
+        # Independent of every closed form: the product and the reference above both type the same d1/d2 formula.
+        c = CASES["OPT-QUADRATURE"]
+        n, z = c["inputs"]["n"], c["inputs"]["z_max"]
+        for S, K, T, r, sigma, q, kind in grid():
+            want = quad_price(S, K, T, r, sigma, kind, q, n, z)
+            check(self, options.bs_price(S, K, T, r, sigma, kind, q), want, c, msg=(S, T, r, sigma, q, kind))
+        # aux: the published textbook values (Haug, half a unit of the 4th decimal) are also what the integral gives
+        self.assertAlmostEqual(quad_price(60, 65, 0.25, 0.08, 0.3, "call", 0.0, n, z), 2.1334, delta=5e-5)
+        self.assertAlmostEqual(quad_price(100, 95, 0.5, 0.1, 0.2, "put", 0.05, n, z), 2.4648, delta=5e-5)
+
+    def test_greeks_against_finite_differences_of_the_quadrature_price(self):
+        # Sign and unit conventions of the greeks from their definition (derivatives of the price), not from the
+        # textbook greek formulas the product and the reference share.
+        c = CASES["OPT-GREEKS-FD"]
+        for S, K, T, r, sigma, q, kind in grid():
+            want = fd_greeks(S, K, T, r, sigma, kind, q, c["inputs"]["n"])
+            got = options.greeks(S, K, T, r, sigma, kind, q)
+            for k, w in want.items():
+                check(self, got[k], w, c, msg=(S, T, r, sigma, q, kind, k))
 
     def test_put_call_parity(self):
         case = CASES["OPT-PARITY"]

@@ -55,7 +55,7 @@
       "id": "VAR-PARAM",
       "class": "published_reference",
       "source": "Standard normal quantiles z_0.95 = 1.644853627, z_0.99 = 2.326347874 (any statistical table, e.g. NIST/SEMATECH e-Handbook of Statistical Methods, 1.3.6.7.1); ES formula: McNeil, Frey & Embrechts, Quantitative Risk Management (2005), Example 2.18.",
-      "source_date": "2005 / NIST e-Handbook (2012 revision)",
+      "source_date": "2005 / NIST e-Handbook (2012 revision); the 10-digit quantiles are recalled offline. NIST's table as published online gives them to 3 decimals (1.645, 2.326): OFF-NORMAL-QUANTILES",
       "target": "risk.param_var_es",
       "inputs": {
         "sigma": 0.02,

@@ -122,9 +122,32 @@ def _last_business_day_of_year(year: int) -> date:
     return d
 
 
+# São Paulo municipal and state holidays on which B3 did not trade although they are national business days (DU and
+# CDI unaffected). Explicit dates, not a rule: only the days confirmed by B3's own records are listed, 1998-2021
+# (corpus cases OFF-B3-SP-CLOSURES, OFF-B3-SP-CLOSURES-2010-2018 and OFF-B3-CLOSURES-1998-2009, C10-B2; the tests
+# require this set to equal the dates backed by a stored official row). 1998-2018: no quotes in B3's COTAHIST files
+# (before the 2008 merger these are Bovespa's cash-equity sessions; BM&F's own calendar is not in those files), and
+# named in the exchange's calendar of the year from 2011 on (2014-06-12 is the municipal holiday of the World Cup
+# opening); 2019 and 2021: B3's calendars. The set also holds the two other closed national business days found:
+# Holy Thursday of 1998 and 1999 (1998-04-09, 1999-04-01). 20 Nov was a session until 2003 (a weekend in 2004-2005).
+# In 2020 B3 traded on 9 Jul and 20 Nov (the city moved its holidays), from 2022 it trades on all of them, and years
+# before 1998 are not listed: the files of 1994-1997 show other closures (Ash Wednesday, election days) and were not
+# compared.
+SP_CLOSURES = frozenset(date.fromisoformat(s) for s in (
+    "1998-04-09", "1998-07-09", "1999-01-25", "1999-04-01", "1999-07-09", "2000-01-25", "2001-01-25", "2001-07-09",
+    "2002-01-25", "2002-07-09", "2003-07-09", "2004-07-09", "2005-01-25", "2006-01-25", "2006-11-20", "2007-01-25",
+    "2007-07-09", "2007-11-20", "2008-01-25", "2008-07-09", "2008-11-20", "2009-07-09", "2009-11-20",
+    "2010-01-25", "2010-07-09", "2011-01-25", "2012-01-25", "2012-07-09", "2012-11-20", "2013-01-25", "2013-07-09",
+    "2013-11-20", "2014-06-12", "2014-07-09", "2014-11-20", "2015-07-09", "2015-11-20", "2016-01-25", "2017-01-25",
+    "2017-11-20", "2018-01-25", "2018-07-09", "2018-11-20",
+    "2019-01-25", "2019-07-09", "2019-11-20", "2021-01-25", "2021-07-09"))
+
+
 def is_trading_day(d: date) -> bool:
-    """B3 session: business day except Dec 24 and the year's last business day (no trading, still DU)."""
-    return is_business_day(d) and (d.month, d.day) != (12, 24) and d != _last_business_day_of_year(d.year)
+    """B3 session: business day except Dec 24, the year's last business day (no trading, still DU) and the listed
+    São Paulo closures of 1998-2021."""
+    return (is_business_day(d) and (d.month, d.day) != (12, 24) and d != _last_business_day_of_year(d.year)
+            and d not in SP_CLOSURES)
 
 
 def add_trading_days(d: date, n: int) -> date:

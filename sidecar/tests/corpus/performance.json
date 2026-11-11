@@ -94,12 +94,14 @@
     {
       "id": "MWR-EXCEL-XIRR",
       "class": "published_reference",
-      "source": "Microsoft Support, 'XIRR function' worked example: -10000 (2008-01-01), 2750 (2008-03-01), 4250 (2008-10-30), 3250 (2009-02-15), 2750 (2009-04-01) -> 0.373362535 (37.34%).",
-      "source_date": "Excel documentation (unchanged since Excel 2007), recalled offline",
+      "source": "Microsoft Support, 'XIRR function' worked example (https://support.microsoft.com/en-us/office/xirr-function-de1242ec-6477-445b-b11b-a303ad9adc9d): -10000 (2008-01-01), 2750 (2008-03-01), 4250 (2008-10-30), 3250 (2009-02-15), 2750 (2009-04-01) -> 0.373362535 (37.34%).",
+      "source_date": "live published source, retrieved 2026-11-10 (page dated 2026-05-05; the example table is stored in fixture microsoft_xirr and the test asserts the case equals it)",
+      "retrieved": "2026-11-10",
+      "fixtures": ["microsoft_xirr"],
       "target": "ledger.xirr",
       "inputs": {"flows": [["2008-01-01", -10000.0], ["2008-03-01", 2750.0], ["2008-10-30", 4250.0], ["2009-02-15", 3250.0], ["2009-04-01", 2750.0]]},
       "expected": {"irr": 0.373362535},
-      "derivation": "Published; Excel also discounts by days/365. An independent bisection in a scratch script gives 0.3733625335.",
+      "derivation": "Published; Excel also discounts by days/365. An independent bisection (in the test: sum of v / (1 + x)^(days/365) = 0, 200 halvings of [0, 1]) gives 0.3733625335.",
       "tolerance": {"abs": 1e-8},
       "tolerance_reason": "Excel iterates to 0.000001% (1e-8) and the doc prints 9 decimals."
     },

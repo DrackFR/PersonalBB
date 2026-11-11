@@ -1,0 +1,110 @@
+{
+ "publisher": "B3 S.A., Empresas listadas, Eventos corporativos (the JSON behind the listed-company page), issuer MGLU (Magazine Luiza S.A.)",
+ "retrieved": "2026-11-10",
+ "b3": {
+  "url": "https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/GetListedSupplementCompany/eyJpc3N1aW5nQ29tcGFueSI6Ik1HTFUiLCJsYW5ndWFnZSI6InB0LWJyIn0=",
+  "note": "path parameter = base64 of {\"issuingCompany\":\"MGLU\",\"language\":\"pt-br\"}; stockDividends exactly as returned. B3 convention: DESDOBRAMENTO and BONIFICACAO factors are percentages of new shares per share held (300 = three new shares per share, 1 becomes 4; 5 = 5% bonus); GRUPAMENTO factors are the ratio new/old (0,1 = 10 shares become 1). lastDatePrior = last cum date.",
+  "numberCommonShares": "775.945.010",
+  "stockDividends": [
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": "5,00000000000",
+    "approvedOn": "22/12/2025",
+    "isinCode": "BRMGLUACNOR2",
+    "label": "BONIFICACAO",
+    "lastDatePrior": "29/12/2025",
+    "remarks": ""
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": "0,10000000000",
+    "approvedOn": "24/04/2024",
+    "isinCode": "BRMGLUACNOR2",
+    "label": "GRUPAMENTO",
+    "lastDatePrior": "24/05/2024",
+    "remarks": ""
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": "300,00000000000",
+    "approvedOn": "07/10/2020",
+    "isinCode": "BRMGLUACNOR2",
+    "label": "DESDOBRAMENTO",
+    "lastDatePrior": "13/10/2020",
+    "remarks": ""
+   }
+  ]
+ },
+ "brapi": {
+  "url": "https://brapi.dev/api/quote/MGLU3?range=5d&interval=1d&dividends=true",
+  "note": "NOT an official source: the provider answer the product ingests (key-less test ticker), results[0].dividendsData.stockDividends exactly as returned on the same day. The three rows without approvedOn (remarks 'manual:...') have no counterpart in the B3 answer above.",
+  "stockDividends": [
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": 1.05,
+    "completeFactor": "1,05 para 1",
+    "approvedOn": "2025-12-22T03:00:00.000Z",
+    "isinCode": "BRMGLUACNOR2",
+    "label": "BONIFICACAO",
+    "lastDatePrior": "2025-12-29T03:00:00.000Z",
+    "exDate": null,
+    "remarks": ""
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": 0.1,
+    "completeFactor": "1 para 10",
+    "approvedOn": "2024-04-24T03:00:00.000Z",
+    "isinCode": "BRMGLUACNOR2",
+    "label": "GRUPAMENTO",
+    "lastDatePrior": "2024-05-24T03:00:00.000Z",
+    "exDate": null,
+    "remarks": ""
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": 4,
+    "completeFactor": "4 para 1",
+    "approvedOn": "2020-10-07T03:00:00.000Z",
+    "isinCode": "BRMGLUACNOR2",
+    "label": "DESDOBRAMENTO",
+    "lastDatePrior": "2020-10-13T03:00:00.000Z",
+    "exDate": null,
+    "remarks": ""
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": 8,
+    "completeFactor": "8 para 1",
+    "approvedOn": null,
+    "isinCode": "BRMGLUACNOR2",
+    "label": "DESDOBRAMENTO",
+    "lastDatePrior": "2019-08-05T03:00:00.000Z",
+    "exDate": null,
+    "remarks": "manual:yahoo-8:1-price-confirmed"
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": 8,
+    "completeFactor": "8 para 1",
+    "approvedOn": null,
+    "isinCode": "BRMGLUACNOR2",
+    "label": "DESDOBRAMENTO",
+    "lastDatePrior": "2017-09-04T03:00:00.000Z",
+    "exDate": null,
+    "remarks": "manual:yahoo-8:1-price-confirmed"
+   },
+   {
+    "assetIssued": "BRMGLUACNOR2",
+    "factor": 0.125,
+    "completeFactor": "1 para 8",
+    "approvedOn": null,
+    "isinCode": "BRMGLUACNOR2",
+    "label": "GRUPAMENTO",
+    "lastDatePrior": "2015-09-30T03:00:00.000Z",
+    "exDate": null,
+    "remarks": "manual:digrin-0.125"
+   }
+  ]
+ }
+}
