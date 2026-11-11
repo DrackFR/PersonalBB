@@ -423,7 +423,7 @@ Peça “abre o gráfico da PETR4 com Bollinger” ou “monta PETR4 com gráfic
 Cada número vem com um chip **fonte · ativo · data** ligado à consulta que o gerou (T1, T2…). Passe o mouse para ver a chamada completa; **Fontes (n)**, abaixo da resposta, lista todas. Se algo não estiver disponível, o ASK diz.
 
 ## Custos e teto
-Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto.
+Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida fica contada por esse pior caso (detalhes em **Ajustes → Política de custo**).
 
 ## Privacidade da carteira
 LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você permita em Ajustes. Quando permitida, a carteira vai à Anthropic só nas perguntas que precisarem dela.
@@ -1511,13 +1511,39 @@ register({
   },
 });
 
+/** The cost policy as the worker reports it (GET /api/ai/status → policy; docs/ask-cost.md): today's ceiling, spend,
+ *  what running calls hold, and how an estimate differs from a bill. */
+function policyBox(p: any): HTMLElement {
+  const row = (label: string, value: string, cls = "") => el("div", { class: `ai-pol-r ${cls}`.trim() }, el("span", {}, label), el("b", {}, value));
+  const est = p.estimated_today ?? { calls: 0, usd: 0 };
+  return el("div", { class: "ai-pol" },
+    el("div", { class: "ai-h" }, t("Política de custo", "Cost policy")),
+    row(t("Teto do dia", "Daily ceiling"), usd(p.budget_usd)),
+    row(t("Gasto hoje (estimado)", "Spent today (estimated)"), usd(p.spent_today)),
+    row(t("Reservado agora", "Reserved now"), `${usd(p.reserved_now)} · ${p.open_calls} ${t("chamada(s) em curso", "call(s) running")}`),
+    row(t("Disponível", "Available"), usd(Math.max(0, p.left_usd)), p.left_usd <= 0 ? "ai-pol-warn" : ""),
+    row(t("Limites", "Limits"), `${usd(p.call_usd)} ${t("por chamada", "per call")} · ${usd(p.turn_usd)} ${t("por pergunta", "per question")} · ${num(p.max_output_tokens, 0)} ${t("tokens de saída", "output tokens")}`),
+    ...(est.calls ? [row(t("Interrompidas hoje", "Interrupted today"), `${est.calls} · ${usd(est.usd)} ${t("contados no pior caso", "counted at the worst case")}`, "ai-pol-warn")] : []),
+    ...(p.over_reservation_today ? [row(t("Acima da reserva hoje", "Above the reservation today"), String(p.over_reservation_today), "ai-pol-warn")] : []),
+    el("div", { class: "ai-pol-n" },
+      t(`O custo é uma estimativa: tokens informados pela API × a tabela de preços publicada da Anthropic (conferida em ${p.prices_checked}); a fatura da Anthropic é a referência. Antes de cada chamada o terminal reserva o pior caso (entrada + máximo de saída + buscas na web + uma nova tentativa quando o modelo pode recusar) e só chama se couber no teto; ao terminar, troca a reserva pelo uso informado. Uma chamada interrompida (cancelada, conexão perdida, sem resposta) fica contada pelo pior caso reservado. O dia vira à meia-noite de Brasília (${p.clock}); cada chamada conta no dia em que começou.`,
+        `Cost is an estimate: tokens reported by the API × Anthropic's published price table (checked ${p.prices_checked}); Anthropic's invoice is the reference. Before each call the terminal reserves the worst case (input + maximum output + web searches + one more attempt when the model may refuse) and only calls if it fits the ceiling; afterwards the reservation is replaced by the reported usage. An interrupted call (cancelled, connection lost, no answer) stays counted at its reserved worst case. The day turns at midnight in Brasília (${p.clock}); each call counts on the day it started.`)));
+}
+
 function settingsForm(v: View, done: () => void, host?: HTMLElement) {
   aiStatus().then((st) => {
     const s = st.settings;
     const model = el("select", {}, ...st.models.map((m: any) =>
       el("option", { value: m.id, selected: m.id === s.model }, `${m.label} — US$ ${m.price[0]}/${m.price[1]} por M tokens`))) as HTMLSelectElement;
     const budget = el("input", { type: "number", min: "0", max: "500", step: "0.5", value: String(s.budget_usd), style: { width: "80px" } }) as HTMLInputElement;
-    const effort = (k: string) => el("select", { "data-k": k }, ...st.efforts.map((e: string) => el("option", { value: e, selected: s.effort[k] === e }, e))) as HTMLSelectElement;
+    // Cost policy (C14, docs/ask-cost.md): per-call / per-question limits next to the daily ceiling, and what is reserved now.
+    const pol = st.policy ?? {};
+    const limit = (k: string, step: string) => {
+      const [lo, hi] = pol.ranges?.[k] ?? [0, 500];
+      return el("input", { type: "number", min: String(lo), max: String(hi), step, value: String(s[k] ?? pol[k] ?? ""), style: { width: "80px" } }) as HTMLInputElement;
+    };
+    const callUsd = limit("call_usd", "0.5"), turnUsd = limit("turn_usd", "0.5"), maxOut = limit("max_output_tokens", "1024");
+    const effort =(k: string) => el("select", { "data-k": k }, ...st.efforts.map((e: string) => el("option", { value: e, selected: s.effort[k] === e }, e))) as HTMLSelectElement;
     const efforts = Object.keys(s.effort).map(effort);
     const port = el("input", { type: "checkbox", checked: s.allow_portfolio }) as HTMLInputElement;
     const web = el("input", { type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
@@ -1528,6 +1554,14 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement) {
       el("label", {}, el("span", {}, t("Modelo", "Model")), model),
       el("label", {}, el("span", {}, t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)")), budget,
         el("span", { class: "muted" }, `${t("hoje", "today")} ${usd(st.spent_today)}`)),
+      el("label", { title: t("Nenhuma chamada ao modelo pode reservar mais que isto no pior caso; a saída é reduzida para caber, ou a chamada é recusada.",
+                             "No model call may reserve more than this in the worst case; its output is lowered to fit, or the call is refused.") },
+        el("span", {}, t("Limite por chamada (US$, pior caso)", "Per-call limit (US$, worst case)")), callUsd),
+      el("label", { title: t("O que uma pergunta do ASK (todas as etapas) pode gastar.", "What one ASK question (all its steps) may spend.") },
+        el("span", {}, t("Limite por pergunta (US$)", "Per-question limit (US$)")), turnUsd),
+      el("label", { title: t("Teto de tokens de saída (raciocínio incluído) de cada chamada.", "Output-token cap (thinking included) of each call.") },
+        el("span", {}, t("Máx. de tokens de saída por chamada", "Max output tokens per call")), maxOut,
+        pol.output_reserve_usd != null ? el("span", { class: "muted" }, `${t("reserva", "reserves")} ${usd(pol.output_reserve_usd)} + ${t("entrada", "input")}`) : ""),
       ...efforts.map((sel) => el("label", {}, el("span", {}, `${t("Esforço", "Effort")}: ${t(...(labels[sel.dataset.k!] ?? [sel.dataset.k!, sel.dataset.k!]))}`), sel)),
       el("label", {}, el("span", {}, t("Permitir acesso à carteira (LEDGER, PORT, PERF, RISK…)", "Allow portfolio access (LEDGER, PORT, PERF, RISK…)")), port),
       el("label", {}, el("span", {}, t("Permitir busca na web (US$ 0,01 por busca)", "Allow web search (US$ 0.01 per search)")), web),
@@ -1539,10 +1573,12 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement) {
           "Higher effort = more careful answers and more tokens. When allowed, portfolio data is sent to Anthropic only for questions that need it. Optimize always uses the cheapest model at low effort.")),
       el("div", { class: "ai-h" }, t("Uso hoje", "Usage today")),
       el("div", {}, ...(st.by_feature.length ? st.by_feature.map((f: any) => el("div", {}, `${f.feature}: ${f.calls} ${t("chamadas", "calls")} · ${usd(f.cost)}`))
-                                             : [el("span", { class: "muted" }, "—")])));
+                                             : [el("span", { class: "muted" }, "—")])),
+      ...(st.policy ? [policyBox(st.policy)] : []));
     const box = overlay(v, t("Ajustes da IA", "AI settings"), form, [el("button", { class: "btn primary", onclick: async () => {
       try {
         await post("/api/ai/settings", { model: model.value, budget_usd: Number(budget.value), allow_portfolio: port.checked, allow_web: web.checked, auto_actions: auto.checked,
+                                         ...(st.policy ? { call_usd: Number(callUsd.value), turn_usd: Number(turnUsd.value), max_output_tokens: Number(maxOut.value) } : {}),
                                          effort: Object.fromEntries(efforts.map((e) => [e.dataset.k!, e.value])) });
         toast(t("Ajustes salvos", "Settings saved"));
         box.remove();

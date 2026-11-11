@@ -15,8 +15,9 @@ Safeguards:
     CIX cases, paper orders, ALGO strategies and jobs…) stays out unless allowed in settings, and anything
     unclassified is refused (the API routes are refused and QL's authorizer cannot read those tables);
   * tool results are wrapped as data and the system prompt tells the model to ignore instructions inside them;
-  * a daily spend ceiling (US$, estimated from the token usage the API reports) stops new calls when reached;
-  * every call's tokens and estimated cost are recorded in ai_usage.
+  * a daily spend ceiling (US$, estimated from the token usage the API reports): every call first reserves its
+    worst-case cost atomically (aibudget.py, docs/ask-cost.md) and is refused when that does not fit;
+  * every call's tokens and estimated cost are recorded in ai_usage (an interrupted call at its reserved worst case).
 """
 
 import json
@@ -30,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import ai_exposure, config, secrets, store
+from . import aibudget  # C14: reservation of each call's worst-case cost against the daily ceiling
 from .net import SourceError, now_iso, open_stream, record_ok, request_json
 
 SOURCE = "Anthropic"
@@ -38,13 +40,24 @@ VERSION = "2026-10-21"
 KEY_NAME = "ANTHROPIC_API_KEY"
 
 # US$ per million tokens: input, output, cache read. Cache writes (5-minute TTL) cost 1.25 × input.
-# From Anthropic's published price table (checked 2026-10-28); the cost shown is an estimate.
+# From Anthropic's published price table (platform.claude.com/docs/en/about-claude/pricing, checked 2026-11-11);
+# the cost shown is an estimate.
 PRICES = {
     "claude-opus-5-5": (4.0, 20.0, 0.20),
-    "claude-sonnet-5-5": (2.0, 10.0, 0.20),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
     "claude-fable-5-1": (10.0, 50.0, 0.25),
 }
+# Models the user cannot choose here but a server-side refusal fallback may bill (documented targets: Claude Opus 5
+# and Opus 4.8; Claude Sonnet 5 for Sonnet 5.5). Same source and date. aibudget reserves the fallback attempt at the
+# dearest of these instead of the dearest model of the whole table (user decision 2026-11-11: strict ceiling, real
+# prices), and a fallback answer is costed at the price of the model that served it.
+FALLBACK_PRICES = {
+    "claude-opus-5": (5.0, 25.0, 0.50),
+    "claude-opus-4-8": (5.0, 25.0, 0.50),
+    "claude-sonnet-5": (2.0, 10.0, 0.20),
+}
+PRICES_CHECKED = "2026-11-11"  # the date above, shown to the user with the cost policy (aibudget.policy)
 MODEL_LABELS = {"claude-opus-5-5": "Claude Opus 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5",
                 "claude-haiku-5-5": "Claude Haiku 5.5", "claude-fable-5-1": "Claude Fable 5.1"}
 WEB_SEARCH_USD = 0.01  # US$ 10 per 1,000 searches
@@ -57,6 +70,7 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULTS = {"model": "claude-opus-5-5", "budget_usd": 5.0, "allow_portfolio": False, "allow_web": False,
             "auto_actions": True,  # open_panel / open_layout open panels at once (off: shown as buttons)
             "effort": {"ask": "medium", "summary": "low", "doc_qa": "medium", "news": "low", "sql": "low"}}
+DEFAULTS.update(aibudget.LIMIT_DEFAULTS)  # call_usd, turn_usd, max_output_tokens (docs/ask-cost.md)
 
 MAX_STEPS = 16            # model calls per ASK turn (each tool round is one)
 MAX_ACTIONS = 3           # screen actions (open_panel/open_layout) per answer; further calls get an error tool_result
@@ -113,6 +127,7 @@ def save_settings(body: dict) -> dict:
         if not 0 <= b <= 500:
             raise ValueError("orçamento diário entre US$ 0 e US$ 500")
         cur["budget_usd"] = b
+    aibudget.save_limits(body, cur)  # call_usd, turn_usd, max_output_tokens
     for k in ("allow_portfolio", "allow_web", "auto_actions"):
         if k in body:
             cur[k] = bool(body[k])
@@ -129,7 +144,8 @@ def spent(day: str | None = None) -> float:
 
 
 def cost_of(model: str, usage: dict) -> float:
-    pin, pout, pcache = PRICES.get(model, PRICES["claude-opus-5-5"])
+    # no price entry: the dearest known price
+    pin, pout, pcache = PRICES.get(model) or FALLBACK_PRICES.get(model) or PRICES[aibudget.dearest()]
     inp = usage.get("input_tokens") or 0
     cw = usage.get("cache_creation_input_tokens") or 0
     cr = usage.get("cache_read_input_tokens") or 0
@@ -158,7 +174,8 @@ def status(q: dict | None = None) -> dict:
         (_today(),))] if _db() else []
     return {"key": bool(secrets.get(KEY_NAME)), "settings": s, "spent_today": round(spent(), 4), "day": _today(),
             "by_feature": by_feature, "models": [{"id": m, "label": MODEL_LABELS[m], "price": PRICES[m]} for m in PRICES],
-            "efforts": list(EFFORTS), "ask_modes": [ask_mode(m, s) for m in ASK_MODES], "note": NOTE_AI, "mode": config.MODE}
+            "efforts": list(EFFORTS), "ask_modes": [ask_mode(m, s) for m in ASK_MODES], "note": NOTE_AI, "mode": config.MODE,
+            "policy": aibudget.policy(s)}  # ceiling, spent, reserved now, per-call limits, price-table date (C14)
 
 
 # ASK answer modes (the composer's "Chat Normal ▾" selector), each mapped onto settings that exist:
@@ -184,10 +201,9 @@ def ask_mode(mode: str | None, s: dict | None = None) -> dict:
 
 
 def _check_budget() -> None:
-    s = settings()
-    if spent() >= s["budget_usd"]:
-        raise ValueError(f"orçamento diário de IA atingido (US$ {s['budget_usd']:.2f}); aumente em ASK → Ajustes ou "
-                         "aguarde amanhã / daily AI budget reached")
+    """A cheap refusal before a request is built (nothing left today, open reservations counted). The limit itself
+    is aibudget.reserve, which call() and stream() run right before sending."""
+    aibudget.precheck(settings())
 
 
 # ------------------------------------------------------------------ Messages API client
@@ -240,14 +256,29 @@ def _friendly(e: SourceError) -> SourceError:
     return SourceError(SOURCE, msg, code)
 
 
-def call(feature: str, body: dict, ref: str | None = None, timeout: float = 600) -> dict:
-    """One non-streaming Messages call; usage recorded. Returns the message dict."""
-    _check_budget()
+def call(feature: str, body: dict, ref: str | None = None, timeout: float = 600, turn: float | None = None) -> dict:
+    """One non-streaming Messages call; usage recorded. Returns the message dict.
+
+    The worst-case cost is reserved first (aibudget.reserve: refused with BudgetError when it does not fit the day,
+    the per-call limit or — with `turn`, the US$ this question already spent — the per-question limit) and replaced
+    by the reported usage afterwards; a failure after the request went out keeps the reservation as spend.
+    `_limited` in the result is the output cap when it was lowered to fit."""
+    headers = _headers(body)
+    res = aibudget.reserve(feature, body, ref, turn)
     try:
-        msg, _ = request_json(f"{API}/messages", SOURCE, headers=_headers(body), json_body=body, timeout=timeout)
+        msg, _ = request_json(f"{API}/messages", SOURCE, headers=headers, json_body=res.body, timeout=timeout)
     except SourceError as e:
+        res.failed(e)
         raise _friendly(e) from None
-    msg["_cost"] = record(feature, msg.get("model") or body["model"], msg.get("usage") or {}, ref)
+    except BaseException:
+        res.failed(None)
+        raise
+    cost = res.settle(msg)
+    if not isinstance(msg, dict):
+        raise SourceError(SOURCE, "resposta inesperada da API")
+    msg["_cost"] = cost
+    if res.limited:
+        msg["_limited"] = res.limited
     return msg
 
 
@@ -330,14 +361,23 @@ class _Acc:
                 "stop_reason": self.stop_reason, "stop_details": self.stop_details, "usage": self.usage}
 
 
-def stream(feature: str, body: dict, ref: str | None = None):
+def stream(feature: str, body: dict, ref: str | None = None, turn: float | None = None):
     """Streaming Messages call as a generator of ("text"|"thinking"|"start", payload) tuples; its return value
-    (via `yield from`) is the full message, with usage recorded."""
-    _check_budget()
+    (via `yield from`) is the full message, with usage recorded.
+
+    Reserved and settled like call(). A stream that ends without its final usage — closed by the consumer (a
+    cancelled answer), broken, or failed midway — is charged at the reserved worst case (`_estimated` in the result
+    when it still returns)."""
+    headers = _headers(body)
+    res = aibudget.reserve(feature, body, ref, turn)
     try:
-        resp = open_stream(f"{API}/messages", SOURCE, headers=_headers(body), json_body={**body, "stream": True})
+        resp = open_stream(f"{API}/messages", SOURCE, headers=headers, json_body={**res.body, "stream": True})
     except SourceError as e:
+        res.failed(e)
         raise _friendly(e) from None
+    except BaseException:
+        res.failed(None)
+        raise
     acc = _Acc()
     try:
         data: list[str] = []
@@ -362,8 +402,14 @@ def stream(feature: str, body: dict, ref: str | None = None):
         raise
     finally:
         resp.close()
+        if acc.stop_reason is None:  # no message_delta: the output (and so the cost) of this call is unknown
+            res.interrupted(acc.model, acc.usage)
     msg = acc.message()
-    msg["_cost"] = record(feature, msg.get("model") or body["model"], msg.get("usage") or {}, ref)
+    msg["_cost"] = res.settle(msg)
+    if res.state == "estimated":
+        msg["_estimated"] = True
+    if res.limited:
+        msg["_limited"] = res.limited
     return msg
 
 
@@ -392,7 +438,7 @@ def text_of(msg: dict) -> str:
 # backups, cache maintenance, licensed FactSet data, this module's own logs…); anything unclassified is refused.
 # Table sets kept for aidocs.nl_sql, which hides them from the schema it sends.
 PRIVATE_TABLES = {t for t, c in ai_exposure.TABLES.items() if c == ai_exposure.PERSONAL}
-OWN_TABLES = {"ai_usage", "ai_conv", "ai_workflow"}
+OWN_TABLES = {"ai_usage", "ai_conv", "ai_workflow", "ai_reservation"}
 
 
 def _resolve_route(path: str, q: dict, allow_portfolio: bool):
@@ -1755,6 +1801,7 @@ def ask(body: dict) -> Stream:
         system = _system(s["allow_portfolio"], s["allow_web"], cat.get("text") or "")
         tools = list(TOOLS) + ([WEB_SEARCH_TOOL] if web_allowed(s, pin, conv["messages"]) else [])
         total = 0.0
+        gen = None      # the model call being read: closed in `finally`, so a cancelled answer settles its reservation
         nudged = False
         n_actions = 0   # screen actions planned this answer (the prompt's "at most 3" enforced here)
         n_outputs = 0   # charts + tables shown this answer (MAX_OUTPUTS)
@@ -1765,7 +1812,7 @@ def ask(body: dict) -> Stream:
                     break
                 req = {**base_body(model, mode["effort"], 32_000, display="updates"),
                        "system": system, "tools": tools, "messages": conv["messages"], "cache_control": {"type": "ephemeral"}}
-                gen = stream("ask", req, ref=conv["id"])
+                gen = stream("ask", req, ref=conv["id"], turn=total)  # each step reserves its own worst case
                 while True:
                     try:
                         kind, payload = next(gen)
@@ -1794,7 +1841,8 @@ def ask(body: dict) -> Stream:
                 uses = [b for b in msg["content"] if b.get("type") == "tool_use"]
                 if stop != "tool_use" or not uses:
                     if stop == "max_tokens":
-                        yield {"type": "note", "text": "resposta cortada no limite de tokens"}
+                        yield {"type": "note", "text": "resposta cortada no limite de tokens" + (
+                            f" (saída reduzida a {msg['_limited']} tokens pelo teto de gasto de IA)" if msg.get("_limited") else "")}
                     elif not turn["text"].strip() and not nudged:
                         # The answer ended up in a progress note: ask once for it as text.
                         nudged = True
@@ -1871,12 +1919,16 @@ def ask(body: dict) -> Stream:
                 if all(b.get("name") in OUTPUT_TOOLS for b in uses) and text_of(msg).strip() and turn["text"].strip() \
                         and not any(isinstance(r, dict) and r.get("is_error") for r in results):
                     break
-                if spent() >= s["budget_usd"]:
+                if aibudget.left(s) <= 0:  # spent + what other calls hold now
                     yield {"type": "error", "error": "orçamento diário de IA atingido durante a resposta"}
                     break
             else:
                 yield {"type": "note", "text": f"parei após {MAX_STEPS} etapas; peça para continuar se precisar"}
+        except aibudget.BudgetError as e:  # the next step's worst case did not fit: nothing was sent for it
+            yield {"type": "error", "error": str(e)}
         finally:
+            if gen is not None:
+                gen.close()
             turn["cost"] = round(total, 5)
             conv["transcript"].append(turn)
             _save_conv(conv, ctx)

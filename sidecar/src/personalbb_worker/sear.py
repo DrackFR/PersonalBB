@@ -147,7 +147,11 @@ def sear(body: dict) -> "ai.Stream":
                 return
             req = {**ai.base_body(mode["model"], mode["effort"], 32_000), "system": system, "tools": tools, "messages": messages,
                    "cache_control": {"type": "ephemeral"}}
-            msg = ai.call("sear", req)
+            try:
+                msg = ai.call("sear", req, turn=total)  # each step reserves its worst case (C14, docs/ask-cost.md)
+            except ai.aibudget.BudgetError as e:
+                yield {"type": "error", "error": str(e)}
+                return
             total += msg.get("_cost", 0.0)
             content = ai.echo_content(msg["content"])
             if content:

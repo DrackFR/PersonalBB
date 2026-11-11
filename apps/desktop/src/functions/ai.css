@@ -45,6 +45,13 @@ table.ai-tbl td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .ai-overlay-b { flex: 1; overflow: auto; padding: 8px 12px; }
 .ai-form label { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .ai-form label > span { min-width: 210px; color: var(--label); }
+/* cost policy (C14): ceiling / spent / reserved rows and the note on estimates, under "Uso hoje" */
+.ai-pol { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); max-width: 640px; }
+.ai-pol-r { display: flex; gap: 8px; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.ai-pol-r > span { min-width: 210px; color: var(--text-muted); }
+.ai-pol-r > b { color: var(--text-primary); font-weight: 400; }
+.ai-pol-r.ai-pol-warn > b { color: var(--bb-amber); }
+.ai-pol-n { margin-top: 6px; color: var(--text-muted); font-size: 11.5px; line-height: 1.45; }
 .ai-side { width: 42%; min-width: 260px; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .ai-side[hidden] { display: none; }
 

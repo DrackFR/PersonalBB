@@ -1004,6 +1004,7 @@ TABLES: dict[str, str] = {
     # the assistant's own usage log and conversations (ai.OWN_TABLES)
     "ai_usage": NEVER, "ai_conv": NEVER,
     "ai_workflow": NEVER,  # aiworkflows.py: the user's saved ASK workflows (user-written; ASK never reads them via QL)
+    "ai_reservation": NEVER,  # aibudget.py (C14): cost reservations of the model calls (the spend ledger's other half)
     # routines.py: the user's command routines and their run log (side-effect automation: never for ASK)
     "routine": NEVER, "routine_run": NEVER,
     "news_ai": PUBLIC,  # aidocs.py: cached AI briefs of public news

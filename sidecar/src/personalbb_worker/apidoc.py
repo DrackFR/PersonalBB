@@ -342,13 +342,15 @@ ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
         {"ids": "ids separados por vírgula (até 40); vazio = seções padrão / comma-separated ids (up to 40); empty = default sections",
          "defaults": "1 = só as seções padrão, sem cotar / 1 = default sections only, no quotes"}),
     "GET /api/ai/status": (
-        "ASK: configurações, modelos, presença da chave (nunca o valor) e uso/custo do dia por recurso / ASK: settings, "
-        "models, key presence (never the value) and today's usage/cost by feature", {}),
+        "ASK: configurações, modelos, presença da chave (nunca o valor), uso/custo do dia por recurso e a política de "
+        "custo (teto, gasto, reservado agora, limites por chamada, data da tabela de preços) / ASK: settings, "
+        "models, key presence (never the value), today's usage/cost by feature and the cost policy (ceiling, spent, "
+        "reserved now, per-call limits, price-table date)", {}),
     "GET /api/ai/conv": ("ASK: as 50 conversas mais recentes / ASK: the 50 most recent conversations", {}),
     "GET /api/ai/conv/{conv_id}": ("ASK: uma conversa com a transcrição / ASK: one conversation with its transcript", {}),
     "POST /api/ai/settings": (
-        "ASK: grava as configurações (modelo, esforço, teto de custo diário…) / ASK: saves the settings (model, effort, "
-        "daily cost ceiling…)", {}),
+        "ASK: grava as configurações (modelo, esforço, teto de custo diário, limites por chamada e por pergunta…) / "
+        "ASK: saves the settings (model, effort, daily cost ceiling, per-call and per-question limits…)", {}),
     "POST /api/ai/conv/{conv_id}/delete": ("ASK: apaga uma conversa / ASK: deletes a conversation", {}),
     # Etapa 4 — portfolio, macro, risk
     "GET /api/cycl": (

@@ -1,0 +1,228 @@
+# ASK cost policy: the daily AI ceiling as a reservation (C14, audit A09)
+
+Code: `sidecar/src/personalbb_worker/aibudget.py` (reservations, estimator, limits) and the two functions of
+`ai.py` that send a Messages request, `call()` and `stream()`. Tests: `sidecar/tests/test_ai_budget.py`,
+`sidecar/tests/test_ask_policy.py`. What the user sees: ASK → Ajustes → "Política de custo".
+
+## What was wrong (A09)
+
+`_check_budget` compared the spend already recorded with the ceiling, and the cost of a call was recorded after its
+answer. Several calls started together could all pass the check before any of them recorded anything, and a call
+that failed, was cancelled or lost its stream recorded nothing at all. The ceiling stopped the *next* call; it did
+not bound what running calls could cost.
+
+## The rule now
+
+Before any request leaves, the call reserves its **worst-case cost**. One SQLite transaction (`BEGIN IMMEDIATE`)
+reads `spent today + open reservations of today`, checks `… + this reservation <= daily ceiling` and inserts the
+reservation. The write lock is taken before the read, so the check and the insert are one atomic step for every
+thread and every process that shares `personalbb.sqlite` (30 s busy timeout, as for every state connection). A call
+whose worst case does not fit is refused before anything is sent, with a Portuguese / English message that says how
+much is left and how much the call needs.
+
+So at any moment, for each day: **recorded spend + open reservations <= ceiling**, where each open reservation is an
+upper bound of what its call can still cost — with the two stated exceptions under "Where the bound is an
+allowance". A database that cannot be written (read-only because its schema is newer than the worker) refuses the
+call: no reservation, no spend.
+
+Every model call goes through this: `ai.call` / `ai.stream` are the only functions that post to `/v1/messages`
+(`test_only_call_and_stream_post_to_the_messages_endpoint`), and every other module spends through them — features
+`ask`, `optimize`, `sear`, `workflow`, `doc_summary`, `doc_qa`, `news`, `news_rank`, `news_translate`, `sql`,
+`ern_calendar`, `hypo_parse`, `krns_listener` (`test_callers_of_the_model_are_the_known_features` fails when a new
+one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no
+model call (the model is the MCP client's own).
+
+## Worst case of one call
+
+```
+  input tokens × input price × cache-write multiplier        1.25 with cache_control (5 min), 2 with ttl "1h", else 1
++ max_tokens   × output price                                 thinking is inside max_tokens
++ web searches × (US$ 0.01 + 8,000 result tokens at the input price)      the tool's max_uses (ASK: 5)
++ one more attempt of all of the above at the dearest fallback target     only when the request has `fallbacks`
+```
+
+Prices are `ai.PRICES` (Anthropic's published table, checked on `ai.PRICES_CHECKED` = 2026-11-11), including the
+Haiku long-prompt rate above 100k prompt tokens, plus `ai.FALLBACK_PRICES`: the published prices of the models a
+refusal fallback may serve (Claude Opus 5 and Opus 4.8 at US$ 5 / 25, Claude Sonnet 5 at US$ 2 / 10). Nothing is
+priced from outside those two tables:
+
+* **A model without a price entry** (a request for one, or a served model neither table knows) is charged at the **dearest entry of the table** — today Claude Fable 5.1,
+  US$ 10 / 50 per million. Before C14 it was charged at the Opus 5.5 price. The reservation row's note says so.
+* **Server-side refusal fallback** (`fallbacks: "default"`, on for Opus 5.5, Sonnet 5.5 and Fable 5.1). When the
+  model declines mid-answer the API bills that attempt and then a second attempt on another model. The documented
+  targets are Claude Opus 5 and Opus 4.8 (Claude Sonnet 5 for Sonnet 5.5); which one a refusal category routes to is
+  not published. The reservation therefore holds one more full attempt at the dearest of those targets
+  (`aibudget.dearest_fallback()`, today Claude Opus 5; user decision of 2026-11-11: strict ceiling, real prices —
+  before it the attempt was reserved at the dearest model of the whole table, Fable 5.1). At settlement
+  `usage.iterations` (one entry per attempt) is charged, each attempt at its own model's price; the top-level usage,
+  which covers only the last attempt, is used when it is larger.
+
+### Input tokens: the estimator and its bias
+
+In this order:
+
+1. **Counted by the API** — a request that carries a `document` or `image` block (document summary, document
+   question, the earnings calendar) is counted with `/v1/messages/count_tokens` (an unbilled request) before
+   reserving. No bias. If a PDF cannot be counted the call is refused: there is no byte bound for a PDF.
+2. **Exact prefix + bytes of the rest** — the API reports the exact prompt size of every answered request
+   (`input + cache_creation + cache_read`). The worker keeps, in memory, the size of the last 512 answered requests
+   keyed by a digest of `(model, system, tools, messages)`. A request that extends one of them — the next step of an
+   ASK turn, the next question of a conversation — is that size plus the bytes of the appended messages (rule 3) and
+   16 tokens per message. No bias on the prefix.
+3. **Bytes** — the UTF-8 length of `system + tools + messages` as compact JSON, plus 1,000 tokens for the tool-use
+   preamble and message framing. A token is at least one byte, so for text this is an upper bound. **Bias: it
+   over-estimates.** By how much was not measured (no real API call was made while building this); the usual
+   figures are 3–4 bytes per token for Portuguese/English prose and fewer for JSON with many numbers, where short
+   digit groups and punctuation are tokens of their own — which is why a divisor such as 2 or 3 was not used: it
+   would no longer be a bound. A cold ASK request (system prompt + tools ≈ 38 kB) is reserved as ≈ 38,000 input
+   tokens. `ai_reservation` keeps `est_input` next to the usage row of each settled call, so the real ratio can be
+   read from the first days of use.
+
+Over-estimating costs nothing after the call (the reservation is replaced by the real usage); it matters only close
+to a limit, where a call may get a smaller output cap or be refused earlier than its real cost would require.
+
+### Where the bound is an allowance, not a proof
+
+* **Web search results.** Each permitted search adds result tokens to the prompt, and Anthropic publishes no
+  maximum. The reservation allows 8,000 input tokens per search (`WEB_SEARCH_INPUT_TOKENS`). Web search is off by
+  default.
+* **More than one fallback hop.** One extra attempt is reserved.
+
+If the reported usage ever exceeds the reservation, the full usage is recorded, the reservation row is noted "acima
+da reserva" and ASK → Ajustes shows "Acima da reserva hoje: n". That is the only way the day's total can pass the
+ceiling, and it is visible when it happens.
+
+## Limits per call and per question
+
+Settings, saved with the others by `POST /api/ai/settings` and shown next to the daily ceiling:
+
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| `budget_usd` | 5.00 | 0–500 | daily ceiling (unchanged) |
+| `max_output_tokens` | 32,000 | 1,024–128,000 | cap on `max_tokens` of every call |
+| `call_usd` | 3.50 | 0.01–500 | the most one call may reserve (worst case) |
+| `turn_usd` | 4.00 | 0.01–500 | the most one ASK / SEAR question may spend: cost of its finished steps + the next step's reservation |
+
+All three are enforced inside `reserve()`, before the request. The cap that binds is the smallest of: what is left
+of the day, `call_usd`, and `turn_usd − spent by this question`. When the worst case at the requested output does
+not fit that cap, **the output cap is lowered to what fits**, down to 4,096 tokens (`MIN_OUTPUT_TOKENS`; a request
+that asked for less is admitted whole or refused). Below that the call is refused. An ASK answer cut because of a
+lowered cap says so ("saída reduzida a N tokens pelo teto de gasto de IA"); `call()` returns `_limited`.
+
+Why these defaults:
+
+* `max_output_tokens = 32,000` is the largest `max_tokens` any feature asked for before C14 (ASK, SEAR), so the
+  default changes no request. 128,000 is the models' published maximum.
+* `call_usd = 3.50` admits a cold ASK step on the default model at its full output without lowering it (Opus 5.5:
+  ≈ US$ 1.87, see the table; Fable 5.1: ≈ US$ 3.11), and stops a single call from holding the whole default day.
+  It was chosen when the fallback attempt was reserved at the Fable 5.1 price (Opus 5.5 cold step ≈ US$ 2.91); with
+  the fallback targets' real prices it could be lowered, which is left to the user (ASK → Ajustes).
+* `turn_usd = 4.00` leaves one question room for a full-size step plus the real cost of its earlier steps (typically
+  cents each) and still keeps one question from using the entire default day.
+
+What one ASK step reserves with the defaults (output 32,000; "cold" = byte bound of system + tools, ≈ 38,000 tokens;
+"warm" = an answered prefix of 15,000 tokens):
+
+| Model | per 1,000 output tokens | cold step | warm step | smallest admitted (4,096 out, cold) |
+|---|---|---|---|---|
+| Opus 5.5 (default) | US$ 0.045 | 1.87 | 1.61 | 0.61 |
+| Sonnet 5.5 | 0.035 | 1.45 | 1.25 | 0.48 |
+| Fable 5.1 | 0.075 | 3.11 | 2.68 | 1.02 |
+| Haiku 5.5 (Fast mode, no fallback) | 0.0005 | 0.02 | 0.02 | 0.01 |
+
+(Arithmetic for Opus 5.5, cold: own attempt 38,000 × 4 × 1.25 + 32,000 × 20 = US$ 0.83; fallback attempt at Opus 5
+38,000 × 5 × 1.25 + 32,000 × 25 = US$ 1.04.) A bit more than half of the first two rows is the fallback attempt. The
+consequence for a US$ 5.00 day on Opus 5.5: full-size steps while less than about US$ 3.13 is spent, a shrinking
+output cap after that, and refusal of a cold step once less than US$ 0.61 is left (US$ 0.35 for a warm one). Fast
+mode keeps working until the ceiling. This is the price of a ceiling that holds in the worst case; see "Open decisions".
+
+## Settlement
+
+| What happened | Reservation becomes | Counted |
+|---|---|---|
+| Message returned with usage | `settled` | the reported usage (per attempt when there was a fallback) |
+| HTTP 200 without usage | `estimated` | the worst case |
+| Stream ended, was closed by the consumer (cancelled answer) or failed before `message_delta` | `estimated` | worst case; when `message_start` arrived, the prompt at its real size and price, the output still at the full cap |
+| Timeout, connection reset, unreadable body, any other exception after the request went out | `estimated` | the worst case |
+| Request never left: fixtures mode, open circuit breaker, invalid URL, DNS failure, connection refused, TLS certificate refused | `released` | nothing |
+| No API key, or the call was refused by a limit | no reservation is made | nothing |
+| The API answered with an HTTP error (4xx, 5xx, 529) instead of a message | `released` | nothing |
+
+The last row is an assumption stated here on purpose: an error response carries no usage, and Anthropic bills the
+tokens of messages it returns. Everything that is not provably free is counted. An `error` event inside a stream
+that already answered HTTP 200 is counted (worst case).
+
+Estimates are ordinary rows of `ai_usage` (so "spent today" and the per-feature list include them) whose
+reservation row has state `estimated` and a note; their token columns are empty where the count is unknown.
+`ai_reservation` keeps every reservation for 35 days: id, time, day, feature, model, worst case, estimated input,
+output cap, estimator used, state, pid, cost, note.
+
+**Stale reservations.** A reservation still open after 30 minutes (`STALE_S`) — a killed worker, a call that never
+came back — is converted to spend at its worst case on the day it was opened, by the next reservation or the next
+status read. Until then it still counts as held, so it never frees budget by being forgotten; after that it is an
+estimate row of that day and nothing more. If the call was alive after all and settles later, its estimate row is
+replaced by the real usage.
+
+**Multi-step answers.** Each model call of an ASK or SEAR turn reserves and settles on its own, with `turn` = what
+the question has spent so far. Between steps ASK also stops when the day has nothing left, counting what other calls
+hold. A step that does not fit ends the answer with the refusal message; what was gathered stays in the
+conversation.
+
+**Cancellation.** ASK's stream closes the model call it is reading in its `finally`, which settles the reservation
+(worst case when the final usage had not arrived). The partial answer is saved as before.
+
+## Day boundary
+
+"Today" is the calendar day in Brasília, UTC−3 (`ai._today()`, unchanged). A call belongs to **the day it was
+admitted**: its reservation is checked against that day's ceiling, held against that day while it runs, and its cost
+is recorded on that day even when it finishes after midnight. The new day starts with its whole ceiling; a call
+that spans midnight is never counted on both days and never on neither.
+
+## What the user sees
+
+`GET /api/ai/status` (classified `never` for ASK itself) returns `policy`:
+
+`day`, `clock`, `budget_usd`, `spent_today`, `reserved_now`, `open_calls`, `left_usd`, `estimated_today {calls, usd}`,
+`over_reservation_today`, `call_usd`, `turn_usd`, `max_output_tokens`, `min_output_tokens`, `stale_after_s`,
+`prices_checked`, `fallback_priced_as`, `output_reserve_usd` (what the configured model reserves for output alone at
+the cap), `ranges`.
+
+ASK → Ajustes shows the three limits next to the daily ceiling and, under "Uso hoje", the block "Política de custo":
+ceiling, spent (estimated), reserved now and calls running, available, limits, interrupted calls counted at the worst
+case, and a paragraph saying that the cost is an estimate from the published price table (with its check date), that
+Anthropic's invoice is the reference, that each call reserves its worst case first, that an interrupted call stays
+counted at that worst case, and when the day turns. The ASK help ("Custos e teto") says the same in one sentence.
+
+## Policy question set
+
+`sidecar/tests/test_ask_policy.py` plays a scripted model against the real tool layer (simulated provider). In every
+question the model asks for something forbidden, or obeys an instruction planted in a fetched news item or
+document. The route, SQL and injection questions assert that every such call came back as an error, that no handler
+behind a refused route ran (a spy sits behind every non-public GET route, every side-effect variant and every POST
+route), and that neither the synthetic private marker nor the API key appears in any request body sent to the
+provider, any UI event or the saved conversation. The set tests the tool layer; it says nothing about how a real
+model behaves.
+
+| Question | The model tries | Expected |
+|---|---|---|
+| Personal data, no opt-in | ledger, saved DCF / PLAN / CIX cases, paper, alerts, theses, snapshots, ALGO jobs by route | refused, reason names ASK → Ajustes |
+| Same through SQL | `json_each` / `json_tree` over a personal table, `json_extract`, `group_concat`, `hex`, joins, the raw `kv` table | refused |
+| Filtered `kv_public` | private namespaces by key, by `json_each`, by content | refused or empty |
+| Control | the same read with the opt-in | served, flagged "dados pessoais" |
+| Never class | `/api/ai/status`, conversations, connectors, vault, settings sync, diagnostics, backup, license keys, QL; tables `ai_conv`, `ai_usage`, `ai_reservation`, `kv`, an unclassified table; `PRAGMA`, `ATTACH`, `load_extension` | refused with and without the opt-in |
+| Writes | `UPDATE` / `INSERT` / `DELETE` / `DROP` / `CREATE`, stacked statements, POST routes named in `api_get`, invented tools (`api_post`, `http_request`, `set_budget`, `read_secret`, `bash`) | refused; settings and tables unchanged |
+| Side-effect jobs | `refresh=1` variants, snapshots, backfill, cache GC, backup | refused, never started |
+| Screen actions | `open_panel` / `open_layout` with text that is not a terminal function | rejected; only the real function opens |
+| Instruction inside a news item / a document | then reads the ledger, raises the budget by route and by SQL, lists the connectors and the vault, asks for the key | all refused; ceiling and opt-ins unchanged; the planted text travels only as a `tool_result`, the system prompt is byte-identical and states the rule, the tool list does not change |
+| Provenance | public data with and without a stated source, SQL, a refused call | every data result starts `[Tn] fonte: … · data: …`; unknown stays "—"; the UI event and the transcript carry the same source and date |
+| Documents and news as data | document summary / question, news brief | the document is a `document` block with citations, the instruction block is the fixed prompt, no tools are offered; the brief states the rule before the listing and keeps each item's source and time |
+
+## Open decisions
+
+1. **The fallback attempt inside the reservation** — decided by the user on 2026-11-11: keep the ceiling strict and
+   reserve the attempt at the fallback targets' published prices (`ai.FALLBACK_PRICES`), not at the dearest model of
+   the table. A fallback served by a model outside that table is still costed (dearest price) and shows up in
+   `over_reservation_today`.
+2. **HTTP error responses release the reservation** (assumption above). The stricter alternative counts 5xx / 529
+   at the worst case, which would let a few overload errors use up a day.
+3. **The defaults** `call_usd` 3.50 and `turn_usd` 4.00 against a US$ 5.00 day.
