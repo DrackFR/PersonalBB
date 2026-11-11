@@ -61,7 +61,9 @@ bcrypt.
   That is true for the stored rows, not for the server as a party. The texts are corrected in this change.
 - Check on the project (read-only, when access is authorised): `show log_statement; show log_min_duration_statement;
   show log_parameter_max_length;`. If slow statements are logged with parameters, a sign-in slower than the threshold
-  (two bcrypt checks on a cold free-tier instance) would write the password to the Postgres log. Not verified.
+  (two bcrypt checks on a cold free-tier instance) would write the password to the Postgres log. **Checked
+  2026-11-11 (authorised, read-only): `log_statement = ddl`, `log_min_duration_statement = -1`,
+  `log_parameter_max_length_on_error = 0` — parameters are not logged today** (`docs/account-vault-sync.md` §5).
 - A fix needs a protocol change (accounts v3), not a client patch: the client would send an authentication key derived
   from the password (`HMAC(scrypt(password, salt), "auth")`) instead of the password, the server would bcrypt that, and
   the vault key would be a different subkey of the same scrypt output. Old installed clients send the plain password,

@@ -2,10 +2,9 @@
 
 Written 2026-11-11 from the code as it is (`license.py`, `vault.py`, `settingsync.py`, `apps/desktop/src/sync.ts`,
 `supabase/migrations/`). It covers the parts of C15 that are documentation and decisions. The cryptography review is
-`docs/vault-crypto-review.md`. Still not done in C15: the real PostgreSQL tests on a developer machine (they run on
-Ubuntu in CI, `supabase/tests/test_auth_sql.py`; user decision 2026-11-11: leave them to CI) and the read-only
-comparison with the remote schema, which the plan makes conditional on the user authorising that access (not
-authorised so far).
+`docs/vault-crypto-review.md`. The real PostgreSQL tests run on Ubuntu in CI (`supabase/tests/test_auth_sql.py`; user decision 2026-11-11: leave
+them to CI; a run on this round's code was started on 2026-11-11, result in BACKLOG). The read-only comparison with
+the remote schema was authorised by the user on 2026-11-11 and is section 5.
 
 ## 1. Recovering access, and what happens to the secrets
 
@@ -90,3 +89,29 @@ The plan asks to decide the scope of local data. Options:
    tests.
 
 Until decided, option 1's behaviour is what the code does; only its user-facing sentence and the export are missing.
+
+## 5. Remote schema compared with the migrations (read-only, 2026-11-11)
+
+Authorised by the user for this session. Only the catalogue was read (`pg_proc`, `pg_class`, `pg_constraint`,
+`pg_indexes`, `information_schema.columns`, `pg_settings`, the migration list); no table row was read and nothing was
+written. Project "personalbb" (sa-east-1, PostgreSQL 17).
+
+| What | Remote | Repository (`supabase/migrations` at `bcd2861`) | Result |
+|---|---|---|---|
+| Applied migrations | 8 versions, `20261028203555` … `20261102180357` | the same 8 files | identical list |
+| Functions `public.pbb_*` and `pbb.*` | 52 | 52 (last definition of each) | **every body identical** (md5 of the source text) |
+| `SECURITY DEFINER`, `search_path = ''` | all 28 public functions are definer; all 52 have the empty search path | as written | match |
+| Execute rights on the public functions | `anon` and `service_role` (and the owner); not `authenticated`, not `PUBLIC` | migrations revoke from `PUBLIC` and `authenticated` and grant to `anon` | match; `service_role` keeps the right Supabase grants by default (it bypasses RLS anyway). `docs/auth-v2.md` says "only anon": read as "not authenticated, not public" |
+| Helper functions in `pbb` | owner only | no grants | match |
+| Tables in `pbb` | 10, row-level security on, **no policies**, no grants | 10 `create table` | match: nothing but the definer functions reaches them |
+| Schema `pbb` | usage for the owner only | — | match |
+| Indexes | 16 (12 from keys and unique constraints, 4 explicit) | the same 4 explicit ones | match |
+| Columns and defaults | 73 columns | as in the migrations (spot-checked: `users` v2 columns and defaults, `user_settings`, `app_release`) | no difference seen |
+
+Postgres logging on the project (the check the crypto review asked for under F1): `log_statement = ddl`,
+`log_min_duration_statement = -1` (off), `log_parameter_max_length_on_error = 0`. With these settings a sign-in's
+parameters (the password) are **not** written to the Postgres log, neither for slow statements nor on errors. That
+is a setting, not a guarantee: it should be looked at again if the project's logging is ever changed.
+
+Not compared: constraint and index definitions against the SQL text one by one (their names and count match), the
+API gateway's own request logs, and the `auth`/`storage` schemas (not used by PersonalBB).
