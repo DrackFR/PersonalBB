@@ -69,7 +69,8 @@ UPDATES_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULTS = {"model": "claude-opus-5-5", "budget_usd": 5.0, "allow_portfolio": False, "allow_web": False,
             "auto_actions": True,  # open_panel / open_layout open panels at once (off: shown as buttons)
-            "effort": {"ask": "medium", "summary": "low", "doc_qa": "medium", "news": "low", "sql": "low"}}
+            "effort": {"ask": "medium", "summary": "low", "doc_qa": "medium", "sql": "low"}}
+# (the news brief and the headline rating run on a fixed model and effort: aidocs.NEWS_MODEL / RANK_MODEL)
 DEFAULTS.update(aibudget.LIMIT_DEFAULTS)  # call_usd, turn_usd, max_output_tokens (docs/ask-cost.md)
 
 MAX_STEPS = 16            # model calls per ASK turn (each tool round is one)
@@ -112,7 +113,8 @@ def _today() -> str:
 def settings() -> dict:
     saved = json.loads(store.kv_get("ai:settings") or "{}")
     out = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
-    out["effort"] = {**DEFAULTS["effort"], **(saved.get("effort") or {})}
+    out["effort"] = {**DEFAULTS["effort"],  # a saved key no longer in DEFAULTS (e.g. "news") is dropped
+                     **{k: v for k, v in (saved.get("effort") or {}).items() if k in DEFAULTS["effort"]}}
     return out
 
 
