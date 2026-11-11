@@ -2125,7 +2125,7 @@
         "ratio": 0.0005
       },
       "tolerance_reason": "continuity: as in OFF-B3-REAL-CLOSES-2 (the ON share did not trade on the 10th, so two days' move: 3.4%). ratio: 0.008 against the two price quotients (0.00800 PN on closes, 0.00827 ON on the open).",
-      "finding": "C10-B5 (open): the factor listed for Vale's event of 1996-04-10 (0.1, in B3's answer and in brapi's) is not the one B3's prices show (0.008), so VALE3 closes and proceeds dated on or before 1996-04-10 are restated 12.5 times too small. This is not a net-zero event: it needs a corrected factor, which brapi.NET_ZERO_EVENTS cannot express. The test is an expectedFailure. Not fixed (only the two explicit sets were in scope).",
+      "finding": "C10-B5 (fixed 2026-11-11 with brapi.FACTOR_CORRECTIONS; before the fix): the factor listed for Vale's event of 1996-04-10 (0.1, in B3's answer and in brapi's) is not the one B3's prices show (0.008), so VALE3 closes and proceeds dated on or before 1996-04-10 are restated 12.5 times too small. This is not a net-zero event: it needs a corrected factor, which brapi.NET_ZERO_EVENTS cannot express. The test is an expectedFailure. Not fixed (only the two explicit sets were in scope).",
       "product": {
         "checked": "2026-11-11",
         "result": "MISMATCH: the restated ON close of 1996-04-09 is 0.083 of the open of 1996-04-11."

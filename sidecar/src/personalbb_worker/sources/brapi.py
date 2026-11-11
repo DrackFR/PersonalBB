@@ -63,11 +63,20 @@ NET_ZERO_EVENTS = frozenset({("BRITUBACNOR4", "2011-10-31"), ("BRITUBACNPR1", "2
 MISDATED_EVENTS = {("BRITUBACNPR1", "2007-10-01"): "2007-09-28", ("BRITUBACNPR1", "2008-06-02"): "2008-05-30"}
 
 
+# Events listed with a factor that B3's own quotes contradict (corpus C10-B5). (ISIN, last cum date) -> new shares
+# per old share shown by the prices. Vale, 1996-04-10, listed as GRUPAMENTO 0,1: PN closed 146.00 per thousand shares
+# (0.146 a share) on 1996-04-10 and 18.25 a share on 1996-04-11, exactly 125 times more, i.e. 1000 old shares became
+# 8; ON closed 215.00 per thousand on 1996-04-09 and opened at 26.00 on 1996-04-11 (121 times, two sessions apart).
+# With the listed 0.1, Vale prices and proceeds on or before that date came out 12.5 times too small.
+FACTOR_CORRECTIONS = {("BRVALEACNOR0", "1996-04-10"): 0.008, ("BRVALEACNPR7", "1996-04-10"): 0.008}
+
+
 def share_event_item(e: dict) -> dict:
     """One brapi stockDividends row as the product keeps it. A listed event that did not change the share's unit
     (NET_ZERO_EVENTS) keeps its label and date but gets factor 1, so every consumer leaves prices, proceeds and share
     counts alone, with the listed factor in `factor_listed` and a note; a row listed on its first ex session
-    (MISDATED_EVENTS) gets the real last cum date, with the listed one in `date_listed`."""
+    (MISDATED_EVENTS) gets the real last cum date, with the listed one in `date_listed`; one whose listed factor the
+    quotes contradict (FACTOR_CORRECTIONS) gets the factor the prices show."""
     item = {"date": (e.get("lastDatePrior") or "")[:10], "approved": (e.get("approvedOn") or "")[:10],
             "label": e.get("label"), "factor": e.get("factor"), "text": e.get("completeFactor"), "isin": e.get("isinCode")}
     key = (item["isin"], item["date"])
@@ -76,6 +85,10 @@ def share_event_item(e: dict) -> dict:
                     note="as cotações da B3 mostram que a ação não mudou de unidade neste evento (fator listado não "
                          "aplicado) / B3's quotes show the share did not change unit at this event (listed factor "
                          "not applied)")
+    elif key in FACTOR_CORRECTIONS:
+        item.update(factor=FACTOR_CORRECTIONS[key], factor_listed=e.get("factor"),
+                    note="fator listado contradiz as cotações da B3; usado o fator que os preços mostram / listed "
+                         "factor contradicts B3's quotes; the factor the prices show is used")
     elif key in MISDATED_EVENTS:
         item.update(date=MISDATED_EVENTS[key], date_listed=item["date"],
                     note="data listada era o primeiro pregão ex; corrigida para o último pregão com / listed date "

@@ -223,10 +223,13 @@ class B3RealPricesOlderTest(unittest.TestCase):
             row = next(r for r in more.b3_rows(i["ticker"]) if r["isinCode"] == q["isin"] and base.iso(r["lastDatePrior"]) == i["last_cum_listed"])
             self.assertEqual((row["label"], row["factor"]), (e["listed"]["label"], e["listed"]["b3_factor"]))
 
-    @unittest.expectedFailure
     def test_vale_1996_listed_factor_is_not_the_one_the_prices_show(self):
-        # C10-B5 (open): Vale's event of 1996-04-10 is listed with factor 0.1; B3's prices show 0.008. The product applies
-        # 0.1, so VALE3 prices and proceeds dated on or before it are 12.5 times too small. Remove the decorator with the fix.
+        # C10-B5 (fixed 2026-11-11): Vale's event of 1996-04-10 is listed with factor 0.1; B3's prices show 0.008. The
+        # product applied 0.1 (prices and proceeds on or before it 12.5 times too small); brapi.FACTOR_CORRECTIONS now
+        # gives both classes the factor the prices show, with the listed one in `factor_listed`.
+        from personalbb_worker.sources import brapi
+        self.assertEqual(brapi.FACTOR_CORRECTIONS, {("BRVALEACNOR0", "1996-04-10"): 0.008,
+                                                    ("BRVALEACNPR7", "1996-04-10"): 0.008})
         c = CASES["OFF-B3-VALE-1996"]
         i, e = c["inputs"], c["expected"]
         on = i["on"]
