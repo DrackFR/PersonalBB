@@ -17,8 +17,10 @@ It is searched only when the request asks for it (/api/nse?personal=1, the NSE p
 bridge never (ai_exposure.STRIP_UNLESS_PERSONAL / REDACT).
 Not indexed: the SEC submissions files of the raw cache. ALRT kept one per watched US ticker and the same file serves
 DESC/DOCS/launchpad, so the set of cached CIKs is the US watch list and the two cannot be told apart.
-Index version: nse_state row '_index'. An older index is dropped at worker boot (boot(), when the database is
-writable) or on first use; until then ai_exposure refuses every nse_* table to the assistant (index_current()).
+Index version: nse_state row '_index', plus a content check (rows only an older version writes: _OLD_ROWS). An older
+index is dropped at worker boot (boot(), when the database is writable), on first use or at the next refresh; until
+then ai_exposure refuses every nse_* table to the assistant (index_current()). Workers of nse capability 1 open the
+database read-only (schema.MIN_WRITER["nse"] = 2).
 Search syntax: words (prefix match, accent-insensitive), "exact phrase", -excluded. Highlights are
 marked with \\x02 … \\x03 for the UI to render (it escapes everything else).
 """
@@ -105,18 +107,47 @@ def _create(conn) -> None:
         conn.executescript(FTS_SCHEMA)
 
 
+# Rows only an older NSE wrote (this code never does): public SEC rows from the cached submissions / the ALRT log,
+# public viewer documents, the bookkeeping of those sources. Their presence means a worker from before the fix wrote
+# here (one older than the schema_capability check, which schema.MIN_WRITER["nse"] does not stop), whatever the
+# '_index' row says.
+_OLD_ROWS = ("SELECT 1 FROM nse_doc WHERE source IN ('sec', 'doc') LIMIT 1",
+             "SELECT 1 FROM nse_state WHERE src = 'alert' OR src LIKE 'sec:%' LIMIT 1")
+
+
+def _stale(conn) -> bool:
+    """The index is not this version's: no '_index' row of INDEX_VERSION, or rows only an older version writes."""
+    row = conn.execute("SELECT version FROM nse_state WHERE src='_index'").fetchone()
+    if not row or row[0] != INDEX_VERSION:
+        return True
+    return any(conn.execute(sql).fetchone() for sql in _OLD_ROWS)
+
+
+def _reset(conn) -> None:
+    """Drop the index (both partitions and the bookkeeping) and recreate it empty at this version."""
+    conn.executescript(_DROP)
+    _create(conn)
+    conn.execute("INSERT OR REPLACE INTO nse_state(src, version, indexed_at, n) VALUES ('_index', ?, ?, 0)",
+                 (INDEX_VERSION, now_iso()))
+    conn.commit()
+
+
 def _db():
     conn = store.db()
     if id(conn) not in _ready:
         _create(conn)
-        row = conn.execute("SELECT version FROM nse_state WHERE src='_index'").fetchone()
-        if not row or row[0] != INDEX_VERSION:  # an older index (or none): drop it, the next refresh rebuilds it
-            conn.executescript(_DROP)
-            _create(conn)
-            conn.execute("INSERT OR REPLACE INTO nse_state(src, version, indexed_at, n) VALUES ('_index', ?, ?, 0)",
-                         (INDEX_VERSION, now_iso()))
-            conn.commit()
+        if _stale(conn):  # an older index (or none): drop it, the next refresh rebuilds it
+            _reset(conn)
         _ready.add(id(conn))
+    return conn
+
+
+def _fresh():
+    """_db() checked again on every search / stats: an older worker running beside this one on the same database can
+    write its (watch-list) rows after this connection was first checked — they are dropped before anything is served."""
+    conn = _db()
+    if _stale(conn):
+        _reset(conn)
     return conn
 
 
@@ -126,17 +157,18 @@ def index_current() -> bool:
     """Whether the index in the database is of this version (read only, never creates or drops anything): the
     assistant's policy refuses the nse_* tables while it is not — a stale index may still hold watch-list rows."""
     try:
-        row = store.db().execute("SELECT version FROM nse_state WHERE src='_index'").fetchone()
-    except sqlite3.Error:
+        return not _stale(store.db())
+    except sqlite3.Error:  # no index tables yet, or unreadable: nothing to serve
         return False
-    return bool(row) and row[0] == INDEX_VERSION
 
 
 def boot() -> None:
     """Worker boot: drop an index of an older version now (cheap; the rebuild stays lazy, on the next search or
     refresh). A read-only database (C11) or a failure leaves it stale, and index_current() keeps it from the model."""
     try:
-        _db()
+        conn = _db()
+        if _stale(conn):  # checked again: _db() checks once per connection object
+            _reset(conn)
     except Exception as e:  # noqa: BLE001 — boot goes on; the read side stays guarded
         _state["last_error"] = f"{type(e).__name__}: {e}"[:160]
 
@@ -355,6 +387,8 @@ def refresh(force: bool = False, wait: float = 0) -> dict:
         return {"skipped": "busy"}
     try:
         conn = _db()
+        if _stale(conn):  # an older worker wrote here since this connection checked: start over
+            _reset(conn)
         t0 = time.perf_counter()
         out = {}
         for name, fn in (("cvm", index_cvm_files), ("alert", index_alerts), ("news", index_news), ("doc", index_docs)):
@@ -477,7 +511,7 @@ def search(q: str, sources=None, ticker: str | None = None, since: str | None = 
     log, the fetched documents) under "personal" ({total, items}, each item personal=True, ALRT rows alert=True), kept
     apart so the public part — its total, pages and timing — is the same with or without it."""
     pos, neg = parse_query(q)
-    conn = _db()
+    conn = _fresh()
     if auto_refresh:
         if not conn.execute("SELECT 1 FROM nse_doc LIMIT 1").fetchone():
             refresh(wait=120)  # first build (the IPE files take a few seconds): wait so the first search has results
@@ -514,7 +548,7 @@ def search(q: str, sources=None, ticker: str | None = None, since: str | None = 
 
 def stats(personal: bool = False) -> dict:
     """Documents per source in the public index; personal=True adds the personal partition's counts ("personal")."""
-    _db()
+    _fresh()
     by = {r["source"]: r["n"] for r in store.rows("SELECT source, COUNT(*) AS n FROM nse_doc GROUP BY source")}
     out = {"sources": [{"id": s, "label": SOURCE_LABEL[s], "docs": by.get(s, 0)} for s in SOURCES],
            "total": sum(by.values()), "engine": "fts5" if fts_available() else "like", "last_refresh": _state["last"],

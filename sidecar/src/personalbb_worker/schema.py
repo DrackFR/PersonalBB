@@ -170,8 +170,10 @@ for _o in CATALOGUE.values():
 del _o
 
 # owner -> the oldest version of that owner's code that may still write a database this worker has written to.
-# Empty: every change so far is additive. Raise it only together with a non-additive change (see the docstring).
-MIN_WRITER: dict[str, int] = {}
+# Raise it only together with a non-additive change (see the docstring). Changes so far:
+#   nse 2 — an nse v1 worker indexes the ALRT log, the watched tickers' SEC submissions and the viewer documents into
+#           the public NSE tables (the watch list and reading history, readable by the assistant): it must not write.
+MIN_WRITER: dict[str, int] = {"nse": 2}
 
 
 def state_objects() -> dict[str, Obj]:

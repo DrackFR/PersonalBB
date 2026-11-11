@@ -26,6 +26,7 @@ EVTS
 """
 
 import bisect
+import contextvars
 import json
 import math
 import re
@@ -33,7 +34,7 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
-from . import ai, aidocs, config, docviewer, markets, store
+from . import ai, ai_exposure, aidocs, config, docviewer, markets, store
 from .calendar_br import is_business_day
 from .net import SourceError, now_iso
 from .sources import cvm_events
@@ -321,23 +322,23 @@ def calendar_filings(cd_cvms, today: date | None = None) -> dict[str, list[dict]
 
 def read_calendar(filing: dict) -> dict:
     """Parsed calendar for one filing: fetched through the document viewer, read from the PDF text (cached per
-    SHA-256), or — when the PDF has no readable text — the AI extraction if one was run for that document."""
+    SHA-256), or — when the PDF has no readable text — the AI extraction if one was run for that document.
+
+    For the model without the user's permission (ai_exposure.history_free): the document is downloaded and parsed now,
+    with no cache read or written (viewer, ern:cal) and no AI extraction (ern:calai: the user ran it) — the answer is
+    the same whatever the user read or extracted before."""
+    if ai_exposure.history_free():
+        stamp, data = docviewer.fetch_transient(filing["link"])
+        parsed = _parse_calendar(stamp["kind"], data)
+        return {**parsed, "sha": stamp["sha256"], "kind": stamp["kind"],
+                "status": "ok" if parsed.get("events") else "sem texto", "fetched_at": None}
     stamp = docviewer.fetch(filing["link"])
     sha, kind = stamp["sha256"], stamp["kind"]
     hit = store.kv_get(_cal_key(sha))
     if hit:
         parsed = json.loads(hit)
     else:
-        path = docviewer._folder() / f"{sha}.{kind}"
-        if kind == "pdf":
-            parsed = cvm_events.calendar_from_pdf(path.read_bytes())
-        elif kind in ("html", "txt", "xml"):
-            text = aidocs.html_text(path.read_bytes()) if kind != "txt" else path.read_bytes().decode("utf-8", "replace")
-            items = [(1, -float(i), 0.0, ln) for i, ln in enumerate(text.splitlines())]
-            parsed = cvm_events.parse_calendar(items)
-        else:
-            parsed = {"events": [], "reference_year": None, "company": None, "changes": []}
-        parsed["parser"] = "pdftext" if kind == "pdf" else kind
+        parsed = _parse_calendar(kind, (docviewer._folder() / f"{sha}.{kind}").read_bytes())
         store.kv_set(_cal_key(sha), json.dumps(parsed, ensure_ascii=False))
     status = "ok" if parsed.get("events") else "sem texto"
     if not parsed.get("events"):
@@ -348,6 +349,19 @@ def read_calendar(filing: dict) -> dict:
                       "parser": f"IA ({a.get('model')})"}
             status = "ia"
     return {**parsed, "sha": sha, "kind": kind, "status": status, "fetched_at": stamp.get("fetched_at")}
+
+
+def _parse_calendar(kind: str, data: bytes) -> dict:
+    if kind == "pdf":
+        parsed = cvm_events.calendar_from_pdf(data)
+    elif kind in ("html", "txt", "xml"):
+        text = aidocs.html_text(data) if kind != "txt" else data.decode("utf-8", "replace")
+        items = [(1, -float(i), 0.0, ln) for i, ln in enumerate(text.splitlines())]
+        parsed = cvm_events.parse_calendar(items)
+    else:
+        parsed = {"events": [], "reference_year": None, "company": None, "changes": []}
+    parsed["parser"] = "pdftext" if kind == "pdf" else kind
+    return parsed
 
 
 def _calendars(cd_cvms, today: date) -> dict[str, list[dict]]:
@@ -366,7 +380,9 @@ def _calendars(cd_cvms, today: date) -> dict[str, list[dict]]:
     if config.MODE == "fixtures":
         return out
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for cd, c in pool.map(one, jobs):
+        # each job runs in a copy of this context: ai_exposure.history_free (a model call) reaches read_calendar
+        for fut in [pool.submit(contextvars.copy_context().run, one, job) for job in jobs]:
+            cd, c = fut.result()
             out[cd].append(c)
     return out
 

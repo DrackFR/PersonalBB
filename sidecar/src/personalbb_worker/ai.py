@@ -507,7 +507,8 @@ def api_get(path: str, allow_portfolio: bool, contract: bool = False, how: str |
     norm, q = ai_exposure.normalize(path)
     pattern, fn, groups = _resolve_route(norm, q, allow_portfolio)
     q = ai_exposure.strip_query(pattern, q, allow_portfolio)  # e.g. NSE personal=1: no personal query runs at all
-    out = fn(q, *groups)
+    with ai_exposure.model_call(allow_portfolio):  # history-free without permission: viewer cache, ERN AI extractions
+        out = fn(q, *groups)
     if isinstance(out, (docviewer.Raw, Stream)):
         raise ValueError("resposta binária — use o visualizador")
     out = ai_exposure.redact(pattern, out, allow_portfolio, groups)  # personal marks in public results (watch flags, CIX)

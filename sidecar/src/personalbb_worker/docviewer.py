@@ -13,7 +13,7 @@ import time
 import urllib.parse
 from dataclasses import dataclass, field
 
-from . import config, store
+from . import ai_exposure, config, store
 from .net import get_bytes, now_iso
 
 HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR",
@@ -61,13 +61,7 @@ def _folder():
     return p
 
 
-def fetch(url: str, refresh: bool = False) -> dict:
-    """Stamp for a document link, downloading it the first time (or on refresh)."""
-    src = source_of(url)
-    key = f"doc:{url}"
-    prev = json.loads(store.kv_get(key) or "null")
-    if prev and not refresh and (_folder() / f"{prev['sha256']}.{prev['kind']}").exists():
-        return prev
+def _download(url: str, src: str) -> bytes:
     headers = {}
     if src == "SEC EDGAR":
         from .sources.edgar import _headers  # SEC requires a contact User-Agent
@@ -75,6 +69,30 @@ def fetch(url: str, refresh: bool = False) -> dict:
     data = get_bytes(url, src, timeout=90, headers=headers)
     if len(data) > MAX_BYTES:
         raise ValueError(f"documento grande demais ({len(data) // 1_048_576} MB)")
+    return data
+
+
+def fetch_transient(url: str) -> tuple[dict, bytes]:
+    """(stamp, bytes) of a document downloaded now and kept nowhere: no viewer cache read (so no cache hit and no
+    timing trace of the user's history), no file, no 'doc:' stamp. For the assistant and the MCP bridge without the
+    user's permission (ai_exposure.history_free)."""
+    src = source_of(url)
+    data = _download(url, src)
+    return {"url": url, "source": src, "sha256": hashlib.sha256(data).hexdigest(), "kind": sniff(data),
+            "size": len(data), "transient": True}, data
+
+
+def fetch(url: str, refresh: bool = False) -> dict:
+    """Stamp for a document link, downloading it the first time (or on refresh). A call made for the model without
+    the user's permission (ai_exposure.history_free) neither reads nor writes the cache and the history."""
+    if ai_exposure.history_free():
+        return fetch_transient(url)[0]
+    src = source_of(url)
+    key = f"doc:{url}"
+    prev = json.loads(store.kv_get(key) or "null")
+    if prev and not refresh and (_folder() / f"{prev['sha256']}.{prev['kind']}").exists():
+        return prev
+    data = _download(url, src)
     sha = hashlib.sha256(data).hexdigest()
     kind = sniff(data)
     path = _folder() / f"{sha}.{kind}"

@@ -25,6 +25,8 @@ tables included), so no SQL spelling can reach a table without its class being c
 whose key or value names a custom index.
 """
 
+import contextlib
+import contextvars
 import re
 import urllib.parse
 
@@ -145,8 +147,9 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/fields$": PUBLIC,
     },
     "docviewer": {
-        # a document by the URL the caller gives: the stamp's history fields (fetched_at, checked_at, first_sha256,
-        # changed: when the user fetched it, whether it changed since) are dropped by REDACT
+        # a document by the URL the caller gives. Without the user's permission the call is history-free (downloaded
+        # now, nothing read from or written to the viewer cache: docviewer.fetch_transient) and REDACT drops the
+        # stamp's history fields (fetched_at, checked_at, first_sha256, changed) as a second layer
         r"^/api/doc$": PUBLIC,
         r"^/api/doc/raw/([0-9a-f]{64})\.([a-z]+)$": NEVER,
     },
@@ -901,6 +904,29 @@ STRIP_UNLESS_PERSONAL = {
     r"^/api/nse$": ("personal",),
     r"^/api/nse/stats$": ("personal",),
 }
+
+
+# A call made for the model (ASK, the MCP bridge) without the user's permission is "history-free": what it reads must
+# not depend on, nor add to, what the user read — the document viewer's cache and stamps (docviewer.fetch), ERN's
+# calendar parse cache and the AI extractions the user ran (events.read_calendar). ai.api_get sets it around the
+# handler; it is a context variable, so it reaches nothing else (the UI's requests never set it) and a handler's
+# thread pool passes it on only by copying the context (events._calendars does).
+_HISTORY_FREE: contextvars.ContextVar[bool] = contextvars.ContextVar("pbb_history_free", default=False)
+
+
+def history_free() -> bool:
+    """True inside a model call without the user's permission (see _HISTORY_FREE)."""
+    return _HISTORY_FREE.get()
+
+
+@contextlib.contextmanager
+def model_call(allow_personal: bool):
+    """The scope of one handler run for the model: history-free unless the user allowed personal data."""
+    token = _HISTORY_FREE.set(not allow_personal)
+    try:
+        yield
+    finally:
+        _HISTORY_FREE.reset(token)
 
 
 def strip_query(pattern: str, q: dict, allow_personal: bool) -> dict:

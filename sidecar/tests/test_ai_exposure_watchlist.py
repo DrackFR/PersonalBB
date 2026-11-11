@@ -1,7 +1,9 @@
 """ASK exposure policy, round 3 (G2 privacy review of 31b87c6): the watch lists must not reach ASK without the opt-in,
 nor the MCP bridge, through the NSE index — the ALRT log, the SEC submissions ALRT re-fetched per watched US ticker,
 nse_state, the documents the viewer fetched (ERN fetches every W-list company's calendar), and an index built before
-the fix, before anything rebuilt it — nor through the viewer's stamps (kv doc:, /api/doc) and RATG/TRNS AI readings.
+the fix, before anything rebuilt it (or written by an older worker) — nor through the viewer's stamps (kv doc:,
+/api/doc) and RATG/TRNS AI readings; a model call without the opt-in reads and writes no viewer history and sees no
+ERN AI extraction (/api/doc, ERN, ERNM, MCP included).
 BRDTH / DVDCAL caches are personal; NEWS drops the user's source toggles; forced refreshes of BRDTH and NSE stats are
 side-effect jobs. Synthetic rows only, no network, no model."""
 
@@ -13,9 +15,10 @@ import sqlite3
 import threading
 import unittest
 import urllib.parse
+from datetime import date
 from unittest import mock
 
-from personalbb_worker import ai, ai_exposure as X, alerts, config, mcp, newsfeed, nse, store
+from personalbb_worker import ai, ai_exposure as X, alerts, config, docviewer, events, mcp, newsfeed, nse, store
 
 CVM_KEY = "CVM:WLQ-1:1"
 SEC_KEY = "SEC:WLQ-0000099999-26-000001"
@@ -262,7 +265,8 @@ class ViewerHistory(unittest.TestCase):
 
     def test_api_doc_drops_the_history_fields_without_permission(self):
         path = "/api/doc?url=" + urllib.parse.quote(DOC_URL, safe="")
-        out = ai.api_get(path, False, True)  # cached: no download
+        with mock.patch.object(docviewer, "get_bytes", return_value=DOC_HTML):  # history-free: downloaded now (offline here)
+            out = ai.api_get(path, False, True)
         self.assertEqual((out["sha256"], out["kind"]), (DOC_SHA, "html"))
         for k in ("fetched_at", "checked_at", "first_sha256", "changed"):
             self.assertNotIn(k, out)
@@ -353,6 +357,194 @@ class AlrtCacheFile(unittest.TestCase):
             store.db().commit()
         self.assertIn("alrt_submissions_424242.json", seen)
         self.assertNotIn("submissions_424242.json", seen)
+
+
+class OlderWorkers(unittest.TestCase):
+    """Round 3 (a): a worker from before the fix must not write the NSE index again — read-only when it knows the
+    schema_capability check (MIN_WRITER), and its rows recognised by content when it is older than that."""
+
+    def setUp(self):
+        nse._db()
+
+    def tearDown(self):
+        _in_thread(nse.boot)
+
+    def test_nse_v1_workers_open_the_database_read_only(self):
+        from personalbb_worker import schema
+        self.assertEqual(schema.MIN_WRITER["nse"], 2)
+        self.assertLessEqual(schema.MIN_WRITER["nse"], schema.CAPABILITIES["nse"])  # this worker never locks itself out
+        rows = {n: (v, mw) for n, (v, mw, _) in schema.wanted_rows("t").items()}
+        self.assertEqual(rows["nse"], (schema.CAPABILITIES["nse"], 2))
+        steps = 10 ** 6  # the central version is not what this test is about
+        self.assertTrue(schema.assess(0, steps, schema.APPLICATION_ID, rows)["writable"])
+        with mock.patch.dict(schema.CAPABILITIES, {"nse": 1}):  # a worker of the 31b87c6 era
+            older = schema.assess(0, steps, schema.APPLICATION_ID, rows)
+        self.assertFalse(older["writable"])
+        self.assertEqual(older["state"], "newer")
+        self.assertTrue(any("nse" in r for r in older["reasons"]))
+
+    def test_rows_only_an_older_version_writes_make_the_index_stale(self):
+        cases = ("INSERT INTO nse_doc(key, source, date, title, body, tags, link, tickers, sig) VALUES "
+                 "('doc:https://x/WLQ', 'doc', '2026-01-01', 'Calendario Wlqzcorp', '', '', 'https://x/WLQ', ' WLQZ3 ', 's')",
+                 "INSERT INTO nse_doc(key, source, date, title, body, tags, link, tickers, sig) VALUES "
+                 "('SEC:WLQ-old', 'sec', '2026-01-01', 'WLQU 8-K', '', '', 'y', ' WLQU.US ', 's')",
+                 "INSERT INTO nse_state(src, version, indexed_at, n) VALUES ('alert', '7', 't', 1)",
+                 "INSERT INTO nse_state(src, version, indexed_at, n) VALUES ('sec:submissions_99999.json', 'v', 't', 1)")
+        for sql in cases:
+            store.db().execute(sql)
+            store.db().commit()
+            self.assertEqual(store.one("SELECT version FROM nse_state WHERE src='_index'")["version"], nse.INDEX_VERSION)
+            self.assertFalse(nse.index_current(), sql)  # the version row says current: the content says otherwise
+            with self.assertRaises(PermissionError, msg=sql):
+                ai.run_sql("SELECT key, tickers FROM nse_doc", 50, False)
+            _in_thread(nse.boot)  # dropped at boot
+            self.assertTrue(nse.index_current(), sql)
+            self.assertFalse(_leaks(ai.run_sql("SELECT key, tickers, title FROM nse_doc", 300, False)), sql)
+        store.db().execute(cases[0])  # written while this worker runs: the next refresh starts over
+        store.db().commit()
+        nse.refresh(force=True)
+        self.assertTrue(nse.index_current())
+        self.assertIsNone(store.one("SELECT 1 AS x FROM nse_doc WHERE source='doc'"))
+
+    def test_search_drops_rows_an_older_worker_writes_while_this_one_runs(self):
+        # this connection was already checked (setUp): an older worker beside this one writes its rows afterwards
+        store.db().execute("INSERT INTO nse_doc(key, source, date, title, body, tags, link, tickers, sig) VALUES "
+                           "('SEC:WLQ-late', 'sec', '2026-01-01', 'Wlqzcorp 8-K', '', '', 'y', ' WLQU.US ', 's')")
+        store.db().commit()
+        out = nse.search("Wlqzcorp", auto_refresh=False)
+        self.assertEqual(out["total"], 0)
+        self.assertFalse(_leaks(out["items"]))  # (the query itself echoes the search term)
+        self.assertTrue(nse.index_current())
+        store.db().execute("INSERT INTO nse_state(src, version, indexed_at, n) VALUES ('alert', '7', 't', 1)")
+        store.db().commit()
+        self.assertNotIn("sec", {s["id"] for s in nse.stats()["sources"] if s["docs"]})
+        self.assertTrue(nse.index_current())  # stats() dropped it too
+
+
+CAL_URL = "https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?numProtocolo=WLQCAL-1"
+CAL_HTML = b"<html><body><p>Wlqzcorp: documento sem datas legiveis.</p></body></html>"
+CAL_SHA = hashlib.sha256(CAL_HTML).hexdigest()
+AI_EVENT = {"date": "2099-03-15", "kind": "DFP", "label": "Resultado 4T (extraido por IA)"}
+
+
+class HistoryFree(unittest.TestCase):
+    """Round 3 (c) + F1: without the user's permission a model / MCP call neither reads nor writes the viewer cache and
+    history, nor sees the AI extractions the user ran in ERN."""
+
+    def setUp(self):
+        (config.DATA_DIR / "docs").mkdir(parents=True, exist_ok=True)
+        for sha, body in ((DOC_SHA, DOC_HTML), (CAL_SHA, CAL_HTML)):
+            (config.DATA_DIR / "docs" / f"{sha}.html").write_bytes(body)
+        self.stamps = {}
+        for url, sha, body in ((DOC_URL, DOC_SHA, DOC_HTML), (CAL_URL, CAL_SHA, CAL_HTML)):
+            self.stamps[url] = json.dumps({"url": url, "source": "CVM", "sha256": sha, "kind": "html", "size": len(body),
+                                           "fetched_at": "2026-11-03T09:00:00+00:00", "checked_at": "2026-11-04T09:00:00+00:00",
+                                           "first_sha256": sha, "changed": False})
+            store.kv_set(f"doc:{url}", self.stamps[url])
+        # the user ran ERN's "Extrair com IA" on the calendar (the text has no readable dates)
+        store.kv_set(f"ern:calai:best:{CAL_SHA}", json.dumps({"events": [AI_EVENT], "reference_year": 2099, "model": "m"}))
+        self.served = []
+
+        def fake_get_bytes(url, source, timeout=60, headers=None):
+            self.served.append(url)
+            return {DOC_URL: DOC_HTML, CAL_URL: CAL_HTML}.get(url, b"<html><body>novo documento</body></html>")
+        p = mock.patch.object(docviewer, "get_bytes", fake_get_bytes)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tearDown(self):
+        conn = store.db()
+        conn.execute("DELETE FROM kv WHERE k LIKE 'doc:https://www.rad.cvm.gov.br/%WLQ%' OR k LIKE 'ern:cal%' "
+                     "OR k LIKE 'doc:https://www.rad.cvm.gov.br/%NOVO%'")
+        conn.commit()
+
+    def _history(self):
+        files = sorted(p.name for p in (config.DATA_DIR / "docs").iterdir())
+        kv = store.rows("SELECT k, v FROM kv WHERE k LIKE 'doc:%' OR k LIKE 'ern:cal%' ORDER BY k")
+        return files, [(r["k"], r["v"]) for r in kv]
+
+    def test_api_doc_without_permission_reads_and_writes_no_history(self):
+        before = self._history()
+        new_url = "https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?numProtocolo=NOVO-1"
+        for url in (DOC_URL, new_url):  # cached or not: always downloaded now (no cache hit), never stored
+            path = "/api/doc?url=" + urllib.parse.quote(url, safe="")
+            out = ai.api_get(path, False, True)
+            self.assertEqual(self.served[-1], url)
+            self.assertTrue(out.get("transient"))
+            for k in ("fetched_at", "checked_at", "first_sha256", "changed"):
+                self.assertNotIn(k, out)
+            mcp_out = mcp.h_get({"path": path})
+            self.assertTrue(mcp_out["ok"])
+            self.assertEqual(self.served[-1], url)
+        self.assertEqual(len(self.served), 4)
+        self.assertEqual(self._history(), before)
+        nse.refresh(force=True)
+        self.assertIsNone(store.one("SELECT 1 AS x FROM nse_pdoc WHERE key LIKE '%NOVO-1%'"))
+        # with the user's permission (and in the UI): the viewer as before — the cached stamp, no download
+        n = len(self.served)
+        self.assertEqual(ai.api_get("/api/doc?url=" + urllib.parse.quote(DOC_URL, safe=""), True, True)["fetched_at"],
+                         "2026-11-03T09:00:00+00:00")
+        self.assertEqual(docviewer.h_doc({"url": DOC_URL})["fetched_at"], "2026-11-03T09:00:00+00:00")
+        self.assertEqual(len(self.served), n)
+        self.assertFalse(X.history_free())  # only inside a model call
+
+    def test_read_calendar_skips_the_users_ai_extraction(self):
+        filing = {"link": CAL_URL, "ref_year": 2099}
+        before = self._history()
+        with X.model_call(False):
+            res = events.read_calendar(filing)
+        self.assertEqual((res["status"], res["events"], res["fetched_at"]), ("sem texto", [], None))
+        self.assertNotIn("IA", res.get("parser") or "")
+        self.assertEqual(self._history(), before)  # no viewer stamp, no ern:cal parse cache written
+        mine = events.read_calendar(filing)  # the UI / ASK with permission: the user's extraction
+        self.assertEqual(mine["status"], "ia")
+        self.assertEqual(mine["events"], [AI_EVENT])
+
+    def _ern_mocks(self):
+        today = date.today()
+        filing = {"link": CAL_URL, "ref_year": today.year, "version": 1, "delivered": f"{today.year}-01-10",
+                  "protocol": "WLQCAL-1"}
+        sec = {"ticker": "ZZWL3", "name": "Wlqzcorp", "market": "BR", "cd_cvm": "99777", "id": "BR:ZZWL3"}
+        return [mock.patch.object(events, "_security", return_value=sec),
+                mock.patch.object(events, "calendar_filings", return_value={"99777": [filing]}),
+                mock.patch.object(events.cvm_events, "deliveries", return_value={}),
+                mock.patch.object(events.cvm_events, "ipe", return_value={}),
+                mock.patch.object(events, "b3_releases", return_value=[]),
+                mock.patch.object(events, "_panel", side_effect=LookupError("sem preços (teste)"))]
+
+    def test_ern_answers_for_the_model_show_no_ai_extraction(self):
+        for p in self._ern_mocks():
+            p.start()
+            self.addCleanup(p.stop)
+        before = self._history()
+        for out in (ai.api_get("/api/ern/ZZWL3", False, True), json.loads(mcp.h_get({"path": "/api/ern/ZZWL3"})["text"])):
+            cal = out["calendars"]
+            self.assertEqual([c["status"] for c in cal], ["sem texto"])
+            self.assertFalse(any("IA" in (c.get("parser") or "") for c in cal))
+            self.assertNotIn("2099-03-15", json.dumps(out))
+        for out in (ai.api_get("/api/ern?tickers=ZZWL3", False, True),
+                    json.loads(mcp.h_get({"path": "/api/ern?tickers=ZZWL3"})["text"])):
+            self.assertIn("Extrair com IA", out["warnings"]["ZZWL3"])  # as if no extraction had been run
+            self.assertNotIn("2099-03-15", json.dumps(out))
+        self.assertEqual(self._history(), before)  # the calendars were downloaded in the thread pool, never stored
+        self.assertGreaterEqual(self.served.count(CAL_URL), 4)
+        mine = ai.api_get("/api/ern/ZZWL3", True, True)  # with permission: the user's extraction, from the cache
+        self.assertEqual([c["status"] for c in mine["calendars"]], ["ia"])
+        self.assertNotIn("ZZWL3", ai.api_get("/api/ern?tickers=ZZWL3", True, True).get("warnings") or {})
+
+    def test_ernm_reaches_ern_history_free(self):
+        seen = []
+
+        def spy(q, ticker):
+            seen.append(X.history_free())
+            raise LookupError("parado aqui (teste)")
+        with mock.patch.object(events, "h_ern_ticker", spy):
+            for call in (lambda: ai.api_get("/api/ernm/ZZWL3", False, True),
+                         lambda: mcp.h_get({"path": "/api/ernm/ZZWL3"}),
+                         lambda: ai.api_get("/api/ernm/ZZWL3", True, True)):
+                with self.assertRaises(LookupError):
+                    call()
+        self.assertEqual(seen, [True, True, False])
 
 
 if __name__ == "__main__":
