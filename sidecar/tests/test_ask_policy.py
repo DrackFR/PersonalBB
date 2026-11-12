@@ -14,6 +14,7 @@ results — custom indices, watch lists, B3 IV, local paths (test_ai_exposure_ma
 and workflow pins (test_ai_panels.py); citation numbering and provenance() shapes (test_ai_cite.py)."""
 
 from _isolation import TMP as _TMP  # noqa: F401  (must come before personalbb_worker)
+import _isolation  # noqa: E402  (ai_consent)
 
 import hashlib
 import json
@@ -85,6 +86,7 @@ class PolicyCase(unittest.TestCase):
     """Synthetic private data, a spy behind every route the model must not run, and a scripted model."""
 
     def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
         conn = aibudget._db()
         conn.execute("DELETE FROM ai_usage")
         conn.execute("DELETE FROM ai_reservation")
@@ -409,6 +411,7 @@ class DocumentsAndNewsAsData(unittest.TestCase):
     block or a marked listing, the request offers no tools, and the instruction block is the fixed prompt."""
 
     def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
         conn = aibudget._db()
         conn.execute("DELETE FROM ai_usage")
         conn.execute("DELETE FROM ai_reservation")

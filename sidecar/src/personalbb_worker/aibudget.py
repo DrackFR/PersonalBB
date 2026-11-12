@@ -4,9 +4,11 @@ Every Messages call made through ai.call / ai.stream first reserves its worst-ca
 (BEGIN IMMEDIATE): "spent today + open reservations + this one <= daily ceiling" and the INSERT are one atomic
 step, so threads and processes that share the state database cannot all pass the check before any of them records
 anything. When the call returns, the reservation is replaced by the cost of the usage the provider reported; when it
-fails after the request went out, is cancelled or its stream breaks, the reservation becomes spend at the worst case
-(an estimate row); when it is certain nothing was billed (not sent, or the API answered with an HTTP error) it is
-released. docs/ask-cost.md has the whole policy, the estimator and its bias, and the defaults.
+fails after the request went out the reservation becomes spend at the worst case (an estimate row); a stream that
+is cancelled or breaks after message_start is booked at what was streamed (AF-5.0, `_streamed`, also an estimate
+row, basis "streamed"); when it is certain nothing was billed (not sent, or the API answered with an HTTP error) it
+is released. AF-5.0 also adds feature classes (background calls inside their own daily allowance), run ceilings
+(`Run`) and `quote()`. docs/ask-cost.md has the whole policy, the estimator and its bias, and the defaults.
 
 The worst case of one call (estimate → `_curve`):
 
@@ -39,8 +41,30 @@ from . import store
 from .net import SourceError, now_iso
 
 # User settings (ai.DEFAULTS gets these; ASK → Ajustes edits them). Why these values: docs/ask-cost.md § Defaults.
-LIMIT_DEFAULTS = {"call_usd": 3.5, "turn_usd": 4.0, "max_output_tokens": 32_000}
-LIMIT_RANGES = {"call_usd": (0.01, 500.0), "turn_usd": (0.01, 500.0), "max_output_tokens": (1_024, 128_000)}
+LIMIT_DEFAULTS = {"call_usd": 3.5, "turn_usd": 4.0, "max_output_tokens": 32_000,
+                  # AF-5.0 allowances: background calls (none yet) and one report run (used by AF-5.2)
+                  "background_usd": 0.5, "report_usd": 3.0, "background_enabled": False}
+LIMIT_RANGES = {"call_usd": (0.01, 500.0), "turn_usd": (0.01, 500.0), "max_output_tokens": (1_024, 128_000),
+                "background_usd": (0.01, 100.0), "report_usd": (0.10, 100.0)}
+
+# AF-5.0 feature classes: every caller today is interactive; a background call needs background_enabled and fits
+# inside background_usd per day (itself inside the daily ceiling).
+INTERACTIVE, BACKGROUND = "interactive", "background"
+FEATURE_CLASSES = (INTERACTIVE, BACKGROUND)
+
+# AF-5.0 interrupted streams (docs/ask-cost.md § Settlement): output generated before the provider noticed the
+# disconnect, on top of what was streamed or reported.
+STREAM_MARGIN = 0.25               # + 25 % of the output side…
+STREAM_MARGIN_MIN = 256            # …and at least this many tokens
+# Reasoning the API bills but does not stream (adaptive thinking shows a summary or nothing): the output booked is
+# never below what the model could have generated in the time since message_start at this rate (well above the
+# output speed of the models in ai.PRICES), and never above the call's max_tokens.
+STREAM_TOKENS_PER_SECOND = 150
+
+# AF-5.0 quote(): the share of max_tokens a call typically uses, when ai_reservation has too few settled rows of
+# that feature to measure it (QUOTE_MIN_ROWS).
+TYPICAL_OUTPUT_FRACTION = 0.25
+QUOTE_MIN_ROWS = 20
 
 MIN_OUTPUT_TOKENS = 4_096          # a call's output is lowered to fit a limit, but never below this (or what it asked)
 STALE_S = 30 * 60                  # an open reservation older than this becomes spend at its worst case
@@ -59,6 +83,26 @@ CREATE TABLE IF NOT EXISTS ai_reservation (
 CREATE INDEX IF NOT EXISTS ix_ai_reservation_state ON ai_reservation(state, day);
 """
 # state: open → settled (the provider's usage) | estimated (worst case kept as spend) | released (nothing billed)
+# AF-5.0 columns (nullable, added by _migrate): run_id and feature_class on both tables (NULL = interactive, no run);
+# basis on ai_reservation: how an estimated row was costed — "worst" (the reservation) or "streamed" (an interrupted
+# stream booked at what was streamed).
+_COLUMNS = (
+    ("ai_reservation", "run_id", "ALTER TABLE ai_reservation ADD COLUMN run_id TEXT"),
+    ("ai_reservation", "feature_class", "ALTER TABLE ai_reservation ADD COLUMN feature_class TEXT"),
+    ("ai_reservation", "basis", "ALTER TABLE ai_reservation ADD COLUMN basis TEXT"),
+    ("ai_usage", "run_id", "ALTER TABLE ai_usage ADD COLUMN run_id TEXT"),
+    ("ai_usage", "feature_class", "ALTER TABLE ai_usage ADD COLUMN feature_class TEXT"),
+)
+
+
+def _migrate(conn) -> None:
+    have: dict[str, set] = {}
+    for table, col, ddl in _COLUMNS:
+        if table not in have:
+            have[table] = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if col not in have[table]:
+            conn.execute(ddl)
+            have[table].add(col)
 
 _lock = threading.Lock()
 _ready = False
@@ -67,8 +111,8 @@ _SEEN_MAX = 512
 
 
 class BudgetError(ValueError):
-    """A call refused before any request: `limit` is day | call | turn, `left` what that limit still allows and
-    `need` the smallest reservation this call can run with (US$)."""
+    """A call refused before any request: `limit` is day | call | turn | background | background_off | run, `left`
+    what that limit still allows and `need` the smallest reservation this call can run with (US$)."""
 
     def __init__(self, message: str, limit: str, left: float, need: float):
         super().__init__(message)
@@ -84,6 +128,7 @@ def _db():
     if not _ready:
         with _lock:
             conn.executescript(DDL)
+            _migrate(conn)
             conn.commit()
             _ready = True
     return conn
@@ -97,14 +142,32 @@ def _totals(conn, day: str) -> tuple[float, float]:
     return float(spent or 0), float(held or 0)
 
 
-def _usage_row(conn, day: str, feature: str, model: str | None, usage: dict | None, cost: float, ref) -> int:
+def _class_totals(conn, day: str, feature_class: str) -> tuple[float, float]:
+    """(spent, held) of one feature class on a day (NULL = interactive, rows written before AF-5.0)."""
+    spent = conn.execute("SELECT coalesce(sum(cost), 0) FROM ai_usage WHERE day=? AND coalesce(feature_class, ?)=?",
+                         (day, INTERACTIVE, feature_class)).fetchone()[0]
+    held = conn.execute("SELECT coalesce(sum(worst), 0) FROM ai_reservation WHERE state='open' AND day=? "
+                        "AND coalesce(feature_class, ?)=?", (day, INTERACTIVE, feature_class)).fetchone()[0]
+    return float(spent or 0), float(held or 0)
+
+
+def _run_totals(conn, run_id: str) -> tuple[float, float]:
+    """(spent, held) of a run, whatever the day."""
+    spent = conn.execute("SELECT coalesce(sum(cost), 0) FROM ai_usage WHERE run_id=?", (run_id,)).fetchone()[0]
+    held = conn.execute("SELECT coalesce(sum(worst), 0) FROM ai_reservation WHERE state='open' AND run_id=?",
+                        (run_id,)).fetchone()[0]
+    return float(spent or 0), float(held or 0)
+
+
+def _usage_row(conn, day: str, feature: str, model: str | None, usage: dict | None, cost: float, ref,
+               run_id: str | None = None, feature_class: str | None = None) -> int:
     u = usage or {}
     cur = conn.execute(
-        "INSERT INTO ai_usage (ts, day, feature, model, input, output, cache_read, cache_write, web, cost, ref) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO ai_usage (ts, day, feature, model, input, output, cache_read, cache_write, web, cost, ref, run_id, "
+        "feature_class) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (now_iso(), day, feature, model, u.get("input_tokens"), u.get("output_tokens"),
          u.get("cache_read_input_tokens"), u.get("cache_creation_input_tokens"),
-         (u.get("server_tool_use") or {}).get("web_search_requests"), cost, ref))
+         (u.get("server_tool_use") or {}).get("web_search_requests"), cost, ref, run_id, feature_class))
     return cur.lastrowid
 
 
@@ -112,11 +175,12 @@ def _sweep(conn, now: float | None = None) -> int:
     """Inside a write transaction: open reservations older than STALE_S (a killed worker, a call that never came
     back) become spend at their worst case on the day they were opened; old closed rows are pruned."""
     now = time.time() if now is None else now
-    stale = conn.execute("SELECT id, day, feature, model, ref, worst FROM ai_reservation WHERE state='open' AND opened<?",
-                         (now - STALE_S,)).fetchall()
-    for rid, day, feature, model, ref, worst in stale:
-        uid = _usage_row(conn, day, feature, model, None, worst, ref)
-        conn.execute("UPDATE ai_reservation SET state='estimated', closed=?, cost=?, usage_id=?, note=? WHERE id=?",
+    stale = conn.execute("SELECT id, day, feature, model, ref, worst, run_id, feature_class FROM ai_reservation "
+                         "WHERE state='open' AND opened<?", (now - STALE_S,)).fetchall()
+    for rid, day, feature, model, ref, worst, run_id, fclass in stale:
+        uid = _usage_row(conn, day, feature, model, None, worst, ref, run_id, fclass)
+        conn.execute("UPDATE ai_reservation SET state='estimated', closed=?, cost=?, usage_id=?, note=?, basis='worst' "
+                     "WHERE id=?",
                      (now_iso(), worst, uid, "stale: sem desfecho após %d min" % (STALE_S // 60), rid))
     conn.execute("DELETE FROM ai_reservation WHERE state<>'open' AND opened<?", (now - KEEP_DAYS * 86400,))
     return len(stale)
@@ -156,13 +220,20 @@ def limits(s: dict) -> dict:
             v = float("nan")
         v = min(max(v, lo), hi) if math.isfinite(v) else LIMIT_DEFAULTS[k]
         out[k] = int(v) if k == "max_output_tokens" else float(v)
+    out["background_enabled"] = s.get("background_enabled") is True
     return out
 
 
 def save_limits(body: dict, cur: dict) -> None:
-    """save_settings: validate call_usd / turn_usd / max_output_tokens from the request into the settings dict."""
+    """save_settings: validate call_usd / turn_usd / max_output_tokens and the AF-5.0 allowances (background_usd,
+    report_usd, background_enabled) from the request into the settings dict."""
     labels = {"call_usd": "limite por chamada (US$)", "turn_usd": "limite por pergunta (US$)",
-              "max_output_tokens": "máximo de tokens de saída por chamada"}
+              "max_output_tokens": "máximo de tokens de saída por chamada",
+              "background_usd": "limite diário em segundo plano (US$)", "report_usd": "limite por relatório (US$)"}
+    if "background_enabled" in body:
+        if not isinstance(body["background_enabled"], bool):
+            raise ValueError("background_enabled: true ou false")
+        cur["background_enabled"] = body["background_enabled"]
     for k, (lo, hi) in LIMIT_RANGES.items():
         if k not in body:
             continue
@@ -299,7 +370,44 @@ def _curve(body: dict, in_tokens: int) -> dict:
     fixed = total(0)
     return {"fixed": fixed, "slope": (total(1_000_000) - fixed) / 1e6, "web": web, "ttl": ttl, "fallback": fallback,
             "priced_as": model if model in ai.PRICES else dearest(),
-            "known_input": lambda usage, out: _known(model, usage, out, web, fallback, attempt)}
+            "known_input": lambda usage, out: _known(model, usage, out, web, fallback, attempt),
+            "streamed": lambda served, prog, est_input: _streamed(served or model, ttl, est_input, prog)}
+
+
+_IN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
+def _streamed(model: str, ttl: str | None, est_input: int, prog: dict) -> tuple[float, dict, int]:
+    """AF-5.0: (US$, input usage, output tokens booked) of a stream interrupted after message_start.
+
+    input   the prompt as message_start reported it (input, cache-read and cache-write tokens at their prices), else
+            the reservation's own input estimate (as a cache write when the request carries cache_control);
+    output  the output tokens the provider last reported (message_delta usage), else the bytes of the text,
+            thinking and tool-input deltas streamed so far (a token is at least one byte);
+          + STREAM_MARGIN of that, at least STREAM_MARGIN_MIN tokens (generated before the provider saw the
+            disconnect);
+    web     each search already started: its fee + WEB_SEARCH_INPUT_TOKENS of results (as cache writes, like _known).
+    No fallback attempt: a stream that showed a fallback block is not costed here (the caller keeps the old rule)."""
+    from . import ai
+    rep = prog.get("usage") or {}
+    if any(rep.get(k) for k in _IN_KEYS):
+        inp = {k: int(rep.get(k) or 0) for k in _IN_KEYS}
+    else:
+        inp = {k: 0 for k in _IN_KEYS}
+        inp["cache_creation_input_tokens" if ttl else "input_tokens"] = int(est_input or 0)
+        if ttl == "1h":
+            inp["input_tokens"] = math.ceil(int(est_input or 0) * 0.75)  # the 1-hour write's 2 × input, as _curve
+    out = prog.get("output_tokens")
+    if isinstance(out, (int, float)) and out > 0:
+        out = int(out)  # the provider's own count includes reasoning
+    else:
+        out = max(int(prog.get("bytes") or 0), math.ceil(float(prog.get("seconds") or 0.0) * STREAM_TOKENS_PER_SECOND))
+    booked = out + max(STREAM_MARGIN_MIN, math.ceil(out * STREAM_MARGIN))
+    web = int(prog.get("searches") or 0)
+    u = dict(inp)
+    u["cache_creation_input_tokens"] += web * WEB_SEARCH_INPUT_TOKENS
+    u.update(output_tokens=booked, server_tool_use={"web_search_requests": web})
+    return ai.cost_of(model, u), inp, booked
 
 
 def _known(model: str, usage: dict, out: int, web: int, fallback: bool, attempt) -> float:
@@ -340,7 +448,8 @@ def _usd(x: float) -> str:
     return f"US$ {x:.2f}" if abs(x) >= 0.1 or x == 0 else f"US$ {x:.4f}"
 
 
-def _refusal(limit: str, cap: float, need: float, s: dict, lim: dict, spent: float, hold: float, turn) -> BudgetError:
+def _refusal(limit: str, cap: float, need: float, s: dict, lim: dict, spent: float, hold: float, turn,
+             run: "Run | None" = None) -> BudgetError:
     if limit == "day":
         if cap <= EPS:
             msg = (f"orçamento diário de IA atingido ({_usd(s['budget_usd'])}: gasto {_usd(spent)} + reservado "
@@ -351,6 +460,19 @@ def _refusal(limit: str, cap: float, need: float, s: dict, lim: dict, spent: flo
                    f"aumente o teto em ASK → Ajustes, use o modo Rápido ou aguarde amanhã / daily AI budget: "
                    f"{_usd(cap)} left of {_usd(s['budget_usd'])}, this call must reserve at least {_usd(need)} "
                    f"(worst case)")
+    elif limit == "background_off":
+        msg = ("chamadas de IA em segundo plano estão desligadas (ASK → Ajustes) / background AI calls are turned off "
+               "(ASK → Settings)")
+    elif limit == "background":
+        msg = (f"limite diário de IA em segundo plano ({_usd(lim['background_usd'])}): restam {_usd(max(cap, 0.0))} e "
+               f"esta chamada precisa reservar ao menos {_usd(need)} / daily background AI allowance "
+               f"({_usd(lim['background_usd'])}): {_usd(max(cap, 0.0))} left, this call must reserve at least "
+               f"{_usd(need)}")
+    elif limit == "run":
+        msg = (f"teto da execução atingido ({_usd(run.ceiling)}, {run.label}): restam {_usd(max(cap, 0.0))} e a "
+               f"próxima chamada precisa reservar ao menos {_usd(need)} / run ceiling reached "
+               f"({_usd(run.ceiling)}, {run.label}): {_usd(max(cap, 0.0))} left, the next call must reserve at "
+               f"least {_usd(need)}")
     elif limit == "call":
         msg = (f"limite por chamada de IA ({_usd(lim['call_usd'])}): o pior caso desta chamada é de ao menos "
                f"{_usd(need)}; encurte o pedido ou aumente o limite em ASK → Ajustes / per-call AI limit "
@@ -377,8 +499,10 @@ class Reservation:
     """One call's hold on the daily ceiling. Exactly one of settle / interrupted / failed / release closes it;
     later calls return the cost already recorded."""
 
-    def __init__(self, rid, feature, model, ref, day, worst, body, requested, curve, est):
+    def __init__(self, rid, feature, model, ref, day, worst, body, requested, curve, est,
+                 run_id: str | None = None, feature_class: str = INTERACTIVE):
         self.id, self.feature, self.model, self.ref, self.day = rid, feature, model, ref, day
+        self.run_id, self.feature_class, self.basis = run_id, feature_class, None
         self.worst, self.body, self.max_tokens = worst, body, int(body.get("max_tokens") or 0)
         self.limited = self.max_tokens if self.max_tokens < requested else None  # output cap lowered to fit a limit
         self.est_input, self.how, self._digest, self._curve = est["tokens"], est["how"], est.get("digest"), curve
@@ -392,6 +516,7 @@ class Reservation:
             return self.cost or 0.0
         usage = msg.get("usage") if isinstance(msg, dict) else None
         if not isinstance(usage, dict) or not usage:
+            self.basis = "worst"
             return self._estimate(self.worst, None, "resposta sem usage: pior caso mantido")
         cost, note = actual_cost(self.model, msg)
         if cost > self.worst + 1e-6:
@@ -404,11 +529,27 @@ class Reservation:
                                      ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")))
         return cost
 
-    def interrupted(self, model: str | None = None, usage: dict | None = None, why: str | None = None) -> float:
-        """The request went out and no final usage came back (cancelled, broken stream, timeout): the worst case
-        stays as spend — with the prompt at its real size when the stream got as far as message_start."""
+    def interrupted(self, model: str | None = None, usage: dict | None = None, why: str | None = None,
+                    streamed: dict | None = None) -> float:
+        """The request went out and no final usage came back (cancelled, broken stream, timeout).
+
+        AF-5.0, with `streamed` (ai.stream's progress: started, usage, output_tokens, bytes, searches, fallback):
+        once message_start arrived, the call is booked at what was streamed (_streamed: reported input + streamed
+        or reported output + margin + started searches), never above the reservation; basis "streamed". Without
+        message_start, or after a fallback block (the refused attempt's size is unknown), the old rule: the worst
+        case — with the prompt at its real size when message_start arrived; basis "worst"."""
         if self.state != "open":
             return self.cost or 0.0
+        if streamed and streamed.get("started") and not streamed.get("fallback"):
+            cost, inp, booked = self._curve["streamed"](model, streamed, self.est_input)
+            cost = min(cost, self.worst)
+            rep = "saída informada" if isinstance(streamed.get("output_tokens"), (int, float)) \
+                and streamed.get("output_tokens") else "saída transmitida"
+            note = (why or "interrompida") + (f": custo pelo transmitido ({rep}, {booked} tokens de saída com margem, "
+                                              f"{int(streamed.get('searches') or 0)} buscas) — estimativa")
+            self.basis = "streamed"
+            return self._estimate(cost, inp if any(inp.values()) else None, note, model)
+        self.basis = "worst"
         cost = self.worst
         if usage and any(usage.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")):
             cost = min(cost, self._curve["known_input"](usage, self.max_tokens))
@@ -424,6 +565,7 @@ class Reservation:
         why = not_billed(err)
         if why:
             return self.release(why)
+        self.basis = "worst"
         return self._estimate(self.worst, None, "falha depois do envio: uso desconhecido, pior caso mantido")
 
     def release(self, why: str = "não enviada") -> float:
@@ -442,12 +584,14 @@ class Reservation:
         with store._transaction(conn):
             row = conn.execute("SELECT state, usage_id, cost FROM ai_reservation WHERE id=?", (self.id,)).fetchone()
             if row is None or row[0] == "open":
-                uid = None if state == "released" else _usage_row(conn, self.day, self.feature, model, usage, cost, self.ref)
-                conn.execute("INSERT OR IGNORE INTO ai_reservation (id, ts, opened, day, feature, model, ref, worst, state) "
-                             "VALUES (?,?,?,?,?,?,?,?,'open')",
-                             (self.id, now_iso(), time.time(), self.day, self.feature, self.model, self.ref, self.worst))
-                conn.execute("UPDATE ai_reservation SET state=?, closed=?, cost=?, usage_id=?, note=? WHERE id=?",
-                             (state, now_iso(), cost, uid, note, self.id))
+                uid = None if state == "released" else _usage_row(conn, self.day, self.feature, model, usage, cost, self.ref,
+                                                                  self.run_id, self.feature_class)
+                conn.execute("INSERT OR IGNORE INTO ai_reservation (id, ts, opened, day, feature, model, ref, worst, state, "
+                             "run_id, feature_class) VALUES (?,?,?,?,?,?,?,?,'open',?,?)",
+                             (self.id, now_iso(), time.time(), self.day, self.feature, self.model, self.ref, self.worst,
+                              self.run_id, self.feature_class))
+                conn.execute("UPDATE ai_reservation SET state=?, closed=?, cost=?, usage_id=?, note=?, basis=? WHERE id=?",
+                             (state, now_iso(), cost, uid, note, self.basis if state == "estimated" else None, self.id))
             elif row[0] == "estimated" and row[1] is not None and state != "estimated":
                 # Swept as stale while the call was still running: the estimate row gets the real outcome.
                 u = usage or {}
@@ -459,8 +603,8 @@ class Reservation:
                                  (model, u.get("input_tokens"), u.get("output_tokens"), u.get("cache_read_input_tokens"),
                                   u.get("cache_creation_input_tokens"),
                                   (u.get("server_tool_use") or {}).get("web_search_requests"), cost, row[1]))
-                conn.execute("UPDATE ai_reservation SET state=?, closed=?, cost=?, usage_id=?, note=? WHERE id=?",
-                             (state, now_iso(), cost, None if state == "released" else row[1], note, self.id))
+                conn.execute("UPDATE ai_reservation SET state=?, closed=?, cost=?, usage_id=?, note=?, basis=? WHERE id=?",
+                             (state, now_iso(), cost, None if state == "released" else row[1], note, None, self.id))
             else:
                 state, cost, note = row[0], float(row[2] or 0), self.note  # closed elsewhere: keep what was recorded
         self.state, self.cost, self.note = state, cost, note
@@ -483,16 +627,46 @@ def not_billed(err: BaseException | None) -> str | None:
     return None
 
 
-def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None = None) -> Reservation:
+class Run:
+    """AF-5.0: a group of calls under one ceiling (a report, a watcher pass…). Pass it as `run=` to ai.call /
+    ai.stream / reserve(): each call reserves against what the run still allows (ceiling − spent − open
+    reservations of the run) as well as the day's limits, in the same transaction; when the run cannot cover the next
+    call's worst case (at MIN_OUTPUT_TOKENS) the call is refused with limit "run" ("run ceiling reached"). The run id
+    is stored on its reservations and usage rows; nothing else is persisted."""
+
+    def __init__(self, ceiling_usd: float, label: str = "", feature_class: str = INTERACTIVE):
+        c = float(ceiling_usd)
+        if not math.isfinite(c) or c <= 0:
+            raise ValueError("teto da execução deve ser positivo / run ceiling must be positive")
+        if feature_class not in FEATURE_CLASSES:
+            raise ValueError(f"classe de recurso desconhecida: {feature_class}")
+        self.id, self.ceiling, self.label, self.feature_class = uuid.uuid4().hex, c, str(label or "")[:80], feature_class
+
+    def totals(self) -> dict:
+        """{id, label, ceiling_usd, spent, reserved, left}: what the run has cost so far and holds now."""
+        spent, hold = _run_totals(_db(), self.id)
+        return {"id": self.id, "label": self.label, "ceiling_usd": self.ceiling, "spent": round(spent, 6),
+                "reserved": round(hold, 6), "left": round(self.ceiling - spent - hold, 6)}
+
+
+def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None = None,
+            feature_class: str | None = None, run: Run | None = None) -> Reservation:
     """Reserve the worst case of one Messages call, or raise BudgetError before anything is sent.
 
     The output cap is the request's max_tokens, at most the max_output_tokens setting; when the worst case at that
     cap does not fit the tightest limit — what is left of the day, the per-call limit, the per-question limit minus
-    `turn` (US$ this question already spent) — the cap is lowered to what fits, down to MIN_OUTPUT_TOKENS (or the
-    request's own smaller cap); below that the call is refused. `.body` is the request to send."""
+    `turn` (US$ this question already spent), for a background call what is left of background_usd today, and with
+    a `run` what is left of its ceiling — the cap is lowered to what fits, down to MIN_OUTPUT_TOKENS (or the
+    request's own smaller cap); below that the call is refused. A background call is refused outright while
+    background_enabled is off. `.body` is the request to send."""
     from . import ai
+    fclass = feature_class or (run.feature_class if run is not None else INTERACTIVE)
+    if fclass not in FEATURE_CLASSES:
+        raise ValueError(f"classe de recurso desconhecida: {fclass}")
     s = ai.settings()
     lim = limits(s)
+    if fclass == BACKGROUND and not lim["background_enabled"]:
+        raise _refusal("background_off", 0.0, 0.0, s, lim, 0.0, 0.0, turn)
     requested = int(body.get("max_tokens") or 0)
     want = min(requested, lim["max_output_tokens"])
     est = estimate_input(body)
@@ -510,21 +684,84 @@ def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None
         caps = [("day", float(s["budget_usd"]) - spent - hold), ("call", lim["call_usd"])]
         if turn is not None:
             caps.append(("turn", lim["turn_usd"] - float(turn)))
+        if fclass == BACKGROUND:
+            bg_spent, bg_hold = _class_totals(conn, day, BACKGROUND)
+            caps.append(("background", lim["background_usd"] - bg_spent - bg_hold))
+        if run is not None:
+            r_spent, r_hold = _run_totals(conn, run.id)
+            caps.append(("run", run.ceiling - r_spent - r_hold))
         limit, cap = min(caps, key=lambda c: c[1])
         if need > cap + EPS:
-            refusal = _refusal(limit, cap, need, s, lim, spent, hold, turn)
+            refusal = _refusal(limit, cap, need, s, lim, spent, hold, turn, run)
         else:
             out = want if fixed + slope * want <= cap + EPS else max(floor, int((cap - fixed) / slope)) if slope > 0 else want
             worst = fixed + slope * out
             conn.execute(
                 "INSERT INTO ai_reservation (id, ts, opened, day, feature, model, ref, worst, est_input, max_output, how, "
-                "state, pid) VALUES (?,?,?,?,?,?,?,?,?,?,?,'open',?)",
+                "state, pid, run_id, feature_class) VALUES (?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?)",
                 (rid, now_iso(), time.time(), day, feature, body.get("model"), ref, worst, est["tokens"], out, est["how"],
-                 os.getpid()))
+                 os.getpid(), run.id if run is not None else None, fclass))
     if refusal:
         raise refusal
     sent = body if out == requested else {**body, "max_tokens": out}
-    return Reservation(rid, feature, body.get("model") or "", ref, day, worst, sent, requested, curve, est)
+    return Reservation(rid, feature, body.get("model") or "", ref, day, worst, sent, requested, curve, est,
+                       run.id if run is not None else None, fclass)
+
+
+# ------------------------------------------------------------------ quotes (AF-5.0)
+
+def _output_fraction(feature: str | None) -> tuple[float, str]:
+    """(share of max_tokens a call of this feature used, basis): measured over its last settled calls when there are
+    at least QUOTE_MIN_ROWS, else TYPICAL_OUTPUT_FRACTION."""
+    if feature:
+        try:
+            rows = _db().execute(
+                "SELECT u.output, r.max_output FROM ai_reservation r JOIN ai_usage u ON u.id=r.usage_id "
+                "WHERE r.state='settled' AND r.feature=? AND r.max_output>0 AND u.output IS NOT NULL "
+                "ORDER BY r.opened DESC LIMIT 200", (feature,)).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        if len(rows) >= QUOTE_MIN_ROWS:
+            used, cap = sum(r[0] for r in rows), sum(r[1] for r in rows)
+            if cap > 0:
+                return min(1.0, used / cap), f"observed ({len(rows)} calls)"
+    return TYPICAL_OUTPUT_FRACTION, "default"
+
+
+def quote(calls: list[dict]) -> dict:
+    """Worst-case and typical cost of planned calls [{model, effort, input_tokens_est, max_output_tokens,
+    web_searches, feature?}] → {worst_usd, typical_usd, items}.
+
+    worst    as reserve() would hold it: input × price (no cache write assumed), the output cap (at most the
+             max_output_tokens setting), every search with its result allowance, and the fallback attempt where the
+             model has one;
+    typical  one attempt: input × price + the feature's observed share of max_tokens (else TYPICAL_OUTPUT_FRACTION)
+             at the output price + the searches' fees and result allowance."""
+    from . import ai
+    cap_out = limits(ai.settings())["max_output_tokens"]
+    items, worst_total, typical_total = [], 0.0, 0.0
+    for c in calls or []:
+        if not isinstance(c, dict):
+            raise ValueError("quote: cada chamada é um objeto / each call is an object")
+        model = str(c.get("model") or ai.settings()["model"])
+        effort = c.get("effort") if c.get("effort") in ai.EFFORTS else "medium"
+        n_in = max(0, int(c.get("input_tokens_est") or 0))
+        out = max(0, min(int(c.get("max_output_tokens") or 0), cap_out))
+        web = max(0, int(c.get("web_searches") or 0))
+        b = ai.base_body(model, effort, out)
+        if web:
+            b["tools"] = [{**ai.WEB_SEARCH_TOOL, "max_uses": web}]
+        cv = _curve(b, n_in)
+        worst = cv["fixed"] + cv["slope"] * out
+        frac, basis = _output_fraction(c.get("feature"))
+        typical = ai.cost_of(model, {"input_tokens": n_in + web * WEB_SEARCH_INPUT_TOKENS,
+                                     "output_tokens": math.ceil(out * frac),
+                                     "server_tool_use": {"web_search_requests": web}})
+        items.append({"model": model, "worst_usd": round(worst, 6), "typical_usd": round(typical, 6),
+                      "output_fraction": round(frac, 4), "basis": basis})
+        worst_total += worst
+        typical_total += typical
+    return {"worst_usd": round(worst_total, 6), "typical_usd": round(typical_total, 6), "items": items}
 
 
 # ------------------------------------------------------------------ what the user sees
@@ -544,14 +781,22 @@ def policy(s: dict | None = None) -> dict:
         over = conn.execute("SELECT count(*) FROM ai_reservation WHERE state='settled' AND day=? AND cost > worst + 1e-6",
                             (day,)).fetchone()[0]
         n_open = conn.execute("SELECT count(*) FROM ai_reservation WHERE state='open' AND day=?", (day,)).fetchone()[0]
+        streamed = conn.execute("SELECT count(*) FROM ai_reservation WHERE state='estimated' AND day=? AND basis='streamed'",
+                                (day,)).fetchone()[0]
+        bg_spent, bg_hold = _class_totals(conn, day, BACKGROUND)
     except sqlite3.OperationalError:  # a read-only state database (schema newer than this worker): no reservations
         spent, hold, est, over, n_open = ai.spent(day), 0.0, (0, 0.0), 0, 0
+        streamed, bg_spent, bg_hold = 0, 0.0, 0.0
     out_only = _curve({**ai.base_body(s["model"], "low", 0), "max_tokens": 0}, 0)
     return {
         "day": day, "clock": "BRT (UTC−3)", "budget_usd": float(s["budget_usd"]),
         "spent_today": round(spent, 4), "reserved_now": round(hold, 4), "open_calls": int(n_open),
         "left_usd": round(float(s["budget_usd"]) - spent - hold, 4),
-        "estimated_today": {"calls": int(est[0]), "usd": round(float(est[1] or 0), 4)},
+        # estimates, not bills; `streamed`: how many of them were interrupted streams booked at what was streamed
+        "estimated_today": {"calls": int(est[0]), "usd": round(float(est[1] or 0), 4), "streamed": int(streamed)},
+        "allowances": {"background": {"enabled": lim["background_enabled"], "cap_usd": lim["background_usd"],
+                                      "spent_today": round(bg_spent, 4), "reserved_now": round(bg_hold, 4)},
+                       "report_usd": lim["report_usd"]},
         "over_reservation_today": int(over),
         "call_usd": lim["call_usd"], "turn_usd": lim["turn_usd"], "max_output_tokens": lim["max_output_tokens"],
         "min_output_tokens": MIN_OUTPUT_TOKENS, "stale_after_s": STALE_S,

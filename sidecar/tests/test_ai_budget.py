@@ -6,7 +6,7 @@ only k calls, settlement (reported usage), conservative spend after a failure, a
 when nothing can have been billed, stale reservations, the per-call / per-question / output limits, the day
 boundary, and that no caller reaches the Messages endpoint without an open reservation."""
 
-from _isolation import TMP as _TMP  # noqa: F401  (must come before personalbb_worker)
+from _isolation import TMP as _TMP, ai_consent  # noqa: F401  (must come before personalbb_worker)
 
 import ast
 import json
@@ -84,6 +84,7 @@ class Base(unittest.TestCase):
         conn.execute("DELETE FROM ai_reservation")
         conn.commit()
         store.kv_set("ai:settings", json.dumps({}))
+        ai_consent()
         aibudget._seen.clear()
         self.key = mock.patch.object(ai.secrets, "get", side_effect=lambda n: "test-key" if n == ai.KEY_NAME else None)
         self.key.start()
@@ -225,7 +226,7 @@ class Settle(Base):
         with self.assertRaises(SourceError):
             ai.call("feat", b)
         r, = reservations()
-        self.assertEqual(r["state"], "estimated")
+        self.assertEqual((r["state"], r["basis"]), ("estimated", "worst"))    # non-streamed: nothing known, worst case
         self.assertAlmostEqual(r["cost"], worst_of(b))
         self.assertAlmostEqual(ai.spent(), worst_of(b))                      # counted in the day, as an estimate
         self.assertIsNone(store.rows("SELECT output FROM ai_usage")[0]["output"])
@@ -288,35 +289,97 @@ class Streams(Base):
         self.assertNotIn("_estimated", msg)
         self.assertEqual(reservations()[0]["state"], "settled")
 
-    def test_broken_stream_is_charged_at_the_output_cap(self):
+    @staticmethod
+    def booked(streamed_tokens: int) -> int:
+        """AF-5.0 output side of an interrupted stream: what was streamed + 25 %, at least 256 tokens."""
+        return streamed_tokens + max(aibudget.STREAM_MARGIN_MIN, -(-streamed_tokens * 25 // 100))
+
+    TEXT_BYTES = len(json.dumps(TEXT[0]["content_block"]).encode()) + len("Resposta ") + len("parcial")
+
+    def test_broken_stream_is_booked_at_what_was_streamed(self):
         resp = FakeResp(sse(START, *TEXT))                                   # ends without message_delta
         self._open(resp)
         b = body(OPUS, 32_000)
         msg = self._drain(ai.stream("ask", b))
         self.assertTrue(msg["_estimated"])
         r, = reservations()
-        self.assertEqual(r["state"], "estimated")
-        # The prompt is known (message_start): 1,000 tokens at their real price; the output is not: the full cap,
-        # for this attempt and for the fallback attempt as reserved.
-        c = aibudget._curve(b, cold_tokens(b))
-        expected = ai.cost_of(OPUS, {"input_tokens": 1_000, "output_tokens": 32_000}) \
-            + ai.cost_of("claude-opus-5", {"input_tokens": cold_tokens(b), "output_tokens": 32_000})
+        self.assertEqual((r["state"], r["basis"]), ("estimated", "streamed"))
+        # AF-5.0 ("relax it", 2026-11-12): the prompt as message_start reported it (1,000 tokens at the model's price)
+        # + the bytes streamed so far as tokens + margin; no fallback attempt (none started).
+        expected = ai.cost_of(OPUS, {"input_tokens": 1_000, "output_tokens": self.booked(self.TEXT_BYTES)})
         self.assertAlmostEqual(r["cost"], expected)
-        self.assertLessEqual(r["cost"], c["fixed"] + c["slope"] * 32_000)
+        self.assertLess(r["cost"], r["worst"])
+        self.assertIn("transmitido", r["note"])
         self.assertAlmostEqual(ai.spent(), expected)
+        u, = store.rows("SELECT input, output FROM ai_usage")
+        self.assertEqual((u["input"], u["output"]), (1_000, None))           # the output is an estimate, not a count
         self.assertTrue(resp.closed)
+        p = ai.status()["policy"]["estimated_today"]
+        self.assertEqual((p["calls"], p["streamed"]), (1, 1))                 # still "estimates, not bills"
 
-    def test_cancelled_stream_is_charged_at_the_worst_case(self):
+    def test_cancelled_stream_is_booked_at_what_was_streamed(self):
         resp = FakeResp(sse(START, *TEXT, *END))
         self._open(resp)
         gen = ai.stream("ask", body(OPUS, 32_000))
         self.assertEqual(next(gen)[0], "start")
         gen.close()                                                          # the consumer went away mid-answer
         r, = reservations()
-        self.assertEqual(r["state"], "estimated")
-        self.assertGreaterEqual(r["cost"], 32_000 * 20.0 / 1e6)
+        self.assertEqual((r["state"], r["basis"]), ("estimated", "streamed"))
+        started = len(json.dumps(TEXT[0]["content_block"]).encode())
+        self.assertAlmostEqual(r["cost"], ai.cost_of(OPUS, {"input_tokens": 1_000, "output_tokens": self.booked(started)}))
         self.assertEqual(aibudget.held(), 0.0)
         self.assertTrue(resp.closed)
+
+    def test_reported_output_wins_over_bytes_and_the_margin_is_a_quarter(self):
+        big = "x" * 8_000
+        events = [START, TEXT[0], {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": big}}]
+        self._open(FakeResp(sse(*events)))
+        self._drain(ai.stream("ask", body(OPUS, 32_000)))
+        n = len(json.dumps(TEXT[0]["content_block"]).encode()) + 8_000
+        self.assertEqual(self.booked(n), n + n // 4)                          # above 1,024 tokens: 25 %
+        self.assertAlmostEqual(reservations()[0]["cost"], ai.cost_of(OPUS, {"input_tokens": 1_000, "output_tokens": self.booked(n)}))
+        aibudget._db().execute("DELETE FROM ai_reservation")
+        aibudget._db().execute("DELETE FROM ai_usage")
+        aibudget._db().commit()
+        reported = {"type": "message_delta", "delta": {}, "usage": {"output_tokens": 3_000}}  # usage, no stop_reason yet
+        self._open(FakeResp(sse(*events, reported)))
+        self._drain(ai.stream("ask", body(OPUS, 32_000)))
+        self.assertAlmostEqual(reservations()[0]["cost"], ai.cost_of(OPUS, {"input_tokens": 1_000, "output_tokens": self.booked(3_000)}))
+
+    def test_reported_cache_classes_and_started_searches_are_priced(self):
+        start = {"type": "message_start", "message": {"model": OPUS, "usage": {
+            "input_tokens": 50, "cache_read_input_tokens": 20_000, "cache_creation_input_tokens": 3_000}}}
+        search = {"type": "content_block_start", "index": 1,
+                  "content_block": {"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {}}}
+        self._open(FakeResp(sse(start, *TEXT, search)))
+        self._drain(ai.stream("ask", body(OPUS, 32_000, tools=[dict(ai.WEB_SEARCH_TOOL)])))
+        r, = reservations()
+        n = self.TEXT_BYTES + len(json.dumps(search["content_block"]).encode())
+        expected = ai.cost_of(OPUS, {"input_tokens": 50, "cache_read_input_tokens": 20_000,
+                                     "cache_creation_input_tokens": 3_000 + aibudget.WEB_SEARCH_INPUT_TOKENS,
+                                     "output_tokens": self.booked(n), "server_tool_use": {"web_search_requests": 1}})
+        self.assertAlmostEqual(r["cost"], expected)
+        self.assertEqual(r["basis"], "streamed")
+
+    def test_never_more_than_the_reservation(self):
+        events = [START, TEXT[0], {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "y" * 50_000}}]
+        self._open(FakeResp(sse(*events)))
+        b = body(HAIKU, SMALL)                                                # a 4,000-token cap, 50 kB streamed
+        self._drain(ai.stream("ask", b))
+        r, = reservations()
+        self.assertAlmostEqual(r["cost"], r["worst"])
+        self.assertEqual(r["basis"], "streamed")
+
+    def test_a_fallback_mid_stream_keeps_the_old_rule(self):
+        fb = {"type": "content_block_start", "index": 1, "content_block": {"type": "fallback"}}
+        self._open(FakeResp(sse(START, *TEXT, fb)))
+        b = body(OPUS, 32_000)
+        self._drain(ai.stream("ask", b))
+        r, = reservations()
+        expected = ai.cost_of(OPUS, {"input_tokens": 1_000, "output_tokens": 32_000}) \
+            + ai.cost_of("claude-opus-5", {"input_tokens": cold_tokens(b), "output_tokens": 32_000})
+        self.assertAlmostEqual(r["cost"], expected)                          # prompt known, output at the cap
+        self.assertEqual(r["basis"], "worst")
 
     def test_connection_lost_while_reading(self):
         class Dropping(FakeResp):
@@ -336,7 +399,8 @@ class Streams(Base):
             self._drain(ai.stream("ask", b))
         r, = reservations()
         self.assertEqual(r["state"], "estimated")                            # HTTP 200 was answered: not provably free
-        self.assertAlmostEqual(r["cost"], worst_of(b))
+        self.assertAlmostEqual(r["cost"], worst_of(b))                       # no message_start: the worst case
+        self.assertEqual(r["basis"], "worst")
 
     def test_stream_refused_by_the_api_is_released(self):
         p = mock.patch.object(ai, "open_stream", side_effect=SourceError("Anthropic", "HTTP 429", 429))
@@ -754,7 +818,7 @@ class NoBypass(Base):
                 if name in ("call", "stream") and isinstance(node.args[0].value, str):
                     found.add(node.args[0].value)
         self.assertEqual(found, {"ask", "optimize", "sear", "workflow", "doc_summary", "doc_qa", "news", "news_rank",
-                                 "news_translate", "sql", "ern_calendar", "hypo_parse", "krns_listener"})
+                                 "news_translate", "sql", "ern_calendar", "hypo_parse", "krns_listener", "compact"})
 
 
 class AskBetweenSteps(Base):

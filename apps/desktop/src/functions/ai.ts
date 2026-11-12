@@ -513,6 +513,75 @@ function outputCanvas(cb: { onSelect: (id: string | null) => void; onClose: () =
   return canvas;
 }
 
+// ------------------------------------------------------------------ consent (AF-5.0)
+
+/** The consent step before any data goes to Anthropic. Worker: GET /api/ai/status → consent { given, at, version,
+ *  required_version }, POST /api/ai/consent { accept }, and HTTP 403 { code: "consent_required" } from every model
+ *  route without it. A worker without the field (older) has no gate: needsConsent is then false. */
+const CONSENT_FLAG = "pbb.ask.consent.open";
+const CONSENT_EVENT = "pbb:ask-consent";
+/** The worker refused a model call for want of consent (an HTTP 403 ApiError or a stream error event). */
+export function isConsentError(e: unknown): boolean {
+  const x = e as any;
+  return x?.code === "consent_required" || x?.body?.code === "consent_required";
+}
+/** True when the status says consent is required and not given yet. */
+export const needsConsent = (st: any): boolean => !!st?.consent && st.consent.given === false;
+/** Show ASK's consent card: an ASK panel of this window takes it through an event; with none, the flag waits for the
+ *  next ASK render (the same way as pbb.ask.pending) and ASK is opened. */
+export function openConsent(): void {
+  const d: { handled?: boolean } = {};
+  window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: d }));
+  if (d.handled) return;
+  try { sessionStorage.setItem(CONSENT_FLAG, "1"); } catch { /* storage off: ASK opens without the card; Send shows it */ }
+  if (!hostOpen("ASK", "new", []).handled) toast(t("Digite ASK na barra de comando", "Type ASK in the command bar"));
+}
+function takeConsentFlag(): boolean {
+  try {
+    const on = sessionStorage.getItem(CONSENT_FLAG) === "1";
+    sessionStorage.removeItem(CONSENT_FLAG);
+    return on;
+  } catch {
+    return false;
+  }
+}
+/** The short line shown where a model call was refused for want of consent; `open` replaces the default (open ASK's card). */
+export function consentLine(open?: () => void): HTMLElement {
+  return el("div", { class: "note warn ai-consent-line", role: "status" },
+    el("span", {}, t("A IA precisa do seu consentimento.", "AI needs your consent.")), " ",
+    el("button", { class: "btn sm", onclick: () => (open ?? openConsent)() }, t("Ver e concordar", "Review and agree")));
+}
+
+/** What the consent covers, in plain words (the card and the Settings collapsible show the same text). */
+const DECL: { h: [string, string]; items: [string, string][] }[] = [
+  { h: ["O que é enviado à Anthropic, quando você pergunta", "What is sent to Anthropic when you ask"], items: [
+    ["Sua pergunta.", "Your question."],
+    ["O contexto do terminal para respondê-la: a função e o ativo do painel, os comandos dos painéis na tela e os anexos que você incluir.",
+     "The terminal context needed to answer it: the function and security in the panel, the commands of the panels on screen and the attachments you add."],
+    ["Os dados que o assistente lê no terminal para responder: dados de mercado e públicos; sua carteira e outros dados pessoais só se você ligar “Permitir acesso à carteira” em Ajustes.",
+     "The data the assistant reads from the terminal to answer: market and public data; your portfolio and other personal data only if you turn on “Allow portfolio access” in Settings."],
+    ["Documentos que você pedir para resumir.", "Documents you ask it to summarise."],
+    ["Manchetes e resumos de notícias, se você ligar a classificação ou a tradução por IA em NEWS: com elas ligadas, isso acontece sozinho enquanto um painel de notícias está aberto.",
+     "News headlines and summaries, if you turn on AI rating or translation in NEWS: with those on, it happens by itself while a news panel is open."]] },
+  { h: ["O que não é enviado", "What is not sent"], items: [
+    ["Chaves de API e dados da conta.", "API keys and account data."],
+    ["Nada dos painéis marcados como pessoais, a menos que você permita.", "Nothing from panels marked personal, unless you allow it."],
+    ["Nada mais por conta própria: fora as notícias acima, uma chamada de IA só acontece quando você pede.",
+     "Nothing else by itself: apart from the news above, an AI call happens only when you ask."]] },
+  { h: ["Como", "How"], items: [
+    ["Por HTTPS, com a sua própria chave da Anthropic, cobrada a você. A Anthropic (a empresa por trás do Claude) trata os dados segundo os próprios termos e política de privacidade: veja os termos da Anthropic.",
+     "Over HTTPS, with your own Anthropic API key, billed to you. Anthropic (the company behind Claude) handles the data under its own terms and privacy policy: see Anthropic’s terms."],
+    ["As conversas ficam guardadas neste computador (ASK → Histórico) e podem ser apagadas lá.",
+     "Conversations are stored on this computer (ASK → History) and can be deleted there."]] },
+  { h: ["Retirar o consentimento", "Withdrawing consent"], items: [
+    ["Você pode retirar o consentimento em ASK → Ajustes a qualquer momento.", "You can withdraw consent in ASK → Settings at any time."]] },
+];
+function declaration(): HTMLElement {
+  return el("div", { class: "ai-decl" }, ...DECL.map((s) => el("div", { class: "ai-decl-s" },
+    el("div", { class: "cap ai-decl-h" }, t(...s.h)),
+    el("ul", { class: "ai-decl-l" }, ...s.items.map((i) => el("li", {}, t(...i)))))));
+}
+
 // ------------------------------------------------------------------ shared bits
 
 const usd = (x: number | null | undefined) => (x == null ? "—" : `US$ ${num(x, x < 0.1 ? 4 : 2)}`);
@@ -555,8 +624,10 @@ const PRESETS_GEN: [string, string, string][] = [
 ];
 
 /** Changes listed under "What's New"; bump NEWS_ID when adding one so the orange dot comes back. */
-const NEWS_ID = "2026-11-12.3";
+const NEWS_ID = "2026-11-12.4";
 const WHATS_NEW: [string, string, string][] = [
+  ["2026-11-12", "Consentimento antes de usar a IA: na primeira pergunta o ASK mostra o que é enviado à Anthropic (e o que não é) e só segue depois do seu “Concordo”; retire em Ajustes → Privacidade. Novos limites em Ajustes: IA em segundo plano (desligada; ainda nada a usa) e teto por relatório de pesquisa. Uma resposta interrompida agora conta só o que foi escrito até você parar. Conversas longas resumem os turnos antigos para gastar menos (uma nota discreta avisa).",
+   "Consent before using AI: on the first question ASK shows what is sent to Anthropic (and what is not) and goes on only after your “I agree”; withdraw it in Settings → Privacy. New limits in Settings: background AI (off; nothing uses it yet) and a ceiling per research report. A stopped answer now counts only what was written before you stopped. Long threads summarise their older turns to spend less (a quiet note says so)."],
   ["2026-11-12", "Telas inteiras: peça “monte uma mesa para o resultado da PETR4” e o ASK cria um workspace numa aba nova (gráfico, demonstrações, notícias… vinculados entre si e, se preciso, o rascunho do painel de IA que ele montou), sem trocar de tela; o chip na resposta tem Abrir e Desfazer. Pergunte sobre um painel aberto pelo menu ⋮ dele → Perguntar à IA sobre este painel. Texto que não é comando na linha de comando (várias palavras) vai para o ASK com Enter.",
    "Whole screens: ask “set up a desk for PETR4's earnings” and ASK creates a workspace in a new tab (chart, financials, news… linked together and, when needed, the AI panel draft it built), without switching screens; the chip in the answer has Open and Undo. Ask about an open panel from its ⋮ menu → Ask AI about this panel. Text that is not a command on the command line (several words) goes to ASK with Enter."],
   ["2026-11-12", "Painéis de IA: peça “monte um painel com as margens da PETR4, os proventos e a curva do Brent” e o ASK monta um rascunho no painel de saídas (KPIs, gráficos, tabelas, texto e funções do terminal ao vivo). Salvar o leva à biblioteca AIP; AIP <id> o abre como tela, que se atualiza sem chamar a IA. Para mudar um painel: Editar com ASK, descreva a mudança e salve como nova versão.",
@@ -611,7 +682,13 @@ Cada resposta começa com a linha de **etapas**: enquanto o ASK trabalha ela mos
 Peça “monte um painel com…” e o ASK monta um rascunho de painel: blocos de KPI, gráfico, tabela, texto e funções do terminal ao vivo, todos com os dados do próprio terminal (a IA escreve só a especificação, nunca código). O rascunho aparece no painel de saídas com **Salvar**; depois, **Abrir como painel** abre **AIP <id>**, que se atualiza sem chamar a IA (AIP <id> VALE3 troca o ativo, quando o painel tem um). **AIP** sozinho é a biblioteca: abrir, renomear, apagar e **Editar com ASK**, que anexa o painel a uma pergunta — descreva a mudança (“troque o gráfico por barras”) e salve o novo rascunho como nova versão. Blocos com dados pessoais pedem a permissão da carteira.
 
 ## Custos e teto
-Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida fica contada por esse pior caso (detalhes em **Ajustes → Política de custo**).
+Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida conta só o que foi escrito até você parar (detalhes em **Ajustes → Política de custo**).
+
+## Consentimento
+Antes da primeira chamada de IA o ASK mostra o cartão **Antes de usar a IA**: o que é enviado à Anthropic quando você pergunta, o que não é, como, e que você pode retirar o consentimento. Enquanto você não concordar, nada é enviado: **Enviar** abre o cartão e, ao concordar, a pergunta segue. Em **Ajustes → Privacidade** você vê a data do consentimento, relê a declaração e pode retirá-lo. Resumo de documento, notícias, SQL e SEAR pedem o mesmo consentimento.
+
+## Parar uma resposta
+Uma resposta parada conta só o que foi escrito até o momento em que você parou (não mais o pior caso reservado).
 
 ## Privacidade da carteira
 LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você permita em Ajustes. Quando permitida, a carteira vai à Anthropic só nas perguntas que precisarem dela.
@@ -654,6 +731,12 @@ Ask “build me a panel with…” and ASK lays out a panel draft: KPI, chart, t
 
 ## Cost and ceiling
 Pay-per-use on your Anthropic key. The daily ceiling is in **Settings**; today's spend shows in the side bar and the status line. **Optimize** uses the cheapest model and also counts toward the ceiling.
+
+## Consent
+Before the first AI call ASK shows the **Before you use AI** card: what is sent to Anthropic when you ask, what is not, how, and that you can withdraw consent. Until you agree nothing is sent: **Send** opens the card and, once you agree, the question goes through. **Settings → Privacy** shows the date of consent, lets you reread the declaration and withdraw it. Document summaries, news briefs, SQL and SEAR need the same consent.
+
+## Stopping an answer
+A stopped answer counts only what was written up to the moment you stopped (no longer the reserved worst case).
 
 ## Portfolio privacy
 LEDGER, PORT, PERF, RISK, snapshots and alerts stay out unless you allow them in Settings. When allowed, portfolio data goes to Anthropic only for questions that need it.
@@ -822,7 +905,7 @@ register({
     };
     collBtn.onclick = () => { root.classList.toggle("ai-collapsed"); save("pbb.ask.nav.collapsed", root.classList.contains("ai-collapsed")); paintColl(); };
     paintColl();
-    const openSettings = () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main); };
+    const openSettings = () => { main.querySelector(".ai-sheet")?.remove(); settingsForm(v, () => refreshMeta(), main, () => { if (st && !st.consent) markNoConsent(); showConsent(); }); };
     const newNav = navItem("newThread", "Nova conversa", "New Thread", () => newThread());
     const wfNav = navItem("workflows", "Workflows", "Workflows", () => workflowsPop(wfNav, "right"));
     const histNav = navItem("history", "Histórico", "History", () => {
@@ -999,6 +1082,52 @@ register({
     const keyNote = el("div", { class: "note warn ai-keynote", hidden: true }, noKeyText());
     const newsDot = el("i", { class: "dot info ai-newsdot", hidden: load<string>("pbb.ask.news.seen", "") === NEWS_ID });
     const boxSlot = el("div", { class: "ai-boxslot" });
+    // ---- consent card (AF-5.0): shown above the composer while status.consent.given is false; Send opens it
+    const consentSlot = el("div", { class: "ai-consent-slot", hidden: true });
+    let afterConsent: (() => void) | null = null;
+    function hideConsent() { consentSlot.hidden = true; consentSlot.replaceChildren(); afterConsent = null; }
+    /** `after`: what to do once the user agrees (the question Send was holding). */
+    function showConsent(after?: () => void) {
+      afterConsent = after ?? null;
+      const err = el("div", { class: "down ai-consent-err" });
+      const agree = el("button", { class: "btn primary", onclick: async () => {
+        agree.disabled = no.disabled = true;
+        try {
+          const c = await post("/api/ai/consent", { accept: true });
+          if (st) st.consent = c;
+          const go = afterConsent;
+          hideConsent();
+          refreshMeta();
+          go?.();
+        } catch (e) {
+          err.textContent = String((e as Error).message);
+          agree.disabled = no.disabled = false;
+        }
+      } }, t("Concordo e continuar", "I agree, continue")) as HTMLButtonElement;
+      const no = el("button", { class: "btn", onclick: () => { hideConsent(); ta.focus(); } }, t("Agora não", "Not now")) as HTMLButtonElement;
+      consentSlot.replaceChildren(el("div", { class: "card ai-consent", role: "region", "aria-label": t("Antes de usar a IA", "Before you use AI") },
+        el("div", { class: "card-h" }, el("b", {}, t("Antes de usar a IA", "Before you use AI"))),
+        el("div", { class: "ai-consent-body" },
+          el("p", { class: "ai-consent-intro" }, t("O ASK e os outros recursos de IA enviam dados à Anthropic, a empresa por trás do Claude.",
+                                                    "ASK and the other AI features send data to Anthropic, the company behind Claude.")),
+          declaration(), err),
+        el("div", { class: "ai-consent-acts" }, agree, no)));
+      consentSlot.hidden = false;
+      consentSlot.scrollIntoView({ block: "nearest" });
+    }
+    /** The worker refused a call for want of consent: remember it here so Send gates from now on. */
+    function markNoConsent() {
+      if (st) st.consent = { given: false, at: null, version: null, required_version: st.consent?.required_version ?? 1 };
+    }
+    const onConsentEvent = (e: Event) => {
+      const d = (e as CustomEvent<{ handled?: boolean }>).detail;
+      if (d.handled || v.signal.aborted) return;
+      d.handled = true;
+      markNoConsent();
+      showConsent();
+    };
+    window.addEventListener(CONSENT_EVENT, onConsentEvent);
+    v.onDispose(() => window.removeEventListener(CONSENT_EVENT, onConsentEvent));
     const greet = el("div", { class: "ai-greet" });
     const startsEl = el("div", { class: "ai-starts" });
     const recentEl = el("div", { class: "ai-recent" });
@@ -1097,7 +1226,7 @@ register({
       mode = "home";
       ta.rows = 2;
       paintHint();
-      boxSlot.replaceChildren(box);
+      boxSlot.replaceChildren(consentSlot, box);
       startsEl.after(keyNote);  // back from the thread's foot
       keyNote.hidden = !st || !!st.key;
       paintStarts();
@@ -1110,7 +1239,7 @@ register({
       ta.rows = 1;
       paintHint();
       keyNote.hidden = !st || !!st.key;
-      footIn.replaceChildren(down, keyNote, box, disc);
+      footIn.replaceChildren(down, keyNote, consentSlot, box, disc);
       main.replaceChildren(thread);
       grow();
       paintTabs();
@@ -1256,6 +1385,7 @@ register({
     async function distillConv() {
       if (!convId) return toast(t("Abra uma conversa primeiro", "Open a thread first"));
       if (busy) return toast(t("Aguarde a resposta atual", "Wait for the current answer"));
+      if (needsConsent(st)) return showConsent();
       const sh = sheet(t("Salvar como workflow", "Save as workflow"),
         el("div", { class: "ai-progress" }, t("a IA está resumindo a conversa num workflow…", "AI is distilling the thread into a workflow…")));
       try {
@@ -1263,7 +1393,8 @@ register({
         refreshMeta();
         editor(d.draft, `${t("Rascunho da IA", "AI draft")} (${usd(d.cost)}) — ${t("revise e salve", "review and save")}`);
       } catch (e) {
-        sh.querySelector(".ai-sheet-in")?.replaceChildren(el("div", { class: "down" }, String((e as Error).message)));
+        sh.querySelector(".ai-sheet-in")?.replaceChildren(isConsentError(e) ? consentLine(() => { sh.remove(); markNoConsent(); showConsent(); })
+          : el("div", { class: "down" }, String((e as Error).message)));
       }
     }
     /** The workflow editor (new, edit, or the model's draft): title, description, parameters, ordered steps. */
@@ -1760,6 +1891,7 @@ register({
       const text = ta.value.trim();
       if (!text) { toast(t("Escreva a pergunta antes de otimizar", "Type a question before optimizing")); ta.focus(); return; }
       if (st && !st.key) { keyNote.hidden = false; return; }
+      if (needsConsent(st)) { showConsent(() => optimize()); return; }
       optBtn.disabled = true;
       // the icon button widens to "✧ Optimizing…" while the rewrite runs
       const label = el("span", {}, t("Otimizando…", "Optimizing…"));
@@ -1781,7 +1913,7 @@ register({
           el("a", { onclick: () => { ta.value = text; grow(); undoEl.hidden = true; ta.focus(); } }, t("desfazer", "undo")));
         undoEl.hidden = false;
       } catch (e) {
-        toast(String((e as Error).message));
+        if (isConsentError(e)) { markNoConsent(); showConsent(() => optimize()); } else toast(String((e as Error).message));
       } finally {
         optBtn.disabled = false;
         optBtn.classList.remove("ai-ctl-busy");
@@ -1799,6 +1931,8 @@ register({
       lastOutcome = "error";
       if (!text || busy) return;
       if (st && !st.key) { keyNote.hidden = false; return; }
+      // No consent yet: nothing is sent; the card opens and, on "I agree", the question goes out (a workflow step does not wait: run it again)
+      if (needsConsent(st)) { showConsent(step ? undefined : () => send(text, reuse)); return; }
       closePops();
       main.querySelector(".ai-sheet")?.remove();
       if (mode !== "thread") showThread();
@@ -1854,6 +1988,11 @@ register({
       const t0 = performance.now();
       let elapsed: number | null = null;
       const tick = setInterval(() => b.steps.tick(performance.now() - t0), 1000);
+      const noConsent = () => {
+        markNoConsent();
+        lastOutcome = "error";
+        b.foot.append(consentLine(() => showConsent(step ? undefined : () => send(text, reuse))));
+      };
       busy = new AbortController();
       paintSend();
       try {
@@ -1894,7 +2033,12 @@ register({
             b.sug.append(actionChip(ev, true, opened));
             setTimeout(() => { if (!v.signal.aborted) ta.focus({ preventScroll: true }); });  // keep typing in ASK
           }
-          else if (ev.type === "note") b.foot.append(el("div", { class: "ai-note" }, ev.text));
+          else if (ev.type === "note") {
+            // a compacted thread is information, not a warning: one quiet line
+            const quiet = ev.kind === "compacted";
+            b.foot.append(el("div", { class: quiet ? "ai-note ai-note-q" : "ai-note", title: quiet ? ev.text : undefined }, ev.text));
+          }
+          else if (ev.type === "error" && ev.code === "consent_required") { noConsent(); }
           else if (ev.type === "error") { b.foot.append(el("div", { class: "down" }, ev.error)); lastOutcome = "error"; }
           else if (ev.type === "done") {
             elapsed = performance.now() - t0;
@@ -1903,7 +2047,8 @@ register({
           }
         }
       } catch (e) {
-        if ((e as Error).name !== "AbortError") { b.foot.append(el("div", { class: "down" }, String((e as Error).message))); lastOutcome = "error"; }
+        if (isConsentError(e)) noConsent();
+        else if ((e as Error).name !== "AbortError") { b.foot.append(el("div", { class: "down" }, String((e as Error).message))); lastOutcome = "error"; }
         else { b.foot.append(el("div", { class: "muted" }, t("interrompido", "stopped"))); lastOutcome = "stopped"; }
       } finally {
         clearInterval(tick);
@@ -1923,6 +2068,7 @@ register({
     if (pending || pendingAtt) { convId = null; save(convKey, null); }  // a question from the search / a panel to edit opens a new conversation
     if (convId) await loadConv(convId);
     else showHome();
+    if (takeConsentFlag() && needsConsent(st)) showConsent();  // from "AI needs your consent" elsewhere
     if (pending) { ta.value = pending; grow(); send(pending); }  // without a key, send() shows the note; the text stays
     else if (!convId && question.split(/\s+/).length >= 3 && st?.key && load<string | null>(askedKey, null) !== question) {
       save(askedKey, question);
@@ -1950,7 +2096,32 @@ function policyBox(p: any): HTMLElement {
         `Cost is an estimate: tokens reported by the API × Anthropic's published price table (checked ${p.prices_checked}); Anthropic's invoice is the reference. Before each call the terminal reserves the worst case (input + maximum output + web searches + one more attempt when the model may refuse) and only calls if it fits the ceiling; afterwards the reservation is replaced by the reported usage. An interrupted call (cancelled, connection lost, no answer) stays counted at its reserved worst case. The day turns at midnight in Brasília (${p.clock}); each call counts on the day it started.`)));
 }
 
-function settingsForm(v: View, done: () => void, host?: HTMLElement) {
+/** The Settings "Privacy" block: consent state, withdraw / review-and-agree, and the declaration as a collapsible.
+ *  review: opens ASK's consent card (the caller closes Settings). */
+function privacyBlock(consent: any, review: () => void, changed: (c: any) => void): HTMLElement {
+  const host = el("div", { class: "ai-priv" });
+  const paint = (c: any) => {
+    const given = !!c.given;
+    const act = given
+      ? el("button", { class: "btn", onclick: async () => {
+          if (!confirm(t("Retirar o consentimento? A IA deixa de enviar dados à Anthropic até você concordar de novo.",
+                         "Withdraw consent? AI stops sending data to Anthropic until you agree again."))) return;
+          try { const r = await post("/api/ai/consent", { accept: false }); paint(r); changed(r); } catch (e) { toast(String((e as Error).message)); }
+        } }, t("Retirar", "Withdraw"))
+      : el("button", { class: "btn primary", onclick: review }, t("Revisar e concordar", "Review and agree"));
+    host.replaceChildren(
+      el("div", { class: "ai-set-row" },
+        el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, t("Consentimento para enviar dados à Anthropic", "Consent to send data to Anthropic")),
+          el("span", { class: "ai-set-d ai-priv-state" }, given ? `${t("Consentimento dado em", "Consent given on")} ${c.at ? dateTime(c.at) : "—"}`
+            : t("Não dado: nenhuma pergunta é enviada até você concordar.", "Not given: no question is sent until you agree."))),
+        el("span", { class: "ai-set-c" }, act)),
+      el("details", { class: "ai-decl-d" }, el("summary", {}, t("Ver a declaração completa", "Show the full declaration")), declaration()));
+  };
+  paint(consent);
+  return host;
+}
+
+function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () => void = () => {}) {
   aiStatus().then((st) => {
     const s = st.settings;
     const model = el("select", { class: "field" }, ...st.models.map((m: any) =>
@@ -1968,13 +2139,29 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement) {
     const port = el("input", { class: "switch", type: "checkbox", checked: s.allow_portfolio }) as HTMLInputElement;
     const web = el("input", { class: "switch", type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
     const auto = el("input", { class: "switch", type: "checkbox", checked: s.auto_actions !== false }) as HTMLInputElement;
+    // Cost allowances (AF-5.0): background AI (off; nothing uses it yet) and the ceiling per research report
+    const al = pol.allowances;
+    const hasAllow = !!al || s.background_enabled !== undefined;
+    const bgOn = el("input", { class: "switch", type: "checkbox", checked: !!(s.background_enabled ?? al?.background?.enabled), "aria-label": t("IA em segundo plano", "Background AI") }) as HTMLInputElement;
+    const bgUsd = el("input", { class: "field num ai-set-n", type: "number", min: "0.01", max: "100", step: "0.5", value: String(s.background_usd ?? al?.background?.cap_usd ?? 1),
+                                "aria-label": t("Reserva diária da IA em segundo plano (US$)", "Daily background AI allowance (US$)") }) as HTMLInputElement;
+    const reportUsd = el("input", { class: "field num ai-set-n", type: "number", min: "0.1", max: "100", step: "0.5", value: String(s.report_usd ?? al?.report_usd ?? 2) }) as HTMLInputElement;
+    const bgSpent = el("span", { class: "ai-set-d ai-bg-spent" }, al?.background ? `${t("hoje", "today")} ${usd(al.background.spent_today)} / ${usd(al.background.cap_usd)}${al.background.reserved_now ? ` · ${t("reservado", "reserved")} ${usd(al.background.reserved_now)}` : ""}` : "");
+    const paintBg = () => { bgUsd.disabled = !bgOn.checked; bgSpent.hidden = !bgOn.checked || !al?.background; };
+    bgOn.addEventListener("change", paintBg);
+    paintBg();
     const labels: Record<string, [string, string]> = { ask: ["ASK", "ASK"], summary: ["Resumo de documento", "Document summary"], doc_qa: ["Pergunta a documento", "Document question"],
                                                        news: ["Resumo de notícias", "News brief"], sql: ["SQL em linguagem natural", "Plain-language SQL"] };
     // reference 8: label and muted description at the left, the control at the right
     const row = (label: string, desc: string | Node | null, ...ctl: (Node | string)[]) => el("label", { class: "ai-set-row" },
       el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, label), desc ? el("span", { class: "ai-set-d" }, desc) : null),
       el("span", { class: "ai-set-c" }, ...ctl));
+    const rowD = (label: string, desc: Node | string | null, ...ctl: Node[]) => el("div", { class: "ai-set-row" },
+      el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, label), desc ? el("span", { class: "ai-set-d" }, desc) : null),
+      el("span", { class: "ai-set-c" }, ...ctl));
     const form = el("div", { class: "ai-set" },
+      ...(st.consent ? [el("div", { class: "sect ai-set-sect" }, t("Privacidade", "Privacy")),
+        privacyBlock(st.consent, () => { box.remove(); review(); }, () => done())] : []),
       el("div", { class: "sect ai-set-sect" }, t("Modelo e custo", "Model and cost")),
       row(t("Modelo", "Model"), null, model),
       row(t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)"), `${t("hoje", "today")} ${usd(st.spent_today)}`, budget),
@@ -1985,6 +2172,15 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement) {
       row(t("Máx. de tokens de saída por chamada", "Max output tokens per call"),
           [t("Teto de tokens de saída (raciocínio incluído) de cada chamada.", "Output-token cap (thinking included) of each call."),
            pol.output_reserve_usd != null ? ` ${t("reserva", "reserves")} ${usd(pol.output_reserve_usd)} + ${t("entrada", "input")}` : ""].join(""), maxOut),
+      ...(hasAllow ? [
+        el("div", { class: "sect ai-set-sect" }, t("Limites de custo", "Cost limits")),
+        rowD(t("IA em segundo plano", "Background AI"),
+             el("span", { class: "ai-set-bgd" },
+               t("Reserva diária (US$) para resumos e vigias agendados. Ainda nada a usa: quando existirem, eles pedirão permissão à parte.",
+                 "Daily allowance (US$) for scheduled digests and watchers. Nothing uses it yet: when they exist, they will ask separately."), bgSpent),
+             bgOn, bgUsd),
+        row(t("Teto por relatório de pesquisa (US$)", "Ceiling per research report (US$)"),
+            t("O máximo que um relatório de pesquisa (todas as etapas) pode gastar.", "The most one research report (all its steps) may spend."), reportUsd)] : []),
       el("div", { class: "sect ai-set-sect" }, t("Esforço", "Effort")),
       ...efforts.map((sel) => row(`${t("Esforço", "Effort")}: ${t(...(labels[sel.dataset.k!] ?? [sel.dataset.k!, sel.dataset.k!]))}`, null, sel)),
       el("div", { class: "sect ai-set-sect" }, t("Dados e ações", "Data and actions")),
@@ -2005,6 +2201,7 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement) {
       try {
         await post("/api/ai/settings", { model: model.value, budget_usd: Number(budget.value), allow_portfolio: port.checked, allow_web: web.checked, auto_actions: auto.checked,
                                          ...(st.policy ? { call_usd: Number(callUsd.value), turn_usd: Number(turnUsd.value), max_output_tokens: Number(maxOut.value) } : {}),
+                                         ...(hasAllow ? { background_enabled: bgOn.checked, background_usd: Number(bgUsd.value), report_usd: Number(reportUsd.value) } : {}),
                                          effort: Object.fromEntries(efforts.map((e) => [e.dataset.k!, e.value])) });
         toast(t("Ajustes salvos", "Settings saved"));
         box.remove();
@@ -2036,6 +2233,7 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
     try {
       const st = await aiStatus();
       if (!st.key) return show(noKey());
+      if (needsConsent(st)) return show(consentLine());
       if (!refresh) {
         const est = await api(`/api/ai/doc/estimate?sha=${stamp.sha256}&kind=${stamp.kind}&title=${encodeURIComponent(title)}`);
         if (!est.cached && est.est_usd > 0.25 &&
@@ -2047,7 +2245,7 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
       show(...result(d), el("div", { class: "ai-doc-acts" },
         el("button", { class: "chip", onclick: () => summary(true) }, t("Gerar de novo", "Regenerate")), " ", ask));
     } catch (e) {
-      show(el("div", { class: "down" }, String((e as Error).message)));
+      show(isConsentError(e) ? consentLine() : el("div", { class: "down" }, String((e as Error).message)));
     }
   };
   const askBox = () => {
@@ -2060,7 +2258,7 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
         const d = await post("/api/ai/doc/ask", { ...base, question: q.value });
         out.replaceChildren(...result(d));
       } catch (e) {
-        out.replaceChildren(el("div", { class: "down" }, String((e as Error).message)));
+        out.replaceChildren(isConsentError(e) ? consentLine() : el("div", { class: "down" }, String((e as Error).message)));
       }
     };
     q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } });
@@ -2083,14 +2281,21 @@ export async function newsBrief(v: View, ticker?: string, refresh = false, q?: s
   try {
     const st = await aiStatus();
     if (!st.key) return body.replaceChildren(noKey());
+    if (needsConsent(st)) return body.replaceChildren(consentLine());
     const d = await post("/api/ai/news", { ticker, hours: 24, refresh, q });
     body.replaceChildren(md(d.markdown, { items: d.items }),
       el("div", { class: "ai-meta" }, `${d.items.length} ${t("manchetes", "headlines")} · ${d.model} · ${d.cached ? t("do cache", "cached") : usd(d.cost)} · ${dateTime(d.generated_at)} · ${d.note}`));
   } catch (e) {
-    body.replaceChildren(el("div", { class: "down" }, String((e as Error).message)));
+    body.replaceChildren(isConsentError(e) ? consentLine() : el("div", { class: "down" }, String((e as Error).message)));
   }
 }
 
 export async function nlSql(question: string): Promise<{ sql: string; explanation: string; invalid: string | null; outside_schema?: { table: string; class: string }[]; cost: number }> {
-  return post("/api/ai/sql", { question });
+  try {
+    return await post("/api/ai/sql", { question });
+  } catch (e) {
+    // the caller shows the message as an error line: say where to agree
+    if (isConsentError(e)) throw Object.assign(new Error(t("A IA precisa do seu consentimento: abra ASK → Ajustes → Privacidade.", "AI needs your consent: open ASK → Settings → Privacy.")), { code: "consent_required" });
+    throw e;
+  }
 }

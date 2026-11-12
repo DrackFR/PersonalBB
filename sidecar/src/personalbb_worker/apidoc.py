@@ -352,6 +352,10 @@ ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
         "ASK: grava as configurações (modelo, esforço, teto de custo diário, limites por chamada e por pergunta…) / "
         "ASK: saves the settings (model, effort, daily cost ceiling, per-call and per-question limits…)", {}),
     "POST /api/ai/conv/{conv_id}/delete": ("ASK: apaga uma conversa / ASK: deletes a conversation", {}),
+    "POST /api/ai/consent": (
+        "ASK: registra (accept: true) ou retira (accept: false) o consentimento para enviar dados à Anthropic; sem ele "
+        "nenhuma chamada de modelo é feita / ASK: records (accept: true) or withdraws (accept: false) consent to send "
+        "data to Anthropic; without it no model call is made", {}),
     # Etapa 4 — portfolio, macro, risk
     "GET /api/cycl": (
         "CYCL: quadrante do ciclo (Recuperação, Expansão, Desaceleração, Recessão) por país — CLI da OCDE (FRED) e "

@@ -728,6 +728,7 @@ def h_listener_ai(body):
         return {**json.loads(hit), "cached": True}
     try:
         ai._key()
+        ai.require_consent()  # AF-5.0: no consent yet = disabled, like no key
     except ValueError as e:
         return {"disabled": str(e)}
     text = None

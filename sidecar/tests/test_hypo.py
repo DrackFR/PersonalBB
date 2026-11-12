@@ -275,6 +275,7 @@ class HandlerTest(unittest.TestCase):
 
 class ParseTest(unittest.TestCase):
     def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
         store.kv_set("ai:settings", json.dumps({}))
 
     def fake(self, payload):

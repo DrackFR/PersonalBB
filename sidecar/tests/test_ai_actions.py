@@ -1,6 +1,7 @@
 """ASK screen actions (open_panel / open_layout) and the platform catalogue in the system prompt (no network)."""
 
 from _isolation import TMP as _TMP  # noqa: F401
+import _isolation  # noqa: E402  (ai_consent)
 
 import json
 import time
@@ -26,6 +27,7 @@ NAMES = {"CHART", "GARCH", "WIRP", "CURVE", "NEWS", "ASK"}
 
 class ActionsTest(unittest.TestCase):
     def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
         ai._db().execute("DELETE FROM ai_usage")
         ai._db().commit()
         store.kv_set("ai:settings", json.dumps({}))

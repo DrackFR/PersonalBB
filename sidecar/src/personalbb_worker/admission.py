@@ -544,7 +544,7 @@ FAST_POST = frozenset({"/api/algo/cancel"})
 # Stream lane: every POST under /api/ai/ calls a model (ask, sear, optimize, doc summary / Q&A, news brief, SQL,
 # workflow render / distill) except the bookkeeping ones below.
 STREAM_PREFIX = "/api/ai/"
-STREAM_EXEMPT = frozenset({"/api/ai/settings", "/api/ai/workflows", "/api/ai/workflows/delete",
+STREAM_EXEMPT = frozenset({"/api/ai/settings", "/api/ai/consent", "/api/ai/workflows", "/api/ai/workflows/delete",
                            "/api/ai/workflows/import"})
 # CPU lane: simulations, optimisers and model fits (PORTOPT, BTST, OBT, RBT, DCFMC, PLAN, GARCH/VOLS, REGM, RMAP,
 # FCST, REG, PAIR scan, HYPO run, TSCR, FACT, VTGT). A judgement list: add a route when it computes for seconds.

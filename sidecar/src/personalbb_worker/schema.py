@@ -68,6 +68,10 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("aipanels", "ai_panel", "ai_panel_version"),  # AF-3: the user's saved AI panels (AIP) and previous specs
     **_tables("aibudget", "ai_reservation"),  # C14: each model call's hold on the daily AI ceiling (docs/ask-cost.md)
     **_on("index", "aibudget", "ai_reservation", "ix_ai_reservation_state"),
+    # AF-5.0: run ceilings, feature classes, the basis of an estimate (nullable, additive: older workers write NULL)
+    **{f"ai_reservation.{c}": Obj("column", "aibudget", "ai_reservation", since=2)
+       for c in ("run_id", "feature_class", "basis")},
+    **{f"ai_usage.{c}": Obj("column", "aibudget", "ai_usage", since=2) for c in ("run_id", "feature_class")},
     # routines.py — RTN command routines and their run history (W4-4)
     **_tables("routines", "routine", "routine_run"),
     **_on("index", "routines", "routine_run", "ix_routine_run_routine"),

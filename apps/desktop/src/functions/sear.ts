@@ -210,7 +210,7 @@ register({
           pages.set(key, { at: Date.now(), page });
           keep(lk, q, page);
         }
-        else if (ev.type === "error") throw new Error(ev.error);
+        else if (ev.type === "error") throw Object.assign(new Error(ev.error), { code: (ev as any).code });
       }
       if (!page) throw new Error(t("a IA não devolveu a página", "the AI returned no page"));
       paintTabs();
@@ -218,6 +218,13 @@ register({
       v.status({ source: `IA · ${page.model ?? ""}`, base: t("dados do terminal", "terminal data"), badge: "manual", badgeText: "IA" });
     } catch (e) {
       if ((e as any)?.name === "AbortError") return;
+      if ((e as any)?.code === "consent_required" || (e as any)?.body?.code === "consent_required") {
+        // no consent yet: say so (the question is kept; after agreeing, search again)
+        const { consentLine } = await import("./ai");
+        v.body.replaceChildren(el("div", { class: "sr-page" }, el("div", { class: "empty sr-empty" }, consentLine(),
+          el("div", { class: "ex" }, el("button", { class: "chip", onclick: () => { fetchNext.add(key); v.retail([q]); } }, t("Pesquisar de novo", "Search again"))))));
+        return;
+      }
       v.body.replaceChildren(el("div", { class: "err", role: "alert" }, el("strong", {}, t("Falha na pesquisa", "Search failed")), el("div", {}, (e as Error).message)));
     }
   },

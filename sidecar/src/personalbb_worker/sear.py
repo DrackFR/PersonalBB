@@ -128,6 +128,7 @@ def sear(body: dict) -> "ai.Stream":
             yield {"type": "done", "cost": 0.0}
         st.events = cached()
         return st
+    ai.require_consent()  # AF-5.0: an HTTP 403 before the stream starts
     ai._key()
     ai._check_budget()
     s = ai.settings()
@@ -149,8 +150,8 @@ def sear(body: dict) -> "ai.Stream":
                    "cache_control": {"type": "ephemeral"}}
             try:
                 msg = ai.call("sear", req, turn=total)  # each step reserves its worst case (C14, docs/ask-cost.md)
-            except ai.aibudget.BudgetError as e:
-                yield {"type": "error", "error": str(e)}
+            except (ai.aibudget.BudgetError, ai.ConsentRequired) as e:
+                yield ai.error_event(e)
                 return
             total += msg.get("_cost", 0.0)
             content = ai.echo_content(msg["content"])

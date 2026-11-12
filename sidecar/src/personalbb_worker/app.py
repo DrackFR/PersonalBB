@@ -918,8 +918,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             msg = f"{e.source}: {getattr(e, 'detail', None) or e}" if isinstance(e, SourceError) else str(e)
+            ev = {"type": "error", "error": msg}
+            if isinstance(e, ai.ConsentRequired):  # AF-5.0: the UI asks for consent on this code
+                ev["code"] = e.code
             try:
-                self.wfile.write((json.dumps({"type": "error", "error": msg}, ensure_ascii=False) + "\n").encode("utf-8"))
+                self.wfile.write((json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8"))
             except OSError:
                 pass
         finally:

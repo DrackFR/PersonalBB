@@ -28,8 +28,8 @@ call: no reservation, no spend.
 Every model call goes through this: `ai.call` / `ai.stream` are the only functions that post to `/v1/messages`
 (`test_only_call_and_stream_post_to_the_messages_endpoint`), and every other module spends through them — features
 `ask`, `optimize`, `sear`, `workflow`, `doc_summary`, `doc_qa`, `news`, `news_rank`, `news_translate`, `sql`,
-`ern_calendar`, `hypo_parse`, `krns_listener` (`test_callers_of_the_model_are_the_known_features` fails when a new
-one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no
+`ern_calendar`, `hypo_parse`, `krns_listener`, `compact` (`test_callers_of_the_model_are_the_known_features` fails
+when a new one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no
 model call (the model is the MCP client's own).
 
 ## Worst case of one call
@@ -142,7 +142,9 @@ mode keeps working until the ceiling. This is the price of a ceiling that holds 
 |---|---|---|
 | Message returned with usage | `settled` | the reported usage (per attempt when there was a fallback) |
 | HTTP 200 without usage | `estimated` | the worst case |
-| Stream ended, was closed by the consumer (cancelled answer) or failed before `message_delta` | `estimated` | worst case; when `message_start` arrived, the prompt at its real size and price, the output still at the full cap |
+| Stream ended, was closed by the consumer (cancelled answer) or failed before `message_delta`, **after** `message_start` | `estimated`, basis `streamed` | what was streamed (AF-5.0, below), never more than the reservation |
+| Same, but a `fallback` block had started (the refused attempt's size is unknown) | `estimated`, basis `worst` | the prompt at its real size and price, the output at the full cap, the fallback attempt as reserved |
+| Stream failed before `message_start` (nothing came back) | `estimated`, basis `worst` | the worst case |
 | Timeout, connection reset, unreadable body, any other exception after the request went out | `estimated` | the worst case |
 | Request never left: fixtures mode, open circuit breaker, invalid URL, DNS failure, connection refused, TLS certificate refused | `released` | nothing |
 | No API key, or the call was refused by a limit | no reservation is made | nothing |
@@ -152,8 +154,38 @@ The last row is an assumption stated here on purpose: an error response carries 
 tokens of messages it returns. Everything that is not provably free is counted. An `error` event inside a stream
 that already answered HTTP 200 is counted (worst case).
 
+### An interrupted stream is booked at what was streamed (AF-5.0, user decision 2026-11-12: "relax it")
+
+Only for `ai.stream` (a non-streamed `call` that fails after sending knows nothing of its answer: worst case).
+Once `message_start` arrived (`aibudget._streamed`):
+
+```
+  input   the prompt as message_start reported it: input, cache-read and cache-write tokens at their prices
+          (if message_start carried no counts: the reservation's own input estimate)
++ output  the output tokens the provider last reported (message_delta usage), else the UTF-8 bytes of every
+          text, thinking and tool-input delta and block start streamed so far (a token is at least one byte)
+          + 25 % of that, at least 256 tokens (STREAM_MARGIN / STREAM_MARGIN_MIN), at the output price
++ web     each web search already started: US$ 0.01 + 8,000 result tokens (as cache writes, like the reservation)
+  min(…, the reservation)                 no fallback attempt is added: none had started
+```
+
+The reservation row gets `basis = 'streamed'` and a note ("custo pelo transmitido … — estimativa"); the
+`ai_usage` row keeps the reported input counts and an empty output column. `policy.estimated_today` still counts
+estimates, not bills, and gains `streamed` (how many of them used this rule).
+
+**Assumptions, stated as such.** (1) Anthropic bills a disconnected stream for the output generated until it noticed
+the disconnect, not for the full `max_tokens`; the 25 % / 256-token margin covers what was generated after the last
+byte we read. This is not published; the invoice is the reference. (2) **Hidden reasoning is not bounded by the
+bytes.** With adaptive thinking the API streams a summary (`display: "updates"` / `"summarized"`) or nothing
+(`"omitted"`), not the reasoning tokens it bills. So, when the provider has not reported an output count, the
+output booked is never below `STREAM_TOKENS_PER_SECOND` (150) × the seconds since `message_start` — a rate above
+the output speed of the models in use, so time spent thinking silently is paid for — and, as always, never above
+the reservation (output at the cap). A model faster than that rate would be under-booked; the invoice is the
+reference.
+
 Estimates are ordinary rows of `ai_usage` (so "spent today" and the per-feature list include them) whose
-reservation row has state `estimated` and a note; their token columns are empty where the count is unknown.
+reservation row has state `estimated`, a `basis` (`worst` | `streamed`) and a note; their token columns are empty
+where the count is unknown.
 `ai_reservation` keeps every reservation for 35 days: id, time, day, feature, model, worst case, estimated input,
 output cap, estimator used, state, pid, cost, note.
 
@@ -169,7 +201,62 @@ hold. A step that does not fit ends the answer with the refusal message; what wa
 conversation.
 
 **Cancellation.** ASK's stream closes the model call it is reading in its `finally`, which settles the reservation
-(worst case when the final usage had not arrived). The partial answer is saved as before.
+(at what was streamed when the final usage had not arrived, see above). The partial answer is saved as before.
+
+## Feature classes, allowances and run ceilings (AF-5.0)
+
+* **Classes.** Every caller today is `interactive` (ask, optimize, sear, compact, doc summaries / Q&A, news, sql,
+  workflow, ern_calendar, hypo_parse, krns_listener). `ai.call` / `ai.stream` / `aibudget.reserve` take
+  `feature_class="background"` (nothing uses it yet). A background call is refused (`limit = "background_off"`)
+  while `background_enabled` is false, and otherwise must also fit `background_usd − background spent − background
+  held` today — checked in the same `BEGIN IMMEDIATE` transaction as the daily ceiling, so racing threads cannot
+  pass it together. Background spend is ordinary spend: it counts toward the daily ceiling for everyone.
+* **Runs.** `aibudget.Run(ceiling_usd, label)` groups calls (a report, a watcher pass); pass `run=` to `call` /
+  `stream` / `reserve`. Each call also reserves against `ceiling − run spent − run held` (same transaction); when its
+  worst case at the minimum output does not fit, it is refused (`limit = "run"`, "teto da execução atingido / run
+  ceiling reached"). `run.totals()` → `{id, label, ceiling_usd, spent, reserved, left}`. The run id is stored on
+  reservations and usage rows (`run_id`); `feature_class` too (NULL in rows older than AF-5.0 = interactive).
+* **Quotes.** `aibudget.quote([{model, effort, input_tokens_est, max_output_tokens, web_searches, feature?}])` →
+  `{worst_usd, typical_usd, items}`. Worst = what `reserve()` would hold (no cache write assumed). Typical = one
+  attempt: input + a share of `max_tokens` (the feature's observed `output / max_output` over its last ≤ 200 settled
+  calls when there are at least 20, else **25 %**, `TYPICAL_OUTPUT_FRACTION`) + search fees and results.
+* **Settings** (`POST /api/ai/settings`, returned in `settings`): `background_enabled` (false), `background_usd`
+  (0.50, 0.01–100), `report_usd` (3.00, 0.10–100; stored now for AF-5.2). `GET /api/ai/status → policy.allowances`:
+  `{"background": {"enabled", "cap_usd", "spent_today", "reserved_now"}, "report_usd"}`.
+
+## Thread compaction (AF-5.0)
+
+Every ASK step resends the whole `messages`. Before a new question is appended, `ai._compact`:
+
+* triggers when the messages not yet compacted estimate above **60,000 tokens** (`COMPACT_TOKENS`, byte bound of
+  their compact JSON — so roughly 15–20k real tokens) and the thread has at least **3 questions**
+  (`COMPACT_MIN_TURNS`); after a compaction, only once **2 more questions** were asked (`COMPACT_NEW_TURNS`), so
+  the summary is never re-summarised right away;
+* keeps the last **2 questions** verbatim (`COMPACT_KEEP_TURNS`) and cuts at a question boundary (a tool_result that
+  `repair_tool_pairs` had put into that question is dropped: its tool_use is in the summarised part);
+* makes **one** `ai.call("compact", …)` to the cheapest model, low effort, no thinking, `max_tokens` 4,000 — reserved,
+  limited and recorded like any call and counted in the question's cost;
+* replaces the summarised messages by one user message `<resumo_da_conversa perguntas="n">`: the model's summary
+  (questions, conclusions, figures with their `[Tn]` tags) and a list built by code, not by the model, of every data
+  call made: `[Tn] route-or-SQL · fonte: … · data: …` (earlier summaries' lists are carried over);
+* keeps the thread as it was when the call is refused, fails, does not end normally, or returns a summary larger than
+  what it replaces.
+
+The UI transcript is not changed and citation numbers continue (`_next_tool_number` reads the transcript). The UI
+gets `{"type": "note", "kind": "compacted", "text": "…", "turns": n}` (Portuguese, or English with `ctx.lang =
+"en"`).
+
+## Consent to send data to Anthropic (AF-5.0)
+
+No model call before the user agreed. kv `ai:consent` = `{version, at}` (namespace `ai`: never readable by ASK);
+`ai.CONSENT_VERSION = 1`, a bump asks again. `ai.call`, `ai.stream` and `ai.count_tokens` (unbilled, but it sends
+the content) raise `ConsentRequired` before anything is reserved or sent; `ask` and `sear` check it before their
+stream starts, so the route answers **HTTP 403 `{"error", "code": "consent_required"}`**. If consent is withdrawn
+while an answer streams, the next step ends with an `error` event carrying the same `code`. The automatic news rating
+and the KRNS reading return `disabled` with the reason, as without a key. `GET /api/ai/status → consent`:
+`{given, at, version, required_version}`; `POST /api/ai/consent {accept: true|false}` records / withdraws it and
+answers that object. The SOURCES key test (`ping`, lists models) and the MCP bridge send no content and are not
+gated.
 
 ## Day boundary
 
@@ -182,7 +269,8 @@ that spans midnight is never counted on both days and never on neither.
 
 `GET /api/ai/status` (classified `never` for ASK itself) returns `policy`:
 
-`day`, `clock`, `budget_usd`, `spent_today`, `reserved_now`, `open_calls`, `left_usd`, `estimated_today {calls, usd}`,
+`day`, `clock`, `budget_usd`, `spent_today`, `reserved_now`, `open_calls`, `left_usd`,
+`estimated_today {calls, usd, streamed}`, `allowances {background {enabled, cap_usd, spent_today, reserved_now}, report_usd}`,
 `over_reservation_today`, `call_usd`, `turn_usd`, `max_output_tokens`, `min_output_tokens`, `stale_after_s`,
 `prices_checked`, `fallback_priced_as`, `output_reserve_usd` (what the configured model reserves for output alone at
 the cap), `ranges`.

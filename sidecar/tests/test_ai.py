@@ -1,6 +1,7 @@
 """AI layer: stream reassembly, the ASK tool loop, privacy gates, budget, document rendering (no network)."""
 
 from _isolation import TMP as _TMP  # noqa: F401
+import _isolation  # noqa: E402  (ai_consent)
 
 import json
 import unittest
@@ -50,6 +51,7 @@ def tool_turn(calls: list[tuple[str, str, dict]]) -> FakeResp:
 
 class AiTest(unittest.TestCase):
     def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
         ai._db().execute("DELETE FROM ai_usage")
         ai._db().commit()
         store.kv_set("ai:settings", json.dumps({}))

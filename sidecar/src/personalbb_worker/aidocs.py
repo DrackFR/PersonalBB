@@ -528,6 +528,7 @@ def news_rank(body: dict) -> dict:
     if todo:
         try:
             ai._key()
+            ai.require_consent()  # AF-5.0: no consent yet = disabled, like no key
         except ValueError as e:
             return {**out, "items": known, "pending": len(todo), "disabled": str(e)}
         def one(fn, batch, *args):  # a pool thread: its own store connection, closed when done

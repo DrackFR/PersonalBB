@@ -376,3 +376,26 @@ textarea.ai-docq { width: 100%; min-height: 48px; margin-bottom: 6px; }
 .aio-wf-pin label { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; }
 .aio-wf-note { color: var(--warn); }
 .aio-wf-prev { margin: 8px 0 8px 18px; padding: 0; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* ------------------------------------------------------------------ consent (AF-5.0): card, declaration, Settings block */
+.ai-consent-slot { display: flex; flex-direction: column; margin: 0 0 10px; }
+.ai-foot-in .ai-consent-slot { max-height: 62vh; }
+.ai-consent-slot[hidden] { display: none; }
+.ai-consent { display: flex; flex-direction: column; min-height: 0; padding: 10px 14px 12px; border-radius: var(--r-lg); }
+.ai-consent-body { min-height: 0; overflow: auto; }
+.ai-consent .card-h { margin-bottom: 4px; font-size: var(--fs-md); }
+.ai-consent-intro { margin: 0 0 4px; color: var(--text-secondary); line-height: 1.5; }
+.ai-consent-acts { display: flex; flex: none; gap: 8px; margin-top: 10px; }
+.ai-consent-err:empty { display: none; }
+.ai-consent-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ai-decl { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); column-gap: 18px; font-size: var(--fs-sm); line-height: 1.5; }
+.ai-decl-s:nth-child(n+3) { grid-column: 1 / -1; }
+.ai-decl-h { margin: 10px 0 3px; }
+.ai-decl-l { margin: 0; padding-left: 18px; color: var(--text-secondary); }
+.ai-decl-l li { margin: 2px 0; }
+.ai-decl-d { padding: 8px 0 2px; }
+.ai-decl-d > summary { color: var(--accent); cursor: pointer; font-size: var(--fs-sm); }
+.ai-decl-d[open] > summary { margin-bottom: 4px; }
+.ai-note.ai-note-q { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-set-bgd { display: flex; flex-direction: column; gap: 2px; }
+.ai-bg-spent[hidden] { display: none; }

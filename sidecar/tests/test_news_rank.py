@@ -1,6 +1,7 @@
 """NEWS AI: headline relevance and translation (aidocs.news_rank) and the feed's search terms (no network)."""
 
 from _isolation import TMP as _TMP  # noqa: F401
+import _isolation  # noqa: E402  (ai_consent)
 
 import json
 import unittest
@@ -16,6 +17,7 @@ def reply(items, stop="end_turn"):
 
 class NewsRankTest(unittest.TestCase):
     def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
         aidocs._rank_db().execute("DELETE FROM news_ai")
         aidocs._rank_db().commit()
         store.kv_set("ai:settings", json.dumps({}))

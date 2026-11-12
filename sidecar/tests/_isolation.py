@@ -58,3 +58,10 @@ SECRET_ENV = (
 )
 for _name in LEAKY + SECRET_ENV:
     os.environ.pop(_name, None)
+
+
+def ai_consent(given: bool = True) -> None:
+    """AF-5.0: record (or withdraw) the user's consent to send data to Anthropic in the test state database, as
+    POST /api/ai/consent does. Tests that drive a scripted model call it in setUp; the gate itself stays on."""
+    from personalbb_worker import ai
+    ai.h_consent({"accept": given})

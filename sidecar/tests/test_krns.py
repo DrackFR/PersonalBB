@@ -330,6 +330,9 @@ class ListenerAI(unittest.TestCase):
     payload = {"items": [{"key": "abc", "bank": "FED", "kind": "statement", "title": "FOMC statement", "url": "https://www.federalreserve.gov/x",
                           "source": "Federal Reserve", "description": None, "published_at": "2026-10-28T18:00:00Z"}], "banks": {}, "errors": []}
 
+    def setUp(self):
+        _isolation.ai_consent()  # AF-5.0: scripted model calls need the user's consent (the gate stays on)
+
     def test_without_key_is_disabled(self):
         with passthrough, mock.patch.object(K, "build_listener", return_value=self.payload), \
                 mock.patch.object(K.ai, "_key", side_effect=ValueError("sem chave ANTHROPIC_API_KEY")):
