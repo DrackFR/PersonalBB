@@ -456,6 +456,8 @@ class Panel {
     this.secSel.title = `${sec ? `${secLabel(sec)} · ` : ""}${t("funções relacionadas", "related functions")}`;
     // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
     this.secSel.hidden = !!def && !def.needsSecurity;
+    // Bare functions (FQ): the title bar floats over the body and shows only under the pointer (panel.css .panel.bare).
+    this.root.classList.toggle("bare", !!def?.bare);
     (this.titleEl.querySelector(".pback") as HTMLButtonElement).disabled = !this.s.back.length;
     (this.titleEl.querySelector(".pfwd") as HTMLButtonElement).disabled = !this.fwd.length;
     this.cmdIn.setAttribute("aria-label", t(`Linha de comando do painel ${this.s.id}`, `Panel ${this.s.id} command line`));
@@ -1020,7 +1022,7 @@ class Panel {
     const inner = el("span", { style: { display: "contents" } });
     this.toolEl.replaceChildren(inner);
     this.paintFooter(ctx);
-    this.paintQuote(def?.needsSecurity ? ctx.security : undefined);
+    this.paintQuote(def?.needsSecurity && !def.bare ? ctx.security : undefined);
     this.abort = new AbortController();
     const signal = this.abort.signal;
     const view: View = {

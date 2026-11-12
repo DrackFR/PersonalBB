@@ -537,3 +537,13 @@ User request 2026-11-11 with two captures (settings view and player view). New f
 | Item | Owner | Status |
 |---|---|---|
 | `TV`: user channels only (nothing bundled), up to 64, name + link; HLS `.m3u8` (WebView2 plays HLS natively, no hls.js), YouTube video, YouTube channel `@handle` stored as a handle and resolved to what is live at play time (`/api/tv/resolve`); picker + Manage channels; pop-out/resize come from the panel | live-tv | done 2026-11-11 (not committed) — tsc + `node --run test` + worker guard tests (114) + `test_livetv` pass; seen in a test instance (Edge 157 headless, both themes): `@SkyNews`/`@markets` resolve and play, an HLS test stream plays natively, add/reorder/save/picker work. **Not seen in the Tauri window**: the new CSP and YouTube embeds from `http://tauri.localhost` need a check in the built app |
+
+## Focus quote widget (`FQ`) — claimed 2026-11-11 (session "focus-widget")
+
+User request 2026-11-11 with a capture (ticker, price, % and change, nothing else, filling the widget). `FOCUS` is the
+BCB survey, so the code is `FQ` (title "Focus"). Files: new `functions/focus.ts` + `focus.css`; small appends to
+`types.ts` (FnDef.bare), `panels.ts` (bare class, no quote strip), `design/panel.css` (bare chrome).
+
+| Item | Owner | Status |
+|---|---|---|
+| `FQ`: one ticker, last price, % and change as large as the panel allows (fit by measuring the text); title bar overlays the quote and fades in only under the pointer (FnDef.bare); ticker from the title bar / group link as any security function; refresh every 60 s | focus-widget | done 2026-11-11 (not committed) — tsc clean, `node --run test` passes; live check on an isolated worker 18153 / UI 1453 (NVDA US up in green, PETR4 down in red, title bar shows on hover and fades out, ticker change from the command line, linked panel followed; test dirs deleted). Not checked: light theme, very small panels |

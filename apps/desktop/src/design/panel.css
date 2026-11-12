@@ -282,3 +282,14 @@ body[data-rz="ne"], body[data-rz="ne"] *, body[data-rz="sw"], body[data-rz="sw"]
 .rfm-row:hover, .rfm-row.sel, .rfm-head.sel { background: var(--bg-hover); }
 .rfm-row.on { background: var(--accent-soft); }
 .rfm-row.on .rfm-d { color: var(--text-primary); }
+
+/* ==== bare panel (FnDef.bare, FQ) ================================================================================
+   Nothing on screen but the function's body: the title bar floats over it, invisible until the pointer is over the
+   panel (or the focus is in the title bar, a menu from it is open, the panel is being moved); no quote strip, menu row,
+   tool row or status line. The title bar keeps every control, so the ticker and the link group change from there. */
+.panel.bare > :is(.pquote, .pmenu, .ptool, .pstatus) { display: none; }
+.panel.bare > .ptitle { position: absolute; z-index: 5; top: 0; left: 0; right: 0;
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent); border-bottom: 1px solid var(--border-faint);
+  opacity: 0; transition: opacity .18s ease .25s; }
+.panel.bare:is(:hover, .moving) > .ptitle, .panel.bare > .ptitle:is(:focus-within, :has(.open)) { opacity: 1; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) { .panel.bare > .ptitle { transition: none; } }

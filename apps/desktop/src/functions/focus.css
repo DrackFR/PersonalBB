@@ -1,0 +1,19 @@
+/* FQ — Focus: ticker, price, % and change centred and as large as the panel allows. Every size is a multiple of
+   --fq-f (the price's font size), which focus.ts sets from the panel size after measuring the block at 100px. */
+.fq-root {
+  --fq-f: 48px;
+  --fq-c: var(--text-secondary);
+  position: absolute; inset: 0; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-panel); color: var(--text-primary); font-family: var(--stack-num);
+  font-variant-numeric: tabular-nums; user-select: text;
+}
+.fq-root[data-dir="up"] { --fq-c: var(--up); }
+.fq-root[data-dir="down"] { --fq-c: var(--down); }
+.fq-box { display: flex; flex-direction: column; align-items: center; width: max-content; white-space: nowrap; line-height: 1.1; }
+.fq-tk { font-size: calc(var(--fq-f) * 0.8); letter-spacing: .06em; color: var(--text-primary); margin-bottom: calc(var(--fq-f) * 0.16); }
+.fq-px { font-size: var(--fq-f); letter-spacing: .02em; color: var(--fq-c); }
+.fq-ch { font-size: calc(var(--fq-f) * 0.42); letter-spacing: .02em; color: var(--fq-c); }
+.fq-px + .fq-ch { margin-top: calc(var(--fq-f) * 0.06); }
+/* the latest refresh failed: the last quote stays, dimmed (tooltip says why) */
+.fq-root.fq-err .fq-box { opacity: .5; }
