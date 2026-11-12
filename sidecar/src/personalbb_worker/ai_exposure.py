@@ -657,6 +657,10 @@ ROUTES: dict[str, dict[str, str]] = {
     "logos": {
         r"^/api/logo/([A-Za-z0-9.\-]+)$": NEVER,
     },
+    # TV: the channel handle is the user's own choice and each call fetches YouTube — never for the assistant
+    "livetv": {
+        r"^/api/tv/resolve$": NEVER,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.

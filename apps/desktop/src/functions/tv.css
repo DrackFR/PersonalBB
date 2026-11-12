@@ -1,0 +1,39 @@
+/* TV — Live TV: a video stage that fills the panel, and the channel settings (count, help, editable rows, add row,
+   Cancel / Save at the bottom). Toolbar (picker + Manage channels) uses the kit. */
+.tv-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg-sunken); }
+.tv-video, .tv-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg-sunken); object-fit: contain; }
+.tv-pick { min-width: 96px; max-width: 220px; }
+.tv-manage { color: var(--text-muted); }
+
+.tv-msg { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 46ch; padding: 24px 16px; color: var(--text-muted); text-align: center; }
+.tv-msg .ico { color: var(--text-faint); }
+.tv-msg-t { color: var(--text-secondary); font-size: var(--fs-md); }
+.tv-msg-d { line-height: 1.5; overflow-wrap: anywhere; }
+.tv-msg-a { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+.tv-empty { line-height: 1.6; }
+
+/* settings */
+.tv-settings { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg-panel); }
+.tv-settings > .sect { flex: none; padding: 8px 14px; font-size: var(--fs-sm); }
+.tv-set-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 22px 8px; }
+.tv-count { display: block; color: var(--text-primary); font-size: var(--fs-md); }
+.tv-help { margin: 6px 0 14px; max-width: 78ch; color: var(--text-secondary); line-height: 1.65; }
+.tv-help code { color: var(--text-primary); font-family: var(--mono); }
+.tv-table { display: flex; flex-direction: column; }
+.tv-head, .tv-row, .tv-add {
+  display: grid; grid-template-columns: minmax(90px, 1fr) minmax(158px, 0.8fr) minmax(140px, 1.7fr) 92px; align-items: center; gap: 10px;
+}
+.tv-head { padding: 0 0 6px; border-bottom: 1px solid var(--border); }
+.tv-rows { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
+.tv-row .field, .tv-add .field { width: 100%; height: var(--h-ctl-lg); }
+/* A stream link may carry a token: blurred until you point at it or edit it. */
+.tv-link:not(:focus):not(:hover) { filter: blur(4px); }
+.tv-row .field.bad { border-color: var(--down); }
+.tv-acts { display: flex; justify-content: flex-end; gap: 2px; }
+.tv-acts .ibtn:disabled { opacity: .3; cursor: default; }
+.tv-add { grid-template-columns: minmax(90px, 1fr) minmax(250px, 2.5fr) minmax(60px, 0.6fr) 92px; padding-top: 6px; }
+.tv-detected { color: var(--text-muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-add .btn { justify-self: end; }
+.tv-err { min-height: 18px; margin-top: 6px; color: var(--down); }
+.tv-foot { flex: none; display: flex; gap: 10px; padding: 14px 22px 18px; }
+.tv-foot .btn { min-width: 84px; height: var(--h-ctl-lg); }

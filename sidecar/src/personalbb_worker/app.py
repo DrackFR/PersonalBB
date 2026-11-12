@@ -706,6 +706,7 @@ ROUTE_MODULES = (
     "retstats",  # HRH return distribution, STAT return / risk statistics
     "orderbook",  # DOM market depth, TAS time & sales: Hyperliquid l2Book / recentTrades (DEMO3 = FIXTURE book)
     "logos",  # /api/logo/<ticker>: brapi company logo for the UI marks (cached image, never for ASK)
+    "livetv",  # TV: what a saved YouTube channel is broadcasting now (/api/tv/resolve)
 )
 
 

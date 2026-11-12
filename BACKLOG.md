@@ -527,3 +527,13 @@ editing a UI file.** Test instance 1447 / 18147 (`test-uirw`).
 | Checks | ui-rewrite | 2026-11-11: tsc clean, `node --run test` passes, build ok, boot JS 447.4 KB (budget ok; ASK now loads on demand from docview/tools), worker tests test_retstats/test_orderbook/test_logos + guard tests pass (166); full worker suite and Tauri window not run |
 | Open after the rewrite: screens only seen empty on fixtures need a look with live data; DOM ask-side bar alignment; MOST help text (new view segment); `QNT` is an alias only (`:alias on`); `account.css` `.usr-bar .acct-*` rules now dead; map tiles still use an invert filter chosen in TS (KRNS, AIR/SHIP) | ui-rewrite | open |
 | Dependency (CLAUDE.md §3 rule 5), approved by the user 2026-11-11: country flags from **flag-icons 7.6.0** (MIT), 39 SVGs copied into `apps/desktop/public/flags/` (no npm package) — emoji flags do not render on Windows and redrawing 39 flags is not worth it; plus company logos from the URL brapi already publishes (worker route `/api/logo/<ticker>`, nothing bundled). Record: `docs/dependencies.md` "UI assets" | ui-rewrite (uirw-assets) | done 2026-11-11 |
+
+## Live TV (`TV`) — claimed 2026-11-11 (session "live-tv")
+
+User request 2026-11-11 with two captures (settings view and player view). New files `apps/desktop/src/functions/tv.ts`
++ `tv.css`, worker `sidecar/src/personalbb_worker/livetv.py`; small appends to `app.py` ROUTE_MODULES, `ai_exposure.py`,
+`sync.ts` (synced key `pbb.tv.channels`) and the Tauri CSP (`media-src` for HLS, `frame-src` for YouTube embeds).
+
+| Item | Owner | Status |
+|---|---|---|
+| `TV`: user channels only (nothing bundled), up to 64, name + link; HLS `.m3u8` (WebView2 plays HLS natively, no hls.js), YouTube video, YouTube channel `@handle` stored as a handle and resolved to what is live at play time (`/api/tv/resolve`); picker + Manage channels; pop-out/resize come from the panel | live-tv | done 2026-11-11 (not committed) — tsc + `node --run test` + worker guard tests (114) + `test_livetv` pass; seen in a test instance (Edge 157 headless, both themes): `@SkyNews`/`@markets` resolve and play, an HLS test stream plays natively, add/reorder/save/picker work. **Not seen in the Tauri window**: the new CSP and YouTube embeds from `http://tauri.localhost` need a check in the built app |
