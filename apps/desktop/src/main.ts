@@ -28,6 +28,7 @@ import { startMarkets } from "./shell/markets";
 import { installSearch } from "./shell/search";
 import { openGallery, closeGallery } from "./shell/gallery";
 import { listenSettings, mountSettingsPage, openSettings } from "./settingsdialog";
+import { applyAppearance } from "./appearance";
 import { installSecurityActions } from "./secactions";
 import { ctxToCommand } from "./command";
 import { handleFavoriteKey } from "./shell/favorites";
@@ -50,6 +51,7 @@ let health: { ok: boolean; mode?: string; universe?: { tickers: string } } = { o
 
 document.documentElement.dataset.theme = settings.theme;
 applyFonts();
+applyAppearance(); // widget style, tab colour / shape, colour theme, snap to grid (appearance.ts)
 
 // A popped-out panel opens this same app with ?solo=<token>: one panel, no workspace controls.
 const solo = new URLSearchParams(location.search).get("solo");

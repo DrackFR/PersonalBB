@@ -14,6 +14,7 @@
 import "./settingsdialog.css";
 import { isTauri } from "./api";
 import { registry } from "./command";
+import { appearanceRows, workspaceRows } from "./appearance";
 import { setTheme, type Theme } from "./design/theme";
 import { t } from "./format";
 import { session } from "./login";
@@ -248,6 +249,10 @@ function general(body: HTMLElement, apply: (cmd: string) => void, repaint: () =>
     row(t("Paleta para daltonismo", "Colour-blind palette"), t("Alta e baixa em azul e laranja em vez de verde e vermelho.",
                                                                "Up and down in blue and orange instead of green and red."),
         seg(cb ? "cb" : "default", [["default", t("Padrão", "Default")], ["cb", t("Azul/laranja", "Blue/orange")]], (v) => apply(`:palette ${v}`))),
+    // Widget style, font, widget tab colour / shape, colour theme; then the workspace options (user captures 2026-11-12).
+    ...appearanceRows(row, repaint),
+    el("h3", { class: "sd-sec" }, t("Área de trabalho", "Workspace")),
+    ...workspaceRows(row, apply),
     el("h3", { class: "sd-sec" }, t("Preferências", "Preferences")),
     row(t("Idioma", "Language"), t("Idioma das telas, das funções e da análise.", "Language of the screens, functions and analysis."),
         seg(settings.lang === "en" ? "en" : "pt", [["pt", "Português"], ["en", "English"]], (v) => apply(`:lang ${v}`))),

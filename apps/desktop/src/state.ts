@@ -26,6 +26,22 @@ export interface Settings {
   shell?: number;
   /** Per-role fonts; a missing role (or source "default") inherits: body from the theme, the others from body. */
   fonts: Partial<Record<FontRole, RoleFont>>;
+  /** Appearance (Settings → Geral, appearance.ts): how much chrome widgets draw. "current" keeps the dividers, "quiet"
+   *  drops the decorative rules, "sheet" also drops table gridlines and blends headers into the panel. */
+  widgetStyle?: "current" | "quiet" | "sheet";
+  /** Fill of the selected tab inside widgets (tabs only; not buttons, chips or the workspace tabs). */
+  tabColor?: string;
+  /** Shape of the tabs inside widgets (panel tabs, page tabs, tab strips; buttons and chips keep theirs). */
+  tabShape?: "rounded" | "cut" | "square" | "pill" | "underline";
+  /** Active colour theme id ("default" = the plain dark/light tokens; built-ins and custom copies in appearance.ts). */
+  colorTheme?: string;
+  /** The user's own colour themes (copies of a built-in with edited colours). */
+  customThemes?: { id: string; name: string; base: "dark" | "light"; colors: Record<string, string> }[];
+  /** Workspace: double-click a widget title bar to fill the workspace (default on). */
+  dblFull?: boolean;
+  /** Workspace: free windows move and resize in steps of gridSize px. */
+  gridSnap?: boolean;
+  gridSize?: number;
   /** Legacy single font (before per-role fonts); read once by the migration below, no longer written. */
   fontSource?: "default" | "file" | "system";
   fontName?: string;

@@ -33,7 +33,7 @@ import { ribbonOn, setRibbon } from "./shell/ribbon";
 import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
          type Rect, type Side, type Target, type Tile } from "./tiling";
 import { GAP, OLD_GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
-         toBox, toPx, zoneAt, type Box, type Dir, type Px } from "./desktop";
+         toBox, toPx, zoneAt, gridMove, gridResize, type Box, type Dir, type Px } from "./desktop";
 
 /** Display label in the terminal convention (command.ts, shared with the screen kit): "PETR4 BZ Equity". */
 export { secLabel };
@@ -318,7 +318,8 @@ class Panel {
                                 onmousedown: () => this.mgr.activate(this) },
       this.titleEl, this.quoteEl, this.menuEl, this.tabsEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
     const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, .pcmd, .ptq, input, select");
-    this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo) this.mgr.toggleMax(this); });
+    // Double-click to fullscreen (Settings → Workspace, on by default).
+    this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo && settings.dblFull !== false) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("contextmenu", (e) => {
       if ((e.target as HTMLElement).closest("[data-sec], input")) return; // the header's security: secactions.ts
       e.preventDefault();
@@ -1782,6 +1783,7 @@ export class PanelManager {
       let b = clampMove({ l: px - grab.x, t: py - grab.y, w: size.w, h: size.h }, W, H);
       target = settings.snap ? this.snapTarget(p, px, py, shift, W, H) : null;
       if (settings.snap && !target) b = magnetMove(b, this.pxOthers(p, W, H), W, H);
+      if (settings.gridSnap && !target) b = gridMove(b, settings.gridSize ?? 5, W, H); // snap to grid wins over magnets
       box = b;
       this.setPx(p, b);
       const key = target ? JSON.stringify(target) : "";
@@ -1913,6 +1915,7 @@ export class PanelManager {
     const move = (ev: PointerEvent) => {
       b = resizePx(s, dir, ev.clientX - x0, ev.clientY - y0, W, H, minW, minH);
       if (settings.snap) b = magnetResize(b, dir, others, W, H, minW, minH);
+      if (settings.gridSnap) b = gridResize(b, dir, settings.gridSize ?? 5, W, H, minW, minH);
       this.setPx(p, b);
     };
     const up = () => {

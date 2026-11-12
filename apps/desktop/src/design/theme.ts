@@ -50,9 +50,14 @@ export function onThemeChange(fn: () => void): () => void {
   return () => mo.disconnect();
 }
 
+/** Window event fired by setTheme (detail: the new theme) before it saves. */
+export const THEME_SET = "pbb:theme-set";
+
 /** Applies and saves a theme (the top bar toggle, :theme, the settings screen all end here). */
 export function setTheme(th: Theme) {
   settings.theme = th;
   root().dataset.theme = th;
+  // appearance.ts drops a colour theme built on the other base (synchronous, so the save below keeps both).
+  window.dispatchEvent(new CustomEvent(THEME_SET, { detail: th }));
   saveSettings();
 }

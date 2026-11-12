@@ -133,13 +133,13 @@ body.dragging-panel iframe { pointer-events: none; }
 .ptab-l { overflow: hidden; text-overflow: ellipsis; }
 .ptab-fn { margin-right: 2px; color: var(--mnemonic); font-weight: 500; }
 .ptab:hover { background: var(--bg-hover); color: var(--text-primary); }
-.ptab.on { background: var(--accent-fill); color: var(--on-accent); }
+.ptab.on { background: var(--tab-fill, var(--accent-fill)); color: var(--on-tab, var(--on-accent)); }
 .ptab.on .ptab-fn { color: inherit; opacity: .85; }
 .ptab-x { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-right: -4px;
   border-radius: var(--r-xs); color: inherit; opacity: 0; }
 .ptab:hover .ptab-x, .ptab.on .ptab-x { opacity: .7; }
 .ptab-x:hover { opacity: 1; background: var(--bg-active); }
-.ptab.on .ptab-x:hover { background: var(--accent-fill-hover); }
+.ptab.on .ptab-x:hover { background: var(--tab-fill-hover, var(--accent-fill-hover)); }
 .ptab:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 /* dragging a tab: a bar before the tab it would land in front of */
 .ptab.pt-drop { box-shadow: inset 2px 0 0 var(--accent); }

@@ -74,7 +74,7 @@
   background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs); white-space: nowrap; cursor: pointer;
 }
 .tab:hover { background: color-mix(in srgb, var(--hdr) 86%, var(--text-primary)); color: var(--text-primary); }
-.tab:is(.on, [aria-selected="true"]) { background: var(--accent-fill); color: var(--on-accent); }
+.tab:is(.on, [aria-selected="true"]) { background: var(--tab-fill, var(--accent-fill)); color: var(--on-tab, var(--on-accent)); }
 .tab .n, .tab small { color: inherit; opacity: .7; font-size: var(--fs-xs); }
 
 /* ==== fields ======================================================================================================

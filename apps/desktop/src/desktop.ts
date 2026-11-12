@@ -111,6 +111,27 @@ export function magnetResize(b: Px, dir: Dir, others: Px[], W: number, H: number
   return { l, t, w, h };
 }
 
+/** Snap to grid (Settings → Workspace): a moving window's top-left corner lands on a multiple of `step` px. */
+export function gridMove(b: Px, step: number, W: number, H: number): Px {
+  if (!(step > 1)) return b;
+  const r = (v: number) => Math.round(v / step) * step;
+  return clampMove({ ...b, l: r(b.l), t: r(b.t) }, W, H);
+}
+
+/** Snap to grid while resizing: only the sides being dragged land on the grid (never below the minimum size, never
+ *  outside the desktop). */
+export function gridResize(b: Px, dir: Dir, step: number, W: number, H: number, minW: number, minH: number): Px {
+  if (!(step > 1)) return b;
+  const r = (v: number) => Math.round(v / step) * step;
+  let { l, t, w, h } = b;
+  const R = l + w, B = t + h;
+  if (dir.includes("e")) { const v = Math.min(r(R), W); if (v - l >= minW) w = v - l; }
+  if (dir.includes("s")) { const v = Math.min(r(B), H); if (v - t >= minH) h = v - t; }
+  if (dir.includes("w")) { const v = Math.max(r(l), 0); if (R - v >= minW) { l = v; w = R - v; } }
+  if (dir.includes("n")) { const v = Math.max(r(t), 0); if (B - v >= minH) { t = v; h = B - v; } }
+  return { l, t, w, h };
+}
+
 const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 

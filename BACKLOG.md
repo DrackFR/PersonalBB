@@ -547,3 +547,14 @@ BCB survey, so the code is `FQ` (title "Focus"). Files: new `functions/focus.ts`
 | Item | Owner | Status |
 |---|---|---|
 | `FQ`: one ticker, last price, % and change as large as the panel allows (fit by measuring the text); title bar overlays the quote and fades in only under the pointer (FnDef.bare); ticker from the title bar / group link as any security function; refresh every 60 s | focus-widget | done 2026-11-11 (not committed) — tsc clean, `node --run test` passes; live check on an isolated worker 18153 / UI 1453 (NVDA US up in green, PETR4 down in red, title bar shows on hover and fades out, ticker change from the command line, linked panel followed; test dirs deleted). Not checked: light theme, very small panels |
+
+## Settings: Appearance + Workspace customisation (user captures 2026-11-12) — claimed 2026-11-12 (session "settings-appearance")
+
+User request 2026-11-12 with two captures (Appearance: widget style, font, widget tab colour, widget tab shape, colour
+theme card; Workspace: double-click to fullscreen, snap windows to grid, grid size). Files: new
+`apps/desktop/src/appearance.ts` + `appearance.css`, rows in `settingsdialog.ts` (Geral), fields in `state.ts`, one
+hook in `design/theme.ts` (setTheme), drag/resize/dblclick hooks in `panels.ts`.
+
+| Item | Owner | Status |
+|---|---|---|
+| Geral → Appearance (widget style Current/Quiet/Single sheet, font, widget tab colour, widget tab shape, colour theme presets + custom copies with colour editor) and Workspace (double-click to fullscreen, snap to grid, grid size) | settings-appearance | done 2026-11-12 — tsc clean, `node --run test` passes; checked on an isolated UI 1455 / worker 18155 (PROFILE=test, state/data `test-appearance`): every row renders and saves, widget style quiet/sheet, tab colour + shape on tabs only (panel tabs, page tabs, tab-like segments, Monitor watchlist tabs — chips/buttons untouched, per user), colour theme presets + fork-on-edit custom copy, double-click to fullscreen on/off, snap to grid lands on the grid while dragging/resizing. Not checked: the Tauri settings window → main window sync (storage event), light-base custom themes in depth |
