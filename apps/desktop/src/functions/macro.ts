@@ -449,7 +449,7 @@ async function renderCountry(v: View, d: any) {
   }
   const sections: (HTMLElement | null)[] = [];
   if (d.groups.length) {
-    const head = el("tr", {}, el("th", {}, ""), ...[t("Indicador", "Indicator"), t("Último", "Last"), t("Unidade", "Unit"), t("Período", "Period"),
+    const head = el("tr", {}, el("th", { class: "rn" }, ""), ...[t("Indicador", "Indicator"), t("Último", "Last"), t("Unidade", "Unit"), t("Período", "Period"),
       t("Var.", "Chg"), "12 m", "", "Freq", t("Fonte", "Source")].map((x, i) => el("th", { class: [1, 4, 5].includes(i) ? "n" : "" }, x)));
     const tbl = el("table", { class: "grid mx" }, el("thead", {}, head), el("tbody", {}, ...body));
     numbered(tbl, trs, (i) => v.run(`SERIES ${flat[i].id}`));
@@ -669,7 +669,7 @@ register({
         const q = search.value.trim().toLowerCase();
         const evs = shown().filter((e: any) => (view === "list" || localDay(e) === day)
           && (!q || `${e.title[0]} ${e.title[1]} ${e.country} ${e.source ?? ""}`.toLowerCase().includes(q)));
-        const head = el("tr", {}, el("th", {}, ""), ...[t("Hora", "Time"), t("País", "Country"), t("Divulgação", "Release"), t("Período", "Period"),
+        const head = el("tr", {}, el("th", { class: "rn" }, ""), ...[t("Hora", "Time"), t("País", "Country"), t("Divulgação", "Release"), t("Período", "Period"),
           t("Atual", "Actual"), t("Consenso", "Consensus"), t("Anterior", "Previous"), t("Fonte", "Source")].map((x, i) => el("th", { class: i >= 4 && i <= 6 ? "n" : "" }, x)));
         const body: HTMLElement[] = [];
         const trs: HTMLTableRowElement[] = [];

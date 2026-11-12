@@ -15,7 +15,7 @@
 .top-pg { display: inline-flex; align-items: center; gap: 6px; }
 .top-more { color: var(--accent); cursor: pointer; text-transform: none; letter-spacing: 0; }
 .top-more:hover { text-decoration: underline; }
-.top-row { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0; padding: 7px 0 7px 4px; cursor: pointer; border-radius: var(--r-sm); }
+.top-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 7px 8px; cursor: pointer; border-radius: var(--r-sm); }
 .top-row:hover { background: var(--bg-hover); }
 .top-n { color: var(--text-faint); text-align: right; padding-right: 8px; font-size: var(--fs-sm); line-height: 1.6; }
 .top-hl { font-size: var(--fs-md); line-height: 1.35; color: var(--text-primary); }

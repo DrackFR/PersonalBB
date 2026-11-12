@@ -315,7 +315,7 @@ function legsPage(d: Ostr, apply: (legs: Record<string, unknown>[] | null) => vo
       eds.length ? el("div", { class: "ostr-edit-wrap" }, el("table", { class: "grid lined ostr-ed" },
         el("thead", {}, el("tr", {}, ...hd.map((h) => el("th", {}, h)))),
         el("tbody", {}, ...eds.map((e, i) => el("tr", {},
-          el("td", { class: "rn" }, String(i + 1)),
+          el("td", { class: "rn rn-keep" }, String(i + 1)),
           el("td", {}, inp(e.qty, "qty", (v) => (e.qty = v), "field num")),
           el("td", {}, sel(e.kind, (v) => (e.kind = v as "call" | "put"))),
           el("td", {}, inp(e.strike, "strike", (v) => (e.strike = v), "field num w")),

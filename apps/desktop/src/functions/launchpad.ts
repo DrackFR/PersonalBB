@@ -771,7 +771,7 @@ register({
         });
       }
       const tbl = el("table", { class: "grid wmon wmon-groups", role: "grid" });
-      const head = el("tr", {}, el("th", {}, ""), cols.map((c) => el("th", {
+      const head = el("tr", {}, el("th", { class: "rn" }, ""), cols.map((c) => el("th", {
         class: [c.num ? "n" : "", c.key !== "del" && c.key !== "spark" ? "sortable" : "", c.key === "r1d" ? "wmon-rank" : ""].join(" "),
         "aria-sort": sort?.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : "none",
         title: c.key === "r1d" ? t("Coluna que define os grupos · clique para ordenar dentro de cada grupo", "Column that defines the groups · click to sort within each group") : c.headTitle,

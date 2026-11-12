@@ -192,6 +192,9 @@ table.grid td:first-child { color: var(--text-primary); }
 table.grid td.lbl, .lbl { color: var(--text-secondary); }
 table.grid td.rn { width: 1%; padding-right: 6px; color: var(--text-muted); font-size: var(--fs-sm); text-align: right; }
 table.grid td.rn + td { color: var(--text-primary); font-weight: 500; }
+/* Row-number columns ("1)", "2)"…) are hidden in every panel (user, 2026-11-12). The cells stay in the DOM so column
+   indices, resizing and "<n> <GO>" row picking keep working; .rn-keep marks a cell in that slot that is not a number. */
+table.grid :is(th, td).rn:not(.rn-keep) { display: none; }
 table.grid tr:hover > td { background: var(--bg-hover); }
 table.grid tr.sel > td { background: var(--accent-soft); }
 table.grid tr.sel > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }

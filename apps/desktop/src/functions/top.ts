@@ -106,7 +106,6 @@ register({
         const rv = rated(vd, prefs);
         const meta = [code(g.publisher ?? ""), clock(g.published_at ?? g.latest)].filter(Boolean).join(" · ");
         return el("div", { class: `top-row ${relClass(rv)}`, role: "button", onclick: () => openStory(v, shown, i, prefs), title: rv?.why ? `${rv.score}/5 — ${rv.why}` : g.title },
-          el("span", { class: "top-n nmark" }, `${i + 1})`),
           el("div", { class: "top-body" },
             el("div", { class: `top-hl ${relClass(rv)}` }, ...headlineText(g.title, vd, prefs)),
             el("div", { class: "top-sum" }, g.summary ? `${String(g.summary).slice(0, 400)} ` : "", el("span", { class: "top-src", title: g.publisher }, meta))));

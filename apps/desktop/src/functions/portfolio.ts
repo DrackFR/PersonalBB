@@ -418,7 +418,7 @@ register({
     const cell = (label: string, input: HTMLElement) => el("td", {}, el("label", { class: "pf-in" }, el("span", { class: "pf-in-l" }, label), input));
     const form = el("table", { class: "grid lined pf-entry", role: "form", "aria-label": t("Novo lançamento", "New entry") },
       el("tbody", {}, el("tr", {},
-        el("td", { class: "rn" }, "+"),
+        el("td", { class: "rn rn-keep" }, "+"),
         cell(t("Tipo", "Kind"), kind), cell(t("Data", "Date"), f.trade_date), cell(t("Conta", "Account"), f.account),
         cell("Ticker", f.ticker), cell(t("Qtde", "Qty"), f.qty), cell(t("Preço", "Price"), f.price),
         cell(t("Valor", "Amount"), f.amount), cell(t("Nota", "Note"), f.note),
