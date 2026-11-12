@@ -661,6 +661,13 @@ ROUTES: dict[str, dict[str, str]] = {
     "livetv": {
         r"^/api/tv/resolve$": NEVER,
     },
+    # AIP (AF-3): the user's saved AI panels — user-authored definitions; /data re-runs their bindings (never for ASK)
+    "aipanels": {
+        r"^/api/aipanel$": NEVER,
+        r"^/api/aipanel/([0-9a-f]{16})$": NEVER,
+        r"^/api/aipanel/([0-9a-f]{16})/data$": NEVER,
+        r"^/api/aipanel/draft/([0-9a-f]{16})/([0-9a-f]{16})/data$": NEVER,  # AF-4: a draft read from its conversation
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1051,6 +1058,7 @@ TABLES: dict[str, str] = {
     # the assistant's own usage log and conversations (ai.OWN_TABLES)
     "ai_usage": NEVER, "ai_conv": NEVER,
     "ai_workflow": NEVER,  # aiworkflows.py: the user's saved ASK workflows (user-written; ASK never reads them via QL)
+    "ai_panel": NEVER, "ai_panel_version": NEVER,  # aipanels.py (AF-3): the user's saved AI panels and their versions
     "ai_reservation": NEVER,  # aibudget.py (C14): cost reservations of the model calls (the spend ledger's other half)
     # routines.py: the user's command routines and their run log (side-effect automation: never for ASK)
     "routine": NEVER, "routine_run": NEVER,

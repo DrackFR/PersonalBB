@@ -1,33 +1,28 @@
-/* SEAR: AI search page. Search field + page tabs on top, then the sections as result lists (reference 9: title,
-   muted description, mnemonic) and tables with relevance bars. Tokens only; one rule set for both themes. */
+/* SEAR: AI search page, one clean column. Query field + primary button on top, page tabs, then sections (.sect) holding
+   tables (table.grid with relevance bars) or quiet result rows (title, muted text, mnemonic in .mn). Tokens + kit only. */
 .sr-head { font: var(--fs)/1.3 var(--sans); }
-.sr-qbar { display: flex; padding: 8px var(--pad) 4px; }
+.sr-qbar { display: flex; gap: 6px; padding: 8px var(--pad) 6px; }
 .sr-q { flex: 1; min-width: 0; font-size: var(--fs-md); }
 .sr-tabs { display: flex; align-items: center; gap: 2px; }
-.sr-tabs .fa-act { margin-left: 8px; }
 .sr-gap { flex: 1; }
-.sr-th { font-size: var(--fs-sm); filter: grayscale(1); }
 .sr-page { max-width: 1150px; padding: 8px var(--pad) 16px; font-size: var(--fs); line-height: 1.4; color: var(--text-primary); }
-.sr-sec { margin: 6px 0 16px; }
-.sr-sh { margin: 0 0 4px; padding: 3px 0; border-bottom: 1px solid var(--border-faint); font-size: var(--fs-xs); letter-spacing: var(--ls-caps);
-  text-transform: uppercase; color: var(--text-muted); }
-.sr-fn { color: var(--mnemonic); cursor: pointer; }
-.sr-fn:hover { text-decoration: underline; }
+.sr-sec { margin: 0 0 16px; }
+.sr-sh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+.sr-sh .btn { text-transform: none; }
 table.sr-tbl { min-width: 70%; width: auto; }
 .sr-tbl td { white-space: nowrap; }
 .sr-tbl tr.link { cursor: pointer; }
 .sr-r { width: 1%; }
-.sr-no { display: inline-block; min-width: 26px; color: var(--text-muted); }
 .sr-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 13px; vertical-align: -1px; }
 .sr-bars i { width: 3px; background: var(--border-strong); }
 .sr-bars i.on { background: var(--accent); }
-.sr-item { margin: 0 0 12px; padding: 6px 8px; border-radius: var(--r-md); }
+.sr-item { margin: 0 0 4px; padding: 6px 8px; border-radius: var(--r-md); }
 .sr-item.link { cursor: pointer; }
 .sr-item.link:hover { background: var(--bg-hover); }
 .sr-item.link:hover .sr-t { color: var(--accent); }
-.sr-ans { border: 1px solid var(--border); background: var(--bg-raised); }
+.sr-ans { margin-bottom: 14px; border: 1px solid var(--border); background: var(--bg-raised); }
 .sr-t { color: var(--text-primary); font-weight: 500; }
-.sr-tag { color: var(--mnemonic); font-weight: 400; font-size: var(--fs-sm); }
+.sr-tag { color: var(--text-muted); font-weight: 400; font-size: var(--fs-sm); }
 .sr-x { color: var(--text-secondary); line-height: 1.45; }
 .sr-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
 .sr-mk { color: var(--text-muted); }
@@ -36,5 +31,4 @@ table.sr-tbl { min-width: 70%; width: auto; }
 .sr-src { margin-top: 18px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; }
 .sr-wait { color: var(--text-secondary); margin: 4px 0 8px; }
 .sr-log { color: var(--text-muted); font: var(--fs-sm)/1.6 var(--mono); }
-.sr-empty { color: var(--text-secondary); }
-.sr-ex { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.sr-empty { margin: 8px 0; }

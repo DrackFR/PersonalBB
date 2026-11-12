@@ -1,5 +1,6 @@
 // Structured output of ASK (OB-5.3) and screen awareness helpers (OB-5.5):
-//  * chart and table cards for the rows the worker validated (ai.py clean_chart / clean_table). Time series go through
+//  * chart and table cards for the rows the worker validated (ai.py clean_chart / clean_table), shown inline in the
+//    answer or, in a wide ASK panel, in the outputs canvas (CardOpts.fill: the card fills the pane). Time series go through
 //    the terminal's own lightweight-charts setup (charts.ts makeChart, loaded on first use); categories and scatter
 //    through a small SVG drawn with the catchart.css classes; tables through ui.ts table() with CSV export. Model text
 //    is always written with el() (text nodes), never as markup;
@@ -21,7 +22,7 @@ import { cssVar, onThemeChange, tokens } from "../design/theme";
 
 // ------------------------------------------------------------------ shapes (as the worker sends them)
 
-export interface OutSource { n?: number; route: string; command?: string | null; personal?: boolean }
+export interface OutSource { n?: number; route: string; command?: string | null; personal?: boolean; label?: string | null }
 export interface ChartSpec {
   id?: string;
   chart_type: "line" | "bar" | "scatter" | "area";
@@ -205,18 +206,19 @@ function drawSvg(spec: ChartSpec, W: number, H: number): SVGElement {
   return root;
 }
 
-function chartBody(v: View, spec: ChartSpec, height = 220): HTMLElement {
-  const box = el("div", { class: "cc-box aio-chart", style: { height: `${height}px` } });
+/** The drawing. Its height comes from the CSS: 220 px in the answer; fill = the rest of the card or panel (.aio-fill). */
+export function chartBody(v: View, spec: ChartSpec, fill = false): HTMLElement {
+  const box = el("div", { class: `cc-box aio-cbox${fill ? " aio-fill" : ""}` });
   const pts = asTimeSeries(spec);
   if (pts) {
     drawTime(v, box, spec, pts).catch((e) => box.replaceChildren(el("div", { class: "down" }, String(e?.message ?? e))));
   } else {
-    let last = 0;
+    let last = "";
     const paint = () => {
-      const w = Math.round(box.clientWidth);
-      if (!w || w === last) return;
-      last = w;
-      box.replaceChildren(drawSvg(spec, w, height));
+      const w = Math.round(box.clientWidth), h = Math.round(box.clientHeight) || 220;
+      if (!w || `${w}x${h}` === last) return;
+      last = `${w}x${h}`;
+      box.replaceChildren(drawSvg(spec, w, h));
     };
     const ro = new ResizeObserver(() => { if (box.isConnected) paint(); });
     ro.observe(box);
@@ -238,11 +240,11 @@ export function inertExport(d: ExportData): ExportData {
   return { ...d, header: d.header.map((h) => String(inertCell(h))), rows: d.rows.map((r) => r.map(inertCell)) };
 }
 
-function chartExport(spec: ChartSpec): ExportData {
+export function chartExport(spec: ChartSpec): ExportData {
   return inertExport({ name: fileName(spec.title), header: [spec.x_key, ...spec.y_keys], rows: spec.data.map((r) => [r[spec.x_key], ...spec.y_keys.map((k) => r[k])]) });
 }
 
-const tableExportOf = (spec: TableSpec): ExportData => inertExport(tableExport(fileName(spec.title), spec.rows, tableCols(spec)));
+export const tableExportOf = (spec: TableSpec): ExportData => inertExport(tableExport(fileName(spec.title), spec.rows, tableCols(spec)));
 
 function tableCols(spec: TableSpec): Col<Record<string, any>>[] {
   return spec.columns.map((c) => ({
@@ -256,7 +258,7 @@ function tableCols(spec: TableSpec): Col<Record<string, any>>[] {
   }));
 }
 
-function tableBody(spec: TableSpec): HTMLElement {
+export function tableBody(spec: TableSpec): HTMLElement {
   return el("div", { class: "aio-tbl" }, table(spec.rows, tableCols(spec), { sortable: true }));
 }
 
@@ -271,14 +273,16 @@ export interface CardOpts {
   /** Opens a command in a new panel beside ASK. */
   open: (cmd: string) => void;
   allowPortfolio: () => boolean;
-  /** Citation chip click: focus the call in the sources list. */
+  /** Citation chip click: focus the call in the answer's step list. */
   onSource?: (n: number) => void;
+  /** The card fills its container (ASK's outputs canvas): the chart or table takes the height left. */
+  fill?: boolean;
 }
 
 /** A chart or table of an answer: title, source tag, the drawing, then Export CSV and "Abrir como painel". */
 export function outputCard(v: View, o: OutSpec, opts: CardOpts): HTMLElement {
   const isChart = o.kind === "chart";
-  const body = isChart ? chartBody(v, o as ChartSpec) : tableBody(o as TableSpec);
+  const body = isChart ? chartBody(v, o as ChartSpec, !!opts.fill) : tableBody(o as TableSpec);
   const src = o.source;
   const openBtn = el("button", { class: "ai-act-b" }, t("Abrir como painel", "Open as panel")) as HTMLButtonElement;
   const why = openBlocked(src, opts.allowPortfolio());
@@ -294,12 +298,14 @@ export function outputCard(v: View, o: OutSpec, opts: CardOpts): HTMLElement {
                                                                           src?.route ? [`${t("fonte", "source")}: ${src.route}`] : []) },
                  t("Exportar CSV", "Export CSV"));
   const n = isChart ? (o as ChartSpec).data.length : (o as TableSpec).rows.length;
-  return el("div", { class: `aio-card aio-${o.kind}` },
+  // the source's citation number as the same numbered chip the answer text uses (ai.css .ai-sc)
+  const cite = src?.n != null ? el("span", { class: "ai-sc", role: "button", tabindex: "0", title: `${t("fonte", "source")} ${src.n}: ${src.route}`,
+                                             onclick: () => opts.onSource?.(src.n!), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") opts.onSource?.(src.n!); } }, String(src.n)) : null;
+  return el("div", { class: `aio-card aio-${o.kind}${opts.fill ? " aio-fill" : ""}` },
     el("div", { class: "aio-h" },
-      el("b", {}, o.title),
-      src?.n != null ? el("span", { class: "ai-cite", title: src.route, onclick: () => opts.onSource?.(src.n!) }, `T${src.n}`) : null,
+      el("b", { title: o.title }, o.title), cite,
       el("span", { class: "aio-n" }, `${n} ${isChart ? t("pontos", "points") : t("linhas", "rows")}`),
-      el("span", { style: { flex: "1" } }), csv, openBtn),
+      el("span", { class: "tb-spacer" }), csv, openBtn),
     body);
 }
 
@@ -382,7 +388,7 @@ register({
     v.status({ source: spec.source?.route ?? "ASK", base: note, badge: note.startsWith(t("dados atuais", "current data")) ? "fresh" : "stale" });
     v.setExport(() => (isChart ? chartExport(spec) : tableExportOf(spec)));
     v.body.replaceChildren(el("div", { class: "aio-panel" }, el("div", { class: "aio-h" }, el("b", {}, spec.title), el("span", { class: "aio-n" }, note)),
-      isChart ? chartBody(v, spec, Math.max(240, v.body.clientHeight - 60)) : tableBody(spec)));
+      isChart ? chartBody(v, spec, true) : tableBody(spec)));
   },
 });
 
@@ -398,7 +404,7 @@ export interface PanelInfo { slot: number; fn: string; security?: string; tails?
 export const PERSONAL_FNS = new Set([
   "LEDGER", "PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LIQ", "VTGT", "TESE", "DECI", "SALT", "ALRT", "W",
   "FAV", "ALGO", "DCF", "PLAN", "CIX", "SNAP", "DVDCAL", "NEFIN", "NSIG", "FFLD", "BTST", "FACT", "OBT", "HIVG",
-  "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT",
+  "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT", "AIP",
 ]);
 // Panels sent by name only, whatever the opt-in (the worker's SYSTEM_FNS drops the rest).
 export const SYSTEM_FNS = new Set(["RTN", "ROUTINES", "ROTINAS"]);  // RTN and its aliases

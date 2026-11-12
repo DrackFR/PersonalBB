@@ -64,7 +64,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 :root .titlebar, :root .ptitle, :root .pact, :root .menu, :root table.grid th, :root table.ai-tbl th, :root .sect,
 :root table.grid.mx tr.gh td, :root table.grid tr.wmon-grp td, :root .card-h, :root .tabs .tab,
 :root .help h3, :root .tl-h, :root .gmm-sect, :root .gmm-head, :root .mmap-head, :root .clock-id, :root .ai-h,
-:root .ai-word, :root .ai-sheet-h b { font-family: var(--stack-head); }
+:root .ai-sheet-h b { font-family: var(--stack-head); }
 /* numbers: numeric cells and figures. Once a numbers font is chosen they all get tabular figures, so a proportional
    font still lines up in columns and does not jitter on refresh. */
 :root .num, :root td.n, :root .pquote .v, :root .hero .px, :root .tile .v, :root .kpi-v, :root .gmm-big, :root .gmm-foot,

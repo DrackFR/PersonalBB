@@ -763,6 +763,13 @@ class Panel {
       { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
       ...(this.s.ctx?.security ? [{ label: t("Funções relacionadas…", "Related functions…"), run: () => this.openRelatedMenu(this.secSel) }] : []),
       { label: t("Linha de comando do painel (>)", "Panel command line (>)"), run: () => this.openCmd() },
+      // AF-4 (aiscreen-ui): "Ask AI about this panel" — functions/ai.ts takes the panel's mark (data-ask-ref, stable while
+      // panels are renumbered) and command; not on ASK, SEAR, RTN or a panel popped out / of a popped-out window.
+      ...(this.s.ctx && !this.mgr.solo && !this.s.detached && !["ASK", "SEAR", "RTN", "ROUTINES", "ROTINAS"].includes(this.s.ctx.fn)
+        ? [{ label: t("Perguntar à IA sobre este painel", "Ask AI about this panel"), run: () => {
+            this.root.dataset.askRef ||= `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+            window.dispatchEvent(new CustomEvent("pbb:ask-about-panel", { detail: { ref: this.root.dataset.askRef, label: ctxToCommand(this.s.ctx!) } }));
+          } }] : []),
       ...(this.gear ? [{ label: `${this.gear.title}…`, run: () => this.gear?.fn(this.gearBtn.hidden ? this.optsBtn : this.gearBtn) }] : []),
       ...(this.mgr.solo ? (winModeOn() ? [] : [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }])
         : [...(settings.snap ? [{ label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),

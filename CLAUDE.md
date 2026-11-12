@@ -66,7 +66,9 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
 - Worker: Python stdlib is the **default, not a rigid rule**; third-party libraries (pydantic, numpy, pandas, scipy,
   statsmodels…) are **allowed** since 2026-11-09 (user decision) under the rules in section 3 — but **always ask the
   user before adding any new dependency** (see section 3). UI: TypeScript; functions
-  auto-register from `apps/desktop/src/functions/*.ts`; design for the two themes with `--bb-*` tokens.
+  auto-register from `apps/desktop/src/functions/*.ts`; design for the two themes with the tokens of
+  `apps/desktop/src/design/tokens.css` and the kit classes (contract: `docs/ui-design-system.md`; the old `--bb-*`
+  tokens were removed on 2026-11-11).
 - ASK exposure policy (`sidecar/src/personalbb_worker/ai_exposure.py`): the assistant reads only routes, tables and
   kv namespaces classified there — `public` (always), `personal` (only with the ASK → Ajustes opt-in), `never`
   (secrets, account, settings, diagnostics, side-effect jobs). **Unclassified = refused**, and `test_ai_exposure`

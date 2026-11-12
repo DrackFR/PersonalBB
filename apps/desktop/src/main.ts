@@ -260,6 +260,61 @@ if (settingsCmd) {
     openWorkspace(name);
   });
 
+  // ---- AF-4 (aiscreen-ui): ASK builds whole workspaces (functions/ai.ts ASK_WORKSPACE_EVENT, docs/ai-screens.md §1).
+  // ASK sends the parsed panels; this stores them as a user workspace under a free name and adds its tab WITHOUT
+  // switching to it (switching disposes the ASK panel mid-answer). op "find": the result for a workspace already
+  // stored under `name` (a replayed answer). Undo asks first when the workspace's panels changed since.
+  window.addEventListener("pbb:ask-workspace", (e) => {
+    type WsPanel = ViewDef["panels"][number];
+    type WsTree = NonNullable<ViewDef["tree"]>;
+    const d = (e as CustomEvent).detail as { op: "create" | "find"; name: string; layout: string; skipped: string[];
+                                              panels: { command: string; ctx: WsPanel["ctx"]; group: string | null }[]; handled?: boolean; result?: unknown };
+    if (solo) return;                                   // popped-out window: ASK offers a button and says where
+    d.handled = true;
+    const panels: WsPanel[] = (d.panels ?? []).filter((x) => x.ctx?.fn).slice(0, 8).map((x, i) => ({
+      id: i + 1, group: (x.group && /^[A-F]$/.test(x.group) ? x.group : null) as WsPanel["group"], pinned: false,
+      ctx: { fn: x.ctx!.fn, security: x.ctx!.security, tails: [...(x.ctx!.tails ?? [])] }, back: [] }));
+    const n = panels.length;
+    // layout: auto = the arrangement recipes use for that count; a preset that does not fit the count falls back to it
+    const fits = d.layout === "cols" ? n >= 2 && n <= 4 : d.layout === "1p2" ? n === 3 : d.layout === "2x2" ? n === 4 : false;
+    const row = (ids: number[]): WsTree => (ids.length === 1 ? { t: "leaf", id: ids[0] }
+      : { t: "split", dir: "row", r: 1 / ids.length, a: { t: "leaf", id: ids[0] }, b: row(ids.slice(1)) });
+    const view: ViewDef = !fits ? { layout: n === 3 ? "1p2" : n === 4 ? "2x2" : "auto", panels }
+      : d.layout === "cols" ? (n === 3 ? { layout: "3x1", panels } : { layout: "auto", panels, tree: row(panels.map((p) => p.id)) })
+      : { layout: d.layout as ViewDef["layout"], panels };
+    const sig = (v: ViewDef) => JSON.stringify(v.panels.map((p) => [p.group, p.ctx?.fn, p.ctx?.security ?? null, p.ctx?.tails ?? []]));
+    const result = (name: string) => ({
+      name, created: n, skipped: [] as string[],
+      exists: () => name in userViews,
+      open: () => { if (name in userViews) openWorkspace(name); },
+      undo: (): boolean => {
+        if (!(name in userViews)) return true;
+        const now = name === currentView ? mgr.snapshot() : userViews[name];
+        if (sig(now) !== sig(view) && !confirm(t(`O workspace “${name}” mudou desde que o ASK o criou. Excluir mesmo assim?`,
+                                                 `The workspace “${name}” has changed since ASK created it. Delete it anyway?`))) return false;
+        const next = neighbour(name);
+        delete userViews[name];
+        save("pbb.views", userViews);
+        openTabs = openTabs.filter((x) => x !== name);
+        saveTabs();
+        if (name === currentView) openWorkspace(wsExists(next) ? next : "Main", false);
+        else paintChrome();
+        return true;
+      },
+    });
+    if (d.op === "find") { d.result = d.name in userViews && !(d.name in VIEWS) ? result(d.name) : null; return; }
+    if (!n) { d.result = { ...result(""), created: 0 }; return; }
+    const base = String(d.name ?? "").trim().slice(0, 40) || "ASK";
+    let name = base;
+    for (let k = 2; wsExists(name); k++) name = `${base} ${k}`;
+    userViews[name] = structuredClone(view);
+    save("pbb.views", userViews);
+    ensureTab(name);
+    paintChrome();
+    d.result = result(name);
+  });
+  // ---- end AF-4
+
   function nextWorkspaceName(): string {
     const taken = new Set(workspaces().map((w) => w.name));
     for (let n = 1; ; n++) if (!taken.has(`Workspace ${n}`)) return `Workspace ${n}`;

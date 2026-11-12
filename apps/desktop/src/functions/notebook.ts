@@ -5,7 +5,7 @@
 // examples shipped in notebooks/, running servers, then Read me, Packages and the Data catalogue) and the list at the
 // right (row numbers, double-click or Enter to open). The worker keeps notebooks as single files in one folder, so the
 // "projects" of the reference are notebook files here; it has no delete, duplicate, send or receive.
-import "./ai.css";
+import "./notebook.css";
 import { api, post } from "../api";
 import { register } from "../command";
 import { big, t } from "../format";

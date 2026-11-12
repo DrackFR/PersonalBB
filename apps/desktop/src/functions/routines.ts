@@ -11,9 +11,10 @@ import { api, post, qs } from "../api";
 import { ctxToCommand, register, registry } from "../command";
 import { dateTime, t } from "../format";
 import { load, save } from "../state";
-import type { Ctx, ExportData, StatusInfo, View } from "../types";
+import type { Ctx, StatusInfo } from "../types";
 import { downloadCsv, el, fill, showError, toast } from "../ui";
 import { resolveListId, watchListTickers } from "./launchpad";
+import { embedFunction, openCommand } from "./embed";
 import { cardRunRefusal, runRoutineWith, validate, type Expansion, type LineError, type Rendered, type RunDeps, type RunResult,
          type RunStatus, type StepState } from "../routinerun";
 
@@ -96,36 +97,20 @@ class OutputHost {
     this.el.append(card);
     card.scrollIntoView?.({ block: "nearest" });
 
-    let exporter: (() => ExportData) | null = null;
-    let badge: StatusInfo["badge"];
-    let ctl = new AbortController();
-    let disposers: (() => void)[] = [];
-    const dispose = () => {
-      ctl.abort();
-      disposers.forEach((d) => { try { d(); } catch { /* ignore */ } });
-      disposers = [];
-    };
-    const onStepAbort = () => ctl.abort();
+    const emb = embedFunction({
+      panelId: this.panelId, body, tool,
+      status: (s: StatusInfo) => {
+        stat.textContent = [s.source && `${t("fonte", "source")} ${s.source}`, s.ingested && `${t("ingerido", "ingested")} ${dateTime(s.ingested)}`, s.base, s.badgeText ?? s.badge]
+          .filter(Boolean).join(" · ");
+      },
+      subtitle: (s) => { sub.textContent = s; },
+      run: (x) => this.openFromCard(x),
+      link: () => toast(t("Saída de rotina não tem grupo de vínculo — use Abrir ▸", "A routine output has no link group — use Open ▸")),
+    });
+    const dispose = () => emb.dispose();
+    const onStepAbort = () => emb.abort();
     signal.addEventListener("abort", onStepAbort, { once: true });
-    const mount = (c: Ctx) => {
-      dispose();
-      ctl = new AbortController();
-      const view: View = {
-        panelId: this.panelId, ctx: c, body, tool, signal: ctl.signal,
-        status: (s) => {
-          badge = s.badge;
-          stat.textContent = [s.source && `${t("fonte", "source")} ${s.source}`, s.ingested && `${t("ingerido", "ingested")} ${dateTime(s.ingested)}`, s.base, s.badgeText ?? s.badge]
-            .filter(Boolean).join(" · ");
-        },
-        subtitle: (s) => { sub.textContent = s; },
-        run: (x) => this.openFromCard(x),
-        retail: (tails) => { void mount({ ...c, tails }); },
-        link: () => toast(t("Saída de rotina não tem grupo de vínculo — use Abrir ▸", "A routine output has no link group — use Open ▸")),
-        setExport: (fn) => { exporter = fn; },
-        onDispose: (fn) => { disposers.push(fn); },
-      };
-      return Promise.resolve(def.render(view));
-    };
+    const mount = (c: Ctx) => emb.mount(c);
     const entry = {
       card,
       dispose: () => {
@@ -145,16 +130,16 @@ class OutputHost {
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
       body.replaceChildren(el("div", { class: "err" }, errMsg(e)));
-      return { exporter, error: errMsg(e) };
+      return { exporter: emb.exporter, error: errMsg(e) };
     } finally {
       signal.removeEventListener("abort", onStepAbort);
     }
     const err = body.querySelector(".err");
-    if (badge === "error" || err) {
+    if (emb.badge === "error" || err) {
       card.classList.add("rtn-card-err");
-      return { exporter, error: (err?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || t("erro", "error") };
+      return { exporter: emb.exporter, error: (err?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || t("erro", "error") };
     }
-    return { exporter };
+    return { exporter: emb.exporter };
   }
 }
 
@@ -170,15 +155,6 @@ function idle(body: HTMLElement, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Open a command in a new panel of the main window (the shell's open-panel event, shared with ASK); in a popped-out
- *  window, a tab of this panel. */
-function openCommand(cmd: string, ctx?: Ctx, openTab?: (ctx: Ctx) => void) {
-  const d: { command: string; where: "new"; avoid: number[]; handled?: boolean } = { command: cmd, where: "new", avoid: [] };
-  window.dispatchEvent(new CustomEvent("pbb:ask-open", { detail: d }));  // functions/ai.ts ASK_OPEN_EVENT, main.ts listener
-  if (d.handled) return;
-  if (ctx && openTab) openTab(ctx);
-  else toast(t(`Digite ${cmd} na barra de comando`, `Type ${cmd} in the command bar`));
-}
 
 // ------------------------------------------------------------------ dependencies and the hook
 

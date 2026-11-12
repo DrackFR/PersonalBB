@@ -1,0 +1,871 @@
+"""AI panels (AF-3, docs/ai-panels.md): screens ASK assembles from a declarative spec, saved and refreshed without AI.
+
+The model never writes markup or code: it writes a spec (title, optional security, 1–12 blocks of type kpi, chart,
+table, text or function), each data block bound to a GET route of this worker or a read-only SQL query. This module
+
+  * validates the spec (clean_spec: structure only, every problem named);
+  * resolves it (resolve): each distinct binding runs once, in parallel (capped like ASK's tool pool), through
+    ai.api_get / ai.run_sql — the exposure policy, the portfolio opt-in from ASK settings and the side-effect refusal
+    apply on every resolve, refreshes of saved panels included — then each block's rows are found by a path and
+    checked with ai.clean_chart / ai.clean_table rules. A block that fails carries {error, reason} and the rest of
+    the panel still resolves;
+  * stores what the user saves (ai_panel, previous specs in ai_panel_version; class never for the assistant) and
+    serves the routes the AIP function and ASK's canvas use.
+
+`build_panel` (ASK's output tool, ai.py) calls build(): a spec that does not validate or resolve goes back to the model
+with what was found at each path, so it can correct it. Nothing is saved by the model.
+"""
+
+import json
+import math
+import re
+import threading
+import urllib.parse
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from . import ai, ai_exposure, store
+from .net import SourceError, now_iso
+
+SPEC_VERSION = 1
+MAX_BLOCKS = 12
+MAX_BINDINGS = 8          # distinct data sources per panel
+MAX_PANELS = 200          # saved panels
+MAX_VERSIONS = 20         # previous specs kept per panel
+MAX_SPEC_CHARS = 16_000   # a cleaned spec's JSON (it also goes into an ASK question's context when attached)
+MAX_SQL = 2_000
+MAX_SQL_ROWS = 2_000      # a chart's limit (ai.MAX_CHART_ROWS)
+DEFAULT_SQL_ROWS = 300
+POOL = 4                  # parallel bindings, as ASK's tool pool
+TYPES = ("kpi", "chart", "table", "text", "function")
+DEFAULT_W = {"kpi": 3, "chart": 6, "table": 6, "text": 12, "function": 6}
+HEIGHTS = ("s", "m", "l")
+KPI_FORMATS = ("number", "percent", "text", "date")
+REASONS = ("personal", "refused", "not_found", "shape", "failed")
+SEC = "{SEC}"
+_SEC_SQL = re.compile(r"[:@$]sec\b", re.I)
+
+_ID = re.compile(r"^[0-9a-f]{16}$")
+_BLOCK_ID = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
+_TICKER = re.compile(r"^[A-Z0-9^][A-Z0-9.:^=_\-]{0,23}$")
+_INT = re.compile(r"^-?\d{1,9}$")
+_NOT_EMBEDDABLE = {"AIP"}   # a panel inside a panel
+
+_lock = threading.Lock()
+_ready = False
+
+
+class ShapeError(ValueError):
+    """A path or key that does not fit the data (reason "shape"); the message names what is there."""
+
+
+# ------------------------------------------------------------------ storage
+
+def _db():
+    global _ready
+    conn = store.db()
+    if not _ready:
+        with _lock:
+            conn.executescript("""
+            CREATE TABLE IF NOT EXISTS ai_panel (
+              id TEXT PRIMARY KEY, title TEXT NOT NULL, spec TEXT NOT NULL, version INTEGER NOT NULL,
+              created TEXT NOT NULL, updated TEXT NOT NULL, conv_id TEXT);
+            CREATE TABLE IF NOT EXISTS ai_panel_version (
+              panel_id TEXT NOT NULL, version INTEGER NOT NULL, spec TEXT NOT NULL, saved TEXT NOT NULL,
+              PRIMARY KEY (panel_id, version));
+            """)
+            conn.commit()
+            _ready = True
+    return conn
+
+
+# ------------------------------------------------------------------ spec validation
+
+def _clip_json(x) -> int:
+    return len(json.dumps(x, ensure_ascii=False, separators=(",", ":")))
+
+
+def clean_security(v) -> str | None:
+    """A ticker for {SEC} / :sec (upper case), None when empty; ValueError when it is not ticker-like."""
+    if v in (None, ""):
+        return None
+    s = str(v).strip().upper()
+    if not _TICKER.match(s):
+        raise ValueError(f"security '{ai._text(s, 30)}' não parece um ticker")
+    return s
+
+
+def _str(v, n: int, what: str, problems: list, required: bool = False) -> str:
+    """Plain text ≤ n characters; over-long or non-text values are problems (reported to the model)."""
+    if v is None or v == "":
+        if required:
+            problems.append(f"{what} é obrigatório")
+        return ""
+    if not isinstance(v, (str, int, float)) or isinstance(v, bool):
+        problems.append(f"{what} deve ser texto")
+        return ""
+    s = ai._CTRL.sub("", str(v)).strip()
+    if len(s) > n:
+        problems.append(f"{what} longo demais ({len(s)} > {n} caracteres)")
+        return s[:n]
+    if required and not s:
+        problems.append(f"{what} é obrigatório")
+    return s
+
+
+def _path(v, what: str, problems: list, required: bool = False) -> str:
+    """A path: dotted keys and integer indexes ('bars', 'items.-1', 'data.0.points'); '' = the whole value."""
+    if v is None or v == "":
+        if required:
+            problems.append(f"{what} é obrigatório (chave ou caminho na linha)")
+        return ""
+    if not isinstance(v, str):
+        problems.append(f"{what} deve ser um texto (caminho com pontos)")
+        return ""
+    s = v.strip()
+    if len(s) > 120 or ai._CTRL.search(s) or any(not seg for seg in s.split(".")):
+        problems.append(f"{what}: caminho inválido '{ai._text(s, 60)}' (chaves e índices separados por '.')")
+        return ""
+    return s
+
+
+def _key(v, what: str, problems: list) -> str:
+    if not isinstance(v, str) or not v.strip():
+        problems.append(f"{what} deve ser um texto não vazio (chave da linha)")
+        return ""
+    k = ai._CTRL.sub("", v).strip()
+    if len(k) > 40:
+        problems.append(f"{what} longo demais (máx. 40 caracteres)")
+    return k[:40]
+
+
+def _int(v, lo: int, hi: int, what: str, problems: list):
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        problems.append(f"{what} deve ser um inteiro de {lo} a {hi}")
+        return None
+    return v
+
+
+def _check_command(cmd: str, names) -> str:
+    """A function block's command: ai.clean_command with {SEC} standing in for a ticker; AIP is refused."""
+    norm = re.sub(r"\s+", " ", cmd).strip().upper()  # "{sec}" → "{SEC}"
+    c = ai.clean_command(norm.replace(SEC, "PETR4"), names)
+    if any(t in _NOT_EMBEDDABLE for t in c.split(" ")[:3]):
+        raise ValueError("um painel não embute outro painel (AIP)")
+    return norm
+
+
+def _clean_source(src, where: str, problems: list) -> dict | None:
+    if not isinstance(src, dict):
+        problems.append(f"{where}: source deve ser {{route, rows}} ou {{sql, limit}}")
+        return None
+    has_route, has_sql = src.get("route") not in (None, ""), src.get("sql") not in (None, "")
+    if has_route == has_sql:
+        problems.append(f"{where}: source precisa de exatamente um de route ou sql")
+        return None
+    if has_route:
+        r = src.get("route")
+        if not isinstance(r, str) or not r.strip().startswith("/api/") or len(r) > 300 or ai._CTRL.search(r) \
+                or " " in r.strip():
+            problems.append(f"{where}: route deve ser um caminho GET '/api/…' (≤ 300 caracteres, sem espaços)")
+            return None
+        r = r.strip()
+        try:
+            ai_exposure.normalize(r.replace(SEC, "PETR4"))
+        except ValueError as e:
+            problems.append(f"{where}: route inválida ({e})")
+            return None
+        out = {"route": r, "rows": _path(src.get("rows"), f"{where}: rows", problems)}
+        extra = sorted(set(src) - {"route", "rows"})
+    else:
+        q = src.get("sql")
+        if not isinstance(q, str) or not q.strip():
+            problems.append(f"{where}: sql deve ser um texto SELECT")
+            return None
+        q = q.strip()
+        if len(q) > MAX_SQL:
+            problems.append(f"{where}: sql longo demais (máx. {MAX_SQL} caracteres)")
+            return None
+        lim = _int(src.get("limit"), 1, MAX_SQL_ROWS, f"{where}: limit", problems)
+        out = {"sql": q, "limit": lim or DEFAULT_SQL_ROWS}
+        extra = sorted(set(src) - {"sql", "limit"})
+    if extra:
+        problems.append(f"{where}: campos desconhecidos em source: {', '.join(map(str, extra[:5]))}")
+    return out
+
+
+def _binding_key(src: dict) -> str:
+    return json.dumps({"route": src["route"]} if "route" in src else {"sql": src["sql"], "limit": src["limit"]},
+                      sort_keys=True, ensure_ascii=False)
+
+
+def clean_spec(spec, names: set[str] | None = None) -> dict:
+    """The spec validated and normalised (defaults filled: w, h, kpi format, sql limit), or ValueError naming every
+    problem found. Structure only: whether the data fits the paths is resolve()'s job. `names`: the conversation's
+    function names (build_panel), so a function block must name a known function."""
+    if isinstance(spec, str):
+        try:
+            spec = json.loads(spec)
+        except ValueError:
+            raise ValueError("spec não é JSON válido") from None
+    if not isinstance(spec, dict):
+        raise ValueError("spec deve ser um objeto {v, title, blocks}")
+    p: list[str] = []
+    v = spec.get("v", SPEC_VERSION)
+    if v != SPEC_VERSION:
+        p.append(f"v deve ser {SPEC_VERSION}")
+    out: dict = {"v": SPEC_VERSION, "title": _str(spec.get("title"), 80, "title", p, required=True)}
+    desc = _str(spec.get("description"), 240, "description", p)
+    if desc:
+        out["description"] = desc
+    try:
+        sec = clean_security(spec.get("security"))
+    except ValueError as e:
+        p.append(str(e))
+        sec = None
+    if sec:
+        out["security"] = sec
+    unknown = sorted(set(spec) - {"v", "title", "description", "security", "blocks"})
+    if unknown:
+        p.append(f"campos desconhecidos: {', '.join(map(str, unknown[:6]))}")
+    blocks_in = spec.get("blocks")
+    if not isinstance(blocks_in, list) or not blocks_in:
+        p.append(f"blocks deve ser uma lista de 1 a {MAX_BLOCKS} blocos")
+        blocks_in = []
+    elif len(blocks_in) > MAX_BLOCKS:
+        p.append(f"no máximo {MAX_BLOCKS} blocos (recebi {len(blocks_in)})")
+        blocks_in = blocks_in[:MAX_BLOCKS]
+    blocks, ids, bindings = [], set(), set()
+    for i, b in enumerate(blocks_in):
+        where = f"bloco {i + 1}"
+        if not isinstance(b, dict):
+            p.append(f"{where}: deve ser um objeto")
+            continue
+        bid = b.get("id")
+        if not isinstance(bid, str) or not _BLOCK_ID.match(bid):
+            p.append(f"{where}: id deve casar [a-z][a-z0-9_]{{0,23}}")
+            bid = f"b{i + 1}"
+        elif bid in ids:
+            p.append(f"{where}: id '{bid}' repetido")
+        else:
+            where = f"bloco '{bid}'"
+        ids.add(bid)
+        typ = b.get("type")
+        if typ not in TYPES:
+            p.append(f"{where}: type deve ser um de {', '.join(TYPES)}")
+            continue
+        blk: dict = {"id": bid, "type": typ}
+        title = _str(b.get("title"), 80, f"{where}: title", p)
+        if title:
+            blk["title"] = title
+        w = _int(b.get("w"), 2, 12, f"{where}: w", p)
+        blk["w"] = w or DEFAULT_W[typ]
+        if typ not in ("kpi", "text"):
+            h = b.get("h") or "m"
+            if h not in HEIGHTS:
+                p.append(f"{where}: h deve ser s, m ou l")
+                h = "m"
+            blk["h"] = h
+        common = {"id", "type", "title", "w", "h"}
+        if typ in ("kpi", "chart", "table"):
+            src = _clean_source(b.get("source"), where, p)
+            if src:
+                blk["source"] = src
+                bindings.add(_binding_key(src))
+        if typ == "kpi":
+            blk["label"] = _str(b.get("label"), 40, f"{where}: label", p)
+            blk["value"] = _path(b.get("value"), f"{where}: value", p, required=True)
+            fmt = b.get("format") or {}
+            if not isinstance(fmt, dict):
+                p.append(f"{where}: format deve ser um objeto {{type, decimals, unit}}")
+                fmt = {}
+            ftype = fmt.get("type") or "number"
+            if ftype not in KPI_FORMATS:
+                p.append(f"{where}: format.type deve ser um de {', '.join(KPI_FORMATS)}")
+                ftype = "number"
+            f2 = {"type": ftype}
+            dec = _int(fmt.get("decimals"), 0, 8, f"{where}: format.decimals", p)
+            if dec is not None:
+                f2["decimals"] = dec
+            unit = _str(fmt.get("unit"), 12, f"{where}: format.unit", p)
+            if unit:
+                f2["unit"] = unit
+            scale = _scale(fmt.get("scale"), f"{where}: format.scale", p)
+            if scale is not None:
+                f2["scale"] = scale
+            blk["format"] = f2
+            if b.get("delta") not in (None, ""):
+                blk["delta"] = _path(b.get("delta"), f"{where}: delta", p)
+            extra = set(b) - common - {"source", "label", "value", "format", "delta"}
+        elif typ == "chart":
+            ct = b.get("chart_type")
+            if ct not in ai.CHART_TYPES:
+                p.append(f"{where}: chart_type deve ser um de {', '.join(ai.CHART_TYPES)}")
+            blk["chart_type"] = ct if ct in ai.CHART_TYPES else "line"
+            blk["x"] = _key(b.get("x"), f"{where}: x", p)
+            ys = b.get("y")
+            if isinstance(ys, str):
+                ys = [ys]
+            if not isinstance(ys, list) or not ys or len(ys) > ai.MAX_SERIES:
+                p.append(f"{where}: y deve ser uma lista de 1 a {ai.MAX_SERIES} chaves")
+                ys = []
+            y_keys: list[str] = []
+            for y in ys:
+                k = _key(y, f"{where}: y", p)
+                if k and k == blk["x"]:
+                    p.append(f"{where}: x não pode estar também em y")
+                elif k and k not in y_keys:
+                    y_keys.append(k)
+            blk["y"] = y_keys
+            units = _str(b.get("units"), 24, f"{where}: units", p)
+            if units:
+                blk["units"] = units
+            tail = _int(b.get("tail"), 1, ai.MAX_CHART_ROWS, f"{where}: tail", p)
+            if tail:
+                blk["tail"] = tail
+            scale = _scale(b.get("scale"), f"{where}: scale", p)
+            if scale is not None:
+                blk["scale"] = scale
+            extra = set(b) - common - {"source", "chart_type", "x", "y", "units", "tail", "scale"}
+        elif typ == "table":
+            cols_in = b.get("columns")
+            if not isinstance(cols_in, list) or not cols_in or len(cols_in) > ai.MAX_COLUMNS:
+                p.append(f"{where}: columns deve ser uma lista de 1 a {ai.MAX_COLUMNS} colunas")
+                cols_in = []
+            cols: list[dict] = []
+            for c in cols_in:
+                if not isinstance(c, dict):
+                    p.append(f"{where}: cada coluna deve ser um objeto {{key, label, type}}")
+                    continue
+                key = _key(c.get("key"), f"{where}: columns.key", p)
+                if key and any(x["key"] == key for x in cols):
+                    p.append(f"{where}: coluna repetida '{key}'")
+                    continue
+                ctype = c.get("type") or "text"
+                if ctype not in ai.COLUMN_TYPES:
+                    p.append(f"{where}: coluna {key}: type deve ser um de {', '.join(ai.COLUMN_TYPES)}")
+                    ctype = "text"
+                col = {"key": key, "label": _str(c.get("label"), 40, f"{where}: coluna {key}: label", p) or key,
+                       "type": ctype}
+                dec = _int(c.get("decimals"), 0, 8, f"{where}: coluna {key}: decimals", p)
+                if dec is not None and ctype in ("number", "percent"):
+                    col["decimals"] = dec
+                unit = _str(c.get("unit"), 12, f"{where}: coluna {key}: unit", p)
+                if unit:
+                    col["unit"] = unit
+                scale = _scale(c.get("scale"), f"{where}: coluna {key}: scale", p)
+                if scale is not None and ctype in ("number", "percent"):
+                    col["scale"] = scale
+                cols.append(col)
+            blk["columns"] = cols
+            sort = b.get("sort")
+            if sort not in (None, {}):
+                if not isinstance(sort, dict):
+                    p.append(f"{where}: sort deve ser {{key, dir}}")
+                else:
+                    sk = _key(sort.get("key"), f"{where}: sort.key", p)
+                    sd = sort.get("dir") or "desc"
+                    if sd not in ("asc", "desc"):
+                        p.append(f"{where}: sort.dir deve ser asc ou desc")
+                        sd = "desc"
+                    if sk:
+                        blk["sort"] = {"key": sk, "dir": sd}
+            lim = _int(b.get("limit"), 1, ai.MAX_TABLE_ROWS, f"{where}: limit", p)
+            if lim:
+                blk["limit"] = lim
+            extra = set(b) - common - {"source", "columns", "sort", "limit"}
+        elif typ == "text":
+            md = b.get("markdown")
+            if not isinstance(md, str) or not md.strip():
+                p.append(f"{where}: markdown deve ser um texto não vazio")
+                md = ""
+            md = ai._CTRL.sub("", md.replace("\r\n", "\n")).strip()
+            if len(md) > 2000:
+                p.append(f"{where}: markdown longo demais ({len(md)} > 2000 caracteres)")
+            blk["markdown"] = md[:2000]
+            extra = set(b) - common - {"markdown"}
+        else:  # function
+            cmd = b.get("command")
+            try:
+                blk["command"] = _check_command(str(cmd or ""), names)
+            except ValueError as e:
+                p.append(f"{where}: command: {e}")
+                blk["command"] = ""
+            extra = set(b) - common - {"command"}
+        if extra:
+            p.append(f"{where}: campos desconhecidos para {typ}: {', '.join(sorted(map(str, extra))[:5])}")
+        blocks.append(blk)
+    if len(bindings) > MAX_BINDINGS:
+        p.append(f"no máximo {MAX_BINDINGS} fontes de dados distintas por painel (há {len(bindings)}); "
+                 "reuse a mesma route em vários blocos")
+    out["blocks"] = blocks
+    if not p and _clip_json(out) > MAX_SPEC_CHARS:
+        p.append(f"spec grande demais (máx. {MAX_SPEC_CHARS} caracteres em JSON)")
+    if p:
+        raise ValueError("; ".join(dict.fromkeys(p)))
+    return out
+
+
+# ------------------------------------------------------------------ paths and rows
+
+def _kind(v) -> str:
+    if isinstance(v, dict):
+        return f"objeto{{{len(v)}}}"
+    if isinstance(v, list):
+        inner = _kind(v[0]).split("{")[0].split("[")[0] if v else ""
+        return f"lista[{len(v)}{' ' + inner if inner else ''}]"
+    if isinstance(v, bool):
+        return "booleano"
+    if isinstance(v, (int, float)):
+        return "número"
+    if isinstance(v, str):
+        return "texto"
+    return "null" if v is None else type(v).__name__
+
+
+def describe(v, n: int = 400) -> str:
+    """What is at a place in the answer, for the model: an object's keys with their kinds, a list's size and its
+    first item, or the type found. Clipped to n characters."""
+    if isinstance(v, dict):
+        keys = list(v)
+        s = "chaves: " + ", ".join(f"{k} ({_kind(v[k])})" for k in keys[:25]) + (f" +{len(keys) - 25}" if len(keys) > 25 else "")
+    elif isinstance(v, list):
+        s = f"lista de {len(v)} itens" + (f"; o primeiro: {describe(v[0], n // 2)}" if v else "")
+    else:
+        s = f"um valor {_kind(v)}"
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def extract(obj, path: str, what: str = "rows"):
+    """The value at a dotted path: keys of objects, integer indexes of lists (negative from the end); '' = obj.
+    ShapeError naming what exists where the path stops fitting."""
+    cur, trail = obj, []
+    for seg in path.split(".") if path else []:
+        here = ".".join(trail) or "a raiz da resposta"
+        if isinstance(cur, dict):
+            if seg not in cur:
+                raise ShapeError(f"{what} '{path}': não há '{seg}' em {here}; {describe(cur)}")
+            cur = cur[seg]
+        elif isinstance(cur, list):
+            if not _INT.match(seg):
+                raise ShapeError(f"{what} '{path}': em {here} há uma lista de {len(cur)} itens; use um índice "
+                                 f"(0, -1…), não '{seg}'")
+            i = int(seg)
+            if not -len(cur) <= i < len(cur):
+                raise ShapeError(f"{what} '{path}': índice {i} fora da lista de {len(cur)} itens em {here}")
+            cur = cur[i]
+        else:
+            raise ShapeError(f"{what} '{path}': em {here} há {_kind(cur)}, não um objeto ou lista")
+        trail.append(seg)
+    return cur
+
+
+def _scalar(v) -> bool:
+    return not isinstance(v, (dict, list))
+
+
+def to_rows(value, path: str) -> list[dict]:
+    """Rows for a chart or table: a list of objects as is, or an object of lists zipped column-wise (the lists of
+    plain values that share the longest length; other keys are left out). ShapeError otherwise."""
+    at = f"rows '{path}'" if path else "a resposta inteira (rows vazio)"
+    if isinstance(value, list):
+        if not value:
+            raise ShapeError(f"{at}: lista vazia (sem linhas)")
+        objs = [r for r in value if isinstance(r, dict)]
+        if not objs:
+            raise ShapeError(f"{at}: lista de {len(value)} itens que não são objetos ({describe(value)}); "
+                             "aponte para uma lista de objetos ou um objeto de listas")
+        return objs
+    if isinstance(value, dict):
+        cols = {k: v for k, v in value.items() if isinstance(v, list) and v and all(_scalar(x) for x in v[:50])}
+        if cols:
+            n = max(len(v) for v in cols.values())
+            keys = [k for k, v in cols.items() if len(v) == n]
+            return [{k: value[k][i] for k in keys} for i in range(n)]
+        lists = [f"{k} ({_kind(v)})" for k, v in value.items() if isinstance(v, list)]
+        raise ShapeError(f"{at}: é um objeto, não uma lista de linhas; {describe(value)}"
+                         + (f". Listas aqui: {', '.join(lists[:6])}" if lists else ""))
+    raise ShapeError(f"{at}: {describe(value)}, não uma lista de linhas")
+
+
+def _scale(v, where: str, p: list[str]) -> float | None:
+    """An optional multiplier applied to a block's numbers before they are shown (0.0839 with scale 100 → 8.39 for a
+    percent). None when absent or 1; a problem is appended to p when it is not a finite non-zero number."""
+    if v is None or (v == 1 and not isinstance(v, bool)):
+        return None
+    n = _num(v)
+    if n is None or n == 0 or not 1e-12 <= abs(n) <= 1e12:
+        p.append(f"{where} deve ser um número finito diferente de zero (multiplicador, ex.: 100 para fração → %)")
+        return None
+    return n
+
+
+def _scaled(v, scale):
+    return v * scale if scale and v is not None else v
+
+
+def _num(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        return v if math.isfinite(float(v)) else None
+    except OverflowError:
+        return None
+
+
+def _missing_key(rows: list[dict], key: str, what: str) -> str:
+    return f"{what} '{key}' não existe nas linhas; chaves da primeira linha: {', '.join(list(rows[0])[:25])}"
+
+
+# ------------------------------------------------------------------ resolve
+
+def _apply_sec(text: str, sec: str | None, quote: bool = False) -> str:
+    if SEC not in text:
+        return text
+    if not sec:
+        raise LookupError("este painel usa {SEC} e precisa de um ativo (security)")
+    return text.replace(SEC, urllib.parse.quote(sec, safe=":^=._-") if quote else sec)
+
+
+def _err(msg: str, reason: str) -> dict:
+    from .manifest import redact  # an OSError may name a local path: never to the model or the UI
+    return {"error": redact(str(msg))[:600], "reason": reason}
+
+
+def _run_binding(src: dict, sec: str | None, allow_portfolio: bool) -> dict:
+    """{ok, data, src, asof, personal} or {ok: False, error, reason} for one binding, through the same gate as ASK."""
+    try:
+        if "route" in src:
+            path = _apply_sec(src["route"], sec, quote=True)
+            try:
+                out = ai.api_get(path, allow_portfolio, contract=True)
+            except PermissionError as e:
+                personal = not allow_portfolio and ai.route_allowed(path, {}, True) is None
+                return {"ok": False, **_err(str(e) if not personal else
+                                            "precisa da permissão de acesso à carteira (ASK → Ajustes)",
+                                            "personal" if personal else "refused")}
+            spec = ai.open_spec(path)
+            label, asof = ai.provenance(out)
+            s = {"route": spec["route"], "command": spec["command"], "personal": spec["personal"], "label": label} \
+                if spec else None
+            return {"ok": True, "data": out, "src": s, "asof": asof, "personal": bool(spec and spec["personal"])}
+        if _SEC_SQL.search(src["sql"]) and not sec:
+            raise LookupError("esta consulta usa :sec e o painel não tem um ativo (security)")
+        try:
+            out = ai.run_sql(src["sql"], src["limit"], allow_portfolio, params={"sec": sec}, max_rows=MAX_SQL_ROWS)
+        except PermissionError as e:
+            personal = not allow_portfolio and "dados pessoais" in str(e)
+            return {"ok": False, **_err("precisa da permissão de acesso à carteira (ASK → Ajustes): " + str(e)
+                                        if personal else str(e), "personal" if personal else "refused")}
+        cols = out.get("columns") or []
+        rows = [dict(zip(cols, r)) for r in out.get("rows") or []]
+        personal = any(ai_exposure.table_class(t) == ai_exposure.PERSONAL for t in out.get("tables") or [])
+        md = out.get("metadata") if isinstance(out.get("metadata"), dict) else {}
+        return {"ok": True, "data": rows, "asof": md.get("asof"), "personal": personal,
+                "src": {"route": None, "command": None, "personal": personal, "label": "cache local (QL)"}}
+    except LookupError as e:
+        return {"ok": False, **_err(e, "not_found")}
+    except (ValueError, SourceError) as e:
+        return {"ok": False, **_err(e, "failed")}
+    except Exception as e:  # noqa: BLE001 — one failing source must not take the panel down
+        return {"ok": False, **_err(f"{type(e).__name__}: {e}", "failed")}
+
+
+def _kpi(blk: dict, res: dict) -> dict:
+    src = blk["source"]
+    row = extract(res["data"], src.get("rows") or "", "rows")
+    if isinstance(row, list):
+        if not row:
+            raise ShapeError(f"rows '{src.get('rows') or ''}': lista vazia")
+        row = row[-1]
+    value = extract(row, blk["value"], "value")
+    if isinstance(value, (dict, list)):
+        raise ShapeError(f"value '{blk['value']}': {describe(value)}; aponte para um número ou texto")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        value = ai._text(value, 80) if value is not None else None
+    else:
+        value = _scaled(_num(value), blk["format"].get("scale"))
+    delta = None
+    if blk.get("delta"):
+        delta = _scaled(_num(extract(row, blk["delta"], "delta")), blk["format"].get("scale"))
+    return {"value": value, "delta": delta, "asof": ai._text(res.get("asof"), 40) or None, "source": res.get("src")}
+
+
+def _chart(blk: dict, res: dict, sec: str | None) -> dict:
+    src = blk["source"]
+    rows = to_rows(extract(res["data"], src.get("rows") or "", "rows") if "route" in src else res["data"],
+                   src.get("rows") or "")
+    x = blk["x"]
+    if not any(x in r for r in rows):
+        raise ShapeError(_missing_key(rows, x, "x"))
+    for y in blk["y"]:
+        if not any(y in r for r in rows):
+            raise ShapeError(_missing_key(rows, y, "y"))
+    data = [{x: r[x], **{y: _scaled(_num(r.get(y)), blk.get("scale")) for y in blk["y"]}} for r in rows if r.get(x) is not None]
+    data = data[-(blk.get("tail") or ai.MAX_CHART_ROWS):]
+    try:
+        out = ai.clean_chart({"type": blk["chart_type"], "title": _apply_sec(blk.get("title") or "", sec),
+                              "units": blk.get("units") or "", "x_key": x, "y_keys": blk["y"], "data": data})
+    except ValueError as e:
+        raise ShapeError(f"{e}; chaves da primeira linha: {', '.join(list(rows[0])[:25])}") from None
+    if res.get("src"):
+        out["source"] = res["src"]
+    return out
+
+
+def _sort_rows(rows: list[dict], key: str, desc: bool) -> list[dict]:
+    have = [r for r in rows if r.get(key) is not None and not (isinstance(r.get(key), float) and math.isnan(r[key]))]
+    none = [r for r in rows if r not in have]
+    nums = [r for r in have if _num(r[key]) is not None]
+    text = [r for r in have if _num(r[key]) is None]
+    nums.sort(key=lambda r: r[key], reverse=desc)
+    text.sort(key=lambda r: str(r[key]), reverse=desc)
+    return nums + text + none
+
+
+def _table(blk: dict, res: dict, sec: str | None) -> dict:
+    src = blk["source"]
+    rows = to_rows(extract(res["data"], src.get("rows") or "", "rows") if "route" in src else res["data"],
+                   src.get("rows") or "")
+    for c in blk["columns"]:
+        if not any(c["key"] in r for r in rows):
+            raise ShapeError(_missing_key(rows, c["key"], "coluna"))
+    if blk.get("sort"):
+        if not any(blk["sort"]["key"] in r for r in rows):
+            raise ShapeError(_missing_key(rows, blk["sort"]["key"], "sort.key"))
+        rows = _sort_rows(rows, blk["sort"]["key"], blk["sort"]["dir"] == "desc")
+    rows = rows[:blk.get("limit") or ai.MAX_TABLE_ROWS]
+    clean = []
+    for r in rows:
+        row = {}
+        for c in blk["columns"]:
+            v = r.get(c["key"])
+            if c["type"] in ("number", "percent"):
+                row[c["key"]] = _scaled(_num(v), c.get("scale"))
+            elif isinstance(v, (dict, list)):
+                row[c["key"]] = json.dumps(v, ensure_ascii=False, default=str)[:200]
+            else:
+                row[c["key"]] = v
+        clean.append(row)
+    try:
+        out = ai.clean_table({"title": _apply_sec(blk.get("title") or "", sec),
+                              "columns": [{k: v for k, v in c.items() if k != "scale"} for c in blk["columns"]], "rows": clean})
+    except ValueError as e:
+        raise ShapeError(str(e)) from None
+    if res.get("src"):
+        out["source"] = res["src"]
+    return out
+
+
+def _block(blk: dict, results: dict, sec: str | None) -> dict:
+    typ = blk["type"]
+    try:
+        if typ == "text":
+            return {"markdown": blk["markdown"]}
+        if typ == "function":
+            if not blk.get("command"):
+                return _err("comando inválido", "shape")
+            return {"command": ai.clean_command(_apply_sec(blk["command"], sec))}
+        res = results.get(_binding_key(blk["source"]))
+        if res is None or not res.get("ok"):
+            return {k: (res or {}).get(k) for k in ("error", "reason")} if res else _err("fonte não resolvida", "failed")
+        if typ == "kpi":
+            return _kpi(blk, res)
+        return _chart(blk, res, sec) if typ == "chart" else _table(blk, res, sec)
+    except ShapeError as e:
+        return _err(e, "shape")
+    except LookupError as e:
+        return _err(e, "not_found")
+    except ValueError as e:
+        return _err(e, "shape")
+
+
+def resolve(spec, *, security=None, allow_portfolio: bool, panel: dict | None = None,
+            names: set[str] | None = None) -> dict:
+    """{panel: {id, version, saved, title, security, personal, resolved_at}, spec, blocks: {id: BlockData}} — each
+    distinct binding fetched once through ai.api_get / ai.run_sql (policy and opt-in checked now), in parallel.
+    `security` overrides the spec's ({SEC}, :sec); `panel` = {id, version} of a saved panel (None for a draft)."""
+    spec = clean_spec(spec, names)
+    sec = clean_security(security) or spec.get("security")
+    srcs: dict[str, dict] = {}
+    for b in spec["blocks"]:
+        if b.get("source"):
+            srcs.setdefault(_binding_key(b["source"]), b["source"])
+    keys = list(srcs)
+    with ThreadPoolExecutor(max_workers=POOL) as pool:
+        done = list(pool.map(lambda k: _run_binding(srcs[k], sec, allow_portfolio), keys))
+    results = dict(zip(keys, done))
+    blocks = {b["id"]: _block(b, results, sec) for b in spec["blocks"]}
+    personal = any(r.get("personal") or r.get("reason") == "personal" for r in done)
+    try:
+        title = _apply_sec(spec["title"], sec)
+    except LookupError:
+        title = spec["title"]
+    panel = panel or {}
+    meta = {"id": panel.get("id"), "version": panel.get("version"), "saved": bool(panel.get("id")), "title": title,
+            "security": sec, "personal": personal,
+            "resolved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    return {"panel": meta, "spec": spec, "blocks": blocks}
+
+
+def problems(result: dict) -> list[str]:
+    """The blocks the model should fix: every error except "personal" (the opt-in is the user's choice; that block
+    shows the note and the panel still stands)."""
+    return [f"bloco '{bid}' ({d['reason']}): {d['error'][:400]}" for bid, d in result["blocks"].items()
+            if isinstance(d, dict) and d.get("error") and d.get("reason") != "personal"]
+
+
+def build(inp, allow_portfolio: bool, names: set[str] | None = None) -> dict:
+    """build_panel (ASK): {kind: "panel", draft, panel, spec, blocks}, or ValueError with every problem (structure,
+    then each block that did not resolve, with what was found there) for the model to correct."""
+    spec = inp.get("spec") if isinstance(inp, dict) and "spec" in inp else inp
+    try:
+        clean = clean_spec(spec, names)
+    except ValueError as e:
+        raise ValueError(f"spec inválida: {e}") from None
+    res = resolve(clean, allow_portfolio=allow_portfolio, names=names)
+    bad = problems(res)
+    if bad:
+        raise ValueError("o painel não resolveu — " + " | ".join(bad))
+    return {"kind": "panel", "draft": uuid.uuid4().hex[:16], **res}
+
+
+# ------------------------------------------------------------------ saved panels (routes)
+
+def _row(pid: str):
+    if not isinstance(pid, str) or not _ID.match(pid):
+        raise LookupError("painel não encontrado")
+    r = _db().execute("SELECT * FROM ai_panel WHERE id=?", (pid,)).fetchone()
+    if not r:
+        raise LookupError("painel não encontrado")
+    return r
+
+
+def listing(q: dict | None = None) -> dict:
+    """GET /api/aipanel → {items: [{id, title, description, blocks, version, updated, security}]}, newest first:
+    the user's saved AI panels (the AIP library)."""
+    items = []
+    for r in _db().execute("SELECT id, title, spec, version, updated FROM ai_panel ORDER BY updated DESC, id"):
+        spec = json.loads(r["spec"])
+        items.append({"id": r["id"], "title": r["title"], "description": spec.get("description") or "",
+                      "blocks": len(spec.get("blocks") or []), "version": r["version"], "updated": r["updated"],
+                      "security": spec.get("security")})
+    return {"items": items, "max": MAX_PANELS}
+
+
+def get(q: dict, panel_id: str) -> dict:
+    """GET /api/aipanel/<id> → {id, title, version, created, updated, spec}: one saved AI panel's definition."""
+    r = _row(panel_id)
+    return {"id": r["id"], "title": r["title"], "version": r["version"], "created": r["created"],
+            "updated": r["updated"], "spec": json.loads(r["spec"])}
+
+
+def data(q: dict, panel_id: str) -> dict:
+    """GET /api/aipanel/<id>/data?sec=VALE3 → the saved panel resolved now (blocks with their data or an error each);
+    sec replaces the panel's security. Every source passes ASK's exposure policy and portfolio opt-in again."""
+    r = _row(panel_id)
+    return resolve(json.loads(r["spec"]), security=(q or {}).get("sec") or None,
+                   allow_portfolio=ai.settings()["allow_portfolio"], panel={"id": r["id"], "version": r["version"]})
+
+
+class Gone(LookupError):
+    """HTTP 404 {error} (app.Handler sends `status` / `payload` of a LookupError that carries them)."""
+
+    def __init__(self, msg: str):
+        super().__init__(msg)
+        self.status, self.payload = 404, {"error": msg}
+
+
+def draft_spec(conv_id: str, draft_id: str) -> dict:
+    """The spec of build_panel draft `draft_id` kept in conversation `conv_id`'s transcript outputs; Gone when
+    either is missing."""
+    if not (isinstance(conv_id, str) and _ID.match(conv_id) and isinstance(draft_id, str) and _ID.match(draft_id)):
+        raise Gone("rascunho não encontrado")
+    r = ai._db().execute("SELECT transcript FROM ai_conv WHERE id=?", (conv_id,)).fetchone()
+    if not r:
+        raise Gone("conversa não encontrada (apagada?): salve o painel pela Biblioteca (AIP) ou peça de novo ao ASK")
+    for turn in reversed(json.loads(r["transcript"] or "[]")):
+        for o in reversed(turn.get("outputs") or [] if isinstance(turn, dict) else []):
+            if isinstance(o, dict) and o.get("kind") == "panel" and o.get("draft") == draft_id and o.get("spec"):
+                return o["spec"]
+    raise Gone("rascunho não encontrado nesta conversa")
+
+
+def draft_data(q: dict, conv_id: str, draft_id: str) -> dict:
+    """GET /api/aipanel/draft/<conv>/<draft>/data?sec=VALE3 → an unsaved build_panel draft resolved now, read from
+    its conversation (AF-4 workspaces hold it as 'AIP DRAFT <conv> <draft>'); panel.draft and panel.conv added. HTTP 404
+    when the conversation or the draft is gone. Sources pass ASK's exposure policy and portfolio opt-in again."""
+    spec = draft_spec(conv_id, draft_id)
+    out = resolve(spec, security=(q or {}).get("sec") or None, allow_portfolio=ai.settings()["allow_portfolio"])
+    out["panel"]["draft"], out["panel"]["conv"] = draft_id, conv_id
+    return out
+
+
+def render(body: dict) -> dict:
+    """POST /api/aipanel/render {spec, security?} → the resolve result of an unsaved spec (drafts, previews)."""
+    body = body or {}
+    return resolve(body.get("spec"), security=body.get("security") or None,
+                   allow_portfolio=ai.settings()["allow_portfolio"])
+
+
+def save(body: dict) -> dict:
+    """POST /api/aipanel {spec, id?, conv_id?} → {id, version}: a new panel, or a new version of `id` (its previous
+    spec is kept in ai_panel_version, the last 20). At most 200 panels."""
+    body = body or {}
+    spec = clean_spec(body.get("spec"))
+    pid = body.get("id")
+    conv = body.get("conv_id") if isinstance(body.get("conv_id"), str) and _ID.match(body.get("conv_id") or "") else None
+    text = json.dumps(spec, ensure_ascii=False)
+    now = now_iso()
+    with _lock:
+        conn = _db()
+        if pid not in (None, ""):
+            old = _row(pid)
+            ver = old["version"] + 1
+            conn.execute("INSERT OR REPLACE INTO ai_panel_version (panel_id, version, spec, saved) VALUES (?,?,?,?)",
+                         (pid, old["version"], old["spec"], old["updated"]))
+            conn.execute("DELETE FROM ai_panel_version WHERE panel_id=? AND version<=?", (pid, ver - 1 - MAX_VERSIONS))
+            conn.execute("UPDATE ai_panel SET title=?, spec=?, version=?, updated=?, conv_id=coalesce(?, conv_id) "
+                         "WHERE id=?", (spec["title"], text, ver, now, conv, pid))
+        else:
+            if conn.execute("SELECT count(*) FROM ai_panel").fetchone()[0] >= MAX_PANELS:
+                raise ValueError(f"no máximo {MAX_PANELS} painéis salvos; apague algum antes")
+            pid, ver = uuid.uuid4().hex[:16], 1
+            conn.execute("INSERT INTO ai_panel (id, title, spec, version, created, updated, conv_id) VALUES (?,?,?,?,?,?,?)",
+                         (pid, spec["title"], text, ver, now, now, conv))
+        conn.commit()
+    return {"id": pid, "version": ver}
+
+
+def delete(body: dict, panel_id: str) -> dict:
+    """POST /api/aipanel/<id>/delete → {ok: true}: the panel and its previous versions."""
+    _row(panel_id)
+    with _lock:
+        conn = _db()
+        conn.execute("DELETE FROM ai_panel_version WHERE panel_id=?", (panel_id,))
+        conn.execute("DELETE FROM ai_panel WHERE id=?", (panel_id,))
+        conn.commit()
+    return {"ok": True}
+
+
+def versions(pid: str) -> list[dict]:
+    """Previous versions of a saved panel, newest first: [{version, saved, spec}] (kept for "Save as new version")."""
+    _row(pid)
+    return [{"version": r["version"], "saved": r["saved"], "spec": json.loads(r["spec"])} for r in _db().execute(
+        "SELECT version, saved, spec FROM ai_panel_version WHERE panel_id=? ORDER BY version DESC", (pid,))]
+
+
+ROUTES_GET = [
+    (r"^/api/aipanel$", listing),
+    (r"^/api/aipanel/([0-9a-f]{16})$", get),
+    (r"^/api/aipanel/([0-9a-f]{16})/data$", data),
+    (r"^/api/aipanel/draft/([0-9a-f]{16})/([0-9a-f]{16})/data$", draft_data),
+]
+ROUTES_POST = [
+    (r"^/api/aipanel$", save),
+    (r"^/api/aipanel/render$", render),
+    (r"^/api/aipanel/([0-9a-f]{16})/delete$", delete),
+]

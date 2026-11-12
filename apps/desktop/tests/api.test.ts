@@ -228,5 +228,42 @@ await ok("ApiError keeps its two-argument form (status 0 = offline)", async () =
   assert.equal(new ApiError("x", 404).kind, "http");
 });
 
+await ok("apiStream yields each NDJSON event, across chunk boundaries and without a final newline", async () => {
+  const enc = new TextEncoder();
+  const chunks = ['{"type":"text","delta":"a"}\n{"type":"te', 'xt","delta":"é"}\n\n', '{"type":"done"}'];
+  const body = new ReadableStream<Uint8Array>({ start(c) { for (const x of chunks) c.enqueue(enc.encode(x)); c.close(); } });
+  const it = dev.apiStream("/api/ai/ask", { text: "q" });
+  const first = it.next();
+  await tick();
+  assert.equal(last().url, "/api/ai/ask");
+  assert.equal(last().init.method, "POST");
+  assert.equal(last().init.body, JSON.stringify({ text: "q" }));
+  last().resolve(new Response(body, { status: 200 }));
+  const got = [(await first).value];
+  for await (const ev of it) got.push(ev);
+  assert.deepEqual(got, [{ type: "text", delta: "a" }, { type: "text", delta: "é" }, { type: "done" }]);
+});
+
+await ok("apiStream: an HTTP error carries the worker's message; an abort stays an AbortError; no worker is offline", async () => {
+  const p = dev.apiStream("/api/ai/ask", {}).next();
+  await tick();
+  last().resolve(json({ error: "teto diário atingido" }, 402));
+  const err = await p.catch((e) => e);
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.message, "teto diário atingido");
+  assert.equal(err.status, 402);
+
+  const ctrl = new AbortController();
+  const q = dev.apiStream("/api/ai/ask", {}, { signal: ctrl.signal }).next();
+  await tick();
+  ctrl.abort();
+  assert.equal((await q.catch((e) => e)).name, "AbortError");
+
+  const r = dev.apiStream("/api/ai/ask", {}).next();
+  await tick();
+  last().reject(new TypeError("Failed to fetch"));
+  assert.equal((await r.catch((e) => e)).kind, "offline");
+});
+
 await tick();
 console.log(`${n} passed`);

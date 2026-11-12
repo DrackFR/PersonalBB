@@ -70,6 +70,37 @@ export const post = <T = any>(path: string, body: unknown, headers: Record<strin
     headers: { "Content-Type": body instanceof ArrayBuffer ? "application/octet-stream" : "application/json", ...headers },
   });
 
+/** POST whose answer is a stream of NDJSON events (ASK, SEAR): yields each parsed line as it arrives. No deadline (a
+ *  model answer may run for minutes): the caller's signal stops it, and the rejection is then an AbortError, as with
+ *  fetch. An HTTP error throws ApiError with the worker's message; a worker that cannot be reached, kind "offline". */
+export async function* apiStream<T = any>(path: string, body: unknown, init: { signal?: AbortSignal } = {}): AsyncGenerator<T> {
+  let res: Response;
+  try {
+    res = await fetch(API_BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: init.signal });
+  } catch (e) {
+    if (init.signal?.aborted || (e as Error)?.name === "AbortError") throw e;
+    throw new ApiError(offlineMessage(), 0, undefined, "offline");
+  }
+  if (!res.ok || !res.body) {
+    const err = await res.json().catch(() => ({}));
+    throw Object.assign(new ApiError(err?.error ?? `HTTP ${res.status}`, res.status, err?.source), { body: err });
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buf += done ? dec.decode() : dec.decode(value, { stream: true });
+    for (let i; (i = buf.indexOf("\n")) >= 0; ) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) yield JSON.parse(line) as T;
+    }
+    if (done) break;
+  }
+  if (buf.trim()) yield JSON.parse(buf) as T;
+}
+
 export const qs = (o: Record<string, string | number | undefined | null>) =>
   Object.entries(o)
     .filter(([, v]) => v !== undefined && v !== null && v !== "")

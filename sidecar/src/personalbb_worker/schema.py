@@ -65,6 +65,7 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("aidocs", "news_ai"),
     "news_ai.src": Obj("column", "aidocs", "news_ai", since=2),
     **_tables("aiworkflows", "ai_workflow"),  # the user's saved ASK workflows (W4-3)
+    **_tables("aipanels", "ai_panel", "ai_panel_version"),  # AF-3: the user's saved AI panels (AIP) and previous specs
     **_tables("aibudget", "ai_reservation"),  # C14: each model call's hold on the daily AI ceiling (docs/ask-cost.md)
     **_on("index", "aibudget", "ai_reservation", "ix_ai_reservation_state"),
     # routines.py — RTN command routines and their run history (W4-4)

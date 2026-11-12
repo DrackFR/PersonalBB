@@ -55,7 +55,7 @@ class ActionsTest(unittest.TestCase):
         self.assertFalse(op["additionalProperties"])
         ol = tools["open_layout"]["input_schema"]
         self.assertEqual(ol["properties"]["commands"]["maxItems"], ai.MAX_LAYOUT)
-        self.assertEqual(ai.ACTION_TOOLS, {"suggest_command", "open_panel", "open_layout"})
+        self.assertEqual(ai.ACTION_TOOLS, {"suggest_command", "open_panel", "open_layout", "open_workspace"})  # AF-4
         json.dumps(ai.TOOLS)  # serialisable as sent to the API
 
     # ---- validation

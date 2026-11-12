@@ -221,11 +221,13 @@ def _cell(v, secrets_: list[str]):
 # ------------------------------------------------------------------ query
 
 def run(sql: str, limit: int = DEFAULT_ROWS, deny_tables: set[str] | None = None, allow_table=None,
-        kv_key=None) -> dict:
+        kv_key=None, params: dict | None = None) -> dict:
     """deny_tables: extra tables this caller may not read. allow_table: a predicate on every table the statement
     reads (checked by the authorizer, so subqueries, CTEs and FTS shadow tables count too); False denies.
     kv_key: a predicate on kv rows (key, value); kv_public keeps only the rows it accepts. The AI assistant passes
-    the last two (ai_exposure.py): unclassified, personal-without-permission and never-readable data stay out."""
+    the last two (ai_exposure.py): unclassified, personal-without-permission and never-readable data stay out.
+    params: named values bound to the statement (`:sec` in AI panels, aipanels.py); bound values are data only, so
+    the authorizer and every check above apply unchanged."""
     stmt = check_sql(sql)
     limit = max(1, min(int(limit or DEFAULT_ROWS), MAX_ROWS))
     conn = _connect()
@@ -246,7 +248,7 @@ def run(sql: str, limit: int = DEFAULT_ROWS, deny_tables: set[str] | None = None
             return _authorizer(action, a1, a2, dbn, src)
         conn.set_authorizer(authorizer if extra or allow_table is not None else _authorizer)
         try:
-            cur = conn.execute(stmt)
+            cur = conn.execute(stmt, params) if params is not None else conn.execute(stmt)
             columns = [d[0] for d in cur.description or []]
             raw = cur.fetchmany(limit + 1)
         except sqlite3.DatabaseError as e:

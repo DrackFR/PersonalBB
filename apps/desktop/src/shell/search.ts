@@ -7,7 +7,7 @@
 // switch tabs. The dropdown lives in <body> with fixed position, under the command row.
 import "./search.css";
 import { api } from "../api";
-import { looksLikeTicker, lookup, parse, registry } from "../command";
+import { looksLikeTicker, lookup, macroId, parse, QUALIFIERS, registry, withMarket } from "../command";
 import { t } from "../format";
 import { history, settings } from "../state";
 import { el } from "../ui";
@@ -29,9 +29,11 @@ export interface SearchHost {
 const ASK_PENDING = "pbb.ask.pending";
 
 interface SecHit { ticker: string; name?: string | null; market?: string; kind?: string; kind_en?: string; desc?: string; desc_en?: string; fixture?: boolean }
-type Section = "cmd" | "sec" | "fn" | "recent";
+type Section = "ask" | "cmd" | "sec" | "fn" | "recent";
 interface Row {
   section: Section;
+  /** "Ask ASK: <text>" (plain language that is not a command): Enter sends the text to ASK. */
+  ask?: boolean;
   /** Text the input takes when the row is accepted. */
   value: string;
   /** Left column: the command as it will run (cmd, fn, recent rows: `value`; securities: the ticker). */
@@ -44,7 +46,7 @@ interface Row {
 }
 
 const SECTION_LABEL: Record<Section, [string, string]> = {
-  cmd: ["Comando", "Command"], sec: ["Ativos", "Securities"], fn: ["Funções", "Functions"], recent: ["Recentes", "Recent"],
+  ask: ["Perguntar ao ASK", "Ask ASK"], cmd: ["Comando", "Command"], sec: ["Ativos", "Securities"], fn: ["Funções", "Functions"], recent: ["Recentes", "Recent"],
 };
 /** The market name from searchdesc.py is Portuguese; the English one for those that differ. */
 const MARKET_EN: Record<string, string> = { "Cripto": "Crypto", "Índice": "Index", "Moeda": "FX" };
@@ -172,6 +174,14 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   }
 
   function rowEl(r: Row, i: number) {
+    if (r.ask) {
+      return el("div", { class: "sx-row sx-ask", role: "option", id: `sx-o${i}`, "aria-selected": i === sel ? "true" : "false",
+                         onmousedown: (e: Event) => { e.preventDefault(); accept(i, true); },
+                         onmousemove: () => { if (sel !== i) { sel = i; mark(); } } },
+        el("div", { class: "sx-k" }, SVG(ICON.ask, 15), el("span", { class: "sx-mn" }, "ASK")),
+        el("div", { class: "sx-m" }, el("span", { class: "sx-main" }, r.main), r.sub ? el("span", { class: "sx-sub" }, r.sub) : null),
+        el("div", { class: "sx-end" }, el("kbd", { class: "sx-enter" }, "Enter ↵")));
+    }
     const left = r.section === "sec"
       ? el("div", { class: "sx-k" }, el("span", { class: "sx-tk" }, r.key), r.under ? el("span", { class: "sx-arg" }, ` ${r.under}`) : null)
       : el("div", { class: "sx-k" }, r.section === "recent" ? el("span", { class: "sx-glyph", "aria-hidden": "true" }, "↺") : null, ...cmdText(r.key));
@@ -260,6 +270,22 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   }
   const recentRow = (h: string): Row => ({ section: "recent", value: h, key: h, main: titleOf(h) });
 
+  /** Text the parser rejected (an unknown function) that reads as plain language: several words, unless it is a
+   *  security followed by one word ("PETR4 XYZ", "AAPL US FOO": a mistyped function keeps its error). One word never
+   *  gets here (a lone word parses as a security). */
+  function plainText(raw: string): boolean {
+    const tk = raw.toUpperCase().split(/\s+/).filter(Boolean);
+    if (tk.length < 2) return false;
+    if (looksLikeTicker(tk[0])) {
+      const [, used] = withMarket(tk[0], tk[1]);
+      const strong = /\d/.test(tk[0]) || used > 0 || /[.-]/.test(tk[0]) || macroId(tk[0]) !== undefined;
+      let i = 1 + used;
+      if (tk[i] && QUALIFIERS.has(tk[i])) i++;
+      if (strong && tk.length - i <= 1) return false;
+    }
+    return true;
+  }
+
   /** "PETR4 CHART", "CHART PETR4", ":theme dark", "LAYOUT 2X2" — the text as a whole is a command. */
   function commandRow(raw: string): Row | null {
     const q = raw.toUpperCase();
@@ -268,6 +294,11 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     // Settings keep their case (":theme dark"); everything else is upper-cased by the parser anyway.
     if (p.kind === "setting") return p.key ? { section: "cmd", value: raw, key: raw, main: t("Ajuste", "Setting"), sub: t(`Executar ${raw}`, `Run ${raw}`) } : null;
     if (p.kind === "shell") return { section: "cmd", value: q, key: q, main: t("Comando da área de trabalho", "Workspace command"), sub: t(`Executar ${q}`, `Run ${q}`) };
+    // Plain language (docs/ai-screens.md §3): not a command and several words → the first row asks ASK.
+    if (p.kind === "error" && plainText(raw)) {
+      return { section: "ask", ask: true, value: raw, key: "ASK", main: t(`Perguntar ao ASK: “${raw}”`, `Ask ASK: “${raw}”`),
+               sub: t("não é um comando — Enter envia ao ASK", "not a command — Enter sends it to ASK") };
+    }
     if (p.kind !== "fn") return null;
     // A question for SEAR keeps the words as typed (the parser keeps them; the row's value must too).
     if (p.ctx.fn === "SEAR" && p.ctx.tails[0]) {
@@ -319,11 +350,18 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
       return paint();
     }
     const { head, fns, recent, last, join, partialSec } = localRows(raw, q);
-    const compose = (secs: SecHit[]) => [...head, ...secs.slice(0, 8).map((s) => secRow(s, join)), ...fns, ...recent];
+    // under plain text a security row opens the security alone (the other words are not a command)
+    const compose = (secs: SecHit[]) => [...head, ...secs.slice(0, 8).map((s) => secRow(s, head[0]?.ask ? (x: string) => x : join)), ...fns, ...recent];
     // Preselection: the command row; for a function-first command whose security may be partial ("CHART PET") the
     // first security row instead (Tab/Enter complete to CHART PETR4), unless a result is exactly the typed ticker.
+    // Plain text that names a security ("banco do brasil", "petrobras pn"): the security row is preselected, the ASK
+    // row stays first.
+    const named = (secs: SecHit[] | undefined) => (!head[0]?.ask || !secs) ? -1
+      : secs.slice(0, 8).findIndex((s) => [s.name, s.desc, s.desc_en].some((x) => !!x && norm(x).includes(norm(raw))));
     const pickSel = (secs: SecHit[] | undefined) => {
       if (!rows.length || !head.length) return -1;
+      const k = named(secs);
+      if (k >= 0) return rows.findIndex((r) => r.section === "sec") + k;
       if (!partialSec || secs?.some((s) => s.ticker.toUpperCase() === last)) return 0;
       return rows.findIndex((r) => r.section === "sec");
     };
@@ -347,7 +385,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
         const keep = sel >= 0 ? rows[sel]?.value : undefined;
         rows = compose(res.items ?? []);
         // Selection untouched since the preselection (none yet, or still the command row): pick again with the results.
-        sel = partialSec && (!keep || keep === head[0]?.value) ? pickSel(res.items)
+        sel = (partialSec || head[0]?.ask) && (!keep || keep === head[0]?.value) ? pickSel(res.items)
           : keep ? rows.findIndex((r) => r.value === keep) : -1;
         paint();
       } catch {
@@ -362,6 +400,10 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   function accept(i: number, execute = false) {
     const r = rows[i];
     if (!r) return;
+    if (r.ask) {
+      if (execute) askNow();  // the text as typed (its case kept) goes to ASK
+      return;
+    }
     input.value = r.value + (execute ? "" : " ");
     if (execute) submit();
     else update();
