@@ -574,6 +574,9 @@ ROUTES: dict[str, dict[str, str]] = {
     "cotscreen": {
         r"^/api/cftc/screen$": PUBLIC,
         r"^/api/cftc/contract/([A-Za-z0-9]{2,8})$": PUBLIC,
+        # COTR: every contract of the latest public legacy report, one contract's 52 weeks
+        r"^/api/cftc/cot$": PUBLIC,
+        r"^/api/cftc/cot/([A-Za-z0-9_]{3,8})$": PUBLIC,
     },
     # SCORE (W1-2): Piotroski/Altman/Beneish from public CVM/SEC filings (and public closes); refresh=1 and the
     # original Z on a B3 ticker are in SIDE_EFFECT_WHEN

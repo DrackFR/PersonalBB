@@ -538,6 +538,12 @@ User request 2026-11-11 with two captures (settings view and player view). New f
 |---|---|---|
 | `TV`: user channels only (nothing bundled), up to 64, name + link; HLS `.m3u8` (WebView2 plays HLS natively, no hls.js), YouTube video, YouTube channel `@handle` stored as a handle and resolved to what is live at play time (`/api/tv/resolve`); picker + Manage channels; pop-out/resize come from the panel | live-tv | done 2026-11-11 (not committed) — tsc + `node --run test` + worker guard tests (114) + `test_livetv` pass; seen in a test instance (Edge 157 headless, both themes): `@SkyNews`/`@markets` resolve and play, an HLS test stream plays natively, add/reorder/save/picker work. **Not seen in the Tauri window**: the new CSP and YouTube embeds from `http://tauri.localhost` need a check in the built app |
 
+## COTR — Commitment of Traders list + detail (user screenshot 2026-11-11) — claimed 2026-11-11 (session "cot-screen")
+
+| Item | Owner | Status |
+|---|---|---|
+| `COTR` screen after the user's capture: every contract of the latest legacy futures-only report in a filterable list (All/FX/Energy/Metals/Rates/Ags/Other + search, SPEC/COMM nets), detail with speculators/commercials/retail net + weekly change, long/short/spread breakdown with long share and open interest, 52-week net lines. Worker: `cotscreen.py` GET `/api/cftc/cot` and `/api/cftc/cot/<code>` (public). Code `COT` is taken by the quote table (quotes.ts), hence `COTR` | cot-screen | done 2026-11-11, committed 2026-11-14 — `cotscreen.py` (+ `functions/cotr.ts`/`.css`), routes in ai_exposure (PUBLIC), apidoc, sources_inventory (+ docs/sources.md regenerated); `test_cot_list.py` (8) + guard suites pass; tsc clean, `node --run test` and `vite build` ok; routes checked live on an isolated worker 18158 (3 Nov report, 378 contracts). UI checked 2026-11-11 on an isolated instance (UI 1458 / worker 18158, PROFILE=test, dirs deleted) in both themes: list, category chips, search (+ "search all categories" when a filter hides every match), Hide/Show, row pick (labelled and unlabelled contracts), cards, breakdown, chart tooltip, small and maximized panel; no console errors. Fixed during the check: pt compact numbers ("mil") wrapped → K/M in both languages, card figures scale with panel width (container query), list header aligned with the scrollbar, tooltip width |
+
 ## Focus quote widget (`FQ`) — claimed 2026-11-11 (session "focus-widget")
 
 User request 2026-11-11 with a capture (ticker, price, % and change, nothing else, filling the widget). `FOCUS` is the

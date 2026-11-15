@@ -485,7 +485,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: macro; SOURCES panel connector
 - **Endpoints**: `https://publicreporting.cftc.gov/resource`
 - **Auth**: none — Socrata public datasets, no key
-- **Coverage**: Weekly futures-only positions: legacy, disaggregated, TFF; curated contract universe
+- **Coverage**: Weekly futures-only positions: legacy, disaggregated, TFF; curated contract universe; every legacy contract (COTR)
 - **Delay**: scheduled — reports dated the Tuesday, released on Friday (CFTC schedule) (basis: docs)
 - **Revisions**: CFTC may re-release a report; the refetch replaces rows by report date
 - **Automatic fallback**: none — none
@@ -495,7 +495,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / allowed / public — domínio público (governo dos EUA)
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/cftc/screen$`
+- **Routes checked against ai_exposure**: `^/api/cftc/screen$`, `^/api/cftc/cot$`
 - **Fixtures**: none; older tests: test_cotscreen.py; gap: covered by test_cotscreen.py
 - **Canary**: none — no canary yet
 - **Unverified**: rate

@@ -487,6 +487,14 @@ ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
     "GET /api/cftc/contract/{code}": (
         "CFTC: histórico semanal de um contrato por classe de operador (líquido, % do OI, índice COT rolante) / CFTC: "
         "weekly history of one contract per trader class (net, % of OI, rolling COT index)", {}),
+    "GET /api/cftc/cot": (
+        "COTR: todos os contratos do último relatório COT legado (só futuros) com o líquido de especuladores, "
+        "comerciais e varejo, categoria e contratos em aberto / COTR: every contract of the latest legacy COT report "
+        "(futures only) with the speculators', commercials' and retail net, category and open interest", {}),
+    "GET /api/cftc/cot/{code}": (
+        "COTR: um contrato — comprado, vendido, spread, líquido e variação semanal por classe, contratos em aberto e "
+        "52 semanas de líquido ('+' do código escrito como '_') / COTR: one contract — long, short, spread, net and "
+        "weekly change per class, open interest and 52 weeks of net ('+' in the code written as '_')", {}),
     "GET /api/fscore/{ticker}/summary": (
         "SCORE resumido: Piotroski F, Altman Z e Beneish M do último exercício, com status (ok, faltando, n/a) / SCORE "
         "summary: latest fiscal year's Piotroski F, Altman Z and Beneish M with their status (ok, missing, n/a)", {}),

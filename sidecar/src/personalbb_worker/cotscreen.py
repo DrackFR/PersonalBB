@@ -41,6 +41,7 @@ when the Tuesday is a holiday the CFTC dates the report on the Monday before.
 
 import hashlib
 import math
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
@@ -784,6 +785,232 @@ def contract(code: str, q, now: datetime | None = None) -> dict:
     }
 
 
+# ------------------------------------------------------------------ COTR: every contract of the legacy report
+
+# COTR (cot list + detail) reads only the legacy futures-only report, for every contract the CFTC published in its
+# latest week (not the curated UNIVERSE): speculators = non-commercial, commercials = commercial, retail =
+# non-reportable. Net = long − short (spreads excluded); the weekly change is the CFTC's own change_in_* field (so it
+# exists even when the previous week is not in the data); change % = 100 × Δnet ÷ |net − Δnet| (null when the previous
+# net is 0); long share = long ÷ (long + short). Categories come from the CFTC's commodity group/subgroup.
+COT_CLASSES = (("spec", "noncomm", "Especuladores", "Speculators"), ("comm", "comm", "Comerciais", "Commercials"),
+               ("retail", "nonrept", "Varejo (não reportáveis)", "Retail (non-reportable)"))
+COT_CATS = {"FX": ("Moedas", "Currencies"), "ENERGY": ("Energia", "Energy"), "METALS": ("Metais", "Metals"),
+            "RATES": ("Juros", "Rates"), "AGS": ("Agrícolas", "Agriculture"), "OTHER": ("Outros", "Other")}
+_COT_SUB = {"CURRENCY": "FX", "CURRENCY(NON-MAJOR)": "FX", "PETROLEUM AND PRODUCTS": "ENERGY",
+            "NATURAL GAS AND PRODUCTS": "ENERGY", "ELECTRICITY AND SOURCES": "ENERGY", "PRECIOUS METALS": "METALS",
+            "BASE METALS": "METALS", "INTEREST RATES - U.S. TREASURY": "RATES",
+            "INTEREST RATES - NON U.S. TREASURY": "RATES", "INTEREST RATE SWAPS": "RATES"}
+# well-known contracts: short label, name pt, name en (anything else shows the CFTC's contract name and its code)
+COT_LABELS = {
+    "232741": ("AUD/USD", "Dólar australiano", "Australian Dollar"),
+    "102741": ("BRL/USD", "Real brasileiro", "Brazilian Real"),
+    "133741": ("BTC/USD", "Bitcoin futuros CME", "Bitcoin CME Futures"),
+    "090741": ("CAD/USD", "Dólar canadense", "Canadian Dollar"),
+    "092741": ("CHF/USD", "Franco suíço", "Swiss Franc"),
+    "099741": ("EUR/USD", "Euro", "Euro FX"),
+    "096742": ("GBP/USD", "Libra esterlina", "British Pound"),
+    "097741": ("JPY/USD", "Iene", "Japanese Yen"),
+    "095741": ("MXN/USD", "Peso mexicano", "Mexican Peso"),
+    "112741": ("NZD/USD", "Dólar neozelandês", "New Zealand Dollar"),
+    "122741": ("ZAR/USD", "Rand sul-africano", "South African Rand"),
+    "098662": ("DXY", "Índice do dólar", "US Dollar Index"),
+    "067651": ("WTI", "Petróleo WTI (NYMEX)", "WTI Crude (NYMEX)"),
+    "06765T": ("BRENT", "Brent last day (NYMEX)", "Brent Last Day (NYMEX)"),
+    "03565B": ("NATGAS", "Gás natural Henry Hub", "Natural Gas Henry Hub"),
+    "111659": ("RBOB", "Gasolina RBOB", "RBOB Gasoline"),
+    "022651": ("ULSD", "Diesel NY Harbor ULSD", "NY Harbor ULSD"),
+    "088691": ("GOLD", "Ouro", "Gold"),
+    "084691": ("SILVER", "Prata", "Silver"),
+    "085692": ("COPPER", "Cobre", "Copper"),
+    "076651": ("PLATINUM", "Platina", "Platinum"),
+    "075651": ("PALLADIUM", "Paládio", "Palladium"),
+    "042601": ("UST 2Y", "Treasury 2 anos", "2-Year T-Note"),
+    "044601": ("UST 5Y", "Treasury 5 anos", "5-Year T-Note"),
+    "043602": ("UST 10Y", "Treasury 10 anos", "10-Year T-Note"),
+    "020601": ("UST BOND", "Treasury bond", "Treasury Bond"),
+    "134741": ("SOFR 3M", "SOFR 3 meses", "3-Month SOFR"),
+    "045601": ("FED FUNDS", "Fed funds 30 dias", "30-Day Fed Funds"),
+    "13874A": ("ES", "E-mini S&P 500", "E-mini S&P 500"),
+    "13874+": ("S&P 500", "S&P 500 consolidado", "S&P 500 Consolidated"),
+    "20974+": ("NASDAQ-100", "Nasdaq-100 consolidado", "Nasdaq-100 Consolidated"),
+    "209742": ("NQ", "E-mini Nasdaq-100", "E-mini Nasdaq-100"),
+    "239742": ("RTY", "E-mini Russell 2000", "E-mini Russell 2000"),
+    "1170E1": ("VIX", "VIX futuros (CFE)", "VIX Futures (CFE)"),
+    "002602": ("CORN", "Milho", "Corn"),
+    "005602": ("SOYBEANS", "Soja", "Soybeans"),
+    "007601": ("SOY OIL", "Óleo de soja", "Soybean Oil"),
+    "026603": ("SOY MEAL", "Farelo de soja", "Soybean Meal"),
+    "001602": ("WHEAT SRW", "Trigo SRW", "Wheat SRW"),
+    "001612": ("WHEAT HRW", "Trigo HRW", "Wheat HRW"),
+    "080732": ("SUGAR", "Açúcar nº 11", "Sugar No. 11"),
+    "083731": ("COFFEE", "Café C", "Coffee C"),
+    "073732": ("COCOA", "Cacau", "Cocoa"),
+    "033661": ("COTTON", "Algodão nº 2", "Cotton No. 2"),
+    "057642": ("LIVE CATTLE", "Boi gordo", "Live Cattle"),
+    "061641": ("FEEDER CATTLE", "Bezerro (feeder)", "Feeder Cattle"),
+    "054642": ("LEAN HOGS", "Suíno magro", "Lean Hogs"),
+}
+COT_CODE = re.compile(r"^[A-Z0-9+]{3,8}$")  # the CFTC's consolidated rows (13874+) carry a '+'
+_COT_COLS = ["cftc_contract_market_code", "market_and_exchange_names", "contract_market_name", "commodity_group_name",
+             "commodity_subgroup_name", "contract_units", "open_interest_all", "change_in_open_interest_all",
+             "noncomm_positions_long_all", "noncomm_positions_short_all", "noncomm_postions_spread_all",
+             "comm_positions_long_all", "comm_positions_short_all", "nonrept_positions_long_all",
+             "nonrept_positions_short_all", "change_in_noncomm_long_all", "change_in_noncomm_short_all",
+             "change_in_noncomm_spead_all", "change_in_comm_long_all", "change_in_comm_short_all",
+             "change_in_nonrept_long_all", "change_in_nonrept_short_all"]
+COT_HISTORY_WEEKS = 52
+
+
+def cot_category(group: str | None, subgroup: str | None) -> str:
+    sub = (subgroup or "").strip().upper()
+    if sub in _COT_SUB:
+        return _COT_SUB[sub]
+    if sub.startswith("INTEREST RATE"):
+        return "RATES"
+    if (group or "").strip().upper() == "AGRICULTURE":
+        return "AGS"
+    return "OTHER"
+
+
+def _cot_names(row: dict) -> tuple[str, str | None, str | None, str]:
+    """(label, name pt, name en, exchange) of one legacy row; unknown contracts have no friendly name."""
+    code = str(row.get("cftc_contract_market_code") or "").strip().upper()
+    full = str(row.get("market_and_exchange_names") or "").strip()
+    market, _, exchange = full.partition(" - ")
+    short = str(row.get("contract_market_name") or "").strip() or market.strip() or code
+    if code in COT_LABELS:
+        lab, pt, en = COT_LABELS[code]
+        return lab, pt, en, exchange.strip()
+    return short, None, None, exchange.strip()
+
+
+def _chg_pct(level, chg):
+    """100 × chg ÷ |level − chg| (the change relative to last week's level); null when last week's level is 0."""
+    if level is None or chg is None:
+        return None
+    prev = level - chg
+    return round(100 * chg / abs(prev), 2) if prev else None
+
+
+def cot_class(row: dict, stem: str) -> dict:
+    """Long, short, spread, net, weekly change (CFTC field) and long share of one legacy class."""
+    lf, sf, spf = cftc.POS[("L", stem)]
+    num = cftc._num
+    lg, sh = num(row.get(lf)), num(row.get(sf))
+    net = lg - sh if lg is not None and sh is not None else None
+    cl = num(row.get(f"change_in_{stem}_long_all"))
+    cs = num(row.get(f"change_in_{stem}_short_all"))
+    chg = cl - cs if cl is not None and cs is not None else None
+    tot = lg + sh if lg is not None and sh is not None else None
+    return {"long": _int(lg), "short": _int(sh), "spread": _int(num(row.get(spf))) if spf else None,
+            "net": _int(net), "chg": _int(chg), "chg_pct": _chg_pct(net, chg),
+            "long_share": round(100 * lg / tot, 2) if tot else None}
+
+
+def cot_item(row: dict) -> dict | None:
+    code = str(row.get("cftc_contract_market_code") or "").strip().upper()
+    if not COT_CODE.match(code):
+        return None
+    lab, pt, en, exchange = _cot_names(row)
+    cat = cot_category(row.get("commodity_group_name"), row.get("commodity_subgroup_name"))
+    oi = cftc._num(row.get("open_interest_all"))
+    out = {"code": code, "label": lab, "pt": pt, "en": en, "known": code in COT_LABELS, "exchange": exchange,
+           "cftc_name": str(row.get("market_and_exchange_names") or "").strip(), "cat": cat, "oi": _int(oi)}
+    for key, stem, _, _ in COT_CLASSES:
+        c = cot_class(row, stem)
+        out[key], out[f"{key}_chg"] = c["net"], c["chg"]
+    return out
+
+
+def _cot_cached(key: str, fetch, now: datetime | None = None) -> tuple[dict, str, bool]:
+    """cached() with the release-calendar refresh of load(): kept up to MAX_TTL, retried hourly once a report is due."""
+    now = now or datetime.now(timezone.utc)
+    data, ingested, stale = cached(key, MAX_TTL, fetch)
+    due = due_as_of(now)
+    last = data.get("last")
+    if not stale and _behind(last, due):
+        late = last and (due - date.fromisoformat(last)).days > 35
+        data, ingested, stale = cached(key, LONG_LATE_TTL if late else RETRY_TTL, fetch)
+    return data, ingested, stale
+
+
+def _cot_fetch_list() -> dict:
+    top = _query("L", **{"$select": f"max({DATE}) as last"})
+    last = str((top[0] if top else {}).get("last") or "")[:10]
+    if len(last) != 10:
+        raise SourceError(SOURCE, "relatório legado sem data")
+    rows: list[dict] = []
+    while True:
+        page = _query("L", **{"$select": ",".join(_COT_COLS), "$where": f"{DATE} = '{last}T00:00:00.000'",
+                              "$order": "cftc_contract_market_code ASC", "$limit": PAGE, "$offset": len(rows)})
+        rows += page
+        if len(page) < PAGE:
+            break
+    return {"last": last, "rows": rows}
+
+
+def cot_list(now: datetime | None = None) -> dict:
+    """Every contract of the latest legacy report: label, category, open interest and the three classes' nets."""
+    data, ingested, stale = _cot_cached(f"cftc:cot:v{CACHE_VERSION}:list", _cot_fetch_list, now)
+    items = [it for it in (cot_item(r) for r in data.get("rows") or []) if it]
+    items.sort(key=lambda it: (not it["known"], -(it["oi"] or 0), it["code"]))
+    counts = {c: sum(1 for it in items if it["cat"] == c) for c in COT_CATS}
+    return {"as_of": data.get("last"), "report": freshness(data.get("last"), now), "items": items,
+            "categories": [{"key": k, "pt": v[0], "en": v[1], "count": counts[k]} for k, v in COT_CATS.items()],
+            "classes": [{"key": k, "pt": pt, "en": en} for k, _, pt, en in COT_CLASSES],
+            "source": SOURCE, "url": URL, "ingested_at": ingested, "stale": stale}
+
+
+def _cot_fetch_contract(code: str) -> dict:
+    start = (date.today() - timedelta(days=7 * (COT_HISTORY_WEEKS + 3))).isoformat()
+    rows = _query("L", **{"$select": ",".join([DATE, *_COT_COLS]),
+                          "$where": f"cftc_contract_market_code='{code}' AND {DATE} >= '{start}'",
+                          "$order": f"{DATE} ASC", "$limit": 500})
+    last = max((str(r.get(DATE) or "")[:10] for r in rows), default=None)
+    return {"last": last, "rows": rows}
+
+
+def cot_contract(code: str, now: datetime | None = None) -> dict:
+    """One contract: the latest week's three classes (long, short, spread, net, weekly change, long share), open
+    interest and its change, and 52 weeks of each class's net."""
+    code = code.strip().upper().replace("_", "+")  # the UI writes '+' as '_' in the path
+    if not COT_CODE.match(code):
+        raise LookupError("COTR: código de contrato inválido (ex.: 232741, 088691, 13874+)")
+    data, ingested, stale = _cot_cached(f"cftc:cot:v{CACHE_VERSION}:c:{code}", lambda: _cot_fetch_contract(code), now)
+    by: dict[str, dict] = {}
+    for r in data.get("rows") or []:
+        d = str(r.get(DATE) or "")[:10]
+        if len(d) == 10:
+            by[d] = r
+    if not by:
+        raise LookupError(f"COTR: contrato {code} sem relatórios no último ano")
+    dates = sorted(by)[-COT_HISTORY_WEEKS:]
+    row = by[dates[-1]]
+    item = cot_item(row) or {}
+    oi = cftc._num(row.get("open_interest_all"))
+    chg_oi = cftc._num(row.get("change_in_open_interest_all"))
+    classes = [{"key": key, "pt": pt, "en": en, **cot_class(row, stem)} for key, stem, pt, en in COT_CLASSES]
+    history: dict = {"dates": dates}
+    for key, stem, _, _ in COT_CLASSES:
+        history[key] = [cot_class(by[d], stem)["net"] for d in dates]
+    history["oi"] = [_int(cftc._num(by[d].get("open_interest_all"))) for d in dates]
+    cat = item.get("cat", "OTHER")
+    return {"code": code, "label": item.get("label"), "pt": item.get("pt"), "en": item.get("en"),
+            "known": item.get("known"), "exchange": item.get("exchange"), "cftc_name": item.get("cftc_name"),
+            "units": row.get("contract_units"), "cat": cat, "cat_pt": COT_CATS[cat][0], "cat_en": COT_CATS[cat][1],
+            "as_of": dates[-1], "report": freshness(dates[-1], now), "oi": _int(oi), "oi_chg": _int(chg_oi),
+            "oi_chg_pct": _chg_pct(oi, chg_oi), "classes": classes, "history": history,
+            "source": SOURCE, "url": URL, "ingested_at": ingested, "stale": stale}
+
+
+def h_cot_list(q):
+    return cot_list()
+
+
+def h_cot_contract(q, code):
+    return cot_contract(code)
+
+
 # ------------------------------------------------------------------ routes
 
 def h_screen(q):
@@ -800,4 +1027,6 @@ def h_contract(q, code):
 ROUTES_GET = [
     (r"^/api/cftc/screen$", h_screen),
     (r"^/api/cftc/contract/([A-Za-z0-9]{2,8})$", h_contract),
+    (r"^/api/cftc/cot$", h_cot_list),
+    (r"^/api/cftc/cot/([A-Za-z0-9_]{3,8})$", h_cot_contract),
 ]
