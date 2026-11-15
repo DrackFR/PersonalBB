@@ -708,6 +708,7 @@ ROUTE_MODULES = (
     "logos",  # /api/logo/<ticker>: brapi company logo for the UI marks (cached image, never for ASK)
     "livetv",  # TV: what a saved YouTube channel is broadcasting now (/api/tv/resolve)
     "aipanels",  # AIP: AI panels built by ASK from a spec, saved and refreshed without AI (AF-3)
+    "aimemory",  # /api/ai/memory: ASK memory notes the user saved (AF-5.1)
 )
 
 

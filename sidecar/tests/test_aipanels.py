@@ -381,7 +381,7 @@ class StorageTest(unittest.TestCase):
         for p in get_patterns:
             self.assertEqual(ai_exposure.route_class(p), ai_exposure.NEVER)
             self.assertIn(p, [x for x, _ in app.ROUTES_GET])
-        self.assertEqual(app.ROUTE_MODULES[-1], "aipanels")
+        self.assertGreater(app.ROUTE_MODULES.index("aipanels"), app.ROUTE_MODULES.index("ai"))  # aimemory came after it
         for path in ("/api/aipanel", "/api/aipanel/0123456789abcdef", "/api/aipanel/0123456789abcdef/data"):
             self.assertIsNotNone(ai.route_allowed(path, {}, True), path)
         with self.assertRaises(PermissionError):

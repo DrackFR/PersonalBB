@@ -62,6 +62,8 @@ const ICONS: Record<string, string> = {
   workspace: '<path d="M3.5 8V5.3a1.3 1.3 0 0 1 1.3-1.3h4.6l1.6 2H19.2a1.3 1.3 0 0 1 1.3 1.3V8"/><rect x="3.5" y="8" width="17" height="12" rx="1.3"/><path d="M12 8v12M12 14h8.5"/>',
   // a panel on screen attached to the question ("Ask AI about this panel")
   screen: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.3"/><path d="M3.5 8.5h17"/><path d="M7.5 15.5l2.6-3 2.2 1.8 3.7-4.3"/>',
+  // ASK memory (AF-5.1): a bookmark
+  memory: '<path d="M6.5 3.8h11a1 1 0 0 1 1 1v15.4l-6.5-4.1-6.5 4.1V4.8a1 1 0 0 1 1-1z"/>',
 };
 export type IconName = keyof typeof ICONS;
 
@@ -561,6 +563,7 @@ const DECL: { h: [string, string]; items: [string, string][] }[] = [
     ["Os dados que o assistente lê no terminal para responder: dados de mercado e públicos; sua carteira e outros dados pessoais só se você ligar “Permitir acesso à carteira” em Ajustes.",
      "The data the assistant reads from the terminal to answer: market and public data; your portfolio and other personal data only if you turn on “Allow portfolio access” in Settings."],
     ["Documentos que você pedir para resumir.", "Documents you ask it to summarise."],
+    ["As notas que você salvou na memória do ASK.", "Notes you saved in ASK memory."],
     ["Manchetes e resumos de notícias, se você ligar a classificação ou a tradução por IA em NEWS: com elas ligadas, isso acontece sozinho enquanto um painel de notícias está aberto.",
      "News headlines and summaries, if you turn on AI rating or translation in NEWS: with those on, it happens by itself while a news panel is open."]] },
   { h: ["O que não é enviado", "What is not sent"], items: [
@@ -623,9 +626,15 @@ const PRESETS_GEN: [string, string, string][] = [
   ["O que a plataforma tem", "What the platform offers", "O que o PersonalBB tem de melhor para análise de ações, volatilidade e juros? Agrupe as funções por tarefa, com o comando de cada uma, e abra a mais útil para começar."],
 ];
 
+/** ASK memory (AF-5.1): notes the user dismissed, per conversation (normalised), so a replay does not offer them again. */
+const MEM_DISMISSED_KEY = "pbb.ask.memory.dismissed";
+const memKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
 /** Changes listed under "What's New"; bump NEWS_ID when adding one so the orange dot comes back. */
-const NEWS_ID = "2026-11-12.4";
+const NEWS_ID = "2026-11-12.5";
 const WHATS_NEW: [string, string, string][] = [
+  ["2026-11-12", "Memória do ASK: quando você diz uma preferência (“use sempre números dos últimos 12 meses”, “respondo em inglês”), o ASK pode propor uma nota: o chip “Lembrar: …” tem Salvar e Dispensar, e nada é guardado sem o seu clique. Notas salvas (até 40, 200 caracteres cada) vão com as próximas perguntas e não ampliam o que o ASK pode ler ou fazer. Em Ajustes → Memória: interruptor, lista (editar, desligar uma nota, excluir) e Adicionar nota.",
+   "ASK memory: when you state a preference (“always use last-twelve-month figures”, “I answer in English”), ASK may propose a note: the “Remember: …” chip has Save and Dismiss, and nothing is kept without your click. Saved notes (up to 40, 200 characters each) go with your next questions and do not widen what ASK may read or do. In Settings → Memory: the switch, the list (edit, turn a note off, delete) and Add a note."],
   ["2026-11-12", "Consentimento antes de usar a IA: na primeira pergunta o ASK mostra o que é enviado à Anthropic (e o que não é) e só segue depois do seu “Concordo”; retire em Ajustes → Privacidade. Novos limites em Ajustes: IA em segundo plano (desligada; ainda nada a usa) e teto por relatório de pesquisa. Uma resposta interrompida agora conta só o que foi escrito até você parar. Conversas longas resumem os turnos antigos para gastar menos (uma nota discreta avisa).",
    "Consent before using AI: on the first question ASK shows what is sent to Anthropic (and what is not) and goes on only after your “I agree”; withdraw it in Settings → Privacy. New limits in Settings: background AI (off; nothing uses it yet) and a ceiling per research report. A stopped answer now counts only what was written before you stopped. Long threads summarise their older turns to spend less (a quiet note says so)."],
   ["2026-11-12", "Telas inteiras: peça “monte uma mesa para o resultado da PETR4” e o ASK cria um workspace numa aba nova (gráfico, demonstrações, notícias… vinculados entre si e, se preciso, o rascunho do painel de IA que ele montou), sem trocar de tela; o chip na resposta tem Abrir e Desfazer. Pergunte sobre um painel aberto pelo menu ⋮ dele → Perguntar à IA sobre este painel. Texto que não é comando na linha de comando (várias palavras) vai para o ASK com Enter.",
@@ -684,6 +693,9 @@ Peça “monte um painel com…” e o ASK monta um rascunho de painel: blocos d
 ## Custos e teto
 Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida conta só o que foi escrito até você parar (detalhes em **Ajustes → Política de custo**).
 
+## Memória
+Quando você conta uma preferência ou convenção duradoura (“use sempre números LTM”, “eu acompanho PETR4, VALE3 e ITUB4”, “prefiro tabelas”), o ASK pode **propor uma nota**: aparece o chip **Lembrar: …** com **Salvar** e **Dispensar**. Nada é guardado sem o seu clique; depois de salvar, o chip vira **Salvo · Desfazer**. As notas salvas (até 40, de 200 caracteres; só até 1.500 caracteres seguem a cada pergunta, as mais antigas ficam de fora) são enviadas à Anthropic com as próximas perguntas do ASK e valem como preferências suas: não ampliam o que ele pode ler ou fazer. Em **Ajustes → Memória** você liga ou desliga a memória, vê quanto cabe, edita (Enter salva, Esc cancela), desliga ou exclui cada nota e **adiciona notas** à mão. As notas ficam só neste computador. A memória vale para as perguntas do ASK, não para o SEAR, documentos nem workflows.
+
 ## Consentimento
 Antes da primeira chamada de IA o ASK mostra o cartão **Antes de usar a IA**: o que é enviado à Anthropic quando você pergunta, o que não é, como, e que você pode retirar o consentimento. Enquanto você não concordar, nada é enviado: **Enviar** abre o cartão e, ao concordar, a pergunta segue. Em **Ajustes → Privacidade** você vê a data do consentimento, relê a declaração e pode retirá-lo. Resumo de documento, notícias, SQL e SEAR pedem o mesmo consentimento.
 
@@ -731,6 +743,9 @@ Ask “build me a panel with…” and ASK lays out a panel draft: KPI, chart, t
 
 ## Cost and ceiling
 Pay-per-use on your Anthropic key. The daily ceiling is in **Settings**; today's spend shows in the side bar and the status line. **Optimize** uses the cheapest model and also counts toward the ceiling.
+
+## Memory
+When you state a lasting preference or convention (“always use LTM figures”, “I cover PETR4, VALE3 and ITUB4”, “I prefer tables”), ASK may **propose a note**: a **Remember: …** chip appears with **Save** and **Dismiss**. Nothing is kept without your click; once saved, the chip reads **Saved · Undo**. Saved notes (up to 40, 200 characters each; only up to 1,500 characters go with each question, the oldest are left out) are sent to Anthropic with your next ASK questions and count as your stated preferences: they do not widen what it may read or do. In **Settings → Memory** you turn memory on or off, see how much fits, edit (Enter saves, Esc cancels), turn off or delete each note, and **add notes** by hand. Notes stay on this computer only. Memory applies to ASK questions, not to SEAR, documents or workflows.
 
 ## Consent
 Before the first AI call ASK shows the **Before you use AI** card: what is sent to Anthropic when you ask, what is not, how, and that you can withdraw consent. Until you agree nothing is sent: **Send** opens the card and, once you agree, the question goes through. **Settings → Privacy** shows the date of consent, lets you reread the declaration and withdraw it. Document summaries, news briefs, SQL and SEAR need the same consent.
@@ -1826,6 +1841,81 @@ register({
       }
       return chip;
     }
+    /** ASK memory (docs/ai-memory.md §2): a note the model proposed, as a chip "Remember: <note> · Save · Dismiss".
+     *  Save posts it (with this conversation) and the chip reads "Saved · Undo"; Dismiss removes the chip and records
+     *  it per conversation so a replay does not offer it again. A replay whose note is already in memory shows as
+     *  Saved. Errors (limit, memory off) stay in the chip. */
+    function memoryChip(m: { id?: string; note: string }, live: boolean): HTMLElement {
+      const note = String(m.note ?? "").trim();
+      const conv = convId;
+      const chip = el("div", { class: "ai-act ai-mem", hidden: !live });
+      let state: "offer" | "saved" = "offer";
+      let itemId = "";
+      let err = "";
+      let working = false;
+      const paint = () => {
+        chip.className = `ai-act ai-mem${state === "offer" ? " ai-mem-off" : ""}`;
+        const msg = err ? [el("span", { class: "ai-mem-err down", role: "alert" }, err)] : [];
+        if (state === "saved") {
+          chip.replaceChildren(el("i", { class: "dot ok" }), icon("memory", "ai-mem-ic", 1.6),
+            el("span", { class: "ai-act-t ai-mem-t", title: note }, el("span", { class: "ai-mem-k" }, t("Salvo", "Saved")), " ", note),
+            el("button", { class: "ai-act-b", disabled: working, title: t("Apaga esta nota da memória", "Deletes this note from memory"), onclick: undo }, t("Desfazer", "Undo")), ...msg);
+          return;
+        }
+        chip.replaceChildren(el("i", { class: "dot" }), icon("memory", "ai-mem-ic", 1.6),
+          el("span", { class: "ai-act-t ai-mem-t", title: note }, el("span", { class: "ai-mem-k" }, t("Lembrar", "Remember")), ": ", note),
+          el("button", { class: "ai-act-b", disabled: working, title: t("Guarda esta nota na memória do ASK (enviada com as próximas perguntas)", "Saves this note in ASK memory (sent with your next questions)"), onclick: saveIt }, t("Salvar", "Save")),
+          el("button", { class: "ai-act-b ai-act-q", disabled: working, onclick: dismiss }, t("Dispensar", "Dismiss")), ...msg);
+      };
+      const saveIt = async () => {
+        if (working) return;
+        working = true; err = ""; paint();
+        try {
+          const r = await post("/api/ai/memory", { note, ...(conv ?? convId ? { conv_id: conv ?? convId } : {}) });
+          itemId = String(r?.id ?? r?.item?.id ?? "");
+          state = "saved";
+          memP = null;
+        } catch (e) { err = String((e as Error).message ?? e); }
+        working = false; paint();
+      };
+      const undo = async () => {
+        if (working) return;
+        working = true; err = ""; paint();
+        try {
+          if (itemId) await post(`/api/ai/memory/${encodeURIComponent(itemId)}/delete`, {});
+          state = "offer"; itemId = "";
+          memP = null;
+        } catch (e) { err = String((e as Error).message ?? e); }
+        working = false; paint();
+      };
+      const dismiss = () => {
+        const k = conv ?? convId;
+        if (k) {
+          const all = load<Record<string, string[]>>(MEM_DISMISSED_KEY, {});
+          const xs = (all[k] ?? []).filter((x) => x !== memKey(note));
+          xs.push(memKey(note));
+          delete all[k];
+          all[k] = xs.slice(-40);  // re-inserted last: the cap below keeps the most recent conversations
+          save(MEM_DISMISSED_KEY, Object.fromEntries(Object.entries(all).slice(-200)));
+        }
+        chip.remove();
+      };
+      paint();
+      if (!live) {
+        // replay: already in memory → Saved; dismissed in this conversation → nothing; the list is fetched once, lazily
+        if (conv && (load<Record<string, string[]>>(MEM_DISMISSED_KEY, {})[conv] ?? []).includes(memKey(note))) { chip.hidden = true; chip.remove(); return chip; }
+        memItems().then((items) => {
+          const hit = items?.find((x: any) => memKey(String(x.note ?? "")) === memKey(note));
+          if (hit) { state = "saved"; itemId = String(hit.id); paint(); }
+          chip.hidden = false;
+        });
+      }
+      return chip;
+    }
+    // The memory list, fetched once per conversation load (only when the transcript has proposals); null on failure.
+    let memP: Promise<any[] | null> | null = null;
+    const memItems = (): Promise<any[] | null> => (memP ??= api("/api/ai/memory", { signal: v.signal }).then((d: any) => (Array.isArray(d?.items) ? d.items : [])).catch(() => null));
+
     // Citation numbers run across the conversation, so a follow-up may cite a call from an earlier answer: chips
     // look tools up in convTools and a click opens the step list of the answer that made the call.
     let convTools: MdTool[] = [];
@@ -1839,7 +1929,7 @@ register({
       }
     };
     /** A new or reloaded thread: no calls, no outputs (inline or in the canvas). */
-    const resetTools = () => { convTools = []; focusBy.clear(); clearOuts(); };
+    const resetTools = () => { convTools = []; focusBy.clear(); memP = null; clearOuts(); };
 
     function renderTurn(turn: any, q?: { text: string; ctx?: any }) {
       const b = answerBlock(q);
@@ -1852,6 +1942,7 @@ register({
       for (const a of turn.actions ?? []) b.sug.append(actionChip(a, false, []));
       for (const s of turn.suggest ?? []) b.sug.append(suggestBtn(s));
       for (const o of turn.outputs ?? []) b.addOutput(o, false);
+      if (st?.memory) for (const m of turn.memories ?? []) if (m?.note) b.sug.append(memoryChip(m, false));
       b.setFollowups(turn.followups ?? []);
       b.foot.textContent = turn.cost != null ? `${turn.model ?? ""} · ${usd(turn.cost)}` : "";
     }
@@ -2029,6 +2120,7 @@ register({
             if (gap() < 60) log.scrollTop = log.scrollHeight;
           } else if (ev.type === "followups") b.setFollowups(ev.questions ?? []);
           else if (ev.type === "suggest") b.sug.append(suggestBtn(ev));
+          else if (ev.type === "memory") { if (st?.memory && ev.note) b.sug.append(memoryChip({ id: ev.id, note: ev.note }, true)); }
           else if (ev.type === "action") {
             b.sug.append(actionChip(ev, true, opened));
             setTimeout(() => { if (!v.signal.aborted) ta.focus({ preventScroll: true }); });  // keep typing in ASK
@@ -2121,6 +2213,104 @@ function privacyBlock(consent: any, review: () => void, changed: (c: any) => voi
   return host;
 }
 
+/** The Settings "Memory" block (AF-5.1, docs/ai-memory.md §2): usage line, the notes (enable switch, edit in place with
+ *  Enter / Esc, delete with confirm) and "Add a note". Every change goes through the memory routes at once (not the
+ *  Save button of the form); only the global switch `memOn` is saved with the other settings. */
+const MEM_NOTE_MAX = 200;
+function memoryBlock(memOn: HTMLInputElement): HTMLElement {
+  let data: any = null;
+  let editing: string | null = null;
+  const usage = el("div", { class: "ai-set-d ai-mem-use" });
+  const list = el("div", { class: "ai-mem-list" });
+  const err = el("div", { class: "ai-mem-err down", role: "alert", hidden: true });
+  const fail = (e: unknown) => { err.textContent = String((e as Error).message ?? e); err.hidden = false; };
+  const add = el("input", { class: "field ai-mem-in", type: "text", maxlength: String(MEM_NOTE_MAX), autocomplete: "off",
+                            placeholder: t("Ex.: use sempre números dos últimos 12 meses", "E.g. always use last-twelve-month figures"),
+                            "aria-label": t("Nova nota de memória", "New memory note") }) as HTMLInputElement;
+  const count = el("span", { class: "ai-mem-ct" });
+  const addBtn = el("button", { class: "btn", type: "button" }, t("Adicionar nota", "Add a note")) as HTMLButtonElement;
+  const paintAdd = () => {
+    count.textContent = add.value.length >= MEM_NOTE_MAX - 40 ? `${add.value.length}/${MEM_NOTE_MAX}` : "";
+    addBtn.disabled = !add.value.trim();
+  };
+  async function write(body: Record<string, unknown>): Promise<boolean> {
+    err.hidden = true;
+    try { await post("/api/ai/memory", body); await reload(); return true; } catch (e) { fail(e); return false; }
+  }
+  async function reload() {
+    try { data = await api("/api/ai/memory"); paint(); } catch (e) { fail(e); }
+  }
+  async function submitAdd() {
+    const note = add.value.trim();
+    if (!note) return;
+    addBtn.disabled = true;
+    if (await write({ note })) add.value = "";
+    paintAdd();
+  }
+  addBtn.onclick = submitAdd;
+  add.addEventListener("input", paintAdd);
+  add.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submitAdd(); } });
+
+  function row(it: any): HTMLElement {
+    const on = el("input", { class: "switch", type: "checkbox", checked: !!it.enabled,
+                             "aria-label": t("Enviar esta nota", "Send this note") }) as HTMLInputElement;
+    on.addEventListener("change", async () => { if (!(await write({ id: it.id, note: it.note, enabled: on.checked }))) on.checked = !on.checked; });
+    let text: HTMLElement;
+    if (editing === it.id) {
+      let closed = false;
+      const inp = el("input", { class: "field ai-mem-in ai-mem-ed", type: "text", maxlength: String(MEM_NOTE_MAX), value: it.note,
+                                "aria-label": t("Editar a nota (Enter salva, Esc cancela)", "Edit the note (Enter saves, Esc cancels)") }) as HTMLInputElement;
+      const close = () => { if (closed) return; closed = true; editing = null; paint(); };
+      inp.addEventListener("keydown", async (e) => {
+        if (e.key === "Escape") { e.preventDefault(); close(); }
+        else if (e.key === "Enter") {
+          e.preventDefault();
+          const v = inp.value.trim();
+          if (!v || v === it.note) return close();
+          closed = true;  // the blur that follows the repaint must not cancel
+          inp.disabled = true;
+          if (await write({ id: it.id, note: v, enabled: !!it.enabled })) editing = null;
+          else { closed = false; inp.disabled = false; inp.focus(); }
+        }
+      });
+      inp.addEventListener("blur", () => setTimeout(close, 0));
+      text = inp;
+      setTimeout(() => { inp.focus(); inp.select(); });
+    } else {
+      text = el("span", { class: "ai-mem-n", title: it.note }, it.note);
+    }
+    const over = it.enabled && it.sent === false;
+    return el("div", { class: `ai-mem-row${it.enabled ? "" : " ai-mem-dis"}` }, on,
+      el("span", { class: "ai-mem-b" }, text,
+        over ? el("span", { class: "ai-mem-over", title: t("Esta nota não cabe nos caracteres enviados e fica de fora das perguntas.", "This note does not fit in the characters sent and is left out of your questions.") },
+                 t("não enviada: acima do limite", "not sent: over the limit")) : null),
+      el("button", { class: "ibtn", type: "button", title: t("Editar", "Edit"), "aria-label": t("Editar a nota", "Edit the note"),
+                     onclick: () => { editing = it.id; paint(); } }, icon("edit", "", 1.6)),
+      el("button", { class: "ibtn", type: "button", title: t("Excluir", "Delete"), "aria-label": t("Excluir a nota", "Delete the note"),
+                     onclick: async () => {
+                       if (!confirm(t(`Excluir esta nota da memória?\n\n${it.note}`, `Delete this note from memory?\n\n${it.note}`))) return;
+                       err.hidden = true;
+                       try { await post(`/api/ai/memory/${encodeURIComponent(it.id)}/delete`, {}); await reload(); } catch (e) { fail(e); }
+                     } }, icon("trash", "", 1.6)));
+  }
+
+  function paint() {
+    const items: any[] = data?.items ?? [];
+    const max = data?.max_chars ?? 1500;
+    usage.textContent = [`${items.length} ${items.length === 1 ? t("nota", "note") : t("notas", "notes")}`,
+      `${num(data?.sent_chars ?? 0, 0)} ${t("de", "of")} ${num(max, 0)} ${t("caracteres enviados", "characters sent")}`,
+      ...(memOn.checked ? [] : [t("memória desligada: nada é enviado", "memory is off: nothing is sent")])].join(" · ");
+    list.replaceChildren(...(items.length ? items.map(row)
+      : [el("div", { class: "ai-mem-empty" }, t("Nenhuma nota ainda. O ASK pode propor notas durante uma conversa; você decide se salva.", "No notes yet. ASK may propose notes during a conversation; you decide whether to save them."))]));
+    list.classList.toggle("ai-mem-off", !memOn.checked);
+  }
+  memOn.addEventListener("change", paint);
+  paintAdd();
+  reload();
+  return el("div", { class: "ai-mem-set" }, usage, list, err,
+    el("div", { class: "ai-mem-addrow" }, add, count, addBtn));
+}
+
 function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () => void = () => {}) {
   aiStatus().then((st) => {
     const s = st.settings;
@@ -2140,6 +2330,10 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
     const web = el("input", { class: "switch", type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
     const auto = el("input", { class: "switch", type: "checkbox", checked: s.auto_actions !== false }) as HTMLInputElement;
     // Cost allowances (AF-5.0): background AI (off; nothing uses it yet) and the ceiling per research report
+    // ASK memory (AF-5.1): only a worker that reports status.memory has it; the switch is saved with the rest
+    const hasMem = !!st.memory;
+    const memOn = el("input", { class: "switch", type: "checkbox", checked: !!(s.memory_enabled ?? st.memory?.enabled ?? true),
+                                "aria-label": t("Memória do ASK", "ASK memory") }) as HTMLInputElement;
     const al = pol.allowances;
     const hasAllow = !!al || s.background_enabled !== undefined;
     const bgOn = el("input", { class: "switch", type: "checkbox", checked: !!(s.background_enabled ?? al?.background?.enabled), "aria-label": t("IA em segundo plano", "Background AI") }) as HTMLInputElement;
@@ -2162,6 +2356,11 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
     const form = el("div", { class: "ai-set" },
       ...(st.consent ? [el("div", { class: "sect ai-set-sect" }, t("Privacidade", "Privacy")),
         privacyBlock(st.consent, () => { box.remove(); review(); }, () => done())] : []),
+      ...(hasMem ? [el("div", { class: "sect ai-set-sect" }, t("Memória", "Memory")),
+        row(t("Memória do ASK", "ASK memory"),
+            t("Notas curtas que você salvou (preferências e convenções) vão à Anthropic com cada pergunta do ASK. Só você as cria: o ASK apenas propõe. Elas não ampliam o que ele pode ler ou fazer. Mudanças nas notas valem na hora; o interruptor vale ao Salvar.",
+              "Short notes you saved (preferences and conventions) go to Anthropic with every ASK question. Only you create them: ASK only proposes. They do not widen what it may read or do. Changes to notes apply at once; the switch applies on Save."), memOn),
+        memoryBlock(memOn)] : []),
       el("div", { class: "sect ai-set-sect" }, t("Modelo e custo", "Model and cost")),
       row(t("Modelo", "Model"), null, model),
       row(t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)"), `${t("hoje", "today")} ${usd(st.spent_today)}`, budget),
@@ -2201,6 +2400,7 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
       try {
         await post("/api/ai/settings", { model: model.value, budget_usd: Number(budget.value), allow_portfolio: port.checked, allow_web: web.checked, auto_actions: auto.checked,
                                          ...(st.policy ? { call_usd: Number(callUsd.value), turn_usd: Number(turnUsd.value), max_output_tokens: Number(maxOut.value) } : {}),
+                                         ...(hasMem ? { memory_enabled: memOn.checked } : {}),
                                          ...(hasAllow ? { background_enabled: bgOn.checked, background_usd: Number(bgUsd.value), report_usd: Number(reportUsd.value) } : {}),
                                          effort: Object.fromEntries(efforts.map((e) => [e.dataset.k!, e.value])) });
         toast(t("Ajustes salvos", "Settings saved"));

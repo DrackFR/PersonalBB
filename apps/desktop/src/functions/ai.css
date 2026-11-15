@@ -399,3 +399,31 @@ textarea.ai-docq { width: 100%; min-height: 48px; margin-bottom: 6px; }
 .ai-note.ai-note-q { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-set-bgd { display: flex; flex-direction: column; gap: 2px; }
 .ai-bg-spent[hidden] { display: none; }
+
+/* ASK memory (AF-5.1): the chip in the answer ("Remember: <note> · Save · Dismiss") and Settings → Memory */
+.ai-act.ai-mem { flex-wrap: wrap; row-gap: 2px; padding-top: 2px; padding-bottom: 2px; }
+.ai-act.ai-mem.ai-mem-off { border-style: dashed; }
+.ai-mem[hidden] { display: none; }
+.ai-mem > svg.ai-mem-ic { flex: none; width: 14px; height: 14px; color: var(--text-muted); }
+.ai-mem .ai-mem-t { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; max-width: 70ch; }
+.ai-mem-k { color: var(--text-muted); }
+.ai-act-q { color: var(--text-muted); }
+.ai-act-q:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.ai-mem-err { min-width: 0; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.ai-mem-err[hidden] { display: none; }
+.ai-mem-set { padding: 6px 0 4px; border-bottom: 1px solid var(--border-faint); }
+.ai-mem-use { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.ai-mem-list { display: flex; flex-direction: column; }
+.ai-mem-list.ai-mem-off { opacity: .6; }
+.ai-mem-row { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 3px 0; border-top: 1px solid var(--border-faint); }
+.ai-mem-row:first-child { border-top: 0; }
+.ai-mem-b { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.ai-mem-n { overflow-wrap: anywhere; color: var(--text-primary); }
+.ai-mem-dis .ai-mem-n { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border); }
+.ai-mem-over { color: var(--text-muted); font-size: var(--fs-xs); font-style: italic; }
+.ai-mem-ed { width: 100%; }
+.ai-mem-empty { padding: 6px 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.ai-mem-addrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ai-mem-in { flex: 1; min-width: 0; }
+.ai-mem-ct { flex: none; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.ai-mem-set .ai-mem-err { margin-top: 6px; }

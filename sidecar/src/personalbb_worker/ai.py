@@ -69,6 +69,7 @@ UPDATES_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULTS = {"model": "claude-opus-5-5", "budget_usd": 5.0, "allow_portfolio": False, "allow_web": False,
             "auto_actions": True,  # open_panel / open_layout open panels at once (off: shown as buttons)
+            "memory_enabled": True,  # AF-5.1: ASK memory notes go with each question (aimemory.py)
             "effort": {"ask": "medium", "summary": "low", "doc_qa": "medium", "sql": "low"}}
 # (the news brief and the headline rating run on a fixed model and effort: aidocs.NEWS_MODEL / RANK_MODEL)
 DEFAULTS.update(aibudget.LIMIT_DEFAULTS)  # call_usd, turn_usd, max_output_tokens (docs/ask-cost.md)
@@ -130,7 +131,7 @@ def save_settings(body: dict) -> dict:
             raise ValueError("orçamento diário entre US$ 0 e US$ 500")
         cur["budget_usd"] = b
     aibudget.save_limits(body, cur)  # call_usd, turn_usd, max_output_tokens
-    for k in ("allow_portfolio", "allow_web", "auto_actions"):
+    for k in ("allow_portfolio", "allow_web", "auto_actions", "memory_enabled"):
         if k in body:
             cur[k] = bool(body[k])
     for k, v in (body.get("effort") or {}).items():
@@ -178,7 +179,13 @@ def status(q: dict | None = None) -> dict:
             "by_feature": by_feature, "models": [{"id": m, "label": MODEL_LABELS[m], "price": PRICES[m]} for m in PRICES],
             "efforts": list(EFFORTS), "ask_modes": [ask_mode(m, s) for m in ASK_MODES], "note": NOTE_AI, "mode": config.MODE,
             "policy": aibudget.policy(s),  # ceiling, spent, reserved now, per-call limits, price-table date (C14)
-            "consent": consent()}  # AF-5.0: no model call before the user accepted sending data to Anthropic
+            "consent": consent(),  # AF-5.0: no model call before the user accepted sending data to Anthropic
+            "memory": _memory_status()}  # AF-5.1: {enabled, notes, sent}
+
+
+def _memory_status() -> dict:
+    from . import aimemory  # imports this module
+    return aimemory.status_part()
 
 
 # ASK answer modes (the composer's "Chat Normal ▾" selector), each mapped onto settings that exist:
@@ -526,7 +533,7 @@ def text_of(msg: dict) -> str:
 # backups, cache maintenance, licensed FactSet data, this module's own logs…); anything unclassified is refused.
 # Table sets kept for aidocs.nl_sql, which hides them from the schema it sends.
 PRIVATE_TABLES = {t for t, c in ai_exposure.TABLES.items() if c == ai_exposure.PERSONAL}
-OWN_TABLES = {"ai_usage", "ai_conv", "ai_workflow", "ai_reservation", "ai_panel", "ai_panel_version"}
+OWN_TABLES = {"ai_usage", "ai_conv", "ai_workflow", "ai_reservation", "ai_panel", "ai_panel_version", "ai_memory"}
 
 
 def _resolve_route(path: str, q: dict, allow_portfolio: bool):
@@ -771,14 +778,28 @@ TOOLS += [
          "spec": {"type": "object", "description": "the panel spec {v, title, description, security, blocks}"}},
          "required": ["spec"], "additionalProperties": False}},
 ]
+# ASK memory (AF-5.1, aimemory.py, docs/ai-memory.md): the model only proposes a note; the user saves it from a chip.
+TOOLS += [
+    {"name": "propose_memory", "eager_input_streaming": True,
+     "description": (
+         "Propose a note for the user's ASK memory when they state a lasting preference, convention or coverage "
+         "('always…', 'from now on…', 'I prefer…', 'I cover…'). One short note (≤ 200 characters) in the user's words "
+         "and language, e.g. 'Use LTM figures for multiples' or 'I cover PETR4, VALE3 and ITUB4'. It is shown as a chip "
+         "the user may save or dismiss; nothing is saved by you. Not for one-off requests; never positions, balances, "
+         "amounts, account details, keys or anything personal the user did not ask to remember. At most 2 per answer."),
+     "input_schema": {"type": "object", "properties": {
+         "note": {"type": "string", "maxLength": 200, "description": "the note, plain text, ≤ 200 characters"}},
+         "required": ["note"], "additionalProperties": False}},
+]
 TOOL_NAMES = {t["name"] for t in TOOLS}
 
 # Tools that drive the terminal's screens rather than fetch data: no citation number, not listed as sources.
 ACTION_TOOLS = {"suggest_command", "open_panel", "open_layout", "open_workspace"}
 # Tools that put structured output in the answer (chart, table, follow-up chips): no citation number either; they run
 # after the data calls of the same response, so their `source` may name a call made alongside them.
-OUTPUT_TOOLS = {"show_chart", "show_table", "suggest_followups", "build_panel"}
+OUTPUT_TOOLS = {"show_chart", "show_table", "suggest_followups", "build_panel", "propose_memory"}
 MAX_PANELS_PER_ANSWER = 1  # build_panel drafts per answer (each also counts toward MAX_OUTPUTS)
+MAX_MEMORIES_PER_ANSWER = 2  # propose_memory chips per answer (not counted toward MAX_OUTPUTS)
 NO_CITE = ACTION_TOOLS | OUTPUT_TOOLS
 MAX_LAYOUT = 4
 
@@ -1572,6 +1593,11 @@ same response). A screen panel attached to the question ("painel N da tela" in t
 it with read_panel.
 - Follow-ups: together with your final answer, call suggest_followups with 2–3 short questions the user may want to \
 ask next, in the user's language.
+- Memory: when the user states a lasting preference, convention or coverage ("always…", "from now on…", "I \
+prefer…", "I cover…", "sempre…", "a partir de agora…", "prefiro…", "eu acompanho…"), answer as usual and also call \
+propose_memory with one short note in the user's words and language; the user decides whether to save it. Not for \
+one-off requests, and never positions, balances, amounts, account details, keys or anything personal the user did not \
+ask to remember. Notes the user saved come in <memoria_do_usuario> after these rules.
 - Questions about the platform itself ("o que a plataforma tem de bom", "como faço X", "onde vejo Y") are answered \
 from the function catalogue and how-to notes below, without data calls: name the commands in `code`, group them by \
 task, and offer to open the most useful one. Do not describe functions or options that are not in the catalogue.
@@ -1803,20 +1829,36 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
 
 
 def _exec_output(block: dict, known: list[dict], shown: int, pin=None, s: dict | None = None,
-                 names: set[str] | None = None, panels_shown: int = 0) -> tuple[dict, dict, dict | None]:
+                 names: set[str] | None = None, panels_shown: int = 0,
+                 memories: list[dict] | None = None) -> tuple[dict, dict, dict | None]:
     """(tool_result for the API, tool_result event, validated output or None) of show_chart / show_table /
-    suggest_followups / build_panel. A rejected input goes back to the model with the reason, so it can fix and call
-    again. build_panel (aipanels.build) resolves the spec with `s`'s portfolio opt-in; `names`: the conversation's
-    functions (function blocks); `panels_shown`: drafts already built in this answer."""
+    suggest_followups / build_panel / propose_memory. A rejected input goes back to the model with the reason, so it
+    can fix and call again. build_panel (aipanels.build) resolves the spec with `s`'s portfolio opt-in; `names`: the
+    conversation's functions (function blocks); `panels_shown`: drafts already built in this answer; `memories`: the
+    notes already proposed in this answer (AF-5.1: at most MAX_MEMORIES_PER_ANSWER; memory off, a note already saved
+    or proposed, or a full memory are refused — told not to retry)."""
     name, inp, tid = block.get("name"), block.get("input") or {}, block.get("id")
     ev = {"type": "tool_result", "id": tid, "name": name}
     clip = 1000
+    retry = True
     try:
         if block.get("_invalid"):
             raise ValueError("INVALID_JSON: the tool input was not valid JSON")
         if _pin_error(name, pin):
             raise ValueError(_pin_error(name, pin))
-        if name == "suggest_followups":
+        if name == "propose_memory":
+            from . import aimemory  # imports this module
+            if len(memories or []) >= MAX_MEMORIES_PER_ANSWER:
+                retry = False
+                raise ValueError(f"limite de {MAX_MEMORIES_PER_ANSWER} notas propostas por resposta atingido")
+            raw = inp.get("note") if isinstance(inp, dict) else None
+            aimemory.clean_note(raw)  # a malformed or over-long note: the model may rewrite it
+            retry = False             # the other refusals (off, duplicate, full) are final for this answer
+            out = {"kind": "memory", "note": aimemory.check_proposal(inp, memories)}
+            retry = True
+            content = ("ok — shown to the user as a 'Remember' chip; it is saved only if the user clicks Save. "
+                       "Do not propose it again.")
+        elif name == "suggest_followups":
             out = {"kind": "followups", "questions": clean_followups(inp)}
             content = "ok — shown to the user as chips"
         elif name == "build_panel":
@@ -1851,8 +1893,11 @@ def _exec_output(block: dict, known: list[dict], shown: int, pin=None, s: dict |
         return {"type": "tool_result", "tool_use_id": tid, "content": content}, ev, out
     except ValueError as e:
         ev.update(ok=False, error=str(e)[:300])
+        if not retry:
+            ev["final"] = True  # nothing for the model to fix: does not by itself cost another model call
         return ({"type": "tool_result", "tool_use_id": tid, "is_error": True,
-                 "content": f"rejeitado: {str(e)[:clip]}. Corrija a entrada e chame de novo."}, ev, None)
+                 "content": f"rejeitado: {str(e)[:clip]}. " + ("Corrija a entrada e chame de novo." if retry else
+                                                               "Não chame de novo nesta resposta.")}, ev, None)
 
 
 def _exec_workspace(block: dict, s: dict, conv_id: str, draft: str | None,
@@ -2303,6 +2348,10 @@ def ask(body: dict) -> Stream:
                 "mode": mode["id"]}
         conv["transcript"].append({"role": "user", "text": text, "ctx": ctx})
         system = _system(s["allow_portfolio"], s["allow_web"], cat.get("text") or "")
+        # AF-5.1: the user's memory notes as a block of their own after the cached system prompt, with its own cache
+        # breakpoint: a change of notes rebuilds only that block and the messages, never the prompt before it.
+        from . import aimemory  # imports this module
+        system = system + aimemory.system_blocks()
         tools = list(TOOLS) + ([WEB_SEARCH_TOOL] if web_allowed(s, pin, conv["messages"]) else [])
         total = compact_cost  # the summary call is part of this question's cost
         gen = None      # the model call being read: closed in `finally`, so a cancelled answer settles its reservation
@@ -2310,7 +2359,7 @@ def ask(body: dict) -> Stream:
         n_actions = 0   # screen actions planned this answer (the prompt's "at most 3" enforced here)
         n_ws = 0        # open_workspace accepted this answer (at most 1)
         n_outputs = 0   # charts + tables shown this answer (MAX_OUTPUTS)
-        turn["outputs"], turn["followups"] = [], []
+        turn["outputs"], turn["followups"], turn["memories"] = [], [], []
         try:
             for step in range(MAX_STEPS):
                 if st.cancelled:
@@ -2420,16 +2469,23 @@ def ask(body: dict) -> Stream:
                     turn["tools"].append({**ev, "input": uses[i].get("input")})
                     yield ev
                 known = data_calls(conv["transcript"]) + data_calls([turn])
+                final = set()  # outputs refused for good (AF-5.1 propose_memory): nothing for the model to fix
                 for i, b in enumerate(uses):
                     if results[i] is not None or b.get("name") == "open_workspace":
                         continue
                     res, ev, out = _exec_output(b, known, n_outputs, pin, s, names,
-                                                sum(1 for o in turn["outputs"] if o.get("kind") == "panel"))
+                                                sum(1 for o in turn["outputs"] if o.get("kind") == "panel"),
+                                                turn["memories"])
                     results[i] = res
+                    if ev.get("final"):
+                        final.add(i)
                     yield ev
                     if out and out["kind"] == "followups":
                         turn["followups"] = out["questions"]
                         yield {"type": "followups", "questions": out["questions"]}
+                    elif out and out["kind"] == "memory":  # AF-5.1: a chip the user may save; nothing stored here
+                        turn["memories"].append({"id": b.get("id"), "note": out["note"]})
+                        yield {"type": "memory", "id": b.get("id"), "note": out["note"]}
                     elif out:
                         n_outputs += 1
                         out = {"id": b.get("id"), **out}
@@ -2458,7 +2514,8 @@ def ask(body: dict) -> Stream:
                 # A rejected output still goes back to the model so it can fix it.
                 if all(b.get("name") in OUTPUT_TOOLS or b.get("name") == "open_workspace" for b in uses) \
                         and text_of(msg).strip() and turn["text"].strip() \
-                        and not any(isinstance(r, dict) and r.get("is_error") for r in results):
+                        and not any(isinstance(r, dict) and r.get("is_error") and i not in final
+                                    for i, r in enumerate(results)):
                     break
                 if aibudget.left(s) <= 0:  # spent + what other calls hold now
                     yield {"type": "error", "error": "orçamento diário de IA atingido durante a resposta"}
