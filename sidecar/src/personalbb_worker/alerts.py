@@ -147,6 +147,7 @@ def _ingest(rows: list[dict], primed: set[str], today: date) -> int:
     conn = _db()
     now = now_iso()
     new = 0
+    fresh: list[int] = []  # ids of the new unread alerts (AF-5.4 watchers)
     with conn:
         for r in rows:
             if not r["filed_date"] or r["filed_date"] < lb:
@@ -159,8 +160,16 @@ def _ingest(rows: list[dict], primed: set[str], today: date) -> int:
                  r["filed"], r["filed_date"], r["link"], r["version"], r["importance"], now,
                  1 if prime else 0, 1 if prime else 0, 1 if prime and r["filed_date"] < bf else 0))
             new += cur.rowcount if not prime else 0
+            if cur.rowcount and not prime:
+                fresh.append(cur.lastrowid)
         conn.execute("DELETE FROM alert_item WHERE filed_date < ? OR (hidden=1 AND filed_date < ?)",
                      ((today - timedelta(days=RETENTION_DAYS)).isoformat(), (today - timedelta(days=LOOKBACK_DAYS + 2)).isoformat()))
+    if fresh:
+        try:  # AF-5.4: filing digests and on_filing schedules (a no-op while watchers are off); never stops the poller
+            from . import aiwatch
+            aiwatch.on_new_items(fresh)
+        except Exception:  # noqa: BLE001
+            pass
     return new
 
 

@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest import mock
 
-from personalbb_worker import ai, aibudget, aidocs, ai_exposure, sear, store
+from personalbb_worker import ai, aibudget, aidocs, ai_exposure, aiwatch, sear, store
 from personalbb_worker.net import SourceError
 
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
@@ -72,6 +72,7 @@ class Base(unittest.TestCase):
         conn.commit()
         store.kv_set("ai:settings", json.dumps({}))
         ai_consent()
+        aiwatch.set_consent(True)  # AF-5.4: background calls also need the background consent (budget layer)
         aibudget._seen.clear()
         p = mock.patch.object(ai.secrets, "get", side_effect=lambda n: "test-key" if n == ai.KEY_NAME else None)
         p.start()
@@ -174,8 +175,8 @@ class Background(Base):
     def test_settings_validation_and_defaults(self):
         s = ai.status()
         self.assertEqual((s["settings"]["background_enabled"], s["settings"]["background_usd"], s["settings"]["report_usd"]),
-                         (False, 0.5, 3.0))
-        self.assertEqual(s["policy"]["allowances"], {"background": {"enabled": False, "cap_usd": 0.5, "spent_today": 0.0,
+                         (False, 3.0, 3.0))
+        self.assertEqual(s["policy"]["allowances"], {"background": {"enabled": False, "cap_usd": 3.0, "spent_today": 0.0,
                                                                     "reserved_now": 0.0}, "report_usd": 3.0})
         out = ai.save_settings({"background_enabled": True, "background_usd": 1.25, "report_usd": 7})
         self.assertEqual((out["settings"]["background_enabled"], out["settings"]["background_usd"],

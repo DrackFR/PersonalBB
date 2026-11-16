@@ -51,7 +51,8 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/bond$": PUBLIC,
         r"^/api/screen$": PUBLIC,
         r"^/api/ledger$": PERSONAL,
-        r"^/api/monitor$": PUBLIC,
+        # W rows are public; formulas=<id>,… adds the user's saved formula columns (AF-5.3): personal, PUBLIC_WHEN
+        r"^/api/monitor$": PERSONAL,
         r"^/api/news$": PUBLIC,
         r"^/api/connectors$": NEVER,
         r"^/api/crypto/markets$": PUBLIC,
@@ -680,6 +681,16 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ai/report$": NEVER,
         r"^/api/ai/report/([0-9a-f]{16})$": NEVER,
     },
+    # W formula columns (AF-5.3): the user's saved definitions (monitor_formula)
+    "aicolumns": {
+        r"^/api/monitor/formulas$": PERSONAL,
+    },
+    # AI watchers (AF-5.4): the user's watcher settings, inbox (model output) and schedules — never for the assistant
+    "aiwatch": {
+        r"^/api/ai/watch$": NEVER,
+        r"^/api/ai/watch/inbox$": NEVER,
+        r"^/api/ai/watch/schedules$": NEVER,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -725,6 +736,8 @@ PUBLIC_WHEN = {
     r"^/api/ffld/([A-Za-z0-9.\-]+)$": lambda q, g: (str(q.get("cases") or "").strip().lower()
                                                     not in ("1", "true", "yes", "sim", "on")),
     r"^/api/xscr$": lambda q, g: not str(q.get("tickers") or "").strip(),
+    # W (AF-5.3): formulas= evaluates the user's saved formula columns (monitor_formula) on the rows
+    r"^/api/monitor$": lambda q, g: not str(q.get("formulas") or "").strip(),
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
@@ -737,6 +750,8 @@ PUBLIC_WHEN_REASON = {
                                        "ASK → Ajustes): omita cases para o football field só com dados públicos"),
     r"^/api/xscr$": ("XSCR com 'tickers' restringe a triagem a uma lista do usuário (dados pessoais, desativado em "
                      "ASK → Ajustes): use /api/xscr sem tickers (todas as empresas dos frames da SEC)"),
+    r"^/api/monitor$": ("formulas= calcula as colunas de fórmula salvas pelo usuário no W (dados pessoais, desativado "
+                        "em ASK → Ajustes): omita formulas para as linhas do monitor só com dados públicos"),
 }
 
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
@@ -1073,6 +1088,8 @@ TABLES: dict[str, str] = {
     "ai_panel": NEVER, "ai_panel_version": NEVER,  # aipanels.py (AF-3): the user's saved AI panels and their versions
     "ai_memory": NEVER,  # aimemory.py (AF-5.1): the user's ASK memory notes (sent only as the prompt's memory block)
     "ai_report": NEVER,  # aireports.py (AF-5.2): the user's research reports (model output kept in a library)
+    "ai_inbox": NEVER, "ai_schedule": NEVER,  # aiwatch.py (AF-5.4): watcher inbox (model output) and the user's schedules
+    "monitor_formula": PERSONAL,  # aicolumns.py (AF-5.3): the user's saved W formula columns (definitions)
     "ai_reservation": NEVER,  # aibudget.py (C14): cost reservations of the model calls (the spend ledger's other half)
     # routines.py: the user's command routines and their run log (side-effect automation: never for ASK)
     "routine": NEVER, "routine_run": NEVER,

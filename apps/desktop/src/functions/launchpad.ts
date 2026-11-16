@@ -14,6 +14,7 @@ import { canView, openDoc } from "./docview";
 import { openStory } from "./storyreader";
 import { aiState, aiWanted, arrange, headlineText, newsPrefs, rankItems, rated, ratedNow, relBars, relClass, saveNewsPrefs, shownTr, storyWeight, verdictOf, type NewsPrefs } from "./newsai";
 import { FS_FIELDS, fsConfigured, fsForwardMemo, fsNotice, fsValues, isFsField } from "./factsetkit";
+import { formulaSection, fxCol, fxKey, isFxKey, loadFormulas, watchFxHeads } from "./wformula";
 import "./factset.css";
 import "./monitor.css";
 import "./news.css";
@@ -248,12 +249,15 @@ const saveCollapsed = (id: string, s: Set<string>) => {
 async function pickColumns(anchor: HTMLElement, list: string, onDone: (id: string | null) => void, label = list) {
   document.querySelector(".colpick")?.remove();
   const defs = await fieldsList();
-  let chosen = [...colsFor(list)];
+  // Formula columns (wformula.ts) are ticked in the same array, as f_<id>; one deleted elsewhere is dropped here.
+  const fxItems = await loadFormulas();
+  let chosen = colsFor(list).filter((k) => !isFxKey(k) || !fxItems || fxItems.some((f) => fxKey(f.id) === k));
   let showFlag = !flagHidden(list);
   const count = el("span", { class: "muted" });
   const body = el("div", { class: "colpick-body" });
   const paint = () => {
     count.textContent = `${chosen.length}/${MAX_COLS}`;
+    fx?.refresh();
     const groups = [...new Set(defs.map((d) => d.group))];
     const flagBox = el("input", { type: "checkbox" }) as HTMLInputElement;
     flagBox.checked = showFlag;
@@ -283,8 +287,14 @@ async function pickColumns(anchor: HTMLElement, list: string, onDone: (id: strin
     root.remove();
     onDone(cur);
   };
+  const fx = fxItems && formulaSection({
+    defs, tickers: () => watchLists()[resolveListId(list) ?? list] ?? [], isOn: (k) => chosen.includes(k), canAdd: () => chosen.length < MAX_COLS,
+    toggle: (k, on) => { chosen = on ? [...chosen.filter((x) => x !== k), k] : chosen.filter((x) => x !== k); paint(); },
+    gone: (k) => { chosen = chosen.filter((x) => x !== k); paint(); },
+  }, fxItems);
   const root = el("div", { class: "colpick" },
     el("div", { class: "colpick-head" }, el("b", {}, t(`Colunas — lista ${label}`, `Columns — list ${label}`)), count),
+    fx?.root ?? null,
     body,
     el("div", { class: "colpick-foot" },
       el("button", { class: "chip", onclick: () => apply(null) }, t("Padrão", "Default")),
@@ -529,11 +539,11 @@ function cellFor(c: Col<any>, r: any): HTMLTableCellElement {
 register({
   name: "W",
   title: ["Monitor", "Monitor"],
-  aliases: ["MON", "WATCH"],
+  aliases: ["MON"],  // "WATCH" is now the AI watchers function (aiwatch.ts, AF-5.4)
   usage: "W [@LISTA] [TICKER …]   ·   W + PETR4   ·   W - PETR4",
   help: [
-    "Monitor de ativos em listas nomeadas: último preço com a seta do último tick (verde ↑ / vermelho ↓ entre atualizações; antes da primeira mudança, a direção vs o fechamento anterior), variação, %1D com barra na célula, %1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. À esquerda do ticker, 5 barras de volume relativo (volume do pregão / média dos 20 anteriores; âmbar ≥ 3×); depois do ticker, 'd' = cotação atrasada ou de fim de dia e 'xd' = data ex de dividendo/JCP (a variação inclui a queda do provento; antes da primeira cotação do dia, avisa que a data ex é hoje). O preço pisca verde/vermelho quando muda entre atualizações (a cada 5, 15, 30 ou 60 s). Grupos 5/10/20: Top N e Bottom N pela variação do dia e Demais, cada um com a média, sob a linha do Ibovespa; '▾' recolhe e '▸' expande; clicar num cabeçalho ordena dentro de cada grupo. Escolha a lista no seletor, crie (Nova), renomeie — inclusive a principal — ou exclua; nomes antigos continuam abrindo a lista ('W @NOME_ANTIGO'). Cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique (ou número da linha + Enter) para carregar o ativo no grupo. Para remover: × na linha, Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio.",
-    "Security monitor with named lists: last price with the last-tick arrow (green ↑ / red ↓ between refreshes; before the first change, the direction vs the previous close), change, %1D with an in-cell bar, %1M/%YTD as heat cells, volume and a 60-session sparkline. Left of the ticker, 5 relative-volume bars (session volume / mean of the previous 20; amber at ≥ 3×); after it, 'd' = delayed or end-of-day quote and 'xd' = dividend/JCP ex-date (the change includes the payout drop; before the day's first quote, it warns that today is the ex-date). The price flashes green/red when it changes between refreshes (every 5, 15, 30 or 60 s). Groups 5/10/20: Top N and Bottom N by the day's change and Everything Else, each with its average, under the Ibovespa row; '▾' collapses and '▸' expands; clicking a header sorts within each group. Pick the list in the selector, create (New), rename — the main list too — or delete; old names keep opening the list ('W @OLD_NAME'). Each panel can show a different list ('W @DIVIDENDS'). Click (or row number + Enter) to load the security into the group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank.",
+    "Monitor de ativos em listas nomeadas: último preço com a seta do último tick (verde ↑ / vermelho ↓ entre atualizações; antes da primeira mudança, a direção vs o fechamento anterior), variação, %1D com barra na célula, %1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. À esquerda do ticker, 5 barras de volume relativo (volume do pregão / média dos 20 anteriores; âmbar ≥ 3×); depois do ticker, 'd' = cotação atrasada ou de fim de dia e 'xd' = data ex de dividendo/JCP (a variação inclui a queda do provento; antes da primeira cotação do dia, avisa que a data ex é hoje). O preço pisca verde/vermelho quando muda entre atualizações (a cada 5, 15, 30 ou 60 s). Grupos 5/10/20: Top N e Bottom N pela variação do dia e Demais, cada um com a média, sob a linha do Ibovespa; '▾' recolhe e '▸' expande; clicar num cabeçalho ordena dentro de cada grupo. Escolha a lista no seletor, crie (Nova), renomeie — inclusive a principal — ou exclua; nomes antigos continuam abrindo a lista ('W @NOME_ANTIGO'). Cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique (ou número da linha + Enter) para carregar o ativo no grupo. Para remover: × na linha, Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio. Colunas → “Colunas por fórmula”: descreva uma coluna em palavras (“dívida líquida sobre EBITDA”) e a IA escreve a fórmula sobre os campos do monitor, com prévia antes de Salvar (ou escreva a fórmula à mão, sem IA); depois ela é calculada sem chamar a IA, conta nas 14 colunas, ordena e exporta como as demais, e o cabeçalho tem a marca fx.",
+    "Security monitor with named lists: last price with the last-tick arrow (green ↑ / red ↓ between refreshes; before the first change, the direction vs the previous close), change, %1D with an in-cell bar, %1M/%YTD as heat cells, volume and a 60-session sparkline. Left of the ticker, 5 relative-volume bars (session volume / mean of the previous 20; amber at ≥ 3×); after it, 'd' = delayed or end-of-day quote and 'xd' = dividend/JCP ex-date (the change includes the payout drop; before the day's first quote, it warns that today is the ex-date). The price flashes green/red when it changes between refreshes (every 5, 15, 30 or 60 s). Groups 5/10/20: Top N and Bottom N by the day's change and Everything Else, each with its average, under the Ibovespa row; '▾' collapses and '▸' expands; clicking a header sorts within each group. Pick the list in the selector, create (New), rename — the main list too — or delete; old names keep opening the list ('W @OLD_NAME'). Each panel can show a different list ('W @DIVIDENDS'). Click (or row number + Enter) to load the security into the group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank. Columns → “Formula columns”: describe a column in words (“net debt over EBITDA”) and AI writes the formula over the monitor's fields, with a preview before Save (or write the formula by hand, no AI); it is then computed without calling AI, counts toward the 14 columns, and sorts and exports like the others, its header carrying the fx mark.",
   ],
   async render(v) {
     let tails = v.ctx.tails;
@@ -664,6 +674,9 @@ register({
     };
     const every = load<number>("pbb.watch.every", 60);
     const keys = colsFor(id);
+    const fxTitles = new Set<string>(); // header tooltips of the shown formula columns: they get the "fx" mark
+    v.onDispose(watchFxHeads(v.body, () => fxTitles));
+    let fxPruned = false;
     const gp = groupPref(id);
     const colsBtn = el("button", { class: "chip", title: t("Escolher as colunas desta lista (até 14)", "Choose this list's columns (up to 14)"),
                                    onclick: (e: Event) => { const at = e.currentTarget as HTMLElement; onList((cur) => pickColumns(at, cur, (now) => (now === null ? gone() : go(now)), listLabel(cur))); } },
@@ -914,13 +927,25 @@ register({
       try {
         const defs = await fieldsList();
         const base = new Set(DEFAULT_COLS);
-        const extra = keys.filter((k) => !base.has(k) && !isFsField(k));
+        const extra = keys.filter((k) => !base.has(k) && !isFsField(k) && !isFxKey(k));
+        // Ticked formula columns: asked as formulas=<ids>, read from f_<id>; one deleted elsewhere is dropped silently.
+        const fxAll = keys.some(isFxKey) ? await loadFormulas() : null;
+        const fxOn = (fxAll ?? []).filter((f) => keys.includes(fxKey(f.id)));
+        const fxCols = new Map(fxOn.map((f) => [fxKey(f.id), fxCol(f, defs)]));
+        fxTitles.clear();
+        for (const c of fxCols.values()) fxTitles.add(c.headTitle!);
+        if (fxAll && !fxPruned && fxOn.length < keys.filter(isFxKey).length) {
+          fxPruned = true;
+          const cur = current();
+          if (cur) saveCols(cur, keys.filter((k) => !isFxKey(k) || fxCols.has(k)));
+        }
         const wantFs = keys.some(isFsField);
         // The worker answers for MAX_ROWS tickers and accepts the benchmark as one more: with a longer list,
         // [...list, BENCH] would lose the root row, so the grouped view asks for the first MAX_ROWS plus BENCH.
         const shown = list.slice(0, MAX_ROWS);
         const asked = gp.on ? [...shown, BENCH] : list;
         const d = await api(`/api/monitor?${qs({ tickers: asked.join(","), fields: extra.join(",") || undefined,
+                                                         formulas: fxOn.map((f) => f.id).join(",") || undefined,
                                                          group: gp.on && gp.by === "sector" ? "sector" : undefined })}`, { signal: v.signal });
         const rows: any[] = d.rows.slice(0, shown.length);
         const bench = gp.on ? d.rows[shown.length] ?? null : null;
@@ -953,7 +978,7 @@ register({
           ...(flagHidden(id) ? [] : [{ key: "flag", label: "Flag", fmt: (_: unknown, r: any) => flagOf(r), raw: (r: any) => (r.xd ? "xd" : r.delayed ? "d" : ""),
             headTitle: t(...FLAG_LEGEND) } as Col<any>]),
           // No per-row × button: Delete (or Backspace) removes the selected row.
-          ...keys.map((k) => builtin[k] ?? (defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
+          ...keys.map((k) => builtin[k] ?? fxCols.get(k) ?? (isFxKey(k) ? undefined : defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
         ];
         if (gp.on) {
           last = { rows, bench, cols: orderedCols(cols) };

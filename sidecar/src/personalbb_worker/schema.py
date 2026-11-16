@@ -68,6 +68,8 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("aipanels", "ai_panel", "ai_panel_version"),  # AF-3: the user's saved AI panels (AIP) and previous specs
     **_tables("aimemory", "ai_memory"),  # AF-5.1: the user's ASK memory notes
     **_tables("aireports", "ai_report"),  # AF-5.2: the user's research reports (docs/ai-reports.md)
+    **_tables("aicolumns", "monitor_formula"),  # AF-5.3: the user's W formula columns (docs/ai-columns.md)
+    **_tables("aiwatch", "ai_inbox", "ai_schedule"),  # AF-5.4: AI watchers' inbox and schedules (docs/ai-watchers.md)
     **_tables("aibudget", "ai_reservation"),  # C14: each model call's hold on the daily AI ceiling (docs/ask-cost.md)
     **_on("index", "aibudget", "ai_reservation", "ix_ai_reservation_state"),
     # AF-5.0: run ceilings, feature classes, the basis of an estimate (nullable, additive: older workers write NULL)

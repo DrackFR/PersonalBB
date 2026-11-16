@@ -2205,9 +2205,9 @@ def _data_call_lines(head: list) -> list[str]:
     return lines
 
 
-def _compact(conv: dict, ctx: dict, turn: float | None = None):
+def _compact(conv: dict, ctx: dict, turn: float | None = None, feature_class: str | None = None):
     """Compact conv["messages"] in place when it is long. Returns None (nothing done), or (turns, cost).
-    Never raises: a refused or failed call leaves the thread as it was."""
+    Never raises: a refused or failed call leaves the thread as it was. `feature_class`: the question's (AF-5.4)."""
     msgs = conv["messages"]
     start = 1 if msgs and _is_summary(msgs[0]) else 0
     questions = [i for i in range(start, len(msgs)) if _is_question(msgs[i])]
@@ -2223,7 +2223,7 @@ def _compact(conv: dict, ctx: dict, turn: float | None = None):
            "messages": [{"role": "user", "content": "<conversa>\n" + _render_for_summary(head) + "\n</conversa>"}]}
     req.pop("thinking", None)  # a plain summary: no thinking tokens to pay for
     try:
-        msg = call("compact", req, ref=conv.get("id"), turn=turn)
+        msg = call("compact", req, ref=conv.get("id"), turn=turn, feature_class=feature_class)
     except Exception:  # noqa: BLE001 — budget refusal, consent, network: carry on uncompacted
         return None
     summary = text_of(msg).strip()
@@ -2308,6 +2308,17 @@ def ask(body: dict) -> Stream:
     them safe; read_panel reads one). Structured output arrives as `chart` / `table` events (validated rows, never
     markup) and `followups` ({questions}); the transcript keeps them as turn.outputs / turn.followups, so History
     replays them. `pin_tools` (a workflow step) limits the tools this question may use."""
+    return _ask(body)
+
+
+def ask_headless(body: dict, feature_class: str | None = None) -> Stream:
+    """AF-5.4: ask() with no UI attached (a scheduled workflow, aiwatch.py): the screen-action tools
+    (ACTION_TOOLS) are not offered and any action is never `auto`; every call of the question (compaction included)
+    is made in `feature_class` ("background" for watchers). Same body, events and storage as ask()."""
+    return _ask(body, feature_class=feature_class, headless=True)
+
+
+def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -> Stream:
     text = (body.get("text") or "").strip()
     if not text:
         raise ValueError("escreva uma pergunta / type a question")
@@ -2338,7 +2349,7 @@ def ask(body: dict) -> Stream:
         if not conv["title"]:
             conv["title"] = text[:80]
         seq = _next_tool_number(conv["transcript"], conv["messages"])  # before compaction: numbering goes on
-        packed = _compact(conv, ctx, turn=0.0)  # AF-5.0: a long thread's older turns become one summary message
+        packed = _compact(conv, ctx, turn=0.0, feature_class=feature_class)  # AF-5.0: a long thread's older turns become one summary message
         compact_cost = packed[1] if packed else 0.0
         if packed and packed[0]:
             yield {"type": "note", "kind": "compacted", "turns": packed[0],
@@ -2355,7 +2366,9 @@ def ask(body: dict) -> Stream:
         # breakpoint: a change of notes rebuilds only that block and the messages, never the prompt before it.
         from . import aimemory  # imports this module
         system = system + aimemory.system_blocks()
-        tools = list(TOOLS) + ([WEB_SEARCH_TOOL] if web_allowed(s, pin, conv["messages"]) else [])
+        tools = [t for t in TOOLS if not (headless and t["name"] in ACTION_TOOLS)] + \
+            ([WEB_SEARCH_TOOL] if web_allowed(s, pin, conv["messages"]) else [])
+        auto = bool(s.get("auto_actions", True)) and not headless  # AF-5.4: no screen to act on
         total = compact_cost  # the summary call is part of this question's cost
         gen = None      # the model call being read: closed in `finally`, so a cancelled answer settles its reservation
         nudged = False
@@ -2369,7 +2382,8 @@ def ask(body: dict) -> Stream:
                     break
                 req = {**base_body(model, mode["effort"], 32_000, display="updates"),
                        "system": system, "tools": tools, "messages": conv["messages"], "cache_control": {"type": "ephemeral"}}
-                gen = stream("ask", req, ref=conv["id"], turn=total)  # each step reserves its own worst case
+                gen = stream("ask", req, ref=conv["id"], turn=total,  # each step reserves its own worst case
+                             feature_class=feature_class)
                 while True:
                     try:
                         kind, payload = next(gen)
@@ -2440,7 +2454,7 @@ def ask(body: dict) -> Stream:
                         else:
                             b["_action"] = act
                             n_actions += 1
-                            act = {"id": b.get("id"), **act, "auto": bool(s.get("auto_actions", True))}
+                            act = {"id": b.get("id"), **act, "auto": auto}
                             turn["actions"].append(act)
                             yield {"type": "action", **act}
                     elif b.get("name") == "open_workspace":
@@ -2503,7 +2517,7 @@ def ask(body: dict) -> Stream:
                                                    panel_failed)
                     results[i] = res
                     if act is not None:
-                        act = {"id": b.get("id"), **act, "auto": bool(s.get("auto_actions", True))}
+                        act = {"id": b.get("id"), **act, "auto": auto}
                         turn["actions"].append(act)
                         yield {"type": "action", **act}
                     elif b.get("_ws"):  # validated but its draft was missing: the slot is free again

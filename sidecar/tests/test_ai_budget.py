@@ -819,7 +819,7 @@ class NoBypass(Base):
                     found.add(node.args[0].value)
         self.assertEqual(found, {"ask", "optimize", "sear", "workflow", "doc_summary", "doc_qa", "news", "news_rank",
                                  "news_translate", "sql", "ern_calendar", "hypo_parse", "krns_listener", "compact",
-                                 "report", "report_summary"})
+                                 "report", "report_summary", "column", "watch_digest"})
 
 
 class AskBetweenSteps(Base):

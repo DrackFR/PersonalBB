@@ -449,10 +449,17 @@ def h_monitor(q):
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(_monitor_row, tickers))
     fields = [f for f in (q.get("fields") or "").split(",") if f]
+    formulas = None
+    if q.get("formulas"):  # formula columns (AF-5.3, aicolumns.py): their inputs are fetched even when not shown
+        from . import aicolumns
+        formulas = aicolumns.load(q["formulas"])
+        shown, fields = fields, list(dict.fromkeys(fields + aicolumns.inputs(formulas)))
     if fields:  # custom columns (W): fundamentals, sector, market cap… merged per ticker
         from . import monitorfields
         ext = monitorfields.extras([r["ticker"] for r in rows if not r.get("error")], fields)
         rows = [{**r, **ext.get(r["ticker"], {})} for r in rows]
+    if formulas is not None:  # f_<id> per row; inputs fetched only for the formulas are dropped again
+        rows = aicolumns.apply(rows, formulas, (set(fields) - set(shown)) & aicolumns.monitorfields.EXTRA)
     if q.get("group") == "sector":  # W's "Setor" grouping: B3 sector classification, other markets by kind
         from . import sectorgroups
         groups = sectorgroups.group_of([r["ticker"] for r in rows])
@@ -710,6 +717,8 @@ ROUTE_MODULES = (
     "aipanels",  # AIP: AI panels built by ASK from a spec, saved and refreshed without AI (AF-3)
     "aimemory",  # /api/ai/memory: ASK memory notes the user saved (AF-5.1)
     "aireports",  # /api/ai/report: research reports written by specialist agents (AF-5.2, docs/ai-reports.md)
+    "aicolumns",  # W formula columns: /api/monitor/formulas, /api/ai/column draft (AF-5.3, docs/ai-columns.md)
+    "aiwatch",  # /api/ai/watch: AI watchers — filing digests, scheduled runs, inbox (AF-5.4, docs/ai-watchers.md)
 )
 
 
@@ -1072,6 +1081,8 @@ def _start_pollers():
     cachegc.start_poller()  # raw download / kv cache size limit
     from . import surprise
     surprise.start_poller()  # SURP: CAL consensus snapshots before each release (every 15 min)
+    from . import aiwatch
+    aiwatch.start()  # AF-5.4: filing digests and scheduled AI runs (nothing in a test/dev profile)
 
 
 def main():

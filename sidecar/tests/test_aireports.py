@@ -612,7 +612,7 @@ class RegistryTest(unittest.TestCase):
         return None
 
     def test_routes_registered(self):
-        self.assertEqual(app.ROUTE_MODULES[-1], "aireports")
+        self.assertIn("aireports", app.ROUTE_MODULES)  # appended after aimemory (aicolumns came later)
         rid = "0123456789abcdef"
         self.assertIs(self.handler(app.ROUTES_GET, "/api/ai/report")[1], rp.listing)
         self.assertIs(self.handler(app.ROUTES_GET, f"/api/ai/report/{rid}")[1], rp.get)

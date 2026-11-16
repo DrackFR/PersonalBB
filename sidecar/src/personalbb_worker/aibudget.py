@@ -42,8 +42,8 @@ from .net import SourceError, now_iso
 
 # User settings (ai.DEFAULTS gets these; ASK → Ajustes edits them). Why these values: docs/ask-cost.md § Defaults.
 LIMIT_DEFAULTS = {"call_usd": 3.5, "turn_usd": 4.0, "max_output_tokens": 32_000,
-                  # AF-5.0 allowances: background calls (none yet) and one report run (used by AF-5.2)
-                  "background_usd": 0.5, "report_usd": 3.0, "background_enabled": False}
+                  # AF-5.0 allowances: background calls (AF-5.4 watchers) and one report run (used by AF-5.2)
+                  "background_usd": 3.0, "report_usd": 3.0, "background_enabled": False}  # 3.0: one scheduled report a day fits (0.50 could not hold one Opus call, lead 2026-11-16)
 LIMIT_RANGES = {"call_usd": (0.01, 500.0), "turn_usd": (0.01, 500.0), "max_output_tokens": (1_024, 128_000),
                 "background_usd": (0.01, 100.0), "report_usd": (0.10, 100.0)}
 
@@ -111,7 +111,8 @@ _SEEN_MAX = 512
 
 
 class BudgetError(ValueError):
-    """A call refused before any request: `limit` is day | call | turn | background | background_off | run, `left`
+    """A call refused before any request: `limit` is day | call | turn | background | background_off |
+    background_consent | run, `left`
     what that limit still allows and `need` the smallest reservation this call can run with (US$)."""
 
     def __init__(self, message: str, limit: str, left: float, need: float):
@@ -463,6 +464,9 @@ def _refusal(limit: str, cap: float, need: float, s: dict, lim: dict, spent: flo
     elif limit == "background_off":
         msg = ("chamadas de IA em segundo plano estão desligadas (ASK → Ajustes) / background AI calls are turned off "
                "(ASK → Settings)")
+    elif limit == "background_consent":
+        msg = ("IA em segundo plano sem o seu consentimento: ligue em WATCH → Ajustes / background AI has no consent: "
+               "turn it on in WATCH → Settings")
     elif limit == "background":
         msg = (f"limite diário de IA em segundo plano ({_usd(lim['background_usd'])}): restam {_usd(max(cap, 0.0))} e "
                f"esta chamada precisa reservar ao menos {_usd(need)} / daily background AI allowance "
@@ -649,6 +653,12 @@ class Run:
                 "reserved": round(hold, 6), "left": round(self.ceiling - spent - hold, 6)}
 
 
+def _background_consent() -> bool:
+    """AF-5.4: the user's background consent (kv ai:consent_background) for the current WATCH_CONSENT_VERSION."""
+    from . import aiwatch  # imports ai, which imports this module
+    return aiwatch.consent()["given"]
+
+
 def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None = None,
             feature_class: str | None = None, run: Run | None = None) -> Reservation:
     """Reserve the worst case of one Messages call, or raise BudgetError before anything is sent.
@@ -658,7 +668,9 @@ def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None
     `turn` (US$ this question already spent), for a background call what is left of background_usd today, and with
     a `run` what is left of its ceiling — the cap is lowered to what fits, down to MIN_OUTPUT_TOKENS (or the
     request's own smaller cap); below that the call is refused. A background call is refused outright while
-    background_enabled is off. `.body` is the request to send."""
+    background_enabled is off, and (AF-5.4) without the background consent of its current version
+    (aiwatch.consent(): limit "background_consent"), so no background caller can skip it. `.body` is the request to
+    send."""
     from . import ai
     fclass = feature_class or (run.feature_class if run is not None else INTERACTIVE)
     if fclass not in FEATURE_CLASSES:
@@ -667,6 +679,8 @@ def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None
     lim = limits(s)
     if fclass == BACKGROUND and not lim["background_enabled"]:
         raise _refusal("background_off", 0.0, 0.0, s, lim, 0.0, 0.0, turn)
+    if fclass == BACKGROUND and not _background_consent():
+        raise _refusal("background_consent", 0.0, 0.0, s, lim, 0.0, 0.0, turn)
     requested = int(body.get("max_tokens") or 0)
     want = min(requested, lim["max_output_tokens"])
     est = estimate_input(body)

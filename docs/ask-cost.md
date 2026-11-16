@@ -29,7 +29,7 @@ Every model call goes through this: `ai.call` / `ai.stream` are the only functio
 (`test_only_call_and_stream_post_to_the_messages_endpoint`), and every other module spends through them — features
 `ask`, `optimize`, `sear`, `workflow`, `doc_summary`, `doc_qa`, `news`, `news_rank`, `news_translate`, `sql`,
 `ern_calendar`, `hypo_parse`, `krns_listener`, `compact`, `report`, `report_summary` (AF-5.2 research reports,
-inside one run each; `test_callers_of_the_model_are_the_known_features` fails
+inside one run each), `watch_digest` (AF-5.4 filing digests; `test_callers_of_the_model_are_the_known_features` fails
 when a new one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no
 model call (the model is the MCP client's own).
 
@@ -206,11 +206,12 @@ conversation.
 
 ## Feature classes, allowances and run ceilings (AF-5.0)
 
-* **Classes.** Every caller today is `interactive` (ask, optimize, sear, compact, doc summaries / Q&A, news, sql,
-  workflow, ern_calendar, hypo_parse, krns_listener). `ai.call` / `ai.stream` / `aibudget.reserve` take
-  `feature_class="background"` (nothing uses it yet). A background call is refused (`limit = "background_off"`)
-  while `background_enabled` is false, and otherwise must also fit `background_usd − background spent − background
-  held` today — checked in the same `BEGIN IMMEDIATE` transaction as the daily ceiling, so racing threads cannot
+* **Classes.** Every caller a user starts is `interactive` (ask, optimize, sear, compact, doc summaries / Q&A, news,
+  sql, workflow, ern_calendar, hypo_parse, krns_listener, reports). `ai.call` / `ai.stream` / `aibudget.reserve` take
+  `feature_class="background"`, used since AF-5.4 by the AI watchers (below). A background call is refused
+  (`limit = "background_off"`) while `background_enabled` is false, then (`limit = "background_consent"`) without the
+  background consent of the current version (kv `ai:consent_background`, `aiwatch.WATCH_CONSENT_VERSION`), and
+  otherwise must also fit `background_usd − background spent − background held` today — checked in the same `BEGIN IMMEDIATE` transaction as the daily ceiling, so racing threads cannot
   pass it together. Background spend is ordinary spend: it counts toward the daily ceiling for everyone.
 * **Runs.** `aibudget.Run(ceiling_usd, label)` groups calls (a report, a watcher pass); pass `run=` to `call` /
   `stream` / `reserve`. Each call also reserves against `ceiling − run spent − run held` (same transaction); when its
@@ -222,7 +223,7 @@ conversation.
   attempt: input + a share of `max_tokens` (the feature's observed `output / max_output` over its last ≤ 200 settled
   calls when there are at least 20, else **25 %**, `TYPICAL_OUTPUT_FRACTION`) + search fees and results.
 * **Settings** (`POST /api/ai/settings`, returned in `settings`): `background_enabled` (false), `background_usd`
-  (0.50, 0.01–100), `report_usd` (3.00, 0.10–100; the run ceiling of one AF-5.2 report). `GET /api/ai/status →
+  (3.00, 0.01–100: one scheduled report a day fits; 0.50 could not hold a single call of the default model), `report_usd` (3.00, 0.10–100; the run ceiling of one AF-5.2 report). `GET /api/ai/status →
   policy.allowances`: `{"background": {"enabled", "cap_usd", "spent_today", "reserved_now"}, "report_usd"}`.
 * **Research reports (AF-5.2, `aireports.py`, docs/ai-reports.md).** One `Run(report_usd, "report <id>")` per
   report; features `report` (specialists, bull, bear: the cheapest non-Fast model, effort medium) and
@@ -233,6 +234,20 @@ conversation.
   false` (a new optional key of a planned call); `worst_usd` is capped at the ceiling, `typical_usd` assumes 4 rounds
   of 12,000 bytes at 3 bytes per token. A call the run (or the day) refuses stops the report; the summary is still
   tried, and a refused attempt costs nothing. A stopped report closes its streams (booked at what was streamed).
+
+* **AI watchers (AF-5.4, `aiwatch.py`, docs/ai-watchers.md)** — the background class's callers. Rules: (1) every
+  watcher call is background class, so it needs the AF-5.0 consent, the background consent (turning "Background AI"
+  on in WATCH → Settings records it, `POST /api/ai/watch {enabled: true}`; off withdraws it and clears
+  `background_enabled`) and `background_enabled`, and must fit the background allowance inside the daily ceiling — the
+  budget layer refuses otherwise, before anything is sent; (2) test and dev profiles never start a watcher by
+  themselves (`PERSONALBB_TEST_AI=1` opts in; Run now is a click); (3) when the allowance is used up the watchers
+  stop for the day with one inbox note. Callers and limits: filing digests — feature `watch_digest`, the cheapest
+  model, effort low, no thinking, `max_tokens` 800, at most 20 a day, document text ≤ 60,000 characters or a PDF
+  ≤ 3 MB / 20 pages (else metadata only); scheduled reports — the AF-5.2 report (`report` / `report_summary`) whose
+  `Run(report_usd)` is created in the background class, so every call of it is background, and a
+  background-allowance refusal stops it like the run ceiling; scheduled workflows — each step through
+  `ai.ask_headless` (`ask`, `compact`), background class, screen actions off, bounded by the per-question limit and
+  the allowance. One scheduled job at a time; at most 10 schedules; a missed slot runs once, never more than 36 h late.
 
 ## Thread compaction (AF-5.0)
 

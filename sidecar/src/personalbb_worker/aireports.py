@@ -251,6 +251,8 @@ TEXT = {
                           "attempted from what exists."},
     "day_note": {"pt": "Orçamento diário de IA atingido: as seções que faltavam foram puladas.",
                  "en": "Daily AI budget reached: the remaining sections were skipped."},
+    "bg_note": {"pt": "Limite diário de IA em segundo plano atingido: as seções que faltavam foram puladas.",
+                "en": "Daily background AI allowance reached: the remaining sections were skipped."},
     "interrupted": {"pt": "o worker parou antes de o relatório terminar", "en": "the worker stopped before the report finished"},
     "nothing": {"pt": "nenhuma seção terminou: nada para resumir", "en": "no section finished: nothing to summarise"},
     "failed_note": {"pt": "{n} seção(ões) falharam ou foram puladas.", "en": "{n} section(s) failed or were skipped."},
@@ -748,6 +750,12 @@ def _text_section(job: Job, sid: str, acc: dict) -> None:
         raise _SectionError(_t("no_text", job.lang))
 
 
+def _limit_note(job: Job) -> str:
+    if job.budget_limit == "run":
+        return _t("budget_note", job.lang, c=job.run.ceiling)
+    return _t("bg_note" if job.budget_limit == "background" else "day_note", job.lang)
+
+
 def _run_section(job: Job, sid: str) -> None:
     """One section in a worker thread; always ends by pushing its finished (failed / skipped) Section."""
     out = _blank(sid, job.lang)
@@ -770,10 +778,9 @@ def _run_section(job: Job, sid: str) -> None:
     except _Stopped:
         out.update(status="failed" if acc["calls"] else "skipped", error=_t("stopped", job.lang))
     except aibudget.BudgetError as e:
-        if e.limit in ("run", "day") and not job.budget_stop:
+        if e.limit in ("run", "day", "background") and not job.budget_stop:  # background: AF-5.4 allowance
             job.budget_stop, job.budget_limit = str(e), e.limit
-            job.push("note", _t("budget_note", job.lang, c=job.run.ceiling) if e.limit == "run" else
-                     _t("day_note", job.lang))
+            job.push("note", _limit_note(job))
         out.update(status="failed" if acc["calls"] else "skipped", error=str(e)[:600])
     except ai.ConsentRequired as e:  # consent withdrawn while the report ran: nothing more is sent
         job.abort = True
@@ -879,7 +886,7 @@ def _finish(job: Job) -> None:
     if job.fatal:
         note = job.fatal.get("error")
     elif job.budget_stop:
-        note = _t("budget_note", lang, c=job.run.ceiling) if job.budget_limit == "run" else _t("day_note", lang)
+        note = _limit_note(job)
     elif stopped:
         note = _t("stopped_note", lang)
     elif bad:
@@ -930,6 +937,17 @@ def start(body: dict) -> "ai.Stream":
     """POST /api/ai/report {security, lang?} → NDJSON events (docs/ai-reports.md §2): report, section_start, tool,
     tool_result, section, cost, note, error, done. HTTP 403 without consent, 409 while another report runs. The
     report is stored from its first event and updated as sections finish."""
+    return _start(body)
+
+
+def start_headless(body: dict, feature_class: str | None = None) -> "ai.Stream":
+    """AF-5.4: start() for a caller without an HTTP client (a scheduled report, aiwatch.py), whose run — and so every
+    call of the report — is in `feature_class` ("background" for watchers). The caller consumes `.events` and must
+    keep the returned Stream referenced until it has (the job holds it weakly)."""
+    return _start(body, feature_class)
+
+
+def _start(body: dict, feature_class: str | None = None) -> "ai.Stream":
     sec = _security(body)
     lang = _lang((body or {}).get("lang"))
     ai.require_consent()  # AF-5.0: an HTTP 403 before the stream starts
@@ -945,7 +963,8 @@ def start(body: dict) -> "ai.Stream":
            "models": {"specialist": m["specialist"], "synthesis": m["synthesis"]},
            "sections": [_blank(sid, lang) for sid in READING_ORDER], "tools": []}
     st = ai.Stream(None)
-    job = Job(rep, aibudget.Run(ceiling, f"report {rid}"), s, lang, sec, m, _catalogue(), st)
+    job = Job(rep, aibudget.Run(ceiling, f"report {rid}", feature_class=feature_class or aibudget.INTERACTIVE), s,
+              lang, sec, m, _catalogue(), st)
     _claim(job)
     st.events = _events(job)
     return st
