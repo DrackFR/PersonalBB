@@ -6,8 +6,10 @@
 .pb-legend b { margin-left: 8px; font-weight: 600; }
 .pb-legend b:first-of-type { margin-left: 6px; }
 
-table.grid.pb-tab th { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 400; color: var(--text-secondary); vertical-align: top; padding-top: 4px; }
-table.grid.pb-tab th.pb-2l { height: auto; line-height: 1.15; padding-bottom: 4px; }
+table.grid.pb-tab th { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 400; color: var(--text-secondary); vertical-align: top; padding-top: 4px; line-height: 1.15; }
+table.grid.pb-tab th.pb-2l { height: auto; padding-bottom: 4px; }
+/* every header label on the same top line: the column rules below set side padding only */
+table.grid.pb-tab th.pb-sp, table.grid.pb-tab th.pb-ic { padding-top: 4px; padding-bottom: 0; }
 table.grid.pb-tab td { border-bottom: 0; }
 table.grid.pb-tab tr.pb-row { cursor: pointer; }
 table.grid.pb-tab tr.pb-nolink { cursor: default; }
