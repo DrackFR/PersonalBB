@@ -709,6 +709,7 @@ ROUTE_MODULES = (
     "livetv",  # TV: what a saved YouTube channel is broadcasting now (/api/tv/resolve)
     "aipanels",  # AIP: AI panels built by ASK from a spec, saved and refreshed without AI (AF-3)
     "aimemory",  # /api/ai/memory: ASK memory notes the user saved (AF-5.1)
+    "aireports",  # /api/ai/report: research reports written by specialist agents (AF-5.2, docs/ai-reports.md)
 )
 
 

@@ -28,7 +28,8 @@ call: no reservation, no spend.
 Every model call goes through this: `ai.call` / `ai.stream` are the only functions that post to `/v1/messages`
 (`test_only_call_and_stream_post_to_the_messages_endpoint`), and every other module spends through them — features
 `ask`, `optimize`, `sear`, `workflow`, `doc_summary`, `doc_qa`, `news`, `news_rank`, `news_translate`, `sql`,
-`ern_calendar`, `hypo_parse`, `krns_listener`, `compact` (`test_callers_of_the_model_are_the_known_features` fails
+`ern_calendar`, `hypo_parse`, `krns_listener`, `compact`, `report`, `report_summary` (AF-5.2 research reports,
+inside one run each; `test_callers_of_the_model_are_the_known_features` fails
 when a new one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no
 model call (the model is the MCP client's own).
 
@@ -221,8 +222,17 @@ conversation.
   attempt: input + a share of `max_tokens` (the feature's observed `output / max_output` over its last ≤ 200 settled
   calls when there are at least 20, else **25 %**, `TYPICAL_OUTPUT_FRACTION`) + search fees and results.
 * **Settings** (`POST /api/ai/settings`, returned in `settings`): `background_enabled` (false), `background_usd`
-  (0.50, 0.01–100), `report_usd` (3.00, 0.10–100; stored now for AF-5.2). `GET /api/ai/status → policy.allowances`:
-  `{"background": {"enabled", "cap_usd", "spent_today", "reserved_now"}, "report_usd"}`.
+  (0.50, 0.01–100), `report_usd` (3.00, 0.10–100; the run ceiling of one AF-5.2 report). `GET /api/ai/status →
+  policy.allowances`: `{"background": {"enabled", "cap_usd", "spent_today", "reserved_now"}, "report_usd"}`.
+* **Research reports (AF-5.2, `aireports.py`, docs/ai-reports.md).** One `Run(report_usd, "report <id>")` per
+  report; features `report` (specialists, bull, bear: the cheapest non-Fast model, effort medium) and
+  `report_summary` (the ASK model). Report calls are sent without `fallbacks`, so no fallback attempt is reserved.
+  Data results are cut at 16,000 characters (`ai.compact(limit)`), a section makes at most 6 calls, 3 sections run at
+  once. The quote (`POST /api/ai/report/quote`) feeds `quote()` the plan — per data section 6 calls whose input is
+  the real request's byte bound + 34,000 tokens per tool round, + 14,000 per earlier section read — with `fallback:
+  false` (a new optional key of a planned call); `worst_usd` is capped at the ceiling, `typical_usd` assumes 4 rounds
+  of 12,000 bytes at 3 bytes per token. A call the run (or the day) refuses stops the report; the summary is still
+  tried, and a refused attempt costs nothing. A stopped report closes its streams (booked at what was streamed).
 
 ## Thread compaction (AF-5.0)
 

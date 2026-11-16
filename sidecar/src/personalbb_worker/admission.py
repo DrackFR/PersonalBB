@@ -545,7 +545,8 @@ FAST_POST = frozenset({"/api/algo/cancel"})
 # workflow render / distill) except the bookkeeping ones below.
 STREAM_PREFIX = "/api/ai/"
 STREAM_EXEMPT = frozenset({"/api/ai/settings", "/api/ai/consent", "/api/ai/workflows", "/api/ai/workflows/delete",
-                           "/api/ai/workflows/import", "/api/ai/memory"})  # memory: AF-5.1 (deletes end in /delete)
+                           "/api/ai/workflows/import", "/api/ai/memory",  # memory: AF-5.1 (deletes end in /delete)
+                           "/api/ai/report/quote"})  # AF-5.2: a quote makes no model call (the report itself does)
 # CPU lane: simulations, optimisers and model fits (PORTOPT, BTST, OBT, RBT, DCFMC, PLAN, GARCH/VOLS, REGM, RMAP,
 # FCST, REG, PAIR scan, HYPO run, TSCR, FACT, VTGT). A judgement list: add a route when it computes for seconds.
 CPU_PATHS = frozenset({"/api/portopt", "/api/btst", "/api/plan/run", "/api/rmap", "/api/fcst", "/api/reg",

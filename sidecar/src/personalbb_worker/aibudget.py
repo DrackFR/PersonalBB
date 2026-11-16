@@ -730,7 +730,8 @@ def _output_fraction(feature: str | None) -> tuple[float, str]:
 
 def quote(calls: list[dict]) -> dict:
     """Worst-case and typical cost of planned calls [{model, effort, input_tokens_est, max_output_tokens,
-    web_searches, feature?}] → {worst_usd, typical_usd, items}.
+    web_searches, feature?, fallback?}] → {worst_usd, typical_usd, items}. fallback=False: the call is sent without
+    the server-side refusal fallback (no fallback attempt in its worst case).
 
     worst    as reserve() would hold it: input × price (no cache write assumed), the output cap (at most the
              max_output_tokens setting), every search with its result allowance, and the fallback attempt where the
@@ -749,6 +750,8 @@ def quote(calls: list[dict]) -> dict:
         out = max(0, min(int(c.get("max_output_tokens") or 0), cap_out))
         web = max(0, int(c.get("web_searches") or 0))
         b = ai.base_body(model, effort, out)
+        if c.get("fallback") is False:  # AF-5.2: a caller that sends its requests without server-side fallback
+            b.pop("fallbacks", None)
         if web:
             b["tools"] = [{**ai.WEB_SEARCH_TOOL, "max_uses": web}]
         cv = _curve(b, n_in)

@@ -64,6 +64,8 @@ const ICONS: Record<string, string> = {
   screen: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.3"/><path d="M3.5 8.5h17"/><path d="M7.5 15.5l2.6-3 2.2 1.8 3.7-4.3"/>',
   // ASK memory (AF-5.1): a bookmark
   memory: '<path d="M6.5 3.8h11a1 1 0 0 1 1 1v15.4l-6.5-4.1-6.5 4.1V4.8a1 1 0 0 1 1-1z"/>',
+  // research report (RPT, AF-5.2): a page with a folded corner and lines of text
+  report: '<path d="M6.3 3.5h7.6l4.6 4.6v11.1a1.3 1.3 0 0 1-1.3 1.3H6.3A1.3 1.3 0 0 1 5 19.2V4.8a1.3 1.3 0 0 1 1.3-1.3z"/><path d="M13.9 3.5v4.6h4.6"/><path d="M8.5 12.5h7M8.5 16h7"/>',
 };
 export type IconName = keyof typeof ICONS;
 
@@ -205,7 +207,7 @@ function dayOf(s: string): [number, number, number] | null {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-function shortDate(s: string | null | undefined): string {
+export function shortDate(s: string | null | undefined): string {
   if (!s) return "";
   const d = dayOf(s);
   if (!d) return s.slice(0, 10);
@@ -229,11 +231,11 @@ function srcParts(s: string): { src: string; delay: string } {
   return { src: clip(base, 20), delay: `${t("atraso", "delayed")}${mins ? ` ${mins}` : ""}` };
 }
 
-interface ToolInfo { src: string; delay: string; missing: boolean; id: string; what: string }
+export interface ToolInfo { src: string; delay: string; missing: boolean; id: string; what: string }
 
 /** What a tool call was about: the source system, the identifier (ticker, series…) and the route. A finished call
  *  whose route states no source says so ("fonte n/d") instead of passing the route off as the source. */
-function toolInfo(x: MdTool | undefined): ToolInfo {
+export function toolInfo(x: MdTool | undefined): ToolInfo {
   const inp = x?.input ?? {};
   if (!x) return { src: "", delay: "", missing: false, id: "", what: "" };
   const missing = x.ok === true && !x.source;
@@ -256,7 +258,7 @@ function toolInfo(x: MdTool | undefined): ToolInfo {
   return { ...srcParts(x.source || x.name || ""), missing: false, id: "", what: x.name ?? "" };
 }
 
-function toolLabel(x: MdTool): string {
+export function toolLabel(x: MdTool): string {
   const inp = x.input ?? {};
   const what = x.name === "api_get" ? inp.path : x.name === "run_sql" ? `SQL: ${String(inp.sql ?? "").replace(/\s+/g, " ").slice(0, 120)}`
     : x.name === "read_panel" ? `${t("painel", "panel")} ${inp.slot ?? "?"}${x.routes?.length ? ` (${x.routes.join(", ")})` : ""}` : x.name;
@@ -267,7 +269,7 @@ function toolLabel(x: MdTool): string {
 }
 
 /** "source · id · as-of" of a call, the first line of its citation chip's tooltip; a disclosed delay stays in it. */
-function citeHead(x: MdTool): string {
+export function citeHead(x: MdTool): string {
   const info = toolInfo(x);
   return [info.src ? `${info.src}${info.delay ? ` (${info.delay})` : ""}` : "", info.id, shortDate(x.asof)].filter(Boolean).join(" · ");
 }
@@ -631,8 +633,10 @@ const MEM_DISMISSED_KEY = "pbb.ask.memory.dismissed";
 const memKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** Changes listed under "What's New"; bump NEWS_ID when adding one so the orange dot comes back. */
-const NEWS_ID = "2026-11-12.5";
+const NEWS_ID = "2026-11-14.1";
 const WHATS_NEW: [string, string, string][] = [
+  ["2026-11-14", "Relatórios de pesquisa (RPT): RPT WEGE3 mostra o orçamento (as seções, os modelos e o custo até o teto por relatório) e nada é gasto até Iniciar. Analistas de fundamentos, valuation, notícias e mercado leem a empresa com os dados do terminal, um analista de risco junta o que acharam, otimista e pessimista debatem e um resumo fecha; você vê cada agente trabalhando e o gasto contra o teto, e Parar guarda o que estiver pronto. RPT sozinho é a biblioteca; um relatório reabre sem nova chamada de IA, com citações numeradas e a lista de fontes.",
+   "Research reports (RPT): RPT WEGE3 shows the quote (the sections, the models and the cost up to the per-report ceiling) and nothing is spent until Start. Fundamentals, valuation, news and market analysts read the company from the terminal's data, a risk analyst pulls their findings together, a bull and a bear argue and a summary closes it; you watch each agent work and the spend against the ceiling, and Stop keeps what is finished. RPT alone is the library; a report reopens without another AI call, with numbered citations and the list of sources."],
   ["2026-11-12", "Memória do ASK: quando você diz uma preferência (“use sempre números dos últimos 12 meses”, “respondo em inglês”), o ASK pode propor uma nota: o chip “Lembrar: …” tem Salvar e Dispensar, e nada é guardado sem o seu clique. Notas salvas (até 40, 200 caracteres cada) vão com as próximas perguntas e não ampliam o que o ASK pode ler ou fazer. Em Ajustes → Memória: interruptor, lista (editar, desligar uma nota, excluir) e Adicionar nota.",
    "ASK memory: when you state a preference (“always use last-twelve-month figures”, “I answer in English”), ASK may propose a note: the “Remember: …” chip has Save and Dismiss, and nothing is kept without your click. Saved notes (up to 40, 200 characters each) go with your next questions and do not widen what ASK may read or do. In Settings → Memory: the switch, the list (edit, turn a note off, delete) and Add a note."],
   ["2026-11-12", "Consentimento antes de usar a IA: na primeira pergunta o ASK mostra o que é enviado à Anthropic (e o que não é) e só segue depois do seu “Concordo”; retire em Ajustes → Privacidade. Novos limites em Ajustes: IA em segundo plano (desligada; ainda nada a usa) e teto por relatório de pesquisa. Uma resposta interrompida agora conta só o que foi escrito até você parar. Conversas longas resumem os turnos antigos para gastar menos (uma nota discreta avisa).",
@@ -690,6 +694,9 @@ Cada resposta começa com a linha de **etapas**: enquanto o ASK trabalha ela mos
 ## Painéis de IA
 Peça “monte um painel com…” e o ASK monta um rascunho de painel: blocos de KPI, gráfico, tabela, texto e funções do terminal ao vivo, todos com os dados do próprio terminal (a IA escreve só a especificação, nunca código). O rascunho aparece no painel de saídas com **Salvar**; depois, **Abrir como painel** abre **AIP <id>**, que se atualiza sem chamar a IA (AIP <id> VALE3 troca o ativo, quando o painel tem um). **AIP** sozinho é a biblioteca: abrir, renomear, apagar e **Editar com ASK**, que anexa o painel a uma pergunta — descreva a mudança (“troque o gráfico por barras”) e salve o novo rascunho como nova versão. Blocos com dados pessoais pedem a permissão da carteira.
 
+## Relatórios de pesquisa
+**RPT WEGE3** mostra o orçamento de um relatório sobre a empresa: as seções (fundamentos, valuation, notícias, mercado, riscos, otimista, pessimista e resumo), quem escreve cada uma, os modelos e o custo — “até US$ X (o teto), normalmente US$ Y”. Nada é gasto até você clicar em **Iniciar**. Enquanto roda, a coluna da esquerda mostra cada agente (na fila, trabalhando, pronto, falhou, pulado) com a consulta que está fazendo e o gasto contra o teto; as seções aparecem no documento conforme terminam. **Parar** (ou fechar o painel) interrompe e guarda o que estiver pronto como relatório parcial; o relatório também para sozinho quando a próxima chamada não caberia no teto (**Ajustes → Teto por relatório de pesquisa**). Um relatório roda por vez. **RPT** sozinho é a biblioteca (abrir, apagar); um relatório guardado reabre sem chamar a IA, com a navegação das seções à esquerda, citações numeradas (passe o mouse para fonte · consulta · data; clique para ir à linha em **Fontes**) e os gráficos e tabelas de cada seção. O ASK pode sugerir **RPT <ativo>**, mas nunca inicia um relatório sozinho. Não é recomendação de compra ou venda.
+
 ## Custos e teto
 Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida conta só o que foi escrito até você parar (detalhes em **Ajustes → Política de custo**).
 
@@ -740,6 +747,9 @@ Each answer opens with its **steps** line: while ASK works it shows what it is d
 
 ## AI panels
 Ask “build me a panel with…” and ASK lays out a panel draft: KPI, chart, table, text and live terminal-function blocks, all on the terminal's own data (the AI writes only the spec, never code). The draft shows in the outputs pane with **Save**; then **Open as panel** opens **AIP <id>**, which refreshes without any AI call (AIP <id> VALE3 switches the security when the panel has one). **AIP** alone is the library: open, rename, delete and **Edit with ASK**, which attaches the panel to a question — describe the change (“make the chart a bar chart”) and save the new draft as a new version. Blocks with personal data need portfolio access.
+
+## Research reports
+**RPT WEGE3** shows the quote for a report on the company: the sections (fundamentals, valuation, news, market, risks, bull, bear and summary), who writes each one, the models and the cost — “up to US$ X (the ceiling), typically US$ Y”. Nothing is spent until you press **Start**. While it runs the left column shows each agent (queued, working, done, failed, skipped) with the call it is making and the spend against the ceiling; sections appear in the document as they finish. **Stop** (or closing the panel) ends it and keeps what is finished as a partial report; the report also stops by itself when the next call would not fit under the ceiling (**Settings → Ceiling per research report**). One report runs at a time. **RPT** alone is the library (open, delete); a stored report reopens without any AI call, with section navigation at the left, numbered citations (hover for source · call · date; click to jump to the row in **Sources**) and each section's charts and tables. ASK may suggest **RPT <security>**, but never starts a report by itself. Not a recommendation to buy or sell.
 
 ## Cost and ceiling
 Pay-per-use on your Anthropic key. The daily ceiling is in **Settings**; today's spend shows in the side bar and the status line. **Optimize** uses the cheapest model and also counts toward the ceiling.

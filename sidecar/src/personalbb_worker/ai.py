@@ -533,7 +533,8 @@ def text_of(msg: dict) -> str:
 # backups, cache maintenance, licensed FactSet data, this module's own logs…); anything unclassified is refused.
 # Table sets kept for aidocs.nl_sql, which hides them from the schema it sends.
 PRIVATE_TABLES = {t for t, c in ai_exposure.TABLES.items() if c == ai_exposure.PERSONAL}
-OWN_TABLES = {"ai_usage", "ai_conv", "ai_workflow", "ai_reservation", "ai_panel", "ai_panel_version", "ai_memory"}
+OWN_TABLES = {"ai_usage", "ai_conv", "ai_workflow", "ai_reservation", "ai_panel", "ai_panel_version", "ai_memory",
+              "ai_report"}
 
 
 def _resolve_route(path: str, q: dict, allow_portfolio: bool):
@@ -578,9 +579,10 @@ def _shrink(x, keep: int, depth: int = 0):
     return x
 
 
-def compact(obj) -> str:
-    """JSON for a tool result, at most TOOL_RESULT_CHARS: long lists keep their head and tail. NaN/±Inf become null
-    (never the invalid NaN token)."""
+def compact(obj, limit: int | None = None) -> str:
+    """JSON for a tool result, at most TOOL_RESULT_CHARS (or `limit`: AF-5.2 reports use less): long lists keep their
+    head and tail. NaN/±Inf become null (never the invalid NaN token)."""
+    cap = limit or TOOL_RESULT_CHARS
     try:
         text = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":"), allow_nan=False)
     except ValueError:
@@ -588,10 +590,10 @@ def compact(obj) -> str:
         obj = sanitize(obj)
         text = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":"))
     for keep in (60, 25, 10, 4, 2):
-        if len(text) <= TOOL_RESULT_CHARS:
+        if len(text) <= cap:
             return text
         text = json.dumps(_shrink(obj, keep), ensure_ascii=False, default=str, separators=(",", ":"))
-    return text[:TOOL_RESULT_CHARS] + "…[cortado]"
+    return text[:cap] + "…[cortado]"
 
 
 def api_get(path: str, allow_portfolio: bool, contract: bool = False, how: str | None = None):
@@ -1768,10 +1770,11 @@ def _pin_error(name: str, pin) -> str | None:
 
 
 def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | None = None,
-               pin: tuple[str, ...] | None = None) -> tuple[dict, dict]:
+               pin: tuple[str, ...] | None = None, result_chars: int | None = None) -> tuple[dict, dict]:
     """(tool_result block for the API, event for the UI). `n` is the call's citation number in the conversation:
     the result starts with "[Tn] fonte … · data …" so the model can cite it, and the UI draws [Tn] as a chip.
-    `panels`: the open panels sent with this question (read_panel); `pin`: a workflow step's allowed tools."""
+    `panels`: the open panels sent with this question (read_panel); `pin`: a workflow step's allowed tools;
+    `result_chars`: a smaller cap for api_get / run_sql results (AF-5.2 reports), else TOOL_RESULT_CHARS."""
     name, inp, tid = block.get("name"), block.get("input") or {}, block.get("id")
     t0 = time.perf_counter()
     ev = {"type": "tool_result", "id": tid, "name": name}
@@ -1794,12 +1797,12 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
             out = api_get(str(inp.get("path") or ""), s["allow_portfolio"], contract=True)
             src, asof = provenance(out)
             ev.update(ok=True, source=src, asof=asof, **data_flags(out))
-            content = compact(out)
+            content = compact(out, result_chars)
         elif name == "run_sql":
             out = run_sql(str(inp.get("sql") or ""), inp.get("limit") or 100, s["allow_portfolio"])
             ev.update(ok=True, source="cache local (QL)", rows=out.get("row_count"),
                       asof=(out.get("metadata") or {}).get("asof"), **data_flags(out))
-            content = compact(out)
+            content = compact(out, result_chars)
         elif name == "suggest_command":
             ev.update(ok=True)
             content = "ok — shown to the user as a button"

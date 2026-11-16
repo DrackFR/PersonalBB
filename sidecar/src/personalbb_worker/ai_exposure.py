@@ -675,6 +675,11 @@ ROUTES: dict[str, dict[str, str]] = {
     "aimemory": {
         r"^/api/ai/memory$": NEVER,
     },
+    # Research reports (AF-5.2): the user's report library, written by model calls — never for the assistant
+    "aireports": {
+        r"^/api/ai/report$": NEVER,
+        r"^/api/ai/report/([0-9a-f]{16})$": NEVER,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1067,6 +1072,7 @@ TABLES: dict[str, str] = {
     "ai_workflow": NEVER,  # aiworkflows.py: the user's saved ASK workflows (user-written; ASK never reads them via QL)
     "ai_panel": NEVER, "ai_panel_version": NEVER,  # aipanels.py (AF-3): the user's saved AI panels and their versions
     "ai_memory": NEVER,  # aimemory.py (AF-5.1): the user's ASK memory notes (sent only as the prompt's memory block)
+    "ai_report": NEVER,  # aireports.py (AF-5.2): the user's research reports (model output kept in a library)
     "ai_reservation": NEVER,  # aibudget.py (C14): cost reservations of the model calls (the spend ledger's other half)
     # routines.py: the user's command routines and their run log (side-effect automation: never for ASK)
     "routine": NEVER, "routine_run": NEVER,

@@ -20,7 +20,7 @@ from . import __version__, config
 EXAMPLE = {"ticker": "PETR4", "sid": "SGS:432", "region": "BR", "cid": "brapi", "pid": "1", "sha": "0" * 64, "kind": "html",
            "fmt": "json", "name": "x", "symbol": "PETR4", "scope": "D", "icao24": "e40087", "mmsi": "710000000",
            "conv_id": "0123456789abcdef", "panel_id": "0123456789abcdef", "draft_id": "89abcdef01234567",
-           "note_id": "0123456789abcdef"}
+           "note_id": "0123456789abcdef", "report_id": "0123456789abcdef"}
 
 
 def _split_groups(pattern: str) -> list[tuple[int, int, str]]:
