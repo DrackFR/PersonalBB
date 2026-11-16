@@ -720,6 +720,9 @@ ROUTE_MODULES = (
     "aireports",  # /api/ai/report: research reports written by specialist agents (AF-5.2, docs/ai-reports.md)
     "aicolumns",  # W formula columns: /api/monitor/formulas, /api/ai/column draft (AF-5.3, docs/ai-columns.md)
     "aiwatch",  # /api/ai/watch: AI watchers — filing digests, scheduled runs, inbox (AF-5.4, docs/ai-watchers.md)
+    "earnmatrix",  # EM: earnings matrix — one figure by fiscal quarter × year, growth, multiples inputs (EM-1)
+    "eeg",  # EEG: earnings estimates graph — consensus per fiscal period over time vs price (EEG-1)
+    "ee",  # EE: earnings & estimates — last/next report, consensus vs actuals, coverage, review (EE-1)
 )
 
 

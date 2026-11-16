@@ -39,7 +39,7 @@ register({
   name: "EST",
   title: ["Estimativas e surpresa", "Estimates & surprise"],
   needsSecurity: true,
-  aliases: ["EE"],
+  aliases: [],  // "EE" is the Earnings & Estimates screen (ee.ts) since 2026-11-16
   usage: "EST <TICKER>",
   help: [
     "Estimativas PRÓPRIAS do usuário (ou de uma casa/analista que você nomeia) — NÃO é consenso de mercado, que não existe de graça. Registre receita, EBITDA, EBIT, lucro, LPA, DPA, capex ou dívida líquida por ano (2026) ou trimestre (2026Q3), em R$ (não milhares; LPA/DPA por ação). Somente-acréscimo: revisões e remoções viram novas linhas. A surpresa compara o realizado na CVM (DFP/ITR, primeira versão entregue) com a última estimativa datada ANTES da entrega (DT_RECEB) — nunca com uma posterior. EBITDA, DPA e capex não têm realizado calculável a partir da CVM.",

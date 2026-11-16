@@ -1,0 +1,56 @@
+/* EEG (earnings estimates graph): chart with the legend over its top-left corner, editor column on the right (the
+   user's Bloomberg capture: Estimate Types / Compare / Include Price / Estimate Periods / Estimate Sources). Tokens only. */
+.eeg-tool { gap: 6px; }
+.eeg-metric { min-width: 150px; }
+.eeg-freq { width: 92px; }
+.eeg-date { width: 132px; color-scheme: light dark; }
+.eeg-dash { color: var(--text-muted); }
+
+.eeg-wrap { container-type: inline-size; height: 100%; min-height: 0; }
+.eeg { display: grid; grid-template-columns: minmax(0, 1fr) 300px; height: 100%; min-height: 0; }
+.eeg.noed { grid-template-columns: minmax(0, 1fr); }
+.eeg-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.eeg-plot { position: relative; flex: 1 1 auto; min-height: 260px; }
+.eeg-chart { position: absolute; inset: 0; }
+
+.eeg-legend { position: absolute; top: 8px; left: 72px; z-index: 3; display: flex; flex-direction: column; gap: 2px;
+  max-width: calc(100% - 160px); padding: 6px 10px 6px 6px; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--chart-bg) 82%, transparent); font-family: var(--stack-num); font-size: var(--fs-sm);
+  pointer-events: none; }
+.eeg-lrow { display: grid; grid-template-columns: 16px 12px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 22px; }
+.eeg-plus { pointer-events: auto; width: 14px; height: 14px; padding: 0; border: 1px solid var(--border-strong); border-radius: 2px;
+  background: transparent; color: var(--text-secondary); font: 11px/12px var(--stack-num); cursor: pointer; }
+.eeg-plus:disabled { opacity: .35; cursor: default; }
+.eeg-sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+.eeg-lt { color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eeg-lv { color: var(--text-primary); text-align: right; padding-left: 18px; font-variant-numeric: tabular-nums; }
+.eeg-ld { grid-column: 3 / 5; color: var(--text-muted); font-size: var(--fs-xs); white-space: normal; padding-bottom: 2px; }
+
+.eeg-notes { margin: 4px var(--pad); font-size: var(--fs-sm); }
+.eeg-acts { margin: 4px var(--pad) 8px; width: auto; }
+
+.eeg-editor { border-left: 1px solid var(--border); overflow: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.eeg-editor .sect { margin-top: 8px; }
+.eeg-editor .sect:first-child { margin-top: 0; }
+.eeg-grp { display: flex; flex-direction: column; gap: 4px; padding: 2px 2px 4px; }
+.eeg-grp.eeg-row { flex-direction: row; gap: 24px; }
+.eeg-opt { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-primary); }
+.eeg-opt.dis { color: var(--text-muted); cursor: default; }
+.eeg-opt input { accent-color: var(--accent); margin: 0; }
+.eeg-src { padding-left: 24px; color: var(--text-muted); font-size: var(--fs-sm); }
+.eeg-hint { color: var(--text-muted); font-size: var(--fs-sm); padding: 2px; line-height: 1.4; }
+.eeg-periods { display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+.eeg-prow { display: grid; grid-template-columns: 16px 14px minmax(0, 1fr) 22px; align-items: center; gap: 8px; }
+.eeg-prow input[type=checkbox] { accent-color: var(--accent); margin: 0; }
+.eeg-prow .eeg-sw { width: 14px; height: 14px; }
+.eeg-x { color: var(--down); }
+.eeg-add { align-self: flex-start; padding: 2px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; font: inherit; }
+.eeg-add:hover:not(:disabled) { color: var(--accent); }
+.eeg-add:disabled { color: var(--text-muted); opacity: .5; cursor: default; }
+.eeg-foot { margin-top: auto; padding-top: 10px; }
+
+@container (max-width: 720px) {
+  .eeg { grid-template-columns: minmax(0, 1fr) 210px; }
+  .eeg-legend { left: 56px; max-width: calc(100% - 110px); }
+  .eeg-grp.eeg-row { gap: 12px; }
+}

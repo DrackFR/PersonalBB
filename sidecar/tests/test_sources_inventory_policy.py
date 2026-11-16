@@ -56,8 +56,10 @@ WORKER_MENTIONS = {
     "ai.py": "comment: licensed data is never classified for the model",
     "contracts/meta.py": "export flag false for a FactSet source",
     "sources_inventory.py": "this inventory",
+    "earnmatrix.py": "docstring: FactSet consensus is merged in the browser, never fetched or stored here",
 }
-UI_MENTIONS = {"comps.ts", "des.ts", "estimates.ts", "valuation.ts", "launchpad.ts", "factset.ts", "factsetkit.ts", "mcp.ts"}
+UI_MENTIONS = {"comps.ts", "des.ts", "estimates.ts", "valuation.ts", "launchpad.ts", "factset.ts", "factsetkit.ts", "mcp.ts",
+               "em.ts"}  # em.ts: FactSet consensus display only; exportOf() writes filed figures + EST records
 FORBIDDEN_IMPORTS = {"store", "kvcache", "sqlite3", "pathlib", "tempfile", "shutil", "os", "cachegc"}
 FORBIDDEN_CALLS = {"open", "cached_file", "get_bytes", "kv_set", "execute", "executemany", "write_text", "write_bytes"}
 

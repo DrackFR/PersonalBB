@@ -621,6 +621,17 @@ ROUTES: dict[str, dict[str, str]] = {
     "earnmove": {
         r"^/api/ernm/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
+    # EEG (EEG-1): Yahoo's public analyst consensus for one ticker, its daily snapshots and public prices;
+    # compare=sector reads public peer lists (brapi asset list / S&P 500 GICS); refresh=1 skips the caches
+    "eeg": {
+        r"^/api/eeg/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # EE (EE-1): Yahoo's public consensus, filed statements (SEC/CVM via EM, without the user's EST records) and
+    # public prices; /comps reads public peer lists and their consensus; refresh=1 skips the caches
+    "ee": {
+        r"^/api/ee/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/ee/([A-Za-z0-9.\-]+)/comps$": PUBLIC,
+    },
     # DCFMC (W5-1): Monte Carlo over dcf.calc with the query's typed assumptions (never the saved cases); refresh=1
     # forces the DCF/WACC rebuild (SIDE_EFFECT_WHEN)
     "dcfmc": {
@@ -690,6 +701,9 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ai/watch$": NEVER,
         r"^/api/ai/watch/inbox$": NEVER,
         r"^/api/ai/watch/schedules$": NEVER,
+    },
+    "earnmatrix": {
+        r"^/api/em/([A-Za-z0-9._\-]+)$": PUBLIC,  # filed figures; the user's EST records are redacted (REDACT)
     },
 }
 
@@ -769,6 +783,11 @@ SIDE_EFFECT_WHEN = {
     # OSTR/ERNM (W3-2): refresh=1 skips brapi's caches through optagg.load (paid requests)
     r"^/api/ostr/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     r"^/api/ernm/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # EEG: refresh=1 forces Yahoo consensus fetches past the cache (up to 11 with compare=sector)
+    r"^/api/eeg/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # EE: refresh=1 forces the Yahoo consensus fetch past the cache (/comps: up to 11)
+    r"^/api/ee/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/ee/([A-Za-z0-9.\-]+)/comps$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # DCFMC (W5-1): refresh=1 is passed to dcf.calc (DCF/WACC rebuild past the caches)
     r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # XSCR (W5-2): refresh=1 re-downloads every SEC frame of the query (1–5 MB each)
@@ -910,6 +929,13 @@ def _drop_nse_personal(out, g=()):
 _DOC_HISTORY = ("fetched_at", "checked_at", "first_sha256", "changed")
 
 
+def _drop_user_estimates(out, g=()):
+    """EM: the figure's estimates the user recorded in EST (user-written) travel beside the filed matrix."""
+    if isinstance(out, dict):
+        out = {k: v for k, v in out.items() if k not in ("estimates", "estimates_fwd")}
+    return out
+
+
 def _drop_doc_history(out, g=()):
     """DOC: the viewer's stamp says when the user first fetched the document and whether it changed since — reading
     history. The model keeps what identifies the document (url, source, sha256, kind, size)."""
@@ -951,6 +977,7 @@ REDACT = {
     r"^/api/doc$": _drop_doc_history,
     r"^/api/ratg/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
     r"^/api/trns/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
+    r"^/api/em/([A-Za-z0-9._\-]+)$": _drop_user_estimates,
 }
 
 # Query parameters with which a public route adds the user's own data to its answer: removed from the query before
@@ -1188,7 +1215,7 @@ KV: dict[str, str] = {
     **{ns: PUBLIC for ns in (
         "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
-        "defi", "draw", "ecb", "edgar", "eia", "ern", "estat", "events", "fact", "finnhub",
+        "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
         "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",

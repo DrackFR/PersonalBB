@@ -344,19 +344,19 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## Yahoo Finance (não oficial) (`yahoo`)
 
 - **Kind**: market_data; SOURCES panel connector
-- **Endpoints**: `https://query1.finance.yahoo.com`
-- **Auth**: none — unofficial endpoints, browser-like headers; no key
-- **Coverage**: Daily prices of any exchange (<symbol>.YF), dividends and splits, intraday, symbol search; US fallback
+- **Endpoints**: `https://query1.finance.yahoo.com`, `https://query2.finance.yahoo.com`, `https://fc.yahoo.com`
+- **Auth**: none — unofficial endpoints, browser-like headers; no key. quoteSummary (EEG) needs an anonymous session: the A3 cookie from fc.yahoo.com and a crumb, memory only
+- **Coverage**: Daily prices of any exchange (<symbol>.YF), dividends and splits, intraday, symbol search; US fallback; analyst consensus (EPS trend 0/7/30/60/90 days, revenue, last 4 quarters actual vs estimate) for EEG
 - **Delay**: delayed — exchange-dependent (typically 15 min on free quotes); not measured (basis: unverified)
 - **Revisions**: a repeated date keeps the last row; adj_close shifts after each dividend (parse_chart); the refetch overwrites
 - **Automatic fallback**: none — Yahoo is the last-resort fallback for US ids; nothing behind it
 - **Manual alternatives**: none
-- **Cache**: 6h `sources/yahoo.py:HIST_TTL` (ttl); 15min `sources/yahoo.py:RECENT_TTL` (ttl); 1d `sources/yahoo.py:SEARCH_TTL` (ttl)
+- **Cache**: 6h `sources/yahoo.py:HIST_TTL` (ttl); 15min `sources/yahoo.py:RECENT_TTL` (ttl); 1d `sources/yahoo.py:SEARCH_TTL` (ttl); 6h `sources/yahoo.py:SUMMARY_TTL` (ttl); 1h `sources/yahoo.py:CRUMB_TTL` (ttl)
 - **Rate limits**: none documented (unofficial); 0.3 s gap in code; code gaps `Yahoo Finance` 0.3s
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`, `^/api/perps$`
+- **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`, `^/api/perps$`, `^/api/eeg/([A-Za-z0-9.\-]+)$`
 - **Fixtures**: `yahoo` (success, empty, revision, error)
 - **Canary**: none — unofficial endpoint: a nightly automated call from CI is the use its terms restrict
 - **Unverified**: delay

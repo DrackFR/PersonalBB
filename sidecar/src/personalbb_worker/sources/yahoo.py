@@ -13,6 +13,11 @@ chart (v8): /v8/finance/chart/<symbol>?period1=&period2=&interval=1d&events=div,
   - "close" is split-adjusted (not dividend-adjusted); "adjclose" is split- and dividend-adjusted.
   - events: dividends {ts: {amount, date}} (date = ex-date), splits {ts: {numerator, denominator}}.
 search (v1): /v1/finance/search?q= (no crumb today; any failure degrades to []).
+quoteSummary (v10, EEG): /v10/finance/quoteSummary/<symbol>?modules=…&crumb= — the analysts' consensus (earningsTrend:
+  EPS now and 7/30/60/90 days ago per period 0q/+1q/0y/+1y, revenue now; earnings: the last four quarters' actual vs
+  estimate with report dates; defaultKeyStatistics: fiscal year end). Unlike chart, it needs a session: the A3 cookie
+  that fc.yahoo.com sets (on its 404 answer) and a crumb from /v1/test/getcrumb sent with that cookie. Both are kept in
+  memory only (CRUMB_TTL) and fetched again after a 401. Nothing about the user is sent: the cookie is anonymous.
 
 SERIES ids (prefix YF:): the Yahoo symbol, case-insensitive. Symbols with ^ or = are outside CALC's id
 alphabet ([A-Za-z0-9_.]), so these aliases are accepted everywhere: IDX_N225 -> ^N225, and any other "_" -> "="
@@ -20,7 +25,11 @@ alphabet ([A-Za-z0-9_.]), so these aliases are accepted everywhere: IDX_N225 -> 
 """
 
 import re
+import threading
+import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 from .. import kvcache, net
@@ -35,6 +44,9 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
 HIST_TTL = 6 * 3600     # the multi-year window
 RECENT_TTL = 15 * 60    # the last few sessions (latest bar, quote)
 SEARCH_TTL = 24 * 3600
+SUMMARY_TTL = 6 * 3600  # consensus moves at most daily; EEG keeps its own daily snapshots
+CRUMB_TTL = 3600
+COOKIE_URL = "https://fc.yahoo.com/"
 EXAMPLES = [
     ("YF:^N225", "Nikkei 225 (alias YF:IDX_N225)"),
     ("YF:SAP.DE", "SAP (Xetra, EUR)"),
@@ -384,3 +396,76 @@ def series(code: str, years: int = 5) -> dict:
 def test() -> str:
     q = quote("^GSPC")
     return f"S&P 500 {q['price']:,.2f} em {q['date']} · {LABEL}"
+
+
+# ------------------------------------------------------------------ quoteSummary (cookie + crumb)
+
+_session: dict = {}  # {"cookie": "A3=…", "crumb": "…", "at": epoch} — memory only
+_session_lock = threading.Lock()
+
+
+def _cookie() -> str:
+    """The anonymous A3 cookie fc.yahoo.com sets on its (404) answer."""
+    net._require_online(SOURCE)
+    net._throttle(SOURCE)
+    req = urllib.request.Request(COOKIE_URL, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=net._SSL) as r:
+            headers = r.headers
+    except urllib.error.HTTPError as e:  # the expected path: 404 with Set-Cookie
+        headers = e.headers
+    except (urllib.error.URLError, OSError) as e:
+        raise SourceError(SOURCE, f"sessão do Yahoo indisponível ({type(e).__name__})") from e
+    for h in headers.get_all("Set-Cookie") or []:
+        part = h.split(";", 1)[0].strip()
+        if part.startswith("A3="):
+            return part
+    raise SourceError(SOURCE, "o Yahoo não abriu sessão (cookie A3 ausente) — o endpoint pode ter mudado")
+
+
+def _new_session() -> dict:
+    cookie = _cookie()
+    crumb = net.get_bytes(f"{BASE}/v1/test/getcrumb", SOURCE, timeout=20,
+                          headers={"User-Agent": UA, "Cookie": cookie}).decode("utf-8", "replace").strip()
+    if not crumb or len(crumb) > 64 or "<" in crumb or " " in crumb:
+        raise SourceError(SOURCE, "o Yahoo não devolveu o crumb da sessão — o endpoint pode ter mudado")
+    return {"cookie": cookie, "crumb": crumb, "at": time.time()}
+
+
+def _summary_once(symbol: str, modules: str, sess: dict) -> dict:
+    url = (f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{urllib.parse.quote(symbol, safe='')}?"
+           + urllib.parse.urlencode({"modules": modules, "crumb": sess["crumb"]}))
+    return get_json(url, SOURCE, headers={**_headers(), "Cookie": sess["cookie"]})
+
+
+def quote_summary(symbol: str, modules: tuple[str, ...]) -> dict:
+    """quoteSummary result[0] for `symbol` (raw, uncached). LookupError when Yahoo has no such symbol."""
+    mods = ",".join(modules)
+    for attempt in (0, 1):
+        with _session_lock:
+            sess = _session.get("s")
+            if attempt or not sess or time.time() - sess["at"] > CRUMB_TTL:
+                sess = _session["s"] = _new_session()
+        try:
+            d = _summary_once(symbol, mods, sess)
+        except SourceError as e:
+            if e.status == 401 and not attempt:
+                continue  # crumb expired: one new session
+            if e.status == 404:
+                raise LookupError(f"{symbol}: sem dados de consenso no Yahoo") from e
+            if e.status == 429:
+                err = SourceError(SOURCE, "limite de requisições do Yahoo (HTTP 429) — tente de novo em alguns minutos", 429)
+                err.retry_after = e.retry_after
+                raise err from e
+            raise
+        res = ((d or {}).get("quoteSummary") or {}).get("result") or []
+        if not res:
+            raise LookupError(f"{symbol}: sem dados de consenso no Yahoo")
+        return res[0]
+    raise SourceError(SOURCE, "sessão do Yahoo recusada (HTTP 401) duas vezes")
+
+
+def summary_cached(symbol: str, modules: tuple[str, ...], force: bool = False) -> tuple[dict, str, bool]:
+    """(result, ingested_at, stale) through kvcache under yf:qs:<symbol>:<modules>, SUMMARY_TTL."""
+    key = f"yf:qs:{symbol.upper()}:{','.join(modules)}"
+    return kvcache.cached(key, 0 if force else SUMMARY_TTL, lambda: quote_summary(symbol, modules))
