@@ -42,6 +42,8 @@ export interface Settings {
   /** Workspace: free windows move and resize in steps of gridSize px. */
   gridSnap?: boolean;
   gridSize?: number;
+  /** Overall font size in percent (Settings → Geral; 100 = the design's sizes). Scales the --fs-* tokens. */
+  fontScale?: number;
   /** Legacy single font (before per-role fonts); read once by the migration below, no longer written. */
   fontSource?: "default" | "file" | "system";
   fontName?: string;

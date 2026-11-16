@@ -23,6 +23,9 @@
 .pv-st.down { color: var(--down); }
 .pv-st.warn { color: var(--warn); }
 .pv-st.muted { color: var(--text-muted); }
+.pv-sw { margin: 0 6px 0 0; }
+input.switch.pv-sw:checked { background: var(--up); }
+.pv-card:has(.pv-sw:not(:checked)) .pv-badge { opacity: .55; }
 .pv-chev svg { transition: transform .15s ease; }
 .pv-card.open .pv-chev svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .pv-chev svg { transition: none; } }

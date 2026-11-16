@@ -8,7 +8,7 @@ Finnhub live bar, .CRYPTO via Coinbase / Binance, .FX / .CMD / .IDX via macroser
 number those screens would not. Columns: last = close of the latest bar, chg / pct vs the previous bar's close,
 high / low of the latest bar (None for single-value series — PTAX, EIA spot — whose bars are open = high = low =
 close), date of that bar and, when the source gives one, the quote time (brapi regularMarketTime for B3 tickers and
-the Ibovespa). Ids that only exist as a live brapi quote (DXY) come from worldmarkets.quotes (the WEI source; paid
+the Ibovespa). Ids that only exist as a live brapi quote (DXY, VIX) come from worldmarkets.quotes (the WEI source; paid
 token) and have no high / low. Nothing is filled in: a source with no data leaves the row with an "error" and the
 UI shows "—".
 
@@ -29,7 +29,8 @@ ROW_TTL = 20.0
 ID_RE = re.compile(r"^[A-Za-z0-9.\-=^]{1,32}$")
 
 # Ids that are not securities of the price path but a live brapi quote (WEI): id -> (brapi symbol, pt name, en name, unit)
-LIVE_ONLY = {"DXY": ("DX-Y.NYB", "Índice dólar (DXY)", "US dollar index (DXY)", "pts")}
+LIVE_ONLY = {"DXY": ("DX-Y.NYB", "Índice dólar (DXY)", "US dollar index (DXY)", "pts"),
+             "VIX": ("^VIX", "Volatilidade do S&P 500 (VIX)", "S&P 500 volatility (VIX)", "pts")}  # MKT macro tiles
 
 # Default table (ref "Tabela de Cotações"): section id, pt, en, ids.
 SECTIONS = [

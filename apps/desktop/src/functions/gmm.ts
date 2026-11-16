@@ -8,7 +8,7 @@ import { api } from "../api";
 import { register } from "../command";
 import { big, date, num, t } from "../format";
 import type { View } from "../types";
-import { el, fill, loading, showError } from "../ui";
+import { el, fill, loading, showError, sparkDir, sparkMarks } from "../ui";
 
 interface PerpInfo {
   dex: string; coin: string; mark: number | null; oracle: number | null; premium_pct: number | null;
@@ -66,26 +66,20 @@ const sparkText = (k: string | null) => (k === "d30" ? t("últimos ~30 fechament
   : k === "hl1d" ? t("forma: fechamentos diários do perp da moeda na Hyperliquid na mesma janela (preço de perp, não spot)", "shape: daily closes of the coin's Hyperliquid perp over the same window (perp price, not spot)")
   : t("sem gráfico (sem histórico)", "no chart (no history)"));
 
-/** Sparkline that stretches with the tile (viewBox + non-scaling stroke); colour follows the move. */
-function spark(values: number[] | null, good: boolean): SVGSVGElement | null {
+/** Sparkline that stretches with the tile (viewBox + non-scaling stroke): the app's sparkline look — neutral line,
+ *  red/green tail by the line's own move (ui.sparkMarks). */
+function spark(values: number[] | null): SVGSVGElement | null {
   if (!values || values.length < 2) return null;
   const ns = "http://www.w3.org/2000/svg";
   const W = 100, H = 40;
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
-  const pts = values.map((v, i) => `${((i / (values.length - 1)) * W).toFixed(2)},${(H - 2 - ((v - min) / span) * (H - 4)).toFixed(2)}`);
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 2 - ((v - min) / span) * (H - 4)] as [number, number]);
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("class", `gmm-spark ${good ? "gmm-spark-up" : "gmm-spark-down"}`);
+  svg.setAttribute("class", "gmm-spark");
   svg.setAttribute("aria-hidden", "true");
-  const area = document.createElementNS(ns, "polygon");
-  area.setAttribute("points", `0,${H} ${pts.join(" ")} ${W},${H}`);
-  area.setAttribute("class", "gmm-spark-area");
-  const line = document.createElementNS(ns, "polyline");
-  line.setAttribute("points", pts.join(" "));
-  line.setAttribute("class", "gmm-spark-line");
-  line.setAttribute("vector-effect", "non-scaling-stroke");
-  svg.append(area, line);
+  sparkMarks(svg, pts, sparkDir(values), true);
   return svg;
 }
 
@@ -99,14 +93,14 @@ register({
     + "PERÍODO (botões ou GMM 1M / GMM YTD / GMM 1Y): 1D = variação do dia; 1M, YTD e 1Y = do último fechamento até 31 dias atrás, até 31/12 do ano passado ou até 365 dias atrás ao último preço — a mesma data-base em todas as colunas; cada coluna reordena pelo período escolhido e o número grande, a variação e o gráfico se referem a ele. Um ativo sem dado para o período fica de fora (com nota), nunca aparece com outra janela. Cripto 1M/1Y usa as variações de 30 / 365 dias corridos da CoinGecko — janela própria, indicada no cabeçalho da coluna e na dica, e o gráfico é o do perp da moeda na Hyperliquid na mesma janela;cripto YTD vem dos candles diários do perp da moeda na Hyperliquid (marcado P). "
     + "Juros seguem a convenção do Bloomberg: 'Maiores altas' = preço sobe = juro cai, por isso mostram bp negativo; são fechamentos oficiais — Treasury 2/5/10/30 anos, zona do euro AAA (BCE), JGB (MoF), gilts 5/10 anos (BoE), DI1 1/2/5/10 anos (ajuste da B3, flat-forward) e Tesouro IPCA+. Em 1D a comparação é com o pregão imediatamente anterior; nos outros períodos, com o fechamento na data-base ou até 7 dias antes — um prazo sem esse dado fica de fora, com nota. "
     + "Câmbio mostra a moeda contra o dólar (alta = a moeda valorizou; cotações USDxxx são invertidas), mantendo o último valor e a variação na cotação usual; DXY é o próprio dólar. "
-    + "GRÁFICO à direita de cada bloco: 1D = últimos ~30 fechamentos diários no modo oficial (sem intraday) ou candles de 1 h nos perps; 1M/YTD/1Y = fechamentos diários desde a data-base. Verde/vermelho seguem o movimento (em juros, verde = juro caiu). "
+    + "GRÁFICO à direita de cada bloco: 1D = últimos ~30 fechamentos diários no modo oficial (sem intraday) ou candles de 1 h nos perps; 1M/YTD/1Y = fechamentos diários desde a data-base. A linha é neutra; o trecho final fica verde se a própria linha subiu no período e vermelho se caiu. "
     + "PERP 24/7 (botão ou GMM PERP): todas as colunas passam a vir dos perps da Hyperliquid onde existem — cripto do DEX principal e perps sintéticos HIP-3 (xyz, para, io…) de índices, ETFs de países, ações, ETFs temáticos, energia, metais, EUR/GBP/JPY e taxas dos EUA. São contratos sintéticos 24/7: fora do pregão do ativo o preço é formado pelos traders do perp, não pela bolsa. Só entram mercados com volume de 24 h de pelo menos US$ 250 mil; mercados pré-IPO/privados (SpaceX, OpenAI, Anthropic…) e ETFs alavancados ficam de fora. Os nomes seguem o padrão 'NVDA-Perp' e a dica traz o DEX, a marcação, o preço do oráculo, o prêmio (marcação contra oráculo, %), o funding (taxa por hora da Hyperliquid e o equivalente em 8 h), o open interest e o volume de 24 h. 1D = marcação contra o preço de 24 h atrás; 1M/YTD/1Y = candles diários (UTC). Juros usa os juros oficiais do mesmo período quando há menos de 2 perps de taxa com o volume mínimo ou quando algum ainda não tem dado do período (a nota diz o motivo); a B3 só tem o perp do EWZ. Perps do catálogo com pouco volume e perps líquidos que a API não permite identificar com certeza são listados em nota, fora do ranking. Os candles respeitam o limite de requisições da Hyperliquid (≈15–20 perps por minuto): na primeira carga de 1M/YTD/1Y as colunas ainda incompletas ficam marcadas 'parcial' no cabeçalho e se completam em alguns minutos. Se a atualização de um DEX falhar, o último instantâneo (de até 10 min) é usado e o aviso aparece em vermelho."
     + "Quanto mais forte a cor, maior o movimento dentro da coluna; casas vazias ficam escuras (nunca são preenchidas com movimentos do lado oposto). Sufixo d = cotação com atraso (brapi), c = fechamento, P = perp. A seta é a direção da última mudança entre atualizações; um valor que mudou pisca. Clique seleciona o bloco e, quando é um ativo oficial (Ibovespa, Brent, WTI, ouro, dólar, ações, cripto com par em dólar), carrega-o no grupo; duplo clique ou Enter abre o gráfico, TRA, a curva ou o monitor — num perp, a tela do ativo oficial quando existe (NVDA → NVDA US CHART, SP500 → ^GSPC TRA 1Y, CL → WTI.CMD CHART). Clique no cabeçalho inverte a ordem da coluna. O painel consulta a cada 60 s; uma fonte fora do ar deixa as demais colunas funcionando. A exportação (CSV) traz período, fonte, se é perp e a data de cada valor.",
     "Global Macro Movers — a 360 of the day, month and year: the 8 largest moves up and the 8 largest down in six columns — Indices & macro, Stocks & themes (US stocks, sector/thematic/factor ETFs and the largest B3 names with BOVA11, SMAL11, IVVB11, DIVO11, HASH11, GOLD11), Commodities, FX & dollar, Sovereign rates and Crypto. "
     + "PERIOD (buttons or GMM 1M / GMM YTD / GMM 1Y): 1D = the day's change; 1M, YTD and 1Y = from the last close on or before 31 days ago, Dec 31 of last year or 365 days ago to the latest price — the same base date in every column; every column re-ranks by the chosen period and the big number, the change and the chart refer to it. An instrument without data for the period is left out (with a note), never shown with another window. Crypto 1M/1Y uses CoinGecko's rolling 30 / 365-day changes — its own window, shown in the column header and the tooltip, and the chart is the coin's Hyperliquid perp over the same window;crypto YTD comes from the daily candles of the coin's Hyperliquid perp (marked P). "
     + "Rates follow Bloomberg's convention: 'Most Up' = price up = yield down, hence negative bp; they are official closes — Treasury 2/5/10/30Y, euro-area AAA (ECB), JGB (MoF), gilts 5/10Y (BoE), DI1 1/2/5/10Y (B3 settlement, flat-forward) and Tesouro IPCA+. 1D compares with the immediately previous session; other periods with the close on the base date or up to 7 days before — a tenor without it is left out, with a note. "
     + "FX shows each currency against the dollar (up = the currency appreciated; USDxxx quotes are inverted), keeping the last value and change in the usual quote; DXY is the dollar itself. "
-    + "CHART at the right of each tile: 1D = last ~30 daily closes in official mode (no intraday) or 1 h candles for perps; 1M/YTD/1Y = daily closes since the base date. Green/red follow the move (for rates, green = yield down). "
+    + "CHART at the right of each tile: 1D = last ~30 daily closes in official mode (no intraday) or 1 h candles for perps; 1M/YTD/1Y = daily closes since the base date. The line is neutral; its last stretch is green when the line itself rose over the period and red when it fell. "
     + "PERP 24/7 (button or GMM PERP): every column comes from Hyperliquid perps where they exist — crypto from the main DEX and HIP-3 synthetic perps (xyz, para, io…) on indices, country ETFs, stocks, thematic ETFs, energy, metals, EUR/GBP/JPY and US rates. These are synthetic 24/7 contracts: outside the underlying's session the price is set by perp traders, not by the exchange. Only markets with at least US$ 250k of 24 h volume are shown; pre-IPO/private markets (SpaceX, OpenAI, Anthropic…) and leveraged ETFs are left out. Names read 'NVDA-Perp' and the tooltip gives the DEX, the mark, the oracle price, the premium (mark vs oracle, %), the funding (Hyperliquid's hourly rate and its 8 h equivalent), open interest and 24 h volume. 1D = mark vs the price 24 h ago; 1M/YTD/1Y = daily candles (UTC). Rates shows official yields for the same period when fewer than 2 rate perps reach the minimum volume or one still lacks data for the period (the note gives the reason); B3 only has the EWZ perp. Catalogued perps with too little volume and liquid perps the API does not let us identify for sure are listed in a note, outside the ranking. Candles respect Hyperliquid's request limit (≈15–20 perps a minute): on the first 1M/YTD/1Y load the columns still incomplete are marked 'partial' in the header and fill in within a few minutes. If a DEX refresh fails, its last snapshot (up to 10 min old) is used and the warning shows in red."
     + "Stronger colour = bigger move within the column; empty slots stay dark (never padded with opposite-direction moves). Suffix d = delayed quote (brapi), c = close, P = perp. The arrow is the direction of the last change between refreshes; a changed value flashes. Click selects a tile and, for an official security (Ibovespa, Brent, WTI, gold, dollar, stocks, crypto with a dollar pair), loads it into the group; double-click or Enter opens the chart, TRA, curve or monitor — on a perp, the official instrument's screen when there is one (NVDA → NVDA US CHART, SP500 → ^GSPC TRA 1Y, CL → WTI.CMD CHART). Click a column header to reverse its order. The panel polls every 60 s; a source that is down leaves the other columns working. The export (CSV) carries the period, source, perp flag and each value's date.",
   ],
@@ -186,7 +180,7 @@ register({
                 level(tl.last, col.id, bond),
                 tl.state && tl.state !== "p" ? el("span", { class: "gmm-st" }, tl.state) : null),
               el("span", { class: "gmm-right" }, right))),
-          el("div", { class: "gmm-sp" }, spark(tl.spark, tl.rank > 0))));
+          el("div", { class: "gmm-sp" }, spark(tl.spark))));
       return node;
     };
 

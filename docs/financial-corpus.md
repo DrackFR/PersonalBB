@@ -3,14 +3,14 @@
 Closed cases with expected results derived **independently of the product code**, run as unit tests. Plan task C10
 (`auditoria-2026-11-09/AUDITORIA_E_PLANO.md`, section 6).
 
-- Data: `sidecar/tests/corpus/*.json`, one file per area plus `official.json`: 85 cases in 9 files.
+- Data: `sidecar/tests/corpus/*.json`, one file per area plus `official.json`: 87 cases in 9 files.
 - Official answers: `sidecar/tests/corpus/fixtures/*.json`, what was fetched from the official publishers on
-  2026-11-10 and 2026-11-11, each file with its publisher, exact URL and retrieval date (20 files).
+  2026-11-10 and 2026-11-11, each file with its publisher, exact URL and retrieval date (22 files).
 - Helpers: `sidecar/tests/corpus/__init__.py` (`load`, `fixture`, `check`, `check_all`): every corpus comparison goes
   through `check`, which applies the tolerance written in the case.
 - Tests: `sidecar/tests/test_corpus_*.py` (offline; every source mocked; `_isolation` imported first).
 - Run: `python -m unittest discover -s sidecar/tests -t sidecar/tests -p "test_corpus_*.py"` with `PYTHONPATH=sidecar/src`
-  (104 tests, no expected failure left: C10-B4 and C10-B5 below were fixed on 2026-11-11; C10-B2 and C10-B3 are fixed for the dates and events B3's
+  (106 tests, no expected failure left: C10-B4 and C10-B5 below were fixed on 2026-11-11; C10-B2 and C10-B3 are fixed for the dates and events B3's
   records confirm).
 
 ## Rules for a case
@@ -22,7 +22,7 @@ Every case in a corpus file carries:
 | `id` | Unique across all files (`CA-`, `CAL-`, `OPT-`, `RT-`, `VAR-`, `TWR-`/`MWR-`, `FX-`/`RB-`, `PIT-`, `OFF-`). |
 | `class` | `synthetic` (built for the test, value by hand or closed form), `official` (an official publication: a law, an exchange calendar, a contract specification, a central-bank series) or `published_reference` (a textbook or vendor documentation value). `official` alone does not say the value was fetched: see `retrieved`. |
 | `source`, `source_date` | Required unless `synthetic`: where the value comes from and when it was published or consulted. A value typed from memory says "recalled offline". |
-| `retrieved`, `fixtures` | Only on a case whose value was **fetched live**: the day, and the files of `corpus/fixtures/` that hold the fetched answer. `source` then carries the exact URL and `source_date` says "live official source, retrieved …" (or names the archive copy). 31 cases have them (list below). |
+| `retrieved`, `fixtures` | Only on a case whose value was **fetched live**: the day, and the files of `corpus/fixtures/` that hold the fetched answer. `source` then carries the exact URL and `source_date` says "live official source, retrieved …" (or names the archive copy). 33 cases have them (list below). |
 | `target` | The product entry point under test. |
 | `inputs`, `expected` | The case. Some grids (options, the VaR portfolio) give the formula; the test evaluates it with its own implementation. |
 | `derivation` | How the expected value was obtained, step by step. |
@@ -73,7 +73,7 @@ of the hand values themselves, not corpus comparisons.
 | VaR / ES | VAR-HIST-LADDER, VAR-HIST-FRACTIONAL-K, VAR-PARAM, VAR-PORTFOLIO | `risk.tail_k`, `risk.hist_var_es`, `risk.param_var_es`, `risk.analyse` | synthetic / published (recalled) |
 | Rebalancing | RB-TRADE-INITIAL, RB-TRADE-REBALANCE, RB-SIMULATE-EW, RB-SCHEDULE | `backtest.trade`, `backtest.simulate`, `backtest.schedule` | synthetic |
 | Point in time | PIT-TR-CHAIN, PIT-TR-ANALYSE, PIT-TR-LATER-SPLIT, PIT-CDI, PIT-TWR-BOOK, PIT-BTST-ENGINE, PIT-DCF-ASOF, PIT-BETA-ASOF | `totalreturn`, `quantdata.cdi_index`, `performance.book`, `backtest.optimised_weights`/`screen_weights`/`simulate`, `dcf.calc(asof)`, `wacc.beta_asof` | synthetic |
-| Official values (live) | OFF-CDI-POINTS, OFF-CDI-ACCUM-B3, OFF-CDI-MONTH-BCB, OFF-CDI-ACCUM-B3-2015-2020, OFF-CDI-MONTH-BCB-2015-2020, OFF-PTAX, OFF-PTAX-YEAR-END, OFF-ANBIMA-DU, OFF-CDI-DAYS-BCB, OFF-B3-SESSIONS, OFF-B3-SP-CLOSURES, OFF-B3-SESSIONS-2010-2018, OFF-B3-SP-CLOSURES-2010-2018, OFF-B3-SESSIONS-1998-2009, OFF-B3-CLOSURES-1998-2009, OFF-B3-FACTOR-MGLU3, OFF-B3-FACTORS-ITUB-PETR-VALE, OFF-B3-REAL-CLOSES, OFF-B3-REAL-CLOSES-2, OFF-B3-ITUB4-2011, OFF-B3-VALE-1997, OFF-B3-VALE-1996, OFF-B3-ITUB4-EVENT-DATES, OFF-NYSE-HOLIDAYS, OFF-NYSE-HOLIDAYS-ARCHIVE, OFF-VX-EXPIRY, OFF-VX-EXPIRY-HISTORY, OFF-NORMAL-QUANTILES | `sources.bcb` → `quantdata.cdi_rates`/`cdi_index`, `sources.bcb_olinda.ptax` → `fx.matrix`/`fx.series` → `quantdata.ptax`/`to_brl`, `calendar_br.*`, `futures.is_trading_day`/`SP_CLOSURES`/`first_business_day`, `stats_api.h_events` → `brapi.share_events` → `totalreturn.to_current_units`, `brapi.restate_dividends`, `markethours.nyse_holidays`, `sources.cboe.vx_expiry`, `risk.param_var_es` | official (live or archive copy) |
+| Official values (live) | OFF-CDI-POINTS, OFF-CDI-ACCUM-B3, OFF-CDI-MONTH-BCB, OFF-CDI-ACCUM-B3-2015-2020, OFF-CDI-MONTH-BCB-2015-2020, OFF-CDI-ACCUM-BCB, OFF-PTAX, OFF-PTAX-YEAR-END, OFF-ANBIMA-DU, OFF-CDI-DAYS-BCB, OFF-B3-SESSIONS, OFF-B3-SP-CLOSURES, OFF-B3-SESSIONS-2010-2018, OFF-B3-SP-CLOSURES-2010-2018, OFF-B3-SESSIONS-1998-2009, OFF-B3-CLOSURES-1998-2009, OFF-B3-SESSIONS-BEFORE-1998, OFF-B3-FACTOR-MGLU3, OFF-B3-FACTORS-ITUB-PETR-VALE, OFF-B3-REAL-CLOSES, OFF-B3-REAL-CLOSES-2, OFF-B3-ITUB4-2011, OFF-B3-VALE-1997, OFF-B3-VALE-1996, OFF-B3-ITUB4-EVENT-DATES, OFF-NYSE-HOLIDAYS, OFF-NYSE-HOLIDAYS-ARCHIVE, OFF-VX-EXPIRY, OFF-VX-EXPIRY-HISTORY, OFF-NORMAL-QUANTILES | `sources.bcb` → `quantdata.cdi_rates`/`cdi_index`, `sources.bcb_olinda.ptax` → `fx.matrix`/`fx.series` → `quantdata.ptax`/`to_brl`, `calendar_br.*`, `futures.is_trading_day`/`SP_CLOSURES`/`first_business_day`, `stats_api.h_events` → `brapi.share_events` → `totalreturn.to_current_units`, `brapi.restate_dividends`, `markethours.nyse_holidays`, `sources.cboe.vx_expiry`, `risk.param_var_es` | official (live or archive copy) |
 
 Point-in-time cases also guard against being vacuous: PIT-TR-LATER-SPLIT feeds raw COTAHIST bars and a brapi
 DESDOBRAMENTO event and asserts that the product itself restated the past (÷ 2) before comparing; PIT-TWR-BOOK,
@@ -116,6 +116,8 @@ fixtures.
 | OFF-B3-VALE-1997 | Vale ON 29.95 on 1997-04-18 and 29.90 on 1997-04-22, PN 26.10 and 26.00 (open): the BONIFICACAO of 100% B3 lists with that last cum date did not change the share's unit | B3 COTAHIST yearly file of 1997, live, **retrieved 2026-11-11** (`b3_cotahist_fechamentos_2`) | **mismatch before** (prices before it halved), match after the two pairs were added to `brapi.NET_ZERO_EVENTS` |
 | OFF-B3-VALE-1996 | Vale PN 0.146 a share on 1996-04-10 (146.00 per thousand) and 18.25 on 1996-04-11; ON 0.215 and 26.00: 1000 shares became 8, not the 100 of the listed GRUPAMENTO 0,1 | B3 COTAHIST yearly file of 1996, live, **retrieved 2026-11-11** (`b3_cotahist_fechamentos_2`) | **mismatch** (C10-B5, open): VALE3 before the event is restated 12.5 times too small |
 | OFF-B3-ITUB4-EVENT-DATES | ITAU4 (the ITUB4 line before May 2009) 92.15 on 2007-09-28 and 47.40 on 2007-10-01; 50.46 on 2008-05-30 and 38.60 on 2008-06-02: the first ex sessions are the dates brapi gives as last cum dates | B3 COTAHIST yearly files of 2007, 2008, 2009, live, **retrieved 2026-11-11** (`b3_cotahist_fechamentos_2`) | **mismatch** (C10-B4, open): the two ex sessions are restated once too often |
+| OFF-B3-SESSIONS-BEFORE-1998 | the exchange's sessions of 1986-1997 (248 / 240 / 246 / 242 / 241 / 247 / 247 / 246 / 245 / 245 / 248 / 249 per year) and the 72 weekdays on which they differ from the rule `futures.is_trading_day` applies: Ash Wednesday (to 1996) and Holy Thursday closed, 25 Jan, election days, bank holidays (1 Feb 1991, 1 Jul 1994), multi-day closures of 1986-1990 and, to 1990, sessions on days the national calendar has as holidays | B3 COTAHIST yearly files A1986-A1997, live, **retrieved 2026-11-11** (`b3_sessoes_cotahist_1986_1997`); there is no file before 1986 | the product disagrees in every one of the twelve years, on exactly the stored days; `futures.SESSIONS_VALID_FROM = 1998-01-01` records the limit (no behaviour change) |
+| OFF-CDI-ACCUM-BCB | BCB's "Índice de correção no período" for the thirteen stored windows (2024: 1,10875983; 2015: 1,13239158; 2016: 1,13999103; 2015-2016: 1,29091624; 2020: 1,02757816; the short ones) and for 13→14 Dec 2023 (1,00045513, the rate of the 13th) | BCB Calculadora do cidadão, "Correção de valor pelo CDI", form submitted with the user's approval, live, **retrieved 2026-11-11** (`bcb_calculadora_cdi`) | match on the fourteen (largest difference 4.21e-9); BCB's index equals B3's factor on the thirteen shared windows; same date convention in the three: start date included, end date excluded |
 | CAL-BR-HOLIDAYS, CAL-B3-SESSIONS | the lists typed in `calendars.json` equal ANBIMA's and B3's fetched lists | (`anbima_feriados_nacionais`, `b3_calendario`) | match |
 | MWR-EXCEL-XIRR | the five flows and 0.373362535 of Microsoft's XIRR example | Microsoft Support (`microsoft_xirr`) | match (1e-8) |
 
@@ -142,20 +144,33 @@ close divided by the factor is continuous with the next session's close, which c
 - 2026-11-11: fifteen more yearly files, 1994 and 1996-2009 (5.0 to 10.5 MB each, 110 MB in all), and twelve daily files of
   2014-2019 (0.8 MB), kept in a scratch directory outside the repository; 44 quote records and the session dates of
   1998-2009 are stored (plus the no-session weekdays seen in 1994, 1996, 1997, not compared).
+- 2026-11-11, later: the nine remaining yearly files, 1986-1993 and 1995 (5.2 to 8.7 MB each, 57.9 MB), with the user's
+  approval of scripted downloads of these public files (relayed by the session lead); with the three already held, the
+  session dates of 1986-1997 are stored. `COTAHIST_A1985.ZIP` does not exist (HTTP 404): the series starts in 1986.
 - `sources/cotahist.py` notes that B3 says its site data may not be collected automatically, which is why the product only
   parses files the user downloads by hand. The files above were fetched once for this review (and 2088 HEAD requests
   made on 2026-11-10); nothing in the product or in the tests fetches them.
 - **Accumulated CDI and the BCB:** the official BCB check of an accumulated CDI stored here is the product of BCB's own
-  daily factors (SGS 12), compared month by month with BCB's SGS 4391 and, between arbitrary dates, with B3's calculator.
-  The BCB "Calculadora do cidadão" was not consulted: it answers only to a form submission, which needs the user's approval.
+  daily factors (SGS 12), compared month by month with BCB's SGS 4391 and, between two dates, with B3's calculator and
+  with BCB's "Calculadora do cidadão" (OFF-CDI-ACCUM-BCB). The calculator answers only to a form submission: it was
+  submitted on 2026-11-11 for fourteen windows (two dates, the amount 1000,00, 100% of the CDI; fifteen requests, a few
+  seconds apart) after the user approved it, as relayed by the session lead.
+- **BM&F before the 2008 merger:** no official BM&F trading calendar or holiday notice could be retrieved (the exchange's
+  legacy by-date pages answer with an error, the Internet Archive index of bmf.com.br was not searchable for calendar
+  pages, a web search found nothing from the period). `futures.is_trading_day` before 2008 is therefore validated against
+  Bovespa's cash-equity sessions only. An indication, not a case: two BCB series that appear to come from BM&F (SGS 4 and
+  7806; their metadata could not be retrieved, so what they are is not established) carry values on the São Paulo
+  holidays, on 24 Dec and on the year's last business day when Bovespa was closed, up to January 2006, and none on those
+  days from November 2006 on.
 
 ### Still open (not fetched: do not call these "validated against official data")
 
-- **B3 sessions before 1998.** The files of 1994, 1996 and 1997 were read for the corporate events and show other
-  closures (Ash Wednesday, Holy Thursday, election days, 1 Jul 1994); 1995 was not fetched; none of it is compared or
-  modelled. For 1998-2010 only the quote files back the closures (no archived calendar text), and for 1998-2007 they are
-  Bovespa's sessions: **BM&F's own calendar before the 2008 merger was not retrieved**, while `futures.is_trading_day` is
-  the product's one calendar for both.
+- **B3 sessions before 1998 are not modelled, on purpose.** The quote files of 1986-1997 were read and compared
+  (OFF-B3-SESSIONS-BEFORE-1998): the old regime differs in every year, in ways a list of closures cannot express before
+  1991 (sessions on calendar holidays), so the limit is recorded as `futures.SESSIONS_VALID_FROM` instead of 22 more
+  explicit dates for 1991-1997. No exchange calendar text was retrieved for any year before 2011.
+- **BM&F's own calendar before the 2008 merger**: not retrievable (see "Provenance"); for 1998-2007 the sessions are
+  Bovespa's, while `futures.is_trading_day` is the product's one calendar for both.
 - **National holidays before 2001** are not in ANBIMA's list: for 1998-2000 the tests use the holidays computed from the
   laws (checked against ANBIMA's list of 2001-2023), and the exchange was closed on every one of them.
 - **Corporate actions beyond MGLU, ITUB, PETR, VALE** (brapi answers without a key exist only for these four test tickers, so
@@ -164,7 +179,7 @@ close divided by the factor is continuous with the next session's close, which c
   132.00 on 03-28: consistent with 1.333 in a month of 40% inflation) but is not a case. ITUB3, PETR3, VALE5 are checked on
   B3's numbers only (no provider answer without a key).
 - **CDI as rates outside Dec 2014-Jan 2017, Dec 2019-Jan 2021 and Dec 2023-Jan 2025** (the yearly day counts go back to
-  2001). The **BCB "Calculadora do cidadão"**: see "Provenance" (not consulted; a form).
+  2001). The BCB calculator was consulted for the fourteen stored windows only.
 - **PTAX** beyond 8-15 Feb 2024 (USD, EUR) and 26 Dec 2024-3 Jan 2025 (USD, EUR, JPY, GBP, CHF, CAD, AUD); DKK, NOK, SEK.
 - **ANBIMA holidays before 2001 and after 2050.**
 - **NYSE unscheduled closures** (days of mourning): in none of the published tables; 2023 and 2025 are schedules published in
@@ -192,8 +207,11 @@ close divided by the factor is continuous with the next session's close, which c
 - **B3 sessions:** from 2022 B3 trades on São Paulo's local holidays (25 Jan, 9 Jul, 20 Nov until it became national
   in 2024). Before 2022 it did not, except in 2020 (9 Jul and 20 Nov traded); 12 Jun 2014 (World Cup opening, a municipal
   holiday) was closed too. 20 Nov was a session until 2003; Holy Thursday was closed in 1998 and 1999. The product lists the 48 confirmed closures
-  of 1998-2021 in `futures.SP_CLOSURES` (explicit dates, not a rule; C10-B2); before 1998 they are not modelled. 24 Dec and
-  the year's last business day were closed in every year from 1998 on.
+  of 1998-2021 in `futures.SP_CLOSURES` (explicit dates, not a rule; C10-B2); before 1998 they are not modelled:
+  `futures.SESSIONS_VALID_FROM` (1998-01-01) is the first day from which the function is the exchange's calendar. 24 Dec and
+  the year's last business day were closed in every year from 1986 on.
+- **Accumulated CDI between two dates:** the start date's rate is included and the end date's excluded, in BCB's calculator,
+  in B3's and in the product alike (13→14 Dec 2023 is the rate of the 13th): the same two dates mean the same window.
 - **CDI:** the SGS 12 rate of a business day accrues into the next day, so a revision of day d's rate never moves the
   index on d. *Product convention* (RT-CDI-TIMING): on a calendar that also has non-Brazilian dates, Friday's rate shows
   on the next date of that calendar, e.g. Carnaval Monday.
@@ -260,6 +278,9 @@ Third batch: Holy Thursday 1998 removed from `futures.SP_CLOSURES`, 20 Nov 2003 
 business day; Vale 1997 removed from `brapi.NET_ZERO_EVENTS`, a real split added to it; provider-only events ignored.
 All were caught. Moving the two ITUB4 rows to their last cum dates (C10-B4) or giving Vale's 1996 event the factor 0.008
 (C10-B5) turns the matching expected failure into an unexpected success and breaks nothing else.
+
+Fourth batch: `futures.SESSIONS_VALID_FROM` moved to 1997, an explicit closure added before it; the end date's rate
+included in the accumulated CDI, one rate lost. All were caught.
 
 ## Product bugs found by the corpus
 

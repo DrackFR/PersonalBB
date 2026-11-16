@@ -93,7 +93,7 @@
 .krns-cell-h small { margin-left: auto; color: var(--text-primary); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .krns-cell-h b { font-size: var(--fs-xs); font-weight: 500; }
 .krns-spark { display: block; width: 100%; height: 26px; }
-.krns-spark-line { fill: none; stroke: var(--up); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.krns-spark-line { fill: none; stroke: var(--chart-line); stroke-opacity: .82; stroke-width: 1.1; vector-effect: non-scaling-stroke; }  /* the app's neutral sparkline line (kit .spark-line) */
 .krns-spark-end { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .krns-spark-end.down { stroke: var(--down); }
 .krns-spark-end.up { stroke: var(--up); }

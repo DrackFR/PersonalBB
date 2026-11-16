@@ -331,6 +331,18 @@ def quote(symbol: str) -> dict:
             "source": LABEL, "ingested_at": ingested, "stale": stale}
 
 
+def live_quote(symbol: str, ttl: float) -> dict:
+    """{"symbol", "price", "time" (UTC ISO of Yahoo's regularMarketTime), "date", "currency", "ingested_at", "stale"}
+    from a one-day chart cached only `ttl` seconds: the PERP board's reference column wants the latest print, not
+    quote()'s 15-minute copy."""
+    symbol = symbol.strip().upper()
+    rec, ingested, stale = kvcache.cached(f"yf:live:{symbol}", ttl, lambda: _chart(symbol, {"range": "1d"}))
+    m, bars = rec["meta"], rec["bars"]
+    price = m["price"] if m["price"] is not None else (bars[-1][4] if bars else None)
+    return {"symbol": symbol, "price": price, "time": m["price_time"], "date": m["price_date"], "currency": m["currency"],
+            "ingested_at": ingested, "stale": stale}
+
+
 def parse_search(d: dict) -> list[dict]:
     return [{"symbol": x["symbol"], "shortname": x.get("shortname") or x.get("longname"), "longname": x.get("longname"),
              "exchange": x.get("exchange"), "exchange_name": x.get("exchDisp"), "quoteType": x.get("quoteType")}

@@ -72,9 +72,30 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+_OFF: frozenset[str] | None = None  # sources of connectors switched off in SOURCES (connectors.set_enabled)
+
+
+def disabled_sources() -> frozenset[str]:
+    global _OFF
+    if _OFF is None:
+        try:
+            from . import connectors  # late: connectors imports net
+            _OFF = connectors.disabled_sources()
+        except Exception:
+            return frozenset()  # database not ready: allow, and read again on the next call
+    return _OFF
+
+
+def reset_disabled() -> None:
+    global _OFF
+    _OFF = None
+
+
 def _require_online(source: str) -> None:
     if config.MODE == "fixtures":
         raise SourceError(source, "offline (fixtures mode)")
+    if source in disabled_sources():
+        raise SourceError(source, "desativado em SOURCES")
 
 
 # ------------------------------------------------------------------ single-flight

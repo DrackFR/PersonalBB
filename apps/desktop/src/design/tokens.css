@@ -180,19 +180,20 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
   --r-sm: 4px;   /* buttons, inputs, tabs, menu items */
   --r-md: 6px;   /* panels, menus, popovers */
   --r-lg: 10px;  /* cards (KPI tiles, provider rows), dialogs */
-  --h-ctl: 24px;       /* buttons, inputs, selects, segments in toolbars */
-  --h-ctl-lg: 30px;    /* forms in dialogs / settings */
-  --h-row: 22px;       /* table row */
+  --fs-scale: 1;       /* Settings → Geral → Font size (appearance.ts sets it on <html>); scales the type and the heights below */
+  --h-ctl: calc(24px * var(--fs-scale));       /* buttons, inputs, selects, segments in toolbars */
+  --h-ctl-lg: calc(30px * var(--fs-scale));    /* forms in dialogs / settings */
+  --h-row: calc(22px * var(--fs-scale));       /* table row */
   --h-title: 30px;     /* panel title bar */
   --h-topbar: 28px;    /* command row; the workspace tab strip above it is 22 px */
   --gap-desk: 4px;     /* between panels */
   --pad: 10px;         /* panel content padding */
-  --fs-xs: 10.5px;     /* uppercase captions, column headers */
-  --fs-sm: 11.5px;
-  --fs: 12.5px;        /* body */
-  --fs-md: 14px;       /* panel-level headings, hero labels */
-  --fs-lg: 18px;
-  --fs-xl: 24px;       /* KPI figures */
+  --fs-xs: calc(10.5px * var(--fs-scale));     /* uppercase captions, column headers */
+  --fs-sm: calc(11.5px * var(--fs-scale));
+  --fs: calc(12.5px * var(--fs-scale));        /* body */
+  --fs-md: calc(14px * var(--fs-scale));       /* panel-level headings, hero labels */
+  --fs-lg: calc(18px * var(--fs-scale));
+  --fs-xl: calc(24px * var(--fs-scale));       /* KPI figures */
   --ls-caps: .06em;    /* letter-spacing of uppercase captions */
   /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. The design
      is monospaced throughout (bundled JetBrains Mono); a user choice goes in front of it. */

@@ -432,3 +432,15 @@ table.grid.stmt tr.tot > td { font-weight: 600; }
 .down { color: var(--down); }
 .muted { color: var(--text-muted); }
 .num, td.n, th.n { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ==== sparklines (ui.sparkline / ui.sparkMarks; user request 2026-11-16) ===========================================
+   Every sparkline: the path in the neutral chart-line colour, its last stretch and end dot in --up / --down by the
+   line's own move (last point vs first). */
+.spark { display: inline-block; vertical-align: middle; overflow: visible; }
+.spark-line { fill: none; stroke: var(--chart-line); stroke-opacity: .82; stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; }
+.spark-end { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.spark-end.up, .spark-dot.up { stroke: var(--up); fill: var(--up); }
+.spark-end.down, .spark-dot.down { stroke: var(--down); fill: var(--down); }
+.spark-end.flat, .spark-dot.flat { stroke: var(--text-muted); fill: var(--text-muted); }
+.spark-end.up, .spark-end.down, .spark-end.flat { fill: none; }
+.spark-dot { stroke: none !important; }

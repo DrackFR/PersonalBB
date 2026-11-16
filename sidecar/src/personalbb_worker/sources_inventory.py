@@ -346,7 +346,7 @@ INVENTORY: dict[str, dict] = {
         fallback=[], fallback_note="Yahoo is the last-resort fallback for US ids; nothing behind it",
         cache=[_c("sources/yahoo.py:HIST_TTL", 21600), _c("sources/yahoo.py:RECENT_TTL", 900), _c("sources/yahoo.py:SEARCH_TTL", 86400)],
         rate=_r("none documented (unofficial); 0.3 s gap in code", min_interval={"Yahoo Finance": 0.3}),
-        policy=_p("sqlite_cache", "personal_use", PUBLIC, [PRICES], "API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal"),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [PRICES, r"^/api/perps$"], "API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal"),
         fixtures="yahoo", canary_gap="unofficial endpoint: a nightly automated call from CI is the use its terms restrict",
         unverified=["delay"]),
 
@@ -547,7 +547,7 @@ INVENTORY: dict[str, dict] = {
         fallback=[], fallback_note="none",
         cache=[], cache_note="global_stats caches 300 s (argument default, not a constant)",
         rate=_r("keyless: low limit; Demo about 30 calls/minute (CoinGecko docs, not re-checked)", min_interval={"CoinGecko": 1.0}),
-        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/crypto/markets$"], "free plan: attribution 'Data by CoinGecko'"),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/crypto/markets$", r"^/api/perps$"], "free plan: attribution 'Data by CoinGecko'"),
         existing_tests=["test_market_sources.py"], fixtures_gap="no pure parse function", canary_gap="keyless but shares a tiny anonymous quota",
         unverified=["rate", "delay"]),
 
@@ -716,17 +716,18 @@ INVENTORY: dict[str, dict] = {
 
     "tradingview": dict(
         name="TradingView (não oficial)", kind="calendar", registered=True,
-        modules=["sources/tradingview_calendar.py", "sources/tradingview_scanner.py"],
+        modules=["sources/tradingview_calendar.py", "sources/tradingview_scanner.py", "marketmap_us.py"],
         endpoints=["https://economic-calendar.tradingview.com/events", "https://scanner.tradingview.com/{market}/scan"],
         auth="none", auth_note="unofficial endpoints with Origin/Referer headers",
-        coverage="Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS)",
+        coverage="Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS); "
+                 "S&P 500 / DJIA members with delayed quotes and float shares for IMAP (marketmap_us.py)",
         delay=_d("realtime", "actual values appear within minutes of the release (not measured)", "unverified"),
         revision="'previous' carries the revised prior value; the client keeps no history",
         fallback=[], alternatives=["forexfactory"], fallback_note="CAL GLOBAL merges both feeds (globalcal.load): when one fails its rows are missing and the other's are shown; nothing is substituted",
         cache=[], cache_note="calendar weeks cached in sqlite by globalcal.py; TTL not a constant here (unverified)",
         rate=_r("unverified"),
-        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/calendar$", r"^/api/geqs/meta$"], "endpoints não oficiais — uso pessoal, não distribuir"),
-        existing_tests=["test_global_calendar.py", "test_geqs.py"], fixtures="tradingview", canary_gap="unofficial endpoint",
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/calendar$", r"^/api/geqs/meta$", r"^/api/mmap$"], "endpoints não oficiais — uso pessoal, não distribuir"),
+        existing_tests=["test_global_calendar.py", "test_geqs.py", "test_marketmap_us.py"], fixtures="tradingview", canary_gap="unofficial endpoint",
         unverified=["delay", "rate", "cache"]),
 
     # ---------------- alternative data (live feeds)
@@ -844,6 +845,22 @@ INVENTORY: dict[str, dict] = {
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/curve/([A-Za-z]{2})$"], "free reuse with citation"),
         existing_tests=["test_curves.py", "test_fx.py"], fixtures="ecb", canary="ecb",
         unverified=[]),
+
+    "wikipedia_gics": dict(
+        name="Wikipedia (GICS do S&P 500)", kind="market_data", registered=False,
+        modules=["sources/wikipedia_gics.py", "marketmap_us.py"],
+        endpoints=["https://en.wikipedia.org/w/api.php"],
+        auth="none", auth_note="public MediaWiki API; no key",
+        coverage="GICS sector and sub-industry of the S&P 500 members (community-maintained table; no weights, no prices)",
+        delay=_d("irregular", "edited by volunteers within days of an index change", "unverified"),
+        revision="the table is overwritten on each refresh; members not yet listed fall back to TradingView's sector",
+        fallback=[], alternatives=[], fallback_note="a failed refresh keeps the last cached table; with none, sectors come from TradingView's own classification (marketmap_us.TV_TO_GICS)",
+        cache=[_c("marketmap_us.py:GICS_TTL", 604800)],
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/mmap$"], "CC BY-SA"),
+        existing_tests=["test_marketmap_us.py"], fixtures_gap="wikitext table parsing covered by test_marketmap_us.py, no 4-case fixture yet",
+        canary_gap="community-edited page; a nightly call would only test Wikipedia's uptime",
+        unverified=["delay"]),
 
     "ust": dict(
         name="US Treasury par yield curve", kind="macro", registered=False,

@@ -19,6 +19,7 @@ const STATE: Record<string, [string, string, string, string]> = {
   needs_key: ["warn", "warn", "precisa de chave", "needs key"],
   error: ["down", "bad", "erro", "error"],
   manual: ["muted", "", "manual", "manual"],
+  off: ["muted", "", "Desconectado", "Disconnected"],
 };
 
 /** Square badge of a provider: initials on one of the eight series colours (stable per connector id). */
@@ -211,10 +212,27 @@ register({
         if (open) opened.add(c.id); else opened.delete(c.id);
       };
       chev.addEventListener("click", toggle);
+      // On/off switch: a disabled connector makes no network calls (the worker refuses them); key and caches stay.
+      const on = el("input", { type: "checkbox", class: "switch pv-sw", role: "switch", "aria-label": `${c.name}: ${t("ativo", "enabled")}`,
+                               title: c.enabled === false ? t("Ativar conector", "Enable connector") : t("Desativar conector", "Disable connector") }) as HTMLInputElement;
+      on.checked = c.enabled !== false;
+      on.addEventListener("change", async () => {
+        on.disabled = true;
+        try {
+          await post(`/api/connectors/${c.id}/enabled`, { enabled: on.checked });
+          toast(on.checked ? t(`${c.name} ativado`, `${c.name} enabled`) : t(`${c.name} desativado`, `${c.name} disabled`));
+          v.retail(v.ctx.tails);
+        } catch (e) {
+          on.checked = !on.checked;
+          on.disabled = false;
+          toast(String((e as Error).message));
+        }
+      });
       const head = el("div", { class: "pv-head" },
         badge(c),
         el("div", { class: "pv-id", title: c.kinds }, el("div", { class: "pv-name" }, c.name), el("div", { class: "pv-sub" }, sub)),
         el("span", { class: `pv-st ${cls}` }, el("i", { class: `dot ${dot}` }), t(pt, en)),
+        on,
         chev);
       head.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("a, button, input")) toggle(); });
       card.append(head, body);

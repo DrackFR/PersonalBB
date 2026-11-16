@@ -1,0 +1,48 @@
+/* PERP board (user capture 2026-11-16): one grouped table; header in sentence case on --hdr, no row rules, group rows
+   with a caret and a band over the figures, vertical rules before Ref and Ref update, deployer in the accent-violet,
+   references in a pale accent, stale reference times and the S mark in the accent. Tokens only (both themes). */
+.pb { min-width: 1080px; }
+.pb-legend { display: flex; align-items: baseline; gap: 6px; padding: 6px 8px 7px; color: var(--text-muted); font-size: var(--fs); }
+.pb-legend b { margin-left: 8px; font-weight: 600; }
+.pb-legend b:first-of-type { margin-left: 6px; }
+
+table.grid.pb-tab th { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 400; color: var(--text-secondary); vertical-align: top; padding-top: 4px; }
+table.grid.pb-tab th.pb-2l { height: auto; line-height: 1.15; padding-bottom: 4px; }
+table.grid.pb-tab td { border-bottom: 0; }
+table.grid.pb-tab tr.pb-row { cursor: pointer; }
+table.grid.pb-tab tr.pb-nolink { cursor: default; }
+
+/* columns */
+table.grid.pb-tab td.pb-tk { color: var(--text-secondary); font-weight: 400; }
+table.grid.pb-tab td.pb-dplr { color: color-mix(in srgb, var(--accent) 50%, var(--series-4)); }
+table.grid.pb-tab .pb-ic { width: 22px; padding: 0 2px; text-align: center; }
+.pb-chart { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; padding: 0; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text-muted); cursor: pointer; }
+.pb-chart:hover, .pb-chart:focus-visible { color: var(--text-primary); background: var(--bg-active); }
+.pb-chart rect { fill: currentColor; }
+.pb-chart .pb-ic-line { fill: none; stroke: currentColor; stroke-width: 1.1; }
+table.grid.pb-tab td.pb-name { max-width: 260px; color: var(--text-primary); }
+table.grid.pb-tab .pb-sp { width: 150px; padding: 0 6px; }
+table.grid.pb-tab td.pb-sp .spark { display: block; }
+.pb-sp-none { color: var(--text-faint); }
+table.grid.pb-tab .pb-rule { border-left: 1px solid var(--border-strong); }
+table.grid.pb-tab th.pb-rule { box-shadow: inset 0 -1px 0 var(--border), inset 1px 0 0 var(--border-strong); border-left: 0; }
+table.grid.pb-tab td.pb-ref { color: color-mix(in srgb, var(--accent) 35%, var(--text-primary)); }
+table.grid.pb-tab td.pb-upd { color: var(--text-primary); }
+table.grid.pb-tab td.pb-upd.pb-s { color: var(--accent); }
+table.grid.pb-tab .pb-rec { width: 18px; text-align: right; }
+
+/* recency marks (legend and last column) */
+.pb-a { color: var(--text-primary); font-weight: 600; }
+.pb-l { color: var(--text-secondary); }
+.pb-s { color: var(--accent); }
+
+/* group rows: caret + "Name (n)", band over the figures */
+table.grid.pb-tab tr.pb-grp { cursor: pointer; }
+table.grid.pb-tab tr.pb-grp > td { color: var(--text-primary); font-weight: 500; }
+table.grid.pb-tab tr.pb-grp > td.pb-band { background: var(--hdr); }
+table.grid.pb-tab tr.pb-grp:hover > td { background: var(--bg-hover); }
+table.grid.pb-tab tr.pb-grp:focus-visible > td { box-shadow: inset 0 0 0 1px var(--focus); }
+.pb-tw { display: inline-block; width: 10px; color: var(--text-muted); font-size: 0.8em; }
+table.grid.pb-tab tr.pb-more > td { color: var(--accent); font-size: var(--fs-sm); padding-left: 18px; cursor: pointer; }
+table.grid.pb-tab tr.pb-more:hover > td { text-decoration: underline; }

@@ -222,6 +222,41 @@ def all_markets() -> tuple[list[dict], dict, dict]:
     return rows, errors, asof
 
 
+def parse_spot_pair(payload, base: str, quote: str) -> dict | None:
+    """The base/quote pair of a spotMetaAndAssetCtxs answer: {"coin" (the name candles take, e.g. "@107"), "mark",
+    "prev", "mid"}; None when the pair is not listed."""
+    if not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[0], dict):
+        raise SourceError(SOURCE, "spotMetaAndAssetCtxs: formato inesperado")
+    meta, ctxs = payload[0], payload[1] if isinstance(payload[1], list) else []
+    names = {t.get("index"): t.get("name") for t in meta.get("tokens") or [] if isinstance(t, dict)}
+    pair = next((u for u in meta.get("universe") or [] if isinstance(u, dict) and len(u.get("tokens") or []) == 2
+                 and [names.get(i) for i in u["tokens"]] == [base, quote]), None)
+    if not pair or not pair.get("name"):
+        return None
+    c = next((x for x in ctxs if isinstance(x, dict) and x.get("coin") == pair["name"]), None)
+    if c is None and isinstance(pair.get("index"), int) and pair["index"] < len(ctxs):
+        c = ctxs[pair["index"]]
+    c = c if isinstance(c, dict) else {}
+    return {"coin": pair["name"], "mark": _f(c.get("markPx")), "prev": _f(c.get("prevDayPx")), "mid": _f(c.get("midPx"))}
+
+
+def spot_pair(base: str = "HYPE", quote: str = "USDC") -> dict | None:
+    """Live spot pair (HYPE/USDC for the PERP board's token row), cached MARKETS_TTL; a failed refresh falls back on a
+    copy up to STALE_MAX old. Raises SourceError / Busy when there is nothing to serve."""
+    key = f"hl:spot:{base}/{quote}"
+    hit = _get_kv(key)
+    if _fresh(hit):
+        return hit["data"]
+    try:
+        data = parse_spot_pair(_info({"type": "spotMetaAndAssetCtxs"}), base, quote)
+    except (SourceError, Busy):
+        if hit and time.time() - hit["epoch"] <= STALE_MAX:
+            return hit["data"]
+        raise
+    _put_kv(key, data, MARKETS_TTL)
+    return data
+
+
 # ------------------------------------------------------------------ candles
 
 def parse_candles(payload) -> list[list]:
@@ -249,19 +284,22 @@ def candle_cap() -> float:
     return min(CANDLE_BUDGET, BUDGET - (n + 1) * W_INFO)
 
 
-def candles(coin: str, interval: str, fetch: bool = True) -> dict | None:
-    """{"bars": [[t ms, close]], "ingested_at", "stale"} for the last CANDLE_SPAN of `interval`; None when nothing
-    is cached and the request cannot be made now (budget spent, `fetch` False) or fails."""
-    key = f"hl:c:{interval}:{coin}"
+def candles(coin: str, interval: str, fetch: bool = True, span: int | None = None) -> dict | None:
+    """{"bars": [[t ms, close]], "ingested_at", "stale"} for the last CANDLE_SPAN of `interval` (or `span` seconds:
+    the PERP board asks for ~2 days of 1 h bars, cached under its own key); None when nothing is cached and the
+    request cannot be made now (budget spent, `fetch` False) or fails."""
+    span = span or CANDLE_SPAN[interval]
+    key = f"hl:c:{interval}:{coin}" if span == CANDLE_SPAN[interval] else f"hl:c:{interval}:{span}:{coin}"
     hit = _get_kv(key)
     if _fresh(hit):
         return {"bars": hit["data"], "ingested_at": hit["ingested_at"], "stale": False}
     if fetch:
         end = int(time.time() * 1000)
         body = {"type": "candleSnapshot", "req": {"coin": coin, "interval": interval,
-                                                  "startTime": end - CANDLE_SPAN[interval] * 1000, "endTime": end}}
+                                                  "startTime": end - span * 1000, "endTime": end}}
+        weight = W_INFO + math.ceil(span / CANDLE_SECONDS[interval] / 60)
         try:
-            bars = parse_candles(_info(body, candle_weight(interval), candle_cap()))
+            bars = parse_candles(_info(body, weight, candle_cap()))
         except (SourceError, Busy):
             bars = None
         if bars is not None:

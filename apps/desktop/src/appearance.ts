@@ -171,12 +171,17 @@ export function applyAppearance() {
   } else styleEl?.remove(), (styleEl = null);
   const grid = gridSize();
   r.style.setProperty("--grid-size", `${grid}px`);
+  const fs = fontScale();
+  if (fs === 100) r.style.removeProperty("--fs-scale"); else r.style.setProperty("--fs-scale", String(fs / 100));
   // The dots only show where they are far enough apart to read as a grid.
   document.body?.classList.toggle("grid-snap", !!settings.gridSnap && grid >= 6);
 }
 
 export const gridSize = () => Math.min(GRID_MAX, Math.max(GRID_MIN, Math.round(Number(settings.gridSize) || 5)));
 export const GRID_MIN = 2, GRID_MAX = 50;
+/** Overall font size, percent of the design sizes (Settings → Geral). */
+export const FONT_SCALES = [80, 90, 100, 110, 120, 135, 150];
+export const fontScale = () => { const n = Math.round(Number(settings.fontScale) || 100); return Math.min(150, Math.max(80, n)); };
 
 /** Save + apply (the rows call this after changing `settings`). */
 function commit() {
@@ -194,7 +199,7 @@ window.addEventListener(THEME_SET, (e) => {
 
 // Another window (the settings window, a popped-out panel) changed them: follow it, so this window's next save of its
 // settings does not write the old values back.
-const KEYS = ["widgetStyle", "tabColor", "tabShape", "colorTheme", "customThemes", "dblFull", "gridSnap", "gridSize"] as const;
+const KEYS = ["widgetStyle", "tabColor", "tabShape", "colorTheme", "customThemes", "dblFull", "gridSnap", "gridSize", "fontScale"] as const;
 window.addEventListener("storage", (e) => {
   if (e.key !== "pbb.settings" || !e.newValue) return;
   let next: Partial<Settings>;
@@ -257,6 +262,17 @@ function fontRow(row: Row): HTMLElement {
                                    "The face every widget, table and menu is set in. Per kind of text and font files: Appearance."), s);
 }
 
+/** Font size row: one select of percentages; applies at once (every --fs-* token and the row / control heights). */
+function fontSizeRow(row: Row): HTMLElement {
+  const cur = fontScale();
+  const opts: [string, string][] = FONT_SCALES.map((n) => [String(n), n === 100 ? t("100% (padrão)", "100% (Default)") : `${n}%`]);
+  if (!FONT_SCALES.includes(cur)) opts.push([String(cur), `${cur}%`]);
+  return row(t("Tamanho da fonte", "Font size"),
+             t("O tamanho do texto em todos os widgets, tabelas e menus; linhas e controles crescem junto.",
+               "The text size in every widget, table and menu; rows and controls grow with it."),
+             select(String(cur), opts, (v) => { settings.fontScale = Number(v); commit(); }, t("Tamanho da fonte", "Font size")));
+}
+
 /** Appearance rows (after Theme and the colour-blind palette): widget style, font, tab colour, tab shape, colour theme. */
 export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
   return [
@@ -266,6 +282,7 @@ export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
         select(settings.widgetStyle ?? "current", WIDGET_STYLES.map(([v, l]) => [v, t(...l)]),
                (v) => { settings.widgetStyle = v; commit(); }, t("Estilo dos widgets", "Widget style"))),
     fontRow(row),
+    fontSizeRow(row),
     row(t("Cor da aba nos widgets", "Widget tab colour"),
         t("A aba selecionada dentro dos widgets — Market Movers, W, notícias, demonstrativos, documentos, acionistas. As abas de área de trabalho na barra superior não mudam.",
           "The selected tab inside widgets — Market Movers, Watchlist, News, Financials, Filings, Ownership. The workspace tabs in the top bar are not affected."),

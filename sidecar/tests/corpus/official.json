@@ -1757,7 +1757,7 @@
           "2001-09-11"
         ]
       },
-      "derivation": "A session is a date with quote records in the exchange's yearly file. In each year the weekdays without a session are the national holidays that fall on a weekday (ANBIMA's list from 2001; for 1998-2000, before that list starts, the same holidays computed in the test from the laws with an Easter algorithm of its own, checked against ANBIMA's Good Fridays of 2001-2050) plus the dates in closed_national_business_days: 24 Dec, the year's last business day, São Paulo's local holidays (25 Jan and 9 Jul when weekdays; 20 Nov from 2006: it was a session in 2000-2003, a weekend in 2004-2005) and, in 1998 and 1999, Holy Thursday. The exchange never traded on a national holiday. 24 Dec and the year's last business day were closed in every year, as the product assumes. 11 Sep 2001 was a session. Before the 2008 merger these are Bovespa's (cash equity) sessions; BM&F's own calendar is not in these files. Earlier years are not compared: the files of 1994, 1996 and 1997 show other closures (Ash Wednesday, election days, 1 Jul 1994) and 1995 was not fetched.",
+      "derivation": "A session is a date with quote records in the exchange's yearly file. In each year the weekdays without a session are the national holidays that fall on a weekday (ANBIMA's list from 2001; for 1998-2000, before that list starts, the same holidays computed in the test from the laws with an Easter algorithm of its own, checked against ANBIMA's Good Fridays of 2001-2050) plus the dates in closed_national_business_days: 24 Dec, the year's last business day, São Paulo's local holidays (25 Jan and 9 Jul when weekdays; 20 Nov from 2006: it was a session in 2000-2003, a weekend in 2004-2005) and, in 1998 and 1999, Holy Thursday. The exchange never traded on a national holiday. 24 Dec and the year's last business day were closed in every year, as the product assumes. 11 Sep 2001 was a session. Before the 2008 merger these are Bovespa's (cash equity) sessions; BM&F's own calendar is not in these files. Earlier years follow other rules and are compared in OFF-B3-SESSIONS-BEFORE-1998, which fixes 1998 as the first valid year.",
       "tolerance": {
         "exact": true
       },
@@ -2201,6 +2201,294 @@
       "product": {
         "checked": "2026-11-11",
         "result": "MISMATCH on the two ex sessions (steps 1.94 / 0.49 and 1.31 / 0.82 instead of about 1)."
+      }
+    },
+    {
+      "id": "OFF-B3-SESSIONS-BEFORE-1998",
+      "class": "official",
+      "source": "B3 S.A. (then Bovespa), Séries históricas COTAHIST, yearly files A1986 to A1997: https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_<file>.ZIP (5.2 to 8.7 MB each, 75.6 MB in all; every quote record read). There is no file before 1986.",
+      "source_date": "live official source, retrieved 2026-11-11",
+      "retrieved": "2026-11-11",
+      "fixtures": [
+        "b3_sessoes_cotahist_1986_1997"
+      ],
+      "target": "futures.SESSIONS_VALID_FROM (the first day from which futures.is_trading_day is the exchange's session calendar)",
+      "inputs": {
+        "years": [
+          1986,
+          1997
+        ]
+      },
+      "expected": {
+        "valid_from": "1998-01-01",
+        "years": {
+          "1986": {
+            "sessions": 248,
+            "closed_but_rule_says_session": [
+              "1986-02-12",
+              "1986-02-28",
+              "1986-03-03",
+              "1986-03-27",
+              "1986-05-26"
+            ],
+            "session_but_rule_says_closed": [
+              "1986-05-29"
+            ]
+          },
+          "1987": {
+            "sessions": 240,
+            "closed_but_rule_says_session": [
+              "1987-03-04",
+              "1987-03-25",
+              "1987-03-26",
+              "1987-03-27",
+              "1987-03-30",
+              "1987-03-31",
+              "1987-04-01",
+              "1987-04-16",
+              "1987-04-20",
+              "1987-06-15"
+            ],
+            "session_but_rule_says_closed": [
+              "1987-04-21",
+              "1987-06-18"
+            ]
+          },
+          "1988": {
+            "sessions": 246,
+            "closed_but_rule_says_session": [
+              "1988-01-25",
+              "1988-02-17",
+              "1988-03-31",
+              "1988-04-18",
+              "1988-05-13",
+              "1988-05-30",
+              "1988-10-10",
+              "1988-10-31"
+            ],
+            "session_but_rule_says_closed": [
+              "1988-04-21",
+              "1988-06-02",
+              "1988-10-12",
+              "1988-11-02"
+            ]
+          },
+          "1989": {
+            "sessions": 242,
+            "closed_but_rule_says_session": [
+              "1989-01-16",
+              "1989-01-17",
+              "1989-01-23",
+              "1989-02-08",
+              "1989-03-23",
+              "1989-04-17",
+              "1989-06-12",
+              "1989-10-09"
+            ],
+            "session_but_rule_says_closed": [
+              "1989-04-21",
+              "1989-10-12"
+            ]
+          },
+          "1990": {
+            "sessions": 241,
+            "closed_but_rule_says_session": [
+              "1990-01-25",
+              "1990-02-28",
+              "1990-03-14",
+              "1990-03-15",
+              "1990-03-16",
+              "1990-04-12",
+              "1990-10-03",
+              "1990-10-08"
+            ],
+            "session_but_rule_says_closed": [
+              "1990-10-12"
+            ]
+          },
+          "1991": {
+            "sessions": 247,
+            "closed_but_rule_says_session": [
+              "1991-01-25",
+              "1991-02-01",
+              "1991-02-13",
+              "1991-03-28"
+            ],
+            "session_but_rule_says_closed": []
+          },
+          "1992": {
+            "sessions": 247,
+            "closed_but_rule_says_session": [
+              "1992-03-04",
+              "1992-04-16"
+            ],
+            "session_but_rule_says_closed": []
+          },
+          "1993": {
+            "sessions": 246,
+            "closed_but_rule_says_session": [
+              "1993-01-25",
+              "1993-02-24",
+              "1993-04-08"
+            ],
+            "session_but_rule_says_closed": []
+          },
+          "1994": {
+            "sessions": 245,
+            "closed_but_rule_says_session": [
+              "1994-01-25",
+              "1994-02-16",
+              "1994-03-31",
+              "1994-07-01",
+              "1994-10-03"
+            ],
+            "session_but_rule_says_closed": []
+          },
+          "1995": {
+            "sessions": 245,
+            "closed_but_rule_says_session": [
+              "1995-01-25",
+              "1995-03-01",
+              "1995-04-13"
+            ],
+            "session_but_rule_says_closed": []
+          },
+          "1996": {
+            "sessions": 248,
+            "closed_but_rule_says_session": [
+              "1996-01-25",
+              "1996-02-21",
+              "1996-04-04",
+              "1996-10-03"
+            ],
+            "session_but_rule_says_closed": []
+          },
+          "1997": {
+            "sessions": 249,
+            "closed_but_rule_says_session": [
+              "1997-03-27",
+              "1997-07-09"
+            ],
+            "session_but_rule_says_closed": []
+          }
+        },
+        "weekend_sessions": [
+          "1986-04-26"
+        ]
+      },
+      "derivation": "Before 1998 the exchange's closures follow other rules than the ones futures.is_trading_day knows (national holidays as the calendar has them today, 24 Dec, the year's last business day, and explicit dates from 1998 on). The files show, for every year 1986-1997, days on which the two disagree. 1991-1997: the exchange was also closed on Ash Wednesday (1991-1996; a session in 1997), on Holy Thursday (every year), on 25 Jan when a weekday, on 9 Jul 1997, on the election days 3 Oct 1994 and 3 Oct 1996, and on the bank holidays of 1 Feb 1991 and 1 Jul 1994. 1986-1990: the same kinds of closure (Ash Wednesday, Holy Thursday, 25 Jan, the election day of 3 Oct 1990) and, in addition, national holidays were observed on other days than their dates (sessions on 21 Apr 1987, 1988, 1989; on 12 Oct 1988, 1989, 1990; on 2 Nov 1988; on Corpus Christi 1986, 1987, 1988, with the Monday closed instead), there were closures of several days (28 Feb and 3 Mar 1986; 25 Mar to 1 Apr 1987; 16, 17 and 23 Jan 1989; 14 to 16 Mar 1990) and one Saturday session (26 Apr 1986). The lists in 'years' are, per year, the weekdays without quotes that the rule treats as sessions and the weekdays with quotes that it treats as closed; they are derived here from the files with the same holiday rule written independently, and the test requires the product to disagree with the files on exactly those days. Every year before 1998 has at least two such days and 1998-2021 have none (the other session cases), so 1998-01-01 is the first day from which the function can be trusted. 24 Dec and the year's last business day were closed in every one of the twelve years.",
+      "tolerance": {
+        "exact": true
+      },
+      "tolerance_reason": "Dates, date sets and integer counts.",
+      "product_convention": "The boundary is a documented limit, not a behaviour: futures.is_trading_day still answers for earlier dates with its usual rule. Explicit dates were not added for 1986-1997 although 1991-1997 could be listed (22 dates): from 1990 back the exchange also traded on days the national calendar has as holidays, which the explicit set of closures cannot express, and the national calendar itself (DU) is unverified before 2001.",
+      "product": {
+        "checked": "2026-11-11",
+        "result": "is_trading_day disagrees with the exchange's files on 72 weekdays of 1986-1997 (62 closures it has as sessions, 10 sessions it has as closed), in every one of the twelve years; futures.SESSIONS_VALID_FROM = 1998-01-01 records it."
+      }
+    },
+    {
+      "id": "OFF-CDI-ACCUM-BCB",
+      "class": "official",
+      "source": "Banco Central do Brasil, Calculadora do cidadão, 'Correção de valor pelo CDI': form at https://www3.bcb.gov.br/CALCIDADAO/publico/exibirFormCorrecaoValores.do?method=exibirFormCorrecaoValores&aba=5, submitted (HTTP POST) to https://www3.bcb.gov.br/CALCIDADAO/publico/corrigirPeloCDI.do?method=corrigirPeloCDI with dataInicial, dataFinal, valorCorrecao=1000,00 and percentualCorrecao=100,00. Daily rates: BCB SGS 12 (fixtures bcb_sgs_cdi and bcb_sgs_cdi_2015_2020, retrieved 2026-11-10).",
+      "source_date": "live official source, retrieved 2026-11-11 (the calculator; the SGS 12 rates on 2026-11-10)",
+      "retrieved": "2026-11-11",
+      "fixtures": [
+        "bcb_calculadora_cdi"
+      ],
+      "target": "quantdata.cdi_index (fed with quantdata.cdi_rates from the official SGS 12 answers)",
+      "inputs": {
+        "intervals": [
+          [
+            "2024-01-02",
+            "2025-01-02"
+          ],
+          [
+            "2024-02-09",
+            "2024-02-14"
+          ],
+          [
+            "2024-02-09",
+            "2024-02-15"
+          ],
+          [
+            "2024-11-14",
+            "2024-11-21"
+          ],
+          [
+            "2024-03-01",
+            "2024-04-01"
+          ],
+          [
+            "2024-12-23",
+            "2025-01-02"
+          ],
+          [
+            "2015-01-02",
+            "2016-01-04"
+          ],
+          [
+            "2016-01-04",
+            "2017-01-02"
+          ],
+          [
+            "2015-01-02",
+            "2017-01-02"
+          ],
+          [
+            "2020-01-02",
+            "2021-01-04"
+          ],
+          [
+            "2020-08-06",
+            "2020-08-13"
+          ],
+          [
+            "2015-12-30",
+            "2016-01-05"
+          ],
+          [
+            "2020-12-23",
+            "2021-01-04"
+          ],
+          [
+            "2023-12-13",
+            "2023-12-14"
+          ]
+        ],
+        "same_day_window": [
+          "2023-12-13",
+          "2023-12-14"
+        ]
+      },
+      "expected": {
+        "indice": [
+          1.10875983,
+          1.00041957,
+          1.00083932,
+          1.00125924,
+          1.00831674,
+          1.00273389,
+          1.13239158,
+          1.13999103,
+          1.29091624,
+          1.02757816,
+          1.00037351,
+          1.00157571,
+          1.00044822,
+          1.00045513
+        ],
+        "rate_of_13_dec_2023_pct": 0.045513,
+        "rate_of_14_dec_2023_pct": 0.043739
+      },
+      "derivation": "BCB's 'Índice de correção no período' for the thirteen windows already compared with B3's calculator (2024, 2015, 2016, 2015-2016, 2020 and the short windows around Carnival, the November holidays and the year ends) and for one more that settles the date convention: 13 Dec 2023 -> 14 Dec 2023, the two days around a Copom decision, gives 1,00045513, the rate of the 13th (0.045513%) and not that of the 14th (0.043739%). So BCB's calculator, like B3's, includes the start date's rate and excludes the end date's: the same two dates describe the same window in the three (BCB, B3, the product's index between two dates), and no shift of one day is needed. The thirteen indices are equal to B3's factors digit for digit.",
+      "tolerance": {
+        "abs": 5e-09
+      },
+      "tolerance_reason": "BCB shows the index with 8 decimals: half a unit of the last digit.",
+      "product": {
+        "checked": "2026-11-11",
+        "result": "Match on the fourteen windows (largest difference 4.21e-9); BCB's index equals B3's factor on the thirteen shared windows and on the same-day window."
       }
     }
   ]

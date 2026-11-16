@@ -30,6 +30,12 @@
 .mmap-chart, .mmap-heat, .mmap-tbl { position: absolute; inset: 0; }
 .mmap-tbl { overflow: auto; }
 .mmap-side { flex: 0 0 236px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.mmap-sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.mmap-railfoot { flex: none; display: flex; justify-content: flex-end; }
+.mmap-railbtn, .mmap-railshow { border: 0; background: transparent; color: var(--text-faint); font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 2px 4px; }
+.mmap-railbtn:hover, .mmap-railshow:hover { color: var(--text-primary); }
+.mmap-railbtn:focus-visible, .mmap-railshow:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.mmap-railshow { flex: none; align-self: flex-end; }
 .mmap-lst .sect { position: sticky; top: 0; z-index: 1; }
 .mmap-row { display: flex; align-items: baseline; gap: 8px; height: var(--h-row); padding: 0 8px; border-bottom: 1px solid var(--border-faint); cursor: pointer; white-space: nowrap; }
 .mmap-row:hover { background: var(--bg-hover); }
@@ -77,6 +83,13 @@
 .mmap-lbl:hover .mmap-ln { text-decoration: underline; }
 .mmap-ln, .mmap-lr { display: block; }
 .mmap-lr { color: var(--text-muted); }
+/* IMAP (US): "Sector +0.55%" on one line, the index name and its move in the centre disc */
+.mmap-lri { white-space: nowrap; color: var(--text-muted); }
+.mmap-lri.up, .mmap-cret.up { color: var(--up); }
+.mmap-lri.down, .mmap-cret.down { color: var(--down); }
+.mmap-cidx { color: var(--text-primary); gap: 2px; }
+.mmap-cret { font-variant-numeric: tabular-nums; }
+.mmap-lead { fill: none; stroke: var(--text-faint); stroke-width: 1; pointer-events: none; }
 .mmap-cov { font-size: 0.82em; opacity: .85; }
 
 /* tooltip */

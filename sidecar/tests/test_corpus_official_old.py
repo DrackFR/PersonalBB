@@ -6,6 +6,8 @@ from _isolation import TMP as _TMP  # noqa: F401
 # and reverse split of 1996, two misdated ITUB4 rows). Same method as the other two modules: stored rows with their
 # provenance in corpus/fixtures, nothing fetched here, the product's parsers and mappings run on the stored provider
 # answers, expected values read from the stored official rows by code that shares nothing with the product.
+# Fourth batch (2026-11-11): the sessions of 1986-1997, which fix the day from which futures.is_trading_day is valid
+# (futures.SESSIONS_VALID_FROM), and BCB's own calculator for the accumulated CDI.
 
 import unittest
 from datetime import date, timedelta
@@ -13,13 +15,17 @@ from datetime import date, timedelta
 import test_corpus_official as base
 import test_corpus_official_more as more
 from corpus import check, fixture, load
-from personalbb_worker import calendar_br, futures, totalreturn
-from personalbb_worker.sources import brapi
+from unittest import mock
+
+from personalbb_worker import calendar_br, futures, quantdata, totalreturn
+from personalbb_worker.sources import bcb, brapi
 
 CASES = load("official")
 ANBIMA = base.ANBIMA
 SESS = fixture("b3_sessoes_cotahist_1998_2009")["years"]
 QUOTES2 = {(r["code"], r["date"]): r["record"] for r in fixture("b3_cotahist_fechamentos_2")["records"]}
+SESS_OLD = fixture("b3_sessoes_cotahist_1986_1997")["years"]
+BCB_CALC = fixture("bcb_calculadora_cdi")
 
 
 # ------------------------------------------------------------------ national holidays before ANBIMA's list (1998-2000)
@@ -115,6 +121,80 @@ class B3Sessions1998To2009Test(unittest.TestCase):
         self.assertEqual(len(every), c["expected"]["all_closures_1998_2021"])
         # the product's list is exactly the dates backed by a stored official row: nothing from memory
         check(self, {d.isoformat() for d in futures.SP_CLOSURES}, every, c, msg="futures.SP_CLOSURES")
+
+
+class SessionsValidFromTest(unittest.TestCase):
+    def test_before_1998_the_function_is_not_the_exchange_calendar(self):
+        # History: the constant was added on 2026-11-11 with this case (a documented limit, no behaviour change).
+        c = CASES["OFF-B3-SESSIONS-BEFORE-1998"]
+        e = c["expected"]
+        first, last = c["inputs"]["years"]
+        check(self, futures.SESSIONS_VALID_FROM, date.fromisoformat(e["valid_from"]), c, msg="futures.SESSIONS_VALID_FROM")
+        self.assertEqual(last + 1, futures.SESSIONS_VALID_FROM.year)
+        self.assertIn("SESSIONS_VALID_FROM", futures.is_trading_day.__doc__)
+        self.assertLess(max(futures.SP_CLOSURES).year, 2022)
+        self.assertGreaterEqual(min(futures.SP_CLOSURES), futures.SESSIONS_VALID_FROM)       # no explicit date before the boundary
+        weekend = []
+        for y in range(first, last + 1):
+            f, want = SESS_OLD[str(y)], e["years"][str(y)]
+            closed = set(f["weekdays_without_session"])
+            days = [d.isoformat() for d in base.weekdays(y)]
+            self.assertEqual(len(days) - len(closed) + len(f["weekend_sessions"]), f["sessions"], y)
+            self.assertEqual(f["sessions"], want["sessions"], y)
+            weekend += f["weekend_sessions"]
+            # the days on which the product and the exchange's file disagree, both ways
+            says_session = sorted(d for d in days if d in closed and futures.is_trading_day(date.fromisoformat(d)))
+            says_closed = sorted(d for d in days if d not in closed and not futures.is_trading_day(date.fromisoformat(d)))
+            check(self, says_session, want["closed_but_rule_says_session"], c, msg=(y, "closed, product says session"))
+            check(self, says_closed, want["session_but_rule_says_closed"], c, msg=(y, "session, product says closed"))
+            self.assertGreaterEqual(len(says_session) + len(says_closed), 2, y)              # every year before the boundary is wrong somewhere
+            # what did hold in every year: no session on 24 Dec nor on the year's last business day
+            last_bd = max(d for d in days if d not in holidays_by_law(y))
+            self.assertIn(last_bd, closed, y)
+            if more.is_weekday(f"{y}-12-24"):
+                self.assertIn(f"{y}-12-24", closed, y)
+        self.assertEqual(weekend, e["weekend_sessions"])
+        self.assertEqual(sum(len(v["closed_but_rule_says_session"]) for v in e["years"].values()), 62)
+        self.assertEqual(sum(len(v["session_but_rule_says_closed"]) for v in e["years"].values()), 10)
+        # and from the boundary on the stored files have no disagreement at all (1998-2009 here; 2010-2026 in the other cases)
+        for y in range(futures.SESSIONS_VALID_FROM.year, 2010):
+            closed = no_session(y)
+            self.assertEqual([d.isoformat() for d in base.weekdays(y) if futures.is_trading_day(d) != (d.isoformat() not in closed)], [], y)
+
+
+# ------------------------------------------------------------------ accumulated CDI on BCB's own calculator
+
+class BcbCalculatorTest(unittest.TestCase):
+    def setUp(self):
+        more._clear_sgs()
+        with mock.patch.object(bcb, "get_json", side_effect=more.sgs_api):
+            self.rates = quantdata.cdi_rates("2014-12-01")          # the product's SGS parser on the stored BCB answers
+
+    def tearDown(self):
+        more._clear_sgs()
+
+    def test_accumulated_cdi_against_the_bcb_calculator(self):
+        c = CASES["OFF-CDI-ACCUM-BCB"]
+        e = c["expected"]
+        b3 = {(x["start"], x["end"]): float(x["answer"]["fator"]) for f in (base.B3_DI, more.B3_DI2) for x in f["intervals"]}
+        for k, ((a, b), want) in enumerate(zip(c["inputs"]["intervals"], e["indice"], strict=True)):
+            w = BCB_CALC["windows"][k]
+            self.assertEqual((base.iso(w["submitted"]["dataInicial"]), base.iso(w["submitted"]["dataFinal"])), (a, b))
+            self.assertEqual((w["submitted"]["valorCorrecao"], w["submitted"]["percentualCorrecao"]), ("1000,00", "100,00"))
+            self.assertEqual((w["answer"]["dataInicial"], w["answer"]["dataFinal"]), (w["submitted"]["dataInicial"], w["submitted"]["dataFinal"]))
+            self.assertEqual(float(w["answer"]["indice"].replace(",", ".")), want, (a, b))       # typed = BCB's answer
+            if (a, b) in b3:
+                self.assertEqual(b3[(a, b)], want, (a, b))                                       # BCB's index is B3's factor
+            check(self, quantdata.cdi_index([a, b], self.rates)[-1], want, c, msg=(a, b))
+        self.assertEqual(sum(1 for iv in c["inputs"]["intervals"] if tuple(iv) in b3), 13)
+        # the date convention: the window 13 -> 14 Dec 2023 holds the rate of the 13th, not that of the 14th
+        a, b = c["inputs"]["same_day_window"]
+        self.assertEqual([a, b], c["inputs"]["intervals"][-1])
+        daily = base.official("sgs12")
+        self.assertEqual((float(daily[a]), float(daily[b])), (e["rate_of_13_dec_2023_pct"], e["rate_of_14_dec_2023_pct"]))
+        self.assertEqual(e["indice"][-1], round(1 + e["rate_of_13_dec_2023_pct"] / 100, 8))
+        self.assertNotEqual(e["indice"][-1], round(1 + e["rate_of_14_dec_2023_pct"] / 100, 8))
+        self.assertEqual(float(BCB_CALC["b3_same_day_window"]["answer"]["fator"]), e["indice"][-1])   # B3's calculator: the same
 
 
 # ------------------------------------------------------------------ real as-traded prices (yearly and daily quote files)

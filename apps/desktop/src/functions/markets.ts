@@ -21,7 +21,6 @@ const WEI_FLAGS: Record<string, string> = {
 register({
   name: "WEI",
   title: ["Mercados mundiais", "World markets"],
-  aliases: ["IMAP"],
   usage: "WEI",
   help: [
     "Índices de ações por região (Brasil, Américas, Europa, Ásia-Pacífico), juros e volatilidade (Treasury 10 anos, T-Bill, VIX), moedas (dólar e euro contra o real, DXY), commodities (petróleo, ouro, prata, cobre, café) e bitcoin: último, variação, %1D, %1M, %YTD, %1A e minigráfico de 60 pregões. Atualiza a cada 60 s. Fonte brapi (índices internacionais, futuros e câmbio exigem o token pago; sem ele só Ibovespa e bitcoin). Cotações com atraso. Clique num índice para ver o retorno no tempo (TRA).",

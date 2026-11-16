@@ -272,6 +272,10 @@ def by_region() -> dict:
 
 def h_mmap(q):
     mode = (q.get("mode") or "sector").lower()
+    from . import marketmap_us  # US indices (IMAP): TradingView + Wikipedia GICS
+    us = marketmap_us.canonical(q.get("index"))
+    if us and mode in ("sector", "setor"):
+        return marketmap_us.by_index(us, force=q.get("refresh") == "1")
     if mode in ("sector", "setor"):
         return by_sector(q.get("index") or "IBOV", force=q.get("refresh") == "1")
     if mode in ("region", "regiao", "região"):

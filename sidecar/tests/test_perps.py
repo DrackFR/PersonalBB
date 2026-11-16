@@ -122,5 +122,98 @@ class PerpsTest(unittest.TestCase):
             markets.fin(markets.route("ANT.PERP"), {})
 
 
+class BoardTest(unittest.TestCase):
+    """PERP board (view=board): groups, order, references, sparkline / 48 h price, the fetch cap."""
+
+    HL = [dict(HL_ROWS[0]), dict(HL_ROWS[2]),
+          {**HL_ROWS[2], "coin": "xyz:GOLD", "dex": "xyz", "symbol": "GOLD", "mark": 4119.0, "prev": 4042.6, "vol_usd": 5e6},
+          {**HL_ROWS[2], "coin": "xyz:BRENTOIL", "dex": "xyz", "symbol": "BRENTOIL", "mark": 96.77, "prev": 101.97, "vol_usd": 1e6},
+          {**HL_ROWS[2], "coin": "xyz:SKHX", "dex": "xyz", "symbol": "SKHX", "mark": 925.89, "prev": 1043.6, "vol_usd": 2e6},
+          {**HL_ROWS[2], "coin": "xyz:NEWTHING", "dex": "xyz", "symbol": "NEWTHING", "mark": 1.0, "prev": 1.0, "vol_usd": 1.0}]
+
+    def setUp(self):
+        _clear()
+        perps._refs.clear()
+        perps._ref_fail.clear()
+        now = 1_800_000_000_000
+        self.now = now
+        bars = [[now - (50 - i) * 3600_000, 100.0 + i] for i in range(50)]  # bar i opens 50-i hours ago
+        self.fetched = []
+
+        def candles(coin, interval, fetch=True, span=None):
+            if not fetch:
+                return None
+            self.fetched.append(coin)
+            return {"bars": bars, "ingested_at": "x", "stale": False}
+        quote = {"price": 4128.0, "time": "2026-11-16T13:37:55+00:00", "symbol": "GC=F"}
+        self.p = [mock.patch.object(pm, "get_json", side_effect=fake_get),
+                  mock.patch.object(hl, "all_markets", return_value=(self.HL, {}, {})),
+                  mock.patch.object(hl, "spot_pair", return_value={"coin": "@107", "mark": 81.75, "prev": 84.95, "mid": 81.7}),
+                  mock.patch.object(hl, "candles", side_effect=candles),
+                  mock.patch.object(perps.yahoo, "live_quote", side_effect=lambda t, ttl: {**quote, "symbol": t}),
+                  mock.patch.object(perps.coingecko, "markets", return_value=[
+                      {"symbol": "BTC", "price": 79644.0, "updated": "2026-11-16T13:47:59Z"}]),
+                  mock.patch.object(perps.time, "time", return_value=now / 1000)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_spark_stats(self):
+        bars = [[self.now - (50 - i) * 3600_000, float(i)] for i in range(50)]
+        sp, px2d = perps.spark_stats(bars, 99.0, self.now)
+        self.assertEqual(px2d, 1.0)                     # bar opened 49 h ago ended 48 h ago
+        self.assertEqual(sp[0], 1.0)                    # the line starts at the 48 h-ago price (its move = 2D%)
+        self.assertEqual(sp[-1], 99.0)                  # the mark closes the line
+        self.assertEqual(len(sp), 50)
+        self.assertEqual(perps.spark_stats([], 1.0, self.now), (None, None))
+
+    def test_groups_order_and_references(self):
+        d = perps.board()
+        ids = [g["id"] for g in d["groups"]]
+        self.assertEqual(ids, ["token", "commodity", "index", "equity", "pre_ipo", "crypto", "other"])  # PM SP500 = index
+        com = next(g for g in d["groups"] if g["id"] == "commodity")["rows"]
+        self.assertEqual([r["ticker"] for r in com], ["BRENTOIL", "GOLD"])  # fixed order, not by volume
+        gold = com[1]
+        self.assertEqual((gold["dplr"], gold["id"], gold["name"]), ("xyz", "XYZ-GOLD.PERP", ["Ouro", "Gold"]))
+        self.assertEqual(gold["ref"]["ticker"], "GC=F")
+        self.assertEqual(gold["ref"]["price"], 4128.0)
+        self.assertIsNotNone(gold["spark"])
+        self.assertEqual(gold["px2d"], 101.0)
+        skhx = next(g for g in d["groups"] if g["id"] == "equity")["rows"][0]
+        self.assertIsNone(skhx["ref"])                   # Seoul-listed: another currency, no reference
+        crypto = next(g for g in d["groups"] if g["id"] == "crypto")["rows"]
+        btc = next(r for r in crypto if r["dplr"] == "Hype")
+        self.assertEqual((btc["ref"]["ticker"], btc["ref"]["price"]), ("BTC-USD", 79644.0))
+        tok = d["groups"][0]["rows"][0]
+        self.assertEqual((tok["ticker"], tok["id"], tok["group"]), ("HYPE/USDC", None, "token"))
+        ant = next(g for g in d["groups"] if g["id"] == "pre_ipo")["rows"]
+        self.assertEqual({r["dplr"] for r in ant}, {"io", "poly"})
+        self.assertNotIn("_hl", gold)                     # internal keys stay on the server
+        self.assertEqual(d["pending"], 0)
+
+    def test_one_group_and_fetch_cap(self):
+        with mock.patch.object(perps, "BOARD_FETCH_MAX", 2):
+            d = perps.board(group="commodity")
+        self.assertEqual([g["id"] for g in d["groups"]], ["commodity"])
+        self.assertEqual(self.fetched, ["xyz:BRENTOIL"])   # display order: Brent's candles and quote, then the cap
+        self.assertEqual(d["pending"], 2)                  # Gold's candles and quote wait for the next poll
+
+    def test_route_view_board(self):
+        out = perps.h_perps({"view": "board", "category": "fx"})
+        self.assertEqual(out["groups"], [])
+        with self.assertRaises(ValueError):
+            perps.h_perps({"view": "board", "category": "nope"})
+
+    def test_parse_spot_pair(self):
+        payload = [{"tokens": [{"name": "USDC", "index": 0}, {"name": "HYPE", "index": 150}],
+                    "universe": [{"name": "PURR/USDC", "tokens": [1, 0], "index": 0}, {"name": "@107", "tokens": [150, 0], "index": 107}]},
+                   [{"coin": "@107", "markPx": "81.75", "prevDayPx": "84.95", "midPx": "81.7"}]]
+        self.assertEqual(hl.parse_spot_pair(payload, "HYPE", "USDC"), {"coin": "@107", "mark": 81.75, "prev": 84.95, "mid": 81.7})
+        self.assertIsNone(hl.parse_spot_pair(payload, "BTC", "USDC"))
+
+
 if __name__ == "__main__":
     unittest.main()

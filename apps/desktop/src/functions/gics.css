@@ -1,0 +1,5 @@
+/* GICS — eleven sector rows; the table itself is the kit table (ui.ts), only the live / stale marks are drawn here. */
+.gics-root .up { color: var(--up); }
+.gics-root .down { color: var(--down); }
+.gics-star { color: var(--warn); margin-left: 2px; cursor: help; }
+.gics-stale { margin-left: 6px; font-size: var(--fs-xs); color: var(--down); letter-spacing: var(--ls-caps); cursor: help; }

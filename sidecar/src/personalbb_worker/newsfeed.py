@@ -414,6 +414,9 @@ def poll(force: bool = False) -> dict:
     """Poll due sources (each respects its own interval), classify, tag, cluster and store."""
     if config.MODE == "fixtures":
         return {"polled": 0, "new": 0}
+    from . import connectors  # late: connectors imports newsfeed lazily too
+    if "news" in connectors.disabled():
+        return {"polled": 0, "new": 0, "clustered": 0, "off_topic": 0, "sources": {}, "notes": ["desativado em SOURCES"]}
     with _lock:
         conn = _db()
         state = _state()

@@ -11,11 +11,16 @@ work unchanged. Pre-IPO contracts have no listed share behind them: the venue's 
 and the unit is the venue's (shown as such, never as a per-share price or a valuation).
 """
 
+import json
+import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from . import store
 from .net import SourceError, now_iso
+from .sources import coingecko, yahoo
 from .sources import hyperliquid as hl
 from .sources import pmperps as pm
 
@@ -200,11 +205,315 @@ def listing(venue: str | None = None, category: str | None = None) -> dict:
     return {"rows": rows, "errors": errors, "categories": {k: list(v) for k, v in pm.CATEGORY.items()}}
 
 
+# ------------------------------------------------------------------ PERP board (grouped monitor, user capture 2026-11-16)
+# One row per contract in groups (token, commodities, indexes, equities, pre-IPO, rates, currencies, crypto, crypto
+# indexes, other): price, 24 h net and %, 48 h %, a 48 h sparkline of 1 h candles, and a reference quote of the
+# underlying where one exists in the same unit (Yahoo for futures / indices / US-listed shares / FX / yields, CoinGecko
+# for coins, the HYPE/USDC spot pair for the HYPE perp). Candles and quotes are fetched a few per call, in display
+# order, inside each source's budget: the rest arrive on the next poll ("pending").
+BOARD_GROUPS = [
+    ("token", "Hyperliquid (HYPE) — token", "Hyperliquid (HYPE) Token"), ("commodity", "Commodities", "Commodities"),
+    ("index", "Índices", "Indexes"), ("equity", "Ações", "Equities"), ("pre_ipo", "Pré-IPO", "Pre-IPO"),
+    ("rates", "Juros", "Rates"), ("fx", "Moedas", "Currencies"), ("crypto", "Cripto", "Cryptos"),
+    ("crypto_index", "Índices cripto", "Crypto Indexes"), ("other", "Outros", "Other"),
+]
+SPARK_SPAN = 50 * 3600        # 1 h candles fetched per contract: the 48 h sparkline and the 2-day change
+SPARK_HOURS = 48
+PM_KLINES_TTL = 600           # Polymarket 1 h candles for the board
+REF_TTL = 90                  # seconds a Yahoo reference quote is reused
+REF_RETRY = 3600              # a reference Yahoo failed on is retried after an hour
+BOARD_FETCH_MAX = 18          # new candle / quote requests per board call
+BOARD_WORKERS = 6
+BOARD_CAP = {"equity": 30, "crypto": 12, "other": 15}  # rows per group on the "all" board (largest 24 h volume first)
+# Symbol → (group, pt, en, reference ticker or None). A reference is set only when it quotes the same thing in the
+# same unit as the perp (US-listed shares and ETFs, front-month futures, the index itself, the FX pair, the yield):
+# shares listed in Seoul / Tokyo / Hong Kong / Shanghai quote in their own currency, and xyz's index perps (XYZ100,
+# JP225, KR200) use their own scale, so they have none.
+BOARD_CAT = {
+    "BRENTOIL": ("commodity", "Petróleo Brent", "Brent", "BZ=F"), "CL": ("commodity", "Petróleo WTI", "WTI", "CL=F"),
+    "WTIOIL": ("commodity", "Petróleo WTI", "WTI", "CL=F"), "NATGAS": ("commodity", "Gás natural", "NatGas", "NG=F"),
+    "HO": ("commodity", "Diesel (heating oil)", "Heating Oil", "HO=F"), "GOLD": ("commodity", "Ouro", "Gold", "GC=F"),
+    "SILVER": ("commodity", "Prata", "Silver", "SI=F"), "COPPER": ("commodity", "Cobre", "Copper", "HG=F"),
+    "PLATINUM": ("commodity", "Platina", "Platinum", "PL=F"), "PALLADIUM": ("commodity", "Paládio", "Palladium", "PA=F"),
+    "ALUMINIUM": ("commodity", "Alumínio", "Aluminium", "ALI=F"), "CORN": ("commodity", "Milho", "Corn", "ZC=F"),
+    "SP500": ("index", "S&P 500", "S&P 500", "^GSPC"), "NAS100": ("index", "Nasdaq 100", "Nasdaq 100", "^NDX"),
+    "XYZ100": ("index", "XYZ 100", "XYZ 100", None), "JP225": ("index", "Japão 225", "Japan 225", None),
+    "KR200": ("index", "Coreia 200", "Korea 200", None), "NIFTY": ("index", "Índia Nifty 50", "India Nifty 50", None),
+    "SPCX": ("equity", "SpaceX", "SpaceX", "SPCX"), "GOOG": ("equity", "Alphabet", "Alphabet", "GOOGL"),
+    "SKHY": ("equity", "SK Hynix ADS", "SK Hynix ADS", None), "SKHX": ("equity", "SK Hynix ord. US$", "SK Hynix Ord USD", None),
+    "SKHYNIX": ("equity", "SK Hynix", "SK Hynix", None), "SAMSUNG": ("equity", "Samsung Electronics", "Samsung Electronics", None),
+    "SOXL": ("equity", "ETF semicondutores 3x (SOXL)", "Semis 3x ETF (SOXL)", "SOXL"),
+    "KORU": ("equity", "ETF Coreia 3x (KORU)", "Korea 3x ETF (KORU)", "KORU"),
+    "STRC": ("equity", "Strategy pref. (STRC)", "Strategy Pref (STRC)", "STRC"), "CIFR": ("equity", "Cipher Mining", "Cipher Mining", "CIFR"),
+    "TER": ("equity", "Teradyne", "Teradyne", "TER"), "CIEN": ("equity", "Ciena", "Ciena", "CIEN"), "IONQ": ("equity", "IonQ", "IonQ", "IONQ"),
+    "GPRO": ("equity", "GoPro", "GoPro", "GPRO"), "BMNR": ("equity", "BitMine", "BitMine", "BMNR"),
+    "USAR": ("equity", "USA Rare Earth", "USA Rare Earth", "USAR"), "UMC": ("equity", "UMC (ADR)", "UMC (ADR)", "UMC"),
+    "BB": ("equity", "BlackBerry", "BlackBerry", "BB"), "TWST": ("equity", "Twist Bioscience", "Twist Bioscience", "TWST"),
+    "CAMBRICON": ("equity", "Cambricon (Xangai)", "Cambricon (Shanghai)", None),
+    "GIGADEV": ("equity", "GigaDevice (Xangai)", "GigaDevice (Shanghai)", None),
+    "RELIANCE": ("equity", "Reliance (Índia)", "Reliance (India)", None),
+    "ZHIPU": ("equity", "Zhipu AI (Hong Kong)", "Zhipu AI (Hong Kong)", None),
+    "MINIMAX": ("equity", "MiniMax (Hong Kong)", "MiniMax (Hong Kong)", None),
+    "ANT": ("pre_ipo", "Anthropic", "Anthropic", None), "ANTH": ("pre_ipo", "Anthropic", "Anthropic", None),
+    "ANTHROPIC": ("pre_ipo", "Anthropic", "Anthropic", None), "OAI": ("pre_ipo", "OpenAI", "OpenAI", None),
+    "OPENAI": ("pre_ipo", "OpenAI", "OpenAI", None), "OURA": ("pre_ipo", "Oura", "Oura", None),
+    "UNITREE": ("pre_ipo", "Unitree", "Unitree", None), "CXMT": ("pre_ipo", "CXMT", "CXMT", None),
+    "SHEIN": ("pre_ipo", "Shein", "Shein", None), "JIO": ("pre_ipo", "Jio Platforms", "Jio Platforms", None),
+    "2Y": ("rates", "EUA juro 2A", "US 2Y Yield", "2YY=F"), "10Y": ("rates", "EUA juro 10A", "US 10Y Yield", "^TNX"),
+    "30Y": ("rates", "EUA juro 30A", "US 30Y Yield", "^TYX"),
+    "EUR": ("fx", "EURUSD", "EURUSD", "EURUSD=X"), "GBP": ("fx", "GBPUSD", "GBPUSD", "GBPUSD=X"),
+    "JPY": ("fx", "USDJPY", "USDJPY", "JPY=X"), "DXY": ("fx", "Índice do dólar (DXY)", "Dollar Index (DXY)", "DX-Y.NYB"),
+    "TOTAL2": ("crypto_index", "Cripto total ex-BTC (TOTAL2)", "Crypto Total ex-BTC (TOTAL2)", None),
+    "OTHERS": ("crypto_index", "Altcoins fora do top 10 (OTHERS)", "Altcoins ex Top 10 (OTHERS)", None),
+    "BTCD": ("crypto_index", "Dominância do BTC", "BTC Dominance", None),
+    "BVIV": ("crypto_index", "Volatilidade implícita do BTC (BVIV)", "BTC Implied Vol (BVIV)", None),
+}
+BOARD_ORDER = {  # fixed order inside a group (the rest by 24 h volume)
+    "commodity": ["BRENTOIL", "CL", "WTIOIL", "NATGAS", "HO", "GOLD", "SILVER", "COPPER", "PLATINUM", "PALLADIUM", "ALUMINIUM", "CORN"],
+    "index": ["SP500", "XYZ100", "NAS100", "JP225", "KR200", "NIFTY"], "rates": ["2Y", "10Y", "30Y"],
+    "fx": ["EUR", "GBP", "JPY", "DXY"], "crypto": ["BTC", "ETH", "HYPE"], "crypto_index": ["BTCD", "TOTAL2", "OTHERS", "BVIV"],
+}
+PM_GROUP = {"crypto": "crypto", "equity": "equity", "index": "index", "commodity": "commodity", "pre_ipo": "pre_ipo"}
+_KILO = re.compile(r"^[kK](PEPE|SHIB|BONK|FLOKI|LUNC|DOGS|NEIRO)$")  # 1000-unit contracts: no per-coin reference
+_cat: dict = {}
+_refs: dict = {}              # Yahoo ticker -> (epoch, quote); memory only
+_ref_fail: dict = {}          # Yahoo ticker -> epoch of the last failure
+_refs_lock = threading.Lock()
+
+
+def board_catalogue() -> dict:
+    """BOARD_CAT plus GMM's stock / ETF catalogue (US-listed names quote under their own ticker)."""
+    if not _cat:
+        from . import gmm
+        cat = {s: ("equity", pt, en, s if cmd and cmd.endswith(" US CHART") else None) for s, (pt, en, cmd) in gmm.PERP_STOCKS.items()}
+        for s in ("EWZ", "EWJ", "EWY", "EWT", "TLT"):
+            pt, en, _ = gmm.PERP_INDEX[s]
+            cat[s] = ("equity", pt, en, s)
+        cat.update(BOARD_CAT)
+        _cat.update(cat)
+    return _cat
+
+
+def board_group(symbol: str, dex: str | None, pm_category: str | None = None) -> str:
+    """Board group of a contract: Hyperliquid's main DEX is crypto; HIP-3 and Polymarket by the catalogue, then
+    Polymarket's own category; anything else is "other"."""
+    if dex == "":
+        return "crypto"
+    hit = board_catalogue().get(symbol.upper())
+    if hit:
+        return hit[0]
+    return PM_GROUP.get(pm_category or "", "other")
+
+
+def board_name(symbol: str) -> list[str]:
+    hit = board_catalogue().get(symbol.upper())
+    return [hit[1], hit[2]] if hit else [symbol, symbol]
+
+
+def spark_stats(bars: list | None, mark: float | None, now_ms: int) -> tuple[list[float] | None, float | None]:
+    """(sparkline, price 48 h ago) from ascending [[open ms, close]] bars. The price 48 h ago is the close of the last
+    1 h bar that ended at or before then; the sparkline starts there, runs through the later hourly closes and ends
+    at the mark — so its own move (what colours its tail) is the 2D change."""
+    if not bars:
+        return None, None
+    target = now_ms - SPARK_HOURS * 3600_000
+    before = [c for t, c in bars if t + 3600_000 <= target]
+    closes = before[-1:] + [c for t, c in bars if t + 3600_000 > target]
+    if mark is not None:
+        closes = closes + [mark]
+    return (closes if len(closes) >= 2 else None), (before[-1] if before else None)
+
+
+def _pm_bars(inst_id: int, fetch: bool) -> list | None:
+    key = f"pmp:board:k1h:{inst_id}"
+    raw = store.kv_get(key)
+    hit = json.loads(raw) if raw else None
+    if hit and time.time() - hit["epoch"] < PM_KLINES_TTL:
+        return hit["data"]
+    if fetch:
+        try:
+            rows = pm.klines(inst_id, "1h", int((time.time() - SPARK_SPAN) * 1000))
+            data = [[t, c] for t, _o, _h, _l, c, _v in rows]
+            store.kv_set(key, json.dumps({"epoch": time.time(), "data": data}))
+            return data
+        except (SourceError, ValueError):
+            pass
+    return hit["data"] if hit else None
+
+
+def _ref_state(ticker: str) -> tuple[dict | None, bool, bool]:
+    """(last quote in memory, fresh, failed recently)."""
+    now = time.time()
+    with _refs_lock:
+        hit, failed = _refs.get(ticker), _ref_fail.get(ticker)
+    return (hit[1] if hit else None, bool(hit) and now - hit[0] < REF_TTL, bool(failed) and now - failed < REF_RETRY)
+
+
+def _ref_fetch(ticker: str) -> dict | None:
+    try:
+        q = yahoo.live_quote(ticker, REF_TTL)
+        if q.get("price") is not None:
+            with _refs_lock:
+                _refs[ticker] = (time.time(), q)
+                _ref_fail.pop(ticker, None)
+            return q
+    except SourceError:
+        pass
+    with _refs_lock:
+        _ref_fail[ticker] = time.time()
+    return _ref_state(ticker)[0]
+
+
+def _board_rows(venue: str | None) -> tuple[list[dict], dict]:
+    rows, errors = [], {}
+    if venue in (None, "HL"):
+        try:
+            sp = hl.spot_pair("HYPE", "USDC")
+            if sp and sp.get("mark") is not None:
+                rows.append({"id": None, "venue": "Hyperliquid", "dplr": "Hype", "ticker": "HYPE/USDC", "group": "token",
+                             "name": ["HYPE/USDC à vista", "HYPE/USDC Spot Rate"], "mark": sp["mark"], "prev": sp["prev"],
+                             "vol24_usd": None, "_hl": sp["coin"]})
+        except (SourceError, hl.Busy) as e:
+            errors["Hyperliquid spot"] = str(e)
+        try:
+            hrows, herr, _ = hl.all_markets()
+            errors.update({f"Hyperliquid {k}": v for k, v in herr.items()})
+            for r in hrows:
+                if r["delisted"]:
+                    continue
+                g = board_group(r["symbol"], r["dex"])
+                rows.append({"id": f"{(r['dex'].upper() + '-') if r['dex'] else 'HL-'}{r['symbol']}.PERP", "venue": "Hyperliquid",
+                             "dplr": r["dex"] or "Hype", "ticker": r["symbol"], "group": g,
+                             "name": [r["symbol"], r["symbol"]] if g == "crypto" else board_name(r["symbol"]),
+                             "mark": r["mark"], "prev": r["prev"], "oracle": r["oracle"], "vol24_usd": r["vol_usd"],
+                             "oi_usd": r["oi_usd"], "funding_1h": r["funding_1h"], "max_leverage": r.get("max_leverage"), "_hl": r["coin"]})
+        except (SourceError, hl.Busy) as e:
+            errors["Hyperliquid"] = str(e)
+    if venue in (None, "PM"):
+        try:
+            tk, _ = pm.tickers()
+            for i in pm.instruments():
+                x = tk.get(i["symbol"]) or {}
+                base = (i["base"] or i["symbol"].split("-")[0]).upper()
+                g = board_group(base, None, i["category"])
+                rows.append({"id": f"{i['symbol'].split('-')[0]}.PERP", "venue": "Polymarket", "dplr": "poly",
+                             "ticker": (i["display"] or i["symbol"]).removesuffix("-USD"), "group": g,
+                             "name": [base, base] if g == "crypto" else board_name(base), "mark": x.get("mark"),
+                             "prev": x.get("open24"), "oracle": x.get("index"), "vol24_usd": x.get("vol_usd"),
+                             "oi_usd": x["oi"] * x["mark"] if x.get("oi") and x.get("mark") else None,
+                             "funding_1h": x.get("funding") if (i.get("funding_interval") or "1h") == "1h" else None,
+                             "max_leverage": i.get("max_leverage"), "_pm": i["id"], "_base": base})
+        except SourceError as e:
+            errors["Polymarket"] = str(e)
+    return rows, errors
+
+
+def board(venue: str | None = None, group: str | None = None) -> dict:
+    """The PERP board: {"groups": [{id, pt, en, rows, more}], "pending", "errors", "asof"}. `group` limits it to one
+    group with every row; without it the large groups keep their BOARD_CAP most traded rows ("more" = how many left).
+    Each row: id (security id, None for the spot pair), venue, dplr (deployer: Hype, a HIP-3 DEX, poly), ticker,
+    group, name [pt, en], mark, prev (24 h ago), px2d (48 h ago), spark, ref {ticker, price, time, source} | None,
+    plus oracle / vol24_usd / oi_usd / funding_1h / max_leverage for the tooltip."""
+    rows, errors = _board_rows(venue)
+    order = {g: i for i, (g, _, _) in enumerate(BOARD_GROUPS)}
+    rows = [r for r in rows if not group or r["group"] == group]
+
+    def rank(r):
+        fixed = BOARD_ORDER.get(r["group"], [])
+        sym = (r.get("_base") or r["ticker"]).upper()
+        return (order[r["group"]], fixed.index(sym) if sym in fixed else len(fixed), -(r.get("vol24_usd") or 0))
+    rows.sort(key=rank)
+    shown, more, count = [], {}, {}
+    for r in rows:
+        cap = None if group else BOARD_CAP.get(r["group"])
+        if cap is not None and count.get(r["group"], 0) >= cap:
+            more[r["group"]] = more.get(r["group"], 0) + 1
+            continue
+        count[r["group"]] = count.get(r["group"], 0) + 1
+        shown.append(r)
+
+    # references: the spot pair for HYPE, CoinGecko for coins, Yahoo for the catalogue's tickers
+    cat = board_catalogue()
+    spot = next((r for r in shown if r["group"] == "token"), None)
+    cg: dict = {}
+    if any(r["group"] == "crypto" for r in shown):
+        try:
+            for c in coingecko.markets("usd", 100):
+                cg.setdefault(c["symbol"], c)  # largest market cap first: a symbol collision keeps the bigger coin
+        except SourceError as e:
+            errors["CoinGecko"] = str(e)
+    for r in shown:
+        sym = (r.get("_base") or r["ticker"]).upper()
+        r["ref"] = None
+        if r["group"] == "crypto":
+            if sym == "HYPE" and spot:
+                r["ref"] = {"ticker": "HYPE/USDC", "price": spot["mark"], "time": now_iso(), "source": "Hyperliquid spot"}
+            elif not _KILO.match(r.get("_base") or r["ticker"]) and sym in cg and cg[sym].get("price"):
+                c = cg[sym]
+                r["ref"] = {"ticker": f"{sym}-USD", "price": c["price"], "time": c.get("updated"), "source": "CoinGecko"}
+        elif r["group"] != "token" and cat.get(sym) and cat[sym][3]:
+            r["_ref"] = cat[sym][3]
+
+    # candles and Yahoo quotes: what is cached first, then up to BOARD_FETCH_MAX new requests in display order
+    now_ms = int(time.time() * 1000)
+
+    def bars_of(r, fetch):
+        if r.get("_hl"):
+            c = hl.candles(r["_hl"], "1h", fetch=fetch, span=SPARK_SPAN)
+            return c["bars"] if c else None
+        return _pm_bars(r["_pm"], fetch) if r.get("_pm") is not None else None
+
+    def set_ref(r, q):
+        r["ref"] = {"ticker": r["_ref"], "price": q["price"] if q else None, "time": q["time"] if q else None, "source": "Yahoo"}
+
+    todo = []
+    for r in shown:
+        b = bars_of(r, False)
+        r["spark"], r["px2d"] = spark_stats(b, r.get("mark"), now_ms)
+        if b is None and (r.get("_hl") or r.get("_pm") is not None):
+            todo.append(("bars", r))
+        if r.get("_ref"):
+            q, fresh, failed = _ref_state(r["_ref"])
+            set_ref(r, q)
+            if not fresh and not failed:
+                todo.append(("ref", r))
+    batch = todo[:BOARD_FETCH_MAX]
+
+    def run(job):
+        kind, r = job
+        if kind == "bars":
+            b = bars_of(r, True)
+            r["_missing"] = b is None  # budget spent or request failed: retried on the next poll
+            r["spark"], r["px2d"] = spark_stats(b, r.get("mark"), now_ms)
+        else:
+            set_ref(r, _ref_fetch(r["_ref"]))
+    if batch:
+        with ThreadPoolExecutor(max_workers=BOARD_WORKERS) as pool:
+            list(pool.map(run, batch))
+    # still missing: never fetched (beyond this call's share) or refused for budget; quotes that failed wait REF_RETRY
+    pending = len(todo) - len(batch) + sum(1 for k, r in batch if k == "bars" and r.get("_missing"))
+
+    groups = []
+    for g, pt, en in BOARD_GROUPS:
+        gr = [{k: v for k, v in r.items() if not k.startswith("_")} for r in shown if r["group"] == g]
+        if gr or more.get(g):
+            groups.append({"id": g, "pt": pt, "en": en, "rows": gr, "more": more.get(g, 0)})
+    return {"groups": groups, "pending": pending, "errors": errors, "asof": now_iso()}
+
+
 def h_perps(q):
     venue = (q.get("venue") or "").upper() or None
     cat = (q.get("category") or "").lower() or None
     if venue not in (None, "PM", "HL"):
         raise ValueError("venue deve ser PM ou HL")
+    if (q.get("view") or "") == "board":
+        if cat and cat not in {g for g, _, _ in BOARD_GROUPS}:
+            raise ValueError("category: " + ", ".join(g for g, _, _ in BOARD_GROUPS))
+        out = board(venue, cat)
+        out["sources"] = ["Hyperliquid (api.hyperliquid.xyz: DEX principal, HIP-3 e par à vista HYPE/USDC)",
+                          "Polymarket Perps (api.perpetuals.polymarket.com)",
+                          "Referências: Yahoo Finance (não oficial, uso pessoal) e CoinGecko"]
+        return out
     out = listing(venue, cat)
     out["sources"] = ["Polymarket Perps (api.perpetuals.polymarket.com)", "Hyperliquid (api.hyperliquid.xyz, DEX principal e HIP-3)"]
     return out

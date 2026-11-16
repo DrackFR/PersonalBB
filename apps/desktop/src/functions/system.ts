@@ -1,11 +1,13 @@
-// HELP, LAST, IMPORT (manual COTAHIST drop), STATUS.
+// HELP (two-column help page), LAST, IMPORT (manual COTAHIST drop), STATUS.
 import { api, post } from "../api";
 import { loadHelp, lookup, registry } from "../command";
 import { big, date, t } from "../format";
 import { history, settings } from "../state";
-import { el, loading, showError, table, toast } from "../ui";
+import { el, fill, loading, showError, table, toast } from "../ui";
 import { register } from "../command";
 import "./system.css";
+import { openOnboarding } from "../onboarding";
+import type { FnDef } from "../types";
 import { applyBodyToAll, fontAvailable, loadFontFile, resetAllFonts, resetFont, roleFont, useSystemFont, type FontRole } from "../fonts";
 
 /** Theme label for FONTS (the :theme values are "dark" / "light"). */
@@ -13,55 +15,267 @@ const themeName = (th: "dark" | "light") => (th === "light" ? t("Claro", "Light"
 
 const visible = () => [...registry.values()].filter((d) => !d.name.includes("."));
 
+// ---- HELP: a two-column help page (user capture 2026-11-11). Left: search, GUIDE (Quick Start, Command Syntax,
+// Asset Classes) and REFERENCE (Keyboard, Commands, Functions), "Get started" (the onboarding assistant) and "Guide"
+// (the README) at its foot. Right: the page. The search looks through every page section and every function.
+// "HELP <FN>" opens the same layout on Functions with that function's detail.
+
+/** The full written guide (opened in the browser). */
+const GUIDE_URL = "https://github.com/DrackFR/PersonalBB#readme";
+
+type HelpPage = "quick" | "syntax" | "assets" | "keys" | "commands" | "functions";
+const NAV: { group: [string, string]; pages: [HelpPage, string, string][] }[] = [
+  { group: ["Guia", "Guide"], pages: [["quick", "Início rápido", "Quick Start"], ["syntax", "Sintaxe dos comandos", "Command Syntax"], ["assets", "Classes de ativos", "Asset Classes"]] },
+  { group: ["Referência", "Reference"], pages: [["keys", "Teclado", "Keyboard"], ["commands", "Comandos", "Commands"], ["functions", "Funções", "Functions"]] },
+];
+const pageTitle = (p: HelpPage) => { for (const g of NAV) for (const [id, pt, en] of g.pages) if (id === p) return t(pt, en); return ""; };
+/** The page open last, kept across re-renders (language switch, panel refresh). */
+let lastPage: HelpPage = "quick";
+
+type Kid = Node | string | null | false | undefined;
+const kbd = (...keys: string[]) => el("span", { class: "hlp-keys" }, ...keys.flatMap((k, i) => [i ? el("span", { class: "hlp-or" }, "/") : null, el("kbd", {}, k)]));
+const code = (s: string) => el("code", {}, s);
+const sec = (head: string | null, ...body: Kid[]) => el("section", { class: "hlp-sec" }, head ? el("h4", { class: "hlp-h" }, head) : null, ...body);
+const para = (...kids: Kid[]) => el("p", {}, ...kids);
+const steps = (...items: [string, ...Kid[]][]) => el("ol", { class: "hlp-steps" }, ...items.map(([b, ...rest]) => el("li", {}, el("b", {}, b), " ", ...rest)));
+/** Two- or three-column reference rows: first cell in the fixed font (a key, a command, an example). */
+const rows = (items: Kid[][]) => el("div", { class: "hlp-rows", role: "list" }, ...items.map((r) =>
+  el("div", { class: "hlp-row", role: "listitem" }, ...r.map((c, i) => el("span", { class: i === 0 ? "k" : i === 1 ? "d" : "x" }, c)))));
+
+function quickStart(): Node[] {
+  return [
+    sec(t("Abrir a linha de comando", "Open the command line"),
+      steps(
+        [t("Clique na linha de comando da barra de cima.", "Click the top-bar command line."), t("Ela aceita um ticker, um código de função ou uma busca.", "It takes a ticker, a function code or a search.")],
+        [t("Use a tecla de comando.", "Press the command key."), t("Hoje ", "Currently "), kbd("Ctrl+K", "F2", "/"), t(" — ou comece a digitar letras fora de um campo; ", " — or just start typing letters outside a field; "), kbd(">"), t(" abre a linha de comando do próprio painel.", " opens the panel's own command line.")],
+        [t("Use um atalho.", "Use a shortcut."), t("As funções favoritas fixadas na barra de cima abrem com um clique; ", "The favourite functions pinned in the top bar open in one click; "), kbd("Ctrl+Shift+1–9"), t(" as executa pelo teclado.", " runs them from the keyboard.")])),
+    sec(t("Carregar um ativo", "Load a security"),
+      para(t("Digite um ticker, por exemplo ", "Type a ticker, for example "), code("PETR4"), t(", e Enter. Um ticker sozinho mantém a função do painel (ou abre DESC); acrescente uma função para trocá-la: ", ", and Enter. A bare ticker keeps the panel's function (or opens DESC); add a function to change it: "), code("PETR4 CHART"),
+        t(". O ticker digitado vai também para os outros painéis do mesmo grupo (A–F) que não estejam fixados (⊡).", ". The typed ticker also goes to the other unpinned panels of the same group (A–F)."))),
+    sec(t("Ajuda de uma função", "Help on a function"),
+      para(kbd("F1"), t(" abre a ajuda da função do painel ativo; ", " opens the help of the active panel's function; "), code(t("HELP <FUNÇÃO>", "HELP <FUNCTION>")), t(" a de qualquer outra; o ícone ? no cabeçalho do painel faz o mesmo.", " any other; the ? icon in the panel header does the same."))),
+    sec(t("Janelas e abas", "Windows and tabs"),
+      para(t("Cada painel é uma janela livre: arraste pelo cabeçalho, redimensione por qualquer borda ou canto, sobreponha; o clique traz para a frente. Com o encaixe ligado (",
+             "Every panel is a free window: drag it by its header, resize it from any edge or corner, overlap them; a click brings one to the front. With snapping on ("), code(":snap on"),
+        t(" ou menu do workspace), arraste até uma borda (metade) ou canto (quarto) para encaixar — as janelas encaixadas se reorganizam juntas, a borda entre elas redimensiona as duas, e arrastar uma para fora a solta. Shift ao arrastar: encaixa ao lado de um painel encaixado (bordas) ou troca os dois (meio). Esc cancela.",
+          " or the workspace menu), drag to a side (half) or corner (quarter) to snap — snapped windows re-arrange together, the border between two resizes both, and dragging one away frees it. Shift while dragging: snap beside a snapped panel (edges) or swap the two (middle). Esc cancels.")),
+      para(t("Abas: arraste uma aba para reordenar, para outro painel (ela muda de painel), para a área de trabalho vazia (vira um painel) ou para fora da janela do app (vira uma janela própria); duplo clique renomeia, botão do meio fecha, botão direito tem o resto. Ativos: botão direito em qualquer ticker (W, notícias, cabeçalho do painel…) abre as funções dele; arraste-o para outro painel para carregá-lo ali.",
+             "Tabs: drag a tab to reorder, onto another panel (it moves there), onto the empty desktop (it becomes a panel) or out of the app window (a window of its own); double-click renames, middle-click closes, right-click has the rest. Securities: right-click any ticker (W, news, the panel header…) for its functions; drag it onto another panel to load it there.")),
+      para(t("Workspaces guardam também as janelas destacadas e o lugar delas em cada monitor. Janelas independentes (menu do workspace ou ", "Workspaces also keep the popped-out windows and their place on each monitor. Independent windows (workspace menu or "), code(":windows on"),
+        t("): cada painel vira uma janela própria e esta janela vira uma barra fina com a linha de comando — o comando vai para a última janela usada; desligar traz todas de volta como painéis.",
+          "): every panel becomes a window of its own and this window becomes a thin bar with the command line — commands go to the window used last; turning it off brings them all back as panels."))),
+  ];
+}
+
+function syntax(): Node[] {
+  return [
+    sec(t("Formas", "Forms"),
+      rows([
+        [code(t("[TICKER [MERCADO]] [QUALIF.] FUNÇÃO [opções…]", "[TICKER [MARKET]] [QUALIFIER] FUNCTION [options…]")), t("Ativo primeiro, depois a função.", "Security first, then the function.")],
+        [code(t("FUNÇÃO [TICKER] [opções…]", "FUNCTION [TICKER] [options…]")), t("Função primeiro; sem ticker, usa o do painel.", "Function first; with no ticker, the panel's one.")],
+        [code("TICKER"), t("Mantém a função do painel (ou DESC).", "Keeps the panel's function (or DESC).")],
+        [code(t(":ajuste valor", ":setting value")), t("Um ajuste do terminal — ver Comandos.", "A terminal setting — see Commands.")],
+        [code(t("pergunta em palavras?", "a question in words?")), t("Várias palavras terminando em ? abrem a busca com IA (SEAR).", "Several words ending in ? open the AI search (SEAR).")],
+      ])),
+    sec(t("Exemplos", "Examples"),
+      rows([
+        [code("PETR4"), t("Ação da B3 na função do painel.", "B3 stock in the panel's function.")],
+        [code("PETR4 CHART"), t("Gráfico da PETR4.", "PETR4 chart.")],
+        [code("CHART PETR4 VS IBOV INDEX"), t("Gráfico comparando com o Ibovespa.", "Chart against the Ibovespa.")],
+        [code("AAPL US DESC"), t("Ação americana.", "US stock.")],
+        [code("USDBRL CURNCY"), t("Câmbio (F11 acrescenta CURNCY).", "FX rate (F11 adds CURNCY).")],
+        [code("IBOV INDEX MEMB"), t("Membros de um índice.", "Index members.")],
+        [code("HELP CHART"), t("Ajuda de uma função.", "Help on one function.")],
+      ])),
+    sec(t("Opções e aliases", "Options and aliases"),
+      para(t("As palavras depois da função são as opções dela; a linha de uso de cada função (HELP <FUNÇÃO>) as lista. Tab completa a função ou o ticker. Com ", "The words after the function are its options; each function's usage line (HELP <FUNCTION>) lists them. Tab completes the function or the ticker. With "),
+        code(":alias on"), t(" os códigos alternativos de algumas funções também valem.", " some functions' alternative codes work too."))),
+  ];
+}
+
+function assetClasses(): Node[] {
+  return [
+    sec(t("Mercados", "Markets"),
+      rows([
+        [code("PETR4"), t("Ação, FII ou BDR da B3", "B3 stock, REIT or BDR"), "PETR4 BZ Equity"],
+        [code("AAPL US"), t("Ação americana", "US stock"), "AAPL US Equity"],
+        [code("IBOV INDEX"), t("Índice (também CDI, SELIC, IPCA)", "Index (also CDI, SELIC, IPCA)"), "IBOV Index"],
+        [code("USDBRL CURNCY"), t("Câmbio", "Currency"), "USDBRL Curncy"],
+        [code("BRENT CMDTY"), t("Commodity (WTI, GOLD…)", "Commodity (WTI, GOLD…)"), "BRENT Comdty"],
+        [code("BTC CRYPTO"), t("Cripto (BTC-USD também)", "Crypto (BTC-USD too)"), "BTC-USD Crypto"],
+        [code("ANT PERP"), t("Perpétuo / mercado de previsão", "Perpetual / prediction market"), "ANT Perp"],
+        [code("SAP.DE · 7203.T · EURUSD=X"), t("Yahoo Finance pelo sufixo da bolsa", "Yahoo Finance by exchange suffix"), "SAP.DE Equity"],
+        [code("^N225 YF"), t("Índice do Yahoo (YF explícito)", "Yahoo index (explicit YF)"), "^N225 Index"],
+        [code("BOND …"), t("Títulos públicos (F9 Govt)", "Government bonds (F9 Govt)"), "BOND"],
+        [code(t("NOME.CIX", "NAME.CIX")), t("Índice próprio (CIX)", "Custom index (CIX)"), t("NOME Index", "NAME Index")],
+      ])),
+    sec(t("Qualificadores e teclas de setor", "Qualifiers and sector keys"),
+      para(t("Depois do ticker podem vir os qualificadores ", "A ticker may be followed by the qualifiers "), code("EQ FX FUT IDX FUND BOND MACRO"),
+        t(". Teclas de função: depois do ticker, ", ". Function keys: after a ticker, "), kbd("F8"), " Equity, ", kbd("F10"), " Index, ", kbd("F11"), " Curncy ", t("e", "and"), " ", kbd("F12"), " Comdty ",
+        t("acrescentam o setor e ", "add the sector and "), kbd("F9"), t(" Govt leva ao BOND; Enter executa. Com a linha vazia abrem o panorama: MOST, CURVE BR, WEI, CROSS e GLCO.",
+          " Govt goes to BOND; Enter runs it. On an empty line they open the overview: MOST, CURVE BR, WEI, CROSS and GLCO."))),
+    sec(t("Fontes e limites", "Sources and limits"),
+      para(t("Dados oficiais: CVM (ODbL), BCB SGS. Cotações: brapi (gratuito ≈3 meses) e arquivos COTAHIST da B3 baixados manualmente (IMPORT) — a B3 proíbe coleta automatizada, por isso nada é raspado. FRED requer chave gratuita. 'DEMO3' é uma companhia fictícia de teste (FIXTURE). Não há dados em tempo real, consenso ou preços avaliados.",
+             "Official data: CVM (ODbL), BCB SGS. Prices: brapi (free ≈3 months) and manually downloaded B3 COTAHIST files (IMPORT) — B3 forbids automated collection, so nothing is scraped. FRED needs a free key. 'DEMO3' is a fictional test company (FIXTURE). No real-time data, consensus or evaluated prices."))),
+  ];
+}
+
+function keyboard(): Node[] {
+  return [
+    sec(t("Linha de comando", "Command line"),
+      rows([
+        [kbd("Ctrl+K", "F2", "/"), t("Abrir a linha de comando e a busca", "Open the command line and search")],
+        [kbd(">"), t("Linha de comando do painel em foco", "The focused panel's command line")],
+        [kbd("Tab"), t("Completar", "Complete")],
+        [kbd("Enter"), t("Executar", "Run")],
+        [kbd("Esc"), t("Limpar / voltar ao painel", "Clear / back to the panel")],
+        [kbd("F8", "F9", "F10", "F11", "F12"), t("Teclas de setor: Equity, Govt, Index, Curncy, Comdty", "Sector keys: Equity, Govt, Index, Curncy, Comdty")],
+        [kbd("Ctrl+Shift+1–9"), t("Comandos favoritos", "Favourite commands")],
+      ])),
+    sec(t("Painéis e workspaces", "Panels and workspaces"),
+      rows([
+        [kbd("F1"), t("Ajuda da função do painel ativo", "Help on the active panel's function")],
+        [kbd("Alt+←"), t("Voltar", "Back")],
+        [kbd("Ctrl+1–9"), t("Ir ao painel n (ou trazer a janela n)", "Go to panel n (or raise window n)")],
+        [kbd("Ctrl+T"), t("Novo painel", "New panel")],
+        [kbd("Ctrl+Shift+T"), t("Novo painel em janela própria", "New panel in its own window")],
+        [kbd("Ctrl+Tab", "Ctrl+Shift+Tab"), t("Workspace seguinte / anterior", "Next / previous workspace")],
+        [kbd(t("Ctrl+roda", "Ctrl+wheel"), "Ctrl+=", "Ctrl+-", "Ctrl+0"), t("Zoom do painel", "Panel zoom")],
+      ])),
+    sec(t("Dados", "Data"),
+      rows([
+        [kbd("Ctrl+Shift+E"), t("Exportar a tabela em CSV", "Export the table as CSV")],
+        [kbd("Ctrl+C"), t("Copiar a tabela (TSV) quando nada está selecionado", "Copy the table (TSV) when nothing is selected")],
+      ])),
+  ];
+}
+
+function commands(): Node[] {
+  return [
+    sec(t("Shell", "Shell"),
+      rows([
+        [code("NEW [WINDOW]"), t("Novo painel (ou em janela própria)", "New panel (or in its own window)")],
+        [code("CLOSE"), t("Fechar o painel ativo", "Close the active panel")],
+        [code("LAYOUT 2x2|1+2|3x1|1|AUTO|CASCADE"), t("Arranjo dos painéis", "Panel arrangement")],
+        [code("FLOAT"), t("Soltar / encaixar o painel ativo", "Free / snap the active panel")],
+        [code("GROUP A–F"), t("Grupo de ligação do painel (sem letra: nenhum)", "The panel's link group (no letter: none)")],
+        [code("PIN"), t("Fixar: o painel não segue o grupo", "Pin: the panel does not follow its group")],
+        [code("BACK"), t("Voltar", "Back")],
+        [code("CLEAR"), t("Limpar o painel", "Clear the panel")],
+        [code("LAST"), t("Últimos comandos; clique para repetir", "Recent commands; click to rerun")],
+      ])),
+    sec(t("Ajustes", "Settings"),
+      rows([
+        [code(":lang pt|en"), t("Idioma", "Language")],
+        [code(":tz <IANA>|market"), t("Fuso horário", "Time zone")],
+        [code(":theme dark|light"), t("Tema (o botão da lua alterna)", "Theme (the moon button toggles)")],
+        [code(":palette default|cb"), t("Paleta (cb: daltônicos)", "Palette (cb: colour-blind)")],
+        [code(":alias on|off"), t("Códigos alternativos das funções", "Functions' alternative codes")],
+        [code(":snap on|off"), t("Encaixe das janelas", "Window snapping")],
+        [code(":windows on|off"), t("Janelas independentes", "Independent windows")],
+        [code(":ribbon on|off"), t("Faixa de cotações", "Quote ribbon")],
+      ])),
+  ];
+}
+
+function fnRows(defs: FnDef[], open: (name: string) => void) {
+  return el("div", { class: "cmd-list", role: "list" }, ...defs.map((d) =>
+    el("a", { href: "#", class: "cmd-row", role: "listitem", onclick: (e: Event) => { e.preventDefault(); open(d.name); } },
+      el("span", { class: "mn" }, d.name), el("span", { class: "tt" }, t(...d.title)), el("span", { class: "us", title: d.usage }, d.usage))));
+}
+
 register({
   name: "HELP",
   title: ["Ajuda", "Help"],
   usage: "HELP [FUNÇÃO]",
-  help: ["Catálogo de funções ou ajuda detalhada de uma função.", "Function catalogue or detailed help for one function."],
+  help: ["Ajuda do terminal: início rápido, sintaxe dos comandos, classes de ativos, teclado, comandos e o catálogo de funções, com busca; HELP <FUNÇÃO> abre a ajuda detalhada de uma função.",
+         "Terminal help: quick start, command syntax, asset classes, keyboard, commands and the function catalogue, searchable; HELP <FUNCTION> opens one function's detailed help."],
   async render(v) {
-    let target = v.ctx.tails[0] && lookup(v.ctx.tails[0]);
-    if (target) {
-      // The boot registry has only the first sentence of the help of functions not loaded yet: fetch the full texts
-      // (one small chunk, once); if that fails the first sentence is shown.
-      await loadHelp().catch((e: unknown) => console.warn(e));
-      if (v.signal.aborted) return;
-      target = lookup(target.name) ?? target;
-      v.subtitle(target.name);
-      v.body.replaceChildren(el("div", { class: "help sys" },
-        el("h3", {}, `${target.name} — ${t(...target.title)}`),
-        el("p", {}, el("code", {}, target.usage)),
-        el("p", {}, t(...target.help)),
-        target.aliases?.length ? el("p", {}, t("Aliases (com :alias on): ", "Aliases (with :alias on): "), el("code", {}, target.aliases.join(", "))) : null,
-        el("p", {}, el("button", { class: "btn sm", onclick: () => v.run("HELP") }, t("← catálogo", "← catalogue")))));
-      return;
+    const first = v.ctx.tails[0] && lookup(v.ctx.tails[0]);
+    // The boot registry has only the first sentence of the help of functions not loaded yet: fetch the full texts
+    // (one small chunk, once) — the detail page and the search both need them; if that fails the first sentence stays.
+    await loadHelp().catch((e: unknown) => console.warn(e));
+    if (v.signal.aborted) return;
+    let page: HelpPage = first ? "functions" : lastPage;
+    let detail: FnDef | undefined = first ? lookup(first.name) ?? first : undefined;
+
+    const main = el("div", { class: "hlp-main" });
+    const navItems = new Map<HelpPage, HTMLButtonElement>();
+    const search = el("input", { type: "search", class: "field hlp-search", placeholder: t("Buscar", "Search"), "aria-label": t("Buscar na ajuda", "Search help"), spellcheck: "false" }) as HTMLInputElement;
+    const nav = el("nav", { class: "hlp-nav", "aria-label": t("Ajuda", "Help") }, ...NAV.map((g) => [
+      el("div", { class: "hlp-group" }, t(...g.group)),
+      ...g.pages.map(([id, pt, en]) => {
+        const b = el("button", { type: "button", class: "hlp-nav-i", onclick: () => { search.value = ""; detail = undefined; go(id); } }, t(pt, en)) as HTMLButtonElement;
+        navItems.set(id, b);
+        return b;
+      }),
+    ]));
+    const side = el("aside", { class: "hlp-side" }, search, nav,
+      el("div", { class: "hlp-foot" },
+        el("button", { type: "button", class: "btn hlp-cta", onclick: () => openOnboarding() }, t("Primeiros passos", "Get started"), el("span", { class: "hlp-arr", "aria-hidden": "true" }, "↗")),
+        el("a", { class: "btn hlp-guide", href: GUIDE_URL, target: "_blank", rel: "noopener noreferrer" }, t("Guia", "Guide"), el("span", { class: "hlp-arr", "aria-hidden": "true" }, "↗"))));
+
+    const openFn = (name: string) => { search.value = ""; detail = lookup(name); v.subtitle(name); go("functions"); };
+    const head = (title: string, lead?: Kid) => [el("h2", { class: "hlp-title" }, title), lead ? el("p", { class: "hlp-lead" }, lead) : null];
+    const build = (p: HelpPage): Node[] => p === "quick" ? quickStart() : p === "syntax" ? syntax() : p === "assets" ? assetClasses() : p === "keys" ? keyboard() : p === "commands" ? commands()
+      : [sec(null, fnRows(visible(), openFn))];
+    const leads: Record<HelpPage, () => string> = {
+      quick: () => t("O PersonalBB é um terminal financeiro de painéis. Use a linha de comando para digitar comandos, buscar ativos e abrir funções.",
+                     "PersonalBB is a panel-first financial terminal. Use the command line to enter commands, search securities and open functions."),
+      syntax: () => t("Um comando nomeia um ativo, uma função, ou os dois, seguidos das opções da função.", "A command names a security, a function or both, followed by the function's options."),
+      assets: () => t("Como digitar cada tipo de ativo, e o rótulo que o painel mostra.", "How to type each kind of security, and the label the panel shows."),
+      keys: () => t("Atalhos de teclado do terminal.", "The terminal's keyboard shortcuts."),
+      commands: () => t("Comandos do shell, que agem sobre os painéis, e ajustes que começam com dois-pontos.", "Shell commands, which act on the panels, and settings that start with a colon."),
+      functions: () => t(`${visible().length} funções. Clique em uma para a ajuda detalhada.`, `${visible().length} functions. Click one for its detailed help.`),
+    };
+
+    function paintDetail(d: FnDef) {
+      fill(main,
+        el("button", { type: "button", class: "btn ghost sm hlp-back", onclick: () => { detail = undefined; v.subtitle(""); go("functions"); } }, t("← Funções", "← Functions")),
+        ...head(`${d.name} — ${t(...d.title)}`),
+        sec(t("Uso", "Usage"), para(code(d.usage))),
+        sec(t("Descrição", "Description"), para(t(...d.help))),
+        d.aliases?.length ? sec(t("Aliases (com :alias on)", "Aliases (with :alias on)"), para(code(d.aliases.join(", ")))) : null,
+        el("p", {}, el("button", { type: "button", class: "btn sm", onclick: () => v.run(d.name) }, t(`Abrir ${d.name}`, `Open ${d.name}`))));
     }
-    v.body.replaceChildren(el("div", { class: "help sys" },
-      el("h3", {}, t("Gramática", "Grammar")),
-      el("p", {}, el("code", {}, "[TICKER [EQ|FX|FUT|IDX|FUND|BOND|MACRO]] FUNÇÃO [tails…]"), " · ", el("code", {}, "FUNÇÃO [TICKER] [tails…]"), " · ", el("code", {}, ":lang pt|en  :tz <IANA>  :alias on|off  :snap on|off")),
-      el("p", {}, t("Ticker sozinho mantém a função do painel (ou DESC). O ticker digitado é enviado aos outros painéis do mesmo grupo (A–F) que não estejam fixados (⊡).",
-                    "A bare ticker keeps the panel's function (or DESC). The typed ticker is broadcast to other unpinned panels in the same group (A–F).")),
-      el("h3", {}, t("Teclado", "Keyboard")),
-      el("p", {}, "Ctrl+K / F2 / " + t("digitar letras", "type letters") + " → " + t("linha de comando", "command line") + " · Tab " + t("completa", "completes") + " · Esc " + t("limpa / volta ao painel", "clears / back to panel") +
-        " · Alt+← " + t("voltar", "back") + " · Ctrl+1–9 " + t("painel", "panel") + " · F1 " + t("ajuda", "help") + " · Ctrl+Shift+E " + t("exportar CSV", "export CSV") + " · Ctrl+C " + t("copia tabela (TSV)", "copies table (TSV)") +
-        " · Ctrl+" + t("roda", "wheel") + " / Ctrl+= / Ctrl+- / Ctrl+0 " + t("zoom do painel", "panel zoom")),
-      el("p", {}, t("Teclas de função: depois do ticker, F8 Equity, F10 Index, F11 Curncy e F12 Comdty acrescentam o setor (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) e F9 Govt leva ao BOND; Enter executa. Com a linha vazia abrem o panorama do mercado: MOST, CURVE BR, WEI, CROSS e GLCO.",
-                    "Function keys: after a ticker, F8 Equity, F10 Index, F11 Curncy and F12 Comdty add the sector (PETR4 EQUITY, IBOV INDEX, USDBRL CURNCY, BRENT CMDTY) and F9 Govt goes to BOND; Enter runs it. On an empty line they open the market overview: MOST, CURVE BR, WEI, CROSS and GLCO.")),
-      el("p", {}, t("Shell: ", "Shell: "), el("code", {}, "LAYOUT 2x2|1+2|3x1|1|AUTO|CASCADE · FLOAT · GROUP A–F · PIN · BACK · CLEAR")),
-      el("h3", {}, t("Janelas", "Windows")),
-      el("p", {}, t("Cada painel é uma janela livre: arraste pelo cabeçalho, redimensione por qualquer borda ou canto, sobreponha; o clique traz para a frente. Com o encaixe ligado (",
-                    "Every panel is a free window: drag it by its header, resize it from any edge or corner, overlap them; a click brings one to the front. With snapping on ("),
-        el("code", {}, ":snap on"),
-        t(" ou menu do workspace), arraste até uma borda (metade) ou canto (quarto) para encaixar — as janelas encaixadas se reorganizam juntas, a borda entre elas redimensiona as duas, e arrastar uma para fora a solta. Shift ao arrastar: encaixa ao lado de um painel encaixado (bordas) ou troca os dois (meio). Esc cancela.",
-          " or the workspace menu), drag to a side (half) or corner (quarter) to snap — snapped windows re-arrange together, the border between two resizes both, and dragging one away frees it. Shift while dragging: snap beside a snapped panel (edges) or swap the two (middle). Esc cancels.")),
-      el("p", {}, t("Abas: o + abre uma aba no painel; arraste uma aba para reordenar, para outro painel (ela muda de painel), para a área de trabalho vazia (vira um painel) ou para fora da janela do app (vira uma janela própria); duplo clique renomeia, botão do meio fecha, botão direito tem o resto. Ativos: botão direito em qualquer ticker (W, notícias, cabeçalho do painel…) abre as funções dele; arraste-o para outro painel para carregá-lo ali. Workspaces guardam também as janelas destacadas e o lugar delas em cada monitor; no app instalado, as janelas voltam onde estavam ao reabrir. Janelas independentes (estilo Bloomberg; menu do workspace ou :windows on): cada painel vira uma janela própria, que você espalha pelos monitores, e esta janela vira uma barra fina com a linha de comando — o comando vai para a última janela usada (sem nenhuma, abre uma nova), Ctrl+T abre outra janela e Ctrl+1–9 traz a n-ésima para a frente; desligar traz todas de volta como painéis.",
-                    "Tabs: + opens a tab in the panel; drag a tab to reorder, onto another panel (it moves there), onto the empty desktop (it becomes a panel) or out of the app window (a window of its own); double-click renames, middle-click closes, right-click has the rest. Securities: right-click any ticker (W, news, the panel header…) for its functions; drag it onto another panel to load it there. Workspaces also keep the popped-out windows and their place on each monitor; in the installed app the windows come back where they were when it reopens. Independent windows (Bloomberg style; workspace menu or :windows on): every panel becomes a window of its own, to spread over the monitors, and this window becomes a thin bar with the command line — commands go to the window used last (with none, a new one opens), Ctrl+T opens another window and Ctrl+1–9 brings the n-th to the front; turning it off brings them all back as panels.")),
-      el("h3", {}, t("Funções", "Functions")),
-      el("div", { class: "cmd-list", role: "list" }, ...visible().map((d) =>
-        el("a", { href: "#", class: "cmd-row", role: "listitem", onclick: (e: Event) => { e.preventDefault(); v.run(`HELP ${d.name}`); } },
-          el("span", { class: "mn" }, d.name), el("span", { class: "tt" }, t(...d.title)), el("span", { class: "us", title: d.usage }, d.usage)))),
-      el("h3", {}, t("Fontes e limites", "Sources and limits")),
-      el("p", {}, t("Dados oficiais: CVM (ODbL), BCB SGS. Cotações: brapi (gratuito ≈3 meses) e arquivos COTAHIST da B3 baixados manualmente (IMPORT) — a B3 proíbe coleta automatizada, por isso nada é raspado. FRED requer chave gratuita. 'DEMO3' é uma companhia fictícia de teste (FIXTURE). Não há dados em tempo real, consenso ou preços avaliados.",
-                    "Official data: CVM (ODbL), BCB SGS. Prices: brapi (free ≈3 months) and manually downloaded B3 COTAHIST files (IMPORT) — B3 forbids automated collection, so nothing is scraped. FRED needs a free key. 'DEMO3' is a fictional test company (FIXTURE). No real-time data, consensus or evaluated prices."))));
+
+    function paintSearch(q: string) {
+      const needle = q.toLowerCase();
+      const hits: Node[] = [];
+      for (const g of NAV) for (const [id] of g.pages) {
+        if (id === "functions") continue;
+        for (const s of build(id)) {
+          if (!(s instanceof HTMLElement) || !s.textContent?.toLowerCase().includes(needle)) continue;
+          const label = el("button", { type: "button", class: "hlp-from", onclick: () => { search.value = ""; go(id); } }, pageTitle(id));
+          s.prepend(label);
+          hits.push(s);
+        }
+      }
+      // Name hits first, then title, then usage / help / aliases (as the gallery ranks them).
+      const has = (xs: string[]) => xs.some((x) => x.toLowerCase().includes(needle));
+      const rank = (d: FnDef) => d.name.toLowerCase().startsWith(needle) ? 0 : has([d.name]) ? 1 : has(d.title) ? 2 : has([d.usage, ...d.help, ...(d.aliases ?? [])]) ? 3 : -1;
+      const fns = visible().map((d) => [rank(d), d] as const).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0]).map(([, d]) => d);
+      fill(main, ...head(t(`Resultados para “${q}”`, `Results for “${q}”`)),
+        ...hits,
+        fns.length ? sec(`${t("Funções", "Functions")} · ${fns.length}`, fnRows(fns, openFn)) : null,
+        !hits.length && !fns.length ? el("p", { class: "hlp-lead" }, t("Nada encontrado.", "Nothing found.")) : null);
+    }
+
+    function go(p: HelpPage) {
+      page = p;
+      lastPage = p;
+      for (const [id, b] of navItems) { const on = id === p && !search.value.trim(); b.classList.toggle("on", on); b.toggleAttribute("aria-current", on); }
+      if (search.value.trim()) return paintSearch(search.value.trim());
+      if (p === "functions" && detail) return paintDetail(detail);
+      fill(main, ...head(pageTitle(p), leads[p]()), ...build(p));
+      main.scrollTop = 0;
+    }
+
+    search.addEventListener("input", () => go(page));
+    search.addEventListener("keydown", (e) => { if (e.key === "Escape" && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ""; go(page); } });
+    if (detail) v.subtitle(detail.name);
+    v.body.replaceChildren(el("div", { class: "hlp" }, side, main));
+    go(page);
     v.status({ source: "PersonalBB", base: settings.lang === "en" ? "en-US" : "pt-BR" });
   },
 });

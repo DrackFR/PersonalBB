@@ -27,13 +27,16 @@ OPERATIONS = ("greater", "egreater", "less", "eless", "equal", "nequal", "in_ran
 
 
 def body(columns: list[str], filters: list[dict], sort: str | None, desc: bool, limit: int, market: str,
-         usd: bool = True) -> dict:
+         usd: bool = True, symbols: dict | None = None) -> dict:
+    """symbols: {"symbolset": ["SYML:SP;SPX"]} restricts the scan to an index's members, {"tickers": [...]} to a list."""
     b = {"columns": columns, "filter": filters, "options": {"lang": "en"}, "range": [0, limit],
          "markets": list(GLOBAL_MARKETS) if market == "global" else [market]}
     if sort:
         b["sort"] = {"sortBy": sort, "sortOrder": "desc" if desc else "asc"}
     if usd:
         b["price_conversion"] = {"to_currency": "usd"}
+    if symbols:
+        b["symbols"] = symbols
     return b
 
 
@@ -52,11 +55,11 @@ def parse(payload, columns: list[str]) -> tuple[int, list[dict]]:
 
 
 def scan(market: str, columns: list[str], filters: list[dict], sort: str | None = None, desc: bool = True,
-         limit: int = 100, usd: bool = True) -> tuple[int, list[dict]]:
+         limit: int = 100, usd: bool = True, symbols: dict | None = None) -> tuple[int, list[dict]]:
     if market != "global" and market not in MARKETS:
         raise ValueError(f"mercado desconhecido: {market}")
     try:
-        payload = post_json(API.format(market=market), body(columns, filters, sort, desc, limit, market, usd), SOURCE,
+        payload = post_json(API.format(market=market), body(columns, filters, sort, desc, limit, market, usd, symbols), SOURCE,
                             timeout=30, headers=HEADERS, idempotent=True)
     except SourceError as e:
         if e.status in (400, 404, 422):

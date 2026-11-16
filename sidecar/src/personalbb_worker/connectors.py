@@ -170,14 +170,47 @@ def _find(cid: str) -> dict:
     return c
 
 
+# Connectors the user switched off in SOURCES (the card toggle): a JSON list of ids in kv. A disabled connector's
+# source refuses every network call in net._send (SourceError "desativado"); its key and caches stay untouched.
+_OFF_KEY = "settings:connectors_off"
+
+
+def disabled() -> set[str]:
+    import json
+    try:
+        return {x for x in json.loads(store.kv_get(_OFF_KEY) or "[]") if isinstance(x, str)}
+    except ValueError:
+        return set()
+
+
+def disabled_sources() -> frozenset[str]:
+    """Source names (as passed to net) of the disabled connectors."""
+    off = disabled()
+    return frozenset(c["source"] for c in CONNECTORS if c["id"] in off)
+
+
+def set_enabled(cid: str, enabled: bool) -> dict:
+    import json
+    from . import net
+    _find(cid)
+    off = disabled()
+    off.discard(cid) if enabled else off.add(cid)
+    store.kv_set(_OFF_KEY, json.dumps(sorted(off)))
+    net.reset_disabled()
+    return {"id": cid, "enabled": enabled}
+
+
 def status() -> list[dict]:
     out = []
+    off = disabled()
     for c in CONNECTORS:
         origin = None
         if c["secret"]:
             _, origin = secrets.lookup(c["secret"])
         st = STATS.get(c["source"], {})
-        if c["id"] == "b3":
+        if c["id"] in off:
+            state = "off"
+        elif c["id"] == "b3":
             n = store.one("SELECT COUNT(*) AS n FROM price_bar WHERE source=?", (c["source"],))["n"]
             state = "ok" if n else "manual"
             st = {**st, "rows": n}
@@ -190,7 +223,7 @@ def status() -> list[dict]:
         else:
             state = "idle"
         extra = [{**x, "key_origin": secrets.lookup(x["secret"])[1]} for x in c.get("extra", [])]
-        out.append({**c, "extra": extra, "key_origin": origin, "state": state, "stats": st})
+        out.append({**c, "extra": extra, "key_origin": origin, "state": state, "stats": st, "enabled": c["id"] not in off})
     return out
 
 

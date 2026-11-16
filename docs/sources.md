@@ -62,6 +62,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `factset` | FactSet (Overview Report Builder) | key_required | forbidden | never | memory_only | factset | gap |
 | `anthropic` | Anthropic (Claude) | key_required | not_applicable | never | sqlite_cache | tests: test_ai.py, test_ai_exposure.py | gap |
 | `ecb` | ECB (câmbio de referência e curva de juros) *(no panel row)* | none | allowed | public | sqlite_cache | ecb | ecb |
+| `wikipedia_gics` | Wikipedia (GICS do S&P 500) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_marketmap_us.py | gap |
 | `ust` | US Treasury par yield curve *(no panel row)* | none | allowed | public | sqlite_cache | ust | ust |
 | `bcb_olinda` | BCB Olinda (PTAX, Focus, leilões) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_focus.py, test_auctions.py | bcb_focus |
 | `bcb_site` | bcb.gov.br (Copom) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cbank.py | gap |
@@ -355,7 +356,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`
+- **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`, `^/api/perps$`
 - **Fixtures**: `yahoo` (success, empty, revision, error)
 - **Canary**: none — unofficial endpoint: a nightly automated call from CI is the use its terms restrict
 - **Unverified**: delay
@@ -615,7 +616,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — free plan: attribution 'Data by CoinGecko'
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/crypto/markets$`
+- **Routes checked against ai_exposure**: `^/api/crypto/markets$`, `^/api/perps$`
 - **Fixtures**: none; older tests: test_market_sources.py; gap: no pure parse function
 - **Canary**: none — keyless but shares a tiny anonymous quota
 - **Unverified**: rate, delay
@@ -825,7 +826,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: calendar; SOURCES panel connector
 - **Endpoints**: `https://economic-calendar.tradingview.com/events`, `https://scanner.tradingview.com/{market}/scan`
 - **Auth**: none — unofficial endpoints with Origin/Referer headers
-- **Coverage**: Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS)
+- **Coverage**: Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS); S&P 500 / DJIA members with delayed quotes and float shares for IMAP (marketmap_us.py)
 - **Delay**: realtime — actual values appear within minutes of the release (not measured) (basis: unverified)
 - **Revisions**: 'previous' carries the revised prior value; the client keeps no history
 - **Automatic fallback**: none — CAL GLOBAL merges both feeds (globalcal.load): when one fails its rows are missing and the other's are shown; nothing is substituted
@@ -835,8 +836,8 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — endpoints não oficiais — uso pessoal, não distribuir
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/calendar$`, `^/api/geqs/meta$`
-- **Fixtures**: `tradingview` (success, empty, revision, error); older tests: test_global_calendar.py, test_geqs.py
+- **Routes checked against ai_exposure**: `^/api/calendar$`, `^/api/geqs/meta$`, `^/api/mmap$`
+- **Fixtures**: `tradingview` (success, empty, revision, error); older tests: test_global_calendar.py, test_geqs.py, test_marketmap_us.py
 - **Canary**: none — unofficial endpoint
 - **Unverified**: delay, rate, cache
 
@@ -959,6 +960,26 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Fixtures**: `ecb` (success, empty, revision, error); older tests: test_curves.py, test_fx.py
 - **Canary**: `ecb`
 - **Unverified**: nothing flagged
+
+## Wikipedia (GICS do S&P 500) (`wikipedia_gics`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://en.wikipedia.org/w/api.php`
+- **Auth**: none — public MediaWiki API; no key
+- **Coverage**: GICS sector and sub-industry of the S&P 500 members (community-maintained table; no weights, no prices)
+- **Delay**: irregular — edited by volunteers within days of an index change (basis: unverified)
+- **Revisions**: the table is overwritten on each refresh; members not yet listed fall back to TradingView's sector
+- **Automatic fallback**: none — a failed refresh keeps the last cached table; with none, sectors come from TradingView's own classification (marketmap_us.TV_TO_GICS)
+- **Manual alternatives**: none
+- **Cache**: 7d `marketmap_us.py:GICS_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — CC BY-SA
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/mmap$`
+- **Fixtures**: none; older tests: test_marketmap_us.py; gap: wikitext table parsing covered by test_marketmap_us.py, no 4-case fixture yet
+- **Canary**: none — community-edited page; a nightly call would only test Wikipedia's uptime
+- **Unverified**: delay
 
 ## US Treasury par yield curve (`ust`)
 

@@ -623,6 +623,7 @@ _OWN_ROUTES = {
         (r"^/api/news/sources/([a-z0-9_]+)$", lambda body, sid: newsfeed.set_enabled(sid, bool(body.get("enabled", True)))),
         (r"^/api/connectors/([a-z0-9]+)/key$", lambda body, cid: connectors.set_key(cid, body.get("value", ""), body.get("secret"))),
         (r"^/api/connectors/([a-z0-9]+)/test$", lambda body, cid: connectors.test(cid)),
+        (r"^/api/connectors/([a-z0-9]+)/enabled$", lambda body, cid: connectors.set_enabled(cid, bool(body.get("enabled", True)))),
     ]),
 }
 
@@ -705,10 +706,10 @@ ROUTE_MODULES = (
     "techind",  # /api/studies: chart study registry (W3-1 / OB-3.2)
     "optstrat",  # OSTR: option strategy builder - templates, auto leg selection, P&L curves, PoP (W3-2)
     "earnmove",  # ERNM: earnings implied move - straddle vs past post-results moves (W3-2)
-    "dcfmc",  # DCFMC: DCF Monte Carlo + tornado (W5-1)
-    "xbrlscreen",  # XSCR: SEC XBRL frames cross-sectional screen (W5-2)
     "packs",  # OB-0.2: optional-library packs (status / install / remove), W5-4
     "regression",  # REG: regression workbench on securities / SERIES / CALC ids — analysis pack (OB-3.4, W5-4)
+    "dcfmc",  # DCFMC: DCF Monte Carlo + tornado (W5-1)
+    "xbrlscreen",  # XSCR: SEC XBRL frames cross-sectional screen (W5-2)
     "admission",  # C13: /api/admission — lanes, download cap and job queues (diagnostics)
     "retstats",  # HRH return distribution, STAT return / risk statistics
     "orderbook",  # DOM market depth, TAS time & sales: Hyperliquid l2Book / recentTrades (DEMO3 = FIXTURE book)

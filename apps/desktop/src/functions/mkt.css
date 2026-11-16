@@ -1,0 +1,73 @@
+/* MKT — Market Overview. The root is a size container: every type size below is in container units (cqw / cqh) so
+   the whole widget scales with the panel, from a corner panel to a wall display; clamp() keeps the small end legible
+   and the large end sane. Left column: tile grids (INDICES, COMMODITIES); right column: MACRO rows. */
+.mkt-root {
+  position: absolute; inset: 0; overflow: auto; container-type: size;
+  background: var(--bg-panel); color: var(--text-primary); font-family: var(--sans);
+}
+.mkt-grid {
+  --mk-f: clamp(15px, min(4.2cqw, 7cqh), 96px);   /* tile price */
+  --mk-s: clamp(10px, min(1.9cqw, 3.1cqh), 40px); /* tile ticker, macro label */
+  --mk-xs: clamp(9px, min(1.25cqw, 2.1cqh), 26px); /* % change, captions */
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); min-height: 100%;
+}
+.mkt-left { display: flex; flex-direction: column; gap: calc(var(--mk-xs) * 0.6); padding: calc(var(--mk-xs) * 0.6); border-right: 1px solid var(--border); min-width: 0; }
+.mkt-right { display: flex; flex-direction: column; padding: calc(var(--mk-xs) * 0.6) 0; min-width: 0; }
+.mkt-sec { min-width: 0; }
+.mkt-macro { display: flex; flex-direction: column; flex: 1; }
+.mkt-h {
+  font-size: var(--mk-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  margin: 0 0 calc(var(--mk-xs) * 0.5); padding: 0 calc(var(--mk-xs) * 0.2);
+}
+.mkt-right .mkt-h { padding: 0 calc(var(--mk-xs) * 0.8); }
+.mkt-empty { font-size: var(--mk-xs); color: var(--text-faint); padding: calc(var(--mk-xs) * 0.6); }
+
+/* Tiles: three across on a wide panel; the ticker, the price and the % change centred, as on the reference. */
+.mkt-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--mk-xs) * 0.45); }
+.mkt-tile {
+  all: unset; box-sizing: border-box; cursor: pointer; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--mk-xs) * 0.15);
+  padding: calc(var(--mk-xs) * 0.7) calc(var(--mk-xs) * 0.3);
+  background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--r-sm);
+}
+.mkt-tile:hover { background: var(--bg-hover); }
+.mkt-tile:focus-visible, .mkt-mrow:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.mkt-tk { font-size: var(--mk-s); color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: .02em; }
+.mkt-px { font-family: var(--stack-num); font-variant-numeric: tabular-nums; font-size: var(--mk-f); line-height: 1.05; white-space: nowrap; }
+.mkt-pc { font-family: var(--stack-num); font-variant-numeric: tabular-nums; font-size: var(--mk-xs); }
+
+/* Macro: one row per reading, the rows sharing the column's height. */
+.mkt-mlist { display: flex; flex-direction: column; flex: 1; }
+.mkt-mrow {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-height: calc(var(--mk-s) * 2.4);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto calc(var(--mk-s) * 3.4); align-items: center; gap: calc(var(--mk-xs) * 0.8);
+  padding: 0 calc(var(--mk-xs) * 0.8); border-bottom: 1px solid var(--border);
+}
+.mkt-mrow:last-child { border-bottom: 0; }
+.mkt-mrow:hover { background: var(--bg-hover); }
+.mkt-ml { font-size: var(--mk-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkt-mv { font-family: var(--stack-num); font-variant-numeric: tabular-nums; font-size: calc(var(--mk-f) * 0.62); white-space: nowrap; text-align: right; }
+.mkt-mc { font-family: var(--stack-num); font-variant-numeric: tabular-nums; font-size: var(--mk-xs); text-align: right; white-space: nowrap; }
+
+.mkt-root .up { color: var(--up); }
+.mkt-root .down { color: var(--down); }
+.mkt-star { color: var(--warn); font-size: .5em; margin-left: .1em; cursor: help; }
+.mkt-stale {
+  display: inline-block; vertical-align: middle; margin-left: .5em; font-size: max(8px, calc(var(--mk-xs) * 0.62));
+  color: var(--down); letter-spacing: var(--ls-caps); cursor: help;
+}
+
+/* Narrow or short panels: one column, tiles two across. */
+@container (max-width: 520px) {
+  .mkt-grid { grid-template-columns: minmax(0, 1fr); --mk-f: clamp(13px, min(7cqw, 3.4cqh), 64px); --mk-s: clamp(10px, min(3cqw, 1.8cqh), 22px); --mk-xs: clamp(9px, min(2.3cqw, 1.4cqh), 16px); }
+  .mkt-left { border-right: 0; border-bottom: 1px solid var(--border); }
+  .mkt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Instrument editor (gear). */
+.mkt-edit { padding: var(--pad); display: flex; flex-direction: column; gap: 10px; max-width: 640px; font-size: var(--fs); }
+.mkt-edit .mkt-h { font-size: var(--fs-xs); }
+.mkt-edit p { margin: 0; font-size: var(--fs-sm); }
+.mkt-ef { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.mkt-in { resize: vertical; font-family: var(--mono, var(--sans)); min-height: 44px; height: auto; padding: 6px 8px; }
+.mkt-eb { display: flex; gap: 8px; justify-content: flex-end; }

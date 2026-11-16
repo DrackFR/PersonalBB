@@ -47,6 +47,26 @@ class ConnectorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             connectors.set_key("coinbase", "x")
 
+    def test_disable_blocks_network_and_shows_off(self):
+        from personalbb_worker import config, net
+        mode = config.MODE
+        config.MODE = "live"
+        try:
+            connectors.set_enabled("coinbase", False)
+            row = next(c for c in connectors.status() if c["id"] == "coinbase")
+            self.assertEqual((row["state"], row["enabled"]), ("off", False))
+            with self.assertRaisesRegex(net.SourceError, "desativado"):
+                net._require_online("Coinbase")
+            net._require_online("Binance")  # others unaffected
+            connectors.set_enabled("coinbase", True)
+            self.assertTrue(next(c for c in connectors.status() if c["id"] == "coinbase")["enabled"])
+            net._require_online("Coinbase")
+        finally:
+            connectors.set_enabled("coinbase", True)
+            config.MODE = mode
+        with self.assertRaises(LookupError):
+            connectors.set_enabled("nope", False)
+
 
 if __name__ == "__main__":
     unittest.main()

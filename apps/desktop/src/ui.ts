@@ -398,23 +398,57 @@ export function tableExport<T extends Record<string, any>>(name: string, rows: T
   };
 }
 
-export function sparkline(values: (number | null)[], w = 60, h = 16, color = "var(--accent)"): SVGSVGElement {
+/** Direction of a sparkline's own move: last point vs first ("flat" when equal or too short). Every sparkline in the
+ *  app colours its tail with it (user request 2026-11-16: neutral line, red/green end). */
+export function sparkDir(values: (number | null)[]): "up" | "down" | "flat" {
+  const vs = values.filter((x): x is number => x != null && !Number.isNaN(x));
+  if (vs.length < 2 || vs[vs.length - 1] === vs[0]) return "flat";
+  return vs[vs.length - 1] > vs[0] ? "up" : "down";
+}
+
+/** Append the app's sparkline marks to `svg`: the path in the neutral chart-line colour, then its last stretch and
+ *  a dot in --up / --down by the line's own move. `pts` are already in the svg's coordinates. */
+export function sparkMarks(svg: SVGSVGElement, pts: [number, number][], dir: "up" | "down" | "flat", stretch = false): void {
+  const ns = "http://www.w3.org/2000/svg";
+  const fmt = (ps: [number, number][]) => ps.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const tail = Math.max(1, Math.round((pts.length - 1) * 0.06));
+  const cut = Math.max(0, pts.length - 1 - tail);
+  const mk = (cls: string, ps: [number, number][]) => {
+    const pl = document.createElementNS(ns, "polyline");
+    pl.setAttribute("points", fmt(ps));
+    pl.setAttribute("class", cls);
+    if (stretch) pl.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(pl);
+  };
+  mk("spark-line", pts.slice(0, cut + 1));
+  mk(`spark-end ${dir}`, pts.slice(cut));
+  if (!stretch) {  // a circle would turn into an ellipse in a stretched (preserveAspectRatio=none) svg
+    const [x, y] = pts[pts.length - 1];
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", x.toFixed(2));
+    c.setAttribute("cy", y.toFixed(2));
+    c.setAttribute("r", "1.3");
+    c.setAttribute("class", `spark-dot ${dir}`);
+    svg.append(c);
+  }
+}
+
+/** Sparkline: neutral line with a red/green tail by its own move (last vs first). Gaps (null) are skipped. The old
+ *  fourth argument (a colour) is accepted and ignored so every sparkline in the app looks the same. */
+export function sparkline(values: (number | null)[], w = 60, h = 16, _color?: string): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", String(w));
   svg.setAttribute("height", String(h));
   svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "spark");
   const vs = values.filter((x): x is number => x !== null && !Number.isNaN(x));
   if (vs.length < 2) return svg;
   const min = Math.min(...vs), max = Math.max(...vs);
   const span = max - min || 1;
-  const pts = vs.map((v, i) => `${((i / (vs.length - 1)) * (w - 2) + 1).toFixed(1)},${(h - 1 - ((v - min) / span) * (h - 2)).toFixed(1)}`);
-  const pl = document.createElementNS(ns, "polyline");
-  pl.setAttribute("points", pts.join(" "));
-  pl.setAttribute("fill", "none");
-  pl.setAttribute("stroke", color);
-  pl.setAttribute("stroke-width", "1.2");
-  svg.append(pl);
+  // 2 px right margin for the end dot
+  const pts = vs.map((v, i) => [(i / (vs.length - 1)) * (w - 4) + 1, h - 2 - ((v - min) / span) * (h - 4)] as [number, number]);
+  sparkMarks(svg, pts, sparkDir(vs));
   return svg;
 }
 

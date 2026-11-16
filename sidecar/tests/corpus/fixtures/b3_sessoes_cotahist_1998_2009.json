@@ -288,7 +288,7 @@
   }
  },
  "seen_not_modelled": {
-  "note": "Files read for the corporate events of 1994-1997; the session rules were different then (Ash Wednesday, Holy Thursday, election days and 1 Jul 1994 closed) and 1995 was not fetched: recorded, not compared with the product.",
+  "note": "Files read for the corporate events of 1994-1997; the session rules were different then (Ash Wednesday, Holy Thursday, election days and 1 Jul 1994 closed) and 1995 was not fetched at the time: recorded here; the whole of 1986-1997 is in fixture b3_sessoes_cotahist_1986_1997.",
   "years": {
    "1994": {
     "url": "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A1994.ZIP",

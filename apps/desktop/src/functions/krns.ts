@@ -121,7 +121,7 @@ function icon(name: string, size = 16): SVGElement {
                       "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d: ICON[name] }));
 }
 
-/** Reference-style sparkline: area under the 7-day mean, a dotted line at the window mean, the last week red when it
+/** Reference-style sparkline (neutral line like every app sparkline): faint area under the 7-day mean, a dotted line at the window mean, the last week red when it
  *  fell (green when it rose). Gaps stay gaps. */
 function spark(vals: (number | null)[], avg: number | null, trend: string | null, w = 150, h = 40): SVGElement {
   const pts = vals.map((v, i) => [i, v] as [number, number | null]).filter((p): p is [number, number] => p[1] != null);
@@ -134,7 +134,7 @@ function spark(vals: (number | null)[], avg: number | null, trend: string | null
   const line = (ps: [number, number][]) => ps.map(([i, v], k) => `${k ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
   const gid = `kg${Math.random().toString(36).slice(2, 8)}`;
   root.append(svg("defs", {}, svg("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 },
-    svg("stop", { offset: "0%", style: "stop-color: var(--up)", "stop-opacity": 0.45 }), svg("stop", { offset: "100%", style: "stop-color: var(--up)", "stop-opacity": 0 }))));
+    svg("stop", { offset: "0%", style: "stop-color: var(--chart-line)", "stop-opacity": 0.14 }), svg("stop", { offset: "100%", style: "stop-color: var(--chart-line)", "stop-opacity": 0 }))));
   const first = pts[0], last = pts[pts.length - 1];
   root.append(svg("path", { d: `${line(pts)}L${X(last[0]).toFixed(1)},${h}L${X(first[0]).toFixed(1)},${h}Z`, fill: `url(#${gid})` }));
   if (avg != null) root.append(svg("line", { x1: 0, x2: w, y1: Y(avg), y2: Y(avg), class: "krns-spark-avg" }));

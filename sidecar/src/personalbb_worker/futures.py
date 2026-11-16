@@ -142,10 +142,19 @@ SP_CLOSURES = frozenset(date.fromisoformat(s) for s in (
     "2017-11-20", "2018-01-25", "2018-07-09", "2018-11-20",
     "2019-01-25", "2019-07-09", "2019-11-20", "2021-01-25", "2021-07-09"))
 
+# The first day from which is_trading_day is the exchange's session calendar. A documented limit, not a behaviour:
+# nothing reads it to change an answer. Before 1998 the exchange's own quote files (COTAHIST, 1986-1997; corpus case
+# OFF-B3-SESSIONS-BEFORE-1998) disagree with the rule below in every year: Ash Wednesday and Holy Thursday closed,
+# election days and bank holidays (1 Feb 1991, 1 Jul 1994), and until 1990 national holidays observed on other days
+# (sessions on dates the calendar has as holidays), which a set of closures cannot express. Before the 2008 merger
+# the comparison is with Bovespa's cash-equity sessions only (BM&F's own calendar was not retrieved).
+SESSIONS_VALID_FROM = date(1998, 1, 1)
+
 
 def is_trading_day(d: date) -> bool:
     """B3 session: business day except Dec 24, the year's last business day (no trading, still DU) and the listed
-    São Paulo closures of 1998-2021."""
+    São Paulo closures of 1998-2021. Checked against the exchange's records from SESSIONS_VALID_FROM (1998-01-01) on;
+    for earlier dates the same rule answers, but it was not the exchange's calendar."""
     return (is_business_day(d) and (d.month, d.day) != (12, 24) and d != _last_business_day_of_year(d.year)
             and d not in SP_CLOSURES)
 
