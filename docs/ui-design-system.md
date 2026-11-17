@@ -52,6 +52,10 @@ pop-out / menu / close icons.
   stale/attention, `--mnemonic` for function codes.
 - **Dense but breathing.** Table rows 22 px, controls 24 px, panel padding 8–10 px. A terminal, not a web page: do not
   inflate. Cards (`--r-lg`) only for KPI tiles, provider rows and dashboards, as in references 3 and 7.
+- **Corners are the user's choice.** Settings → Corners → Square (`settings.corners`, `html[data-corners="square"]`)
+  sets the four radius tokens to 0 and `--r-on` to 0. Use a radius token; when a literal radius is unavoidable write
+  it `calc(Npx * var(--r-on, 1))`, never a bare `Npx`. Only shapes that are round on purpose (dots, spinners,
+  pills: `50%`, `999px`) keep a fixed radius.
 - **Both themes from one rule set.** Write each rule once with tokens. `[data-theme=…]` selectors are forbidden outside
   `design/tokens.css`; so are literal colours (hex/rgb/named) in component CSS, inline styles and TS — the only
   exceptions are `transparent`, `currentColor`, `inherit`, and data that *is* a colour (a user's drawing colour).

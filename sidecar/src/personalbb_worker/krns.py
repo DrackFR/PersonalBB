@@ -19,6 +19,7 @@ import json
 import math
 import re
 import threading
+import time
 import urllib.parse
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -61,18 +62,45 @@ GROUPS = {
     "TAO": {"label": ["Qingdao", "Qingdao"], "trade": "CHN", "ports": {"port1069": "Qingdao Port"}},
     "TSN": {"label": ["Tianjin", "Tianjin"], "trade": "CHN", "ports": {"port1297": "Tianjin Xin Gang"}},
     "CAN": {"label": ["Guangzhou", "Guangzhou"], "trade": "CHN", "ports": {"port425": "Guangzhou (Nansha)"}},
+    "BRA": {"label": ["Brasil", "Brazil"], "iso3": "BRA"},
 }
 DAYS_DEFAULT, DAYS_MIN, DAYS_MAX = 120, 35, 365
 
 
+# The IMF's ArcGIS organisation has ONE quota for every user of every service ("maximum allowed request units (6000)
+# per Minute. Retry after 60 sec."). When it answers 429 nothing here asks again until that time has passed (callers
+# get the same message at once and kvcache serves the last good answer, marked stale), and at most two queries run at
+# a time so one dashboard does not add a burst to a quota that is already short.
+PW_SLOTS = threading.BoundedSemaphore(2)
+PW_RETRY_DEFAULT = 60.0
+_pw_block = {"until": 0.0, "msg": ""}
+
+
+def pw_quota_wait(err: dict) -> float:
+    """Seconds PortWatch asks to wait in a 429 error ("Retry after 60 sec."); 60 when it does not say."""
+    text = " ".join(str(x) for x in (err.get("details") or [])) + " " + str(err.get("message") or "")
+    m = re.search(r"retry after (\d{1,4}) ?sec", text, re.I)
+    return float(m.group(1)) if m else PW_RETRY_DEFAULT
+
+
 def _pw_query(service: str, params: dict, layer: int = 0) -> dict:
     """One ArcGIS REST query; ArcGIS reports errors inside a 200 response, raised here as SourceError."""
+    if time.time() < _pw_block["until"]:
+        raise SourceError(PW_SOURCE, _pw_block["msg"])
     p = {"f": "json", **params}
-    d = get_json(f"{PW_BASE}/{service}/FeatureServer/{layer}/query?{urllib.parse.urlencode(p)}", PW_SOURCE, timeout=150)
+    with PW_SLOTS:
+        d = get_json(f"{PW_BASE}/{service}/FeatureServer/{layer}/query?{urllib.parse.urlencode(p)}", PW_SOURCE, timeout=150)
     if not isinstance(d, dict):
         raise SourceError(PW_SOURCE, "resposta inesperada")
     if d.get("error"):
         err = d["error"]
+        if err.get("code") == 429:
+            wait = pw_quota_wait(err)
+            _pw_block.update(until=time.time() + wait,
+                             msg=f"cota de requisições esgotada (limite compartilhado do FMI); nova tentativa em {wait:.0f} s")
+            raise SourceError(PW_SOURCE, _pw_block["msg"])
+        if err.get("code") == 499:  # seen 2026-11-17 on Daily_Ports_Data and Daily_Chokepoints_Data while the country table stayed open
+            raise SourceError(PW_SOURCE, f"{service}: o FMI está exigindo token para esta tabela (acesso público suspenso no momento)")
         raise SourceError(PW_SOURCE, f"{err.get('code', '')} {err.get('message', 'erro')}".strip())
     return d
 
@@ -312,6 +340,7 @@ def h_routes(q):
 # ------------------------------------------------------------------ policy-maker listener (NLP)
 
 LISTENER_TTL = 300            # feeds re-read every 5 min while a KRNS tab polls
+LISTENER_KEY = "krns:listener:v6"
 DOC_TTL = 30 * 86400          # a speech or statement does not change
 LISTEN_DAYS = 60
 TEXT_PER_FEED = 6             # newest items per feed whose full text is read
@@ -587,21 +616,45 @@ def _feed_items(feed: dict, errors: list) -> list[dict]:
     return items
 
 
+def copom_text(kind: str, n: int) -> str:
+    """Text of one Copom statement ("comunicado") or minutes ("ata")."""
+    return "\n".join(b["text"] for b in cbank.h_copom_doc({}, kind, n).get("blocks") or [])
+
+
+def copom_key(key: str) -> tuple[str, int]:
+    """("comunicado" | "ata", meeting number) of a listener key copom-<n> / copom-ata-<n>."""
+    return ("ata" if key.startswith("copom-ata-") else "comunicado"), int(key.rsplit("-", 1)[1])
+
+
 def _copom_items(errors: list) -> list[dict]:
     try:
         statements, _, _ = cached("krns:copom:list:v1", 1800, lambda: bcb_site.statements(4))
-        recent = cbank.copom_recent(statements, [])
     except (SourceError, ValueError) as e:
         errors.append(str(e))
         return []
+    try:  # the minutes list is a second request: without it the statements are still read
+        minutes, _, _ = cached("krns:copom:minutes:v1", 1800, lambda: cbank._minutes(4))
+    except (SourceError, ValueError) as e:
+        errors.append(str(e))
+        minutes = []
+    recent = cbank.copom_recent(statements, minutes)
     out = []
     for r in recent[:3]:
         n = r.get("meeting")
         if n is None:
             continue
+        if r.get("has_minutes") and r.get("minutes_published"):  # the Committee's own reasoning, a week after the decision
+            try:
+                ata = copom_text("ata", n)
+            except (SourceError, LookupError, ValueError) as e:
+                errors.append(str(e))
+                ata = ""
+            if ata:
+                out.append({"key": f"copom-ata-{n}", "bank": "BCB", "feed": "copom", "source": "BCB", "kind": "minutes", "speaker": "Copom",
+                            "title": f"Ata da {n}ª reunião do Copom", "url": bcb_site.URL, "description": None,
+                            "published_at": f"{r['minutes_published']}T11:00:00Z", "_text": ata, "_decision": 0})
         try:
-            doc = cbank.h_copom_doc({}, "comunicado", n)
-            text = "\n".join(b["text"] for b in doc.get("blocks") or [])
+            text = copom_text("comunicado", n)
         except (SourceError, LookupError, ValueError) as e:
             errors.append(str(e))
             text = ""
@@ -678,16 +731,21 @@ def build_listener() -> dict:
     items.sort(key=lambda x: x.get("published_at") or "", reverse=True)
     if not items and errors:  # every source failed: keep serving the last good reading (marked stale)
         raise SourceError("KRNS listener", "; ".join(errors))
+    try:  # every reading goes to the archive behind the tone history (krnsx.py); never a reason to fail the listener
+        from . import krnsx
+        krnsx.archive(items, "listener")
+    except Exception:  # noqa: BLE001
+        pass
     return {"items": items, "banks": {b: bank_tone(items, b, now) for b in BANKS}, "errors": errors}
 
 
 def h_listener(q):
-    """Policy-maker listener: latest Fed, ECB and Copom statements/speeches read by a hawkish/dovish lexicon.
+    """Policy-maker listener: latest Fed, ECB and Copom statements, minutes and speeches read by a hawkish/dovish lexicon.
 
     Each item: bank, kind, speaker, title, url, published_at, net (−1 dovish … +1 hawkish), stance, confidence,
     topics, evidence (the sentences the score came from), basis (full text or summary) and impact (level and assets).
     banks: the weighted 45-day tone per bank. Feeds are re-read every 5 minutes; texts are cached 30 days."""
-    data, ing, stale = cached("krns:listener:v5", LISTENER_TTL, build_listener)
+    data, ing, stale = cached(LISTENER_KEY, LISTENER_TTL, build_listener)
     return {**data, "bank_names": BANKS, "kinds": KIND_LABEL, "topic_names": {k: v[0] for k, v in TOPICS.items()},
             "method": ["Léxico hawkish/dovish (inglês e português) com negação, por sentença; peso por tipo de documento e recência. "
                        "Heurística, não previsão: confira o texto original.",
@@ -718,7 +776,7 @@ def h_listener_ai(body):
     summary and impacts. Body: {key, lang}. Cached per item and language."""
     key = str(body.get("key") or "")[:40]
     lang = "en" if body.get("lang") == "en" else "pt"
-    data, _, _ = cached("krns:listener:v5", LISTENER_TTL, build_listener)
+    data, _, _ = cached(LISTENER_KEY, LISTENER_TTL, build_listener)
     item = next((x for x in data["items"] if x["key"] == key), None)
     if not item:
         raise LookupError("item não encontrado no listener (atualize a lista)")
@@ -734,8 +792,7 @@ def h_listener_ai(body):
     text = None
     if item["bank"] == "BCB":
         try:
-            n = int(key.split("-")[1])
-            text = "\n".join(b["text"] for b in cbank.h_copom_doc({}, "comunicado", n).get("blocks") or [])
+            text = copom_text(*copom_key(key))
         except (SourceError, LookupError, ValueError, IndexError):
             text = None
     else:

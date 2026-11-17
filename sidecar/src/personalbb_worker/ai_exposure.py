@@ -466,8 +466,38 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/krns/img$": PUBLIC,
         r"^/api/krns/trends$": PUBLIC,
     },
+    # KRNS extensions (KA-1): public central-bank texts, IMF PortWatch, public yields; the brief is model output over
+    # those same public figures (GET returns today's stored one and never calls the model)
+    "krnsx": {
+        r"^/api/krns/tone$": PUBLIC,
+        r"^/api/krns/redline$": PUBLIC,
+        r"^/api/krns/chokepoints$": PUBLIC,
+        r"^/api/krns/signals$": PUBLIC,
+        r"^/api/krns/brief$": PUBLIC,
+    },
     "era": {
         r"^/api/era$": PUBLIC,
+    },
+    # KRNS AI family, wave 1 (docs/krns-ai-plan.md). THEMIS reads public filings; PLUTO ranks one of five B3 index
+    # presets (never a user list); ATLAS matches /api/era (public market data for an index preset or a ticker list).
+    "forensic": {
+        r"^/api/forensic/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "qrank": {
+        r"^/api/qrank$": PUBLIC,
+    },
+    "atlas": {
+        r"^/api/atlas$": PUBLIC,
+    },
+    # ATHENA: the user's stored debates (model output kept in a library), like the research reports
+    "debate": {
+        r"^/api/debate$": NEVER,
+        r"^/api/debate/run/([0-9a-f]{16})$": NEVER,
+        r"^/api/debate/([A-Za-z0-9._^=\-]+)$": NEVER,
+    },
+    # a workbook download for the user (it carries the assumptions typed on screen, which can come from a saved case)
+    "dcfxlsx": {
+        r"^/api/dcf/([A-Za-z0-9.\-]+)/xlsx$": NEVER,
     },
     "perps": {
         r"^/api/perps$": PUBLIC,
@@ -743,6 +773,12 @@ def _fscore_side_effect(q: dict, g: tuple) -> bool:
     return fscores.side_effect_query(q, g[0] if g else "")
 
 
+def _forensic_side_effect(q) -> bool:
+    """THEMIS: forensic.side_effect_query decides (refresh rebuilds SCORE as well); imported lazily like fscores."""
+    from . import forensic
+    return forensic.side_effect_query(q)
+
+
 PUBLIC_WHEN = {
     r"^/api/portopt$": _explicit_tickers,
     r"^/api/btst$": _explicit_tickers,
@@ -796,6 +832,11 @@ SIDE_EFFECT_WHEN = {
     r"^/api/ee/([A-Za-z0-9.\-]+)/comps$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # ANR: refresh=1 forces Yahoo consensus fetches past the cache (the list form: up to 60)
     r"^/api/analyst/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # PLUTO: refresh=1 rebuilds every input of the universe; THEMIS: refresh=1 rebuilds SCORE too (up to 12 DFP scans)
+    r"^/api/qrank$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # KRNS tone: backfill=1 starts the download of the bank's old statements into krns_reading (a job, not a read)
+    r"^/api/krns/tone$": lambda q, g: str(q.get("backfill") or "").strip() not in ("", "0"),
+    r"^/api/forensic/([A-Za-z0-9.\-]+)$": lambda q, g: _forensic_side_effect(q),
     r"^/api/analyst$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # DCFMC (W5-1): refresh=1 is passed to dcf.calc (DCF/WACC rebuild past the caches)
     r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
@@ -1124,6 +1165,7 @@ TABLES: dict[str, str] = {
     "ai_panel": NEVER, "ai_panel_version": NEVER,  # aipanels.py (AF-3): the user's saved AI panels and their versions
     "ai_memory": NEVER,  # aimemory.py (AF-5.1): the user's ASK memory notes (sent only as the prompt's memory block)
     "ai_report": NEVER,  # aireports.py (AF-5.2): the user's research reports (model output kept in a library)
+    "ai_debate": NEVER,  # debate.py (ATHENA): the user's stored debates (model output), like ai_report
     "ai_inbox": NEVER, "ai_schedule": NEVER,  # aiwatch.py (AF-5.4): watcher inbox (model output) and the user's schedules
     "monitor_formula": PERSONAL,  # aicolumns.py (AF-5.3): the user's saved W formula columns (definitions)
     "ai_reservation": NEVER,  # aibudget.py (C14): cost reservations of the model calls (the spend ledger's other half)
@@ -1157,6 +1199,7 @@ TABLES: dict[str, str] = {
     "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
     "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
     "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
+    "krns_reading": PUBLIC,  # krnsx.py: lexicon scores of public central-bank texts (Fed, ECB, Copom) kept over time
     # SQLite's own: the schema is public, counters and statistics are not needed
     "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
     "sqlite_sequence": NEVER, "sqlite_stat1": NEVER, "sqlite_stat2": NEVER, "sqlite_stat3": NEVER,
@@ -1208,6 +1251,8 @@ KV: dict[str, str] = {
     # analytics caches keyed (or signed) by a user-chosen universe, by default the W list: anomalies, RRG, ERA,
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,
+    "atlas": PERSONAL,     # ATLAS caches one key per universe or typed ticker list, like ERA
+    "qrank:ai": PERSONAL,  # PLUTO's AI notes: the key says which names the user asked about (the inputs, "qrank", are public)
     # BRDTH's state lists every ticker of the universes asked for (tickers= can be a W list); DVDCAL caches one key
     # per ticker of the user's portfolio / list (DVDCAL is a personal route)
     "brdth": PERSONAL, "dvdcal": PERSONAL,
@@ -1225,7 +1270,7 @@ KV: dict[str, str] = {
         "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
         "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "estat", "events", "fact", "finnhub",
-        "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
+        "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "forensic", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
         "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",
         "screen", "seas", "sgs", "sgs-title", "swap", "termprem", "tesouro", "tiingo", "usfb", "vcon", "wacc", "wb",

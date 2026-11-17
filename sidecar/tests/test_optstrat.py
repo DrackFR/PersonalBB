@@ -4,13 +4,14 @@ the DEMO3 fixture chain (B3 path) and on a Cboe-shaped payload (US path, no netw
 
 from _isolation import TMP as _TMP  # noqa: F401
 
+import contextlib
 import json
 import math
 import unittest
 from datetime import date
 from unittest import mock
 
-from personalbb_worker import config, options, optstrat
+from personalbb_worker import config, fixtures, optagg, options, optstrat
 from personalbb_worker.calendar_br import business_days
 
 SETTLE = date(2026, 11, 10)
@@ -320,6 +321,29 @@ class SelectionTest(unittest.TestCase):
         with self.assertRaises(LookupError):
             optstrat.select_legs("bull_call", "long", ok, [EXP], 100.0, optstrat.params({"sel": "otm", "otm": "0.25"}))
 
+    def test_default_body_moves_to_a_strike_that_has_a_wing(self):
+        # two sessions before expiry only the strikes around the spot still have a price: the 0.20-delta put is the
+        # lowest one listed, so the default body moves up one strike (and says so) instead of failing on the wing
+        rows = [cand("put", 95, -0.11), cand("put", 100, -0.37), cand("put", 105, -0.73),
+                cand("call", 95, 0.90), cand("call", 100, 0.63), cand("call", 105, 0.26), cand("call", 110, 0.05)]
+        sl = optstrat.select_legs("iron_condor", "long", rows, [EXP], 101.0, self.p)
+        got = sorted((x["kind"], x["qty"], x["row"]["strike"]) for x in sl["legs"])
+        self.assertEqual(got, [("call", -1, 105.0), ("call", 1, 110.0), ("put", -1, 100.0), ("put", 1, 95.0)])
+        self.assertEqual(len(sl["notes"]), 1)
+        self.assertIn("95", sl["notes"][0]["en"])
+        # butterfly: the body needs a strike on both sides
+        sl = optstrat.select_legs("butterfly_put", "long", rows[:3], [EXP], 94.0, self.p)
+        self.assertEqual([x["row"]["strike"] for x in sl["legs"]], [95.0, 100.0, 105.0])
+        # a chain with room keeps the plain pick and adds no note
+        ok, _ = optstrat.eligible(self.rows, self.p)
+        self.assertEqual(optstrat.select_legs("iron_condor", "long", ok, [EXP], 100.0, self.p)["notes"], [])
+        # a strike the user asked for is not moved: the missing wing stays an error
+        with self.assertRaises(LookupError):
+            optstrat.select_legs("iron_condor", "long", rows, [EXP], 101.0, optstrat.params({"delta": "0.11"}))
+        # and with no strike that has room there is nothing to move to
+        with self.assertRaises(LookupError):
+            optstrat.select_legs("bull_put", "long", rows[:1], [EXP], 101.0, self.p)
+
     def test_calendar_needs_second_expiry(self):
         rows = self.rows + [cand("call", 100, 0.52, expiry=EXP2), cand("call", 105, 0.40, expiry=EXP2)]
         ok, _ = optstrat.eligible(rows, self.p)
@@ -359,10 +383,47 @@ class FixtureRouteTest(unittest.TestCase):
     def tearDown(self):
         self.p.stop()
 
+    @staticmethod
+    def pinned(day):
+        """The fixture bars (and so the chain's session, spot and expiries) are generated up to date.today()."""
+        class Pinned(date):
+            @classmethod
+            def today(cls):
+                return day
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(fixtures, "date", Pinned))
+        stack.enter_context(mock.patch.object(optagg, "_today", lambda: day))
+        return stack
+
     def test_every_template(self):
+        self.every_template()
+
+    def test_every_template_around_a_monthly_expiry(self):
+        # 2026-11-19 is the November B3 expiry (the third Friday, the 20th, is a holiday). Mid-cycle; two and one
+        # sessions before it (far strikes have no price left: on 2026-11-17 the 0.20-delta put of the iron condor was
+        # the lowest strike listed and the screen failed for want of a wing); the expiry day and the days after it
+        # (the chain rolls to December); and the same around the December expiry.
+        cases = {"2026-11-10": "2026-11-19", "2026-11-17": "2026-11-19", "2026-11-18": "2026-11-19",
+                 "2026-11-19": "2026-12-18", "2026-11-20": "2026-12-18", "2026-11-23": "2026-12-18",
+                 "2026-12-17": "2026-12-18", "2026-12-18": "2027-01-15", "2026-12-21": "2027-01-15"}
+        for day, first in cases.items():
+            with self.subTest(day), self.pinned(date.fromisoformat(day)):
+                self.assertEqual(options.fixture_market()["expirations"][0], first)
+                self.every_template(first)
+        with self.pinned(date(2026, 11, 17)):
+            v = optstrat.h_ostr({"template": "iron_condor"}, "DEMO3")
+            self.assertEqual(v["settle"], "2026-11-17")
+            ks = [x["strike"] for x in v["legs"]]
+            self.assertEqual(len(set(ks)), 4)
+            self.assertEqual(ks, sorted(ks))
+            self.assertTrue(v["selection"]["notes"])     # the put body was moved, and the screen says so
+
+    def every_template(self, first=None):
         for tpl in optstrat.TEMPLATES:
             with self.subTest(tpl):
                 v = optstrat.h_ostr({"template": tpl}, "DEMO3")
+                if first:
+                    self.assertEqual(v["expiries"][0], first)
                 self.assertEqual(v["market"], "BR")
                 self.assertTrue(v["legs"])
                 self.assertTrue(all(x["premium"] is not None and x["iv"] for x in v["legs"]))

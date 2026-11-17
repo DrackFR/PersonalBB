@@ -64,7 +64,7 @@
 .hy-mean-ev { stroke: var(--chart-accent); stroke-width: 1.5; }
 .hy-mean-un { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 2 2; }
 .hy-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 4px; color: var(--text-secondary); font-size: var(--fs-xs); }
-.hy-sw { display: inline-block; width: 12px; height: 3px; margin-left: 6px; border-radius: 2px; }
+.hy-sw { display: inline-block; width: 12px; height: 3px; margin-left: 6px; border-radius: calc(2px * var(--r-on, 1)); }
 .hy-sw.ev { background: var(--chart-accent); }
 .hy-sw.un { background: var(--text-secondary); }
 .hy-sw.bh { background: var(--text-muted); }

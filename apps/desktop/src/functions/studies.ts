@@ -556,7 +556,7 @@ export function axisTags(chart: IChartApi, host: HTMLElement, o: { fmtTime: (x: 
     font: "11px/16px var(--stack-num)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", ...extra } });
   // Rows carry an inline display (flex), so [hidden] would not hide them: display none / flex instead.
   const shown = (row: HTMLElement, on: boolean) => { row.style.display = on ? "flex" : "none"; };
-  const part = (extra: Record<string, string> = {}) => el("span", { style: { padding: "0 5px", borderRadius: "3px", boxSizing: "border-box", ...extra } });
+  const part = (extra: Record<string, string> = {}) => el("span", { style: { padding: "0 5px", borderRadius: "calc(3px * var(--r-on, 1))", boxSizing: "border-box", ...extra } });
 
   type Tag = { src: TagSource; row: HTMLElement; name: HTMLElement; price: HTMLElement };
   const srcs = new Map<unknown, Tag>();

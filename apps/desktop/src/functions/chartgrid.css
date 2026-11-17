@@ -52,7 +52,7 @@
 }
 .cgrid-ma-tog { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
 .cgrid-ma-tog:hover { color: var(--text-primary); }
-.cgrid-sq { display: inline-block; width: 9px; height: 9px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--text-muted); }
+.cgrid-sq { display: inline-block; width: 9px; height: 9px; border-radius: calc(1px * var(--r-on, 1)); box-shadow: inset 0 0 0 1px var(--text-muted); }
 .cgrid-ma-tog.on .cgrid-sq { background: currentColor; box-shadow: none; } /* color = the MA's line color */
 .cgrid-ma-tog.on .cgrid-sq + .cgrid-sq { margin-left: -2px; }
 /* the history does not cover that MA in the window: hollow = no line at all, half = the line starts late */

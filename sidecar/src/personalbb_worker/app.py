@@ -724,6 +724,13 @@ ROUTE_MODULES = (
     "eeg",  # EEG: earnings estimates graph — consensus per fiscal period over time vs price (EEG-1)
     "ee",  # EE: earnings & estimates — last/next report, consensus vs actuals, coverage, review (EE-1)
     "analyst",  # ANR + DES/W/COMP: Yahoo analyst consensus, recommendations, targets, rating changes (EE-2)
+    "krnsx",  # KRNS: tone history, statement redline, chokepoints, signal strip, brief (KA-1, docs/krns-ai-plan.md)
+    "forensic",  # THEMIS: accounting forensics — accruals, working capital, cash conversion, restatements (KA-2)
+    "debate",  # ATHENA: investment-committee debate — /api/debate, /api/debate/run, /api/debate/<ticker> (KA-3)
+    "qrank",  # PLUTO: quantamental rank over a B3 index preset (KA-4)
+    "atlas",  # ATLAS: macro → equity map — betas to rates, dollar, oil; behaviour by cycle phase (KA-5)
+    "dcfxlsx",  # DCF → .xlsx model with live formulas (KA-6)
+    "overfit",  # back-test validation: PSR, deflated Sharpe, MinTRL, PBO (POST /api/overfit, stores nothing; KA-7)
 )
 
 

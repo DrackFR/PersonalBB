@@ -1,0 +1,33 @@
+/* THEMIS (themis.ts): only what is specific to this screen; the rest is addon.css (adn-*) and the kit. Tokens only. */
+
+.thm-main { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.thm-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.thm-bar .adn-lbl { margin: 0; }
+.thm-tk { width: 160px; text-transform: uppercase; }
+.thm-inline { display: inline; margin: 0; }
+.thm-2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 980px) { .thm-2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* flags */
+.thm-flags { max-height: 330px; overflow-y: auto; }
+.thm-flags td { vertical-align: top; padding-top: 3px; padding-bottom: 3px; height: auto; min-height: var(--h-row); }
+.thm-rule { white-space: normal !important; min-width: 240px; color: var(--text-secondary); }
+.thm-det { color: var(--text-muted); font-size: var(--fs-sm); }
+.thm-vals { white-space: normal !important; font-variant-numeric: tabular-nums; }
+.thm-vals span { display: block; color: var(--text-muted); font-size: var(--fs-sm); }
+.thm-vals b { color: var(--text-primary); font-weight: 400; }
+
+/* year table: a click on a figure shows its inputs */
+.thm-years td.thm-c { cursor: pointer; }
+.thm-years td.thm-alert { background: var(--down-soft); color: var(--down); }
+.thm-years td.thm-watch { background: var(--warn-soft); }
+.thm-years td.sel { box-shadow: inset 0 0 0 1px var(--accent); }
+.thm-years tr.thm-grp td { height: 20px; padding-top: 4px; background: var(--bg-raised); color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; cursor: default; }
+.thm-trace { margin-top: 6px; }
+.thm-trace-h { margin-bottom: 4px; }
+
+/* AI reading */
+.thm-ai-sum { margin: 6px 0; line-height: 1.45; }
+.thm-list { margin: 2px 0 4px; padding-left: 18px; line-height: 1.45; }
+.thm-list li { margin: 2px 0; }
+.thm-refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }

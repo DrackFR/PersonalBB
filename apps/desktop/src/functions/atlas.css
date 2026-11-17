@@ -1,0 +1,37 @@
+/* ATLAS (atlas.ts): only what is specific to this screen — the heat-table tints, the current-column mark, the
+   diverging bars of the "now" card and the sector summary. Tokens only; one rule set for both themes. */
+
+.atl-lensrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.atl-headcard { padding-bottom: 8px; }
+.atl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.atl-half { min-width: 0; }
+.atl-click { cursor: pointer; }
+.atl-nocase, table.grid th.atl-nocase { text-transform: none; }
+/* the phase chip inside a KPI tile (addon.css styles every span of a tile as its label) */
+.adn-kpi span.adn-chip { display: inline-block; color: var(--on-heat); font-size: var(--fs-sm); letter-spacing: normal; text-transform: none; }
+
+/* heat cells: filled (kit td.heat-up / td.heat-down) when |t| > 2, tinted when |t| > 1, muted otherwise */
+table.grid td.atl-w-up { background: color-mix(in srgb, var(--heat-up) 26%, transparent); color: var(--text-primary); }
+table.grid td.atl-w-down { background: color-mix(in srgb, var(--heat-down) 26%, transparent); color: var(--text-primary); }
+table.grid td.atl-ns { color: var(--text-faint); }
+table.grid.atl-heat td.n { min-width: 64px; }
+table.grid.atl-heat td.atl-cur { box-shadow: inset 1px 0 0 var(--accent), inset -1px 0 0 var(--accent); }
+table.grid.atl-heat th.atl-curcol { color: var(--accent); }
+
+/* diverging bars: zero in the middle of the track */
+.atl-track { position: relative; height: 10px; border-radius: var(--r-xs); background: var(--bg-sunken); }
+.atl-track::before { content: ""; position: absolute; top: -2px; bottom: -2px; left: 50%; width: 1px; background: var(--border-strong); }
+.atl-track i { position: absolute; top: 0; bottom: 0; border-radius: var(--r-xs); }
+.atl-track i.pos { background: var(--heat-up); }
+.atl-track i.neg { background: var(--heat-down); }
+
+.atl-now { display: flex; flex-direction: column; gap: 2px; }
+.atl-nrow { display: grid; grid-template-columns: 56px 72px minmax(0, 1fr) 48px; gap: 6px; align-items: center; height: var(--h-row); font-variant-numeric: tabular-nums; }
+.atl-nrow > span:first-child { color: var(--text-secondary); }
+.atl-nrow .n, .atl-nrow b { text-align: right; font-weight: 400; }
+
+.atl-sbars { display: flex; flex-direction: column; gap: 2px; }
+.atl-sbar { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 52px 40px; gap: 8px; align-items: center; height: var(--h-row); font-variant-numeric: tabular-nums; }
+.atl-sbar > span { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.atl-sbar b { font-weight: 400; text-align: right; }
+.atl-sbar small { color: var(--text-muted); font-size: var(--fs-sm); text-align: right; }

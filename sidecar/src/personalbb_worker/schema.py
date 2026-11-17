@@ -139,6 +139,10 @@ CATALOGUE: dict[str, Obj] = {
     # surprise.py — point-in-time consensus snapshots: captured over time, NOT re-downloadable (kept in backups)
     **_tables("surprise", "surprise_release", "surprise_consensus"),
     **_on("index", "surprise", "surprise_release", "ix_surprise_release_ind"),
+    # krnsx.py — KRNS reading archive: lexicon scores of central-bank texts, captured over time (the feeds drop old items)
+    **_tables("krnsx", "krns_reading"),
+    **_on("index", "krnsx", "krns_reading", "ix_krns_reading_bank"),
+    **_tables("debate", "ai_debate"),  # ATHENA: stored investment-committee debates (model output, like ai_report)
     **_tables("sources.b3_bdi", "bdi_raw"),
     **_tables("sources.brapi_fii", "brapi_fii_list", "brapi_fii_data"),
     **_tables("sources.brapi_funds", "brapi_fund_list", "brapi_fund_data"),

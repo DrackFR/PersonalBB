@@ -20,7 +20,7 @@
 .rb-kv.up { color: var(--up); }
 .rb-kv.down { color: var(--down); }
 
-.rb-chart { position: relative; margin: 0 6px 4px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.rb-chart { position: relative; margin: 0 6px 4px; border: 1px solid var(--border); border-radius: calc(6px * var(--r-on, 1)); overflow: hidden; }
 
 .rb-card { margin: 6px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised); padding: 10px 12px; min-width: 0; }
 .rb-card h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
@@ -57,3 +57,8 @@
 .rb-sect { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rb-exp { font-size: 10.5px; padding: 0 6px; }
 .rb-strip { flex: none; padding-bottom: 0; }
+
+/* Validation block (PSR, deflated Sharpe, minimum track record, PBO: worker overfit.py) */
+.rb-val { margin-top: 6px; }
+.rb-vf { display: flex; align-items: center; gap: 4px; }
+.rb-vread { display: flex; flex-direction: column; gap: 3px; line-height: 1.35; }

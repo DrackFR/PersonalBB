@@ -70,3 +70,7 @@ body.grid-snap:is(.dragging-panel, .resizing) #grid.desk {
 .ap-swatches i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border-strong); }
 @media (max-width: 640px) { .ap-card-h { flex-wrap: wrap; } .ap-card-d { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .ap-chev { transition: none; } }
+
+/* Corners: square (Settings → Corners). The radius tokens go to 0 and --r-on zeroes every literal radius in the app;
+   the tab shapes above are the user's own choice and win where they set one. */
+html:root[data-corners="square"] { --r-on: 0; --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; }

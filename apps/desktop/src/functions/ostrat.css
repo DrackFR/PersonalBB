@@ -54,7 +54,7 @@ svg.ostr-svg { display: block; width: 100%; height: auto; background: var(--char
   background: var(--bg-raised); box-shadow: var(--shadow-pop); color: var(--text-primary); font-size: var(--fs-sm); line-height: 16px; pointer-events: none;
 }
 .ostr-tip b { color: var(--text-primary); font-weight: 600; }
-.ostr-tip i, .ostr-legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; border-radius: 1px; vertical-align: middle; }
+.ostr-tip i, .ostr-legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; border-radius: calc(1px * var(--r-on, 1)); vertical-align: middle; }
 .ostr-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0 2px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 15px; }
 .ostr-legend .off { opacity: .5; }
 i.l-expiry { background: var(--chart-line); }

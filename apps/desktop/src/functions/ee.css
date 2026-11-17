@@ -36,7 +36,7 @@
 .ee-chk { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .ee-chk input { accent-color: var(--accent); margin: 0; }
 .ee-lg { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ee-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.ee-sw { display: inline-block; width: 10px; height: 10px; border-radius: calc(2px * var(--r-on, 1)); flex: none; }
 .ee-sw.est { background: var(--text-muted); }
 .ee-sw.act { background: var(--text-primary); margin-left: 10px; }
 .ee-bars { position: relative; flex: 1 1 auto; min-height: 180px; margin: 4px 4px 0; overflow: hidden; }

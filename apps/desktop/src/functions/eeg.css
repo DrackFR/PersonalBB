@@ -18,10 +18,10 @@
   background: color-mix(in srgb, var(--chart-bg) 82%, transparent); font-family: var(--stack-num); font-size: var(--fs-sm);
   pointer-events: none; }
 .eeg-lrow { display: grid; grid-template-columns: 16px 12px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 22px; }
-.eeg-plus { pointer-events: auto; width: 14px; height: 14px; padding: 0; border: 1px solid var(--border-strong); border-radius: 2px;
+.eeg-plus { pointer-events: auto; width: 14px; height: 14px; padding: 0; border: 1px solid var(--border-strong); border-radius: calc(2px * var(--r-on, 1));
   background: transparent; color: var(--text-secondary); font: 11px/12px var(--stack-num); cursor: pointer; }
 .eeg-plus:disabled { opacity: .35; cursor: default; }
-.eeg-sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+.eeg-sw { display: inline-block; width: 11px; height: 11px; border-radius: calc(2px * var(--r-on, 1)); }
 .eeg-lt { color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .eeg-lv { color: var(--text-primary); text-align: right; padding-left: 18px; font-variant-numeric: tabular-nums; }
 .eeg-ld { grid-column: 3 / 5; color: var(--text-muted); font-size: var(--fs-xs); white-space: normal; padding-bottom: 2px; }

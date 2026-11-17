@@ -21,7 +21,7 @@
 .own-regbar { display: flex; gap: 1px; height: 12px; border-radius: var(--r-xs); background: var(--bg-sunken); overflow: hidden; }
 .own-regbar > i { display: block; flex: none; width: var(--w); min-width: 1px; background: var(--c); }
 .own-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: var(--fs-sm); }
-.own-leg > span > i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--c); vertical-align: -1px; }
+.own-leg > span > i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: calc(2px * var(--r-on, 1)); background: var(--c); vertical-align: -1px; }
 
 /* ---- stat cards ------------------------------------------------------------------------------------------------- */
 .own-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; padding: 8px var(--pad); }
@@ -67,4 +67,4 @@ table.grid tr.hdsi-new td:first-child { font-weight: 600; }
 table.grid tr.fii-target td { background: var(--accent-soft); font-weight: 600; }
 table.grid tr.fii-agg td { background: var(--bg-raised); color: var(--text-secondary); }
 .fii-kpis { padding: 8px var(--pad); }
-.fii-legend-sq { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; }
+.fii-legend-sq { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: calc(2px * var(--r-on, 1)); }

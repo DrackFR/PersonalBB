@@ -1,6 +1,7 @@
-// Shared pieces of the KRNS-family add-ons REIA and ERA (no register: a helper module): the header strip,
-// a skeleton, and a small multi-line SVG chart.
+// Shared pieces of the KRNS-family add-ons (REIA, ERA, ATLAS, PLUTO, THEMIS, ATHENA; no register: a helper module):
+// the header strip with the family switcher, a skeleton, and a small multi-line SVG chart.
 import { t } from "../format";
+import type { View } from "../types";
 import { el } from "../ui";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -17,7 +18,18 @@ export function addonTop(name: string, desc: [string, string], ...right: (Node |
     el("span", { class: "adn-tag" }, t(...desc)), el("span", { class: "adn-fill" }), ...right.filter(Boolean));
 }
 
-export const skeleton = () => el("div", { class: "adn-skel" }, el("i", { style: { width: "80%" } }), el("i", { style: { width: "55%" } }), el("i", { style: { width: "68%" } }));
+/** The KRNS AI family, in the order of the KRNS menu. */
+export const FAMILY = ["KRNS", "REIA", "ERA", "ATLAS", "PLUTO", "THEMIS", "ATHENA"] as const;
+
+/** Switcher between the screens of the family (the right side of the top strip): the current one is marked, the others
+ *  open in a tab of their own. */
+export function familyNav(current: string, v: View): HTMLElement {
+  return el("nav", { class: "seg sm adn-fam", "aria-label": "KRNS AI" },
+    ...FAMILY.map((fn) => el("button", { type: "button", "aria-pressed": String(fn === current), title: fn === current ? "" : `${fn} <GO>`,
+      onclick: () => { if (fn !== current) v.newTab?.({ fn, tails: [] }); } }, fn)));
+}
+
+export const skeleton =() => el("div", { class: "adn-skel" }, el("i", { style: { width: "80%" } }), el("i", { style: { width: "55%" } }), el("i", { style: { width: "68%" } }));
 
 export interface Line { name: string; color: string; values: (number | null)[]; dash?: string; width?: number }
 

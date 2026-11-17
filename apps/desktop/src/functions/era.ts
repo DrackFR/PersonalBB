@@ -1,5 +1,5 @@
 // ERA — "cria portfólios otimizados baseados no ciclo econômico": an AI of the KRNS family, in a panel (tab) of its own,
-// in the Terminal Classic look (addon.css). Worker era.py (/api/era): monthly total returns split by the OECD CLI phase
+// with the kit's controls and tables (layout in addon.css). Worker era.py (/api/era): monthly total returns split by the OECD CLI phase
 // known at the time (CYCL's rule), per-phase behaviour of each asset, max-Sharpe / min-variance / risk-parity portfolios
 // per phase (PORTOPT's solvers), the portfolio for the phase in force and a walk-forward back-test against a static
 // max-Sharpe portfolio, equal weight and the CDI.
@@ -9,7 +9,7 @@ import { register } from "../command";
 import { date, num, pct, t } from "../format";
 import type { View } from "../types";
 import { el, fill } from "../ui";
-import { addonTop, legend, lineChart, skeleton, type Line } from "./addonkit";
+import { addonTop, familyNav, legend, lineChart, skeleton, type Line } from "./addonkit";
 
 type Phase = "recovery" | "expansion" | "slowdown" | "recession";
 const PHASES: Phase[] = ["recovery", "expansion", "slowdown", "recession"];
@@ -40,13 +40,13 @@ register({
     v.tool.replaceChildren();
     const sig = v.signal;
     const country0 = COUNTRIES.find(([c]) => v.ctx.tails.includes(c))?.[0] ?? "BRA";
-    const tickers = el("input", { class: "adn-in", value: DEFAULT, "aria-label": t("Ativos", "Assets"), spellcheck: "false" }) as HTMLInputElement;
-    const country = el("select", { class: "adn-sel", "aria-label": t("País do ciclo", "Cycle country") },
+    const tickers = el("input", { class: "field adn-wide", value: DEFAULT, "aria-label": t("Ativos", "Assets"), spellcheck: "false" }) as HTMLInputElement;
+    const country = el("select", { class: "field adn-wide", "aria-label": t("País do ciclo", "Cycle country") },
       ...COUNTRIES.map(([c, n]) => el("option", { value: c, selected: c === country0 }, t(...n)))) as HTMLSelectElement;
-    const maxw = el("input", { class: "adn-in", value: "40", type: "number", min: "5", max: "100", "aria-label": t("Teto por ativo (%)", "Cap per asset (%)") }) as HTMLInputElement;
-    const cov = el("select", { class: "adn-sel", "aria-label": "Σ" }, el("option", { value: "LW" }, "Ledoit–Wolf"), el("option", { value: "SAMPLE" }, t("Amostral", "Sample"))) as HTMLSelectElement;
-    const cost = el("input", { class: "adn-in", value: "10", type: "number", min: "0", max: "200", "aria-label": t("Custo (bps)", "Cost (bps)") }) as HTMLInputElement;
-    const btn = el("button", { type: "button", class: "adn-btn primary", onclick: () => load() }, t("▶ Calcular", "▶ Compute")) as HTMLButtonElement;
+    const maxw = el("input", { class: "field adn-wide", value: "40", type: "number", min: "5", max: "100", "aria-label": t("Teto por ativo (%)", "Cap per asset (%)") }) as HTMLInputElement;
+    const cov = el("select", { class: "field adn-wide", "aria-label": "Σ" }, el("option", { value: "LW" }, "Ledoit–Wolf"), el("option", { value: "SAMPLE" }, t("Amostral", "Sample"))) as HTMLSelectElement;
+    const cost = el("input", { class: "field adn-wide", value: "10", type: "number", min: "0", max: "200", "aria-label": t("Custo (bps)", "Cost (bps)") }) as HTMLInputElement;
+    const btn = el("button", { type: "button", class: "btn primary", onclick: () => load() }, t("▶ Calcular", "▶ Compute")) as HTMLButtonElement;
     const phaseBox = el("div");
     const out = el("div", { class: "adn-col" });
     let seq = 0;
@@ -113,25 +113,25 @@ register({
         el("section", { class: "adn-card" },
           el("div", { class: "adn-h" }, el("b", {}, t("Como cada ativo se comportou em cada fase", "How each asset behaved in each phase")), el("span", { class: "adn-fill" }),
             el("span", {}, t("retorno a.a. · Sharpe", "annual return · Sharpe"))),
-          el("div", { class: "adn-scroll" }, el("table", { class: "adn-tbl" },
+          el("div", { class: "adn-scroll" }, el("table", { class: "grid" },
             el("thead", {}, el("tr", {}, el("th", {}, t("Ativo", "Asset")),
               ...PHASES.map((p) => el("th", { class: "n", style: p === now ? { color: PHASE_COLOR[p] } : {} }, `${t(...PHASE_NAME[p])} (${ph(p).n}m)`)))),
             el("tbody", {}, ...names.map((tk) => el("tr", {}, el("td", { title: label(tk) }, tk),
               ...PHASES.map((p) => {
                 const a = ph(p).assets?.[tk];
-                return el("td", { class: `n ${p === now ? "cur" : ""}`, style: p === now ? { background: "var(--accent-soft)" } : {} },
+                return el("td", { class: `n ${p === now ? "cur" : ""}` },
                   a?.ret == null ? "" : el("span", { class: a.ret > 0 ? "up" : a.ret < 0 ? "down" : "" }, sg(a.ret)),
                   a?.sharpe == null ? "" : el("span", { class: "m" }, ` · ${num(a.sharpe, 2)}`));
               }))),
               el("tr", {}, el("td", {}, "CDI"), ...PHASES.map((p) => el("td", { class: "n m" }, ph(p).cdi == null ? "" : pct(ph(p).cdi, 1)))))))),
         el("section", { class: "adn-card" },
           el("div", { class: "adn-h" }, el("b", {}, t("Carteiras de máximo Sharpe por fase", "Maximum-Sharpe portfolios by phase"))),
-          el("div", { class: "adn-scroll" }, el("table", { class: "adn-tbl" },
+          el("div", { class: "adn-scroll" }, el("table", { class: "grid" },
             el("thead", {}, el("tr", {}, el("th", {}, t("Fase", "Phase")), ...names.map((tk) => el("th", { class: "n", title: label(tk) }, tk)),
               el("th", { class: "n" }, t("Ret.", "Ret.")), el("th", { class: "n" }, "Vol"), el("th", { class: "n" }, "Sharpe"))),
             el("tbody", {}, ...PHASES.map((p) => {
               const ms = ph(p).portfolios?.MAXSHARPE;
-              return el("tr", { class: p === now ? "cur" : "" }, el("td", {}, chip(p)),
+              return el("tr", { class: p === now ? "sel" : "" }, el("td", {}, chip(p)),
                 ...names.map((tk) => el("td", { class: "n" }, ms ? pct(ms.weights[tk] ?? 0, 0) : "")),
                 el("td", { class: "n" }, ms ? pct(ms.ret, 1) : ""), el("td", { class: "n" }, ms ? pct(ms.vol, 1) : ""),
                 el("td", { class: "n" }, ms?.sharpe == null ? (ms ? "" : t(`${ph(p).n} meses: poucos`, `${ph(p).n} months: too few`)) : num(ms.sharpe, 2)));
@@ -140,13 +140,13 @@ register({
           el("div", { class: "adn-h" }, el("b", {}, t("Backtest walk-forward", "Walk-forward back-test")), el("span", { class: "adn-fill" }),
             el("span", {}, `${mmyy(d.backtest.months[0])}–${mmyy(d.backtest.months[d.backtest.months.length - 1])} · ${t("custo", "cost")} ${num(d.backtest.cost_bps, 0)} bps`)),
           legend(lines), lineChart(d.backtest.months.map(mmyy), lines, (x) => num(x, 2)),
-          el("table", { class: "adn-tbl" },
+          el("div", { class: "adn-scroll" }, el("table", { class: "grid" },
             el("thead", {}, el("tr", {}, ...[t("Estratégia", "Strategy"), "CAGR", t("Vol", "Vol"), "Sharpe", t("Queda máx.", "Max DD"), "Total"].map((x, i) => el("th", { class: i ? "n" : "" }, x)))),
             el("tbody", {}, ...SNAMES.map(([k, n]) => {
               const s = stats[k];
               return el("tr", {}, el("td", {}, t(...n)), el("td", { class: "n" }, pct(s.cagr, 1)), el("td", { class: "n" }, pct(s.vol, 1)),
                 el("td", { class: "n" }, k === "cdi" || s.sharpe == null ? "" : num(s.sharpe, 2)), el("td", { class: "n" }, pct(s.max_dd, 1)), el("td", { class: "n" }, pct(s.total, 0)));
-            }))),
+            })))),
           el("div", { class: "adn-note" }, t(`Pesos de cada mês calculados só com meses anteriores: ${d.backtest.phase_months} meses com a amostra da própria fase, ${d.backtest.fallback_months} com todos os meses (fase ainda rara).`,
                                              `Each month's weights from earlier months only: ${d.backtest.phase_months} months with the phase's own sample, ${d.backtest.fallback_months} with every month (phase still rare).`))),
         el("section", { class: "adn-card" }, el("div", { class: "adn-h" }, el("b", {}, t("Método e cuidados", "Method and caveats"))),
@@ -157,7 +157,7 @@ register({
     const kpi = (label: string, val: string, sub = "") => el("div", { class: "adn-kpi" }, el("span", {}, label), el("b", {}, val), sub ? el("small", {}, sub) : null);
 
     v.body.replaceChildren(el("div", { class: "adn" },
-      addonTop("Era", ["cria portfólios otimizados baseados no ciclo econômico", "builds portfolios optimised for the economic cycle"]),
+      addonTop("Era", ["cria portfólios otimizados baseados no ciclo econômico", "builds portfolios optimised for the economic cycle"], familyNav("ERA", v)),
       el("div", { class: "adn-body" },
         el("div", { class: "adn-col" },
           el("section", { class: "adn-card" },
@@ -170,8 +170,8 @@ register({
               el("label", {}, el("span", { class: "adn-lbl" }, "Σ"), cov),
               el("label", {}, el("span", { class: "adn-lbl" }, t("Custo (bps)", "Cost (bps)")), cost)),
             el("div", { class: "adn-row" }, btn,
-              el("button", { type: "button", class: "adn-btn", onclick: () => v.newTab?.({ fn: "CYCL", tails: [] }) }, "CYCL ›"),
-              el("button", { type: "button", class: "adn-btn", onclick: () => v.newTab?.({ fn: "PORTOPT", tails: tickers.value.toUpperCase().split(/[,;\s]+/).filter(Boolean) }) }, "PORTOPT ›"))),
+              el("button", { type: "button", class: "btn", onclick: () => v.newTab?.({ fn: "CYCL", tails: [] }) }, "CYCL ›"),
+              el("button", { type: "button", class: "btn", onclick: () => v.newTab?.({ fn: "PORTOPT", tails: tickers.value.toUpperCase().split(/[,;\s]+/).filter(Boolean) }) }, "PORTOPT ›"))),
           el("section", { class: "adn-card" }, el("div", { class: "adn-h" }, el("b", {}, t("Ciclo", "Cycle"))), phaseBox)),
         out)));
     load();

@@ -62,7 +62,7 @@
 .ivs-legend { display: flex; flex-wrap: wrap; gap: 4px; }
 .ivs-lg { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-sm);
   background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-xs); letter-spacing: 0; text-transform: none; cursor: pointer; }
-.ivs-lg i { display: inline-block; width: 10px; height: 3px; border-radius: 1px; }
+.ivs-lg i { display: inline-block; width: 10px; height: 3px; border-radius: calc(1px * var(--r-on, 1)); }
 .ivs-lg.off { opacity: .4; text-decoration: line-through; }
 .ivs-lg:hover { border-color: var(--accent); color: var(--text-primary); }
 

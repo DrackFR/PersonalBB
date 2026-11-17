@@ -115,7 +115,7 @@ select.dark-select.on { border-color: var(--accent); background-color: var(--acc
 /* toggle switch on a checkbox (references 7, 12) */
 input.switch {
   appearance: none; position: relative; display: inline-block; flex: none; width: 30px; height: 16px; margin: 0;
-  border: 0; border-radius: 8px; background: var(--switch-off); vertical-align: middle; cursor: pointer;
+  border: 0; border-radius: calc(8px * var(--r-on, 1)); background: var(--switch-off); vertical-align: middle; cursor: pointer;
   transition: background-color .15s ease;
 }
 input.switch::before {
@@ -249,7 +249,7 @@ table.grid.sized { table-layout: fixed; }
 table.grid.sized :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-select: none; }
 /* column reordering: drag a header; the blue line marks the drop position */
-.col-drop { position: fixed; z-index: 70; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.col-drop { position: fixed; z-index: 70; width: 2px; border-radius: calc(1px * var(--r-on, 1)); background: var(--accent); pointer-events: none; }
 table.grid th.col-moving { opacity: .55; }
 body.moving-col, body.moving-col * { cursor: grabbing !important; user-select: none; }
 
@@ -309,7 +309,7 @@ table.grid.stmt tr.tot > td { font-weight: 600; }
 .badge.info { background: var(--accent-soft); color: var(--accent); }
 .pill {
   display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 8px; border: 1px solid var(--border-strong);
-  border-radius: 9px; color: var(--text-secondary); font-size: var(--fs-xs); line-height: 1; white-space: nowrap; vertical-align: middle;
+  border-radius: calc(9px * var(--r-on, 1)); color: var(--text-secondary); font-size: var(--fs-xs); line-height: 1; white-space: nowrap; vertical-align: middle;
 }
 .pill.up { border-color: color-mix(in srgb, var(--up) 45%, transparent); background: var(--up-soft); }
 .pill.down { border-color: color-mix(in srgb, var(--down) 45%, transparent); background: var(--down-soft); }

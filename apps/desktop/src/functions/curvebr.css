@@ -18,9 +18,9 @@
 .cba-big.cba-steep { color: var(--up); }
 .cba-big.cba-inverted { color: var(--down); }
 .cba-big.cba-flat { color: var(--warn); }
-.cba-shape { padding: 1px 8px; border: 1px solid var(--border-strong); border-radius: 9px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.cba-shape { padding: 1px 8px; border: 1px solid var(--border-strong); border-radius: calc(9px * var(--r-on, 1)); color: var(--text-secondary); font-size: var(--fs-sm); }
 .cba-pbar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin: 6px 0; }
-.cba-track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--bg-active); }
+.cba-track { height: 6px; overflow: hidden; border-radius: calc(3px * var(--r-on, 1)); background: var(--bg-active); }
 .cba-fill { height: 100%; background: var(--accent); }
 .cba-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
 .cba-kv > div { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); }

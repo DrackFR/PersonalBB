@@ -6,7 +6,7 @@
 /* ---- command row: ☆ + shortcut buttons ---- */
 .fav-bar { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(760px, 46vw); }
 .fav-bar-list { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
-.tb-root .fav-sc { flex: none; height: 18px; max-width: 140px; padding: 0 5px; border-radius: 2px; background: var(--shortcut);
+.tb-root .fav-sc { flex: none; height: 18px; max-width: 140px; padding: 0 5px; border-radius: calc(2px * var(--r-on, 1)); background: var(--shortcut);
   color: var(--on-shortcut); font: 700 var(--fs-xs)/18px var(--stack-cmd); letter-spacing: .02em; text-transform: uppercase;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-root .fav-sc:hover { background: var(--shortcut-hover); }

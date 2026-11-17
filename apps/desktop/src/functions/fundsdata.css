@@ -15,7 +15,7 @@
 .fd-note.fd-warn { color: var(--warn); }
 .fd-err { color: var(--down); }
 .fd-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-secondary);
-  padding: 4px 8px; border: 1px dashed var(--border); border-radius: 6px; }
+  padding: 4px 8px; border: 1px dashed var(--border); border-radius: calc(6px * var(--r-on, 1)); }
 .fd-spin { width: 10px; height: 10px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%;
   animation: fd-spin 0.9s linear infinite; }
 @keyframes fd-spin { to { transform: rotate(360deg); } }
@@ -30,6 +30,6 @@ table.grid tr.fd-exited td { color: var(--text-muted); }
 .fd-reg b { font-weight: 600; color: var(--text-muted); }
 .fd-mix { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
 .fd-mixrow { display: grid; grid-template-columns: minmax(110px, auto) 1fr 44px; align-items: center; gap: 8px; }
-.fd-bar { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.fd-bar { height: 8px; background: var(--border); border-radius: calc(4px * var(--r-on, 1)); overflow: hidden; }
 .fd-bar i { display: block; height: 100%; background: var(--accent); }
 .fd-num { font-family: var(--stack-num); font-variant-numeric: tabular-nums; text-align: right; }

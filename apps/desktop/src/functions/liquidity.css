@@ -10,7 +10,7 @@
 .lq-chart { position: relative; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); overflow: hidden; }
 .lq-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; right: 70px; color: var(--text-secondary); font-size: var(--fs-sm); }
 .lq-sw { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.lq-sw i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.lq-sw i { display: inline-block; width: 9px; height: 9px; border-radius: calc(2px * var(--r-on, 1)); }
 .lq-unit { color: var(--text-muted); }
 .lq-note { padding: 2px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
 .lq-root .note { margin: 0; }
@@ -23,6 +23,6 @@
 .lq-prof { grid-column: span 2; min-width: 0; padding: 10px 12px; background: var(--bg-panel); }
 .lq-pr { display: grid; grid-template-columns: 56px minmax(0, 1fr) 40px; gap: 6px; align-items: center; margin-top: 3px; font-size: var(--fs-sm); }
 .lq-prl { color: var(--text-secondary); white-space: nowrap; }
-.lq-prt { height: 7px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; }
-.lq-prt i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.lq-prt { height: 7px; border-radius: calc(3px * var(--r-on, 1)); background: var(--bg-hover); overflow: hidden; }
+.lq-prt i { display: block; height: 100%; border-radius: calc(3px * var(--r-on, 1)); background: var(--accent); }
 .lq-prv { text-align: right; font-family: var(--stack-num); font-variant-numeric: tabular-nums; }

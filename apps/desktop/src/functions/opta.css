@@ -52,7 +52,7 @@ svg.opta-svg { display: block; width: 100%; height: auto; background: var(--char
 .opta-svg path.l-call { stroke: var(--up); }
 .opta-svg path.l-put { stroke: var(--down); }
 .opta-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 15px; }
-.opta-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 5px; border-radius: 1px; vertical-align: middle; }
+.opta-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 5px; border-radius: calc(1px * var(--r-on, 1)); vertical-align: middle; }
 .opta-legend i.b-call { height: 8px; background: var(--up); }
 .opta-legend i.b-put { height: 8px; background: var(--down); }
 .opta-legend i.l-net, .opta-legend i.m-pain { background: var(--series-2); }

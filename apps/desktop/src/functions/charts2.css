@@ -30,7 +30,7 @@
 .chart-info .ct-fold:hover { color: var(--text-primary); border-color: var(--text-muted); }
 .chart-info .ct-fold svg { width: 10px; height: 10px; }
 .chart-info.fold .chart-stats { display: none; }
-.ct-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 1px; background: var(--chart-line); vertical-align: -1px; }
+.ct-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: calc(1px * var(--r-on, 1)); background: var(--chart-line); vertical-align: -1px; }
 .ct-sw.cmp { width: 14px; height: 0; border-top: 2px dotted var(--chart-axis); border-radius: 0; background: none; vertical-align: middle; }
 .chart-info .chart-stats, .chart-info .chart-cursor {
   width: auto; max-width: none; padding: 0 0 0 19px; border: 0; border-radius: 0; background: none; font-size: var(--fs-sm);

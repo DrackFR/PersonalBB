@@ -29,7 +29,7 @@ input.acct-key-in { font-family: var(--fixed); letter-spacing: .06em; text-trans
 .acct-strength { margin: 6px 0 2px; }
 .acct-meter { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .acct-meter-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; flex: 1; }
-.acct-meter-bar i { height: 4px; border-radius: 2px; background: var(--border-strong); }
+.acct-meter-bar i { height: 4px; border-radius: calc(2px * var(--r-on, 1)); background: var(--border-strong); }
 .acct-meter-l { min-width: 110px; text-align: right; color: var(--text-secondary); }
 .acct-meter[data-score="1"] i:nth-child(-n + 1) { background: var(--down); }
 .acct-meter[data-score="2"] i:nth-child(-n + 2) { background: var(--warn); }

@@ -1,0 +1,33 @@
+/* PLUTO (pluto.ts): only what is specific to the screen; the rest is addon.css (family) and the kit (table.grid,
+   .field, .btn, .switch, .bar-fill). Tokens only, one rule set for both themes. */
+
+.pl-body { grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); }
+.pl-sw { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.pl-w { display: grid; grid-template-columns: minmax(0, 1fr) 72px; align-items: center; gap: 8px; margin-top: 4px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.pl-card { padding-bottom: 0; }
+.pl-card .adn-h .btn { height: 18px; padding: 0 6px; font-size: var(--fs-xs); letter-spacing: normal; text-transform: none; }
+.pl-count { color: var(--hdr-text); }
+.pl-table { margin: 0 -10px; max-height: calc(100vh - 260px); overflow: auto; }
+.pl-grid tbody tr:not(.pl-detail) { cursor: pointer; }
+.pl-grid td.pl-tk { font-weight: 500; }
+.pl-grid td.pl-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+
+/* z-score heat: tinted by sign, intensity --a set per cell (0–60%) */
+td.pl-heat { font-variant-numeric: tabular-nums; }
+td.pl-heat.pos { background: color-mix(in srgb, var(--heat-up) var(--a, 0%), transparent); }
+td.pl-heat.neg { background: color-mix(in srgb, var(--heat-down) var(--a, 0%), transparent); }
+
+/* detail drawer under the selected row */
+.pl-grid tr.pl-detail > td { height: auto; padding: 6px 10px 10px; background: var(--bg-sunken); white-space: normal; cursor: default; }
+.pl-grid tr.pl-detail:hover > td { background: var(--bg-sunken); }
+.pl-drawer .adn-row { margin: 0 0 6px; }
+.pl-drawer .adn-ai { margin: 0 0 6px; background: var(--bg-panel); }
+.pl-metrics { margin-top: 2px; background: var(--bg-panel); }
+.pl-metrics th { position: static; }
+.pl-metrics tr.pl-pil > td { background: var(--bg-raised); color: var(--text-primary); font-weight: 500; }
+.pl-metrics td.pl-ind { padding-left: 18px; }
+.pl-metrics td.pl-src { max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.pl-ai { color: var(--accent); }
+
+.pl-drop { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-muted); font-size: var(--fs-sm); }
+.pl-drop b { color: var(--text-secondary); font-weight: 500; }

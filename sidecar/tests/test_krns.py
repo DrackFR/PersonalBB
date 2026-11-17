@@ -299,16 +299,22 @@ class Feeds(unittest.TestCase):
                 mock.patch.object(K.bcb_site, "statements", return_value=[
                     {"meeting": 282, "date": "2026-11-04", "title": "Copom mantém a Selic", "selic": 13.75},
                     {"meeting": 281, "date": "2026-09-16", "title": "Copom reduz a Selic", "selic": 13.75 + 0.25}]), \
+                mock.patch.object(K.cbank, "_minutes", return_value=[{"meeting": 281, "date": "2026-09-16", "published": "2026-09-22", "title": "Ata 281"}]), \
                 mock.patch.object(K.cbank, "h_copom_doc", return_value={"blocks": [{"text": "Os riscos de alta para a inflação seguem elevados.", "h": False}]}):
             d = K.h_listener({})
         self.assertTrue(any("HTTP 503" in e for e in d["errors"]))
+        ata = next(x for x in d["items"] if x["key"] == "copom-ata-281")   # the minutes of the meeting that has them
+        self.assertEqual((ata["kind"], ata["published_at"], ata["basis"]), ("minutes", "2026-09-22T11:00:00Z", "text"))
+        self.assertFalse(any(x["key"] == "copom-ata-282" for x in d["items"]))  # not published yet: not invented
+        self.assertEqual(K.copom_key("copom-ata-281"), ("ata", 281))
+        self.assertEqual(K.copom_key("copom-282"), ("comunicado", 282))
         fomc = next(x for x in d["items"] if x["kind"] == "statement" and x["bank"] == "FED")
         self.assertEqual(fomc["stance"], "hawkish")
         self.assertEqual(fomc["basis"], "text")
         self.assertTrue(fomc["impact"]["assets"])
         other = next(x for x in d["items"] if x["kind"] == "other")
         self.assertEqual(other["basis"], "summary")    # discount-rate minutes: never fetched
-        copom = [x for x in d["items"] if x["bank"] == "BCB"]
+        copom = [x for x in d["items"] if x["bank"] == "BCB" and x["kind"] == "statement"]
         self.assertEqual(copom[0]["decision"]["chg_bp"], -25)   # 14.00 → 13.75: read as a dovish decision
         self.assertIsNone(copom[1]["decision"]["chg_bp"])        # no earlier statement: blank, not 0
         self.assertGreaterEqual(copom[0]["dove"], 3.0)          # the cut itself counts on the dovish side

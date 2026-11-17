@@ -45,7 +45,7 @@ table.grid.vol-params td:last-child { font-size: var(--fs-xs); white-space: norm
 .vols-cell small { margin-left: 1px; font-size: .6em; font-weight: 400; }
 .vols-cell.cur { outline: 1px solid var(--text-primary); outline-offset: -1px; }
 .vols-dur { margin-top: 8px; }
-.vols-sw { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+.vols-sw { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: calc(2px * var(--r-on, 1)); }
 .vols-tl { display: flex; flex-direction: column; grid-column: 1 / -1; min-height: 0; padding-top: 4px; border-top: 1px solid var(--border); }
 .vols-tl-date { color: var(--text-secondary); font-family: var(--stack-num); font-size: var(--fs-sm); }
 .vols-tl-canvas { display: block; flex: 1; width: 100%; min-height: 0; touch-action: none; }

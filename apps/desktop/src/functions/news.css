@@ -49,7 +49,7 @@
 :is(.nws-list tr.nws-imp td.nws-h, .nwr-h.nws-imp, .top-hl.nws-imp) { font-weight: 600; }
 /* relevance: five signal bars, lit up to the score (4 amber, 5 red) */
 .nws-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; vertical-align: middle; }
-.nws-bars i { display: block; width: 3px; border-radius: 1px; background: var(--border-strong); }
+.nws-bars i { display: block; width: 3px; border-radius: calc(1px * var(--r-on, 1)); background: var(--border-strong); }
 .nws-bars i.on { background: var(--text-secondary); }
 .nws-bars.s4 i.on { background: var(--warn); }
 .nws-bars.s5 i.on { background: var(--down); }

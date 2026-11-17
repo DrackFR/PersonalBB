@@ -1,6 +1,6 @@
 // DCF: equity valuation — FCFF discounted at the WACC for companies; residual income + Gordon DDM for banks and insurers.
 // Editable drivers (per year or as a fade), bear/base/bull shifts, sensitivity heat grids, reverse DCF and saved cases.
-import { api, post, qs } from "../api";
+import { API_BASE, api, post, qs } from "../api";
 import { register } from "../command";
 import { big, date, dateTime, num, pct, signClass, t } from "../format";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
@@ -341,6 +341,29 @@ register({
     asofIn.addEventListener("change", () => { st.asof = asofIn.value || undefined; if (!st.asof) st.mode = undefined; paintAsof(); shape = ""; schedule(0); });
     hybridIn.addEventListener("change", () => { st.mode = hybridIn.checked ? "hybrid" : undefined; schedule(0); });
     paintAsof();
+    // Excel model: the same inputs as on screen, as a workbook with live formulas (GET /api/dcf/<ticker>/xlsx, dcfxlsx.py).
+    const xlsxBtn = el("button", { class: "btn",
+      title: t("Baixa o modelo em Excel (.xlsx) com fórmulas vivas: premissas, FCF, avaliação, sensibilidade e notas, com as premissas da tela",
+               "Downloads the model as an Excel workbook (.xlsx) with live formulas: assumptions, FCF, valuation, sensitivity and notes, with the inputs on screen"),
+      onclick: async () => {
+        xlsxBtn.disabled = true;
+        try {
+          const res = await fetch(`${API_BASE}/api/dcf/${sec}/xlsx?${qs({ a: JSON.stringify(toA(st)), lang: t("pt", "en") })}`, { signal: v.signal });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err?.error ?? `HTTP ${res.status}`);
+          }
+          const a = el("a", { href: URL.createObjectURL(await res.blob()), download: `dcf_model_${sec.toUpperCase().replace(/[^A-Z0-9.-]+/g, "_")}.xlsx` });
+          document.body.append(a);
+          a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+          toast(t("Modelo Excel baixado", "Excel model downloaded"));
+        } catch (e) {
+          if ((e as any)?.name !== "AbortError") toast(t(`Modelo Excel: ${(e as Error).message}`, `Excel model: ${(e as Error).message}`), 6000);
+        } finally {
+          xlsxBtn.disabled = false;
+        }
+      } }, t("Modelo Excel", "Excel model")) as HTMLButtonElement;
     v.tool.replaceChildren(
       el("div", { class: "seg", role: "group", "aria-label": t("Cenário", "Scenario") }, ...scenBtns),
       el("span", { class: "tb-sep" }),
@@ -353,6 +376,7 @@ register({
       el("button", { class: "btn", onclick: () => { st = fresh(); loaded = null; paintScen(); paintAsof(); shape = ""; schedule(0); } }, t("Padrões", "Defaults")),
       seedBtn,
       el("button", { class: "btn", onclick: () => void first(true), title: t("Recarregar demonstrações, preço e WACC", "Reload filings, price and WACC") }, t("Atualizar", "Refresh")),
+      xlsxBtn,
       el("span", { class: "tb-spacer" }),
       el("button", { class: "btn ghost", onclick: () => v.run(`${sec} FFLD`),
                      title: t("Football field: faixas de valor por ação do DCF, múltiplos de pares, P/L próprio, analistas e preço (FFLD)",

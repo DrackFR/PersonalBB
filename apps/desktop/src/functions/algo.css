@@ -9,7 +9,7 @@
 .al-line { gap: 4px; }
 .al-run { min-width: 90px; }
 .al-run:disabled { opacity: .5; cursor: default; }
-.al-bar { display: none; width: 90px; height: 6px; overflow: hidden; border-radius: 3px; }
+.al-bar { display: none; width: 90px; height: 6px; overflow: hidden; border-radius: calc(3px * var(--r-on, 1)); }
 .al-bar.on { display: inline-block; }
 .al-bar-in { display: block; height: 100%; width: 0; transition: width .3s; }
 .al-state { min-width: 60px; text-align: right; }

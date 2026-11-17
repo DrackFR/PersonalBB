@@ -26,7 +26,7 @@
 .sg-axlab { font: 10.5px var(--sans); fill: var(--text-secondary); }
 .sg-tlab { font: 600 10.5px var(--sans); paint-order: stroke; stroke: var(--bg-panel); stroke-width: 3px; }
 .sg-trail:hover polyline { stroke-width: 2.6; }
-.sg-qchip { font-size: 10.5px; font-weight: 600; padding: 0 6px; border: 1px solid; border-radius: 4px; white-space: nowrap; }
+.sg-qchip { font-size: 10.5px; font-weight: 600; padding: 0 6px; border: 1px solid; border-radius: calc(4px * var(--r-on, 1)); white-space: nowrap; }
 .sg-arrow { display: inline-block; font-size: 13px; line-height: 1; color: var(--text-secondary); }
 
 /* ---- CORM: SVG heatmap + dendrogram, summary at the side */
@@ -41,7 +41,7 @@
 .sg-cval { font: 500 9.5px var(--stack-num); pointer-events: none; }
 .sg-side { display: flex; flex-direction: column; gap: 6px; }
 .sg-legend { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-muted); padding: 0 4px; }
-.sg-grad { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--heat-down), var(--bg-panel) 50%, var(--heat-up)); border: 1px solid var(--border); }
+.sg-grad { flex: 1; height: 8px; border-radius: calc(4px * var(--r-on, 1)); background: linear-gradient(90deg, var(--heat-down), var(--bg-panel) 50%, var(--heat-up)); border: 1px solid var(--border); }
 .sg-pair { padding: 6px; }
 .sg-pair-h { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .sg-pair-h b { color: var(--text-primary); }
@@ -54,7 +54,7 @@
 .sg-thr-l { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; font-size: 10.5px; color: var(--text-muted); }
 .sg-thr { width: 38px; text-align: right; }
 .sg-flags { display: inline-flex; gap: 3px; flex-wrap: wrap; }
-.sg-flag { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 3px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+.sg-flag { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: calc(3px * var(--r-on, 1)); border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
 .sg-flag.up { color: var(--up); border-color: color-mix(in srgb, var(--up) 50%, transparent); }
 .sg-flag.down { color: var(--down); border-color: color-mix(in srgb, var(--down) 50%, transparent); }
 .sg-flag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
@@ -67,13 +67,13 @@ td.sg-hot { color: var(--warn); font-weight: 600; }
 .sg-big { display: flex; align-items: center; gap: 10px; }
 .sg-score { font: 600 34px/1.05 var(--stack-num); }
 .sg-score small { font-size: 13px; color: var(--text-secondary); margin-left: 2px; font-weight: 400; }
-.sg-lvl { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 8px; border-radius: 4px; border: 1px solid; }
+.sg-lvl { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 8px; border-radius: calc(4px * var(--r-on, 1)); border: 1px solid; }
 .sg-comp { border-top: 1px solid var(--border); padding: 5px 0 4px; }
 .sg-comp.off { opacity: .6; }
 .sg-comp-h { display: flex; justify-content: space-between; font-size: 11.5px; }
 .sg-comp-h b { font: 600 13px var(--stack-num); }
-.sg-bar { height: 5px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; margin: 3px 0; }
-.sg-bar i { display: block; height: 100%; border-radius: 3px; }
+.sg-bar { height: 5px; border-radius: calc(3px * var(--r-on, 1)); background: var(--bg-hover); overflow: hidden; margin: 3px 0; }
+.sg-bar i { display: block; height: 100%; border-radius: calc(3px * var(--r-on, 1)); }
 .sg-comp-s { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .sg-comp-s span:last-child { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-eval { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px; padding: 6px; }

@@ -143,7 +143,7 @@ table.grid tr:hover .pf-rev, .pf-rev:focus { visibility: visible; }
 .pf-suite .tab .n { display: none; }
 .pf-tk { min-width: 8px; font-size: var(--fs-sm); opacity: .75; }
 .pf-tk.dot { width: 6px; min-width: 6px; height: 6px; margin: 0; opacity: 1; }
-.pf-exc { display: inline-flex; align-items: center; gap: 2px; align-self: center; height: 18px; margin: 0 6px; padding: 0 8px; border: 0; border-radius: 9px;
+.pf-exc { display: inline-flex; align-items: center; gap: 2px; align-self: center; height: 18px; margin: 0 6px; padding: 0 8px; border: 0; border-radius: calc(9px * var(--r-on, 1));
   background: var(--bg-panel); color: var(--text-secondary); font: inherit; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); cursor: pointer; }
 .pf-exc:hover { color: var(--text-primary); }
 .pf-exc[hidden] { display: none; }

@@ -741,6 +741,8 @@ def select_legs(template: str, direction: str, rows: list[dict], expiries: list[
     c2 = [r for r in rows if len(expiries) > 1 and r["expiry"] == expiries[1]]
     legs: list[dict] = []
     rules: list[dict] = []
+    notes: list[dict] = []
+    auto = not (p["sel"] or p["delta"] is not None or p["otm"] is not None)   # template default, not a user target
 
     def add(kind, qty, row, role):
         if row is None:
@@ -752,20 +754,49 @@ def select_legs(template: str, direction: str, rows: list[dict], expiries: list[
     def wing(side, K, up):
         return _pick_wing(c1, side, K, width, up)
 
+    def moved(side, was, now):
+        notes.append(_t(f"corpo ({side}) movido do strike {was:g} para {now:g}: {was:g} não tem strike elegível além "
+                        "dele para a asa (cadeia curta, comum a poucos dias do vencimento)",
+                        f"body ({side}) moved from strike {was:g} to {now:g}: {was:g} has no eligible strike beyond it "
+                        "for the wing (short chain, common a few days before expiry)"))
+
+    def body(side, *ups):
+        """_body; with the template's default target, kept to strikes that still have an eligible strike on each side
+        a wing needs (ups: True = above). Near expiry the far strikes have no price, so the plain pick can land on the
+        last one listed. A strike the user asked for (sel=, delta=, otm=) is never moved, and when no strike has room
+        for the wings the plain pick is returned: in both cases add() reports the missing wing."""
+        b, rule = _body(c1, side, spot, p, t["target"])
+        if b is None or auto is False or all(wing(side, b["strike"], up) for up in ups):
+            return b, rule
+        ok = [r for r in c1 if r["side"] == side and all(wing(side, r["strike"], up) for up in ups)]
+        if not ok:
+            return b, rule
+        b2, _ = _body(ok, side, spot, p, t["target"])
+        if b2 is None:              # e.g. a delta target and no strike with room has a delta
+            return b, rule
+        moved(side, b["strike"], b2["strike"])
+        return b2, rule
+
     if template in ("bull_call", "bear_call"):
-        b, rule = _body(c1, "call", spot, p, t["target"])
+        b, rule = body("call", True)
         s = 1 if template == "bull_call" else -1
         add("call", s, b, "body")
         add("call", -s, wing("call", b["strike"], True) if b else None, "wing")
         rules.append(rule)
     elif template in ("bear_put", "bull_put"):
-        b, rule = _body(c1, "put", spot, p, t["target"])
+        b, rule = body("put", False)
         s = 1 if template == "bear_put" else -1
         add("put", s, b, "body")
         add("put", -s, wing("put", b["strike"], False) if b else None, "wing")
         rules.append(rule)
     elif template in ("straddle", "iron_butterfly"):
-        K = _pick_atm_pair(c1, spot) if not (p["sel"] or p["delta"] is not None or p["otm"] is not None) else None
+        K = _pick_atm_pair(c1, spot) if auto else None
+        if K is not None and template == "iron_butterfly" and not (wing("put", K, False) and wing("call", K, True)):
+            ok = [r for r in c1 if wing("put", r["strike"], False) and wing("call", r["strike"], True)]
+            K2 = _pick_atm_pair(ok, spot)
+            if K2 is not None:
+                moved("call/put", K, K2)
+                K = K2
         if K is None:
             cb, rule = _body(c1, "call", spot, p, t["target"])
             K = cb["strike"] if cb else None
@@ -780,18 +811,19 @@ def select_legs(template: str, direction: str, rows: list[dict], expiries: list[
             add("call", 1, wing("call", K, True), "wing")
         rules.append(rule)
     elif template in ("strangle", "iron_condor"):
-        cb, rule = _body(c1, "call", spot, p, t["target"])
-        pb, _ = _body(c1, "put", spot, p, t["target"])
+        condor = template == "iron_condor"
+        cb, rule = body("call", True) if condor else _body(c1, "call", spot, p, t["target"])
+        pb, _ = body("put", False) if condor else _body(c1, "put", spot, p, t["target"])
         s = 1 if template == "strangle" else -1
         add("put", s, pb, "body")
         add("call", s, cb, "body")
-        if template == "iron_condor":
+        if condor:
             add("put", 1, wing("put", pb["strike"], False) if pb else None, "wing")
             add("call", 1, wing("call", cb["strike"], True) if cb else None, "wing")
         rules.append(rule)
     elif template in ("butterfly_call", "butterfly_put"):
         side = "call" if template == "butterfly_call" else "put"
-        b, rule = _body(c1, side, spot, p, t["target"])
+        b, rule = body(side, False, True)
         add(side, 1, wing(side, b["strike"], False) if b else None, "wing")
         add(side, -2, b, "body")
         add(side, 1, wing(side, b["strike"], True) if b else None, "wing")
@@ -817,7 +849,6 @@ def select_legs(template: str, direction: str, rows: list[dict], expiries: list[
     wpt, wen = ("informado", "given") if p["wing_abs"] else (f"{p['wing']:.1%} do spot", f"{p['wing']:.1%} of spot")
     rules.append(_t(f"asas: strike elegível mais próximo de K ± {width:.4g} ({wpt}), estritamente além de K",
                     f"wings: eligible strike nearest K ± {width:.4g} ({wen}), strictly beyond K"))
-    notes = []
     if template.startswith("calendar") and legs[0]["row"]["strike"] != legs[-1]["row"]["strike"]:
         notes.append(_t("strike da perna longa difere do da curta (não listado no 2º vencimento): na prática, uma diagonal",
                         "the long leg's strike differs from the short one's (not listed on the 2nd expiry): in effect a "

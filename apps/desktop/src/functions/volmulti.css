@@ -17,7 +17,7 @@
 .vc-vgrid { stroke-dasharray: 2 3; }
 .vc-ax { fill: var(--chart-axis); font-family: var(--stack-num); font-size: 9.5px; }
 .vc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 4px; color: var(--text-secondary); font-size: var(--fs-xs); }
-.vc-legend i { display: inline-block; width: 12px; height: 8px; margin-right: 5px; border-radius: 2px; vertical-align: 0; }
+.vc-legend i { display: inline-block; width: 12px; height: 8px; margin-right: 5px; border-radius: calc(2px * var(--r-on, 1)); vertical-align: 0; }
 .vc-legend i.ln { height: 2px; vertical-align: 3px; }
 .vc-legend i.dia { width: 7px; height: 7px; border-radius: 0; transform: rotate(45deg); }
 table.grid td.vc-now { color: var(--series-2); font-weight: 600; }
@@ -48,7 +48,7 @@ table.grid td.vc-now { color: var(--series-2); font-weight: 600; }
 .rm-key-r { line-height: 1.7; }
 .rm-key-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .rm-key-n:hover { color: var(--accent); }
-.rm-key-r i, .rm-asset i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
+.rm-key-r i, .rm-asset i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: calc(2px * var(--r-on, 1)); vertical-align: -1px; }
 .rm-key-sep { margin: 5px 0 3px; border-top: 1px solid var(--border); }
 .rm-reg { color: var(--text-secondary); font-size: var(--fs-xs); line-height: 1.5; }
 .rm-eye { padding: 0 2px; border: 0; background: none; color: var(--text-secondary); font-size: 12px; line-height: 1; cursor: pointer; }
@@ -62,4 +62,4 @@ table.grid td.vc-now { color: var(--series-2); font-weight: 600; }
 .vc-cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 @container (max-width: 760px) { .vc-cmp { grid-template-columns: minmax(0, 1fr); } }
 .vc-cmp .vc-note { margin-top: 6px; }
-.vc-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
+.vc-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: calc(2px * var(--r-on, 1)); vertical-align: -1px; }

@@ -17,7 +17,7 @@
 .fctr-kl { display: inline-flex; align-items: center; gap: 5px; }
 .fctr-kv { font-variant-numeric: tabular-nums; }
 .fctr-ks { font-variant-numeric: tabular-nums; }
-.fctr-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.fctr-sw { display: inline-block; width: 9px; height: 9px; border-radius: calc(2px * var(--r-on, 1)); flex: none; }
 
 .fctr-chart { position: relative; height: 300px; min-height: 220px; flex: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .fctr-box { position: absolute; inset: 0; }

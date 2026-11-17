@@ -185,6 +185,8 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
   --r-sm: 4px;   /* buttons, inputs, tabs, menu items */
   --r-md: 6px;   /* panels, menus, popovers */
   --r-lg: 10px;  /* cards (KPI tiles, provider rows), dialogs */
+  --r-on: 1;     /* 0 = square corners (Settings → Corners): the four radii above become 0 in appearance.css and every
+                    literal radius is written calc(Npx * var(--r-on, 1)); 50% / 999px shapes are round on purpose */
   --fs-scale: 1;       /* Settings → Geral → Font size (appearance.ts sets it on <html>); scales the type and the heights below */
   --h-ctl: calc(24px * var(--fs-scale));       /* buttons, inputs, selects, segments in toolbars */
   --h-ctl-lg: calc(30px * var(--fs-scale));    /* forms in dialogs / settings */

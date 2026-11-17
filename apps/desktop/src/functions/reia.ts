@@ -1,5 +1,5 @@
-// REIA — "faz backtest das suas hipóteses em minutos": an AI of the KRNS family, in a panel (tab) of its own, in the
-// Terminal Classic look (addon.css). Type the hypothesis in plain language: the AI (the user's Anthropic key, on a
+// REIA — "faz backtest das suas hipóteses em minutos": an AI of the KRNS family, in a panel (tab) of its own, with the
+// kit's controls and tables (layout in addon.css). Type the hypothesis in plain language: the AI (the user's Anthropic key, on a
 // click) translates it into HYPO's spec (hypo.py: /api/hypo/parse), which you check or edit; ▶ runs the event study
 // (/api/hypo/run, no AI): forward returns after the signal days with t / Welch / bootstrap p-values, effect size,
 // in/out-of-sample split, the "trade the signal" curve vs buy & hold and the multiple-testing caveats.
@@ -11,7 +11,7 @@ import { date, num, pct, t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
 import { el, fill } from "../ui";
-import { addonTop, legend, lineChart, skeleton } from "./addonkit";
+import { addonTop, familyNav, legend, lineChart, skeleton } from "./addonkit";
 
 type Spec = Record<string, any>;
 const base = { horizons: [1, 5, 10, 21], non_overlapping: true, years: 10, entry: "close", split: 0.7 };
@@ -46,17 +46,17 @@ register({
     const st = { spec: null as Spec | null, parsed: null as any, parseErr: "", parsing: false, running: false, result: null as any,
                  runErr: "", h: 0 };
 
-    const text = el("textarea", { class: "adn-ta", spellcheck: "false", "aria-label": t("Sua hipótese", "Your hypothesis"),
+    const text = el("textarea", { class: "field adn-wide", spellcheck: "false", "aria-label": t("Sua hipótese", "Your hypothesis"),
       placeholder: t("Ex.: PETR4 sobe na semana seguinte quando o Ibovespa cai mais de 2% num dia",
                      "E.g. PETR4 rises over the next week when the Ibovespa falls more than 2% in a day") }) as HTMLTextAreaElement;
-    const subject = el("input", { class: "adn-in", value: subj0, placeholder: t("ativo (opcional)", "security (optional)"), "aria-label": t("Ativo", "Security") }) as HTMLInputElement;
-    const specBox = el("textarea", { class: "adn-ta", spellcheck: "false", style: { minHeight: "120px", fontFamily: "var(--mono)" },
+    const subject = el("input", { class: "field adn-wide", value: subj0, placeholder: t("ativo (opcional)", "security (optional)"), "aria-label": t("Ativo", "Security") }) as HTMLInputElement;
+    const specBox = el("textarea", { class: "field adn-wide adn-code", spellcheck: "false",
                                      "aria-label": t("Especificação (JSON)", "Specification (JSON)") }) as HTMLTextAreaElement;
     const parseOut = el("div");
     const specOut = el("div");
     const resultBox = el("div", { class: "adn-col" });
-    const btnAi = el("button", { type: "button", class: "adn-btn ai", onclick: () => translate() }, t("✦ Traduzir com IA", "✦ Translate with AI")) as HTMLButtonElement;
-    const btnRun = el("button", { type: "button", class: "adn-btn primary", onclick: () => run() }, t("▶ Rodar backtest", "▶ Run back-test")) as HTMLButtonElement;
+    const btnAi = el("button", { type: "button", class: "btn ai", onclick: () => translate() }, t("✦ Traduzir com IA", "✦ Translate with AI")) as HTMLButtonElement;
+    const btnRun = el("button", { type: "button", class: "btn primary", onclick: () => run() }, t("▶ Rodar backtest", "▶ Run back-test")) as HTMLButtonElement;
 
     const setSpec = (sp: Spec | null) => {
       st.spec = sp;
@@ -142,11 +142,11 @@ register({
         el("section", { class: "adn-card" },
           el("div", { class: "adn-h" }, el("b", {}, t("Retorno futuro depois do sinal", "Forward return after the signal")), el("span", { class: "adn-fill" }),
             el("span", {}, t(`Bonferroni: p < ${num(r.bonferroni_alpha, 4)}`, `Bonferroni: p < ${num(r.bonferroni_alpha, 4)}`))),
-          el("div", { class: "adn-scroll" }, el("table", { class: "adn-tbl" },
+          el("div", { class: "adn-scroll" }, el("table", { class: "grid" },
             el("thead", {}, el("tr", {}, ...[t("Horizonte", "Horizon"), t("Eventos", "Events"), t("Média", "Mean"), t("Mediana", "Median"), t("Acerto", "Hit"),
               t("Média incond.", "Uncond. mean"), t("Excesso", "Excess"), "p Welch", "p bootstrap", "d", t("Fora amostra", "Out of sample")]
               .map((x, i) => el("th", { class: i ? "n" : "" }, x)))),
-            el("tbody", {}, ...hs.map((h, i) => el("tr", { class: i === st.h ? "cur" : "", style: { cursor: "pointer" }, onclick: () => { st.h = i; paintResult(); } },
+            el("tbody", {}, ...hs.map((h, i) => el("tr", { class: i === st.h ? "sel pick" : "pick", onclick: () => { st.h = i; paintResult(); } },
               el("td", {}, `${h.h} ${h.h === 1 ? t("pregão", "session") : t("pregões", "sessions")}`), el("td", { class: "n" }, num(h.n, 0)),
               el("td", { class: `n ${h.mean > 0 ? "up" : h.mean < 0 ? "down" : ""}` }, h.mean == null ? "" : `${sg(h.mean)}%`),
               el("td", { class: "n" }, h.median == null ? "" : `${sg(h.median)}%`), el("td", { class: "n" }, h.hit == null ? "" : pct(h.hit, 0)),
@@ -157,7 +157,8 @@ register({
               el("td", { class: "n" }, h.split?.oos?.mean == null ? "" : `${sg(h.split.oos.mean)}% (${h.split.oos.n})`))))))),
         eq ? el("section", { class: "adn-card" },
           el("div", { class: "adn-h" }, el("b", {}, t("Operar o sinal × comprar e segurar", "Trade the signal × buy & hold")), el("span", { class: "adn-fill" }),
-            ...hs.map((h, i) => el("button", { type: "button", class: `adn-btn${i === st.h ? " on" : ""}`, onclick: () => { st.h = i; paintResult(); } }, `${h.h}d`))),
+            el("div", { class: "seg sm", role: "group", "aria-label": t("Horizonte", "Horizon") },
+              ...hs.map((h, i) => el("button", { type: "button", "aria-pressed": String(i === st.h), onclick: () => { st.h = i; paintResult(); } }, `${h.h}d`)))),
           legend(lines), lineChart(dates.map((d) => date(d)), lines, (x) => num(x, 2)),
           el("div", { class: "adn-kpis" },
             kpi(t("Operações", "Trades"), num(eq.trades, 0), eq.win_rate == null ? "" : `${t("acerto", "hit")} ${pct(eq.win_rate, 0)}`),
@@ -170,7 +171,7 @@ register({
     const kpi = (label: string, val: string, sub = "", cls = "") => el("div", { class: "adn-kpi" }, el("span", {}, label), el("b", { class: cls }, val), sub ? el("small", {}, sub) : null);
 
     v.body.replaceChildren(el("div", { class: "adn" },
-      addonTop("Reia", ["faz backtest das suas hipóteses em minutos", "back-tests your hypotheses in minutes"]),
+      addonTop("Reia", ["faz backtest das suas hipóteses em minutos", "back-tests your hypotheses in minutes"], familyNav("REIA", v)),
       el("div", { class: "adn-body" },
         el("div", { class: "adn-col" },
           el("section", { class: "adn-card" },
@@ -182,11 +183,11 @@ register({
             parseOut),
           el("section", { class: "adn-card" },
             el("div", { class: "adn-h" }, el("b", {}, t("Exemplos (sem IA)", "Examples (no AI)"))),
-            el("div", { class: "adn-ex" }, ...EXAMPLES.map(([label, sp]) => el("button", { type: "button", class: "adn-btn",
+            el("div", { class: "adn-ex" }, ...EXAMPLES.map(([label, sp]) => el("button", { type: "button", class: "btn ghost",
               onclick: () => { text.value = t(...label); subject.value = sp.subject; fill(parseOut); setSpec(sp); run(); } }, t(...label))))),
           el("section", { class: "adn-card" },
             el("div", { class: "adn-h" }, el("b", {}, t("Especificação", "Specification")), el("span", { class: "adn-fill" }),
-              el("button", { type: "button", class: "adn-btn", onclick: () => v.newTab?.({ fn: "HYPO", security: st.spec?.subject, tails: [] }) }, t("HYPO ›", "HYPO ›"))),
+              el("button", { type: "button", class: "btn sm ghost", onclick: () => v.newTab?.({ fn: "HYPO", security: st.spec?.subject, tails: [] }) }, t("HYPO ›", "HYPO ›"))),
             specOut, specBox, el("div", { class: "adn-row" }, btnRun))),
         resultBox)));
     setSpec(null);

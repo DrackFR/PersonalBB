@@ -1,0 +1,48 @@
+/* ATHENA (athena.ts): what is specific to the debate screen; the rest comes from addon.css and the kit. Tokens only. */
+
+.ath-body { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.ath-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ath-ctl > .field:first-child { width: 110px; text-transform: uppercase; }
+.ath-ctl .ath-q { flex: 1; min-width: 200px; }
+.ath-ctl .ath-cost { margin-top: 0; }
+.ath-recent { margin-top: 6px; }
+.ath-recent:empty { display: none; }
+.ath-inl { display: inline; margin: 0 2px 0 0; }
+
+.ath-prog { gap: 10px; text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
+.ath-step { display: inline-flex; align-items: center; color: var(--hdr-text); white-space: nowrap; }
+
+.ath-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 760px) { .ath-cols { grid-template-columns: minmax(0, 1fr); } }
+.ath-side { border-left-width: 3px; }
+.ath-side.bull { border-left-color: var(--up); }
+.ath-side.bear { border-left-color: var(--down); }
+
+.ath-thesis { margin: 2px 0 6px; color: var(--text-primary); line-height: 1.4; }
+.ath-pt { padding: 3px 0; border-bottom: 1px solid var(--border-faint); }
+.ath-pt:last-child { border-bottom: 0; }
+.ath-pl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; line-height: 18px; }
+.ath-id { flex: none; color: var(--text-muted); font-size: var(--fs-xs); }
+.ath-id.bad, .ath-tg.bad { color: var(--warn); text-decoration: line-through; }
+.ath-tg { flex: none; color: var(--text-secondary); font-size: var(--fs-xs); }
+.ath-claim { flex: 1 1 60%; min-width: 0; }
+.ath-pt.uns .ath-claim { color: var(--text-muted); }
+.ath-why { margin: 0 0 2px; }
+
+.ath-f { height: 16px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); background: var(--bg-raised); color: var(--accent); font: inherit; font-size: var(--fs-xs); line-height: 14px; cursor: pointer; }
+.ath-f:hover { background: var(--accent-soft); }
+.ath-f.bad { border-style: dashed; background: transparent; color: var(--warn); text-decoration: line-through; cursor: default; }
+.ath-fxs:empty { display: none; }
+.ath-fx { margin: 2px 0 0 12px; padding: 1px 6px; border-left: 2px solid var(--accent); background: var(--bg-sunken); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+.ath-v.bull { color: var(--up); } .ath-v.bear { color: var(--down); }
+.ath-list { margin: 2px 0; padding-left: 16px; } .ath-list li { margin: 1px 0; }
+.ath-wrap, table.grid td.ath-wrap { white-space: normal; overflow-wrap: anywhere; }
+table.grid td.ath-wrap { height: auto; padding-top: 3px; padding-bottom: 3px; }
+
+.ath-pack > summary { cursor: pointer; list-style: none; margin-bottom: 0; }
+.ath-pack > summary::-webkit-details-marker { display: none; }
+.ath-pack[open] > summary { margin-bottom: 6px; }
+.ath-pack:not([open]) { padding-bottom: 0; }
+.ath-pack:not([open]) > summary { border-radius: var(--r-md); }
+.ath-packbox { max-height: 420px; overflow-y: auto; }

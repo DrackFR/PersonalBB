@@ -12,13 +12,13 @@
   color: var(--text-muted); opacity: .6; white-space: nowrap; }
 
 /* legend at the top right: Legenda | Tempo | Dur. */
-.rg-key { position: absolute; top: 6px; right: 62px; z-index: 3; padding: 4px 6px; border-radius: 4px; font-size: 10.5px;
+.rg-key { position: absolute; top: 6px; right: 62px; z-index: 3; padding: 4px 6px; border-radius: calc(4px * var(--r-on, 1)); font-size: 10.5px;
   background: color-mix(in srgb, var(--bg-panel) 82%, transparent); border: 1px solid var(--border); pointer-events: auto; }
 .rg-key-h, .rg-key-r { display: grid; grid-template-columns: minmax(70px, auto) 36px 40px; gap: 6px; align-items: center; }
 .rg-key-h { color: var(--text-muted); margin-bottom: 2px; }
 .rg-key-r { color: var(--text-primary); line-height: 1.55; font-variant-numeric: tabular-nums; }
 .rg-key-r span:nth-child(n+2), .rg-key-h span:nth-child(n+2) { text-align: right; }
-.rg-key-r i, .rg-hist-h i, .rg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.rg-key-r i, .rg-hist-h i, .rg-dot { display: inline-block; width: 8px; height: 8px; border-radius: calc(2px * var(--r-on, 1)); margin-right: 5px; vertical-align: 0; }
 
 /* cards */
 .rg-card { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised); padding: 7px 9px; min-width: 0; }
@@ -27,13 +27,13 @@
 .rg-big { display: flex; align-items: center; gap: 10px; }
 .rg-prob { font: 600 30px/1.05 var(--mono); color: var(--text-primary); }
 .rg-prob small { font-size: 14px; color: var(--text-secondary); margin-left: 2px; }
-.rg-chip { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 8px; border-radius: 4px; border: 1px solid; }
+.rg-chip { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 8px; border-radius: calc(4px * var(--r-on, 1)); border: 1px solid; }
 .rg-sub { font-size: 10.5px; color: var(--text-muted); margin: 2px 0 6px; }
 .rg-bars { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
 .rg-bar { display: grid; grid-template-columns: 62px minmax(0, 1fr) 34px; gap: 6px; align-items: center; font-size: 11px; }
 .rg-bl { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rg-bt { height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; }
-.rg-bt i { display: block; height: 100%; border-radius: 3px; }
+.rg-bt { height: 6px; border-radius: calc(3px * var(--r-on, 1)); background: var(--bg-hover); overflow: hidden; }
+.rg-bt i { display: block; height: 100%; border-radius: calc(3px * var(--r-on, 1)); }
 .rg-bv { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .rg-kv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 10px; border-top: 1px solid var(--border); padding-top: 5px; }
 .rg-kv div { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; min-width: 0; }
@@ -46,7 +46,7 @@
 .rg-mx { display: grid; gap: 3px; align-items: stretch; }
 .rg-mx-c, .rg-mx-r { font-size: 9.5px; font-weight: 700; letter-spacing: .4px; text-align: center; align-self: center; }
 .rg-mx-r { text-align: right; padding-right: 3px; }
-.rg-mx-v { display: flex; align-items: baseline; justify-content: center; padding: 7px 0; border-radius: 4px;
+.rg-mx-v { display: flex; align-items: baseline; justify-content: center; padding: 7px 0; border-radius: calc(4px * var(--r-on, 1));
   font: 700 14px/1 var(--mono); }
 .rg-mx-v small { font-size: 9px; font-weight: 400; margin-left: 1px; opacity: .8; }
 
@@ -57,7 +57,7 @@
 .rg-hist-h span { margin-left: auto; font-weight: 400; color: var(--text-muted); font-size: 10.5px; }
 .rg-hist-b { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; height: 54px; align-items: end; margin-top: 4px; }
 .rg-hcol { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-.rg-hcol i { display: block; min-height: 1px; border-radius: 2px 2px 0 0; opacity: .85; }
+.rg-hcol i { display: block; min-height: 1px; border-radius: calc(2px * var(--r-on, 1)) calc(2px * var(--r-on, 1)) 0 0; opacity: .85; }
 .rg-hn { font-size: 9.5px; color: var(--text-secondary); text-align: center; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .rg-hist-x { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 2px; }
 .rg-hist-x span { font-size: 9px; color: var(--text-muted); text-align: center; white-space: nowrap; overflow: hidden; }

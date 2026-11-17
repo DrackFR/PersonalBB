@@ -37,7 +37,7 @@
 }
 .nwr-kw::placeholder { color: var(--field-ph); }
 .nwr-kw:focus { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent); }
-.nwr-mark { border-radius: 2px; background: var(--warn-soft); color: var(--text-primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+.nwr-mark { border-radius: calc(2px * var(--r-on, 1)); background: var(--warn-soft); color: var(--text-primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
 
 /* Sidebar « | Open on site | Copy */
 .nwr-strip { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 var(--pad); border-bottom: 1px solid var(--border); }

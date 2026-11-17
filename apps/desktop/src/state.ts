@@ -33,6 +33,8 @@ export interface Settings {
   tabColor?: string;
   /** Shape of the tabs inside widgets (panel tabs, page tabs, tab strips; buttons and chips keep theirs). */
   tabShape?: "rounded" | "cut" | "square" | "pill" | "underline";
+  /** Corners of panels, cards, buttons, fields and menus: "square" removes every rounding (appearance.ts). */
+  corners?: "rounded" | "square";
   /** Active colour theme id ("default" = the plain dark/light tokens; built-ins and custom copies in appearance.ts). */
   colorTheme?: string;
   /** The user's own colour themes (copies of a built-in with edited colours). */

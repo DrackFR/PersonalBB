@@ -47,7 +47,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
    scrollbar-color switches them off for itself, so components should not set those. */
 ::-webkit-scrollbar { width: 8px; height: 8px; background: var(--sb-track); }
 ::-webkit-scrollbar-track { background: var(--sb-track); }
-::-webkit-scrollbar-thumb { min-width: 24px; min-height: 24px; border: 2px solid transparent; border-radius: 8px;
+::-webkit-scrollbar-thumb { min-width: 24px; min-height: 24px; border: 2px solid transparent; border-radius: calc(8px * var(--r-on, 1));
   background: var(--sb-thumb) padding-box; }
 ::-webkit-scrollbar-thumb:hover { border-width: 1px; background-color: var(--sb-thumb-hover); }
 ::-webkit-scrollbar-thumb:active { border-width: 1px; background-color: var(--sb-thumb-hover); }

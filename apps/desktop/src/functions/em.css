@@ -6,7 +6,7 @@
 .em-tool { flex: 1 1 auto; width: 100%; gap: 6px; }
 .em-pick { min-width: 0; }
 .em-legend { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-sm); }
-.em-key { display: inline-block; width: 10px; height: 10px; margin-left: 10px; border-radius: 1px; }
+.em-key { display: inline-block; width: 10px; height: 10px; margin-left: 10px; border-radius: calc(1px * var(--r-on, 1)); }
 .em-key.filed { background: var(--up); }
 .em-key.est { background: var(--text-primary); }
 

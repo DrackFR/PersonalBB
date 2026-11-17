@@ -5,7 +5,7 @@
 // table in × out of sample, Monte Carlo (block bootstrap) percentiles and histograms, walk-forward and the trades.
 // Layout and tokens follow BTST (quant.ts) and GARCH (vol.ts); every colour comes from the theme's CSS variables.
 import { AreaSeries, LineSeries, createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
-import { api, qs } from "../api";
+import { ApiError, api, post, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
@@ -388,7 +388,7 @@ function draw(v: View, d: any) {
         el("div", { class: "sect" }, sp ? t(`Métricas — período inteiro, dentro (${num(sp.is_sessions, 0)} pregões) e fora da amostra (${num(sp.oos_sessions, 0)})`,
                                             `Metrics — full period, in sample (${num(sp.is_sessions, 0)} sessions) and out of sample (${num(sp.oos_sessions, 0)})`)
                                          : t("Métricas", "Metrics")),
-        el("div", { class: "rb-x" }, table(mrows, mcols)), mcBlock) },
+        el("div", { class: "rb-x" }, table(mrows, mcols)), mcBlock, validationBlock(v, d)) },
     { label: "Walk-forward", disabled: !wfBlock.length, build: () => pg(...wfBlock) },
     { label: t(`Operações (${d.trades.length})`, `Trades (${d.trades.length})`), build: () => pg(
         el("div", { class: "sect rb-sect" }, t("Operações (mais recentes primeiro)", "Trades (most recent first)"),
@@ -409,4 +409,90 @@ function draw(v: View, d: any) {
   v.status({ source: `${d.source}${d.params.cash === "CDI" || d.cdi ? " · CDI: BCB SGS 12" : ""}`,
              base: `RBT · ${d.years}A · ${d.params.exec === "OPEN" ? t("abertura t+1", "open t+1") : t("fechamento t+1", "close t+1")} · ${d.params.cost}+${d.params.slip} bps`,
              ingested: d.computed_at, badge: "fresh", badgeText: t("calculado", "computed") });
+}
+
+// ------------------------------------------------------------------ validation (worker overfit.py, POST /api/overfit)
+
+/** Daily excess returns of the strategy over the CDI (or raw returns when there is no CDI), from the equity curves. */
+function excessReturns(d: any): number[] {
+  const eq: number[] = d.equity, cdi: number[] | null = d.cdi;
+  const out: number[] = [];
+  for (let i = 1; i < eq.length; i++) {
+    if (!eq[i - 1]) continue;
+    const r = eq[i] / eq[i - 1] - 1;
+    out.push(cdi && cdi[i - 1] ? r - (cdi[i] / cdi[i - 1] - 1) : r);
+  }
+  return out;
+}
+
+const VERDICT: Record<string, [string, string, string]> = {
+  pass: ["ok", "passa", "pass"], weak: ["warn", "fraco", "weak"], fail: ["error", "falha", "fail"],
+};
+
+/** PSR, deflated Sharpe, minimum track record, expected max Sharpe of the grid and PBO for this run. The request is
+ *  built from the payload already on screen (daily excess returns over the CDI; trials = the walk-forward grid). */
+function validationBlock(v: View, d: any): HTMLElement {
+  const box = el("div", { class: "rb-val" });
+  const grid: number | undefined = d.walk_forward?.grid;
+  const trials = grid && grid > 1 ? grid : 1;
+  const trialsWhy = grid && grid > 1
+    ? t(`${grid} = combinações da grade do walk-forward (WF); tentativas feitas à mão não entram na conta.`,
+        `${grid} = combinations in the walk-forward grid (WF); configurations you tried by hand are not counted.`)
+    : t("1 = só a regra exibida (ligue WF para contar a grade de parâmetros; tentativas feitas à mão não entram na conta).",
+        "1 = only the rule shown (turn WF on to count the parameter grid; configurations you tried by hand are not counted).");
+  const head = el("div", { class: "sect" }, t("Validação · o resultado é sorte?", "Validation · is the result luck?"));
+  box.append(head, el("div", { class: "note" }, t("calculando…", "computing…")));
+  const rets = excessReturns(d);
+  post("/api/overfit", { returns: rets, periods_per_year: 252, n_trials: trials, benchmark_sr: 0 }, {}, { signal: v.signal })
+    .then((r: any) => box.replaceChildren(head, ...validationBody(r, trials, trialsWhy, d.cdi != null)))
+    .catch((e: unknown) => {
+      if ((e as Error)?.name === "AbortError") return;
+      const missing = e instanceof ApiError && e.status === 404;
+      box.replaceChildren(head, el("div", { class: "note" }, missing
+        ? t("Validação indisponível: este worker ainda não tem a rota /api/overfit.", "Validation unavailable: this worker does not have the /api/overfit route yet.")
+        : t(`Validação indisponível: ${(e as Error)?.message ?? e}`, `Validation unavailable: ${(e as Error)?.message ?? e}`)));
+    });
+  return box;
+}
+
+function validationBody(r: any, trials: number, trialsWhy: string, excess: boolean): HTMLElement[] {
+  const badge = (vd: string | null | undefined) => {
+    const x = vd ? VERDICT[vd] : null;
+    return x ? el("span", { class: `badge ${x[0]}` }, t(x[1], x[2])) : "";
+  };
+  const p2 = (x: number | null | undefined) => (x == null ? "—" : num(x, 2));
+  const tile = (label: string, val: string, verdict: string | null | undefined, foot: string, title: string) =>
+    el("div", { class: "kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: "kpi-v rb-kv" }, val),
+      el("div", { class: "kpi-f rb-vf" }, badge(verdict), " ", foot));
+  const psr = r.psr ?? {}, dsr = r.dsr ?? {}, mt = r.min_track_record ?? {}, em = r.expected_max_sharpe ?? {}, pbo = r.pbo ?? {};
+  const why = (s: any) => (s?.reason ? t(s.reason.pt, s.reason.en) : "");
+  const tiles = el("div", { class: "kpis sm" },
+    tile("PSR", p2(psr.value), psr.verdict, `SR ${p2(psr.inputs?.sr_ann)} ${t("a.a.", "p.a.")}`,
+      t("Sharpe probabilístico: P(Sharpe verdadeiro > 0) dado o tamanho, a assimetria e a curtose da amostra (Bailey & López de Prado 2012)",
+        "Probabilistic Sharpe: P(true Sharpe > 0) given the sample's length, skewness and kurtosis (Bailey & López de Prado 2012)") + (why(psr) ? ` — ${why(psr)}` : "")),
+    tile(t("Sharpe deflacionado", "Deflated Sharpe"), p2(dsr.value), dsr.verdict, `N = ${num(trials, 0)}`,
+      t("PSR contra o Sharpe máximo esperado de N tentativas sem habilidade (Bailey & López de Prado 2014). ", "PSR against the expected maximum Sharpe of N zero-skill trials (Bailey & López de Prado 2014). ") + trialsWhy + (why(dsr) ? ` — ${why(dsr)}` : "")),
+    tile(t("Histórico mínimo", "Min. track record"), mt.value == null ? "—" : `${num(mt.years, 1)} ${t("anos", "yrs")}`, mt.verdict,
+      `${t("tem", "has")} ${r.n_obs == null ? "—" : num(r.n_obs / (r.periods_per_year || 252), 1)} ${t("anos", "yrs")}`,
+      t("Pregões necessários para 95% de confiança de Sharpe > 0 com os momentos desta amostra", "Sessions needed for 95% confidence that Sharpe > 0 with this sample's moments") + (why(mt) ? ` — ${why(mt)}` : "")),
+    tile(t("Sharpe máx. esperado", "Expected max Sharpe"), p2(em.value_ann), null, `${t("de", "of")} ${num(trials, 0)} ${t("tentativas", "trials")}`,
+      t("O melhor Sharpe anual que N tentativas sem habilidade mostrariam só por sorte (teorema da estratégia falsa)", "The best annual Sharpe N zero-skill trials would show by luck alone (false strategy theorem)")),
+    tile("PBO", p2(pbo.value), pbo.verdict, pbo.value == null ? t("falta a matriz", "matrix missing") : `${num(pbo.n_configs, 0)} ${t("config.", "configs")}`,
+      t("Probabilidade de sobreajuste por validação cruzada combinatória (Bailey, Borwein, López de Prado & Zhu 2017)", "Probability of backtest overfitting by combinatorially symmetric cross-validation (Bailey, Borwein, López de Prado & Zhu 2017)") + (why(pbo) ? ` — ${why(pbo)}` : "")));
+  const lines = [psr, dsr, mt, em].filter((s) => s?.reading).map((s) => el("div", {}, t(s.reading.pt, s.reading.en)));
+  if (pbo.reading) lines.push(el("div", {}, t(pbo.reading.pt, pbo.reading.en)));
+  else if (pbo.reason) lines.push(el("div", {}, `PBO: ${why(pbo)} ${t("O RBT ainda não devolve a série de cada combinação da grade.", "RBT does not return the series of each grid combination yet.")}`));
+  return [
+    tiles,
+    el("div", { class: "note info rb-vread" }, ...lines),
+    el("div", { class: "note" },
+      excess ? t("Entrada: retornos diários da estratégia em excesso ao CDI, 252 pregões/ano; fórmulas com o Sharpe diário, anualizado só para exibição. ",
+                 "Input: the strategy's daily returns in excess of the CDI, 252 sessions/year; formulas use the daily Sharpe, annualised for display only. ")
+             : t("Entrada: retornos diários da estratégia (sem CDI), 252 pregões/ano. ", "Input: the strategy's daily returns (no CDI), 252 sessions/year. "),
+      t(`Tentativas: ${trialsWhy} `, `Trials: ${trialsWhy} `),
+      em.var_source === "null_sampling" ? t("Variância dos Sharpes das tentativas suposta = 1/(T−1) (o RBT não devolve o Sharpe de cada combinação). ",
+                                            "Trial Sharpe variance assumed = 1/(T−1) (RBT does not return each combination's Sharpe). ") : "",
+      t("Limiares são convenções, não leis: PSR e DSR ≥ 0,95 passa, 0,5–0,95 fraco, < 0,5 falha; PBO ≤ 0,2 passa, 0,2–0,5 fraco, > 0,5 falha; histórico mínimo ≤ o real passa.",
+        "Thresholds are conventions, not laws: PSR and DSR ≥ 0.95 pass, 0.5–0.95 weak, < 0.5 fail; PBO ≤ 0.2 pass, 0.2–0.5 weak, > 0.5 fail; minimum track record ≤ the actual length passes.")),
+  ];
 }

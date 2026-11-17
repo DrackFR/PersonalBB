@@ -1,4 +1,4 @@
-// Appearance and workspace preferences (user captures, 2026-11-12): widget style, font, widget tab colour and shape,
+// Appearance and workspace preferences (user captures, 2026-11-12): widget style, corners, font, widget tab colour and shape,
 // colour themes (built-ins + the user's custom copies with a colour editor), and the workspace options (double-click
 // to fullscreen, snap windows to grid, grid size). The values live in `settings` (state.ts); applyAppearance() turns
 // them into attributes / variables on <html> that appearance.css and kit.css read, so CSS restyles every widget at once.
@@ -164,6 +164,7 @@ export function applyAppearance() {
   if (ws === "current") delete r.dataset.widgetStyle; else r.dataset.widgetStyle = ws;
   const shape = settings.tabShape ?? "rounded";
   if (shape === "rounded") delete r.dataset.tabShape; else r.dataset.tabShape = shape;
+  if (settings.corners === "square") r.dataset.corners = "square"; else delete r.dataset.corners;
   const css = [tabCss(), themeCss(activeTheme())].filter(Boolean).join("\n");
   if (css) {
     if (!styleEl) { styleEl = el("style", { id: "pbb-appearance" }); document.head.append(styleEl); }
@@ -199,7 +200,7 @@ window.addEventListener(THEME_SET, (e) => {
 
 // Another window (the settings window, a popped-out panel) changed them: follow it, so this window's next save of its
 // settings does not write the old values back.
-const KEYS = ["widgetStyle", "tabColor", "tabShape", "colorTheme", "customThemes", "dblFull", "gridSnap", "gridSize", "fontScale"] as const;
+const KEYS = ["widgetStyle", "tabColor", "tabShape", "corners", "colorTheme", "customThemes", "dblFull", "gridSnap", "gridSize", "fontScale"] as const;
 window.addEventListener("storage", (e) => {
   if (e.key !== "pbb.settings" || !e.newValue) return;
   let next: Partial<Settings>;
@@ -281,6 +282,11 @@ export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
           "Current keeps existing dividers. Quiet sections removes decorative rules. Single sheet also removes table gridlines and blends headers. Pane and control boundaries stay visible."),
         select(settings.widgetStyle ?? "current", WIDGET_STYLES.map(([v, l]) => [v, t(...l)]),
                (v) => { settings.widgetStyle = v; commit(); }, t("Estilo dos widgets", "Widget style"))),
+    row(t("Cantos", "Corners"),
+        t("Retos remove o arredondamento de painéis, dos cartões e painéis dentro deles, botões, campos, menus e diálogos. Pontos de status e marcadores redondos continuam redondos.",
+          "Square removes the rounding of panels, the cards and panels inside them, buttons, fields, menus and dialogs. Status dots and round markers stay round."),
+        select(settings.corners ?? "rounded", [["rounded", t("Arredondados (padrão)", "Rounded (Default)")], ["square", t("Retos", "Square")]],
+               (v) => { settings.corners = v; commit(); }, t("Cantos", "Corners"))),
     fontRow(row),
     fontSizeRow(row),
     row(t("Cor da aba nos widgets", "Widget tab colour"),

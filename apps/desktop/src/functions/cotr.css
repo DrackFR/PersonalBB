@@ -61,8 +61,8 @@
 .cotr-tbl .r { text-align: right; }
 .cotr-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .cotr-share b { font-weight: 500; }
-.cotr-bar { position: relative; width: 90px; height: 3px; background: var(--border); border-radius: 2px; }
-.cotr-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--text-secondary); border-radius: 2px; }
+.cotr-bar { position: relative; width: 90px; height: 3px; background: var(--border); border-radius: calc(2px * var(--r-on, 1)); }
+.cotr-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--text-secondary); border-radius: calc(2px * var(--r-on, 1)); }
 .cotr-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--text-secondary); }
 .cotr-legend i, .cotr-tipr i { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; }
 .cotr-chartwrap { position: relative; height: 330px; min-height: 240px; }

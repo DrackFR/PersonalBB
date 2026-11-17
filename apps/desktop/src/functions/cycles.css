@@ -35,7 +35,7 @@
 .cy-h { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: var(--fs-md); font-weight: 500; }
 .cy-h span { color: var(--text-muted); font-family: var(--stack-num); font-size: var(--fs-xs); font-weight: 400; }
 .cy-big { margin: 8px 0 4px; }
-.cy-chip { display: inline-block; padding: 1px 7px; border: 1px solid; border-radius: 9px; font-size: var(--fs-xs); font-weight: 500; letter-spacing: .03em; white-space: nowrap; }
+.cy-chip { display: inline-block; padding: 1px 7px; border: 1px solid; border-radius: calc(9px * var(--r-on, 1)); font-size: var(--fs-xs); font-weight: 500; letter-spacing: .03em; white-space: nowrap; }
 .cy-chip.big { padding: 3px 10px; border-radius: var(--r-sm); font-size: var(--fs); letter-spacing: .06em; }
 .cy-sub { margin: 3px 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .cy-lag { color: var(--warn); }
