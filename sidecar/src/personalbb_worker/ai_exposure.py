@@ -632,6 +632,12 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ee/([A-Za-z0-9.\-]+)$": PUBLIC,
         r"^/api/ee/([A-Za-z0-9.\-]+)/comps$": PUBLIC,
     },
+    # ANR / DES / W / COMP (EE-2): Yahoo's public analyst consensus (one ticker or a list of tickers); refresh=1 skips
+    # the cache (SIDE_EFFECT_WHEN)
+    "analyst": {
+        r"^/api/analyst/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/analyst$": PUBLIC,
+    },
     # DCFMC (W5-1): Monte Carlo over dcf.calc with the query's typed assumptions (never the saved cases); refresh=1
     # forces the DCF/WACC rebuild (SIDE_EFFECT_WHEN)
     "dcfmc": {
@@ -788,6 +794,9 @@ SIDE_EFFECT_WHEN = {
     # EE: refresh=1 forces the Yahoo consensus fetch past the cache (/comps: up to 11)
     r"^/api/ee/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     r"^/api/ee/([A-Za-z0-9.\-]+)/comps$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # ANR: refresh=1 forces Yahoo consensus fetches past the cache (the list form: up to 60)
+    r"^/api/analyst/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/analyst$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # DCFMC (W5-1): refresh=1 is passed to dcf.calc (DCF/WACC rebuild past the caches)
     r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # XSCR (W5-2): refresh=1 re-downloads every SEC frame of the query (1–5 MB each)

@@ -86,14 +86,15 @@ function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: s
   const label = (m: Metric) => t(m.pt, m.en);
   const basisTitle = (r: any, k: string) =>
     r.basis?.[k] === "computed" ? t("Calculado internamente a partir de campos da brapi", "Computed in-house from brapi fields")
-      : r.basis?.[k] === "provided" ? t("Fornecido pela brapi", "Provided by brapi") : undefined;
+      : r.basis?.[k] === "provided" ? t("Fornecido pela brapi", "Provided by brapi")
+      : r.basis?.[k] === "yahoo" ? t("Consenso do Yahoo Finance (a brapi não tinha)", "Yahoo Finance consensus (brapi had none)") : undefined;
   const cols: Col<any>[] = [
     { key: "ticker", label: "Ticker", title: (r) => r.name ?? undefined },
     { key: "name", label: t("Empresa", "Company") },
     ...metrics.map((m): Col<any> => ({
       key: m.key, label: m.third_party ? `${label(m)} ³` : label(m), num: m.kind !== "text", fmt: fmtBy(m.kind),
       cls: (_, r) => [r.basis?.[m.key] === "computed" ? "comp-calc" : "", m.third_party ? "comp-3p" : ""].join(" "),
-      title: (r) => [basisTitle(r, m.key), m.third_party ? t("Dado de terceiros (consenso via brapi)", "Third-party data (consensus via brapi)") : ""]
+      title: (r) => [basisTitle(r, m.key), m.third_party ? t("Dado de terceiros (consenso via brapi ou Yahoo)", "Third-party data (consensus via brapi or Yahoo)") : ""]
         .filter(Boolean).join(" · ") || undefined,
     })),
   ];

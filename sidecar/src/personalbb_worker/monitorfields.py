@@ -3,7 +3,8 @@
 Fundamentals and consensus come from the COMP machinery (brapi Pro modules, cached; computed in-house
 when brapi has only the inputs — same values as COMP and FLDS COMP_* fields). Sector, market cap and the
 day's traded value come from the B3 ranked list (movers.universe). Brazilian tickers only; US and crypto
-rows leave these columns blank.
+rows leave these columns blank — except the analyst consensus: what brapi leaves empty (and every non-B3 equity) comes
+from Yahoo Finance (analyst.py, cached per symbol), together with the YAHOO columns below.
 """
 
 from . import comps, movers
@@ -18,6 +19,16 @@ LIST = [("sector", "Setor", "Sector", "text", "Cadastro"), ("subsector", "Subset
         ("market_cap", "Valor de mercado", "Market cap", "money", "Cadastro"), ("traded", "Volume financeiro", "Traded value", "money", "Preço")]
 
 
+YAHOO = [  # analyst.compact keys (any market with Yahoo coverage)
+    ("forward_pe", "P/L 12M à frente (terceiros)", "Forward 12M P/E (third-party)", "multiple"),
+    ("eps_fy1", "LPA FY1 consenso (terceiros)", "FY1 EPS consensus (third-party)", "price"),
+    ("eps_rev_30d", "Revisão LPA FY1 30d (terceiros)", "FY1 EPS revision 30d (third-party)", "pct"),
+    ("buy_pct", "% recomendações de compra (terceiros)", "% buy ratings (third-party)", "pct"),
+]
+CONSENSUS = {"target_mean", "target_high", "target_low", "target_upside", "recommendation", "recommendation_mean",
+             "n_analysts"} | {k for k, *_ in YAHOO}
+
+
 def catalogue() -> list[dict]:
     """Every column W can show, with label, kind (for formatting) and group."""
     out = [{"key": k, "name": pt, "name_en": en, "kind": kind, "group": g} for k, pt, en, kind, g in BASE + LIST]
@@ -26,18 +37,22 @@ def catalogue() -> list[dict]:
             continue
         group = "Consenso (terceiros)" if "terceiros" in pt else "Fundamentos"
         out.append({"key": key, "name": pt, "name_en": en, "kind": kind, "group": group})
+    for key, pt, en, kind in YAHOO:
+        out.append({"key": key, "name": pt, "name_en": en, "kind": kind, "group": "Consenso (terceiros)"})
     return out
 
 
-EXTRA = {k for k, *_ in LIST} | {k for k, *_ in comps.METRICS}
+EXTRA = {k for k, *_ in LIST} | {k for k, *_ in comps.METRICS} | {k for k, *_ in YAHOO}
 
 
 def extras(tickers: list[str], fields: list[str]) -> dict[str, dict]:
     """{ticker: {field: value}} for the requested non-price fields (B3 tickers only)."""
     want = [f for f in fields if f in EXTRA]
     br = [t for t in tickers if "." not in t and not t.startswith("^")]
-    if not want or not br:
+    if not want:
         return {}
+    if not br:
+        return _yahoo({}, tickers, want)
     out: dict[str, dict] = {t: {} for t in br}
     by_t: dict[str, dict] = {}
     try:
@@ -60,6 +75,27 @@ def extras(tickers: list[str], fields: list[str]) -> dict[str, dict]:
                 out.setdefault(t, {}).update({k: row.get(k) for k in want if k in row})
         except Exception:
             pass  # no brapi Pro token or quota: fundamentals stay blank, prices still show
+    return _yahoo(out, tickers, want)
+
+
+def _yahoo(out: dict[str, dict], tickers: list[str], want: list[str]) -> dict[str, dict]:
+    """Consensus fields brapi left empty (and every non-B3 equity) from Yahoo."""
+    cons = [f for f in want if f in CONSENSUS]
+    if cons:
+        from . import analyst  # lazy: keeps the W route import light
+        ask = [t for t in tickers if not t.startswith("^") and not t.endswith((".CRYPTO", ".PERP"))
+               and any((out.get(t) or {}).get(f) is None for f in cons)]
+        try:
+            rows = analyst.batch(ask)
+        except Exception:  # noqa: BLE001 — Yahoo down: the columns stay blank
+            rows = {}
+        for t, y in rows.items():
+            if "error" in y:
+                continue
+            d = out.setdefault(t, {})
+            for f in cons:
+                if d.get(f) is None and y.get(f) is not None:
+                    d[f] = y[f]
     return {t: {k: v for k, v in d.items() if k in want} for t, d in out.items()}
 
 

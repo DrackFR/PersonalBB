@@ -90,6 +90,9 @@
   --shadow-window: 0 8px 24px rgba(0, 0, 0, .5);
   /* scrollbars */
   --sb-track: transparent; --sb-thumb: #333333; --sb-thumb-hover: #4a4a4a;
+  /* ASK's mascot (functions/aimascot.ts): always a white penguin; the line is his outline (none needed on dark) */
+  --mascot-body: #ffffff; --mascot-shade: #d6d6d3; --mascot-beak: #f2a444; --mascot-eye: #121212;
+  --mascot-line: transparent;
 }
 
 :root[data-theme="light"] {
@@ -167,6 +170,8 @@
   --shadow-pop: 0 10px 28px rgba(20, 20, 20, .16), 0 0 0 1px rgba(20, 20, 20, .05);
   --shadow-window: 0 6px 20px rgba(20, 20, 20, .14);
   --sb-track: transparent; --sb-thumb: #c9c9c4; --sb-thumb-hover: #a9a9a4;
+  --mascot-body: #ffffff; --mascot-shade: #e2e2de; --mascot-beak: #e8962e; --mascot-eye: #1a1a19;
+  --mascot-line: #3a3a38;
 }
 
 /* Colour-blind palette (:palette cb): only the direction tokens change, in either theme. */

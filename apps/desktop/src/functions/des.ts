@@ -321,6 +321,28 @@ register({
         const lastDiv = (dv?.items ?? []).filter((x: any) => x.rate != null && !/BONIF|DESDOB|GRUP|SPLIT/i.test(x.label ?? ""))
           .reduce((a: any, x: any) => (!a || (x.ex_date ?? "") > (a.ex_date ?? "") ? x : a), null);
         const total = d.consensus ? ["strongBuy", "buy", "hold", "sell", "strongSell"].reduce((a, k) => a + (d.consensus[k] ?? 0), 0) : 0;
+        // Analyst consensus: Yahoo Finance (/api/analyst: counts, mean target, upside, FY1 EPS), filled after the page
+        // draws; the Finnhub counts of /api/security show meanwhile and stay when Yahoo has nothing.
+        const anrBox = () => {
+          const fin = total ? [
+            kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), `${d.consensus.strongBuy + d.consensus.buy} / ${d.consensus.hold} / ${d.consensus.sell + d.consensus.strongSell}`),
+            kvRow(t("Analistas", "Analysts"), String(total), `(${d.consensus.period} · Finnhub)`)] : [];
+          const body = el("div", {}, ...(fin.length ? fin : [el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" },
+            /\.(CRYPTO|PERP)$/.test(sec) || sec.startsWith("^") ? t("Sem consenso na fonte", "No consensus from the source") : t("Buscando consenso…", "Fetching consensus…")))]));
+          if (!/\.(CRYPTO|PERP)$/.test(sec) && !sec.startsWith("^")) {
+            api<any>(`/api/analyst/${encodeURIComponent(sec)}`, { signal: v.signal }).then((a) => {
+              const r = a.rec ?? {}, tg = a.target ?? {}, fy1 = a.periods?.fy1;
+              const rows = [
+                r.buy != null ? kvRow(t("Compra/Neutro/Venda", "Buy/Hold/Sell"), `${r.buy}/${r.hold}/${r.sell}`, undefined, r.key ? `${t("Recomendação", "Rating")}: ${r.key}` : undefined) : null,
+                tg.mean != null ? kvRow(t("Alvo médio", "Mean target"), `${num(tg.mean, 2)}${tg.upside != null ? ` (${tg.upside > 0 ? "+" : ""}${num(tg.upside * 100, 1)}%)` : ""}`) : null,
+                fy1?.eps != null ? kvRow(t(`LPA ${fy1.label}`, `EPS ${fy1.label}`), `${num(fy1.eps, 2)}${fy1.currency && fy1.currency !== a.currency ? ` ${fy1.currency}` : ""}`, undefined,
+                  a.forward_pe != null ? t(`P/L 12M à frente ${num(a.forward_pe, 1)}x`, `Forward 12M P/E ${num(a.forward_pe, 1)}x`) : undefined) : null,
+                r.n != null ? kvRow(t("Analistas", "Analysts"), String(r.n), undefined, "Yahoo Finance") : null].filter(Boolean) as HTMLElement[];
+              if (rows.length) body.replaceChildren(...rows);
+            }).catch(() => { if (!fin.length) body.replaceChildren(el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, t("Sem consenso na fonte", "No consensus from the source")))); });
+          }
+          return box(boxHead(15, t("Consenso de analistas", "Analyst Consensus"), { label: "ANR", run: run("ANR") }), body);
+        };
         const id = s.market === "US" ? ["CIK", s.cik] : s.isin ? ["ISIN", s.isin] : ["CNPJ", s.cnpj ?? c.cnpj];
         const where = [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country ?? (!s.market && (s.cd_cvm || c.cd_cvm) ? "Brasil" : null)].filter(Boolean).join(", ");
         const siteText = site ? site.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
@@ -422,9 +444,7 @@ register({
             where ? kvRow(t("Sede", "Location"), where) : null,
             s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
             s.market === "US" ? kvRow("IPO", c.ipo ? date(c.ipo) : null) : kvRow(t("Controle", "Control"), c.control)),
-          box(boxHead(15, t("Consenso de analistas", "Analyst Consensus"), { label: "EST", run: run("EST") }),
-            total ? kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), `${d.consensus.strongBuy + d.consensus.buy} / ${d.consensus.hold} / ${d.consensus.sell + d.consensus.strongSell}`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, t("Sem consenso na fonte", "No consensus from the source"))),
-            total ? kvRow(t("Analistas", "Analysts"), String(total), `(${d.consensus.period})`) : null),
+          anrBox(),
           // FactSet consensus (filled after the page draws, when a FactSet key is saved; display only).
           el("div", { class: "des-fs", hidden: true }),
           box(boxHead(21, t("Negociação", "Trading")),

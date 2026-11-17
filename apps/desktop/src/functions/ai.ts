@@ -19,6 +19,8 @@ import { el, showError, toast } from "../ui";
 // aichart (show_chart/show_table cards, follow-up chips, screen awareness) loads with the first ASK render, not at
 // boot: ai.ts is a boot module (launchpad, journal… import its helpers), and aichart pulls in catchart.
 import type { OutSpec } from "./aichart";
+import { createMascot, moodFor } from "./aimascot";
+import { createOrb, type OrbState } from "./aiorb";
 type AiChart = typeof import("./aichart");
 // aipanel (AI panel drafts in the canvas, AF-3) loads with aichart on the first ASK render.
 import type { PanelOut } from "./aipanel";
@@ -407,33 +409,34 @@ function stepWhat(x: MdTool): string {
   return toolInfo(x).what || x.name || "";
 }
 
-/** The answer's steps: while it runs, one live line (pulsing dot + what is happening now, steps so far, elapsed time);
- *  when done, "Finished · N steps · S s" (answers from history: "N steps"). Expands to one row per data call: status
- *  dot, citation number, source, what was queried, as-of date, error text. */
-function stepsView() {
+/** The answer's steps: while it runs, a pill (agent-state orb + what is happening now, steps so far, elapsed time);
+ *  when done, one quiet line "Finished · N steps · S s" (answers from history: "N steps") with the orb at rest.
+ *  Expands to one row per data call: status dot, citation number, source, what was queried, as-of date, error text.
+ *  `onState` hears every orb state change (ASK's mascot follows the live answer). */
+function stepsView(onState?: (s: OrbState) => void) {
   let tools: MdTool[] = [];
   let live = t("pensando…", "thinking…");
   let ms: number | null = null;
   let done: { outcome: Outcome; ms: number | null } | null = null;
   let open = false;
-  const dot = el("i", { class: "dot info ai-live" });
+  const orb = createOrb("thinking", { size: 26, decorative: true });
   const label = el("span", { class: "ai-steps-t" });
-  const head = el("button", { class: "ai-steps-h", type: "button", "aria-expanded": "false",
+  const head = el("button", { class: "ai-steps-h ai-run", type: "button", "aria-expanded": "false",
                               onclick: () => { if (data().length) { open = !open; paint(); } } },
-    dot, label, icon("caret", "ai-steps-c", 1.8)) as HTMLButtonElement;
+    orb.el, label, icon("caret", "ai-steps-c", 1.8)) as HTMLButtonElement;
+  const setState = (s: OrbState, tone?: Parameters<typeof orb.set>[1]) => { orb.set(s, tone); onState?.(s); };
   const list = el("div", { class: "ai-steps-l", hidden: true });
   const root = el("div", { class: "ai-steps" }, head, list);
   const data = () => tools.filter((x) => !isAction(x.name));
   function paint() {
     const xs = data();
     const n = xs.length;
+    head.classList.toggle("ai-run", !done);
     if (!done) {
-      dot.className = "dot info ai-live";
       label.replaceChildren(live, el("span", { class: "ai-steps-n" }, [n ? nSteps(n) : "", ms != null && ms >= 1000 ? secs(ms) : ""].filter(Boolean).map((s) => ` · ${s}`).join("")));
       head.title = t("Etapas desta resposta", "Steps of this answer");
     } else {
       const failed = xs.some((x) => x.ok === false);
-      dot.className = `dot ${done.outcome === "ok" ? (failed ? "warn" : "ok") : done.outcome === "stopped" ? "" : "bad"}`;
       const word = done.outcome === "ok" ? t("Concluído", "Finished") : done.outcome === "stopped" ? t("Interrompido", "Stopped") : t("Com erro", "Failed");
       label.textContent = done.ms == null ? nSteps(n) : [word, ...(n ? [nSteps(n)] : []), secs(done.ms)].join(" · ");
       head.title = failed ? t("Algumas consultas falharam: abra para ver", "Some calls failed: open to see them") : n ? t("Ver as etapas", "Show the steps") : "";
@@ -458,9 +461,17 @@ function stepsView() {
   return {
     el: root,
     live(text: string) { if (text && text !== live) { live = text; if (!done) paint(); } },
+    /** What the agent is doing now (the orb's state) while the answer runs. */
+    state(s: OrbState) { if (!done) setState(s); },
     tick(elapsed: number) { ms = elapsed; if (!done) paint(); },
     set(xs: MdTool[]) { tools = xs; paint(); },
-    finish(outcome: Outcome, elapsed: number | null) { done = { outcome, ms: elapsed }; paint(); },
+    finish(outcome: Outcome, elapsed: number | null) {
+      done = { outcome, ms: elapsed };
+      const failed = data().some((x) => x.ok === false);
+      setState(outcome === "ok" ? "done" : outcome === "stopped" ? "idle" : "error", outcome === "ok" && failed ? "attention" : undefined);
+      if (elapsed == null) orb.hold();  // from history: a still frame
+      paint();
+    },
     /** A citation chip was clicked: open the list and flash the call's row. */
     focus(n: number) {
       open = true;
@@ -880,6 +891,10 @@ const MODE_KEY = "pbb.ask.mode";
 const MODE_SHORT: Record<AskMode, [string, string]> = { normal: ["Normal", "Normal"], fast: ["Rápido", "Fast"], deep: ["Profundo", "Deep"] };
 /** Outputs pane: open unless the user closed it (remembered), shown when .ai-main is at least this wide. */
 const CANVAS_KEY = "pbb.ask.canvas";
+/** Show ASK's mascot (the penguin): a local preference, on by default; the event tells open ASK panels at once. */
+const MASCOT_KEY = "pbb.ask.mascot";
+const MASCOT_EVENT = "pbb:ask-mascot";
+const mascotOn = () => load<boolean>(MASCOT_KEY, true) !== false;
 const CANVAS_MIN = 1100;
 const loadMode = (): AskMode => { const m = load<string>(MODE_KEY, "normal"); return m === "fast" || m === "deep" ? m : "normal"; };
 /** "Opus 5.5 · médio" for a mode, from the worker's status (ask_modes). */
@@ -1118,7 +1133,12 @@ register({
     // ---- consent card (AF-5.0): shown above the composer while status.consent.given is false; Send opens it
     const consentSlot = el("div", { class: "ai-consent-slot", hidden: true });
     let afterConsent: (() => void) | null = null;
-    function hideConsent() { consentSlot.hidden = true; consentSlot.replaceChildren(); afterConsent = null; }
+    let consentOrb: ReturnType<typeof createOrb> | null = null;
+    function hideConsent() {
+      consentSlot.hidden = true; consentSlot.replaceChildren(); afterConsent = null;
+      consentOrb?.destroy(); consentOrb = null;
+      if (agentNow === "waiting-approval") agentState("idle");
+    }
     /** `after`: what to do once the user agrees (the question Send was holding). */
     function showConsent(after?: () => void) {
       afterConsent = after ?? null;
@@ -1138,8 +1158,11 @@ register({
         }
       } }, t("Concordo e continuar", "I agree, continue")) as HTMLButtonElement;
       const no = el("button", { class: "btn", onclick: () => { hideConsent(); ta.focus(); } }, t("Agora não", "Not now")) as HTMLButtonElement;
+      consentOrb?.destroy();
+      consentOrb = createOrb("waiting-approval", { size: 28, decorative: true, className: "ai-consent-orb" });
+      agentState("waiting-approval");
       consentSlot.replaceChildren(el("div", { class: "card ai-consent", role: "region", "aria-label": t("Antes de usar a IA", "Before you use AI") },
-        el("div", { class: "card-h" }, el("b", {}, t("Antes de usar a IA", "Before you use AI"))),
+        el("div", { class: "card-h" }, el("b", {}, t("Antes de usar a IA", "Before you use AI")), consentOrb.el),
         el("div", { class: "ai-consent-body" },
           el("p", { class: "ai-consent-intro" }, t("O ASK e os outros recursos de IA enviam dados à Anthropic, a empresa por trás do Claude.",
                                                     "ASK and the other AI features send data to Anthropic, the company behind Claude.")),
@@ -1162,6 +1185,22 @@ register({
     window.addEventListener(CONSENT_EVENT, onConsentEvent);
     v.onDispose(() => window.removeEventListener(CONSENT_EVENT, onConsentEvent));
     const greet = el("div", { class: "ai-greet" });
+    // ---- the mascot: beside the greeting on the home, perched on the composer in the thread; both follow the agent
+    const mascHome = createMascot(4, { title: t("Olá!", "Hi!") });
+    const mascPerch = createMascot(2, { className: "ai-perch" });
+    const paintMascot = () => { mascHome.el.hidden = mascPerch.el.hidden = !mascotOn(); };
+    paintMascot();
+    window.addEventListener(MASCOT_EVENT, paintMascot);
+    v.onDispose(() => window.removeEventListener(MASCOT_EVENT, paintMascot));
+    let agentNow: OrbState = "idle";
+    /** The live answer's state (null: back to rest, the draft decides between idle and listening). */
+    function agentState(s: OrbState | null) {
+      if (s) agentNow = s;
+      const resting = !busy && agentNow !== "waiting-approval";
+      const st2: OrbState = resting && ta.value.trim() ? "listening" : resting && (agentNow === "listening" || !s) ? "idle" : agentNow;
+      for (const m of [mascHome, mascPerch]) m.set(moodFor(st2));
+    }
+    ta.addEventListener("input", () => { if (!busy && agentNow !== "waiting-approval") agentState(ta.value.trim() ? "listening" : "idle"); });
     const startsEl = el("div", { class: "ai-starts" });
     const recentEl = el("div", { class: "ai-recent" });
     function paintStarts() {
@@ -1174,7 +1213,7 @@ register({
     paintStarts();
     const home = el("div", { class: "ai-home" },
       el("div", { class: "ai-home-in" },
-        greet, boxSlot, startsEl, keyNote, recentEl,
+        el("div", { class: "ai-greet-row" }, mascHome.el, greet), boxSlot, startsEl, keyNote, recentEl,
         el("div", { class: "ai-home-foot" },
           el("button", { class: "btn ghost sm", onclick: () => guide() }, t("Primeiros passos", "Get Started")),
           el("button", { class: "btn ghost sm", onclick: () => whatsNew() }, t("Novidades", "What's New"), newsDot))));
@@ -1272,7 +1311,7 @@ register({
       ta.rows = 1;
       paintHint();
       keyNote.hidden = !st || !!st.key;
-      footIn.replaceChildren(down, keyNote, consentSlot, box, disc);
+      footIn.replaceChildren(down, mascPerch.el, keyNote, consentSlot, box, disc);
       main.replaceChildren(thread);
       grow();
       paintTabs();
@@ -1688,8 +1727,8 @@ register({
 
     /** One answer. q: the question it answers (Regenerate asks it again, with its context, as a new turn of the same
      *  conversation). */
-    function answerBlock(q?: { text: string; ctx?: any }) {
-      const steps = stepsView();
+    function answerBlock(q?: { text: string; ctx?: any }, live = false) {
+      const steps = stepsView(live ? agentState : undefined);
       const answer = el("div", { class: "ai-ans" });
       const sug = el("div", { class: "ai-sug" });
       const outs = el("div", { class: "aio-outs" });
@@ -2079,7 +2118,7 @@ register({
         attach = [];
         paintAttach();
       }
-      const b = answerBlock({ text, ctx });
+      const b = answerBlock({ text, ctx }, true);
       log.scrollTop = log.scrollHeight;
       let answer = "", progressText = "", raf = 0;
       const tools: MdTool[] = [];
@@ -2104,6 +2143,7 @@ register({
       };
       busy = new AbortController();
       paintSend();
+      b.steps.state("thinking");
       try {
         // The function catalogue goes with a conversation's first question (and once per panel render, in case the
         // build changed); the worker keeps it with the conversation for the follow-ups.
@@ -2118,22 +2158,25 @@ register({
             catalogueSent = true;
             if (isNew) refreshTabs();
           }
-          else if (ev.type === "text") { answer += ev.delta; b.steps.live(t("escrevendo a resposta…", "writing the answer…")); schedule(); }
-          else if (ev.type === "progress") { progressText += ev.delta; b.steps.live(progressText.split("\n").filter(Boolean).pop() ?? ""); }
-          else if (ev.type === "tool_start") { progressText = ""; b.steps.live(t("consultando dados…", "querying data…")); }
+          else if (ev.type === "text") { answer += ev.delta; b.steps.live(t("escrevendo a resposta…", "writing the answer…")); b.steps.state("streaming"); schedule(); }
+          else if (ev.type === "progress") { progressText += ev.delta; b.steps.live(progressText.split("\n").filter(Boolean).pop() ?? ""); b.steps.state("reasoning"); }
+          else if (ev.type === "tool_start") { progressText = ""; b.steps.live(t("consultando dados…", "querying data…")); b.steps.state("tool-call"); }
           else if (ev.type === "tool" && !isAction(ev.name)) {
             const x: MdTool = { id: ev.id, n: ev.n, name: ev.name, input: ev.input };
             tools.push(x);
             addTools([x], b.focusTool);
             const info = toolInfo(x);
             b.steps.live(`${t("consultando", "querying")} ${info.what === "SQL" || !info.what ? info.id : `${info.what} ${info.id}`}…`);
+            b.steps.state("tool-call");
             b.steps.set(tools);
           } else if (ev.type === "tool_result" && !isAction(ev.name)) {
             const x = tools.find((y) => y.id === ev.id);
             if (x) Object.assign(x, { ok: ev.ok, source: ev.source ?? null, asof: ev.asof ?? null, error: ev.error, rows: ev.rows, ms: ev.ms, n: ev.n ?? x.n });
+            if (!tools.some((y) => y.ok === undefined)) b.steps.state("tool-result");  // every call back: reading them
             b.steps.set(tools);
             if (answer) schedule();
           } else if (ev.type === "chart" || ev.type === "table" || ev.type === "panel") {
+            b.steps.state("streaming");
             b.addOutput({ ...ev, kind: ev.type }, true);  // a new output is selected in the canvas
             if (gap() < 60) log.scrollTop = log.scrollHeight;
           } else if (ev.type === "followups") b.setFollowups(ev.questions ?? []);
@@ -2347,6 +2390,9 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
     const port = el("input", { class: "switch", type: "checkbox", checked: s.allow_portfolio }) as HTMLInputElement;
     const web = el("input", { class: "switch", type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
     const auto = el("input", { class: "switch", type: "checkbox", checked: s.auto_actions !== false }) as HTMLInputElement;
+    // the mascot is a local preference: applied and saved at once, not on Save
+    const masc = el("input", { class: "switch", type: "checkbox", checked: mascotOn(), "aria-label": t("Mostrar o mascote", "Show the mascot"),
+                               onchange: () => { save(MASCOT_KEY, masc.checked); window.dispatchEvent(new Event(MASCOT_EVENT)); } }) as HTMLInputElement;
     // Cost allowances (AF-5.0): background AI (off; nothing uses it yet) and the ceiling per research report
     // ASK memory (AF-5.1): only a worker that reports status.memory has it; the switch is saved with the rest
     const hasMem = !!st.memory;
@@ -2410,6 +2456,10 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
       el("div", { class: "ai-set-note" },
         t("Esforço maior = respostas mais cuidadosas e mais tokens. A carteira, quando permitida, é enviada à Anthropic só nas perguntas que precisarem dela. Otimizar usa sempre o modelo mais barato, com esforço baixo.",
           "Higher effort = more careful answers and more tokens. When allowed, portfolio data is sent to Anthropic only for questions that need it. Optimize always uses the cheapest model at low effort.")),
+      el("div", { class: "sect ai-set-sect" }, t("Aparência", "Appearance")),
+      row(t("Mostrar o mascote", "Show the mascot"),
+          t("O pinguim ao lado da saudação e sobre a caixa de pergunta, que reage ao que o ASK está fazendo. Vale na hora, só neste computador.",
+            "The penguin beside the greeting and above the question box, reacting to what ASK is doing. Applies at once, on this computer only."), masc),
       el("div", { class: "sect ai-set-sect" }, t("Uso hoje", "Usage today")),
       el("div", { class: "ai-set-use" }, ...(st.by_feature.length ? st.by_feature.map((f: any) => el("div", { class: "kvt" }, el("span", {}, f.feature), el("span", {}, `${f.calls} ${t("chamadas", "calls")} · ${usd(f.cost)}`)))
                                              : [el("span", { class: "muted" }, "—")])),

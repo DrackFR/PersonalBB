@@ -272,6 +272,8 @@ def _build(ticker: str, peers: list[str], records: dict, list_by_t: dict, select
         raise LookupError(f"{ticker}: sem dados na brapi Pro" + (f" ({'; '.join(errors)})" if errors else ""))
     target = {**metrics(records[ticker], list_by_t.get(ticker)), "role": "target"}
     rows = [{**metrics(records[p], list_by_t.get(p)), "role": "peer"} for p in peers if p in records]
+    if source != fixtures.SOURCE:  # fictitious fixture tickers never go to Yahoo
+        yahoo_consensus([target, *rows], errors)
     med, mean, cnt = _stats(rows)
     ingested = [r["ingested_at"] for r in [target, *rows] if r.get("ingested_at")]
     return {
@@ -285,6 +287,31 @@ def _build(ticker: str, peers: list[str], records: dict, list_by_t: dict, select
         "ingested_at_max": max(ingested) if ingested else None,
         "stale": any(r.get("stale") for r in [target, *rows]),
     }
+
+
+def yahoo_consensus(rows: list[dict], errors: list[str]) -> None:
+    """Fill the third-party consensus fields brapi left empty from Yahoo (analyst.py, cached per symbol); the basis of
+    each filled field is "yahoo". Only rows with no brapi target are asked, so a full brapi answer costs nothing."""
+    from . import analyst  # lazy: analyst -> ee -> eeg import this module's peers lazily too
+    fails = 0
+    for r in rows:
+        if r.get("target_mean") is not None or not r.get("ticker"):
+            continue
+        try:
+            y = analyst.compact(analyst.snapshot(r["ticker"]))
+        except Exception:  # noqa: BLE001 — a Yahoo miss leaves the brapi row as it was
+            fails += 1
+            continue
+        basis = r.setdefault("basis", {})
+        for k in THIRD_PARTY:
+            if r.get(k) is None and y.get(k) is not None:
+                r[k] = y[k]
+                basis[k] = "yahoo"
+        if r.get("target_upside") is None and r.get("target_mean") and r.get("price"):
+            r["target_upside"] = r["target_mean"] / r["price"] - 1
+            basis["target_upside"] = "yahoo"
+    if fails:
+        errors.append(f"consenso Yahoo indisponível para {fails} ativo(s)")
 
 
 def comps(ticker: str, peers=None, n: int = 8, force: bool = False) -> dict:

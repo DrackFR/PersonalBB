@@ -13,6 +13,13 @@ from personalbb_worker.sources import brapi, brapi_pro
 B = 1e9
 
 
+def setUpModule():
+    # COMP fills empty brapi consensus from Yahoo (comps.yahoo_consensus): never over the network here.
+    p = mock.patch("personalbb_worker.analyst.snapshot", side_effect=LookupError("sem rede nos testes"))
+    p.start()
+    unittest.addModuleCleanup(p.stop)
+
+
 def quote_result(sym, price=10.0, mcap=10 * B, ks=None, fd=None, inc=None, bal=None, requested=None):
     r = {"symbol": sym, "shortName": sym, "longName": f"{sym} SA", "currency": "BRL",
          "regularMarketPrice": price, "marketCap": mcap,
@@ -316,6 +323,22 @@ class BrapiRangeTest(unittest.TestCase):
         self.assertIn("range=max", g.call_args[0][0])
         self.assertEqual(d["range"], "max")
         self.assertEqual(d["bars"], 1)
+
+
+class YahooConsensusTest(unittest.TestCase):
+    def test_fills_only_what_brapi_left_empty(self):
+        y = {"target_mean": 30.0, "target_high": 40.0, "target_low": 20.0, "target_upside": 0.5, "recommendation": "buy",
+             "recommendation_mean": 2.0, "n_analysts": 9}
+        rows = [{"ticker": "AAA3", "price": 20.0, "target_mean": None, "recommendation": None, "basis": {}},
+                {"ticker": "BBB3", "price": 10.0, "target_mean": 12.0, "basis": {"target_mean": "provided"}}]
+        errors = []
+        with mock.patch("personalbb_worker.analyst.snapshot", return_value={}) as snap,              mock.patch("personalbb_worker.analyst.compact", return_value=y):
+            comps.yahoo_consensus(rows, errors)
+        snap.assert_called_once_with("AAA3")           # BBB3 already had a brapi target
+        self.assertEqual(rows[0]["target_mean"], 30.0)
+        self.assertEqual(rows[0]["basis"]["target_mean"], "yahoo")
+        self.assertEqual(rows[1]["target_mean"], 12.0)
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

@@ -113,9 +113,25 @@ register({
         consNote = `FactSet: ${(e as Error).message}`;
       }
     }
+    // No FactSet numbers: Yahoo's consensus for the current and next fiscal year (EPS and sales only), display only too.
+    let consSrc = "FactSet";
+    if (!fixture && !cons.length) {
+      try {
+        const a = await api<any>(`/api/analyst/${encodeURIComponent(sec)}`, { signal: v.signal });
+        for (const p of [a.periods?.fy1, a.periods?.fy2]) {
+          const fy = p?.label ? 2000 + Number(String(p.label).slice(2)) : NaN;
+          if (!Number.isFinite(fy) || (p.currency && d.currency && p.currency !== d.currency)) continue;  // VALE3: USD estimates
+          if (p.eps != null) cons.push({ metric: "lpa", period: String(fy), value: p.eps });
+          if (p.revenue != null) cons.push({ metric: "receita", period: String(fy), value: p.revenue });
+        }
+        if (cons.length) { consSrc = "Yahoo"; consNote = t("Consenso do Yahoo Finance (LPA e receita; só exibição, não exportado).", "Yahoo Finance consensus (EPS and sales; display only, not exported)."); }
+      } catch (e) {
+        if ((e as any)?.name === "AbortError") return;
+      }
+    }
     const consFor = (metric: string | null, fy: number): Est | null => {
       const c = metric ? cons.find((i) => i.metric === metric && i.period === String(fy)) : null;
-      return c ? { period: String(fy), value: c.value, source: "FactSet" } : null;
+      return c ? { period: String(fy), value: c.value, source: consSrc } : null;
     };
     const userFor = (list: Est[], period: string): Est | null =>
       list.filter((e) => e.period === period).sort((a, b) => (b.as_of ?? "").localeCompare(a.as_of ?? ""))[0] ?? null;

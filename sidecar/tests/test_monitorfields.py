@@ -30,6 +30,17 @@ class MonitorFieldsTest(unittest.TestCase):
             self.assertEqual(monitorfields.extras(["PETR4"], ["last", "r1d"]), {})
         u.assert_not_called()
 
+    def test_consensus_from_yahoo_for_any_market(self):
+        rows = {"AAPL.US": {"ticker": "AAPL.US", "target_mean": 330.0, "forward_pe": 31.2, "buy_pct": 0.6},
+                "MSFT.US": {"ticker": "MSFT.US", "error": "no data"}}
+        with mock.patch("personalbb_worker.analyst.batch", return_value=rows) as b:
+            out = monitorfields.extras(["AAPL.US", "MSFT.US", "BTC.CRYPTO"], ["target_mean", "forward_pe", "last"])
+        b.assert_called_once_with(["AAPL.US", "MSFT.US"])  # crypto is never asked
+        self.assertEqual(out["AAPL.US"], {"target_mean": 330.0, "forward_pe": 31.2})
+        self.assertNotIn("MSFT.US", out)
+        keys = {f["key"] for f in monitorfields.catalogue()}
+        self.assertTrue({"forward_pe", "eps_fy1", "eps_rev_30d", "buy_pct"} <= keys)
+
 
 if __name__ == "__main__":
     unittest.main()

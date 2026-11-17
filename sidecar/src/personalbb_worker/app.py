@@ -723,6 +723,7 @@ ROUTE_MODULES = (
     "earnmatrix",  # EM: earnings matrix — one figure by fiscal quarter × year, growth, multiples inputs (EM-1)
     "eeg",  # EEG: earnings estimates graph — consensus per fiscal period over time vs price (EEG-1)
     "ee",  # EE: earnings & estimates — last/next report, consensus vs actuals, coverage, review (EE-1)
+    "analyst",  # ANR + DES/W/COMP: Yahoo analyst consensus, recommendations, targets, rating changes (EE-2)
 )
 
 

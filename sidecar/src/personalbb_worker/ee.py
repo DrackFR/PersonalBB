@@ -36,8 +36,9 @@ from . import config, eeg, fixtures
 from .net import SourceError, now_iso
 from .sources import yahoo
 
+# Shared with analyst.py (ANR, DES, W, COMP): one cached quoteSummary answer per symbol serves them all.
 MODULES = ("earningsTrend", "earnings", "defaultKeyStatistics", "price", "calendarEvents", "financialData",
-           "recommendationTrend", "summaryDetail")
+           "recommendationTrend", "summaryDetail", "upgradeDowngradeHistory")
 FILED = (("SALES", "revenue"), ("NI", "net_income"), ("EBIT", "operating_profit"), ("EBITDA", "ebitda"),
          ("EPS", "eps_gaap"))
 MATCH_DAYS = 10
@@ -102,6 +103,11 @@ def valuation(view: dict, price: float | None, res: dict, today: date) -> dict:
     by_rel = {p["rel"]: p for p in view["periods"]}
     y0, y1 = by_rel.get("0y"), by_rel.get("+1y")
     f_eps, w = None, None
+    # Some names have the EPS consensus in another currency than the price (VALE3: USD estimates, BRL price): no P/E then.
+    cur = view.get("currency")
+    same = lambda p: p is not None and (not p.get("currency") or not cur or p["currency"] == cur)  # noqa: E731
+    y0 = y0 if same(y0) else None
+    y1 = y1 if same(y1) else None
     if y0 and y0["eps"]["current"] is not None:
         w = _fy_fraction_left(y0["end"], today)
         if y1 and y1["eps"]["current"] is not None:

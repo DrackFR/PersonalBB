@@ -427,3 +427,69 @@ textarea.ai-docq { width: 100%; min-height: 48px; margin-bottom: 6px; }
 .ai-mem-in { flex: 1; min-width: 0; }
 .ai-mem-ct { flex: none; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ai-mem-set .ai-mem-err { margin-top: 6px; }
+
+/* ------------------------------------------------------------------ agent-state orb (aiorb.ts) and mascot (aimascot.ts) */
+.ai-orb { position: relative; display: inline-block; flex: none; width: var(--orb, 32px); height: var(--orb, 32px); }
+.ai-orb > canvas { display: block; width: 100%; height: 100%; }
+/* live answer: the step line becomes a pill (orb + what is happening now), back to one quiet line when done */
+.ai-steps-h .ai-orb { --orb: 16px; margin: 0 -2px 0 -1px; }
+.ai-steps-h.ai-run { height: 36px; margin-left: 0; padding: 0 16px 0 6px; gap: 9px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg-raised); color: var(--text-secondary); font-size: var(--fs); }
+.ai-steps-h.ai-run .ai-orb { --orb: 26px; margin: 0; }
+.ai-steps-h.ai-run.ai-has:hover, .ai-steps-h.ai-run.ai-has:focus-visible { background: var(--bg-hover); }
+.ai-steps-h.ai-run .ai-steps-n { color: var(--text-muted); }
+/* consent card: the orb waits with you, at the right of the title (the kit's card-h note slot) */
+.ai-consent-orb { --orb: 22px; margin: -4px 0; }
+
+/* mascot: 16 × 14 SVG pixels; white body, ink outline only where the theme asks for one */
+.ai-masc[hidden] { display: none; }
+.ai-masc { display: inline-flex; flex: none; line-height: 0; cursor: default; user-select: none;
+  filter: drop-shadow(1px 0 0 var(--mascot-line)) drop-shadow(-1px 0 0 var(--mascot-line)) drop-shadow(0 1px 0 var(--mascot-line)) drop-shadow(0 -1px 0 var(--mascot-line)); }
+.ai-masc svg { display: block; overflow: visible; }
+.ai-masc-w, .ai-masc-fl { fill: var(--mascot-body); }
+.ai-masc-s { fill: var(--mascot-shade); }
+.ai-masc-beak, .ai-masc-feet { fill: var(--mascot-beak); }
+.ai-masc-eyes { fill: var(--mascot-eye); }
+.ai-masc :is(.ai-masc-head, .ai-masc-body, .ai-masc-eyes, .ai-masc-feet) { transform-box: fill-box; transform-origin: 50% 100%; }
+.ai-masc .ai-masc-fll { transform-box: fill-box; transform-origin: 100% 0; }
+.ai-masc .ai-masc-flr { transform-box: fill-box; transform-origin: 0 0; }
+.ai-masc-eh, .ai-masc-ef { display: none; }
+.ai-masc[data-mood="done"] .ai-masc-eo, .ai-masc[data-mood="error"] .ai-masc-eo { display: none; }
+.ai-masc[data-mood="done"] .ai-masc-eh, .ai-masc[data-mood="error"] .ai-masc-ef { display: inline; }
+/* idle: a blink every few seconds */
+.ai-masc-eo { animation: ai-masc-blink 5.2s steps(1) infinite; }
+@keyframes ai-masc-blink { 0%, 95% { transform: none; } 96%, 98% { transform: scaleY(.5); } }
+/* listening: eyes down towards the composer, flippers up */
+.ai-masc[data-mood="listening"] .ai-masc-eo { transform: translateY(1px); animation: none; }
+.ai-masc[data-mood="listening"] .ai-masc-fll { transform: rotate(25deg); }
+.ai-masc[data-mood="listening"] .ai-masc-flr { transform: rotate(-25deg); }
+/* working: waddles in place */
+.ai-masc[data-mood="working"] .ai-masc-head { animation: ai-masc-waddle .5s steps(1) infinite; transform-origin: 50% 100%; }
+.ai-masc[data-mood="working"] .ai-masc-la { animation: ai-masc-step .5s steps(1) infinite; }
+.ai-masc[data-mood="working"] .ai-masc-lb { animation: ai-masc-step .5s steps(1) infinite .25s; }
+@keyframes ai-masc-waddle { 0% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes ai-masc-step { 0% { transform: none; } 50% { transform: translateY(-1px); } }
+/* writing: a slow nod, eyes on the text */
+.ai-masc[data-mood="writing"] .ai-masc-head { animation: ai-masc-bob .8s steps(1) infinite; }
+.ai-masc[data-mood="writing"] .ai-masc-eo { transform: translateY(1px); animation: none; }
+@keyframes ai-masc-bob { 0% { transform: none; } 50% { transform: translateY(-1px); } }
+/* waiting for you: head tilted */
+.ai-masc[data-mood="waiting"] .ai-masc-head { transform: rotate(-8deg); transform-origin: 50% 80%; }
+/* done: one hop, flippers flap */
+.ai-masc[data-mood="done"].ai-masc-go .ai-masc-body { animation: ai-masc-hop .55s cubic-bezier(.3, .7, .4, 1) 1; }
+.ai-masc[data-mood="done"].ai-masc-go .ai-masc-fll { animation: ai-masc-flapl .55s steps(1) 1; }
+.ai-masc[data-mood="done"].ai-masc-go .ai-masc-flr { animation: ai-masc-flapr .55s steps(1) 1; }
+@keyframes ai-masc-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-3px); } 70% { transform: translateY(.4px) scaleY(.95); } }
+@keyframes ai-masc-flapl { 0%, 100% { transform: none; } 25%, 75% { transform: rotate(35deg); } }
+@keyframes ai-masc-flapr { 0%, 100% { transform: none; } 25%, 75% { transform: rotate(-35deg); } }
+/* error: flippers down */
+.ai-masc[data-mood="error"] .ai-masc-fl { transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) { .ai-masc *, .ai-masc { animation: none !important; } }
+
+/* home: the mascot beside the greeting */
+.ai-greet-row { display: flex; align-items: flex-end; gap: 14px; margin: 0 0 12px 2px; }
+.ai-greet-row .ai-greet { margin: 0 0 2px; }
+.ai-greet-row .ai-masc { cursor: pointer; }
+/* thread: he stands on the line above the composer (the foot's top border; 10 px = .ai-foot's top padding) */
+.ai-perch { position: absolute; bottom: calc(100% + 10px); left: 14px; z-index: 1; pointer-events: none; }
+.ai-thread:has(.ai-perch:not([hidden])) .ai-log { padding-bottom: 36px; }

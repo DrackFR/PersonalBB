@@ -157,7 +157,7 @@ register({
         val.forward_eps != null ? t(`preço ÷ LPA dos próximos 12 meses (${eps(val.forward_eps)}: ano corrente e próximo, pesados pelo tempo)`, `price ÷ next twelve months' EPS (${eps(val.forward_eps)}: this and next fiscal year, time-weighted)`) : t("* do Yahoo", "* Yahoo's figure")),
       kvRow(t("Cresc. LP est. (LPA)", "Est. LTG (EPS)"), val.ltg == null ? null : pct(val.ltg, 1)));
     const c = d.coverage;
-    const covTitle = boxHead(null, t("Cobertura de analistas", "Analyst Coverage"));
+    const covTitle = boxHead(null, t("Cobertura de analistas", "Analyst Coverage"), { label: "ANR", run: run("ANR") });
     const coverage = box(covTitle,
       kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), c.buy == null ? null : `${c.buy}/${c.hold}/${c.sell}`),
       kvRow(t("Preço atual", "Current Price"), c.price == null ? null : num(c.price, 2)),
