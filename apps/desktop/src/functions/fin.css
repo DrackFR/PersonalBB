@@ -14,7 +14,7 @@
 
 /* ---- page: scrolling table, key metrics, the paging / zoom bar at the foot ------------------------------------- */
 .fa-wrap { --fa-grey: var(--text-muted);
-  display: flex; flex-direction: column; min-height: 100%; font: var(--fs)/1.2 var(--stack-num); color: var(--text-primary); }
+  display: flex; flex-direction: column; min-height: 100%; width: max-content; min-width: 100%; font: var(--fs)/1.2 var(--stack-num); color: var(--text-primary); }
 .fa-scroll { flex: 1; }
 .fa-zoomed { width: max-content; min-width: 100%; }
 
@@ -69,7 +69,7 @@ table.fa-grid tr:hover .fa-chart svg { fill: var(--text-muted); }
 .fin-kvv { margin-left: auto; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 
 /* ---- paging and zoom bar -------------------------------------------------------------------------------------- */
-.fa-foot { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--pad); border-top: 1px solid var(--border);
+.fa-foot { position: sticky; bottom: 0; left: 0; box-sizing: border-box; width: 100%; z-index: 4; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--pad); border-top: 1px solid var(--border);
   background: var(--bg-panel); }
 .fa-pg { min-width: 34px; justify-content: center; }
 .fa-zl { color: var(--text-muted); }

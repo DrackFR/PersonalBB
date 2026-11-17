@@ -497,3 +497,28 @@ class Wiring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PortWatchResilience(unittest.TestCase):
+    """The IMF service sometimes answers a valid query with 400 (2026-11-17): asked again, it answers."""
+
+    BAD = {"error": {"code": 400, "message": "Cannot perform query. Invalid query parameters."}}
+
+    def setUp(self):
+        K._pw_block.update(until=0.0, msg="")
+
+    def test_a_transient_400_is_retried_then_succeeds(self):
+        ok = {"features": [{"attributes": {"date": "2026-11-01"}}]}
+        with mock.patch.object(K, "get_json", side_effect=[self.BAD, self.BAD, ok]) as gj, mock.patch.object(K.time, "sleep"):
+            self.assertEqual(K._pw_query("Daily_Ports_Data", {"where": "1=1"}), ok)
+        self.assertEqual(gj.call_count, 3)
+
+    def test_a_persistent_400_is_reported_after_the_retries(self):
+        with mock.patch.object(K, "get_json", return_value=self.BAD) as gj, mock.patch.object(K.time, "sleep"), \
+                self.assertRaises(SourceError):
+            K._pw_query("Daily_Ports_Data", {"where": "1=1"})
+        self.assertEqual(gj.call_count, K.PW_RETRIES + 1)
+
+    def test_brazilian_port_sets_exist(self):
+        self.assertEqual(set(K.GROUPS["BRP"]["ports"]), {"port1160", "port2045", "port1104", "port506", "port1002", "port1010"})
+        self.assertEqual(list(K.GROUPS["SSZ"]["ports"]), ["port1160"])

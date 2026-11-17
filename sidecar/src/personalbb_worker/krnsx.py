@@ -724,8 +724,11 @@ def _policy_tiles() -> list[dict]:
             t["error"] = err
         hist = tone_series(readings(bank), bank, today - timedelta(days=180), today)
         t["spark"] = [h[1] for h in hist][-SPARK:]
-        if len(hist) > 30 and t["value"] is not None:
-            t["chg"], t["chg_unit"] = round(t["value"] - hist[-31][1], 2), "30d"
+        if hist and t["value"] is not None:  # 30 calendar days back (a gap in the series must not stretch the window)
+            cut = (today - timedelta(days=30)).isoformat()
+            prior = [h for h in hist if h[0] <= cut and h[1] is not None]
+            if prior:
+                t["chg"], t["chg_unit"] = round(t["value"] - prior[-1][1], 2), "30d"
         out.append(t)
     return out
 
@@ -872,7 +875,8 @@ def h_brief_get(q):
 
 def h_brief(body):
     """The brief of the dashboard (Claude Haiku, the user's key and daily budget): headline, 4–6 points (signal, what
-    changed, direction) and what to watch. Body: {lang, force}. One per day and language unless force is set."""
+    changed, direction) and what to watch. Body: {lang, force}. One per day and language unless force is set.
+    feature_class "background" (HERMES scheduled delivery) books the call in the background AI allowance."""
     lang = "en" if body.get("lang") == "en" else "pt"
     ck = _brief_key(lang)
     hit = None if body.get("force") else store.kv_get(ck)
@@ -888,7 +892,7 @@ def h_brief(body):
            "system": [{"type": "text", "text": BRIEF_SYSTEM.replace("{lang}", "Brazilian Portuguese" if lang == "pt" else "English")}],
            "messages": [{"role": "user", "content": "<dashboard>\n" + json.dumps(pack, ensure_ascii=False)[:40_000] + "\n</dashboard>"}]}
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}}
-    msg = ai.call("krns_brief", req, ref=date.today().isoformat())
+    msg = ai.call("krns_brief", req, ref=date.today().isoformat(), feature_class=body.get("feature_class") if body.get("feature_class") == "background" else None)
     if msg.get("stop_reason") == "refusal":
         raise ValueError("a IA recusou o resumo / the AI refused the summary")
     try:

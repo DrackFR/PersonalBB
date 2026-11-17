@@ -63,6 +63,9 @@ const CHINA_GROUPS: [string, [string, string]][] = [
   ["CHN", ["Todos", "All"]], ["SHA", ["Shanghai", "Shanghai"]], ["NGB", ["Ningbo", "Ningbo"]], ["TAO", ["Qingdao", "Qingdao"]],
   ["TSN", ["Tianjin", "Tianjin"]], ["CAN", ["Guangzhou", "Guangzhou"]],
 ];
+const BRAZIL_GROUPS: [string, [string, string]][] = [
+  ["BRA", ["Brasil (país)", "Brazil (country)"]], ["BRP", ["Principais portos", "Main ports"]], ["SSZ", ["Santos", "Santos"]],
+];
 /** Port groups of the Overview table and the Logistics cards (the China card also takes one of CHINA_GROUPS). */
 const PORT_ROWS = ["CHN", "USWC", "BRA"];
 const TOPICS: { id: string; name: [string, string] }[] = [
@@ -74,7 +77,7 @@ const VIEWS: [ViewId, [string, string]][] = [
   ["overview", ["Visão geral", "Overview"]], ["logistics", ["Logística", "Logistics"]], ["policy", ["Política monetária", "Policy"]],
   ["cycle", ["Ciclo", "Cycle"]], ["news", ["Notícias", "News"]],
 ];
-const BANKS: [string, string][] = [["FED", "Fed"], ["ECB", "ECB"], ["BCB", "Copom"]];
+const BANKS: [string, string][] = [["FED", "Fed"], ["ECB", "ECB"], ["BCB", "Copom"], ["BOE", "BoE"], ["BOJ", "BoJ"]];
 const TONE_DAYS: [number, string][] = [[180, "6M"], [365, "1Y"], [730, "2Y"], [1825, "5Y"]];
 const SIGNAL_PARTS: [string, [string, string], number][] = [["policy", ["Bancos centrais", "Central banks"], 3], ["logistics", ["Logística", "Logistics"], 6], ["macro", ["Macro", "Macro"], 5]];
 const MFG = new Set(["USA", "CHN", "DEU", "JPN", "KOR", "MEX"]);
@@ -264,8 +267,8 @@ register({
   usage: "KRNS [OVERVIEW|LOGISTICS|POLICY|CYCLE|NEWS]",
   examples: ["KRNS", "KRNS POLICY", "KRNS LOGISTICS"],
   help: [
-    "KRNS AI — painel para antecipar movimentos de mercado, em cinco visões. Faixa de sinais (sempre visível): tom do Fed, do BCE e do Copom; escalas em portos da China, da Costa Oeste dos EUA e do Brasil; trânsito nos três maiores chokepoints; emprego e indústria dos EUA, Treasury de 2 anos, WTI e quantos países estão em fase de melhora do ciclo. (1) Visão geral: mapa, tabela de portos e chokepoints (média de 7 dias vs os 28 anteriores, por tipo de navio), o feed do listener e o ciclo ou as manchetes. (2) Logística: mapa do Pacífico com a rota China → Costa Oeste dos EUA, portos do mundo (IMF PortWatch, AIS) coloridos pelo tipo dominante, rede de rotas, cartões por grupo de portos com o nowcast de comércio do FMI, insets China e Shanghai (AIS ao vivo via SHIP/AISStream quando há chave). O PortWatch publica com ~1 semana de defasagem e tem uma cota de requisições compartilhada: quando ela se esgota o painel mostra o último dado e tenta de novo. (3) Política monetária: histórico do tom de cada banco contra o juro de referência (Treasury 2 anos, zona do euro 2 anos AAA, DI1 1 ano), o que o juro fez 1, 5 e 20 pregões depois de comunicados hawkish e dovish, o redline do último comunicado contra o anterior (frases incluídas, retiradas e reescritas) e as leituras com as frases usadas. O listener lê discursos, comunicados e atas do Fed, do BCE e do Copom com um léxico hawkish/dovish (inglês e português, com negação). (4) Ciclo macro por país (CYCL — OECD CLI). (5) Notícias por tema (Bing News/Google News) e petróleo. ✦ Resumo, ✦ Ler com IA e ✦ Explicar usam sua chave Anthropic (sob demanda, dentro do teto diário). Abre numa aba própria. A camada 'Demo AIS' é FICTÍCIA (não há fonte gratuita de AIS para o oceano todo) e vem desligada.",
-    "KRNS AI — a dashboard to anticipate market moves, in five views. Signal strip (always visible): the tone of the Fed, the ECB and the Copom; port calls in China, the US West Coast and Brazil; transits through the three busiest chokepoints; US jobs and industry, the 2-year Treasury, WTI and how many countries are in an improving cycle phase. (1) Overview: map, ports and chokepoints table (7-day mean against the 28 days before, by vessel type), the listener's feed and the cycle or the headlines. (2) Logistics: a Pacific map with the China → US West Coast lane, the world's ports (IMF PortWatch, AIS) coloured by dominant type, the route network, cards per port group with the IMF trade nowcast, China and Shanghai insets (live AIS via SHIP/AISStream when keyed). PortWatch publishes about a week behind and has a request quota shared by all its users: when it runs out the dashboard shows the last data and tries again. (3) Policy: each bank's tone history against its reference yield (2-year Treasury, euro-area 2-year AAA, DI1 1 year), what the yield did 1, 5 and 20 sessions after hawkish and dovish statements, the redline of the latest statement against the previous one (sentences added, removed and reworded) and the readings with the sentences used. The listener reads Fed, ECB and Copom speeches, statements and minutes with a hawkish/dovish lexicon (English and Portuguese, negation-aware). (4) The macro cycle per country (CYCL — OECD CLI). (5) Topic news (Bing News/Google News) and oil. ✦ Brief, ✦ AI reading and ✦ Explain use your Anthropic key (on demand, within the daily ceiling). Opens in a tab of its own. The 'AIS demo' layer is FICTITIOUS (there is no free AIS source for the whole ocean) and starts off.",
+    "KRNS AI — painel para antecipar movimentos de mercado, em cinco visões. Faixa de sinais (sempre visível): tom do Fed, do BCE, do Copom, do BoE e do BoJ; escalas em portos da China, da Costa Oeste dos EUA e do Brasil; trânsito nos três maiores chokepoints; emprego e indústria dos EUA, Treasury de 2 anos, WTI e quantos países estão em fase de melhora do ciclo. (1) Visão geral: mapa, tabela de portos e chokepoints (média de 7 dias vs os 28 anteriores, por tipo de navio), o feed do listener e o ciclo ou as manchetes. (2) Logística: mapa do Pacífico com a rota China → Costa Oeste dos EUA, portos do mundo (IMF PortWatch, AIS) coloridos pelo tipo dominante, rede de rotas, cartões por grupo de portos com o nowcast de comércio do FMI, insets China e Shanghai (AIS ao vivo via SHIP/AISStream quando há chave). O PortWatch publica com ~1 semana de defasagem e tem uma cota de requisições compartilhada: quando ela se esgota o painel mostra o último dado e tenta de novo. (3) Política monetária: histórico do tom de cada banco contra o juro de referência (Treasury 2 anos, zona do euro 2 anos AAA, DI1 1 ano), o que o juro fez 1, 5 e 20 pregões depois de comunicados hawkish e dovish, o redline do último comunicado contra o anterior (frases incluídas, retiradas e reescritas) e as leituras com as frases usadas. O listener lê discursos, comunicados e atas do Fed, do BCE, do Copom, do BoE e do BoJ com um léxico hawkish/dovish (inglês e português, com negação). (4) Ciclo macro por país (CYCL — OECD CLI). (5) Notícias por tema (Bing News/Google News) e petróleo. ✦ Resumo, ✦ Ler com IA e ✦ Explicar usam sua chave Anthropic (sob demanda, dentro do teto diário). Abre numa aba própria. A camada 'Demo AIS' é FICTÍCIA (não há fonte gratuita de AIS para o oceano todo) e vem desligada.",
+    "KRNS AI — a dashboard to anticipate market moves, in five views. Signal strip (always visible): the tone of the Fed, the ECB, the Copom, the BoE and the BoJ; port calls in China, the US West Coast and Brazil; transits through the three busiest chokepoints; US jobs and industry, the 2-year Treasury, WTI and how many countries are in an improving cycle phase. (1) Overview: map, ports and chokepoints table (7-day mean against the 28 days before, by vessel type), the listener's feed and the cycle or the headlines. (2) Logistics: a Pacific map with the China → US West Coast lane, the world's ports (IMF PortWatch, AIS) coloured by dominant type, the route network, cards per port group with the IMF trade nowcast, China and Shanghai insets (live AIS via SHIP/AISStream when keyed). PortWatch publishes about a week behind and has a request quota shared by all its users: when it runs out the dashboard shows the last data and tries again. (3) Policy: each bank's tone history against its reference yield (2-year Treasury, euro-area 2-year AAA, DI1 1 year), what the yield did 1, 5 and 20 sessions after hawkish and dovish statements, the redline of the latest statement against the previous one (sentences added, removed and reworded) and the readings with the sentences used. The listener reads Fed, ECB, Copom, BoE and BoJ speeches, statements and minutes with a hawkish/dovish lexicon (English and Portuguese, negation-aware). (4) The macro cycle per country (CYCL — OECD CLI). (5) Topic news (Bing News/Google News) and oil. ✦ Brief, ✦ AI reading and ✦ Explain use your Anthropic key (on demand, within the daily ceiling). Opens in a tab of its own. The 'AIS demo' layer is FICTITIOUS (there is no free AIS source for the whole ocean) and starts off.",
   ],
   async render(v: View) {
     v.tool.replaceChildren();
@@ -280,7 +283,7 @@ register({
     const tail = (v.ctx.tails[0] ?? "").toLowerCase();
     const st = {
       view: (VIEWS.find(([id]) => id === tail)?.[0] ?? "overview") as ViewId,
-      g: {} as Record<string, any>, gErr: {} as Record<string, string>, chinaGroup: "CHN",
+      g: {} as Record<string, any>, gErr: {} as Record<string, string>, chinaGroup: "CHN", brazilGroup: "BRA",
       choke: null as any, chokeErr: "", ports: null as any, routes: null as any,
       listener: null as any, listenerErr: "", trends: null as any, cycles: null as any, cyclesErr: "",
       news: {} as Record<string, any>, newsErr: {} as Record<string, string>, topic: "CHUS",
@@ -717,6 +720,9 @@ register({
     const chinaSel = () => el("select", { class: "field sm krns-sel", "aria-label": t("Portos", "Ports"),
       onchange: (e: Event) => { st.chinaGroup = (e.target as HTMLSelectElement).value; paintLogCol(); loadGroup(st.chinaGroup); } },
       ...CHINA_GROUPS.map(([id, name]) => el("option", { value: id, selected: id === st.chinaGroup }, t(...name))));
+    const brazilSel = () => el("select", { class: "field sm krns-sel", "aria-label": t("Portos", "Ports"),
+      onchange: (e: Event) => { st.brazilGroup = (e.target as HTMLSelectElement).value; paintLogCol(); loadGroup(st.brazilGroup); } },
+      ...BRAZIL_GROUPS.map(([id, name]) => el("option", { value: id, selected: id === st.brazilGroup }, t(...name))));
     const chgTd = (s: any) => el("td", { class: `n ${s?.trend === "up" ? "up" : s?.trend === "down" ? "down" : ""}` }, s?.chg_pct == null ? "" : `${sgn(s.chg_pct)}%`);
     /** Ports and chokepoints in one table; `mini` (the Logistics column, where the port cards already sit above) keeps
      *  only the chokepoints and drops the sparkline and date columns. */
@@ -756,7 +762,7 @@ register({
     const paintLogCol = () => fill(logCol,
       groupCard(st.chinaGroup, "China", chinaSel()),
       groupCard("USWC", el("span", {}, "China ", el("span", { class: "krns-swap" }, icon("swap", 12)), t(" EUA", " US")), el("span", { class: "m" }, t("Costa Oeste", "West Coast"))),
-      groupCard("BRA", t("Brasil", "Brazil")),
+      groupCard(st.brazilGroup, t("Brasil", "Brazil"), brazilSel()),
       el("section", { class: "krns-card" }, cardHead(t("Chokepoints · trânsitos por dia", "Chokepoints · transits a day"), el("span", { class: "m" }, st.choke?.latest ? `${t("até", "to")} ${dm(st.choke.latest)}` : "")),
         el("div", { class: "krns-scroll" }, flowTable(true))));
 
@@ -1138,7 +1144,7 @@ register({
       if (st.view === "cycle") loadTrends();
       if (st.view === "news") loadOil();
     };
-    const status = () => v.status({ source: "IMF PortWatch · Fed/BCE/BCB · Bing News · FRED · OECD (CYCL)", published: st.g.CHN?.latest ?? null,
+    const status = () => v.status({ source: "IMF PortWatch · Fed/BCE/BCB/BoE/BoJ · Bing News · FRED · OECD (CYCL)", published: st.g.CHN?.latest ?? null,
                                     ingested: st.g.CHN?.ingested_at ?? null, badge: st.g.CHN?.stale ? "stale" : "fresh",
                                     badgeText: st.g.CHN?.stale ? t("cache", "cached") : t("atual", "fresh") });
 

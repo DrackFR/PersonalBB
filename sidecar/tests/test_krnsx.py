@@ -30,7 +30,7 @@ class Archive(unittest.TestCase):
         wipe()
 
     def test_keeps_readings_and_never_downgrades_a_full_text_to_a_summary(self):
-        self.assertEqual(X.archive([reading("a"), reading("b", bank="ECB"), {"key": "x", "bank": "FED"}, reading("z", bank="BOE")], "listener"), 2)
+        self.assertEqual(X.archive([reading("a"), reading("b", bank="ECB"), {"key": "x", "bank": "FED"}, reading("z", bank="XXX")], "listener"), 2)
         self.assertEqual([r["key"] for r in X.readings("FED")], ["a"])
         X.archive([reading("a", net=-0.9, stance="dovish", basis="summary")], "listener")
         self.assertEqual(X.readings("FED")[0]["net"], 0.6)             # the summary reading did not replace the text one
@@ -190,7 +190,7 @@ class Redline(unittest.TestCase):
         self.assertLess(d["shift"], 0)                                   # the new statement reads more dovish
         self.assertEqual(d["stats"]["changed"], 1)
         with self.assertRaises(ValueError):
-            X.h_redline({"bank": "BOJ"})
+            X.h_redline({"bank": "XXX"})
         with mock.patch.object(X, "statement_list", return_value=self.sts()[:1]), self.assertRaises(LookupError):
             X.h_redline({})
 
@@ -287,7 +287,7 @@ class Signals(unittest.TestCase):
     def test_policy_tiles_follow_the_listener(self):
         with mock.patch.object(K, "h_listener", return_value=LISTENER):
             tiles = {t["id"]: t for t in X.h_signals({"part": "policy"})["tiles"]}
-        self.assertEqual(list(tiles), ["tone:FED", "tone:ECB", "tone:BCB"])
+        self.assertEqual(list(tiles), ["tone:FED", "tone:ECB", "tone:BCB", "tone:BOE", "tone:BOJ"])
         self.assertEqual((tiles["tone:FED"]["value"], tiles["tone:FED"]["note"], tiles["tone:FED"]["dir"]), (0.42, "hawkish", "up"))
         self.assertIsNone(tiles["tone:ECB"]["value"])                    # no signal: blank, not zero
         self.assertEqual(tiles["tone:BCB"]["dir"], "down")
@@ -346,7 +346,10 @@ class Brief(unittest.TestCase):
             first = X.h_brief({"lang": "en"})
             second = X.h_brief({"lang": "en"})
             forced = X.h_brief({"lang": "en", "force": True})
-        self.assertEqual(call.call_count, 2)
+            X.h_brief({"lang": "en", "force": True, "feature_class": "background"})
+        self.assertEqual(call.call_count, 3)
+        self.assertIsNone(call.call_args_list[0].kwargs["feature_class"])   # a click is booked in the normal class
+        self.assertEqual(call.call_args_list[2].kwargs["feature_class"], "background")  # HERMES' schedule in the background allowance
         self.assertEqual((first["cached"], second["cached"], forced["cached"]), (False, True, False))
         self.assertEqual((len(first["points"]), first["points"][0]["direction"], len(first["watch"])), (6, "neutral", 4))
         self.assertEqual(first["missing"], ["calls:USWC"])
@@ -377,7 +380,7 @@ class Routes(unittest.TestCase):
         self.assertEqual(d["history"][0][0], (date.today() - timedelta(days=20)).isoformat())
         self.assertEqual(d["reaction"]["n"], 1)
         self.assertEqual(d["market"]["source"], "FRED DGS2")
-        for bad in ({"bank": "BOE"}, {"days": "5"}):
+        for bad in ({"bank": "XXX"}, {"days": "5"}):
             with self.assertRaises(ValueError):
                 X.h_tone(bad)
 

@@ -408,6 +408,12 @@ register({
       const kmGrid = el("div", { class: "fin-km" });
       const km = el("section", { class: "fin-kms", hidden: true }, el("div", { class: "sect" }, t("Indicadores-chave", "Key metrics")), kmGrid);
       v.body.replaceChildren(el("div", { class: "fa-wrap" }, el("div", { class: "fa-scroll" }, zoomBox, km), foot));
+      // The body scrolls sideways when the table is wider than the panel: the bar keeps the panel's width and stays at the left edge.
+      const fitFoot = () => { foot.style.width = `${v.body.clientWidth}px`; };
+      fitFoot();
+      const body = v.body as any;
+      body.__faRo?.disconnect();
+      if (typeof ResizeObserver !== "undefined") { body.__faRo = new ResizeObserver(fitFoot); body.__faRo.observe(v.body); }
       if (st.tab === "KEY") {
         get("RAT").then((r: any) => {
           const col = r.columns?.[0];

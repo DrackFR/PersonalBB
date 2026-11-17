@@ -181,8 +181,8 @@ button.krns-tile:hover { border-color: var(--border-strong); background: var(--b
 .krns-flow td.krns-wrap { height: auto; padding-top: 3px; padding-bottom: 3px; white-space: normal; }
 
 /* ---- policy: bank chips, feed, readings */
-.krns-banks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.krns-page-h .krns-banks { grid-template-columns: repeat(3, minmax(150px, 190px)); }
+.krns-banks { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 4px; }
+.krns-page-h .krns-banks { grid-template-columns: repeat(5, minmax(120px, 160px)); }
 .krns-bank { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-items: baseline; min-width: 0; padding: 3px 8px; border: 1px solid var(--border);
   border-radius: var(--r-sm); background: var(--bg-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .krns-bank:hover { border-color: var(--border-strong); }
@@ -303,7 +303,7 @@ button.krns-tile:hover { border-color: var(--border-strong); background: var(--b
 @container (max-width: 620px) {
   .krns-top { flex-wrap: wrap; }
   .krns-insets, .krns-links, .krns-bl { display: none; }
-  .krns-page-h .krns-banks { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .krns-page-h .krns-banks { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); width: 100%; }
 }
 @container (max-height: 620px) {
   .krns[data-view="overview"] .krns-main { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }

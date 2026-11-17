@@ -64,6 +64,11 @@ GROUPS = {
     "TSN": {"label": ["Tianjin", "Tianjin"], "trade": "CHN", "ports": {"port1297": "Tianjin Xin Gang"}},
     "CAN": {"label": ["Guangzhou", "Guangzhou"], "trade": "CHN", "ports": {"port425": "Guangzhou (Nansha)"}},
     "BRA": {"label": ["Brasil", "Brazil"], "iso3": "BRA"},
+    "SSZ": {"label": ["Santos", "Santos"], "trade": "BRA", "ports": {"port1160": "Santos"}},
+    "BRP": {"label": ["Portos do Brasil", "Brazilian ports"], "trade": "BRA",
+            "ports": {"port1160": "Santos", "port2045": "Itaguaí", "port1104": "Rio Grande", "port506": "Itaqui", "port1002": "Suape", "port1010": "Pecém"},
+            "note": ["Soma das escalas em Santos, Itaguaí, Rio Grande, Itaqui, Suape e Pecém (os maiores portos do PortWatch no Brasil).",
+                     "Sum of calls at Santos, Itaguaí, Rio Grande, Itaqui, Suape and Pecém (PortWatch's largest Brazilian ports)."]},
 }
 DAYS_DEFAULT, DAYS_MIN, DAYS_MAX = 120, 35, 365
 
@@ -74,6 +79,7 @@ DAYS_DEFAULT, DAYS_MIN, DAYS_MAX = 120, 35, 365
 # a time so one dashboard does not add a burst to a quota that is already short.
 PW_SLOTS = threading.BoundedSemaphore(2)
 PW_RETRY_DEFAULT = 60.0
+PW_RETRIES, PW_RETRY_PAUSE = 2, 1.5
 _pw_block = {"until": 0.0, "msg": ""}
 
 
@@ -89,8 +95,15 @@ def _pw_query(service: str, params: dict, layer: int = 0) -> dict:
     if time.time() < _pw_block["until"]:
         raise SourceError(PW_SOURCE, _pw_block["msg"])
     p = {"f": "json", **params}
-    with PW_SLOTS:
-        d = get_json(f"{PW_BASE}/{service}/FeatureServer/{layer}/query?{urllib.parse.urlencode(p)}", PW_SOURCE, timeout=150)
+    for attempt in range(PW_RETRIES + 1):
+        with PW_SLOTS:
+            d = get_json(f"{PW_BASE}/{service}/FeatureServer/{layer}/query?{urllib.parse.urlencode(p)}", PW_SOURCE, timeout=150)
+        # The service answers a well-formed query with 400 "Invalid query parameters" now and then (seen 2026-11-17 on a
+        # port query that succeeded seconds later): ask again a couple of times before giving up.
+        if isinstance(d, dict) and (d.get("error") or {}).get("code") == 400 and attempt < PW_RETRIES:
+            time.sleep(PW_RETRY_PAUSE * (attempt + 1))
+            continue
+        break
     if not isinstance(d, dict):
         raise SourceError(PW_SOURCE, "resposta inesperada / unexpected response")
     if d.get("error"):
