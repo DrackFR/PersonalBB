@@ -39,7 +39,12 @@ from .net import SourceError, now_iso
 
 V = 1
 MAX_DEBATES = 100
-MAX_FACTS = 300           # facts in a pack (each route gets a fair share)
+MAX_FACTS = 400           # facts in a pack (each route gets a share by its weight)
+# The statements, scores, dividends and estimates carry the figures a committee argues about (cash flow, debt, payout):
+# they take three facts a round where the other routes take one. With equal shares a 2026-11-17 debate on PETR4 had
+# no cash flow, net debt or payout ratio in its pack, and both sides said so.
+HEAVY_ROUTES = ("/api/fin/", "/api/fscore/", "/api/div/", "/api/estimates/")
+HEAVY_SHARE = 3
 ROUTE_FACTS = 40          # candidate facts read from one route
 FACT_CHARS = 160          # one value as the model sees it
 LIST_HEAD = 4             # rows of a long list kept (plus its last row)
@@ -184,14 +189,15 @@ def build_pack(sec: str, routes: list[str] | None = None) -> dict:
         else:
             b.pop("data", None)
         cands.append(leaves)
-    # Fair share: one fact of each route in turn until MAX_FACTS.
+    # Shares: each route takes its weight in facts a round until MAX_FACTS.
+    share = [HEAVY_SHARE if b["route"].startswith(HEAVY_ROUTES) else 1 for b in blocks]
     take = [0] * len(blocks)
     total = 0
     while total < MAX_FACTS and any(take[r] < len(cands[r]) for r in range(len(blocks))):
         for r in range(len(blocks)):
-            if take[r] < len(cands[r]) and total < MAX_FACTS:
-                take[r] += 1
-                total += 1
+            k = min(share[r], len(cands[r]) - take[r], MAX_FACTS - total)
+            take[r] += k
+            total += k
     facts, n = [], 0
     for b, leaves, k in zip(blocks, cands, take):
         b["facts"] = k

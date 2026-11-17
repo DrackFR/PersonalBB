@@ -38,7 +38,7 @@
 .adn-conds { margin: 2px 0; padding-left: 16px; } .adn-conds li { margin: 1px 0; }
 .adn-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; margin: 4px 0 6px; }
 .adn-kpi { min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); }
-.adn-kpi span { display: block; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; text-overflow: ellipsis; white-space: nowrap; }
+.adn-kpi > span { display: block; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; text-overflow: ellipsis; white-space: nowrap; }
 .adn-kpi b { font-size: var(--fs-lg); font-weight: 400; } .adn-kpi small { display: block; color: var(--text-muted); font-size: var(--fs-sm); }
 /* tables are table.grid; here only the marks the add-ons add to it */
 .adn table.grid td.cur { background: var(--accent-soft); }

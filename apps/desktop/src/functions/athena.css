@@ -10,7 +10,7 @@
 .ath-inl { display: inline; margin: 0 2px 0 0; }
 
 .ath-prog { gap: 10px; text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
-.ath-step { display: inline-flex; align-items: center; color: var(--hdr-text); white-space: nowrap; }
+.ath-step { display: inline-flex; align-items: center; gap: 4px; color: var(--hdr-text); white-space: nowrap; }
 
 .ath-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap-desk); align-items: start; }
 @container (max-width: 760px) { .ath-cols { grid-template-columns: minmax(0, 1fr); } }
@@ -46,3 +46,5 @@ table.grid td.ath-wrap { height: auto; padding-top: 3px; padding-bottom: 3px; }
 .ath-pack:not([open]) { padding-bottom: 0; }
 .ath-pack:not([open]) > summary { border-radius: var(--r-md); }
 .ath-packbox { max-height: 420px; overflow-y: auto; }
+.ath-step .dot { margin-right: 0; }
+.adn-h:has(.ath-prog) { flex-wrap: wrap; height: auto; min-height: 24px; padding-top: 3px; padding-bottom: 3px; }

@@ -142,9 +142,14 @@ class PackTest(Base):
 
     def test_fair_share_when_the_pack_is_full(self):
         with mock.patch.object(D, "MAX_FACTS", 6):
-            pack = D.build_pack(SEC, ["/api/security/A", "/api/fin/A", "/api/div/A"])
+            pack = D.build_pack(SEC, ["/api/security/A", "/api/prices/A", "/api/news?ticker=A"])
         self.assertEqual([b["facts"] for b in pack["routes"]], [2, 2, 2])
         self.assertTrue(pack["truncated"])
+        # statements, scores, dividends and estimates take three facts a round where the others take one
+        with mock.patch.object(D, "MAX_FACTS", 8):
+            pack = D.build_pack(SEC, ["/api/security/A", "/api/fin/A", "/api/prices/A"])
+        self.assertEqual([b["facts"] for b in pack["routes"]], [2, 5, 1])   # 1+3+1, then 1+2 fills the 8
+        self.assertEqual(len(pack["facts"]), 8)
 
     def test_citation_check(self):
         valid = {"F1", "F2", "F3"}
