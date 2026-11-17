@@ -1,0 +1,27 @@
+/* MNEME — event analogues (functions/mneme.ts). Layout on top of addon.css; tokens of design/tokens.css only. */
+.mn-main { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.mn-ctl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.mn-f { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mn-f > span { color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.mn-grow { flex: 1; min-width: 160px; }
+.adn .field.mn-tk { width: 110px; text-transform: uppercase; }
+.adn .field.mn-peers { width: 100%; text-transform: uppercase; }
+.adn .field.mn-num { width: 64px; }
+.adn .field.mn-date { width: 128px; }
+
+.mn-grid { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.4fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 820px) { .mn-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.mn-setup td.mn-subj, .mn-ana td.mn-subj { max-width: 260px; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.mn-pct { display: flex; align-items: center; gap: 6px; }
+.mn-pct > span { width: 24px; color: var(--text-secondary); font-variant-numeric: tabular-nums; text-align: right; }
+.mn-pbar { position: relative; flex: 1; min-width: 60px; height: 6px; border-radius: calc(3px * var(--r-on, 1)); background: var(--bg-active); }
+.mn-pbar i { position: absolute; top: -2px; width: 3px; height: 10px; margin-left: -1px; border-radius: calc(1px * var(--r-on, 1)); background: var(--accent); }
+
+.mn-fwd td, .mn-ana td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mn-ana th.mn-fh, .mn-ana td.mn-fh { border-left: 1px solid var(--border-faint); }
+.mn-doc { text-decoration: none; }
+
+.adn-chart .mn-band { fill: var(--accent-soft); stroke: none; }
+.adn-chart .mn-zero { stroke: var(--border); stroke-width: 1; }
+.adn-legend i.mn-band-key { height: 8px; vertical-align: 0; background: var(--accent-soft); }

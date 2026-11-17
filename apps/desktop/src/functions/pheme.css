@@ -1,0 +1,12 @@
+/* PHEME (pheme.ts): news sentiment per ticker. Layout only; cards, KPIs, charts and tables come from addon.css and the
+   kit. Tokens only, one rule set for both themes. */
+.ph-in { flex: 1; min-width: 120px; font-family: var(--mono); text-transform: uppercase; }
+.ph-items td { vertical-align: top; }
+.ph-when { white-space: nowrap; }
+.ph-hl { min-width: 220px; max-width: 520px; }
+.ph-hl a { color: var(--text-primary); } .ph-hl a:hover { color: var(--accent); }
+.ph-hits { display: flex; flex-wrap: wrap; gap: 3px; min-width: 140px; }
+.ph-hit { padding: 0 5px; border-radius: calc(3px * var(--r-on, 1)); font-size: var(--fs-sm); white-space: nowrap; cursor: help; }
+.ph-hit.up { background: var(--up-soft); }
+.ph-hit.down { background: var(--down-soft); }
+.ph-hit.ld { font-style: italic; opacity: .85; }

@@ -1,0 +1,48 @@
+/* GAIA (gaia.ts): the industry primer. Layout only; controls, tables and badges are the kit's, cards the family's
+   (addon.css). Tokens only, one rule set for both themes. */
+.ga-body { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); }
+@container (max-width: 820px) { .ga-body { grid-template-columns: minmax(0, 1fr); } }
+.ga-kpis { margin: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container (max-width: 1100px) { .ga-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 560px) { .ga-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ga-kpis .adn-kpi small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 1040px) { .ga-2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* sector picker */
+.ga-secs { display: flex; flex-direction: column; gap: 2px; margin: 6px -6px 0; }
+.ga-sec { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 4px 6px; border: 1px solid transparent;
+  border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ga-sec:hover { background: var(--bg-hover); }
+.ga-sec.on { border-color: var(--accent); background: var(--accent-soft); }
+.ga-sec-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-sec-w { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ga-sec small { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* tables */
+.ga-co td.ga-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-co :is(th, td), .ga-met :is(th, td), .ga-moves :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.ga-met tr.ga-grp > td { padding-top: 6px; color: var(--hdr-text); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; background: var(--bg-raised); }
+.ga-met td.ga-src { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-met td.ga-b { color: var(--text-primary); font-weight: 500; }
+.ga-stripcol { width: 150px; min-width: 110px; }
+
+/* dispersion strip */
+.ga-strip { position: relative; height: 12px; margin: 0 4px; }
+.ga-strip > i { position: absolute; top: 50%; display: block; }
+.ga-range { height: 1px; background: var(--border-strong); }
+.ga-iqr { height: 8px; margin-top: -4px; border-radius: calc(2px * var(--r-on, 1)); background: var(--accent-soft); border: 1px solid var(--accent); }
+.ga-med { width: 2px; height: 12px; margin: -6px 0 0 -1px; background: var(--text-primary); }
+.ga-uni { width: 8px; height: 8px; margin: -4px 0 0 -4px; border: 1px solid var(--text-muted); border-radius: 50%; }
+.ga-dot { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--warn); }
+
+/* AI primer */
+.ga-sum { margin: 0 0 4px; line-height: 1.45; }
+.ga-pts { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 16px; line-height: 1.4; }
+.ga-cite { display: inline-block; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--accent);
+  font-family: var(--mono); font-size: var(--fs-xs); cursor: help; }
+.ga-facts { margin-top: 6px; }
+.ga-facts > summary { color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
+.ga-facts ul { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; font-size: var(--fs-sm); list-style: none; }
+.ga-gaps { display: flex; flex-direction: column; gap: 2px; margin: 0; padding-left: 16px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.ga-gaps b { color: var(--text-primary); font-weight: 500; }

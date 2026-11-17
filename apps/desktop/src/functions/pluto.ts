@@ -60,7 +60,7 @@ register({
     const universe = el("select", { class: "field", "aria-label": t("Universo", "Universe") },
       ...PRESETS.map((p) => el("option", { value: p, selected: p === uni0 }, p))) as HTMLSelectElement;
     const wIn: Record<string, HTMLInputElement> = {};
-    for (const [id] of PILLARS) wIn[id] = el("input", { class: "field num", type: "number", min: "0", max: "100", step: "0.5", value: "1", "aria-label": id }) as HTMLInputElement;
+    for (const [id, , name] of PILLARS) wIn[id] = el("input", { class: "field num", type: "number", min: "0", max: "100", step: "0.5", value: "1", "aria-label": t(...name) }) as HTMLInputElement;
     const neutral = el("input", { class: "switch", type: "checkbox", checked: true, "aria-label": t("Neutro por setor", "Sector-neutral") }) as HTMLInputElement;
     const sector = el("select", { class: "field", "aria-label": t("Setor", "Sector"), onchange: () => { st.sector = sector.value; paintTable(); } },
       el("option", { value: "" }, t("Todos os setores", "All sectors"))) as HTMLSelectElement;

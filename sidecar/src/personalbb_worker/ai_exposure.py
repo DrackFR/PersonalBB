@@ -489,6 +489,30 @@ ROUTES: dict[str, dict[str, str]] = {
     "atlas": {
         r"^/api/atlas$": PUBLIC,
     },
+    # KRNS AI wave 2 (docs/krns-ai-plan.md). CLIO: public filings, prices and consensus; own=1 adds the user's own EST
+    # records (personal). PHEME: scores of public headlines for typed public tickers. MNEME: public prices, filings and
+    # proceeds. DELPHI: the engines' field catalogue, generated from code. GAIA: public data of an index preset.
+    "ernnote": {
+        r"^/api/ernnote/([A-Za-z0-9.\-]+)$": PERSONAL,
+    },
+    "sentiment": {
+        r"^/api/sentiment$": PUBLIC,
+        r"^/api/sentiment/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    "analogues": {
+        r"^/api/analogues/([A-Za-z0-9.\-^=_]+)$": PUBLIC,
+    },
+    "screenparse": {
+        r"^/api/screenparse/catalogue$": PUBLIC,
+    },
+    "primer": {
+        r"^/api/primer$": PUBLIC,
+        r"^/api/primer/([a-z0-9\-]+)$": PUBLIC,
+    },
+    # HERMES: delivery settings, job status and inbox ids, like /api/ai/watch*
+    "hermes": {
+        r"^/api/hermes$": NEVER,
+    },
     # BENCH: public prices and CVM filings of a liquid-list or point-in-time universe (no ledger, unlike /api/fact)
     "factorbench": {
         r"^/api/bench$": PUBLIC,
@@ -793,6 +817,7 @@ def _forensic_side_effect(q) -> bool:
 
 
 PUBLIC_WHEN = {
+    r"^/api/ernnote/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("own") or "").strip() in ("", "0"),   # CLIO without the user's own estimates
     r"^/api/portopt$": _explicit_tickers,
     r"^/api/btst$": _explicit_tickers,
     r"^/api/vtgt$": _explicit_tickers,
@@ -847,6 +872,8 @@ SIDE_EFFECT_WHEN = {
     r"^/api/analyst/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # PLUTO: refresh=1 rebuilds every input of the universe; THEMIS: refresh=1 rebuilds SCORE too (up to 12 DFP scans)
     r"^/api/qrank$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # GAIA: refresh=1 re-runs PLUTO's full loader (prices, CVM DFP, consensus)
+    r"^/api/primer/([a-z0-9\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # KRNS tone: backfill=1 starts the download of the bank's old statements into krns_reading (a job, not a read)
     r"^/api/krns/tone$": lambda q, g: str(q.get("backfill") or "").strip() not in ("", "0"),
     r"^/api/forensic/([A-Za-z0-9.\-]+)$": lambda q, g: _forensic_side_effect(q),
@@ -1178,6 +1205,7 @@ TABLES: dict[str, str] = {
     "ai_panel": NEVER, "ai_panel_version": NEVER,  # aipanels.py (AF-3): the user's saved AI panels and their versions
     "ai_memory": NEVER,  # aimemory.py (AF-5.1): the user's ASK memory notes (sent only as the prompt's memory block)
     "ai_report": NEVER,  # aireports.py (AF-5.2): the user's research reports (model output kept in a library)
+    "hermes_brief": NEVER,  # hermes.py: the briefs delivered to the inbox (settings-driven job output, like ai_inbox)
     "ai_debate": NEVER,  # debate.py (ATHENA): the user's stored debates (model output), like ai_report
     "ai_inbox": NEVER, "ai_schedule": NEVER,  # aiwatch.py (AF-5.4): watcher inbox (model output) and the user's schedules
     "monitor_formula": PERSONAL,  # aicolumns.py (AF-5.3): the user's saved W formula columns (definitions)
@@ -1212,6 +1240,7 @@ TABLES: dict[str, str] = {
     "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
     "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
     "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
+    "sentiment_item": PUBLIC, "sentiment_tag": PUBLIC,  # sentiment.py (PHEME): lexicon scores of public headlines and their ticker tags
     "krns_reading": PUBLIC,  # krnsx.py: lexicon scores of public central-bank texts (Fed, ECB, Copom) kept over time
     # SQLite's own: the schema is public, counters and statistics are not needed
     "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
@@ -1265,6 +1294,10 @@ KV: dict[str, str] = {
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,
     "atlas": PERSONAL,     # ATLAS caches one key per universe or typed ticker list, like ERA
+    "primer:ai": PERSONAL,   # GAIA's AI primers: the key says which sectors the user asked about (the inputs, "primer", are public)
+    "screenparse": PERSONAL, # DELPHI caches the model's reading keyed by the sentence the user typed, like the hypo caches
+    "hermes": NEVER,         # HERMES: delivery settings and job state
+    "ernnote": PUBLIC, "mneme": PUBLIC, "primer": PUBLIC, "btcritic": PUBLIC,   # wave 2 caches of public data
     "argos": PERSONAL,     # ARGOS: evidence cached per ticker of a thesis, and the AI checks of the theses
     "qrank:ai": PERSONAL,  # PLUTO's AI notes: the key says which names the user asked about (the inputs, "qrank", are public)
     # BRDTH's state lists every ticker of the universes asked for (tickers= can be a W list); DVDCAL caches one key
@@ -1283,7 +1316,7 @@ KV: dict[str, str] = {
     **{ns: PUBLIC for ns in (
         "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bench", "bis", "bls", "brapi", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
-        "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "estat", "events", "fact", "finnhub",
+        "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "ernnote", "estat","eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "forensic", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
         "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",

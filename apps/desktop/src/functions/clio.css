@@ -1,0 +1,29 @@
+/* CLIO (clio.ts): the post-result note. Layout only; controls, tables and badges are the kit's, cards the family's
+   (addon.css). Tokens only, one rule set for both themes. */
+.clio-body { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.clio-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.clio-inline { display: inline; margin: 0; }
+.adn .field.clio-tk { width: 150px; text-transform: uppercase; }
+.clio-out { display: flex; flex-direction: column; gap: var(--gap-desk); min-width: 0; }
+.clio-out > .clio-kpis { margin: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.clio-main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 1040px) { .clio-main { grid-template-columns: minmax(0, 1fr); } .clio-out > .clio-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 560px) { .clio-out > .clio-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.clio-tbl :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.clio-tbl th:first-child { width: 34%; }
+.clio-tbl tr.clio-mg td { border-top: 1px solid var(--border-faint); color: var(--text-secondary); }
+.clio-tbl sup { margin-left: 2px; font-size: var(--fs-xs); }
+.clio-rel { margin: 2px 0 6px; overflow-wrap: anywhere; }
+.clio-rx :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.clio-docs { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; font-size: var(--fs-sm); list-style: none; overflow-wrap: anywhere; }
+
+.clio-note { display: flex; flex-direction: column; gap: 4px; }
+.clio-head { margin: 2px 0; font-size: var(--fs-lg); line-height: 1.4; }
+.clio-pts { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; line-height: 1.4; }
+.clio-cite { display: inline-block; margin-right: 2px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--accent); font-family: var(--mono); font-size: var(--fs-xs); cursor: help; }
+a.clio-cite { cursor: pointer; text-decoration: none; }
+a.clio-cite:hover { background: var(--accent-soft); text-decoration: none; }
+.clio-facts { margin-top: 6px; }
+.clio-facts > summary { color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
+.clio-facts ul { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; font-size: var(--fs-sm); list-style: none; overflow-wrap: anywhere; }

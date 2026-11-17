@@ -157,6 +157,45 @@ def _leaves(obj, out: list, path: str = "", date: str | None = None, depth: int 
             out.append((path or "value", f, date))
 
 
+def _period(key) -> str:
+    """A statement column key as a short label: "FY 2025||2025-12-31" → "FY 2025"; "ÚLTIMO|2025-01-01|2025-12-31" →
+    "2025-12-31" (the period's end)."""
+    parts = [x.strip() for x in str(key).split("|") if x.strip()]
+    if not parts:
+        return str(key)
+    return parts[0] if len(parts) == 1 or any(c.isdigit() for c in parts[0]) else parts[-1]
+
+
+def statement_leaves(obj) -> list | None:
+    """A financial statement (the /api/fin shape: rows of {label, values: {period: number}}) as one fact per line, all
+    periods in it — "Cash from operations: FY 2025 = 1.2e+08; FY 2024 = …". None for any other payload. The generic
+    walk spends a statement's share on its header and its first two rows, so cash flow, debt and capex never reached
+    the pack (seen on 2026-11-17: both sides of a dividend debate said the pack had no cash flow)."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("rows"), list):
+        return None
+    rows = [r for r in obj["rows"] if isinstance(r, dict) and isinstance(r.get("values"), dict)]
+    if not rows or len(rows) < len(obj["rows"]) // 2:
+        return None
+    out: list = []
+    day = str(obj.get("dt_refer") or "")[:24] or None
+    for k in ("doc", "stmt", "escala", "moeda", "available_at"):
+        f = _fmt(obj.get(k))
+        if f is not None:
+            out.append((k, f, day))
+    for r in rows:
+        label = str(r.get("label_en") or r.get("label") or "").strip()
+        vals = [(_period(per), _fmt(v)) for per, v in r["values"].items()]
+        vals = [(per, v) for per, v in vals if v is not None]
+        if not label or not vals:
+            continue
+        unit = f" ({r['unit']})" if r.get("unit") else ""
+        text = "; ".join(f"{per} = {v}" for per, v in vals)
+        out.append((f"{r.get('code') or 'row'} {label}{unit}"[:120], text[:FACT_CHARS], day))
+        if len(out) >= ROUTE_FACTS:
+            break
+    return out
+
+
 def _fetch(path: str) -> dict:
     """One public route as a pack block; a failure is a block with its error (never filled in)."""
     t0 = time.perf_counter()
@@ -185,7 +224,10 @@ def build_pack(sec: str, routes: list[str] | None = None) -> dict:
     for b in blocks:
         leaves: list = []
         if b["ok"]:
-            _leaves(b.pop("data"), leaves)
+            data = b.pop("data")
+            leaves = statement_leaves(data) or leaves
+            if not leaves:
+                _leaves(data, leaves)
         else:
             b.pop("data", None)
         cands.append(leaves)

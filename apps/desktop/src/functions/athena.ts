@@ -33,6 +33,8 @@ const STATUS: Record<PStatus, [string, string]> = {
   queued: ["na fila", "queued"], working: ["em andamento", "working"], done: ["pronto", "done"], failed: ["falhou", "failed"], skipped: ["pulado", "skipped"],
 };
 const DOT: Record<PStatus, string> = { queued: "", working: "info", done: "ok", failed: "bad", skipped: "warn" };
+const STATE: Record<string, [string, string]> = { running: ["em andamento", "running"], done: ["concluído", "done"], partial: ["parcial", "partial"], failed: ["falhou", "failed"] };
+const stateName = (s: string) => (STATE[s] ? t(...STATE[s]) : s);
 const usd = (v: number | null | undefined) => (v == null ? "—" : `US$ ${num(v, v < 0.1 ? 3 : 2)}`);
 const sleep = (ms: number, sig: AbortSignal) => new Promise<void>((res, rej) => {
   const stop = () => { clearTimeout(h); rej(Object.assign(new Error("aborted"), { name: "AbortError" })); };
@@ -71,7 +73,7 @@ register({
           ...d.items.map((it) => el("button", { type: "button", class: `chip${shown?.id === it.id ? " on" : ""}`, title: `${it.question ?? ""} · ${dateTime(it.created)} · ${usd(it.cost)}`,
                                                 onclick: () => open(it.id) },
             it.ticker, it.verdict ? el("span", { class: `ath-v ${it.verdict}` }, ` · ${t(...VERDICT[it.verdict])}${it.confidence != null ? ` ${it.confidence}` : ""}`)
-                                  : el("span", { class: "ath-v" }, ` · ${it.status}`))));
+                                  : el("span", { class: "ath-v" }, ` · ${stateName(it.status)}`))));
       } catch (e) { if ((e as any)?.name !== "AbortError") fill(recent); }
     };
 
@@ -212,7 +214,7 @@ register({
         kpi(t("Confiança", "Confidence"), j?.confidence != null ? `${j.confidence}/100` : "—"),
         kpi(t("Modelos", "Models"), d.labels?.debaters ?? "—", `${t("juiz", "judge")}: ${judge?.model ?? d.labels?.judge ?? "—"}`),
         kpi(t("Custo", "Cost"), usd(d.cost), d.ceiling ? `${t("teto", "ceiling")} ${usd(d.ceiling)}` : ""),
-        kpi(t("Data", "Date"), dateTime(d.updated), `${d.ticker} · ${d.status}`));
+        kpi(t("Data", "Date"), dateTime(d.updated), `${d.ticker} · ${stateName(d.status)}`));
 
       const judgeCard = el("section", { class: "adn-card" },
         el("div", { class: "adn-h" }, el("b", {}, t("Juiz", "Judge")), el("span", { class: "adn-fill" }), el("span", {}, judge?.model ?? "")),

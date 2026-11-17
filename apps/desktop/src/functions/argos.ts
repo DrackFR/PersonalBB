@@ -22,7 +22,7 @@ interface Point { text: string; cites: string[]; unsupported: boolean }
 interface Check {
   status: "intact" | "strengthened" | "weakened" | "broken" | "unclear"; summary: string; invalidation_met: "yes" | "no" | "unknown";
   invalidation_why: string; points_for: Point[]; points_against: Point[]; catalysts: { catalyst: string; happened: string; cites: string[] }[];
-  unknowns: string[]; next_check: string; evidence: Ev[]; model: string; cost: number | null; at: string; outdated: boolean;
+  unknowns: string[]; next_check: string; evidence: Ev[]; docs_read?: { date: string | null; title: string; url: string; ok: boolean; chars: number | null; why: string | null }[]; model: string; cost: number | null; at: string; outdated: boolean;
 }
 interface Row {
   id: number; ticker: string; title: string; side: "long" | "short"; conviction: number | null; target: number | null; inval_price: number | null;
@@ -54,8 +54,8 @@ register({
   usage: "ARGOS [TICKER]",
   examples: ["ARGOS", "ARGOS PETR4"],
   help: [
-    "Argos (KRNS AI) — vigia as suas teses abertas (TESE) e diz quais pedem atenção hoje. Para cada tese, sinais calculados sem IA: alvo ou invalidação atingidos ou a menos de 5%, horizonte vencido ou a 30 dias, catalisadores atrasados ou próximos, queda de 10% ou mais contra a tese desde a entrada, movimento incomum em 5 ou 20 pregões (em desvios da volatilidade diária do próprio ativo), tese sem edição há 120 dias e quantas notícias e documentos do ticker saíram desde a última edição ou checagem. A lista vem ordenada pela atenção (soma dos pesos dos sinais). ✦ Checar tese envia UMA tese (texto, alvo, condição de invalidação, catalisadores) e as evidências numeradas (preço, manchetes, títulos de documentos) ao modelo, que responde se ela segue de pé, se a condição de invalidação parece ter ocorrido, pontos a favor e contra com as evidências citadas, o que não dá para responder e o que checar em seguida. A tese é dado pessoal: a checagem só roda com “dados pessoais” ligado em ASK → Ajustes; sem isso nada é enviado. Usa a sua chave Anthropic dentro do teto diário. Lê manchetes e títulos, não os documentos; não é recomendação.",
-    "Argos (KRNS AI) — watches your open theses (TESE) and says which need attention today. For each thesis, signals computed without AI: target or invalidation reached or within 5%, horizon passed or within 30 days, catalysts overdue or coming, a fall of 10% or more against the thesis since entry, an unusual move over 5 or 20 sessions (in deviations of the security's own daily volatility), a thesis not edited for 120 days, and how many news items and filings of the ticker came out since the last edit or check. The list is ordered by attention (the sum of the signals' weights). ✦ Check thesis sends ONE thesis (text, target, invalidation condition, catalysts) and the numbered evidence (price, headlines, filing titles) to the model, which answers whether it still stands, whether the invalidation condition looks met, points for and against with the evidence cited, what cannot be answered and what to check next. The thesis is personal data: the check runs only with “personal data” on in ASK → Settings; without it nothing is sent. Uses your Anthropic key within the daily ceiling. Reads headlines and titles, not the documents; not a recommendation.",
+    "Argos (KRNS AI) — vigia as suas teses abertas (TESE) e diz quais pedem atenção hoje. Para cada tese, sinais calculados sem IA: alvo ou invalidação atingidos ou a menos de 5%, horizonte vencido ou a 30 dias, catalisadores atrasados ou próximos, queda de 10% ou mais contra a tese desde a entrada, movimento incomum em 5 ou 20 pregões (em desvios da volatilidade diária do próprio ativo), tese sem edição há 120 dias e quantas notícias e documentos do ticker saíram desde a última edição ou checagem. A lista vem ordenada pela atenção (soma dos pesos dos sinais). ✦ Checar tese envia UMA tese (texto, alvo, condição de invalidação, catalisadores) e as evidências numeradas (preço, trechos de documentos, manchetes) ao modelo, que responde se ela segue de pé, se a condição de invalidação parece ter ocorrido, pontos a favor e contra com as evidências citadas, o que não dá para responder e o que checar em seguida. A tese é dado pessoal: a checagem só roda com “dados pessoais” ligado em ASK → Ajustes; sem isso nada é enviado. Usa a sua chave Anthropic dentro do teto diário. Lê trechos dos documentos mais recentes da CVM/SEC (baixados do regulador e lidos aqui) e as manchetes das notícias; não é recomendação.",
+    "Argos (KRNS AI) — watches your open theses (TESE) and says which need attention today. For each thesis, signals computed without AI: target or invalidation reached or within 5%, horizon passed or within 30 days, catalysts overdue or coming, a fall of 10% or more against the thesis since entry, an unusual move over 5 or 20 sessions (in deviations of the security's own daily volatility), a thesis not edited for 120 days, and how many news items and filings of the ticker came out since the last edit or check. The list is ordered by attention (the sum of the signals' weights). ✦ Check thesis sends ONE thesis (text, target, invalidation condition, catalysts) and the numbered evidence (price, filing excerpts, headlines) to the model, which answers whether it still stands, whether the invalidation condition looks met, points for and against with the evidence cited, what cannot be answered and what to check next. The thesis is personal data: the check runs only with “personal data” on in ASK → Settings; without it nothing is sent. Uses your Anthropic key within the daily ceiling. Reads excerpts of the newest CVM/SEC filings (downloaded from the regulator and read here) and the news headlines; not a recommendation.",
   ],
   async render(v: View) {
     v.subtitle(t("Vigia das teses", "Thesis monitor"));
@@ -180,14 +180,21 @@ register({
             c.unknowns.length ? el("div", {}, el("div", { class: "adn-sub" }, t("O que as evidências não respondem", "What the evidence cannot answer")),
               el("ul", { class: "adn-caveats" }, ...c.unknowns.map((u) => el("li", {}, u)))) : null,
             c.next_check ? el("div", { class: "adn-ai" }, el("b", {}, t("Checar em seguida: ", "Check next: ")), c.next_check) : null,
+            c.docs_read?.length ? el("div", {}, el("div", { class: "adn-sub" }, t("Documentos lidos", "Filings read")),
+              el("ul", { class: "arg-evl" }, ...c.docs_read.map((x) => {
+                const url = safeUrl(x.url);
+                return el("li", {}, el("span", { class: `badge ${x.ok ? "manual" : "stale"}` }, x.ok ? t("lido", "read") : t("não lido", "unread")), " ",
+                  el("small", { class: "m" }, `${x.date ? date(x.date) : ""} `), url ? el("a", { href: url, target: "_blank", rel: "noopener" }, x.title) : x.title,
+                  el("small", { class: "m" }, x.ok ? ` · ${num((x.chars ?? 0) / 1000, 1)}k ${t("caracteres, trecho enviado", "characters, excerpt sent")}` : ` · ${x.why ?? ""}`));
+              }))) : null,
             el("details", { class: "arg-ev" }, el("summary", {}, t(`Evidências enviadas (${c.evidence.length})`, `Evidence sent (${c.evidence.length})`)),
               el("ul", { class: "arg-evl" }, ...c.evidence.map((e) => {
                 const url = safeUrl(e.url);
                 return el("li", {}, el("span", { class: "arg-cite" }, e.id), " ", el("small", { class: "m" }, `${e.kind}${e.date ? ` · ${date(e.date)}` : ""} `),
                   url ? el("a", { href: url, target: "_blank", rel: "noopener" }, e.text) : e.text);
               }))),
-            el("div", { class: "adn-note" }, t("Gerado por IA a partir de manchetes e títulos; confira as fontes. Não é recomendação.",
-                                               "AI-generated from headlines and titles; check the sources. Not a recommendation."))));
+            el("div", { class: "adn-note" }, t("Gerado por IA a partir de trechos dos documentos lidos, títulos e manchetes; confira as fontes. Não é recomendação.",
+                                               "AI-generated from excerpts of the filings read, titles and headlines; check the sources. Not a recommendation."))));
     };
 
     const paintDetail = () => {

@@ -1,0 +1,20 @@
+/* DELPHI (delphi.ts): describe a screen. Layout only; controls, tables and badges are the kit's, cards the family's
+   (addon.css). Tokens only, one rule set for both themes. */
+.adn textarea.dlp-text { min-height: 76px; resize: vertical; line-height: 1.4; }
+
+.dlp-crits { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.dlp-crit { display: grid; grid-template-columns: minmax(0, 1fr) 76px 84px 20px; gap: 4px; align-items: center; }
+.dlp-crit > select, .dlp-crit > input { min-width: 0; width: 100%; }
+.dlp-unit { grid-column: 1 / -1; margin-top: -2px; color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adn .field.dlp-per { width: 92px; font-family: var(--mono); }
+.adn .field.dlp-lim { width: 64px; }
+
+.dlp-miss { margin-top: 4px; }
+.dlp-miss ul { margin: 2px 0; padding-left: 16px; }
+.dlp-miss li { margin: 1px 0; }
+
+.dlp-scroll { max-height: 62vh; overflow: auto; margin: 6px -10px 0; }
+.dlp-grid tr.dlp-pick { cursor: pointer; }
+.dlp-grid tr.dlp-pick:focus-visible > td { background: var(--accent-soft); }
+.dlp-grid td.dlp-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.dlp-grid td a { text-decoration: none; }

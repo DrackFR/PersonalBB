@@ -274,7 +274,7 @@ register({
         el("div", { class: "adn-note" }, tp(d.method)),
         el("ul", { class: "adn-caveats" }, ...[...d.limits, ...d.caveats].map((c) => el("li", {}, tp(c)))),
         el("div", { class: "adn-sub" }, t("Regras", "Rules")),
-        el("ul", { class: "adn-caveats" }, ...Object.entries(d.rules).map(([id, r]) => el("li", {}, el("b", {}, `${id} (${r.level}) `), tp(r.rule)))),
+        el("ul", { class: "adn-caveats" }, ...Object.entries(d.rules).map(([id, r]) => el("li", {}, el("b", {}, `${id} (${LEVEL[r.level as Level] ? t(...LEVEL[r.level as Level].name).toLowerCase() : r.level}) `), tp(r.rule)))),
         errs.length ? el("div", { class: "note warn" }, t("Fontes com falha: ", "Failed sources: "), errs.map(([k, x]) => `${k}: ${x}`).join("; ")) : null,
         el("div", { class: "adn-note" }, `${d.source} · ${t("dados de", "data as of")} ${date(d.as_of)} · ${t("calculado", "computed")} ${date(d.computed_at)}`));
 

@@ -7,7 +7,8 @@
 import { AreaSeries, LineSeries, createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { ApiError, api, post, qs } from "../api";
 import { register } from "../command";
-import { date, num, pct, signClass, t } from "../format";
+import { date, dateTime, num, pct, signClass, t } from "../format";
+import { settings } from "../state";
 import type { View } from "../types";
 import { downloadCsv, el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
 import { pageTabs } from "../screen";
@@ -388,7 +389,7 @@ function draw(v: View, d: any) {
         el("div", { class: "sect" }, sp ? t(`Métricas — período inteiro, dentro (${num(sp.is_sessions, 0)} pregões) e fora da amostra (${num(sp.oos_sessions, 0)})`,
                                             `Metrics — full period, in sample (${num(sp.is_sessions, 0)} sessions) and out of sample (${num(sp.oos_sessions, 0)})`)
                                          : t("Métricas", "Metrics")),
-        el("div", { class: "rb-x" }, table(mrows, mcols)), mcBlock, validationBlock(v, d)) },
+        el("div", { class: "rb-x" }, table(mrows, mcols)), mcBlock, validationBlock(v, d), critiqueBlock(v, d)) },
     { label: "Walk-forward", disabled: !wfBlock.length, build: () => pg(...wfBlock) },
     { label: t(`Operações (${d.trades.length})`, `Trades (${d.trades.length})`), build: () => pg(
         el("div", { class: "sect rb-sect" }, t("Operações (mais recentes primeiro)", "Trades (most recent first)"),
@@ -433,8 +434,11 @@ const VERDICT: Record<string, [string, string, string]> = {
  *  built from the payload already on screen (daily excess returns over the CDI; trials = the walk-forward grid). */
 function validationBlock(v: View, d: any): HTMLElement {
   const box = el("div", { class: "rb-val" });
-  const grid: number | undefined = d.walk_forward?.grid;
+  const wt = d.walk_forward?.trials;
+  const grid: number | undefined = wt?.n ?? d.walk_forward?.grid;
   const trials = grid && grid > 1 ? grid : 1;
+  // the grid's measured Sharpes (annualised) → the deflated Sharpe uses their variance instead of the 1/(T−1) guess
+  const trialSharpes: number[] = (wt?.sharpe_ann ?? []).filter((x: number | null) => x != null && Number.isFinite(x));
   const trialsWhy = grid && grid > 1
     ? t(`${grid} = combinações da grade do walk-forward (WF); tentativas feitas à mão não entram na conta.`,
         `${grid} = combinations in the walk-forward grid (WF); configurations you tried by hand are not counted.`)
@@ -443,8 +447,9 @@ function validationBlock(v: View, d: any): HTMLElement {
   const head = el("div", { class: "sect" }, t("Validação · o resultado é sorte?", "Validation · is the result luck?"));
   box.append(head, el("div", { class: "note" }, t("calculando…", "computing…")));
   const rets = excessReturns(d);
-  post("/api/overfit", { returns: rets, periods_per_year: 252, n_trials: trials, benchmark_sr: 0 }, {}, { signal: v.signal })
-    .then((r: any) => box.replaceChildren(head, ...validationBody(r, trials, trialsWhy, d.cdi != null)))
+  post("/api/overfit", { returns: rets, periods_per_year: 252, n_trials: trials, benchmark_sr: 0,
+    ...(trials > 1 && trialSharpes.length >= 2 ? { trial_sharpes: trialSharpes } : {}) }, {}, { signal: v.signal })
+    .then((r: any) => box.replaceChildren(head, ...validationBody(r, trials, trialsWhy, d.cdi != null, wt?.pbo)))
     .catch((e: unknown) => {
       if ((e as Error)?.name === "AbortError") return;
       const missing = e instanceof ApiError && e.status === 404;
@@ -455,7 +460,24 @@ function validationBlock(v: View, d: any): HTMLElement {
   return box;
 }
 
-function validationBody(r: any, trials: number, trialsWhy: string, excess: boolean): HTMLElement[] {
+/** The PBO the walk-forward measured over its days × configurations matrix (rulebt.wf_trials) in the shape of the
+ *  /api/overfit answer: verdict by the same thresholds, a reading in both languages. */
+function wfPboStat(p: any): any {
+  if (!p) return null;
+  if (p.value == null) return p.reason ? { value: null, reason: p.reason } : null;
+  const v: number = p.value;
+  const f = (x: number | null | undefined, d = 2) => (x == null ? "—" : num(x, d));
+  const share = `${num(100 * v, 0)}%`;
+  return {
+    ...p, verdict: v <= 0.2 ? "pass" : v <= 0.5 ? "weak" : "fail",
+    reading: {
+      pt: `PBO ${f(v)} (walk-forward): em ${share} das ${f(p.combinations_used, 0)} divisões dentro/fora da amostra a melhor de ${f(p.n_configs, 0)} configurações da grade ficou na metade de baixo fora da amostra${p.degradation_slope != null ? `; inclinação da degradação ${f(p.degradation_slope)}` : ""}.`,
+      en: `PBO ${f(v)} (walk-forward): in ${share} of the ${f(p.combinations_used, 0)} in/out-of-sample splits the best of the grid's ${f(p.n_configs, 0)} configurations ranked in the bottom half out of sample${p.degradation_slope != null ? `; degradation slope ${f(p.degradation_slope)}` : ""}.`,
+    },
+  };
+}
+
+function validationBody(r: any, trials: number, trialsWhy: string, excess: boolean, wfPbo?: any): HTMLElement[] {
   const badge = (vd: string | null | undefined) => {
     const x = vd ? VERDICT[vd] : null;
     return x ? el("span", { class: `badge ${x[0]}` }, t(x[1], x[2])) : "";
@@ -464,7 +486,8 @@ function validationBody(r: any, trials: number, trialsWhy: string, excess: boole
   const tile = (label: string, val: string, verdict: string | null | undefined, foot: string, title: string) =>
     el("div", { class: "kpi", title }, el("div", { class: "kpi-l" }, label), el("div", { class: "kpi-v rb-kv" }, val),
       el("div", { class: "kpi-f rb-vf" }, badge(verdict), " ", foot));
-  const psr = r.psr ?? {}, dsr = r.dsr ?? {}, mt = r.min_track_record ?? {}, em = r.expected_max_sharpe ?? {}, pbo = r.pbo ?? {};
+  const psr = r.psr ?? {}, dsr = r.dsr ?? {}, mt = r.min_track_record ?? {}, em = r.expected_max_sharpe ?? {};
+  const pbo = r.pbo?.value != null ? r.pbo : wfPboStat(wfPbo) ?? r.pbo ?? {};
   const why = (s: any) => (s?.reason ? t(s.reason.pt, s.reason.en) : "");
   const tiles = el("div", { class: "kpis sm" },
     tile("PSR", p2(psr.value), psr.verdict, `SR ${p2(psr.inputs?.sr_ann)} ${t("a.a.", "p.a.")}`,
@@ -477,11 +500,11 @@ function validationBody(r: any, trials: number, trialsWhy: string, excess: boole
       t("Pregões necessários para 95% de confiança de Sharpe > 0 com os momentos desta amostra", "Sessions needed for 95% confidence that Sharpe > 0 with this sample's moments") + (why(mt) ? ` — ${why(mt)}` : "")),
     tile(t("Sharpe máx. esperado", "Expected max Sharpe"), p2(em.value_ann), null, `${t("de", "of")} ${num(trials, 0)} ${t("tentativas", "trials")}`,
       t("O melhor Sharpe anual que N tentativas sem habilidade mostrariam só por sorte (teorema da estratégia falsa)", "The best annual Sharpe N zero-skill trials would show by luck alone (false strategy theorem)")),
-    tile("PBO", p2(pbo.value), pbo.verdict, pbo.value == null ? t("falta a matriz", "matrix missing") : `${num(pbo.n_configs, 0)} ${t("config.", "configs")}`,
+    tile("PBO", p2(pbo.value), pbo.verdict, pbo.value == null ? (wfPbo ? t("não se aplica", "not applicable") : t("ligue WF", "turn WF on")) : `${num(pbo.n_configs, 0)} ${t("config.", "configs")}`,
       t("Probabilidade de sobreajuste por validação cruzada combinatória (Bailey, Borwein, López de Prado & Zhu 2017)", "Probability of backtest overfitting by combinatorially symmetric cross-validation (Bailey, Borwein, López de Prado & Zhu 2017)") + (why(pbo) ? ` — ${why(pbo)}` : "")));
   const lines = [psr, dsr, mt, em].filter((s) => s?.reading).map((s) => el("div", {}, t(s.reading.pt, s.reading.en)));
   if (pbo.reading) lines.push(el("div", {}, t(pbo.reading.pt, pbo.reading.en)));
-  else if (pbo.reason) lines.push(el("div", {}, `PBO: ${why(pbo)} ${t("O RBT ainda não devolve a série de cada combinação da grade.", "RBT does not return the series of each grid combination yet.")}`));
+  else if (pbo.reason) lines.push(el("div", {}, `PBO: ${why(pbo)}${wfPbo ? "" : ` ${t("Ligue WF: o walk-forward mede o PBO sobre a grade de parâmetros.", "Turn WF on: the walk-forward measures PBO over the parameter grid.")}`}`));
   return [
     tiles,
     el("div", { class: "note info rb-vread" }, ...lines),
@@ -490,9 +513,139 @@ function validationBody(r: any, trials: number, trialsWhy: string, excess: boole
                  "Input: the strategy's daily returns in excess of the CDI, 252 sessions/year; formulas use the daily Sharpe, annualised for display only. ")
              : t("Entrada: retornos diários da estratégia (sem CDI), 252 pregões/ano. ", "Input: the strategy's daily returns (no CDI), 252 sessions/year. "),
       t(`Tentativas: ${trialsWhy} `, `Trials: ${trialsWhy} `),
-      em.var_source === "null_sampling" ? t("Variância dos Sharpes das tentativas suposta = 1/(T−1) (o RBT não devolve o Sharpe de cada combinação). ",
-                                            "Trial Sharpe variance assumed = 1/(T−1) (RBT does not return each combination's Sharpe). ") : "",
+      em.var_source === "null_sampling" ? t("Variância dos Sharpes das tentativas suposta = 1/(T−1) (sem os Sharpes de cada combinação: ligue WF). ",
+                                            "Trial Sharpe variance assumed = 1/(T−1) (no per-combination Sharpes: turn WF on). ")
+        : em.var_source === "trial_sharpes" ? t("Variância dos Sharpes medida nas combinações da grade do walk-forward. ",
+                                               "Trial Sharpe variance measured on the walk-forward grid's combinations. ") : "",
       t("Limiares são convenções, não leis: PSR e DSR ≥ 0,95 passa, 0,5–0,95 fraco, < 0,5 falha; PBO ≤ 0,2 passa, 0,2–0,5 fraco, > 0,5 falha; histórico mínimo ≤ o real passa.",
         "Thresholds are conventions, not laws: PSR and DSR ≥ 0.95 pass, 0.5–0.95 weak, < 0.5 fail; PBO ≤ 0.2 pass, 0.2–0.5 weak, > 0.5 fail; minimum track record ≤ the actual length passes.")),
   ];
+}
+
+// ------------------------------------------------------------------ AI critique (worker btcritic.py, POST /api/btcritic)
+
+/** The result on screen, compacted to the numbers the worker turns into facts (it validates and bounds every field;
+ *  nothing is re-run there). The Monte Carlo histograms and the walk-forward curve stay here. */
+function compactResult(d: any): any {
+  const wf = d.walk_forward, tr = wf?.trials, mc = d.monte_carlo, sp = d.split;
+  const pb = tr?.pbo;
+  return {
+    ticker: d.ticker, years: d.years, params: d.params, dates: d.dates, equity: d.equity, bh: d.bh, cdi: d.cdi, metrics: d.metrics,
+    split: sp ? { date: sp.date, is_sessions: sp.is_sessions, oos_sessions: sp.oos_sessions,
+                  is: { strategy: sp.is?.strategy, bh: sp.is?.bh }, oos: { strategy: sp.oos?.strategy, bh: sp.oos?.bh } } : null,
+    walk_forward: wf ? { grid: wf.grid, start: wf.start, years: wf.years ?? [], metrics: wf.metrics, fixed_metrics: wf.fixed_metrics, bh_metrics: wf.bh_metrics,
+      trials: tr ? { n: tr.n, params: tr.params, sharpe_ann: tr.sharpe_ann, n_obs: tr.n_obs,
+        pbo: pb ? { value: pb.value, n_configs: pb.n_configs, combinations_used: pb.combinations_used, degradation_slope: pb.degradation_slope,
+                    prob_oos_loss: pb.prob_oos_loss } : null } : null } : null,
+    monte_carlo: mc ? { n: mc.n, block: mc.block, cagr: mc.cagr, max_drawdown: mc.max_drawdown, prob_loss: mc.prob_loss, prob_below_cdi: mc.prob_below_cdi } : null,
+    trades: d.trades.map((x: any) => ({ entry: x.entry, exit: x.exit, side: x.side, ret: x.ret, sessions: x.sessions, open: !!x.open })),
+  };
+}
+
+const CRIT_VERDICT: Record<string, [string, string, string]> = {
+  do_not_trade_yet: ["error", "não operar ainda", "do not trade this yet"],
+  plausible_needs_checks: ["warn", "plausível, faltam checagens", "plausible, needs these checks"],
+  robust_on_tested: ["ok", "robusto no que foi testado", "robust on what was tested"],
+};
+const CRIT_SEV: Record<string, [string, string, string]> = {
+  high: ["error", "alta", "high"], medium: ["warn", "média", "medium"], low: ["info", "baixa", "low"],
+};
+/** The last critique of a result object, so a tab rebuilt from the same payload shows it again without a request. */
+const critSeen = new WeakMap<object, any>();
+
+/** "✦ Critique": a reviewer's critique of this result by the model, on a click. Every point cites the numbered facts
+ *  the worker built; the suggested tests are RBT / REGM runs the worker built from this spec, each opening a new tab. */
+function critiqueBlock(v: View, d: any): HTMLElement {
+  const box = el("section", { class: "rb-crit" });
+  let seq = 0, busy = false, err = "";
+  const run = async (fresh: boolean) => {
+    const my = ++seq;
+    busy = true;
+    err = "";
+    paint();
+    try {
+      const r = await post<any>("/api/btcritic", { result: compactResult(d), lang: settings.lang === "en" ? "en" : "pt", fresh },
+        {}, { signal: v.signal, timeoutMs: 180_000 });
+      if (my !== seq) return;
+      critSeen.set(d, r);
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError" || my !== seq) return;
+      err = e instanceof ApiError && e.status === 404
+        ? t("Crítica indisponível: este worker ainda não tem a rota /api/btcritic.", "Critique unavailable: this worker does not have the /api/btcritic route yet.")
+        : (e as Error)?.message ?? String(e);
+    } finally {
+      if (my === seq) busy = false;
+    }
+    if (!v.signal.aborted && my === seq) paint();
+  };
+  const paint = () => {
+    const r = critSeen.get(d);
+    const done = r && !r.disabled;
+    const btn = el("button", { type: "button", class: "btn sm ai", disabled: busy, onclick: () => run(!!done) },
+      busy ? t("Lendo…", "Reading…") : done ? t("✦ Criticar de novo", "✦ Critique again") : t("✦ Criticar", "✦ Critique"));
+    const head = el("div", { class: "sect rb-sect" }, t("✦ Crítica · o que um revisor desconfiaria", "✦ Critique · what a reviewer would distrust"), btn);
+    const kids: (HTMLElement | null)[] = [head];
+    if (err) kids.push(el("div", { class: "note rb-cerr" }, err));
+    if (busy) kids.push(el("div", { class: "note" }, t("Enviando os fatos numerados deste resultado ao modelo…", "Sending this result's numbered facts to the model…")));
+    else if (r?.disabled) kids.push(el("div", { class: "note" }, r.disabled));
+    else if (!r) kids.push(el("div", { class: "note" }, t(
+      "Envia ao modelo os números deste resultado (regra e parâmetros, métricas dentro × fora da amostra, walk-forward e tentativas, validação, custos, operações, curvas) como fatos numerados. Nada da carteira. Sua chave, dentro do teto diário; nada é enviado antes do clique.",
+      "Sends this result's numbers (rule and parameters, in × out-of-sample metrics, walk-forward and trials, validation, costs, trades, curves) to the model as numbered facts. Nothing from the portfolio. Your key, within the daily ceiling; nothing is sent before the click.")));
+    if (done) kids.push(...critiqueBody(v, r));
+    box.replaceChildren(...kids.filter(Boolean) as HTMLElement[]);
+  };
+  paint();
+  return box;
+}
+
+function critiqueBody(v: View, r: any): HTMLElement[] {
+  const facts = new Map<string, string>((r.facts ?? []).map((f: any) => [f.id, f.text]));
+  const tests = new Map<string, any>((r.tests_available ?? []).map((x: any) => [x.id, x]));
+  const cite = (id: string) => el("span", { class: "rb-cite", title: facts.get(id) ?? "" }, id);
+  const cites = (p: any) => (p.unsupported
+    ? [el("span", { class: "badge stale", title: t("o modelo não citou um fato válido", "the model cited no valid fact") }, t("sem fonte", "unsupported"))]
+    : (p.cites as string[]).map(cite));
+  const openRun = (x: any) => v.newTab?.({ fn: x.fn, security: x.security, tails: x.tails });
+  const testChip = (id: string) => {
+    const x = tests.get(id);
+    return x ? el("span", { class: "rb-tchip", title: x.commands.join("\n") }, t(x.pt, x.en)) : null;
+  };
+  const vd = CRIT_VERDICT[r.verdict] ?? CRIT_VERDICT.plausible_needs_checks;
+  const verdict = el("div", { class: "rb-cverd" },
+    el("span", { class: `badge ${vd[0]}` }, t(vd[1], vd[2])), el("b", {}, r.verdict_line ?? ""),
+    el("span", { class: "rb-cmeta" }, `${r.at ? dateTime(r.at) : ""} · ${r.model ?? ""}${r.cost != null ? ` · US$ ${num(r.cost, 3)}` : ""}${r.cached ? ` · ${t("guardada", "cached")}` : ""}`));
+  const doubts = el("div", { class: "rb-cside" }, el("div", { class: "rb-ch down" }, t("Por que desconfiar", "Reasons to distrust")),
+    r.doubts?.length ? el("ul", { class: "rb-cpts" }, ...r.doubts.map((p: any) => {
+      const sv = CRIT_SEV[p.severity] ?? CRIT_SEV.medium;
+      return el("li", {}, el("span", { class: `badge ${sv[0]}` }, t(sv[1], sv[2])), " ", el("span", {}, p.text), " ", ...cites(p),
+        ...(p.tests?.length ? [el("div", { class: "rb-ctests" }, `${t("resolve", "settles")}: `, ...p.tests.map(testChip))] : []));
+    })) : el("div", { class: "note" }, t("nenhum ponto", "no point")));
+  const robust = el("div", { class: "rb-cside" }, el("div", { class: "rb-ch up" }, t("O que parece robusto", "What looks robust")),
+    r.robust?.length ? el("ul", { class: "rb-cpts" }, ...r.robust.map((p: any) => el("li", {}, el("span", {}, p.text), " ", ...cites(p))))
+      : el("div", { class: "note" }, t("nada que os fatos sustentem", "nothing the facts support")));
+  const testRows = (r.tests ?? []).filter((x: any) => tests.has(x.test));
+  const testTable = testRows.length ? el("div", { class: "rb-x" }, el("table", { class: "rb-tbl rb-ctbl" },
+    el("thead", {}, el("tr", {}, el("th", {}, "#"), el("th", {}, t("Teste", "Test")), el("th", {}, t("Rodar", "Run")), el("th", {}, t("Por quê", "Why")))),
+    el("tbody", {}, ...testRows.map((x: any, i: number) => {
+      const def = tests.get(x.test);
+      return el("tr", {},
+        el("td", { class: "num" }, String(i + 1)),
+        el("td", {}, t(def.pt, def.en)),
+        el("td", {}, ...def.runs.map((run: any, j: number) => el("button", { type: "button", class: "rb-run", title: t("Abrir em nova aba", "Open in a new tab"),
+          onclick: () => openRun(run) }, def.commands[j]))),
+        el("td", {}, el("span", {}, x.why), " ", ...cites(x)));
+    })))) : el("div", { class: "note" }, t("Nenhum teste sugerido.", "No test suggested."));
+  return [
+    verdict,
+    r.summary ? el("p", { class: "rb-csum" }, r.summary) : null,
+    el("div", { class: "rb-c2" }, doubts, robust),
+    el("div", { class: "rb-ch" }, t("Testes que resolveriam as dúvidas (em ordem)", "Tests that would settle the doubts (in order)")),
+    testTable,
+    r.limits?.length ? el("div", {}, el("div", { class: "rb-ch" }, t("O que os fatos não respondem", "What the facts cannot answer")),
+      el("ul", { class: "rb-cpts" }, ...r.limits.map((x: string) => el("li", {}, x)))) : null,
+    el("details", { class: "rb-cfacts" }, el("summary", {}, t(`Fatos enviados (${r.facts?.length ?? 0})`, `Facts sent (${r.facts?.length ?? 0})`)),
+      el("ul", {}, ...(r.facts ?? []).map((f: any) => el("li", {}, el("span", { class: "rb-cite" }, f.id), " ", el("small", {}, `${f.group} `), f.text)))),
+    el("div", { class: "note" }, t("Gerado por IA a partir dos números deste resultado; confira os fatos citados. Não é recomendação. O terminal não sabe quantas regras você testou à mão antes desta.",
+                                   "AI-generated from this result's numbers; check the cited facts. Not a recommendation. The terminal cannot know how many rules you tried by hand before this one.")),
+  ].filter(Boolean) as HTMLElement[];
 }

@@ -731,6 +731,13 @@ ROUTE_MODULES = (
     "atlas",  # ATLAS: macro → equity map — betas to rates, dollar, oil; behaviour by cycle phase (KA-5)
     "dcfxlsx",  # DCF → .xlsx model with live formulas (KA-6)
     "factorbench",  # BENCH: factor-test bench — rank IC, decay, quantiles, turnover, costs, overfitting (KA-10)
+    "ernnote",  # CLIO: post-result earnings note — the result sheet and the AI note on a click (KA-11)
+    "sentiment",  # PHEME: lexicon sentiment per ticker over time, own archive (KA-12)
+    "analogues",  # MNEME: event analogues — similar past setups and what followed (KA-13)
+    "btcritic",  # RBT: AI critique of a back-test result on a click (KA-14)
+    "screenparse",  # DELPHI: describe a screen → GEQS / XSCR spec (AI on a click), run through the engine (KA-15)
+    "primer",  # GAIA: industry primer — sector aggregates of an index preset, AI narrative on a click (KA-16)
+    "hermes",  # HERMES: the daily KRNS brief delivered to the inbox (KA-17)
     "argos",  # ARGOS: thesis monitor — signals per open thesis, AI check on a click (KA-9, docs/krns-ai-plan.md)
     "overfit",  # back-test validation: PSR, deflated Sharpe, MinTRL, PBO (POST /api/overfit, stores nothing; KA-7)
     "home",  # HOME: start-of-day screen — P&L, alerts since last seen, today's calendar + earnings, top news (H1)
@@ -1098,6 +1105,8 @@ def _start_pollers():
     surprise.start_poller()  # SURP: CAL consensus snapshots before each release (every 15 min)
     from . import aiwatch
     aiwatch.start()  # AF-5.4: filing digests and scheduled AI runs (nothing in a test/dev profile)
+    from . import hermes
+    hermes.start()  # HERMES: the daily KRNS brief in the inbox (no-op in fixtures mode)
 
 
 def main():

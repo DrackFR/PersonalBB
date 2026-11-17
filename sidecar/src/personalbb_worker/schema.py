@@ -142,6 +142,12 @@ CATALOGUE: dict[str, Obj] = {
     # krnsx.py — KRNS reading archive: lexicon scores of central-bank texts, captured over time (the feeds drop old items)
     **_tables("krnsx", "krns_reading"),
     **_on("index", "krnsx", "krns_reading", "ix_krns_reading_bank"),
+    # wave 2: PHEME's archive of scored headlines, HERMES's delivered briefs
+    **_tables("sentiment", "sentiment_item", "sentiment_tag"),
+    **_on("index", "sentiment", "sentiment_item", "ix_sentiment_item_day"),
+    **_on("index", "sentiment", "sentiment_tag", "ix_sentiment_tag_key"),
+    **_tables("hermes", "hermes_brief"),
+    **_on("index", "hermes", "hermes_brief", "ix_hermes_brief_day"),
     **_tables("debate", "ai_debate"),  # ATHENA: stored investment-committee debates (model output, like ai_report)
     **_tables("sources.b3_bdi", "bdi_raw"),
     **_tables("sources.brapi_fii", "brapi_fii_list", "brapi_fii_data"),

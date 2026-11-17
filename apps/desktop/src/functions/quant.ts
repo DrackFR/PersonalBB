@@ -3,7 +3,7 @@
 // FACT: monthly long–short factor returns (MOM, LOWVOL, SMB, VALUE, EP) on B3 stocks — today's liquid list or a
 //       point-in-time universe with delisted names (CVM cadastro + FCA; prices from brapi and imported COTAHIST).
 import { LineSeries, type Time } from "lightweight-charts";
-import { api, qs } from "../api";
+import { api, post, qs } from "../api";
 import { MARKETS, register, withMarket } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
@@ -457,6 +457,36 @@ const REBALS = ["M", "Q", "A"];
 const B_PERIODS = ["3Y", "5Y", "10Y", "15Y", "MAX"];
 const LOOKBACKS = ["LB6M", "LB1Y", "LB2Y", "LB3Y"];
 
+/** BTST's luck check (worker overfit.py): probabilistic Sharpe and minimum track record of the portfolio's daily
+ *  excess return over the CDI. One configuration is on screen, so there is no grid to deflate for — said in the tile. */
+function btstValidation(v: View, d: any) {
+  const port: number[] = d.port ?? [], cdi: number[] = d.cdi ?? [];
+  const rets: number[] = [];
+  for (let i = 1; i < port.length; i++) {
+    if (!port[i - 1]) continue;
+    const r = port[i] / port[i - 1] - 1;
+    rets.push(cdi[i - 1] ? r - (cdi[i] / cdi[i - 1] - 1) : r);
+  }
+  const kpis = v.body.querySelector(".pf-page > .kpis");
+  if (!kpis || rets.length < 60) return;
+  const first = Date.parse(d.dates?.[0]), last = Date.parse(d.dates?.[d.dates.length - 1]);
+  const perYear = Number.isFinite(first) && Number.isFinite(last) && last > first ? Math.round(rets.length / ((last - first) / 31_557_600_000)) : 252;
+  const ppy = perYear > 150 ? 252 : perYear > 30 ? 52 : 12;
+  post<any>("/api/overfit", { returns: rets, periods_per_year: ppy, n_trials: 1, benchmark_sr: 0 }, {}, { signal: v.signal }).then((r) => {
+    if (v.signal.aborted || !kpis.isConnected) return;
+    const psr = r.psr ?? {}, mt = r.min_track_record ?? {};
+    const cls = (vd: string | null | undefined) => (vd === "pass" ? "up" : vd === "fail" ? "down" : "");
+    const has = r.n_obs == null ? null : r.n_obs / (r.periods_per_year || ppy);
+    kpis.append(
+      chip("PSR", psr.value == null ? "—" : pct(psr.value, 0), cls(psr.verdict),
+        t("Sharpe probabilístico: probabilidade de o Sharpe verdadeiro (sobre o CDI) ser maior que zero, dado o tamanho, a assimetria e a curtose da amostra. Vale para UMA configuração: variações testadas à mão não entram na conta.",
+          "Probabilistic Sharpe: the probability that the true Sharpe (over the CDI) is above zero, given the sample's length, skewness and kurtosis. It holds for ONE configuration: variants tried by hand are not counted.")),
+      chip(t("Histórico mínimo", "Min. track record"), mt.value == null ? "—" : `${num(mt.years, 1)} ${t("anos", "yrs")}`, cls(mt.verdict),
+        t(`Tempo necessário para 95% de confiança de Sharpe > 0 com os momentos desta amostra; o teste tem ${has == null ? "—" : num(has, 1)} anos.`,
+          `Time needed for 95% confidence that Sharpe > 0 with this sample's moments; the test has ${has == null ? "—" : num(has, 1)} years.`)));
+  }).catch(() => { /* a worker without the route, or too few points: the screen stays as it was */ });
+}
+
 register({
   name: "BTST",
   aliases: ["BACKTEST"],
@@ -619,6 +649,7 @@ register({
       const rows = d.dates.map((dt: string, i: number) => ({ date: dt, port: d.port[i], bench: d.bench?.[i], cdi: d.cdi[i], drawdown: d.drawdown[i] }));
       const exCols: Col<any>[] = [{ key: "date", label: "date" }, { key: "port", label: "port" }, { key: "bench", label: d.bench_id }, { key: "cdi", label: "cdi" }, { key: "drawdown", label: "drawdown" }];
       v.setExport(() => tableExport(`btst_${d.method}_${d.rebal}_${d.period}`, rows, exCols));
+      btstValidation(v, d);
       v.status({ source: screen && d.umode === "PIT" ? t("retorno total (TRA) · universo CVM ponto-no-tempo · brapi + COTAHIST · CDI: BCB SGS 12", "total return (TRA) · point-in-time CVM universe · brapi + COTAHIST · CDI: BCB SGS 12")
                        : screen ? t("retorno total (TRA) · universo brapi (lista de hoje) · CDI: BCB SGS 12", "total return (TRA) · brapi universe (today's list) · CDI: BCB SGS 12")
                                 : t("retorno total (TRA) · CDI: BCB SGS 12 · PTAX", "total return (TRA) · CDI: BCB SGS 12 · PTAX"),

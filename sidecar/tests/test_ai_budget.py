@@ -820,7 +820,8 @@ class NoBypass(Base):
         self.assertEqual(found, {"ask", "optimize", "sear", "workflow", "doc_summary", "doc_qa", "news", "news_rank",
                                  "news_translate", "sql", "ern_calendar", "hypo_parse", "krns_listener", "compact",
                                  "report", "report_summary", "column", "watch_digest",
-                                 "krns_redline", "krns_brief", "forensic", "debate", "qrank_note", "argos"})  # KRNS AI wave 1
+                                 "krns_redline", "krns_brief", "forensic", "debate", "qrank_note", "argos",
+                                 "ern_note", "bt_critique", "screen_parse", "sector_primer"})  # KRNS AI wave 1
 
 
 class AskBetweenSteps(Base):

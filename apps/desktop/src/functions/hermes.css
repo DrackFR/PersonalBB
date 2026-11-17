@@ -1,0 +1,27 @@
+/* HERMES (hermes.ts): the daily KRNS brief in the inbox. Layout only; controls, tables and badges are the kit's, cards
+   the family's (addon.css). Tokens only, one rule set for both themes. */
+.hrm-body { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.hrm-body > .adn-kpis { margin: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hrm-main { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 880px) { .hrm-main { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 560px) { .hrm-body > .adn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.hrm-kpis .adn-kpi small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrm-set { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 6px; margin-top: 4px; }
+.hrm-set > .adn-lbl { margin: 0; }
+.hrm-set .seg { justify-self: start; flex-wrap: wrap; }
+.hrm-set select.field { justify-self: start; width: auto; }
+.hrm-why { overflow-wrap: anywhere; }
+
+.hrm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hrm-head { margin: 6px 0; font-size: var(--fs-lg); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.hrm-pts { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; line-height: 1.4; list-style: none; }
+.hrm-pts li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 4px; overflow-wrap: anywhere; }
+.hrm-dir { font-size: var(--fs-xs); line-height: inherit; text-align: center; }
+.hrm-pts b { font-weight: 600; }
+
+.hrm-tbl th:nth-child(1) { width: 84px; }
+.hrm-tbl th:nth-child(2) { width: 58px; }
+.hrm-tbl th:nth-child(4) { width: 60px; }
+.hrm-tbl td.hrm-h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrm-tbl tr.sel td { background: var(--accent-soft); }

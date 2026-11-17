@@ -592,6 +592,12 @@ register({
       hItem(t("Themis — contabilidade forense", "Themis — accounting forensics"), () => open("THEMIS"), "THEMIS"),
       hItem(t("Athena — debate de comitê", "Athena — committee debate"), () => open("ATHENA"), "ATHENA"),
       hItem(t("Argos — vigia das teses", "Argos — thesis monitor"), () => open("ARGOS"), "ARGOS"),
+      hItem(t("Clio — nota pós-resultado", "Clio — post-result note"), () => open("CLIO"), "CLIO"),
+      hItem(t("Pheme — sentimento das notícias", "Pheme — news sentiment"), () => open("PHEME"), "PHEME"),
+      hItem(t("Mneme — análogos de eventos", "Mneme — event analogues"), () => open("MNEME"), "MNEME"),
+      hItem(t("Delphi — descreva o filtro", "Delphi — describe a screen"), () => open("DELPHI"), "DELPHI"),
+      hItem(t("Gaia — raio-x do setor", "Gaia — industry primer"), () => open("GAIA"), "GAIA"),
+      hItem(t("Hermes — resumo diário", "Hermes — daily brief"), () => open("HERMES"), "HERMES"),
       el("hr"),
       hItem(t("Fontes e método", "Sources and method"), () => open("HELP KRNS")),
       hItem(t("Atualizar dados", "Refresh data"), () => { loadAll(); toast(t("KRNS: atualizando…", "KRNS: refreshing…")); }));
@@ -632,7 +638,7 @@ register({
       const o = x.open ?? {};
       if (o.fn) return v.newTab?.({ fn: o.fn, tails: o.tails ?? [] });
       if (o.bank) st.bank = o.bank;
-      if (o.view) { if (st.view === o.view) paintPage(); setView(o.view); if (o.view === "policy") { loadTone(); loadRedline(); } }
+      if (o.view) { const was = st.view; setView(o.view); if (was === o.view) { paintPage(); if (o.view === "policy") { loadTone(); loadRedline(); } } }
     };
     const tileEl = (x: any) => {
       const [chg, cls] = tileChange(x);
@@ -781,7 +787,7 @@ register({
     const bankChips = () => el("div", { class: "krns-banks" }, ...BANKS.map(([b]) => {
       const x = st.listener?.banks?.[b];
       return el("button", { type: "button", class: `krns-bank${st.view === "policy" && st.bank === b ? " on" : ""}`, title: x?.n ? `${x.n} ${t("textos em 45 dias", "texts in 45 days")}` : t("sem sinal", "no signal"),
-        onclick: () => { st.bank = b; if (st.view === "policy") paintPage(); else setView("policy"); loadTone(); loadRedline(); } },
+        onclick: () => { st.bank = b; if (st.view === "policy") { paintPage(); loadTone(); loadRedline(); } else setView("policy"); } },   // setView loads both
         el("span", {}, bankName(b)), el("b", { class: x?.stance === "hawkish" ? "down" : x?.stance === "dovish" ? "up" : "" }, x?.score == null ? "—" : sgn(x.score, 2)),
         el("small", {}, x?.stance ? stanceTxt(x.stance) : ""));
     }));
@@ -792,7 +798,7 @@ register({
         bankChips(),
         !d ? (st.listenerErr ? errLine(st.listenerErr) : skeleton(4))
           : !items.length ? el("div", { class: "krns-none" }, t("nenhuma leitura com sinal nos últimos 60 dias", "no reading with a signal in the last 60 days"))
-          : el("ul", { class: "krns-feed krns-scroll" }, ...items.map((it) => el("li", { tabindex: "0", onclick: () => { st.bank = it.bank; setView("policy"); loadTone(); loadRedline(); },
+          : el("ul", { class: "krns-feed krns-scroll" }, ...items.map((it) => el("li", { tabindex: "0", onclick: () => { const was = st.view; st.bank = it.bank; setView("policy"); if (was === "policy") { paintPage(); loadTone(); loadRedline(); } },
               title: (it.evidence?.[0]?.text ?? "") },
               el("div", { class: "krns-feed-h" }, el("b", {}, it.bank === "BCB" ? "Copom" : it.bank), el("span", {}, `${kindName(it.kind)}${it.speaker && it.speaker !== "Copom" && it.speaker !== "FOMC" && it.speaker !== "ECB" ? ` · ${it.speaker}` : ""}`),
                 el("span", { class: "krns-fill" }), el("small", {}, ago(it.published_at))),

@@ -235,6 +235,76 @@ class Check(Base):
         self.assertTrue(math.isfinite(A.attention(A.signals(full, None, None))))
 
 
+class FilingText(Base):
+    DOC = ("Petrobras - Comunicado ao Mercado sobre a remuneracao aos acionistas referente ao terceiro trimestre.\n\n"
+           "A companhia informa que o Conselho aprovou o pagamento de dividendos ordinarios de R$ 1,20 por acao, sem corte em relacao ao trimestre anterior.\n\n"
+           "O plano de investimentos (capex) do ano foi mantido em US$ 18,5 bilhoes, dentro da faixa divulgada anteriormente.\n\n"
+           "Este paragrafo trata de assuntos administrativos sem relacao com a tese e existe apenas para ocupar espaco no documento.\n\n"
+           "Informacoes adicionais sobre a assembleia geral e os procedimentos de voto a distancia estao no manual do acionista.")
+
+    def test_terms_and_excerpt(self):
+        th = {"title": "Dividendo sustentado pelo caixa", "inval_text": "corte do dividendo ou capex acima de US$ 20 bi",
+              "catalysts": [{"text": "Resultado 3T"}]}
+        terms = A.thesis_terms(th)
+        self.assertIn("dividendo", terms)
+        self.assertIn("capex", terms)
+        self.assertIn("corte", terms)
+        self.assertNotIn("pelo", terms)                       # stop word
+        self.assertNotIn("3t", terms)                         # too short
+        ex = A.excerpt(self.DOC, terms, 600)
+        self.assertTrue(ex.startswith("Petrobras - Comunicado"))
+        self.assertIn("sem corte", ex)                        # the paragraph that mentions the thesis's words
+        self.assertIn("capex", ex)
+        self.assertNotIn("assembleia geral", ex)              # an unrelated paragraph is left out
+        self.assertLessEqual(len(ex), 600 + 20)
+        self.assertEqual(A.excerpt("curto", terms), "curto")
+        lines = "\n".join(f"linha {i} com texto suficiente para contar como conteudo do documento" for i in range(30))
+        self.assertTrue(A.excerpt(lines, ["nada"], 400))      # a PDF text layer without blank lines still yields text
+
+    def test_read_filings_picks_the_new_ones_and_reports_the_unread(self):
+        th = self.mk()
+        full = thesis.card(th["id"], self.p)
+        e = ev(docs=[("2026-10-27", "Remuneracao"), ("2026-10-26", "Digitalizado"), ("2026-09-01", "Antigo")])("PETR4")
+
+        def doc_fn(url):
+            if url.endswith("/1"):
+                return {"ok": False, "why": "sem camada de texto", "kind": "pdf"}
+            return {"ok": True, "kind": "pdf", "chars": len(self.DOC), "text": self.DOC}
+        read = A.read_filings(full, e, "2026-10-20", doc_fn)
+        self.assertEqual([r["date"] for r in read], ["2026-10-27", "2026-10-26"])      # only those since the last touch
+        self.assertEqual([r["ok"] for r in read], [True, False])
+        self.assertIn("dividendos ordinarios", read[0]["excerpt"])
+        self.assertEqual(read[1]["why"], "sem camada de texto")
+        older = A.read_filings(full, e, "2027-01-01", doc_fn)                           # nothing new: the newest ones
+        self.assertEqual(len(older), 3)
+        lines = A.evidence_lines(full, None, e, read)
+        kinds = [x["kind"] for x in lines]
+        self.assertEqual(kinds[:2], ["price", "filing_text"])                            # the text comes before the titles
+        self.assertEqual(kinds.count("filing_text"), 1)
+        self.assertEqual(A.read_filings(full, ev()("PETR4"), "2026-10-20", doc_fn), [])
+
+    def test_a_failing_download_is_an_unread_document_not_an_error(self):
+        def boom(url):
+            raise RuntimeError("fora do ar")
+        self.assertEqual(A.doc_text("https://www.rad.cvm.gov.br/x", boom)["ok"], False)
+        self.assertEqual(A.doc_text("https://evil.example/x")["ok"], False)             # not a regulator host: never fetched
+
+    def test_check_sends_the_excerpt_and_lists_the_documents(self):
+        th = self.mk()
+        msg = {"content": [{"type": "text", "text": json.dumps(REPLY)}], "_cost": 0.02, "stop_reason": "end_turn"}
+        with mock.patch.object(A.ai, "_key", return_value="k"), mock.patch.object(A.ai, "require_consent"), \
+                mock.patch.object(A.ai, "settings", return_value={**ai.DEFAULTS, "allow_portfolio": True}), \
+                mock.patch.object(A.ai, "call", return_value=msg) as call:
+            out = A.check(th["id"], "en", self.p, ev(docs=[("2026-10-27", "Remuneracao")]),
+                          lambda url: {"ok": True, "kind": "pdf", "chars": len(self.DOC), "text": self.DOC})
+        user = call.call_args.args[1]["messages"][0]["content"]
+        self.assertIn("filing_text 2026-10-27: excerpt of", user)
+        self.assertIn("dividendos ordinarios de R$ 1,20", user)
+        self.assertIn("filing_text", call.call_args.args[1]["system"][0]["text"])
+        self.assertEqual(out["docs_read"], [{"date": "2026-10-27", "title": "Fato Relevante: Remuneracao", "url": "https://d/0", "ok": True,
+                                             "chars": len(self.DOC), "why": None}])
+
+
 class Routes(unittest.TestCase):
     def test_routes_are_registered_and_documented(self):
         self.assertEqual(apidoc.audit([A]), [])

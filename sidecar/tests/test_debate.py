@@ -151,6 +151,21 @@ class PackTest(Base):
         self.assertEqual([b["facts"] for b in pack["routes"]], [2, 5, 1])   # 1+3+1, then 1+2 fills the 8
         self.assertEqual(len(pack["facts"]), 8)
 
+    def test_statements_become_one_fact_per_line(self):
+        stmt = {"doc": "DFP", "stmt": "KEY", "escala": "MIL", "moeda": "REAL", "dt_refer": "2025-12-31", "security": {"id": "BR:X"},
+                "rows": [{"code": "k05", "label": "Receita", "label_en": "Revenue", "unit": "money",
+                          "values": {"FY 2025||2025-12-31": 500.0, "FY 2024||2024-12-31": 490.0}},
+                         {"code": "sep4", "label": "", "values": {}},
+                         {"code": "k17", "label": "Caixa operacional", "label_en": "Cash from operations", "values": {"FY 2025||2025-12-31": 120.5}},
+                         {"code": "k19", "label": "FCL", "label_en": "Free cash flow", "values": {"FY 2025||2025-12-31": None}}]}
+        leaves = D.statement_leaves(stmt)
+        keys = [k for k, _, _ in leaves]
+        self.assertEqual(keys, ["doc", "stmt", "escala", "moeda", "k05 Revenue (money)", "k17 Cash from operations"])
+        self.assertEqual(leaves[4][1], "FY 2025 = 500; FY 2024 = 490")
+        self.assertEqual(leaves[5][2], "2025-12-31")
+        self.assertIsNone(D.statement_leaves({"rows": [{"date": "2026-01-02", "close": 10.0}]}))   # a price list is not a statement
+        self.assertIsNone(D.statement_leaves([1, 2]))
+
     def test_citation_check(self):
         valid = {"F1", "F2", "F3"}
         self.assertEqual(D.check_ids(["F1", "[F2]", "3", "F9", "F1"], "see F3 and F4", valid), (["F1", "F2", "F3"], ["F9", "F4"]))
