@@ -750,6 +750,10 @@ ROUTES: dict[str, dict[str, str]] = {
     "earnmatrix": {
         r"^/api/em/([A-Za-z0-9._\-]+)$": PUBLIC,  # filed figures; the user's EST records are redacted (REDACT)
     },
+    # HOME (H1): P&L from the ledger, the alert log since the last visit, earnings of the watch list and holdings
+    "home": {
+        r"^/api/home$": PERSONAL,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.

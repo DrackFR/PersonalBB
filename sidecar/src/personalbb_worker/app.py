@@ -733,6 +733,7 @@ ROUTE_MODULES = (
     "factorbench",  # BENCH: factor-test bench — rank IC, decay, quantiles, turnover, costs, overfitting (KA-10)
     "argos",  # ARGOS: thesis monitor — signals per open thesis, AI check on a click (KA-9, docs/krns-ai-plan.md)
     "overfit",  # back-test validation: PSR, deflated Sharpe, MinTRL, PBO (POST /api/overfit, stores nothing; KA-7)
+    "home",  # HOME: start-of-day screen — P&L, alerts since last seen, today's calendar + earnings, top news (H1)
 )
 
 

@@ -73,6 +73,33 @@ export interface NextStep {
   /** Command line that opens it in the same panel: the panel's security for security functions, the W list for
    *  list-aware ones. */
   cmd: string;
+  /** The GET the target makes first, to warm on hover (prefetch.ts); null when it is not cheaply derivable. */
+  warm: string | null;
+}
+
+/** The first request each target function makes for a bare "<security> <FN>" (the same URL string as its render(), so a
+ *  click while the warm-up still runs shares that fetch). Only public, read-only data: nothing personal (own
+ *  estimates, ledger, theses, alerts), nothing from ASK or the AI, no job or side-effect route. A target missing here
+ *  is simply not warmed (FIN, whose request depends on the saved tab and period, EST, which is the user's own data...). */
+const WARM: Readonly<Record<string, (sec: string) => string>> = {
+  CHART: (s) => `/api/prices/${s}`,   // charts.ts
+  GD: (s) => `/api/prices/${s}`,      // launchpad.ts
+  DESC: (s) => `/api/security/${s}`,  // des.ts
+  DIV: (s) => `/api/div/${s}`,        // company.ts
+  DOCS: (s) => `/api/docs/${s}?`,     // company.ts (the trailing "?" is its empty query string)
+  CN: (s) => `/api/docs/${s}`,        // launchpad.ts
+  HDS: (s) => `/api/holders/${s}?`,   // ownership.ts
+};
+/** Routes that must never be warmed (a guard on top of the table above; also covered by the unit test). */
+export const NEVER_WARM = /^\/api\/(ask|ai|jobs?|ledger|portfolio|thes[ei]s|decisions?|drawings|alerts|watch|estimates|dcf|account|vault|settings|diagnostics|connectors|import)(?=[/?]|$)/;
+const SECURITY_ID = /^[A-Za-z0-9][A-Za-z0-9._=^-]{0,31}$/;
+
+/** The URL to warm when the pointer rests on the NEXT chip of `fn` for `security`, or null. */
+export function warmUrl(fn: string, security: string | undefined | null): string | null {
+  const make = WARM[fn];
+  if (!make || !security || !SECURITY_ID.test(security)) return null;
+  const url = make(security);
+  return NEVER_WARM.test(url) ? null : url;
 }
 
 /** The next steps for what a panel shows, limited to registered functions other than the current one. */
@@ -85,7 +112,7 @@ export function nextSteps(ctx: Ctx | null, lookup: (fn: string) => FnInfo | unde
     if (!def) continue;
     const parts = def.needsSecurity && ctx.security ? [ctx.security, fn] : [fn];
     if (list && LIST_AWARE.has(fn)) parts.push(list);
-    out.push({ fn, cmd: parts.join(" ") });
+    out.push({ fn, cmd: parts.join(" "), warm: def.needsSecurity ? warmUrl(fn, ctx.security) : null });
     if (out.length === MAX_STEPS) break;
   }
   return out;

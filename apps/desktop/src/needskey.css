@@ -1,0 +1,13 @@
+/* "Needs key" card (needskey.ts): quiet, theme tokens only; the amber is the warn token, used for the key mark only. */
+.nk { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 6px 8px; padding: 8px 12px; border: 1px solid var(--border);
+  border-left: 2px solid var(--warn); border-radius: var(--r-md); background: var(--bg-raised); color: var(--text-secondary); font-size: var(--fs-sm); }
+.nk-ico { flex: none; display: inline-flex; color: var(--warn); }
+.nk-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.nk-txt b { color: var(--text-primary); font-weight: 500; }
+.nk-why { color: var(--text-muted); }
+.nk .nk-go { flex: none; }
+.nk.compact { display: inline-flex; margin: 0; padding: 1px 8px; gap: 6px; border-radius: var(--r-sm); font-size: var(--fs-xs); }
+.nk.compact .nk-txt b { font-weight: 400; color: var(--text-secondary); }
+.nk-go.compact { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline dotted; }
+.nk-go.compact:hover { color: var(--text-primary); }
+.nk[hidden] { display: none; }

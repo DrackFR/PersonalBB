@@ -54,6 +54,8 @@ export interface ToolOpts {
   bar?: BarSlots;
   /** The bars as a table (the table view of the bottom row). */
   table?: () => { header: string[]; rows: (string | number | null | undefined)[][] };
+  /** Linked charts (chartlink.ts): the Link toggle goes in the right-hand icons, after Zoom. */
+  link?: { button: HTMLElement };
 }
 
 export type IconName = "track" | "annotate" | "news" | "zoom" | "cog" | "content" | "calendar" | "studies" | "replay" | "mtf" | "paper"
@@ -261,7 +263,7 @@ export function chartTools(o: ToolOpts) {
   right.push(
     btn("track", t("Track: cruz e leitura do valor sob o cursor", "Track: crosshair and value readout under the cursor"),
         () => prefs.track, () => { prefs.track = !prefs.track; store(); applyTrack(); }, "Track"),
-    zoomBtn, sideBtn, cog);
+    zoomBtn, o.link?.button ?? null, sideBtn, cog);
   if (o.bar) {
     slots.right.append(...right.filter((x): x is HTMLElement => !!x));
     fitToolbar(v, slots.right, popAt);
@@ -440,7 +442,7 @@ export function chartTools(o: ToolOpts) {
 }
 
 /** Folding order of the right-hand icons when the toolbar runs out of room (first = folded first). */
-const FOLD_ORDER = ["cog", "mtf", "cal", "zoom", "track", "pencil", "paper", "replay"];
+const FOLD_ORDER = ["cog", "mtf", "cal", "link", "zoom", "track", "pencil", "paper", "replay"];
 
 /** Keeps CHART's toolbar on one row at any width: the steps are tried in order until the row fits — (1) the compare
  *  field narrows, (2) Indicators / Events drop their text (icon only), (3) the right-hand icons fold one by one, lowest

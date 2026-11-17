@@ -14,6 +14,7 @@ import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, mnChip, numberKeys,
 import { el, loading, showError, sourceBadge } from "../ui";
 import "./des.css";
 import { logo } from "../design/marks";
+import { securityHeader } from "../shell/sechead";
 import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
 import "./factset.css";
 
@@ -283,7 +284,7 @@ register({
       : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
     const pgTip = t("Page Up / Page Down", "Page Up / Page Down");
     v.tool.replaceChildren(head(
-      redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir)],
+      redBar({ acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir)],
                right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] }),
       el("div", { class: "des-tabs", title: pgTip }, tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) }))))));
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
@@ -297,6 +298,9 @@ register({
       if (e.key === "PageDown" && page < PAGES.length - 1) { e.preventDefault(); goPage(page + 1); }
       if (e.key === "PageUp" && page > 0) { e.preventDefault(); goPage(page - 1); }
     }, { signal: v.signal });  // the body outlives this render
+    // The shared security header (logo, ticker, price, change, market state, freshness) leads the screen; the price comes
+    // from the bars and quote this screen loads below, so it asks for none of its own.
+    const hd = securityHeader(v, { sec, own: false });
     loading(v, "CVM / SEC");
     try {
       const [d, px, dv] = await Promise.all([
@@ -310,6 +314,10 @@ register({
       const ps = px?.bars ? priceStats(px.bars) : null;
       const cur = s.currency ?? (s.market === "US" ? "USD" : "BRL");
       const sym = curSym(cur);
+      hd.update(ps ? { last: ps.last, chg: ps.chg, pct: ps.pct, currency: cur, date: ps.date ?? (q.time ? String(q.time) : null), source: q.source ?? s.source,
+                       ingested: q.ingested_at ?? s.ingested_at, stale: !!q.stale, volume: ps.volume }
+        : q.price != null ? { last: q.price, chg: null, pct: null, currency: cur, date: q.time ? String(q.time) : null, source: q.source ?? s.source,
+                              ingested: q.ingested_at ?? s.ingested_at, stale: !!q.stale, volume: q.volume ?? null } : null);
       const mcap = q.market_cap ?? d.market_cap ?? d.coin?.mcap ?? null;
       const name = c.name ?? s.name ?? s.ticker ?? sec;
       const perp = s.market === "PERP";
@@ -347,23 +355,14 @@ register({
         const where = [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country ?? (!s.market && (s.cd_cvm || c.cd_cvm) ? "Brasil" : null)].filter(Boolean).join(", ");
         const siteText = site ? site.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
 
-        // ---- hero: name, class, site, identifier, classification | price, change, volume and time
-        const last = ps?.last ?? q.price ?? null;
-        const dir = ps?.chg == null ? "" : ps.chg > 0 ? "scr-up" : ps.chg < 0 ? "scr-down" : "";
-        const sg = (x: number) => (x > 0 ? "+" : "");
+        // ---- hero: name, class, site, identifier, classification (the price, change and time are in the shared header)
         const hero = el("div", { class: "des-hero" },
           el("div", { class: "des-brand" }, logo(s.ticker ?? sec, 40), el("div", { class: "des-id" },
             el("div", { class: "des-name" }, el("span", { class: "des-nm", title: name }, name), el("span", { class: "badge manual des-kind" }, kind)),
             el("div", { class: "des-sub" },
               site ? el("button", { type: "button", class: "des-site", title: t("Abrir o site (tecla 14)", "Open the website (key 14)"), onclick: openSite }, linkIcon(), siteText) : null,
               id[1] ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, id[0]), ` ${id[1]}`) : null,
-              c.sector || c.industry ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, t("Classificação", "Classification")), ` ${c.industry ?? c.sector}`) : null))),
-          last != null ? el("div", { class: "des-q" },
-            el("div", { class: "des-px" }, el("span", { class: "des-last" }, `${sym} ${num(last, last < 1 ? 4 : 2)}`),
-              ps?.chg != null ? el("span", { class: `des-chg ${dir}` }, `${sg(ps.chg)}${num(ps.chg, ps.last < 1 ? 4 : 2)}${ps.pct != null ? ` (${sg(ps.pct)}${num(ps.pct, 2)}%)` : ""}`) : null),
-            el("div", { class: "des-qm" },
-              (ps?.volume ?? q.volume) != null ? `${t("Vol", "Vol")} ${big(ps?.volume ?? q.volume)}` : null,
-              ps?.date || q.time ? ` · ${t("Em", "At")} ${date(ps?.date ?? String(q.time))}` : null)) : null);
+              c.sector || c.industry ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, t("Classificação", "Classification")), ` ${c.industry ?? c.sector}`) : null))));
 
         // ---- description with "See more" (the Issue Info page holds the registry in full)
         const text = describe(d);
@@ -499,6 +498,7 @@ register({
       const scoreBox = body.querySelector<HTMLElement>(".des-score");
       if (page === 0 && scoreBox && !/\.(CRYPTO|PERP)$/.test(sec) && (s.market === "US" || s.cd_cvm || c.cd_cvm)) void fillScores(v, scoreBox, sec, run("SCORE"));
     } catch (e) {
+      hd.update(null);
       showError(v, e);
     }
   },

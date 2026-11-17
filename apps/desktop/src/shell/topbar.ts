@@ -158,7 +158,7 @@ export function windowItems(host: TopbarHost): MenuItem[] {
     ]),
     { label: host.winMode() ? t("Nova janela de painel (Ctrl+T)", "New panel window (Ctrl+T)") : t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"),
       run: () => host.newPanel("grid"), sep: true, head: t("PAINÉIS", "PANELS") },
-    ...(host.winMode() ? [] : [{ label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => host.newPanel("window") }]),
+    ...(host.winMode() ? [] : [{ label: t("Novo painel em janela (Ctrl+Shift+N)", "New panel in a window (Ctrl+Shift+N)"), run: () => host.newPanel("window") }]),
   ];
 }
 

@@ -1264,7 +1264,7 @@ _TAILTOK = re.compile(r"[^A-Za-z0-9.:^=_\-/+%,#]")
 PERSONAL_FNS = frozenset({
     "LEDGER", "PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LIQ", "VTGT", "TESE", "DECI", "SALT", "ALRT", "W",
     "FAV", "ALGO", "DCF", "PLAN", "CIX", "SNAP", "DVDCAL", "NEFIN", "NSIG", "FFLD", "BTST", "FACT", "OBT", "HIVG",
-    "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT",
+    "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT", "HOME",
     "AIP"})  # AIP: a saved AI panel is a saved definition (AF-3)
 # Settings, account and diagnostics screens: never described to the model.
 SYSTEM_FNS = frozenset({"SOURCES", "USERS", "STATUS", "MCP", "NB", "XL", "FONTS", "APIDOC",
@@ -1277,7 +1277,8 @@ _SEC_ROUTES = {"GARCH": "/api/garch/{}", "VOLS": "/api/vols/{}", "FIN": "/api/fi
                "SCORE": "/api/fscore/{}", "OPTA": "/api/opta/{}", "ERNM": "/api/ernm/{}"}
 _PLAIN_ROUTES = {"FOCUS": "/api/focus/summary", "NEWS": "/api/news?limit=60", "LEDGER": "/api/ledger",
                  "PORT": "/api/ledger", "PERF": "/api/perf", "RISK": "/api/risk", "EXPO": "/api/expo",
-                 "CFTC": "/api/cftc/screen", "SURP": "/api/surprise/overview", "VXC": "/api/vxc"}
+                 "CFTC": "/api/cftc/screen", "SURP": "/api/surprise/overview", "VXC": "/api/vxc",
+                 "HOME": "/api/home"}
 
 
 def panel_routes(fn: str, sec: str | None, tails: list[str]) -> list[str]:

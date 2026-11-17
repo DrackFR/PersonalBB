@@ -7,6 +7,7 @@ import { date, num, signClass, t } from "../format";
 import { openMenu } from "../menus";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
+import { needsKeyCard } from "../needskey";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
 import { cutoff, makeChart } from "./charts";
 import { CALC_PERIODS, splitCalcTails } from "./calcperiod";
@@ -508,7 +509,7 @@ function renderSearch(v: View, d: any) {
   fill(v.body,
     table(d.results, cols, { numbered: true, onRow: (r) => v.run(`SERIES ${r.id}`), sortable: true }),
     errs.length ? el("div", { class: "note" }, errs.map(([s, e]) => `${s}: ${e}`).join(" · ")) : null,
-    d.fred_key ? null : el("div", { class: "note" }, t("FRED fora da busca: cadastre a chave gratuita em SOURCES.", "FRED not searched: add the free key in SOURCES.")),
+    d.fred_key ? null : needsKeyCard("fred", "FRED", { run: (c) => v.run(c), why: t("FRED fora da busca: a chave é gratuita.", "FRED is not searched: the key is free.") }),
     d.fixture ? el("div", { class: "note" }, t("Modo FIXTURE: só o painel curado é pesquisado.", "FIXTURE mode: only the curated panel is searched.")) : null);
   v.setExport(() => tableExport(`econ_busca`, d.results, cols));
   v.status({ source: "BCB · Ipeadata · FRED", base: `${d.results.length} ${t("séries", "series")}`, badge: d.fixture ? "fixture" : "fresh", badgeText: d.fixture ? "FIXTURE" : t("busca", "search") });

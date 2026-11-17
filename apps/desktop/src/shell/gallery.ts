@@ -10,6 +10,8 @@ import { t } from "../format";
 import { RECIPES, type Recipe } from "../panels";
 import type { FnDef } from "../types";
 import { el } from "../ui";
+import { TEMPLATES, templateFns, type Template } from "../wstemplates";
+import { isInternal } from "./internalfn";
 import "./gallery.css";
 
 export interface GalleryHost {
@@ -17,6 +19,8 @@ export interface GalleryHost {
   activeSecurity(): string | undefined;
   /** Open a workspace by name (the recipe cards); without it the gallery shows functions only. */
   openWorkspace?(name: string): void;
+  /** Open a workspace template by key (wstemplates.ts; the "by task" cards): it builds a new workspace, asking for a ticker when it needs one. */
+  openTemplate?(key: string): void;
 }
 
 // ---------------------------------------------------------------- categories
@@ -83,10 +87,7 @@ const MAP: Record<string, [Cat, Pic]> = {
   CLOCK: ["tools", "clock"],
 };
 
-/** Registered entries that are not user-facing functions: internal hand-offs, and the security-first spelling
- *  of FUND (same function, registered twice for the parser). */
-const HIDDEN = new Set(["FUNDO"]);
-export const isInternal = (d: FnDef) => HIDDEN.has(d.name) || d.name.includes(".") || /^\(intern/.test(d.usage);
+export { isInternal }; // defined in internalfn.ts (the command search imports it without loading this chunk)
 
 /** One entry per user-facing function, sorted by name. */
 function functions(): FnDef[] {
@@ -590,6 +591,23 @@ export function openGallery(host: GalleryHost): void {
         el("h3", {}, t("Receitas — workspaces prontos", "Recipes — ready workspaces"), el("span", {}, String(list.length))),
         el("div", { class: "gal-grid gal-rgrid" }, list.map(recipeCard)))
     : null);
+  /** A template card ("by task"): same look as a recipe; the host builds the workspace (and prompts for the ticker). */
+  const templateCard = (tp: Template) => {
+    const go = () => { closeGallery(); host.openTemplate?.(tp.key); };
+    return el("div", {
+      class: "gal-card gal-recipe", role: "button", tabindex: "0", title: `${t(...tp.label)}
+${t(...tp.blurb)}`,
+      onclick: go,
+      onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } },
+    }, el("span", { class: "gal-rname" }, t(...tp.label)), el("span", { class: "gal-rfns" }, templateFns(tp).join(" · ")),
+      el("span", { class: "gal-name" }, t(...tp.blurb)));
+  };
+  const templateBlock = (list: Template[]) => (host.openTemplate && list.length
+    ? el("section", { class: "gal-sec-block" },
+        el("h3", {}, t("Modelos por tarefa — novo workspace", "Templates by task — new workspace"), el("span", {}, String(list.length))),
+        el("div", { class: "gal-grid gal-rgrid" }, list.map(templateCard)))
+    : null);
+  const templateHits = (q: string) => TEMPLATES.filter((tp) => fold(`${tp.label.join(" ")} ${tp.blurb.join(" ")} ${tp.key} ${tp.aliases.join(" ")} ${templateFns(tp).join(" ")}`).includes(q));
   const recipeHits = (q: string) => RECIPES.filter((r) => fold(`${r.label.join(" ")} ${r.blurb.join(" ")} ${r.panels.map(([fn]) => fn).join(" ")}`).includes(q));
 
   const matches = (d: FnDef, q: string) =>
@@ -610,7 +628,8 @@ export function openGallery(host: GalleryHost): void {
     }));
     const shown = hits.filter((d) => cat === "all" || catOf(d) === cat);
     count.textContent = t(`${shown.length} funções`, `${shown.length} functions`);
-    const recipes = recipeBlock(q ? recipeHits(q) : cat === "all" ? RECIPES : []);
+    const blocks = [templateBlock(q ? templateHits(q) : cat === "all" ? TEMPLATES : []), recipeBlock(q ? recipeHits(q) : cat === "all" ? RECIPES : [])].filter((x): x is HTMLElement => !!x);
+    const recipes = blocks.length ? el("div", { style: { display: "contents" } }, ...blocks) : null;
     if (!shown.length) {
       body.replaceChildren(el("div", { class: "gal-none" }, t("Nenhuma função encontrada.", "No function found.")), ...(recipes ? [recipes] : []));
       return;

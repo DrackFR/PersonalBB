@@ -1,0 +1,6 @@
+/* Linked charts (chartlink.ts): the shared time marker drawn on a chart while another chart of its link group is
+   hovered. Tokens only; pointer-events off so it never takes a click from the chart or the drawing layer. */
+.chart-xlink { position: absolute; top: 0; bottom: 0; width: 0; z-index: 3; pointer-events: none; display: none; border-left: 1px dashed var(--chart-axis); }
+.chart-xlink > span { position: absolute; bottom: 2px; left: 0; transform: translateX(-50%); padding: 1px 5px; white-space: nowrap;
+  font: 10px/14px var(--stack-num); color: var(--text-primary); background: var(--bg-raised); border: 1px solid var(--focus); border-radius: 2px; }
+.ct-icon.ct-link:not(.on) { opacity: .6; }

@@ -22,11 +22,6 @@
 .des-site:hover, .des-sitev:hover { text-decoration: underline; }
 .des-site:focus-visible, .des-sitev:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .des-li { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.des-q { flex: none; margin-left: auto; text-align: right; }
-.des-px { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; white-space: nowrap; }
-.des-last { color: var(--text-primary); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
-.des-chg { color: var(--text-secondary); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.des-qm { margin-top: 6px; color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
 
 /* ---- description ----------------------------------------------------------------------------------------------- */
 .des-dw { padding: 0 2px; }

@@ -15,6 +15,7 @@ import { dateTime, num, t } from "../format";
 import { openMenu } from "../menus";
 import { load, save, settings as appSettings } from "../state";
 import type { Ctx, View } from "../types";
+import { needsKeyCard } from "../needskey";
 import { el, toast } from "../ui";
 // aichart (show_chart/show_table cards, follow-up chips, screen awareness) loads with the first ASK render, not at
 // boot: ai.ts is a boot module (launchpad, journal… import its helpers), and aichart pulls in catchart.
@@ -616,12 +617,11 @@ function overlay(v: View, title: string, body: Node, actions: Node[] = [], host:
   return box;
 }
 
-function noKey(): HTMLElement {
-  return el("div", { class: "empty" }, noKeyText());
+/** The "AI needs a key" card (needskey.ts); `run` = the caller's View.run (without it the main window opens SOURCES). */
+function noKey(run?: (cmd: string) => void): HTMLElement {
+  return needsKeyCard("anthropic", "Anthropic (Claude)", { run,
+    why: t("A IA (ASK, resumos de documentos e notícias) usa a sua chave; custo por uso.", "AI (ASK, document and news summaries) uses your key; pay per use.") });
 }
-
-const noKeyText = () => t("A IA precisa de uma chave da Anthropic: abra SOURCES → Global → Anthropic (Claude), cole a chave e Salvar.",
-                          "AI needs an Anthropic key: open SOURCES → Global → Anthropic (Claude), paste the key and Save.");
 
 // ------------------------------------------------------------------ ASK
 
@@ -872,6 +872,18 @@ function takePending(): string {
   } catch {
     return "";
   }
+}
+
+/** A button elsewhere (HOME's "AI summary") asks ASK a question about a panel: ASK opens in a new panel of this window,
+ *  the panel attached as a chip and the question sent (the click is the user's ask; nothing is sent before it). ASK
+ *  applies its own policy: consent, key, budget, and the personal-data opt-in (a personal panel such as HOME stays
+ *  hidden from the model, and ASK says so, without "Allow portfolio access"). */
+export function askAboutPanel(question: string, att: ScreenAttach): void {
+  try {
+    sessionStorage.setItem(PENDING_KEY, question);
+    sessionStorage.setItem(PENDING_ATTACH_KEY, JSON.stringify(att));
+  } catch { /* storage off: ASK opens without the question */ }
+  if (!hostOpen("ASK", "new", []).handled) toast(t("Digite ASK na barra de comando", "Type ASK in the command bar"));
 }
 
 /** Answer modes (worker ai.py ask_mode): normal = model and ASK effort from Settings; fast = cheapest model at low
@@ -1130,7 +1142,9 @@ register({
 
     // ---- home: a muted greeting, the composer, up to 4 suggested starts, the recent threads; Get Started and What's
     // New as quiet text buttons at the bottom (the dot marks unseen news)
-    const keyNote = el("div", { class: "note warn ai-keynote", hidden: true }, noKeyText());
+    const keyNote = noKey((c) => v.run(c));
+    keyNote.classList.add("ai-keynote");
+    keyNote.hidden = true;
     const newsDot = el("i", { class: "dot info ai-newsdot", hidden: load<string>("pbb.ask.news.seen", "") === NEWS_ID });
     const boxSlot = el("div", { class: "ai-boxslot" });
     // ---- consent card (AF-5.0): shown above the composer while status.consent.given is false; Send opens it
@@ -2564,7 +2578,7 @@ export async function newsBrief(v: View, ticker?: string, refresh = false, q?: s
     [el("button", { class: "chip", onclick: () => { box.remove(); newsBrief(v, ticker, true, q); } }, t("Atualizar", "Refresh"))]);
   try {
     const st = await aiStatus();
-    if (!st.key) return body.replaceChildren(noKey());
+    if (!st.key) return body.replaceChildren(noKey((c) => v.run(c)));
     if (needsConsent(st)) return body.replaceChildren(consentLine());
     const d = await post("/api/ai/news", { ticker, hours: 24, refresh, q });
     body.replaceChildren(md(d.markdown, { items: d.items }),

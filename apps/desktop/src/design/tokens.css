@@ -16,8 +16,8 @@
   --tabstrip-tab: #2b2b2b;   /* … an inactive tab on it (the desk's colour) … */
   --tabstrip-on: #161616;    /* … and the active tab, flush with the command row below */
   --tabstrip-on-text: #ededed;
-  --shortcut: #17976a;       /* filled favourite-function buttons in the command row */
-  --shortcut-hover: #1cab79;
+  --shortcut: var(--accent-fill);  /* filled favourite-function buttons in the command row (blue: green means "up") */
+  --shortcut-hover: var(--accent-fill-hover);
   --on-shortcut: #ffffff;
   --bg-panel: #121212;       /* panel body */
   --bg-raised: #1a1a1a;      /* cards, menus, popovers, inputs on hover */
@@ -105,8 +105,8 @@
   --tabstrip-tab: #a3a39f;
   --tabstrip-on: #ffffff;
   --tabstrip-on-text: #1a1a19;
-  --shortcut: #128a60;
-  --shortcut-hover: #0f7a55;
+  --shortcut: var(--accent-fill);
+  --shortcut-hover: var(--accent-fill-hover);
   --on-shortcut: #ffffff;
   --bg-panel: #ffffff;
   --bg-raised: #f6f6f5;
@@ -190,7 +190,8 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
   --fs-scale: 1;       /* Settings → Geral → Font size (appearance.ts sets it on <html>); scales the type and the heights below */
   --h-ctl: calc(24px * var(--fs-scale));       /* buttons, inputs, selects, segments in toolbars */
   --h-ctl-lg: calc(30px * var(--fs-scale));    /* forms in dialogs / settings */
-  --h-row: calc(22px * var(--fs-scale));       /* table row */
+  --row-h: 22px;       /* table / list row before the font scale; Settings → Density: html[data-density] below */
+  --h-row: calc(var(--row-h) * var(--fs-scale));  /* table row (kit table.grid th/td, .kvt and the list rows that read it) */
   --h-title: 30px;     /* panel title bar */
   --h-topbar: 28px;    /* command row; the workspace tab strip above it is 22 px */
   --gap-desk: 4px;     /* between panels */
@@ -204,11 +205,24 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
   --ls-caps: .06em;    /* letter-spacing of uppercase captions */
   /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. The design
      is monospaced throughout (bundled JetBrains Mono); a user choice goes in front of it. */
-  --font-body: ; --font-head: ; --font-num: ; --font-cmd: ; --font-fixed: ; --font-mono: ;
+  --font-body: ; --font-head: ; --font-num: ; --font-cmd: ; --font-fixed: ; --font-mono: ; --font-prose-user: ;
   --sans: var(--font-body) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --mono: var(--sans);
   --fixed: var(--font-fixed) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --stack-head: var(--font-head) var(--sans);
   --stack-num: var(--font-num) var(--sans);
   --stack-cmd: var(--font-cmd) var(--sans);
+  /* Prose: the reading surfaces (news headlines, DESC business summary, ASK answers; utility class .prose, rules in
+     appearance.css) are set in a proportional face: the user's prose font, then the bundled Inter, then the system UI
+     stack. Settings → Appearance → Reading font can put them back in the monospaced default text (html[data-prose="mono"]). */
+  --font-prose: var(--font-prose-user) "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Cell flash when a price ticks (ui.ts flashTick; the kit's td.flash-up/down): up/down tokens mixed into transparent. */
+  --tick-ms: 900ms;
+  --tick-mix: 42%;
 }
+
+/* Density (Settings → Appearance): only the row height of tables and lists changes. Standard = 22 px (no attribute). */
+:root[data-density="compact"] { --row-h: 18px; }
+:root[data-density="comfortable"] { --row-h: 28px; }
+/* Reading font off (Settings → Appearance): the prose surfaces fall back to the monospaced default text. */
+:root[data-prose="mono"] { --font-prose: var(--sans); }

@@ -41,6 +41,9 @@ export interface View {
   reload?(): void;
   /** Load a security into the other panels of this panel's link group (monitor click). */
   link(security: string): void;
+  /** This panel's link group now (A–F), or null when ungrouped, pinned or detached. Read lazily: the group can change
+   *  without the function re-rendering (linked charts, functions/chartlink.ts). Panels only. */
+  linkGroup?(): string | null;
   /** The table Excel / CSV / SNAP export; `manifests`: the C12 execution manifest(s) of the answer(s) that table
    *  comes from (body.manifest), sent with a SNAP snapshot (docs/manifests.md). */
   setExport(fn: () => ExportData, opts?: { manifests?: unknown[] }): void;
@@ -49,6 +52,9 @@ export interface View {
   onDispose(fn: () => void): void;
   /** Menu row above the panel's tab strip ("Criar feed | Opções ▾ | Abrir busca"); hidden while empty. Panels only. */
   menu?: HTMLElement;
+  /** Slot of the shared security header (shell/sechead.ts securityHeader mounts its strip here, above the function's
+   *  toolbar; the panel hides the title-line quote and the footer's freshness text while it is mounted). Panels only. */
+  header?: HTMLElement;
   /** A gear on this panel's active tab that runs `fn` (the feed settings of NEWS); cleared when the panel moves on. */
   tabGear?(fn: (anchor: HTMLElement) => void, title: string): void;
   /** Open `ctx` in a new tab of this panel, optionally named. */

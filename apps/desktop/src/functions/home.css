@@ -1,0 +1,66 @@
+/* HOME (home.ts): the start-of-day screen. Four kit cards (.card, .card-h, .kpis / .kpi, table.grid, .badge, .sect, .note,
+   .empty, .err) in a grid that is one column in a narrow panel and two from 720 px; this file holds only the screen's own
+   layout and rows. Tokens only, one rule set for both themes. */
+.home-root { position: absolute; inset: 0; container-type: inline-size; overflow: auto; background: var(--bg-base); color: var(--text-primary); }
+.home-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px var(--pad) 0; }
+.home-greet { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.home-greet h2 { margin: 0; color: var(--text-primary); font-size: var(--fs-xl); font-weight: 500; line-height: 1.15; }
+.home-greet .cap { text-transform: capitalize; letter-spacing: 0; }
+.home-aihint { max-width: 36ch; text-transform: none; letter-spacing: 0; text-align: right; }
+.home-aihint:empty { display: none; }
+.home-ai { border-color: var(--accent); color: var(--accent); }
+.home-ai:hover { background: var(--accent-soft); }
+
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-desk, 8px); padding: 10px var(--pad) var(--pad); align-items: start; }
+@container (min-width: 720px) { .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.home-card { display: flex; flex-direction: column; min-height: 120px; padding: 10px 12px; }
+.home-hr { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.home-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-note:empty { display: none; }
+.home-open { font-family: inherit; color: var(--mnemonic); }
+.home-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.home-body > .skeleton { padding: 4px 0; }
+
+/* message cards: the kit's .empty without its outer margin, left-aligned and compact */
+.home-empty { margin: 0; padding: 12px; text-align: left; font-size: var(--fs-sm); }
+.home-empty p { margin: 0; }
+.home-err { margin: 0; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.home-foot-row { margin-top: 0; }
+.home-foot { margin: 0; text-transform: none; letter-spacing: 0; }
+.home-warn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: var(--fs-sm); }
+.home-nk { margin: 0; }
+
+/* P&L */
+.home-kpis { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); padding: 0; }
+.home-kpis .kpi { padding: 8px 10px; }
+.home-kpis .kpi-v { font-variant-numeric: tabular-nums; }
+.home-table td, .home-table th { white-space: nowrap; }
+.home-row { cursor: pointer; }
+.home-tk { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; }
+.home-tk:hover { color: var(--accent); text-decoration: underline; }
+.home-tk:focus-visible, .home-item:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+
+/* section strips inside a card */
+.home-sect { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -12px; padding: 0 12px; }
+
+/* rows of alerts, events, earnings and stories: one button per row */
+.home-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.home-list li + li { border-top: 1px solid var(--border-faint); }
+.home-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 5px 4px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.home-item:hover { background: var(--bg-hover); }
+.home-main { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-item .home-main b { font-weight: 500; }
+.home-sub { display: block; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.home-when, .home-time { flex: none; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-time { min-width: 44px; color: var(--text-secondary); }
+.home-nobars { flex: none; width: 22px; }
+.home-imp { display: inline-flex; flex: none; gap: 2px; }
+.home-imp i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--border-strong); }
+.home-imp i.on { background: var(--accent); }
+.home-story .home-main { white-space: normal; }
+.home-item .badge { flex: none; }

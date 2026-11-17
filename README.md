@@ -136,6 +136,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 | Function | What it does |
 |---|---|
+| `HOME` | Start-of-day screen, the first workspace when the app opens (Settings → Workspace: open on the last one instead): portfolio P&L from the ledger, alerts fired since the app was last open, today's calendar and the week's earnings for your lists and holdings, the top-ranked news; an AI summary button, off until pressed, goes through ASK and its portfolio opt-in |
 | `LEDGER` · `PORT` · `PERF` | Append-only ledger, positions with average cost and realised P&L, TWR/MWR against benchmarks; `PERF STATS` QuantStats-style tear sheet |
 | `PLAN` · `CIX` | Goals and retirement Monte Carlo (fan, success, safe withdrawal, required contribution); custom basket indices (10 weighting methods, saved, usable as `NAME.CIX`) |
 | `RISK` · `ATTR` · `EXPO` · `SCEN` · `VTGT` | VaR/ES and stress, Brinson attribution, exposure by sector/currency/factor, scenario shocks, vol targeting and position sizing |

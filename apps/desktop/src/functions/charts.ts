@@ -17,9 +17,12 @@ import { SIDEBAR_W, attachDrawings } from "./drawings";
 import { STUDY_DEFS, STUDY_TAILS, addStudies, axisTags, isOverlayTail, overlayTail, studiesPopover, studyLabel, type AxisTags, type Bar, type Studies } from "./studies";
 import type { MenuItem } from "../menus";
 import { chartIndexAt, replayBar, type Replay } from "./chartreplay";
+import { attachChartLink } from "./chartlink";
 import { defaultMtfFrames, renderMtf } from "./chartmtf";
 import { attachPaper, type PaperLayer } from "./paper";
 import { anchorAt, asOfJoin } from "./indicators";
+import { securityHeader } from "../shell/sechead";
+import { quoteFromBars } from "../shell/sechead-logic";
 
 // The indicator math lives in indicators.ts; re-exported for older callers.
 export { ema, rsi, sma } from "./indicators";
@@ -510,6 +513,9 @@ register({
     // An interval tail, or 1D / 5D without a daily/weekly/monthly tail (the period chips): intraday.
     const iv = INTERVALS.find((i) => tails.includes(i[0]))
       ?? (!freqTail && tails.includes("1D") ? INTERVALS[0] : !freqTail && tails.includes("5D") ? INTERVALS[2] : undefined);
+    // The shared security header above the toolbar. The daily chart feeds it from the bars it loads (no second request);
+    // MTF and intraday load other series, so there the header asks the shared quote cache.
+    const hd = securityHeader(v, { sec: v.ctx.security ?? "", own: !!(tails.includes("MTF") || iv) });
     if (tails.includes("MTF")) {
       chartBar(v, { period: "", iv: iv?.[0], bar: iv?.[0] ?? freqTail ?? "DAILY", mtf: true });
       return renderMtf(v, defaultMtfFrames(iv ? [iv[0]] : []));
@@ -530,6 +536,9 @@ register({
         vs ? apiContract("prices.v1", `/api/prices/${vs}`, { signal: v.signal }).catch(() => null) : Promise.resolve(null),
       ]);
       const sec: Partial<SecurityRefV1> = d.security ?? {}, cmpSec: Partial<SecurityRefV1> = dv?.security ?? {};
+      const hq = quoteFromBars(d.bars);
+      hd.update(hq ? { ...hq, currency: sec.currency ?? null, source: srcText(d.sources.join(" + ")), ingested: d.ingested_at ?? null,
+                       stale: !!(d.metadata?.stale ?? (d.errors ?? []).length > 0) } : null);
       const macro = isMacro(sec);
       const from = range ? range[1] : cutoff(period);
       const to = range ? range[2] : "9999";
@@ -652,7 +661,10 @@ register({
     logoBand(v, box, chart, vol);
       }
       let closes = all.map((b) => ({ time: b.time, value: b.close }));
-      const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => closes, bar: ui.slots,
+      // Linked charts: shared crosshair marker and time range with the other charts of this panel's link group.
+      const link = attachChartLink({ v, chart, box, kind: "date", times: () => barTimes.slice(0, shownN),
+                                     fmt: (s) => date(new Date(s * 1000).toISOString().slice(0, 10)), key: `${range?.[0] ?? period}|${freq}` });
+      const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => closes, bar: ui.slots, link,
                                  table: () => ({ header: [t("data", "date"), t("abertura", "open"), t("máxima", "high"), t("mínima", "low"), t("fechamento", "close"), "adj_close", "volume"],
                                                  rows: bars.slice(0, shownN).map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume]) }),
                                  content: contentPanel(v, false, { rate: !!rate, tr, norm }),
@@ -675,6 +687,7 @@ register({
         closes = sh.map((b) => ({ time: b.time, value: b.close }));
         layer.refresh();
         tools.refresh();
+        link.refresh();
         tags?.redraw();
       };
       show(all.length);
@@ -682,6 +695,7 @@ register({
       chartModes({ v, chart, series: main, wrap, box, ui, total: () => all.length, show, bar: (i) => all[i],
                    fmt: (i) => date(bars[Math.max(0, Math.min(bars.length - 1, i))].date), paperOk: !norm, tags });
       chart.timeScale().fitContent();
+      link.ready();
       if (d.metadata?.usage.export !== false) {
         v.setExport(() => ({ name: `${v.ctx.security}_${period || from}`, header: ["date", "open", "high", "low", "close", "adj_close", "volume", "source"],
           rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }),
@@ -691,6 +705,7 @@ register({
       v.status({ source: src, event: last.date, ingested: d.ingested_at, base,
                  ...sourceBadge(src, d.ingested_at, 60 * 24, d.metadata?.stale ?? (d.errors ?? []).length > 0) });
     } catch (e) {
+      hd.update(null);
       showError(v, e);
     }
   },
@@ -834,7 +849,10 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     let pts: { time: Time; value: number }[] = [];
     // Times are UTC shifted into settings.tz, so format them as UTC.
     const hm = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, content: contentPanel(v, true), bar: ui.slots,
+    // Linked charts: shared crosshair marker and time range with the other charts of this panel's link group.
+    const link = attachChartLink({ v, chart, box, kind: "ts", times: () => data.bars.slice(0, shownN).map((b: any) => b.time + shift),
+                                   fmt: (s) => hm.format(new Date(s * 1000)), key: `${tail}|${rangeTail}` });
+    const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => pts, content: contentPanel(v, true), bar: ui.slots, link,
                                table: () => ({ header: [t("hora", "time"), t("abertura", "open"), t("máxima", "high"), t("mínima", "low"), t("fechamento", "close"), "volume"],
                                                rows: data.bars.slice(0, shownN).map((b: any) => [at(b), b.open, b.high, b.low, b.close, b.volume]) }),
                                fmtTime: (x) => hm.format(new Date(Number(x) * 1000)),
@@ -861,6 +879,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
       pts = sh.map((b) => ({ time: b.time, value: b.close }));
       layer.refresh();
       tools.refresh();
+      link.refresh();
       tags?.redraw();
       const last = raw[raw.length - 1], first = raw[0];
       const chg = last.close / first.open - 1;
@@ -891,6 +910,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     modes = chartModes({ v, chart, series: main, wrap, box, ui, total: () => all.length, show, bar: (i) => all[i],
                          fmt: (i) => at(data.bars[Math.max(0, Math.min(data.bars.length - 1, i))]), paperOk: !norm, tags });
     chart.timeScale().fitContent();
+    link.ready();
     v.setExport(() => ({ name: `${v.ctx.security}_${label}`, header: ["time_utc", "open", "high", "low", "close", "volume"],
       rows: data.bars.map((b: any) => [new Date(b.time * 1000).toISOString(), b.open, b.high, b.low, b.close, b.volume]) }));
     // The view's signal aborts a fetch still in flight when the panel moves on, so a late answer never paints here

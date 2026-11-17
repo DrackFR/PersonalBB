@@ -1,14 +1,16 @@
-// P2 tools: SALT price/news alerts (+ startSaltBadge for the status bar), QL read-only SQL console over the
+// P2 tools: SALT price/news alerts (the status bar badge is saltbadge.ts), QL read-only SQL console over the
 // local cache, NSE full-text search over the own corpus, SNAP reproducible exports (+ saveSnapshot for the
 // panel Output menu) and APIDOC, the reference of the worker's local HTTP API.
 import { API_BASE, ApiError, api, post, qs } from "../api";
 import { register } from "../command";
 import { date, dateTime, num, t } from "../format";
+import { takeAlertPrefill } from "../panelfx-core";
 import { load, save, settings } from "../state";
 import type { ExportData, StatusInfo, View } from "../types";
-import { announce, notifyToggle } from "../notify";
+import { notifyToggle } from "../notify";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { canView, openDoc } from "./docview";
+import { saltTick, triggerText } from "./saltbadge";
 import "./system.css";
 import "./tools.css";
 
@@ -103,49 +105,6 @@ export function describeRule(r: any): string {
   return r.kind;
 }
 
-/** Trigger text: the worker's Portuguese message, rebuilt from the numbers for the English UI. */
-function triggerText(tr: any): string {
-  const d = tr.detail ?? {};
-  if (settings.lang !== "en" || tr.kind === "news" || !tr.detail) return tr.message;
-  const tk = tr.ticker ?? "";
-  switch (tr.kind) {
-    case "above": case "below":
-      return `${tk} ${num(d.last)} crossed ${tr.kind} ${num(d.level)} (was ${num(d.ref)})`;
-    case "move": return `${tk} ${d.pct >= 0 ? "+" : ""}${num(d.pct)}% on the day`;
-    case "high52": case "low52":
-      return `${tk} ${num(d.last)}: ${num(Math.abs(d.pct ?? 0), 1)}% from the 52-week ${tr.kind === "high52" ? "high" : "low"} (${num(d.extreme)})`;
-    case "volume": return `${tk} volume ${num(d.ratio, 1)}× the 20-session average`;
-    case "tech": return d.message_en ?? tr.message;  // techscreen.evaluate_rule writes its English message
-  }
-  return tr.message;
-}
-
-let saltTick: (() => void) | null = null;
-
-/** Poll the count of unacknowledged SALT triggers every 60 s and hand the latest ones to the notices (mirrors
- *  startAlertBadge). Returns a stop function. */
-export function startSaltBadge(onCount: (n: number) => void): () => void {
-  let stopped = false;
-  const tick = async () => {
-    try {
-      const d = await api("/api/salt?unacked=1&limit=20");
-      if (stopped) return;
-      onCount(d.unacked_count ?? 0);
-      announce("salt", (d.triggers as any[]).map((tr) => ({ id: tr.id, title: `SALT · ${tr.ticker ?? t("notícia", "news")}`, body: triggerText(tr) })));
-    } catch {
-      /* worker unavailable: keep the last count */
-    }
-  };
-  saltTick = tick;
-  void tick();
-  const timer = setInterval(tick, 60_000);
-  return () => {
-    stopped = true;
-    clearInterval(timer);
-    if (saltTick === tick) saltTick = null;
-  };
-}
-
 register({
   name: "SALT",
   title: ["Alertas de preço e notícias", "Price and news alerts"],
@@ -176,6 +135,17 @@ register({
     };
     kindSel.addEventListener("change", sync);
     sync();
+    // "Create alert from this…" on a figure (panelfx.ts) leaves the kind and level here; the user checks and presses Criar regra.
+    let pre = null as ReturnType<typeof takeAlertPrefill>;
+    try { pre = takeAlertPrefill(sessionStorage); } catch { /* storage off */ }
+    if (pre) {
+      kindSel.value = pre.kind;
+      sync();
+      tkIn.value = pre.ticker;
+      valIn.value = String(pre.value);
+      if (pre.dir) dirSel.value = pre.dir;
+      toast(t("Alerta preenchido a partir do número: confira o tipo e o valor e clique em Criar regra", "Alert filled from the figure: check the kind and value, then click Create rule"), 6000);
+    }
     const create = async () => {
       const rule: Record<string, unknown> = { kind: kindSel.value, ticker: tkIn.value.trim().toUpperCase() || null, note: noteIn.value.trim() || null };
       if (kindSel.value === "news") rule.words = wordsIn.value;
@@ -188,7 +158,7 @@ register({
         wordsIn.value = "";
         noteIn.value = "";
         await paint();
-        post("/api/salt/check", {}).then(() => { saltTick?.(); return paint(); }).catch(() => null);
+        post("/api/salt/check", {}).then(() => { saltTick(); return paint(); }).catch(() => null);
       } catch (e) {
         toast(errMsg(e));
       }
@@ -208,7 +178,7 @@ register({
     const ackIds = async (ids: number[] | "all") => {
       try {
         await post("/api/salt/ack", { ids });
-        saltTick?.();
+        saltTick();
         await paint();
       } catch (e) {
         toast(errMsg(e));
@@ -220,7 +190,7 @@ register({
         try {
           const r = await post("/api/salt/check", {});
           toast(t(`${r.checked ?? 0} regras verificadas · ${r.fired ?? 0} disparos`, `${r.checked ?? 0} rules checked · ${r.fired ?? 0} triggers`));
-          saltTick?.();
+          saltTick();
           await paint();
         } catch (e) {
           toast(errMsg(e));
@@ -267,7 +237,7 @@ register({
     const openTrigger = (r: any) => {
       if (!r.acked) {
         r.acked = true;
-        post("/api/salt/ack", { ids: [r.id] }).then(() => saltTick?.()).catch(() => null);
+        post("/api/salt/ack", { ids: [r.id] }).then(() => saltTick()).catch(() => null);
       }
       if (r.link) {
         if (canView(r.link)) openDoc(v, { link: r.link, subject: r.message }, () => v.retail(v.ctx.tails));

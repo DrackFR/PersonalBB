@@ -259,7 +259,7 @@ function tableCols(spec: TableSpec): Col<Record<string, any>>[] {
 }
 
 export function tableBody(spec: TableSpec): HTMLElement {
-  return el("div", { class: "aio-tbl" }, table(spec.rows, tableCols(spec), { sortable: true }));
+  return el("div", { class: "aio-tbl" }, table(spec.rows, tableCols(spec), { sortable: true, kit: false })); // kit: false — ASK tables have their own Export CSV (inert cells) and "Open as panel"
 }
 
 /** Whether "Abrir como painel" may open this source now; the reason when not. */
@@ -404,7 +404,7 @@ export interface PanelInfo { slot: number; fn: string; security?: string; tails?
 export const PERSONAL_FNS = new Set([
   "LEDGER", "PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LIQ", "VTGT", "TESE", "DECI", "SALT", "ALRT", "W",
   "FAV", "ALGO", "DCF", "PLAN", "CIX", "SNAP", "DVDCAL", "NEFIN", "NSIG", "FFLD", "BTST", "FACT", "OBT", "HIVG",
-  "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT", "AIP",
+  "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT", "HOME", "AIP",
 ]);
 // Panels sent by name only, whatever the opt-in (the worker's SYSTEM_FNS drops the rest).
 export const SYSTEM_FNS = new Set(["RTN", "ROUTINES", "ROTINAS"]);  // RTN and its aliases

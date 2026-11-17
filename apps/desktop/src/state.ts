@@ -2,7 +2,7 @@
 // convenience only; every access is guarded so the app works without it.
 
 /** Text roles that can each get their own font (FONTS; see fonts.ts and "font roles" in styles.css). */
-export type FontRole = "body" | "head" | "num" | "cmd" | "fixed";
+export type FontRole = "body" | "head" | "num" | "cmd" | "fixed" | "prose";
 /** One role's choice: the theme default (inherits), an installed font by name, or an uploaded file (name = file name). */
 export interface RoleFont {
   source: "default" | "file" | "system";
@@ -41,11 +41,21 @@ export interface Settings {
   customThemes?: { id: string; name: string; base: "dark" | "light"; colors: Record<string, string> }[];
   /** Workspace: double-click a widget title bar to fill the workspace (default on). */
   dblFull?: boolean;
+  /** Workspace the app opens on at startup: "home" (default; the HOME workspace, first tab) or "last" (the one that was
+   *  open when the app closed). Settings → Workspace (appearance.ts workspaceRows); applied in main.ts. */
+  startOn?: "home" | "last";
   /** Workspace: free windows move and resize in steps of gridSize px. */
   gridSnap?: boolean;
   gridSize?: number;
   /** Overall font size in percent (Settings → Geral; 100 = the design's sizes). Scales the --fs-* tokens. */
   fontScale?: number;
+  /** Reading surfaces (news headlines, company descriptions, ASK answers) in a proportional face: undefined = on, false =
+   *  they stay in the monospaced default text. Which face: the "prose" role of fonts (appearance.ts, fonts.ts). */
+  proseFont?: boolean;
+  /** Row height of tables and lists: "compact" | "comfortable"; unset = the standard look (appearance.ts, --row-h). */
+  density?: "compact" | "comfortable";
+  /** Brief green/red cell flash when a price ticks (ui.ts flashTick, td.flash-up/down): undefined = on, false = none. */
+  tickFlash?: boolean;
   /** Legacy single font (before per-role fonts); read once by the migration below, no longer written. */
   fontSource?: "default" | "file" | "system";
   fontName?: string;

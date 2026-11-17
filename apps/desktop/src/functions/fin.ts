@@ -9,6 +9,7 @@ import { register } from "../command";
 import { date, num, t } from "../format";
 import { closeMenu, type MenuItem } from "../menus";
 import { head, menuAct, pickField, redBar, subsRow, tabsRow } from "../screen";
+import { securityHeader } from "../shell/sechead";
 import type { ExportData } from "../types";
 import { downloadCsv, el, emptyState, loading, showError, sourceBadge, toast, toTsv } from "../ui";
 import "./fin.css";
@@ -168,6 +169,9 @@ register({
     const isTab = (x: string) => ["KEY", "DRE", "BS", "BPA", "BPP", "DFC", "RAT"].includes(x);
     const goTab = (tab: Tab) => set((x) => isTab(x) || x === "FILED" || RAT_GROUPS.some((g) => g[0] === x), tab);
     let exportData: (() => ExportData) | null = null;
+
+    // ---- the shared security header (price, change, market state, freshness); FIN loads no price, so it uses the shared quote cache
+    securityHeader(v, { sec });
 
     // ---- header: toolbar, company line, tabs, sub-tabs (fixed above the grid)
     const copy = () => {

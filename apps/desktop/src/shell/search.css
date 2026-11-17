@@ -60,3 +60,17 @@
   .sx-row { grid-template-columns: 110px minmax(0, 1fr); }
   .sx-end, .sx-keys, .sx-sub { display: none; }
 }
+
+/* argument hint of the typed function (arghint.ts) and the last price beside a security */
+.sx-hint { flex: none; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 6px 16px; border-bottom: 1px solid var(--border);
+  color: var(--text-muted); font-size: var(--fs-sm); }
+.sx-hint[hidden] { display: none; }
+.sx-hl { flex: none; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.sx-hint code { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); font: var(--fs-sm)/1.3 var(--stack-cmd); }
+.sx-px { display: inline-flex; align-items: baseline; gap: 6px; min-width: 70px; justify-content: flex-end; font: var(--fs-sm)/1.2 var(--stack-cmd);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sx-px b { color: var(--text-primary); font-weight: 500; }
+.sx-px i { font-style: normal; color: var(--text-muted); }
+.sx-px i.up { color: var(--up); }
+.sx-px i.down { color: var(--down); }
+@media (max-width: 640px) { .sx-px { display: none; } }

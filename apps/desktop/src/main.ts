@@ -14,30 +14,36 @@ import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, type ViewDef } from "./panel
 import { load, save, settings } from "./state";
 import type { MenuItem } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
-import { startSaltBadge } from "./functions/tools";
+import { startSeen } from "./homeseen";
+import { startSaltBadge } from "./functions/saltbadge";
 import { el, fill, toast } from "./ui";
 import { licenseGate, session } from "./login";
 import { accountMenuItems, startAccount } from "./account";
-import { maybeShowOnboarding } from "./onboarding";
 import { startSync, syncMenuItems } from "./sync";
 import { mountUpdateBanner } from "./update";
 import { waitForWorker } from "./boot";
 import { createTopbar, type TopbarHost, type WorkspaceInfo } from "./shell/topbar";
 import { createWsTabs } from "./shell/wstabs";
+import type { TemplateHost, Templates } from "./shell/tplmenu";
 import { startMarkets } from "./shell/markets";
 import { installCommandError } from "./shell/cmderror";
 import { openShortcuts } from "./shell/shortcuts";
 import { installSearch } from "./shell/search";
-import { openGallery, closeGallery } from "./shell/gallery";
+import type * as GalleryModule from "./shell/gallery";
 import { listenSettings, mountSettingsPage, openSettings } from "./settingsdialog";
 import { applyAppearance } from "./appearance";
 import { installSecurityActions } from "./secactions";
+import { fxRedo, fxReopen, fxUndo, installPanelFx } from "./panelfx";
 import { ctxToCommand } from "./command";
 import { handleFavoriteKey } from "./shell/favorites";
 import { mountRibbon } from "./shell/ribbon";
 import { NOTIFY_OPEN } from "./notify";
 
 installTitlebar(); // no-op when titlebar.ts already installed it on import
+
+// The function gallery (shell/gallery.ts, a lazy chunk) loads when it is first opened; until then there is nothing to close.
+let gallery: typeof GalleryModule | null = null;
+const closeGallery = (restoreFocus?: boolean) => gallery?.closeGallery(restoreFocus);
 
 const statusbar = document.getElementById("statusbar")!;
 // Workspaces (the former "views"): built-in templates (VIEWS) plus the user's own, and edited built-ins stored under
@@ -85,6 +91,7 @@ if (settingsCmd) {
   const grid = document.getElementById("grid")!;
   const mgr = new PanelManager(grid, () => ready && paintChrome(), solo);
   installSecurityActions(mgr);
+  installPanelFx(mgr);  // after the security menu: figure menu, Ctrl+Shift+T / Ctrl+Z
   ready = true;
   // Commands the settings window sends back (a setting such as :theme, or a function that opens in a panel).
   if (!solo) listenSettings((cmd) => mgr.run(cmd));
@@ -332,6 +339,30 @@ if (settingsCmd) {
     toast(t(`“${name}” criado — busque um ativo ou função para adicionar painéis`, `“${name}” created — search a security or function to add panels`));
   }
 
+  // Workspace templates by task (wstemplates.ts, shell/tplmenu.ts): the `+` menu, the gallery cards and the TEMPLATE / TPL
+  // command build a NEW workspace of linked panels; the open one is stored as it is first and never overwritten.
+  // The popup and its code (shell/tplmenu.ts, wstemplates.ts) are a lazy chunk, created on the first use.
+  const tplHost: TemplateHost = {
+    solo: !!solo,
+    taken: () => new Set(workspaces().map((w) => w.name)),
+    create: (name, view) => {
+      storeCurrent();
+      userViews[name] = view;
+      save("pbb.views", userViews);
+      openWorkspace(name, false);
+    },
+    newEmpty: newWorkspace,
+    activeSecurity: () => mgr.active?.s.ctx?.security,
+  };
+  let tplLoaded: Promise<Templates> | null = null;
+  const tplLazy = (): Promise<Templates> => (tplLoaded ??= import("./shell/tplmenu").then((m) => m.createTemplates(tplHost)));
+  const tplApi: Templates = {
+    openMenu: (anchor, opts) => void tplLazy().then((x) => x.openMenu(anchor, opts)),
+    open: (key) => void tplLazy().then((x) => x.open(key)),
+    command: (args) => void tplLazy().then((x) => x.command(args)),
+  };
+  window.addEventListener("pbb:template", (e) => tplApi.command((e as CustomEvent<string[]>).detail ?? []));
+
   /** The name typed (`typed`, from the tab's in-place editor) or asked in a prompt; confirms replacing another workspace. */
   function askName(title: string, initial: string, typed?: string): string | null {
     const name = (typed ?? prompt(title, initial))?.trim();
@@ -404,11 +435,23 @@ if (settingsCmd) {
     toast(t("Workspace restaurado ao padrão", "Workspace restored to its default"));
   }
 
+  // H1: the app opens on HOME, the first tab, unless Settings → Workspace says to reopen the last workspace. Opening it
+  // stores the live panels of the workspace the app closed on under that workspace's name, as any switch does.
+  if (!solo && settings.startOn !== "last") {
+    if (currentView !== "Home") openWorkspace("Home");
+    const at = openTabs.indexOf("Home");
+    if (at > 0) { openTabs.splice(at, 1); openTabs.unshift("Home"); saveTabs(); }
+  }
+
   // ------------------------------------------------------------- top bar, search, gallery
   window.addEventListener("pbb:gallery", () => showGallery());  // the Related Functions Menu's links
-  const showGallery = () => openGallery({
-    run: (cmd, opts) => (opts?.newPanel ? mgr.runInNewPanel(cmd) : mgr.run(cmd)),
-    activeSecurity: () => mgr.active?.s.ctx?.security,
+  const showGallery = () => void import("./shell/gallery").then((m) => {
+    gallery = m;
+    m.openGallery({
+      run: (cmd, opts) => (opts?.newPanel ? mgr.runInNewPanel(cmd) : mgr.run(cmd)),
+      activeSecurity: () => mgr.active?.s.ctx?.security,
+      openTemplate: (key) => tplApi.open(key),
+    });
   });
 
   let alertCount = 0, saltCount = 0; // unseen ALRT / SALT items (badges below)
@@ -461,7 +504,7 @@ if (settingsCmd) {
   // Workspace tabs: the main window only (popped-out panels and the settings window have none). The shell's controls
   // (pills, settings, layout, functions, history, clock, notices, language, theme, account) sit at the strip's right
   // end; a popped-out window keeps them at the right of its command row.
-  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab }, topbar.right);
+  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, newMenu: (a) => tplApi.openMenu(a) }, topbar.right);
   const tabsRow = document.getElementById("wstabs");
   if (wsTabs && !mountTitlebarContent(wsTabs.root)) tabsRow?.append(wsTabs.root);
   else tabsRow?.remove();
@@ -479,7 +522,8 @@ if (settingsCmd) {
   startMarkets();
   if (!solo) {
     mountUpdateBanner();
-    void maybeShowOnboarding({ openWorkspace: (name) => openWorkspace(name), run: (cmd) => mgr.run(cmd) });
+    // onboarding.ts is a lazy chunk (not needed for the first paint); it keeps the host for HELP's openOnboarding() too.
+    void import("./onboarding").then((m) => m.maybeShowOnboarding({ openWorkspace: (name) => openWorkspace(name), run: (cmd) => mgr.run(cmd) }));
   }
 
   // Empty workspace (zero panels): centred instructions and a few starting points (after the reference's empty state).
@@ -499,7 +543,10 @@ if (settingsCmd) {
     ...(mgr.active ? mgr.active.optionItems().map((it, i) => (i === 0 ? { ...it, head: `${t("PAINEL", "PANEL")} ${mgr.active!.s.id} · ${it.head ?? ""}` } : it)) : []),
     ...(solo ? [] : [
       { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid"), sep: !!mgr.active, head: t("APLICATIVO", "APP") },
-      { label: t("Novo painel em janela (Ctrl+Shift+T)", "New panel in a window (Ctrl+Shift+T)"), run: () => void mgr.addPanel("window") },
+      { label: t("Novo painel em janela (Ctrl+Shift+N)", "New panel in a window (Ctrl+Shift+N)"), run: () => void mgr.addPanel("window") },
+      { label: t("Reabrir último painel fechado (Ctrl+Shift+T)", "Reopen last closed panel (Ctrl+Shift+T)"), disabled: !mgr.closedCount, run: () => fxReopen(mgr) },
+      { label: t("Desfazer layout (Ctrl+Z)", "Undo layout (Ctrl+Z)"), disabled: !mgr.canUndoLayout, run: () => fxUndo(mgr) },
+      { label: t("Refazer layout (Ctrl+Shift+Z)", "Redo layout (Ctrl+Shift+Z)"), disabled: !mgr.canRedoLayout, run: () => fxRedo(mgr) },
       { label: t("Salvar workspace como…", "Save workspace as…"), run: saveWorkspaceAs },
     ]),
     ...userItems().filter((it) => !it.disabled).map((it, i) => (i === 0 ? { ...it, sep: !solo } : it)),
@@ -517,6 +564,7 @@ if (settingsCmd) {
 
   // Unread filing alerts (ALRT) for the W lists, polled every 60 s; the main window only (status bar badge and bell).
   if (!solo) startAlertBadge((n) => { alertCount = n; paintStatus(); topbar.paint(); });
+  if (!solo) startSeen(); // "last seen" heartbeat for HOME's alerts card (homeseen.ts)
   // Triggered price/news alerts (SALT) not yet seen.
   if (!solo) startSaltBadge((n) => { saltCount = n; paintStatus(); topbar.paint(); });
   // Scrolling quotes and top headlines over the footer, and breaking-news notices (score 5); a clicked notice
@@ -540,11 +588,9 @@ if (settingsCmd) {
                                 onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
       saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
                                onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
-      el("span", { class: "sp sc-hint", title: t("Ctrl+roda do mouse ou Ctrl+= / Ctrl+- / Ctrl+0: zoom do painel ativo · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty",
-                                                "Ctrl+wheel or Ctrl+= / Ctrl+- / Ctrl+0: active panel zoom · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty") },
-        t("Ctrl+K comando · F1 ajuda · ", "Ctrl+K command · F1 help · "),
-        el("button", { type: "button", class: "sc-link", title: t("Lista de todos os atalhos (?)", "List of all shortcuts (?)"), onclick: () => openShortcuts() },
-          t("Atalhos", "Shortcuts"))),
+      el("span", { class: "sp sc-hint" },
+        el("button", { type: "button", class: "sc-link", title: t("Lista de todos os atalhos (?)", "List of all shortcuts (?)"), onclick: () => openShortcuts(mgr.active?.s.ctx?.fn) },
+          el("kbd", {}, "?"), " ", t("Atalhos", "Shortcuts"))),
       el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
     );
   }
@@ -614,7 +660,7 @@ if (settingsCmd) {
       mgr.run(helpCmd());
     } else if (!inField && e.key === "?" && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
-      openShortcuts();
+      openShortcuts(mgr.active?.s.ctx?.fn);
     } else if (e.altKey && e.key === "ArrowLeft") {
       e.preventDefault();
       mgr.active?.goBack();
@@ -636,10 +682,14 @@ if (settingsCmd) {
       // Ctrl+Tab / Ctrl+Shift+Tab: next / previous workspace tab.
       e.preventDefault();
       cycleTab(e.shiftKey ? -1 : 1);
-    } else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "t" && !solo) {
-      // Ctrl+T: new panel (splits the active one); Ctrl+Shift+T: new panel in its own window.
+    } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t" && !solo) {
+      // Ctrl+T: new panel (splits the active one). Ctrl+Shift+T reopens the last closed panel (panelfx.ts).
       e.preventDefault();
-      void mgr.addPanel(e.shiftKey ? "window" : "grid");
+      void mgr.addPanel("grid");
+    } else if (e.ctrlKey && !e.altKey && e.shiftKey && e.key.toLowerCase() === "n" && !solo) {
+      // Ctrl+Shift+N: new panel in its own window (was Ctrl+Shift+T before panelfx.ts).
+      e.preventDefault();
+      void mgr.addPanel("window");
     } else if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-zA-Z]$/.test(e.key)) {
       // Typing anywhere starts a command, like a terminal.
       cmd.focus();

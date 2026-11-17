@@ -5,6 +5,8 @@
 // marked. Number + <GO>, ↑/↓ + Enter, a click or Esc / the close button. Styles: design/panel.css.
 import { registry, secLabel } from "./command";
 import { t } from "./format";
+import { warmUrl } from "./nextsteps";
+import { warmOnHover } from "./prefetch";
 import { el } from "./ui";
 
 type Item = [fn: string, star?: boolean] | [head: string, pt: string, en: string];
@@ -67,7 +69,8 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
     if (!def) return [];
     const k = ++n;
     const cmd = def.needsSecurity ? `${host.security} ${fn}` : fn;
-    const node = el("div", { class: `rfm-row${fn === host.current ? " on" : ""}`, role: "menuitem", onclick: () => run(cmd) },
+    const node = el("div", { class: `rfm-row${fn === host.current ? " on" : ""}`, role: "menuitem", onclick: () => run(cmd),
+                                  ...warmOnHover(def.needsSecurity ? warmUrl(fn, host.security) : null) },
       el("span", { class: "rfm-ar" }, star ? el("span", { role: "button", title: t("Abrir num novo painel", "Open in a new panel"),
         onclick: (e: Event) => { e.stopPropagation(); close(); host.runInNewPanel(cmd); } }, arrowIcon()) : null),
       el("span", { class: "rfm-n" }, String(k)),

@@ -38,13 +38,16 @@ register({
   name: "SOURCES",
   title: ["Fontes de dados", "Data sources"],
   aliases: ["CONNECT"],
-  usage: "SOURCES",
+  usage: "SOURCES [<conector>]",
   help: [
     "Conectores de dados: Brasil (CVM, BCB, brapi, B3), EUA (FRED, SEC EDGAR, Tiingo, Finnhub), cripto (Coinbase, Binance) e global (Anthropic para a IA, adsb.lol/OpenSky para aeronaves, AISStream para navios). Cole a chave no campo da chave (mascarado) e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
     "Data connectors: Brazil (CVM, BCB, brapi, B3), US (FRED, SEC EDGAR, Tiingo, Finnhub), crypto (Coinbase, Binance) and global (Anthropic for AI, adsb.lol/OpenSky for aircraft, AISStream for vessels). Paste the key in the key field (masked) and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
   ],
   async render(v) {
     loading(v, "worker");
+    // "SOURCES FINNHUB" (the needs-key cards, needskey.ts): that connector's card opens and scrolls into view.
+    const focus = v.ctx.tails[0]?.toLowerCase();
+    if (focus) opened.add(focus);
     let vs: any = null; // /api/vault/status (null when the worker predates the vault)
     try {
       let d: any;
@@ -67,6 +70,7 @@ register({
         "Com o cofre ativo, as chaves ficam na sua conta, cifradas neste computador antes de sair (nem o administrador consegue lê-las), e valem em qualquer computador onde você entrar. Sem cofre, ficam neste computador (Gerenciador de Credenciais do Windows / Keychain do macOS, alvo PersonalBB/<NOME>) ou em variáveis de ambiente. Nada é gravado no repositório. Para remover, salve o campo vazio.",
         "With the vault active, keys live in your account, encrypted on this computer before they leave (not even the administrator can read them), and work on any computer you sign in to. Without it, they stay on this computer (Windows Credential Manager / macOS Keychain, target PersonalBB/<NAME>) or in environment variables. Nothing is written to the repository. To remove, save an empty field.")));
       v.body.replaceChildren(body);
+      if (focus) body.querySelector<HTMLElement>(`[data-connector="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: "center" });
       // Optional Python packs (lazy: packs.ts and its CSS load only here, and nothing when the worker predates /api/packs).
       void import("../packs").then(async (m) => {
         const sec = await m.packsSection(() => v.retail(v.ctx.tails), v.signal);

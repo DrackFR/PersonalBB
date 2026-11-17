@@ -8,6 +8,9 @@ import { big, curSym, date, dateTime, num, pct, sectorName, signClass, t } from 
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { closeMenu, enterMenu, menuOpen, moveMenu, openMenu, type MenuItem } from "../menus";
+import { needsKeyCard } from "../needskey";
+import { securityHeader } from "../shell/sechead";
+import { quoteFromBars } from "../shell/sechead-logic";
 import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
 import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
@@ -986,7 +989,8 @@ register({
           last = { rows, bench, cols: orderedCols(cols) };
           paintGrouped();
         } else {
-          const tbl = table(rows, cols, { sortable: true, numbered: true, sec: (r) => r.ticker, onRow: (r) => { selected = r.ticker; v.link(r.ticker); } });
+          // kit: false — the monitor has its own Columns picker (per list), sort, export and a refresh every few seconds
+          const tbl = table(rows, cols, { sortable: true, numbered: true, kit: false, sec: (r) => r.ticker, onRow: (r) => { selected = r.ticker; v.link(r.ticker); } });
           tbl.classList.add("wmon");
           // Header glyph above the volume bars (table() labels are plain text).
           const at = orderedCols(cols).findIndex((c) => c.key === "ticker");
@@ -1065,6 +1069,8 @@ register({
   ],
   async render(v) {
     const s = v.ctx.security!;
+    // The shared security header (price, change, market state, freshness) from the bars loaded below: no second request.
+    const hd = securityHeader(v, { sec: s, own: false });
     loading(v, "brapi / CVM");
     try {
       const [p, sec, docs] = await Promise.all([
@@ -1073,6 +1079,8 @@ register({
         api(`/api/docs/${s}`, { signal: v.signal }).catch(() => null),
       ]);
       const b = p.bars.filter((x): x is PriceBarV1 & { close: number } => x.close != null);
+      hd.update(b.length ? { ...quoteFromBars(b)!, currency: sec?.security?.currency ?? p.security?.currency ?? null, source: p.sources.join(" + "),
+                             ingested: p.ingested_at ?? null, stale: !!(p.metadata?.stale ?? p.stale_reason) } : null);
       if (b.length < 2) return emptyState(v, `Sem preços para ${s}`, `No prices for ${s}`, ["IMPORT"]);
       const last = b[b.length - 1], prev = b[b.length - 2];
       const chg = last.close / prev.close - 1;
@@ -1118,6 +1126,7 @@ register({
         ));
       v.status({ source: p.sources.join(" + ") + " · CVM", event: last.date, ingested: p.ingested_at, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {
+      hd.update(null);
       showError(v, e);
     }
   },
@@ -1169,7 +1178,8 @@ function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
     { key: "latest", label: t("Hora", "Time"), width: "64px", num: true, fmt: (x) => rowTime(x), raw: (g) => g.latest,
       title: (g) => `${t("primeira publicação", "first published")} ${rowTime(g.published_at ?? g.collected_at ?? g.latest)} · ${g.publisher}` },
   ];
-  return el("div", { class: "nws-list" }, table(groups, cols, { numbered: true, fit: true,
+  // kit: false — a news feed keeps its order (the story reader follows the row by index)
+  return el("div", { class: "nws-list" }, table(groups, cols, { numbered: true, fit: true, kit: false,
     rowClass: (g) => [g.alert ? "alert" : "", relClass(rated(verdictOf(g.key), prefs))].filter(Boolean).join(" "),
     // Regulator filings open in the in-terminal viewer; a story in the reader over the list (storyreader.ts).
     onRow: (g) => (g.raw && canView(g.url) ? openDoc(v, g.raw, () => v.retail(v.ctx.tails)) : openStory(v, groups, groups.indexOf(g), prefs)) }));
@@ -1226,7 +1236,7 @@ register({
         { key: "src", label: t("Fonte", "Src"), width: "110px" },
         { key: "when", label: t("Data", "Date"), width: "92px", num: true, fmt: (x) => newsTime(x) },
       ];
-      fill(v.body, table(items, cols, { numbered: true, fit: true, rowClass: (r) => (r.alert ? "alert" : ""),
+      fill(v.body, table(items, cols, { numbered: true, fit: true, kit: false, rowClass: (r) => (r.alert ? "alert" : ""),
         onRow: (r) => (canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")) }));
       v.setExport(() => tableExport(`${s}_noticias`, items, cols));
       v.status({ source: br ? "CVM IPE + feed Brasil" : "SEC + Finnhub", badge: "fresh", badgeText: `${items.length}` });
@@ -1404,8 +1414,7 @@ register({
         // A hint, not a permanent warning: the text opens SOURCES, the × hides it for good (remembered per browser).
         if (hintGone()) { aiSt.replaceChildren(); aiSt.title = ""; return; }
         aiSt.replaceChildren(
-          el("span", { class: "nws-aihint", role: "link", tabindex: "0", title: t("Abrir SOURCES", "Open SOURCES"), onclick: () => v.run("SOURCES") },
-            t("IA: defina ANTHROPIC_API_KEY em SOURCES", "AI: set ANTHROPIC_API_KEY in SOURCES")),
+          needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), compact: true }),
           el("button", { type: "button", class: "nws-aix", title: t("Dispensar esta dica", "Dismiss this hint"), "aria-label": t("Dispensar", "Dismiss"),
                          onclick: () => { try { localStorage.setItem(HINT_KEY, "1"); } catch { /* storage unavailable: hidden for this view only */ } aiSt.replaceChildren(); aiSt.title = ""; } }, "×"));
         return;

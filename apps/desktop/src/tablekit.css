@@ -1,0 +1,56 @@
+/* Table kit (tablekit.ts): the "⋮" button in a grid's last header cell, its panel, and the frozen first column.
+   Tokens and kit classes only (docs/ui-design-system.md). */
+
+/* the button sits inside the last header cell; that cell leaves it room so the header text is never underneath */
+table.grid th.tk-hasbtn { padding-right: 28px; }
+table.grid th .tk-btn {
+  position: absolute; top: 50%; right: 8px; z-index: 3; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 3px;
+  border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-muted);
+  font: inherit; font-size: var(--fs-sm); line-height: 1; letter-spacing: 0; text-transform: none; cursor: pointer;
+}
+table.grid th .tk-btn:hover, table.grid th .tk-btn.open { background: var(--bg-hover); color: var(--text-primary); }
+table.grid th .tk-btn.on { background: var(--accent-soft); color: var(--accent); }
+table.grid th .tk-btn.cnt { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+table.grid th.tk-hasbtn:has(.tk-btn.cnt) { padding-right: 54px; }
+
+/* rows the filter hides, and the line that says none match */
+table.grid tbody > tr[hidden] { display: none; }
+table.grid tr.tk-none td { height: var(--h-row); color: var(--text-muted); text-align: center; white-space: normal; }
+
+/* freeze first column: it keeps its place at the left edge while the table scrolls sideways
+   (:where keeps the specificity low enough for row hover / selection / alert colours to win over the cell's own fill) */
+table.grid:where(.tk-freeze) td.tk-c0 { position: sticky; left: 0; z-index: 1; background: var(--bg-panel); box-shadow: inset -1px 0 0 var(--border); }
+table.grid:where(.tk-freeze) th.tk-c0 { left: 0; z-index: 3; }
+
+/* the panel */
+.tk-pop {
+  position: fixed; z-index: 1000; display: flex; flex-direction: column; width: 300px; max-height: 80vh; overflow: auto;
+  border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm); color: var(--text-primary);
+}
+.tk-head, .tk-sec { padding: 8px 10px; }
+.tk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); }
+.tk-sec + .tk-sec { border-top: 1px solid var(--border-faint); }
+.tk-fil { display: flex; align-items: center; gap: 4px; }
+.tk-fil .field { flex: 1 1 auto; min-width: 0; }
+.tk-row, .tk-opts, .tk-shead, .tk-save { display: flex; align-items: center; gap: 6px; }
+.tk-opts { justify-content: space-between; }
+.tk-opts label, .tk-cols label { display: flex; align-items: center; gap: 6px; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.tk-shead { margin-bottom: 4px; }
+.tk-link { padding: 0 2px; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.tk-link:hover { text-decoration: underline; }
+.tk-cols { max-height: 180px; overflow: auto; }
+.tk-cols label:has(input:disabled) { color: var(--text-muted); cursor: default; }
+.tk-views { display: flex; flex-direction: column; gap: 2px; }
+.tk-view { display: flex; align-items: center; gap: 2px; }
+.tk-vname {
+  display: flex; flex: 1 1 auto; align-items: baseline; gap: 8px; min-width: 0; height: 22px; padding: 0 6px;
+  border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer;
+}
+.tk-vname:hover { background: var(--bg-hover); }
+.tk-vn { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tk-vs { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+.tk-empty { padding: 2px 6px; }
+.tk-save { margin-top: 6px; }
+.tk-save .field { flex: 1 1 auto; min-width: 0; }

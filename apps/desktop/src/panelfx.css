@@ -1,0 +1,8 @@
+/* Panel features (panelfx.ts): the toast with an action and the needs-key popover. Tokens only. */
+.fx-toast { display: flex; align-items: center; gap: 10px; }
+.fx-pop {
+  position: fixed; top: calc(var(--h-topbar, 40px) + 8px); right: 12px; z-index: 100; display: flex; align-items: flex-start; gap: 6px;
+  max-width: 460px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-raised);
+  box-shadow: var(--shadow-pop); color: var(--text-primary); font-size: var(--fs-sm);
+}
+.fx-pop .nk { flex: 1; min-width: 0; }

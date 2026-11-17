@@ -7,7 +7,10 @@
 import { saveSettings, settings, type FontRole, type RoleFont } from "./state";
 
 export type { FontRole, RoleFont } from "./state";
-export const FONT_ROLES: readonly FontRole[] = ["body", "head", "num", "cmd", "fixed"];
+/** "prose" is the proportional face of the reading surfaces (news headlines, company descriptions, ASK answers):
+ *  --font-prose-user here, composed into --font-prose by design/tokens.css (default: the bundled Inter, then the system
+ *  UI stack); the Settings switch (settings.proseFont) puts them back in the monospaced default text. */
+export const FONT_ROLES: readonly FontRole[] = ["body", "head", "num", "cmd", "fixed", "prose"];
 
 /** Window event fired after the fonts change (here or in another window). CSS restyles the page by itself; canvas
  *  charts take their font when they are drawn, so main.ts redraws the panels that show one. */
@@ -101,6 +104,7 @@ export async function applyFonts() {
   set("--font-head", fam.head);
   set("--font-num", fam.num);
   set("--font-cmd", fam.cmd);
+  set("--font-prose-user", fam.prose);
   // Fixed: an unset role puts default text's choice ahead of the monospace stack (as the single --font-user did);
   // --mono (keys, boot splash) stays default text unless fixed is set.
   set("--font-fixed", fam.fixed || fam.body);

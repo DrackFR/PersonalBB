@@ -22,13 +22,17 @@ export interface WsTabsHost extends TopbarHost {
   setTabs(names: string[]): void;
   /** Close a tab (the workspace stays saved); closing the active one opens its neighbour. */
   closeTab(name: string): void;
+  /** The `+` menu (new empty workspace / new from a template, tplmenu.ts) under `anchor`; Ctrl+click still creates the
+   *  empty one directly. Without it `+` creates an empty workspace. */
+  newMenu?(anchor: HTMLElement): void;
 }
 
 export interface WsTabs { root: HTMLElement; paint(): void }
 
 export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
   const list = el("div", { class: "wst-list", role: "tablist", "aria-label": t("Workspaces", "Workspaces") });
-  const add = el("button", { type: "button", class: "wst-ib wst-add", "data-tauri-drag-region": "false", onclick: () => host.newWorkspace() }, svgIcon("plus", 13));
+  const add = el("button", { type: "button", class: "wst-ib wst-add", "data-tauri-drag-region": "false",
+    onclick: (e: MouseEvent) => (host.newMenu && !e.ctrlKey && !e.metaKey ? host.newMenu(e.currentTarget as HTMLElement) : host.newWorkspace()) }, svgIcon("plus", 13));
   const root = el("div", { class: "wst", "data-tauri-drag-region": "deep" }, list, add, el("div", { class: "wst-fill" }), tail ?? null);
   let editing: string | null = null;
 
@@ -165,7 +169,8 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
     const all = new Map(host.workspaces().map((w) => [w.name, w]));
     const names = host.tabs().filter((n) => all.has(n));
     list.replaceChildren(...names.map((n) => tab(all.get(n)!, names.length)));
-    add.title = t("Nova tela (workspace vazio)", "New screen (empty workspace)");
+    add.title = host.newMenu ? t("Novo workspace — vazio ou a partir de um modelo (Ctrl+clique: vazio)", "New workspace — empty or from a template (Ctrl+click: empty)")
+      : t("Nova tela (workspace vazio)", "New screen (empty workspace)");
     add.setAttribute("aria-label", add.title);
     list.querySelector<HTMLElement>(".wst-tab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }

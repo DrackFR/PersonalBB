@@ -138,7 +138,9 @@ function keyboard(): Node[] {
         [kbd("Alt+←"), t("Voltar", "Back")],
         [kbd("Ctrl+1–9"), t("Ir ao painel n (ou trazer a janela n)", "Go to panel n (or raise window n)")],
         [kbd("Ctrl+T"), t("Novo painel", "New panel")],
-        [kbd("Ctrl+Shift+T"), t("Novo painel em janela própria", "New panel in its own window")],
+        [kbd("Ctrl+Shift+N"), t("Novo painel em janela própria", "New panel in its own window")],
+        [kbd("Ctrl+Shift+T"), t("Reabrir o último painel fechado", "Reopen the last closed panel")],
+        [kbd("Ctrl+Z", "Ctrl+Shift+Z"), t("Desfazer / refazer o layout dos painéis", "Undo / redo the panel layout")],
         [kbd("Ctrl+Tab", "Ctrl+Shift+Tab"), t("Workspace seguinte / anterior", "Next / previous workspace")],
         [kbd(t("Ctrl+roda", "Ctrl+wheel"), "Ctrl+=", "Ctrl+-", "Ctrl+0"), t("Zoom do painel", "Panel zoom")],
       ])),
@@ -156,6 +158,7 @@ function commands(): Node[] {
       rows([
         [code("NEW [WINDOW]"), t("Novo painel (ou em janela própria)", "New panel (or in its own window)")],
         [code("CLOSE"), t("Fechar o painel ativo", "Close the active panel")],
+        [code("TEMPLATE | TPL [EARNINGS|MACRO|PORTFOLIO|DEEP] [ativo]"), t("Novo workspace de painéis ligados para uma tarefa (também no + das abas)", "New workspace of linked panels for a task (also in the tab strip's +)")],
         [code("LAYOUT 2x2|1+2|3x1|1|AUTO|CASCADE"), t("Arranjo dos painéis", "Panel arrangement")],
         [code("FLOAT"), t("Soltar / encaixar o painel ativo", "Free / snap the active panel")],
         [code("GROUP A–F"), t("Grupo de ligação do painel (sem letra: nenhum)", "The panel's link group (no letter: none)")],

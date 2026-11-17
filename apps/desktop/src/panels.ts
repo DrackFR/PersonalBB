@@ -11,8 +11,8 @@
 // (user reference 21: only pop out, ⋮ and × stay; the rest is also in ⋮ and on its keys); under it the quote strip,
 // the function's menu row, its tab strip (only with several or named tabs), the tool row, the body and the footer.
 import { showCommandError } from "./shell/cmderror";
-import { api, bindView, exportManifests, viewSettled } from "./api";
-import type { PriceBarV1, PricesV1 } from "./contracts.gen";
+import { bindView, exportManifests, viewSettled } from "./api";
+import { quoteFor } from "./shell/quotecache";
 import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
 import { big, curSym, date, dateTime, num, srcText, t } from "./format";
@@ -24,9 +24,12 @@ import { load, pushHistory, save, settings, saveSettings, type Settings } from "
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, showError, sparkline, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
+import { warmOnHover } from "./prefetch";
 import { openRelated } from "./relatedmenu";
 import { pickFunction } from "./fnpicker";
-import { saveSnapshot } from "./functions/tools";
+import type { SnapshotPayload } from "./functions/tools";
+import { canAskAbout, explainPanel, fxRedo, fxReopen, fxUndo } from "./panelfx";
+import { ClosedStack, LAYOUT_HISTORY_LIMIT, LayoutHistory, layoutSig, type LayoutSnap } from "./panelfx-core";
 import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, openPanelWindow, post, raiseThisWindow, setMainWindowBar, windowRect, winModeOn,
          type WinMsg, type WinRect } from "./windows";
 import { isTauri } from "./api";
@@ -35,6 +38,11 @@ import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rec
          validTree, type Rect, type Side, type Target, type Tile } from "./tiling";
 import { GAP, OLD_GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
          toBox, toPx, zoneAt, gridMove, gridResize, anyVisible, deskSize, repairBoxes, type Box, type Dir, type Px } from "./desktop";
+
+/** SNAP: the tools chunk (functions/tools.ts) loads on the first snapshot; the payload is read at click time. */
+const snapshotPanel = (v: { ctx: Ctx }, payload: SnapshotPayload): void => {
+  void import("./functions/tools").then((m) => m.saveSnapshot(v, payload));
+};
 
 /** Display label in the terminal convention (command.ts, shared with the screen kit): "PETR4 BZ Equity". */
 export { secLabel };
@@ -60,27 +68,7 @@ const pIcon = (name: string, size = 14): HTMLElement => {
  *  the secondary figures (At, O/H/L, Val, source) move to its tooltip. */
 const TITLE_QUOTE = new Set(["CHART", "DESC", "FIN", "GD"]);
 
-interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null;
-                 /** last closes for the sparkline (oldest first), the quote currency and source */ spark: number[]; currency: string | null; source: string | null }
-const quoteCache = new Map<string, { at: number; q: Promise<Quote> }>();
-
-/** Last bar + previous close from the worker's price endpoint, cached for 60 s per security. */
-function quoteFor(sec: string): Promise<Quote> {
-  const hit = quoteCache.get(sec);
-  if (hit && Date.now() - hit.at < 60_000) return hit.q;
-  const q = api<PricesV1>(`/api/prices/${sec}`).then((d) => {
-    const bars = d.bars.filter((b): b is PriceBarV1 & { close: number } => b.close != null);
-    const last = bars[bars.length - 1], prev = bars[bars.length - 2];
-    if (!last) throw new Error("no bars");
-    const chg = prev ? last.close - prev.close : null;
-    return { last: last.close, chg, pct: prev && chg != null ? (chg / prev.close) * 100 : null, vol: last.volume ?? null,
-             open: last.open ?? null, high: last.high ?? null, low: last.low ?? null, date: last.date,
-             spark: bars.slice(-30).map((b: any) => b.close), currency: d.security?.currency ?? null, source: last.source ?? null };
-  });
-  q.catch(() => quoteCache.delete(sec));
-  quoteCache.set(sec, { at: Date.now(), q });
-  return q;
-}
+// The 60 s quote cache (quoteFor) lives in shell/quotecache.ts: the shared security header reads the same request.
 
 /** Colour palette for up/down (":palette"): "cb" swaps green/red for blue/orange, which colour-blind users tell apart.
  *  Stored apart from the theme (it combines with every theme) and applied as <html data-palette="cb">; the CSS tokens
@@ -184,6 +172,7 @@ const recipeView = (r: Recipe): ViewDef =>
 
 /** Built-in workspaces (templates). User workspaces, and edited built-ins (same name), are saved in localStorage. */
 export const VIEWS: Record<string, ViewDef> = {
+  Home: { layout: "auto", panels: [P(1, null, "HOME")] },  // the start-of-day screen (functions/home.ts); the app opens on it
   Main: { layout: "2x2", panels: [P(1, "B", "W"), P(2, "B", "CHART", "PETR4", ["3M", "VS", "VALE3"]), P(3, "B", "GD", "PETR4"), P(4, null, "NEWS")] },
   "Sec Analysis": { layout: "2x2", panels: [P(1, "B", "DESC", "PETR4"), P(2, "B", "FIN", "PETR4"), P(3, "B", "CHART", "PETR4"), P(4, "B", "CN", "PETR4")] },
   Macro: { layout: "2x2", panels: [P(1, "C", "MACRO", undefined, ["BR"]), P(2, "C", "SERIES", undefined, ["SGS:432"]), P(3, "C", "SERIES", undefined, ["SGS:1"]), P(4, null, "BOND", undefined, ["NTN-B", "2035"])] },
@@ -192,7 +181,7 @@ export const VIEWS: Record<string, ViewDef> = {
 
 /** On-screen names of the built-in workspaces (the keys above are stored in pbb.view / pbb.views and never change). */
 export const VIEW_LABELS: Record<string, [pt: string, en: string]> = {
-  Main: ["Principal", "Main"], "Sec Analysis": ["Análise de ativo", "Security analysis"], Macro: ["Macro", "Macro"],
+  Home: ["Início", "Home"], Main: ["Principal", "Main"], "Sec Analysis": ["Análise de ativo", "Security analysis"], Macro: ["Macro", "Macro"],
   ...Object.fromEntries(RECIPES.map((r) => [r.key, r.label])),
 };
 
@@ -223,6 +212,9 @@ class Panel {
   reuseNext = 0;
 
   quoteEl: HTMLElement;
+  /** Slot of the shared security header (View.header, shell/sechead.ts): one compact strip between the tab strip and
+   *  the function's own toolbar; hidden while no function has mounted one. */
+  headEl: HTMLElement;
   /** Compact quote in the title line (charts, reference 17). */
   tquoteEl: HTMLElement;
   secSel: HTMLElement;
@@ -311,6 +303,7 @@ class Panel {
     this.quoteEl = el("div", { class: "pquote" });
     this.menuEl = el("div", { class: "pmenu" });
     this.tabsEl = el("div", { class: "ptabs", role: "tablist" });
+    this.headEl = el("div", { class: "psechead", hidden: true });
     this.toolEl = el("div", { class: "ptool" });
     this.bodyEl = el("div", { class: "pbody", tabindex: "0" });
     this.infoEl = el("span", { class: "pst" });
@@ -322,7 +315,7 @@ class Panel {
       el("div", { class: `rz rz-${d}${d === "se" ? " fresize" : ""}`, onpointerdown: (e: PointerEvent) => this.mgr.resizeWindow(this, d, e) }));
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.quoteEl, this.menuEl, this.tabsEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
+      this.titleEl, this.quoteEl, this.menuEl, this.tabsEl, this.headEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
     const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, .pcmd, .ptq, input, select");
     // Double-click to fullscreen (Settings → Workspace, on by default).
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo && settings.dblFull !== false) this.mgr.toggleMax(this); });
@@ -776,6 +769,9 @@ class Panel {
             this.root.dataset.askRef ||= `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
             window.dispatchEvent(new CustomEvent("pbb:ask-about-panel", { detail: { ref: this.root.dataset.askRef, label: ctxToCommand(this.s.ctx!) } }));
           } }] : []),
+      // "Explain this panel": the panel's command goes to ASK as a question (panelfx.ts); the needs-key card shows without a key.
+      ...(canAskAbout(this.s.ctx, !!this.mgr.solo, !!this.s.detached)
+        ? [{ label: t("Explicar este painel (ASK)", "Explain this panel (ASK)"), run: () => void explainPanel(this) }] : []),
       ...(this.gear ? [{ label: `${this.gear.title}…`, run: () => this.gear?.fn(this.gearBtn.hidden ? this.optsBtn : this.gearBtn) }] : []),
       ...(this.mgr.solo ? (winModeOn() ? [] : [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }])
         : [...(settings.snap ? [{ label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),
@@ -785,6 +781,13 @@ class Panel {
       { label: t("Recarregar", "Refresh"), run: () => this.s.ctx && this.show(this.s.ctx, false) },
       { label: t("Ajuda desta função", "Help on this function"), run: () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`, this) },
       { label: t("Limpar painel", "Clear panel"), run: () => this.showEmpty(), sep: true },
+      // Undo for the desk (panelfx.ts): the last closed panels and the layout history of this workspace.
+      ...(this.mgr.solo ? [] : [
+        { label: t("Reabrir último painel fechado (Ctrl+Shift+T)", "Reopen last closed panel (Ctrl+Shift+T)"), disabled: !this.mgr.closedCount, sep: true,
+          run: () => fxReopen(this.mgr) },
+        { label: t("Desfazer layout (Ctrl+Z)", "Undo layout (Ctrl+Z)"), disabled: !this.mgr.canUndoLayout, run: () => fxUndo(this.mgr) },
+        { label: t("Refazer layout (Ctrl+Shift+Z)", "Redo layout (Ctrl+Shift+Z)"), disabled: !this.mgr.canRedoLayout, run: () => fxRedo(this.mgr) },
+      ]),
     ];
   }
 
@@ -792,9 +795,11 @@ class Panel {
     return [
       { label: t("Excel / CSV", "Excel / CSV"), run: () => this.exportCsv() },
       { label: t("Copiar tabela (TSV)", "Copy table (TSV)"), run: () => this.copyTsv() },
+      { label: t("Copiar como imagem", "Copy as image"), run: () => void import("./panelimage").then((m) => m.copyPanelImage(this.root, this.s.ctx)) },
+      { label: t("Salvar PNG", "Save PNG"), run: () => void import("./panelimage").then((m) => m.savePanelPng(this.root, this.s.ctx)) },
       { label: t("Imprimir", "Print"), run: () => window.print() },
       { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), run: () => (this.exporter && this.s.ctx
-          ? void saveSnapshot({ ctx: this.s.ctx }, { data: this.exporter(), status: this.lastStatus ?? undefined,
+          ? snapshotPanel({ ctx: this.s.ctx }, { data: this.exporter(), status: this.lastStatus ?? undefined,
               manifests: this.exportManifests })
           : toast(t("Nada para salvar neste painel", "Nothing to snapshot in this panel"))) },
     ];
@@ -984,10 +989,10 @@ class Panel {
     this.nextEl.hidden = !steps.length;
     this.nextEl.setAttribute("aria-label", t("Próximos passos", "Next steps"));
     this.nextEl.replaceChildren(...(steps.length ? [el("span", { class: "pnext-h", "aria-hidden": "true" }, t("Próximo:", "Next:"))] : []),
-      ...steps.map(({ fn, cmd }) => {
+      ...steps.map(({ fn, cmd, warm }) => {
         const title = t(...registry.get(fn)!.title);
         return el("button", { type: "button", class: "pnext-a", title: `${cmd} — ${title}`, "aria-label": `${fn}: ${title}`,
-                              onclick: () => this.mgr.run(cmd, this) }, fn);
+                              onclick: () => this.mgr.run(cmd, this), ...warmOnHover(warm) }, fn);
       }));
   }
 
@@ -1018,6 +1023,8 @@ class Panel {
         st.error ? t(`Cache · ${at} · falha`, `Cached · ${at} · failed`) : t(`Cache · ${at} · atualizando…`, `Cached · ${at} · refreshing…`)));
     } else if (s.badge) nodes.push(el("span", { class: `badge ${s.badge}` }, s.badgeText ?? s.badge));
     this.infoEl.replaceChildren(...nodes);
+    // The shared security header (shell/sechead.ts) shows the same stamps in its freshness dot's popover.
+    this.headEl.dispatchEvent(new CustomEvent("pbb:status", { detail: { status: s, cached: st } }));
   }
 
   dispose() {
@@ -1034,6 +1041,9 @@ class Panel {
     this.gear = null;
     this.fnMenu = null;
     this.menuEl.replaceChildren();
+    this.headEl.replaceChildren();
+    this.headEl.hidden = true;
+    this.root.classList.remove("has-sechead");
   }
 
   show(ctx: Ctx, pushBack = true) {
@@ -1075,6 +1085,7 @@ class Panel {
       run: (cmd) => this.mgr.run(cmd, this),
       retail: (tails) => this.show({ ...ctx, tails }, false),
       reload: () => { if (!signal.aborted) this.show(ctx, false); },
+      linkGroup: () => (this.s.pinned || this.s.detached ? null : this.s.group),
       link: (security) => {
         if (this.s.group) this.mgr.broadcast(this, security);
         else toast(t("Painel sem grupo — defina um grupo (A–F) para vincular", "Panel has no group — set one (A–F) to link"));
@@ -1083,6 +1094,7 @@ class Panel {
       exportCsv: () => this.exportCsv(),
       onDispose: (fn) => { this.disposers.push(fn); },
       menu: this.menuEl,
+      header: this.headEl,
       tabGear: (fn, title) => {
         if (signal.aborted) return;
         this.gear = { fn, title };
@@ -1186,6 +1198,7 @@ export class PanelManager {
     if (front) this.activate(front);
     this.applyLayout();
     for (const p of this.panels) (p.s.detached ? p.showDetached() : p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
+    if (!solo) this.hist.reset(this.layoutSnap());
     if (solo && !this.panels[0].s.ctx) setTimeout(() => this.panels[0].pickFn(this.panels[0].titleEl.querySelector(".fn") as HTMLElement), 50);
     channel?.addEventListener("message", (e: MessageEvent<WinMsg>) => this.onMessage(e.data));
     // Windows report where they are (every 3 s and when asked); the main window keeps the list, so a workspace saves
@@ -1689,7 +1702,7 @@ export class PanelManager {
     const last = d.panel.tabsNow().length < 2;
     const tab = d.panel.tabsNow()[d.index];
     to.insertTab(tab, at);
-    if (last) this.closePanel(d.panel);
+    if (last) this.closePanel(d.panel, false);  // the tab lives on in the other panel: nothing to reopen
     else d.panel.removeTab(d.index);
   }
 
@@ -1741,7 +1754,8 @@ export class PanelManager {
 
   /** Close a panel (a snapped one's neighbours take its zone); panels renumber 1…n and the front-most window becomes
    *  active. Closing the last panel leaves the empty workspace. */
-  closePanel(p: Panel) {
+  closePanel(p: Panel, remember = true) {
+    if (remember) this.rememberClosed(p);
     if (p.s.detached) {
       post({ type: "close", token: p.s.detached });
       try { localStorage.removeItem(`pbb.solo.${p.s.detached}`); } catch { /* storage unavailable */ }
@@ -2245,7 +2259,124 @@ export class PanelManager {
     this.applyLayout();
     for (const p of this.panels) p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty();
     this.persist();
+    this.hist.reset(this.layoutSnap());  // another workspace: undo does not reach back into the previous one
     if (view.windows) this.replaceWindows(view.windows);
+  }
+
+  // ---------------------------------------------------------------- undo for the desk (panelfx.ts, panelfx-core.ts)
+  /** The last panels closed in this window (Ctrl+Shift+T reopens them, most recent first). */
+  private closed = new ClosedStack<{ state: PanelState; snapped: boolean }>(20);
+  /** Layout history of the open workspace: panel set, window places and snapped tree (Ctrl+Z / Ctrl+Shift+Z). */
+  private hist = new LayoutHistory<LayoutSnap<PanelState>>(LAYOUT_HISTORY_LIMIT, layoutSig);
+  /** A panel object keeps its uid while it lives; panel numbers shift when one closes. */
+  private fxUid = new WeakMap<Panel, number>();
+  private fxNext = 1;
+  private fxBusy = false;
+
+  get closedCount(): number { return this.closed.size; }
+  get canUndoLayout(): boolean { return !this.solo && this.hist.canUndo; }
+  get canRedoLayout(): boolean { return !this.solo && this.hist.canRedo; }
+
+  private uidOf(p: Panel): number {
+    let u = this.fxUid.get(p);
+    if (u === undefined) {
+      u = this.fxNext++;
+      this.fxUid.set(p, u);
+    }
+    return u;
+  }
+
+  /** A panel's state as a copy that can outlive it (no popped-out token, no stacking order). */
+  private cloneState(p: Panel): PanelState {
+    return structuredClone({ ...p.s, back: [...p.s.back], detached: undefined, z: undefined,
+                             tabs: p.s.tabs ? p.tabsNow().map((x) => ({ ...x, back: [...x.back] })) : undefined });
+  }
+
+  private rememberClosed(p: Panel) {
+    if (this.solo || !p.s.ctx) return;
+    this.closed.push({ state: this.cloneState(p), snapped: this.isSnapped(p) });
+  }
+
+  /** Reopen the last closed panel (its command, back-stack, group, pin, tabs and window place); false when none. */
+  reopenClosed(): boolean {
+    if (this.solo) return false;
+    const c = this.closed.pop();
+    if (!c) return false;
+    if (this.winMode) {
+      void this.addPanel("window", { ...c.state, id: 1, float: undefined });
+      return true;
+    }
+    this.createPanel({ ...c.state, id: this.nextId() }, !c.snapped);
+    return true;
+  }
+
+  layoutSnap(): LayoutSnap<PanelState> {
+    return { layout: settings.layout, tree: this.tree ? structuredClone(this.tree) : null, maxed: this.maxed ? this.uidOf(this.maxed) : null,
+             panels: this.panels.map((p) => ({ uid: this.uidOf(p), id: p.s.id, z: p.s.z, float: p.s.float ? { ...p.s.float } : undefined, state: this.cloneState(p) })) };
+  }
+
+  undoLayout(): boolean { return this.stepLayout(-1); }
+  redoLayout(): boolean { return this.stepLayout(1); }
+
+  private stepLayout(dir: -1 | 1): boolean {
+    if (this.solo || this.winMode) return false;
+    this.hist.commit(this.layoutSnap());  // anything not recorded yet
+    const target = dir < 0 ? this.hist.undo() : this.hist.redo();
+    if (!target) return false;
+    this.restoreLayout(target);
+    this.hist.rebase(this.layoutSnap());
+    return true;
+  }
+
+  /** Put the desk back as `snap` has it: panels that still exist keep their content and take their old place, panels
+   *  closed since are recreated from their saved state, panels opened since are closed. */
+  private restoreLayout(snap: LayoutSnap<PanelState>) {
+    this.fxBusy = true;
+    try {
+      this.maxed = null;
+      const want = new Set(snap.panels.map((sp) => sp.uid));
+      const keep = new Map<number, Panel>();
+      let orphan = 1000;
+      for (const p of [...this.panels]) {
+        const uid = this.uidOf(p);
+        if (want.has(uid)) keep.set(uid, p);
+        else if (p.s.detached) p.s.id = ++orphan;  // popped out since: its window lives on
+        else {
+          p.dispose();
+          p.root.remove();
+          this.panels.splice(this.panels.indexOf(p), 1);
+        }
+      }
+      const fresh: Panel[] = [];
+      for (const sp of snap.panels) {
+        const p = keep.get(sp.uid);
+        if (p) {
+          p.s.id = sp.id;
+          if (sp.float) p.s.float = { ...sp.float };
+          p.s.z = sp.z;
+        } else if (!sp.state.detached) {
+          const np = new Panel({ ...structuredClone(sp.state), id: sp.id, detached: undefined, z: sp.z, float: sp.float ? { ...sp.float } : undefined }, this);
+          this.fxUid.set(np, sp.uid);
+          this.panels.push(np);
+          this.gridEl.append(np.root);
+          fresh.push(np);
+        }
+      }
+      settings.layout = snap.layout as Settings["layout"];
+      saveSettings();
+      this.settle(snap.tree ? structuredClone(snap.tree as Tile) : null, settings.layout);
+      this.renumber();
+      this.maxed = snap.maxed === null ? null : this.panels.find((p) => this.uidOf(p) === snap.maxed) ?? null;
+      if (this.active && !this.panels.includes(this.active)) this.active = null;
+      const front = this.active ?? this.front();
+      if (front) this.activate(front);
+      this.animate();
+      this.applyLayout();
+      for (const p of fresh) p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty();
+      this.persist();
+    } finally {
+      this.fxBusy = false;
+    }
   }
 
   snapshot(): ViewDef {
@@ -2276,6 +2407,7 @@ export class PanelManager {
   persist() {
     save(this.storeKey, this.panels.map((p) => p.s));
     this.saveTree();
+    if (!this.solo && !this.fxBusy && !this.winMode) this.hist.commit(this.layoutSnap());
     this.onChange();
   }
 
@@ -2533,6 +2665,8 @@ export class PanelManager {
 
   shell(name: string, args: string[], target: Panel | null) {
     if (name === "NEW") return this.addPanel(/^(WIN|WINDOW|JANELA)$/.test(args[0] ?? "") ? "window" : "grid");
+    // Workspace templates (TEMPLATE | TPL | MODELO [name [ticker]]): main.ts builds a new workspace (shell/tplmenu.ts)
+    if (name === "TEMPLATE" || name === "TPL" || name === "MODELO") return void window.dispatchEvent(new CustomEvent("pbb:template", { detail: args }));
     if (name === "LAYOUT") {
       if (args[0] === "CASCADE" || args[0] === "CASCATA") return this.cascade();
       if (args[0] === "RESET" || args[0] === "REDEFINIR") return this.resetLayout();

@@ -1,7 +1,10 @@
 import { ApiError } from "./api";
 import { ageMinutes, t } from "./format";
-import { load, save } from "./state";
+import { load, save, settings } from "./state";
 import type { Badge, ExportData, StatusInfo, View } from "./types";
+import { attachKit, cellText, closeKitPanel, kitEnabled, kitExport, kitStart, kitTitle, store as kitStore } from "./tablekit";
+import type { KitHandle, KitOpts } from "./tablekit";
+import { csvCell, matchesFilter, nextSort, reorderFull, sortRows, writePrefs } from "./tablekit-core";
 
 type Child = Node | string | number | null | undefined | false;
 
@@ -104,12 +107,26 @@ export function table<T extends Record<string, any>>(
           sec?: (r: T) => string | null | undefined;
           /** Fit the panel width: fixed layout, long text cut with "…" (full text in the cell tooltip). */ fit?: boolean;
           /** Summary rows under the data (median, mean…): same columns, never sorted; `cols` may re-format them. */
-          footer?: { rows: T[]; cols?: Col<T>[]; rowClass?: (r: T) => string }[] } = {},
+          footer?: { rows: T[]; cols?: Col<T>[]; rowClass?: (r: T) => string }[];
+          /** Table kit (tablekit.ts): click-to-sort in 3 states, row filter, column chooser, frozen first column, CSV of what
+           *  is on screen and saved views, behind one ⋮ button in the last header cell. On by default for grids of 5+ rows;
+           *  `false` = the table has behaviour of its own (it also stops the kit from hiding or sorting anything). */
+          kit?: false | KitOpts } = {},
 ): HTMLTableElement {
   // Column order: the user's saved arrangement for this table shape (drag a header to move a column).
   const origCols = cols;
   const osig = cols.map((c) => c.key).join("|");
   cols = ordered(cols, load<Record<string, string[]>>("pbb.colorder", {})[osig]);
+  // Table kit: hidden columns, frozen first column, and the session's sort and filter for this table shape.
+  const ks = kitEnabled(rows.length, opts.kit) ? kitStart(osig, origCols.map((c) => c.key)) : null;
+  if (ks?.hidden.length) cols = cols.filter((c) => !ks.hidden.includes(c.key));
+  // The kit sorts (3 states) unless the caller sorts itself (sortable) or forbids it (sortable: false), and never rows
+  // that form a tree or statement (depth / section / total row classes): those keep their order.
+  let kitSortOn = !!ks && opts.sortable === undefined && !(opts.rowClass && rows.some((r) => /\b(?:d[1-4]|det|sec|tot)\b/.test(opts.rowClass!(r) ?? "")));
+  let kit: KitHandle | null = null;
+  let shownN = rows.length;
+  let trs: HTMLTableRowElement[] = [];
+  const hay = new Map<T, string[]>();
   let data = rows.slice();
   let sortKey = "";
   let dir = 1;
@@ -123,27 +140,55 @@ export function table<T extends Record<string, any>>(
   const thead = el("thead");
   const tbody = el("tbody");
   const tfoot = el("tfoot");
-  const head = el("tr", {}, opts.numbered ? el("th", { class: "rn", style: opts.fit ? { width: "44px" } : undefined }, "") : null, cols.map((c) =>
+  const head = el("tr", {}, opts.numbered ? el("th", { class: "rn", style: opts.fit ? { width: "44px" } : undefined }, "") : null, cols.map((c, ci) =>
     el("th", {
       style: opts.fit && c.width ? { width: c.width } : undefined,
-      class: [c.num ? "n" : "", opts.sortable ? "sortable" : ""].join(" "),
+      class: [c.num ? "n" : "", opts.sortable || kitSortOn ? "sortable" : "", ks && ci === 0 ? "tk-c0" : ""].join(" "),
       "aria-sort": "none",
       title: c.headTitle,
-      onclick: opts.sortable ? () => sortBy(c.key) : undefined,
+      onclick: opts.sortable || kitSortOn ? () => sortBy(c.key) : undefined,
     }, c.label)));
   thead.append(head);
   tbl.append(thead, tbody, tfoot);
   resizableColumns(tbl, head, [...(opts.numbered ? ["#"] : []), ...cols.map((c) => c.key)], `${opts.numbered ? "#|" : ""}${osig}`);
-  const rebuild = () => {
+  const rebuild = (reopen = false) => {
     const fresh = table(rows, origCols, opts);
     if (sortKey) (fresh as any).resort(sortKey, dir);
     tbl.replaceWith(fresh);
+    if (reopen) { closeKitPanel(); (fresh as any).tkOpen?.(); }
   };
+  if (ks) {
+    // the kit's button lives in the last visible header cell; the panel's column chooser / views / frozen column go through here
+    tbl.classList.add("tk-on");
+    tbl.classList.toggle("tk-freeze", ks.frozen);
+    kit = attachKit({
+      sig: osig, keys: origCols.map((c) => c.key), labels: Object.fromEntries(origCols.map((c) => [c.key, c.label])), tbl, th: head.lastElementChild as HTMLElement,
+      session: ks.s, total: rows.length, shown: () => shownN, canSort: kitSortOn,
+      setFilter: (q) => { ks.s.filter = q; ks.s.at = Date.now(); applyFilter(); },
+      setSort: (s) => { ks.s.sort = s; ks.s.at = Date.now(); kitResort(); },
+      setFrozen: (on) => { ks.frozen = on; writePrefs(kitStore, osig, { frozen: on }); tbl.classList.toggle("tk-freeze", on); kit?.update(); },
+      relayout: () => rebuild(true),
+      exportCsv: () => {
+        const vis = data.filter((_, i) => !trs[i]?.hidden);
+        downloadCsv(kitExport(kitTitle(tbl, opts.kit), cols, vis));
+        toast(t(`${vis.length} linhas exportadas (CSV)`, `${vis.length} rows exported (CSV)`));
+      },
+    });
+    (tbl as any).tkOpen = kit.open;
+    // helpers that decorate the table after building it (group headers, expandable rows) take the kit away
+    (tbl as any).kitOff = () => {
+      kit?.destroy();
+      kit = null;
+      kitSortOn = false;
+      tbl.classList.remove("tk-on", "tk-freeze");
+      delete (tbl as any).tkOpen;
+      if (!opts.sortable) head.querySelectorAll("th.sortable").forEach((th) => th.classList.remove("sortable"));
+    };
+  }
   if (cols.length > 1) {
     movableColumns(tbl, head, opts.numbered ? 1 : 0, (from, to) => {
-      const order = cols.map((c) => c.key);
-      const [k] = order.splice(from, 1);
-      order.splice(to, 0, k);
+      // the move is made among the visible columns and written back into the full order, so hidden columns keep their place
+      const order = reorderFull(ordered(origCols, load<Record<string, string[]>>("pbb.colorder", {})[osig]).map((c) => c.key), cols.map((c) => c.key), from, to);
       const all = load<Record<string, string[]>>("pbb.colorder", {});
       all[osig] = order;
       save("pbb.colorder", all);
@@ -161,8 +206,31 @@ export function table<T extends Record<string, any>>(
   }
   (tbl as any).resort = (key: string, d: number) => { sortKey = key; dir = -d; sortBy(key); };
 
+  /** aria-sort on the headers (the kit.css arrows follow it). */
+  function markSort(key: string, d: "ascending" | "descending") {
+    head.querySelectorAll("th").forEach((th, i) => {
+      const c = cols[i - (opts.numbered ? 1 : 0)];
+      if (c) th.setAttribute("aria-sort", c.key === key ? d : "none");
+    });
+  }
+  /** The kit's sort: the session's state (off / first direction / other direction) applied to the rows as they came. */
+  function kitResort() {
+    const s = ks?.s.sort;
+    const col = s ? cols.find((c) => c.key === s.key) : undefined;
+    data = col && s ? sortRows(rows, (r) => (col.raw ? col.raw(r) : r[col.key]), s) : rows.slice();
+    markSort(col && s ? s.key : "", s?.dir === "asc" ? "ascending" : "descending");
+    paint();
+  }
+
   function sortBy(key: string) {
     if (tbl.dataset.resizing) return; // the click that ends a column drag is not a sort
+    if (!opts.sortable) {
+      if (!kitSortOn || !ks) return;
+      ks.s.sort = nextSort(ks.s.sort, key, !!cols.find((c) => c.key === key)?.num);
+      ks.s.at = Date.now();
+      kitResort();
+      return;
+    }
     dir = sortKey === key ? -dir : -1;
     sortKey = key;
     const col = cols.find((c) => c.key === key)!;
@@ -173,48 +241,68 @@ export function table<T extends Record<string, any>>(
       if (y == null) return -1;
       return (x > y ? 1 : x < y ? -1 : 0) * dir;
     });
-    head.querySelectorAll("th").forEach((th, i) => {
-      const c = cols[i - (opts.numbered ? 1 : 0)];
-      if (c) th.setAttribute("aria-sort", c.key === key ? (dir > 0 ? "ascending" : "descending") : "none");
-    });
+    markSort(key, dir > 0 ? "ascending" : "descending");
     paint();
   }
 
-  const cell = (c: Col<T>, r: T) => {
+  const cell = (c: Col<T>, r: T, first = false) => {
     const v = r[c.key];
     const shown = c.fmt ? c.fmt(v, r) : v;
     const missing = shown === null || shown === undefined || shown === "" || shown === "—";
     const hv = c.heat ? (c.raw ? c.raw(r) : v) : null;
     const heat = typeof hv === "number" && hv !== 0 ? (hv > 0 ? "heat-up" : "heat-down") : "";
     return el("td", {
-      class: [c.num ? "n" : "", missing ? "missing" : heat, c.cls?.(v, r) ?? ""].join(" "),
+      class: [c.num ? "n" : "", missing ? "missing" : heat, c.cls?.(v, r) ?? "", first ? "tk-c0" : ""].join(" "),
       title: missing ? t("Não disponível na fonte", "Not available from the source") : c.title?.(r),
     }, missing ? "—" : shown);
   };
   function paint() {
-    tbody.replaceChildren(...data.map((r, idx) =>
+    trs = data.map((r, idx) =>
       el("tr", { class: opts.rowClass?.(r) ?? "", onclick: opts.onRow ? (e: Event) => select(e.currentTarget as HTMLElement, r) : undefined,
                  style: opts.onRow ? { cursor: "pointer" } : undefined, "data-sec": opts.sec?.(r) || undefined },
         opts.numbered ? el("td", { class: "rn" }, `${idx + (opts.start ?? 1)})`) : null,
-        cols.map((c) => cell(c, r)))));
+        cols.map((c, ci) => cell(c, r, !!ks && ci === 0))));
+    tbody.replaceChildren(...trs);
+    if (kit) applyFilter();
+  }
+  /** The kit's row filter: rows that don't match are hidden in place (marks other code put on a row survive), the
+   *  row numbers of the rest are counted again. Summary rows (tfoot) are never filtered. */
+  function applyFilter() {
+    const q = ks?.s.filter.trim() ?? "";
+    let n = 0;
+    data.forEach((r, i) => {
+      let ok = true;
+      if (q) {
+        let cells = hay.get(r);
+        if (!cells) hay.set(r, (cells = cols.map((c) => cellText(c, r))));
+        ok = matchesFilter(cells, q);
+      }
+      trs[i].hidden = !ok;
+      if (ok && opts.numbered && trs[i].firstElementChild) trs[i].firstElementChild!.textContent = `${n + (opts.start ?? 1)})`;
+      if (ok) n++;
+    });
+    shownN = n;
+    tbody.querySelector(":scope > tr.tk-none")?.remove();
+    if (q && !n) tbody.append(el("tr", { class: "tk-none" }, el("td", { colspan: String(cols.length + (opts.numbered ? 1 : 0)) }, t("Nenhuma linha corresponde ao filtro", "No row matches the filter"))));
+    kit?.update();
   }
   tfoot.replaceChildren(...(opts.footer ?? []).flatMap((g) => g.rows.map((r) =>
     el("tr", { class: g.rowClass?.(r) ?? "" }, opts.numbered ? el("td", { class: "rn" }) : null,
-      (g.cols ? cols.map((c) => g.cols!.find((x) => x.key === c.key) ?? c) : cols).map((c) => cell(c, r))))));
+      (g.cols ? cols.map((c) => g.cols!.find((x) => x.key === c.key) ?? c) : cols).map((c, ci) => cell(c, r, !!ks && ci === 0))))));
   function select(tr: HTMLElement, r: T) {
     tbody.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel"));
     tr.classList.add("sel");
     opts.onRow?.(r);
   }
-  paint();
+  if (kitSortOn && ks?.s.sort) kitResort();
+  else paint();
   if (opts.numbered && opts.onRow) {
-    // "<n> <GO>" in the command line picks row n (see PanelManager.run).
+    // "<n> <GO>" in the command line picks row n (see PanelManager.run); the kit's filter hides rows, which are not counted.
     tbl.dataset.numbered = String(opts.start ?? 1);
     (tbl as any).pick = (n: number) => {
-      const i = n - (opts.start ?? 1);
-      const tr = tbody.children[i] as HTMLElement | undefined;
-      if (!tr || !data[i]) return false;
-      select(tr, data[i]);
+      const i = data.map((_, j) => j).filter((j) => !trs[j].hidden)[n - (opts.start ?? 1)];
+      if (i === undefined) return false;
+      select(trs[i], data[i]);
       return true;
     };
   }
@@ -403,6 +491,29 @@ export function tableExport<T extends Record<string, any>>(name: string, rows: T
   };
 }
 
+/** Whether a price tick flashes: the Appearance switch (settings.tickFlash, default on) and the system's reduced-motion
+ *  preference. appearance.css gates the kit's td.flash-up / td.flash-down the same way. */
+export function tickFlashOn(): boolean {
+  if (settings.tickFlash === false) return false;
+  try { return !window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return true; }
+}
+
+const tickTimers = new WeakMap<Element, number>();
+/** Brief green/red background flash on an element whose figure just ticked (appearance.css .tick-up / .tick-down, the
+ *  up / down tokens, so the colour-blind palette applies). `dir` is "up" / "down" or a signed change (new - old);
+ *  "flat", 0, NaN and null do nothing. Safe to call on every update: a running flash restarts. For cells that are
+ *  repainted in place; re-rendered tables just give the cell the kit's flash-up / flash-down class. */
+export function flashTick(target: Element, dir: "up" | "down" | "flat" | number | null | undefined): void {
+  const d = typeof dir === "number" ? (dir > 0 ? "up" : dir < 0 ? "down" : "flat") : dir;
+  if ((d !== "up" && d !== "down") || !tickFlashOn()) return;
+  const old = tickTimers.get(target);
+  if (old != null) clearTimeout(old);
+  target.classList.remove("tick-up", "tick-down");
+  void (target as HTMLElement).offsetWidth; // restart the animation when it is already running
+  target.classList.add(d === "up" ? "tick-up" : "tick-down");
+  tickTimers.set(target, window.setTimeout(() => { target.classList.remove("tick-up", "tick-down"); tickTimers.delete(target); }, 1200));
+}
+
 /** Direction of a sparkline's own move: last point vs first ("flat" when equal or too short). Every sparkline in the
  *  app colours its tail with it (user request 2026-11-16: neutral line, red/green end). */
 export function sparkDir(values: (number | null)[]): "up" | "down" | "flat" {
@@ -464,10 +575,7 @@ export function toast(text: string, ms = 3500) {
 }
 
 export function downloadCsv(data: ExportData, meta: string[] = []) {
-  const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : String(v);
-    return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+  const esc = csvCell; // quoting rules live in tablekit-core.ts (unit-tested); CR is quoted too
   // control characters and line/paragraph separators in a meta line would end the '# ' comment and start CSV rows
   const lines = [...meta.map((m) => `# ${String(m).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")}`), data.header.map(esc).join(","), ...data.rows.map((r) => r.map(esc).join(","))];
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });

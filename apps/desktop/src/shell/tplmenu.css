@@ -1,0 +1,18 @@
+/* "New from template" popup (tplmenu.ts): the kit .menu (design/kit.css) with a ticker field above the templates. Tokens only. */
+.tpl-menu { width: 360px; max-width: calc(100vw - 8px); }
+.tpl-menu .tpl-empty { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 10px 0 8px; border-radius: var(--r-sm);
+  color: var(--text-primary); white-space: nowrap; cursor: pointer; }
+.tpl-menu .tpl-empty:hover { background: var(--bg-active); }
+.tpl-tk { display: flex; flex-direction: column; gap: 4px; padding: 2px 8px 6px; }
+.tpl-in { width: 100%; box-sizing: border-box; }
+.tpl-res { min-height: 14px; color: var(--text-muted); font-size: var(--fs-xs); white-space: normal; }
+.tpl-res.ok { color: var(--up); }
+.tpl-res.err { color: var(--down); }
+.tpl-menu .tpl-row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px 4px 8px; border-radius: var(--r-sm);
+  color: var(--text-primary); cursor: pointer; }
+.tpl-menu .tpl-row:hover, .tpl-menu .tpl-row.sel { background: var(--bg-active); }
+.tpl-menu .tpl-row .tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tpl-name { overflow: hidden; text-overflow: ellipsis; }
+.tpl-fns { overflow: hidden; text-overflow: ellipsis; color: var(--mnemonic); font-size: var(--fs-xs); }
+.tpl-tag { flex: none; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.tpl-act { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 8px 2px; }

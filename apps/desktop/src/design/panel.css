@@ -175,6 +175,22 @@ body.ptab-dragging .ptab { cursor: grabbing; }
 .pnext-a:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .panel.floating .pstatus { padding-right: 16px; } /* keep the last link clear of the resize grip */
 
+/* Quieter chrome (BACKLOG H2): the footer (source, freshness, NEXT chips) rests at reduced contrast and comes to full
+   strength while the pointer is over the panel or the focus is inside it (keyboard focus therefore always sees it at
+   full strength). --chrome-dim / --chrome-ms are the two knobs. */
+:root { --chrome-dim: .62; --chrome-ms: 140ms; }
+.pstatus { opacity: var(--chrome-dim); transition: opacity var(--chrome-ms) ease; }
+.panel:hover .pstatus, .panel:focus-within .pstatus { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pstatus { transition: none; } }
+
+/* Shared security header (shell/sechead.ts): its slot, and what it takes over from the rest of the panel's chrome — the
+   title-line quote and market pill, and the footer's source / freshness text (they live in the header's dot now; the
+   NEXT chips and the cached-data button stay). A panel without the header keeps all of it. */
+.psechead { flex: none; min-width: 0; }
+.psechead[hidden] { display: none; }
+.panel.has-sechead .ptitle :is(.ptq, .spill) { display: none; }
+.panel.has-sechead .pstatus .pst :is(.pst-txt, .pst-more, .badge:not(button)) { display: none; }
+
 /* ==== snapped layout: split handles, previews, Snap Assist ====================================================== */
 #grid .split { position: absolute; z-index: 30; }
 #grid .split.v { width: 9px; margin-left: -4px; cursor: col-resize; }

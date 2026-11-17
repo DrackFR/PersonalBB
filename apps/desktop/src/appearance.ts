@@ -165,6 +165,9 @@ export function applyAppearance() {
   const shape = settings.tabShape ?? "rounded";
   if (shape === "rounded") delete r.dataset.tabShape; else r.dataset.tabShape = shape;
   if (settings.corners === "square") r.dataset.corners = "square"; else delete r.dataset.corners;
+  if (settings.density === "compact" || settings.density === "comfortable") r.dataset.density = settings.density; else delete r.dataset.density;
+  if (settings.proseFont === false) r.dataset.prose = "mono"; else delete r.dataset.prose;
+  if (settings.tickFlash === false) r.dataset.tickFlash = "off"; else delete r.dataset.tickFlash;
   const css = [tabCss(), themeCss(activeTheme())].filter(Boolean).join("\n");
   if (css) {
     if (!styleEl) { styleEl = el("style", { id: "pbb-appearance" }); document.head.append(styleEl); }
@@ -200,7 +203,8 @@ window.addEventListener(THEME_SET, (e) => {
 
 // Another window (the settings window, a popped-out panel) changed them: follow it, so this window's next save of its
 // settings does not write the old values back.
-const KEYS = ["widgetStyle", "tabColor", "tabShape", "corners", "colorTheme", "customThemes", "dblFull", "gridSnap", "gridSize", "fontScale"] as const;
+const KEYS = ["widgetStyle", "tabColor", "tabShape", "corners", "colorTheme", "customThemes", "dblFull", "startOn", "gridSnap", "gridSize", "fontScale",
+              "density", "proseFont", "tickFlash"] as const;
 window.addEventListener("storage", (e) => {
   if (e.key !== "pbb.settings" || !e.newValue) return;
   let next: Partial<Settings>;
@@ -274,6 +278,45 @@ function fontSizeRow(row: Row): HTMLElement {
              select(String(cur), opts, (v) => { settings.fontScale = Number(v); commit(); }, t("Tamanho da fonte", "Font size")));
 }
 
+/** Reading font row: the face of news headlines, company descriptions and ASK answers. Proportional (the bundled Inter,
+ *  then the system UI stack) by default; an installed font by name; or "same as the rest" (monospaced). */
+const PROSE_CANDIDATES = ["Segoe UI", "Calibri", "Arial", "Verdana", "Tahoma", "Helvetica", "Georgia", "Cambria"];
+function proseRow(row: Row): HTMLElement {
+  const DEFAULT = "", MONO = "\u0000mono";
+  const cur = roleFont("prose");
+  const opts: [string, string][] = [[DEFAULT, t("Proporcional — Inter (padrão)", "Proportional — Inter (Default)")]];
+  for (const f of PROSE_CANDIDATES) if (fontAvailable(f)) opts.push([f, f]);
+  opts.push([MONO, t("Monoespaçada (igual ao resto)", "Monospaced (same as the rest)")]);
+  let value = DEFAULT;
+  if (settings.proseFont === false) value = MONO;
+  else if (cur.source === "system") {
+    value = cur.name;
+    if (!opts.some(([v]) => v === cur.name)) opts.splice(opts.length - 1, 0, [cur.name, cur.name]);
+  } else if (cur.source === "file") {
+    value = "\u0000file";
+    opts.splice(opts.length - 1, 0, [value, t(`Arquivo: ${cur.name}`, `File: ${cur.name}`)]);
+  }
+  const s = select(value, opts, (v) => {
+    if (v === "\u0000file") return;
+    if (v === MONO) { settings.proseFont = false; commit(); return; }
+    delete settings.proseFont; // back to the default (on)
+    commit();
+    void (v === DEFAULT ? resetFont("prose") : useSystemFont("prose", v));
+  }, t("Fonte de leitura", "Reading font"));
+  return row(t("Fonte de leitura", "Reading font"),
+             t("Manchetes de notícias, descrição das empresas (DESC) e respostas do ASK em fonte proporcional. Tabelas, números e códigos continuam monoespaçados.",
+               "News headlines, company descriptions (DESC) and ASK answers in a proportional face. Tables, figures and codes stay monospaced."), s);
+}
+
+/** Density row: Standard (the default look), Compact or Comfortable row height for tables and lists. */
+function densityRow(row: Row): HTMLElement {
+  return row(t("Densidade", "Density"),
+             t("A altura das linhas de tabelas e listas. Padrão é o visual atual; Compacta mostra mais linhas; Confortável dá mais espaço.",
+               "Row height of tables and lists. Standard is the current look; Compact fits more rows; Comfortable gives them room."),
+             select(settings.density ?? "standard", [["standard", t("Padrão", "Standard")], ["compact", t("Compacta", "Compact")], ["comfortable", t("Confortável", "Comfortable")]] as [string, string][],
+                    (v) => { if (v === "compact" || v === "comfortable") settings.density = v; else delete settings.density; commit(); }, t("Densidade", "Density")));
+}
+
 /** Appearance rows (after Theme and the colour-blind palette): widget style, font, tab colour, tab shape, colour theme. */
 export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
   return [
@@ -289,6 +332,12 @@ export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
                (v) => { settings.corners = v; commit(); }, t("Cantos", "Corners"))),
     fontRow(row),
     fontSizeRow(row),
+    proseRow(row),
+    densityRow(row),
+    row(t("Piscar nos ticks de preço", "Flash on price ticks"),
+        t("Um clarão breve verde ou vermelho na célula quando o preço sobe ou desce (monitor W, cotações). Desligado também se o sistema pede menos movimento.",
+          "A brief green or red flash on a cell when its price ticks up or down (Watchlist, quotes). Also off when the system asks for reduced motion."),
+        toggle(settings.tickFlash !== false, (v) => { if (v) delete settings.tickFlash; else settings.tickFlash = false; commit(); }, t("Piscar nos ticks de preço", "Flash on price ticks"))),
     row(t("Cor da aba nos widgets", "Widget tab colour"),
         t("A aba selecionada dentro dos widgets — Market Movers, W, notícias, demonstrativos, documentos, acionistas. As abas de área de trabalho na barra superior não mudam.",
           "The selected tab inside widgets — Market Movers, Watchlist, News, Financials, Filings, Ownership. The workspace tabs in the top bar are not affected."),
@@ -313,6 +362,11 @@ export function workspaceRows(row: Row, apply: (cmd: string) => void): HTMLEleme
   const showSize = () => { range.disabled = !settings.gridSnap; sizeRow.style.opacity = settings.gridSnap ? "" : ".6"; };
   showSize();
   return [
+    row(t("Abrir ao iniciar", "Open at startup"),
+        t("Início (HOME) abre o resumo do dia como primeira aba; Último workspace reabre o que estava aberto ao fechar o app.",
+          "Home (HOME) opens the start-of-day summary as the first tab; Last workspace reopens the one that was open when the app closed."),
+        select(settings.startOn === "last" ? "last" : "home", [["home", t("Início (HOME)", "Home (HOME)")], ["last", t("Último workspace", "Last workspace")]],
+               (v) => { settings.startOn = v; commit(); }, t("Abrir ao iniciar", "Open at startup"))),
     row(t("Duplo clique para tela cheia", "Double-click to fullscreen"),
         t("Duplo clique na barra de título de um widget para ocupar a área de trabalho; outro duplo clique volta ao tamanho anterior.",
           "Double-click a widget topbar to fill the workspace, then double-click again to restore its size."),

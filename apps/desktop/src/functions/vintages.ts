@@ -6,6 +6,7 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, signClass, t } from "../format";
 import type { View } from "../types";
+import { needsKeyCard } from "../needskey";
 import { el, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { makeChart } from "./charts";
 import { seg, seriesVar, themeChart, tok } from "./macrokit";
@@ -259,8 +260,7 @@ async function renderIndex(v: View) {
       { key: "n_revised", label: t("Revisões vistas", "Revisions seen"), num: true },
     ];
     fill(v.body, help,
-      d.fred_key ? null : el("div", { class: "vint-note warn" }, t("FRED_API_KEY ausente: o ALFRED (EUA) precisa da chave gratuita do FRED — cadastre em SOURCES.",
-                                                                    "FRED_API_KEY missing: ALFRED (US) needs the free FRED key — add it in SOURCES.")),
+      d.fred_key ? null : needsKeyCard("fred", "FRED", { run: (c) => v.run(c), why: t("O ALFRED (EUA) precisa da chave gratuita do FRED.", "ALFRED (US) needs the free FRED key.") }),
       d.alfred.length ? el("div", { class: "sect" }, t("ALFRED em cache", "ALFRED cached")) : null,
       d.alfred.length ? table(d.alfred, alfredCols, { sortable: true, onRow: (r) => v.run(`VINT ${r.sid}`) }) : null,
       el("div", { class: "sect" }, t("Capturas locais (BR)", "Local captures (BR)")),

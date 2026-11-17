@@ -13,8 +13,8 @@ body.login-open > *:not(.lg-wrap) { visibility: hidden; }
 .lg-key { display: inline-flex; align-items: center; gap: 6px; height: 22px; min-width: 44px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
   background: transparent; color: var(--text-muted); font: var(--fs-xs)/1 var(--sans); letter-spacing: var(--ls-caps); cursor: pointer; }
 .lg-key::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
-.lg-key.go::before { background: var(--up); }
-.lg-key.down::before { background: var(--down); }
+.lg-key.go::before { background: var(--accent); }
+.lg-key.down::before { background: var(--text-muted); }
 .lg-key:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 /* centre: the card and the side column */

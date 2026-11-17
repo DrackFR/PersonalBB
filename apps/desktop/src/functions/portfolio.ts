@@ -219,6 +219,7 @@ export function groupHead<T>(tbl: HTMLTableElement, cols: Col<T>[], groupOf: (ke
     rows.push(tr);
   }
   tbl.tHead?.prepend(...rows);
+  (tbl as any).kitOff?.(); // table kit (tablekit.ts): hiding or sorting columns would break the group headings
   tbl.style.setProperty("--pf-gl", String(depth));
   tbl.classList.add("pf-g", "lined");
   return tbl;
@@ -245,6 +246,7 @@ export function expandable(tbl: HTMLTableElement, children: (i: number) => HTMLT
     tr.after(...kids);
   });
   tbl.classList.add("pf-tree");
+  (tbl as any).kitOff?.(); // table kit: sorting / filtering would detach the child rows
   return tbl;
 }
 
@@ -253,7 +255,7 @@ export const childRow = (first: string, cells: (string | Node)[], cls: (string |
   el("tr", {}, el("td", { class: "pf-cl" }, first), ...cells.map((c, i) => el("td", { class: cls[i] ?? "" }, c)));
 
 /** Marks a table whose rows "Find a security" filters. */
-export const findable = (tbl: HTMLTableElement) => { tbl.classList.add("pf-find"); return tbl; };
+export const findable = (tbl: HTMLTableElement) => { tbl.classList.add("pf-find"); (tbl as any).kitOff?.(); return tbl; }; // "Find a security" filters these rows: no table kit
 
 /** A KPI card (kit .kpi, reference 3): caps label, figure, muted foot. */
 export const kpiCard = (label: string, value: string | Node, foot?: string | Node | null, cls = "", title?: string) =>

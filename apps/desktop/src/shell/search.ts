@@ -7,11 +7,15 @@
 // switch tabs. The dropdown lives in <body> with fixed position, under the command row.
 import "./search.css";
 import { api } from "../api";
-import { looksLikeTicker, lookup, macroId, parse, QUALIFIERS, registry, withMarket } from "../command";
+import { looksLikeTicker, lookup, macroId, parse, QUALIFIERS, registry, secLabel, withMarket } from "../command";
 import { t } from "../format";
 import { history, settings } from "../state";
 import { el } from "../ui";
-import { isInternal } from "./gallery";
+import { argHint, formatHint } from "./arghint";
+import { matchRecentSecurities, rankFunctions, rankSecurities } from "./fuzzy";
+import { isInternal } from "./internalfn";
+import { cancelPrices, peek, priceText, wantPrices } from "./lastprice";
+import { recentSecurities } from "./recents";
 
 export interface SearchHost {
   /** Run a command line in the active panel (or a new one when the workspace is empty). */
@@ -28,8 +32,8 @@ export interface SearchHost {
  *  registration order drives HELP and autocomplete). Keeps the question's case, which the command parser loses. */
 const ASK_PENDING = "pbb.ask.pending";
 
-interface SecHit { ticker: string; name?: string | null; market?: string; kind?: string; kind_en?: string; desc?: string; desc_en?: string; fixture?: boolean }
-type Section = "ask" | "cmd" | "sec" | "fn" | "recent";
+interface SecHit { ticker: string; name?: string | null; market?: string; kind?: string; kind_en?: string; desc?: string; desc_en?: string; fixture?: boolean; recent?: boolean }
+type Section = "ask" | "cmd" | "sec" | "rsec" | "fn" | "recent";
 interface Row {
   section: Section;
   /** "Ask ASK: <text>" (plain language that is not a command): Enter sends the text to ASK. */
@@ -43,10 +47,14 @@ interface Row {
   sub?: string;          // muted description after the title
   /** Securities: kind and market, quiet caps at the right. */
   chips?: string[];
+  /** Securities: a recent one (the ↺ glyph); `noPx` = no last price to look up (the demo security). */
+  recent?: boolean;
+  noPx?: boolean;
 }
 
 const SECTION_LABEL: Record<Section, [string, string]> = {
   ask: ["Perguntar ao ASK", "Ask ASK"], cmd: ["Comando", "Command"], sec: ["Ativos", "Securities"], fn: ["Funções", "Functions"], recent: ["Recentes", "Recent"],
+  rsec: ["Ativos recentes", "Recent securities"],
 };
 /** The market name from searchdesc.py is Portuguese; the English one for those that differ. */
 const MARKET_EN: Record<string, string> = { "Cripto": "Crypto", "Índice": "Index", "Moeda": "FX" };
@@ -87,6 +95,8 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   let timer = 0;
   let pending = false; // securities are being fetched: an empty list means "not yet", not "nothing found"
   const cache = new Map<string, SecHit[]>(); // last terms typed (backspace is instant)
+  const known = new Map<string, SecHit>();   // every security the search answered with, to describe the recent ones
+  let hint = "";                              // argument hint of the function typed (arghint.ts), "" = none
 
   // ---- DOM: dropdown in <body>; spinner inside the input's box (the top bar's search wrapper). The language-dependent
   // chrome (spinner, tabs, footer) is filled by labels() on every paint, so a :lang switch reaches it.
@@ -101,6 +111,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
                    onmousedown: (e: Event) => { e.preventDefault(); setTab(id); } }, SVG(icon, 13), tabTx[id]);
   const tabs = el("div", { class: "sx-tabs", role: "tablist" }, tabBtn("search", ICON.search), tabBtn("ask", ICON.ask));
   const list = el("div", { class: "sx-list", role: "listbox", id: "sx-list" });
+  const hintEl = el("div", { class: "sx-hint", hidden: true, "aria-live": "polite" });
   const keys = el("span", { class: "sx-keys" });
   const galTx = el("span");
   const foot = el("div", { class: "sx-foot" },
@@ -117,7 +128,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     galTx.textContent = t("Menu de Funções", "Function Menu");
   }
   labels();
-  const drop = el("div", { class: "sx", hidden: true }, tabs, list, foot);
+  const drop = el("div", { class: "sx", hidden: true }, tabs, hintEl, list, foot);
   document.body.append(drop);
   input.setAttribute("autocomplete", "off");
   input.setAttribute("spellcheck", "false");
@@ -150,6 +161,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     rows = [];
     sel = -1;
     stopBusy();
+    cancelPrices();
   }
 
   function stopBusy() {
@@ -174,6 +186,23 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
       /^\s+$/.test(w) ? el("span", {}, " ") : el("span", { class: registry.has(w.toUpperCase()) ? "sx-mn" : "sx-arg" }, w));
   }
 
+  /** Last price and change of a security row ("—" until the lazy quote arrives, and when it never does). */
+  function fillPx(node: HTMLElement) {
+    const p = priceText(peek(node.dataset.tk ?? ""));
+    node.replaceChildren(el("b", {}, p.price), ...(p.change ? [el("i", { class: p.dir }, p.change)] : []));
+    node.title = p.price === "—" ? t("Sem cotação", "No quote") : t("Último preço", "Last price");
+  }
+  function pxEl(ticker: string) {
+    const n = el("span", { class: "sx-px", "data-tk": ticker });
+    fillPx(n);
+    return n;
+  }
+  /** Ask for the prices of the securities on screen (debounced, one call) and fill them in place when they arrive. */
+  function refreshPrices() {
+    const tks = rows.filter((r) => (r.section === "sec" || r.section === "rsec") && !r.noPx).map((r) => r.key);
+    wantPrices(tks, () => list.querySelectorAll<HTMLElement>(".sx-px").forEach(fillPx));
+  }
+
   function rowEl(r: Row, i: number) {
     if (r.ask) {
       return el("div", { class: "sx-row sx-ask", role: "option", id: `sx-o${i}`, "aria-selected": i === sel ? "true" : "false",
@@ -183,11 +212,14 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
         el("div", { class: "sx-m" }, el("span", { class: "sx-main" }, r.main), r.sub ? el("span", { class: "sx-sub" }, r.sub) : null),
         el("div", { class: "sx-end" }, el("kbd", { class: "sx-enter" }, "Enter ↵")));
     }
-    const left = r.section === "sec"
-      ? el("div", { class: "sx-k" }, el("span", { class: "sx-tk" }, r.key), r.under ? el("span", { class: "sx-arg" }, ` ${r.under}`) : null)
+    const sec = r.section === "sec" || r.section === "rsec";
+    const left = sec
+      ? el("div", { class: "sx-k" }, r.recent ? el("span", { class: "sx-glyph", "aria-hidden": "true", title: t("Aberto recentemente", "Opened recently") }, "↺") : null,
+          el("span", { class: "sx-tk" }, r.key), r.under ? el("span", { class: "sx-arg" }, ` ${r.under}`) : null)
       : el("div", { class: "sx-k" }, r.section === "recent" ? el("span", { class: "sx-glyph", "aria-hidden": "true" }, "↺") : null, ...cmdText(r.key));
     const mid = el("div", { class: "sx-m" }, el("span", { class: "sx-main" }, r.main), r.sub ? el("span", { class: "sx-sub" }, r.sub) : null);
     const end = el("div", { class: "sx-end" },
+      sec && !r.noPx ? pxEl(r.key) : null,
       r.chips?.length ? el("span", { class: "sx-chips" }, r.chips.join(" · ")) : null,
       el("kbd", { class: "sx-enter" }, "Enter ↵"));
     return el("div", { class: `sx-row sx-${r.section}`, role: "option", id: `sx-o${i}`, "aria-selected": i === sel ? "true" : "false",
@@ -207,6 +239,8 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   function paint() {
     labels();
     tabs.querySelectorAll<HTMLElement>(".sx-tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    hintEl.hidden = tab !== "search" || !hint;
+    if (!hintEl.hidden) hintEl.replaceChildren(el("span", { class: "sx-hl" }, t("Argumentos", "Arguments")), el("code", {}, hint));
     if (tab === "ask") return paintAsk();
     const nodes: HTMLElement[] = [];
     let last: Section | null = null;
@@ -225,6 +259,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     list.replaceChildren(...nodes);
     mark();
     open();
+    refreshPrices();
   }
 
   function paintAsk() {
@@ -255,7 +290,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     const mkt = s.market ? (en ? MARKET_EN[s.market] ?? s.market : s.market) : "";
     // Crypto / index / commodity (and FX in English) name the same word as kind and market: show it once.
     const showKind = !!kind && kind.toLowerCase() !== mkt.toLowerCase();
-    return { section: "sec", value, key: s.ticker, main: desc,
+    return { section: "sec", value, key: s.ticker, main: desc || secLabel(s.ticker), recent: s.recent, noPx: !!s.fixture,
              sub: [value !== s.ticker ? `→ ${value}` : "", s.name && !desc.includes(s.name) ? s.name : "", s.fixture ? t("demonstração", "demo") : ""]
                .filter(Boolean).join(" · ") || undefined,
              chips: [showKind ? kind : "", mkt].filter((c): c is string => !!c) };
@@ -314,6 +349,43 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     return { section: "cmd", value: q, key: q, main: def ? t(...def.title) : t(`Executar ${q}`, `Run ${q}`), sub: def ? t(`Executar ${q}`, `Run ${q}`) : undefined };
   }
 
+  /** The security an earlier command line named (history entries put it first: "PETR4 CHART 3M"). */
+  const secOfCmd = (cmd: string): string | undefined => {
+    const p = parse(cmd);
+    return p.kind === "fn" && p.explicitSecurity ? p.ctx.security : undefined;
+  };
+  const recentSecs = () => recentSecurities(history, secOfCmd);
+  /** 0..1 for the functions of the latest commands (1 = the latest): they rank a little higher among equal matches. */
+  let recencyFor = "";
+  let recencyMap = new Map<string, number>();
+  const fnRecency = (name: string) => {
+    const key = `${history.length}|${history[0] ?? ""}`;
+    if (key !== recencyFor) {
+      recencyFor = key;
+      recencyMap = new Map();
+      history.slice(0, 30).forEach((h, i) => {
+        try {
+          const p = parse(h);
+          if (p.kind === "fn" && !recencyMap.has(p.ctx.fn)) recencyMap.set(p.ctx.fn, 1 - i / 30);
+        } catch { /* an old history entry the parser rejects */ }
+      });
+    }
+    return recencyMap.get(name) ?? 0;
+  };
+  /** Exchange of a security id (Portuguese name, like the worker's), for a recent one the search has not described this session. */
+  const marketOf = (id: string) => /\.US$/.test(id) ? "US" : /\.CRYPTO$/.test(id) ? "Cripto" : /\.IDX$/.test(id) ? "Índice"
+    : /\.CMD$/.test(id) ? "Commodity" : /\.FX$/.test(id) ? "Moeda" : /\.YF$/.test(id) ? "Yahoo" : "B3";
+  const recentHit = (tk: string): SecHit => ({ ...(known.get(tk) ?? { ticker: tk, market: marketOf(tk) }), recent: true });
+  /** The search's answer for `last`, reordered (exact ticker first), with the recent securities that match it in front. */
+  function withRecents(items: SecHit[], last: string): SecHit[] {
+    const rec = recentSecs();
+    const mine = matchRecentSecurities(last, rec, 3);
+    const seen = new Set(mine.map((x) => x.toUpperCase()));
+    const byTicker = new Map(items.map((s) => [s.ticker.toUpperCase(), s]));
+    return [...mine.map((tk) => { const h = byTicker.get(tk.toUpperCase()); return h ? { ...h, recent: true } : recentHit(tk); }),
+            ...rankSecurities(last, items, rec).filter((s) => !seen.has(s.ticker.toUpperCase()))];
+  }
+
   function localRows(raw: string, q: string): { head: Row[]; fns: Row[]; recent: Row[]; last: string; join: (v: string) => string; partialSec: boolean } {
     const words = q.split(/\s+/);
     const last = words[words.length - 1];
@@ -322,23 +394,28 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     const cmdRow = commandRow(raw);
     const fnRow = (d: { name: string; title: [string, string]; help: [string, string] }): Row =>
       ({ section: "fn", value: join(d.name), key: join(d.name), main: t(...d.title), sub: firstSentence(t(...d.help)) });
-    const fns: Row[] = [];
-    const seen = new Set<string>();
-    for (const d of registry.values()) {
-      if (d.name.startsWith(last) && !isInternal(d)) { fns.push(fnRow(d)); seen.add(d.name); }
-    }
-    // Title words too ("GRAFICO" finds CHART), after the mnemonic matches.
-    if (last.length >= 3 && !last.startsWith(":")) {
-      const nl = norm(last);
-      for (const d of registry.values()) {
-        if (!seen.has(d.name) && !isInternal(d) && (norm(d.title[0]).includes(nl) || norm(d.title[1]).includes(nl))) fns.push(fnRow(d));
-      }
-    }
+    const fns: Row[] = last.startsWith(":") ? [] : rankFunctions(last, registry.values(), { limit: 8, skip: isInternal, recency: fnRecency })
+      .map((r) => fnRow(r.item));
     const recent = history.filter((h) => h.startsWith(q) && h !== q).slice(0, 5).map(recentRow);
     // "CHART PET": function first, the security possibly still being typed. The command row is then preselected only
     // when a result is exactly the typed ticker (see pickSel in update()).
     const partialSec = !!cmdRow && words.length === 2 && !!lookup(words[0]) && looksLikeTicker(last);
-    return { head: cmdRow ? [cmdRow] : [], fns: fns.slice(0, 8), recent, last, join, partialSec };
+    return { head: cmdRow ? [cmdRow] : [], fns, recent, last, join, partialSec };
+  }
+
+  /** One line of argument hints for the function typed (from its usage and tails), "" when it names none or none are known. */
+  function argHintOf(raw: string): string {
+    try {
+      const p = parse(raw);
+      if (p.kind !== "fn") return "";
+      const def = registry.get(p.ctx.fn);
+      // The function must be typed, not the default of a bare ticker (PETR4 -> DESC).
+      if (!def || !raw.toUpperCase().split(/\s+/).some((w) => lookup(w)?.name === def.name)) return "";
+      const h = argHint(def, p.ctx.tails);
+      return h ? formatHint(h) : "";
+    } catch {
+      return "";
+    }
   }
 
   function update() {
@@ -348,13 +425,17 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     const raw = input.value.trim().replace(/\s+/g, " ");
     const q = raw.toUpperCase();
     if (!q) {
-      rows = history.slice(0, 8).map(recentRow);
+      // Nothing typed: the latest commands, then the securities opened lately (with their exchange and last price).
+      rows = [...history.slice(0, 5).map(recentRow),
+              ...recentSecs().slice(0, 6).map((tk) => ({ ...secRow(recentHit(tk), (x: string) => x), section: "rsec" as Section }))];
       sel = -1;
+      hint = "";
       return paint();
     }
     const { head, fns, recent, last, join, partialSec } = localRows(raw, q);
     // under plain text a security row opens the security alone (the other words are not a command)
     const compose = (secs: SecHit[]) => [...head, ...secs.slice(0, 8).map((s) => secRow(s, head[0]?.ask ? (x: string) => x : join)), ...fns, ...recent];
+    hint = argHintOf(raw);
     // Preselection: the command row; for a function-first command whose security may be partial ("CHART PET") the
     // first security row instead (Tab/Enter complete to CHART PETR4), unless a result is exactly the typed ticker.
     // Plain text that names a security ("banco do brasil", "petrobras pn"): the security row is preselected, the ASK
@@ -370,8 +451,9 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     };
     const wantsSecs = last.length >= 2 && !last.startsWith(":") && !/^\d+$/.test(last); // digits = CVM-code lookup
     const hit = wantsSecs ? cache.get(last) : undefined;
-    rows = compose(hit ?? []);
-    sel = pickSel(hit);
+    const hits = withRecents(hit ?? [], last);
+    rows = compose(hits);
+    sel = pickSel(hits);
     pending = wantsSecs && !hit;
     paint();
     if (!wantsSecs || hit) return;
@@ -385,12 +467,15 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
         const res = await api<{ items: SecHit[] }>(`/api/search?q=${encodeURIComponent(last)}`, { signal: ctl.signal });
         cache.set(last, res.items ?? []);
         if (cache.size > 60) cache.delete(cache.keys().next().value!);
+        for (const s of res.items ?? []) known.set(s.ticker, s);
+        if (known.size > 300) known.delete(known.keys().next().value!);
         if (mine !== seq || tab !== "search") return;
         pending = false;
         const keep = sel >= 0 ? rows[sel]?.value : undefined;
-        rows = compose(res.items ?? []);
+        const all = withRecents(res.items ?? [], last);
+        rows = compose(all);
         // Selection untouched since the preselection (none yet, or still the command row): pick again with the results.
-        sel = (partialSec || head[0]?.ask) && (!keep || keep === head[0]?.value) ? pickSel(res.items)
+        sel = (partialSec || head[0]?.ask) && (!keep || keep === head[0]?.value) ? pickSel(all)
           : keep ? rows.findIndex((r) => r.value === keep) : -1;
         paint();
       } catch {

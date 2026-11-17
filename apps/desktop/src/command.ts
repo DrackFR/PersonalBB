@@ -8,7 +8,9 @@ import type { Ctx, FnDef } from "./types";
 export const registry = new Map<string, FnDef>();
 export const QUALIFIERS = new Set(["EQ", "EQUITY", "FX", "FUT", "IDX", "FUND", "BOND", "MACRO"]);  // EQUITY: the F8 yellow key
 /** Commands that act on the shell rather than rendering in a panel. */
-export const SHELL = new Set(["LAYOUT", "GROUP", "PIN", "CLEAR", "BACK", "NEW", "CLOSE"]);
+export const SHELL = new Set(["LAYOUT", "GROUP", "PIN", "CLEAR", "BACK", "NEW", "CLOSE", "TEMPLATE", "TPL", "MODELO"]);  // TEMPLATE/TPL/MODELO: workspace templates (wstemplates.ts)
+/** A shell word, except TPL followed by a market word ("TPL US DES": the security TPL, not the template command). */
+const isShell = (tk: string[]) => SHELL.has(tk[0]) && !(tk[0] === "TPL" && tk[1] !== undefined && Object.prototype.hasOwnProperty.call(MARKETS, tk[1]));
 
 export function register(def: FnDef) {
   registry.set(def.name, def);
@@ -168,7 +170,7 @@ export type Parsed =
 function startsWithCommand(raw: string): boolean {
   const words = raw.trim().split(/\s+/);
   const tk = words.map((w) => w.toUpperCase());
-  if (SHELL.has(tk[0]) || lookup(tk[0])) return true;
+  if (isShell(tk) || lookup(tk[0])) return true;
   if (!looksLikeTicker(tk[0])) return false;
   const [, used] = withMarket(tk[0], tk[1]);
   const strong = /\d/.test(tk[0]) || used > 0 || /[.-]/.test(tk[0]) || macroId(tk[0]) !== undefined
@@ -206,7 +208,7 @@ export function parse(input: string, current?: Ctx): Parsed {
   const question = /^SEAR\s+(.+)$/is.exec(raw)?.[1] ?? (/\S\s+\S/.test(raw) && raw.endsWith("?") && !startsWithCommand(raw) ? raw : undefined);
   if (question && lookup("SEAR")) return { kind: "fn", ctx: { fn: "SEAR", tails: [question.trim()] }, explicitSecurity: false };
   const tokens = raw.toUpperCase().split(/\s+/);
-  if (SHELL.has(tokens[0])) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
+  if (isShell(tokens)) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
 
   // An alias typed while aliases are off still runs its function ("DES PETR4" -> "DESC PETR4").
   const first = lookup(tokens[0]) ?? (aliasLookup(tokens[0]) && (tokens.length === 1 || looksLikeTicker(tokens[1])) ? aliasLookup(tokens[0]) : undefined);
