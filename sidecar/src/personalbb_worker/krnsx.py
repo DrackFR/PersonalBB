@@ -2,9 +2,11 @@
 
 * The reading archive (table krns_reading): every text the listener scores is kept, and the policy statements each
   bank still publishes are read once, in the background, so the tone has a history (Fed: the FOMC calendar page;
-  ECB: the monetary-policy decisions index; Copom: the BCB statements list).
+  ECB: the monetary-policy decisions index; Copom: the BCB statements list; Bank of England: the Monetary Policy
+  Summary page of each month that has one; Bank of Japan: the yearly "Statements on Monetary Policy" indexes).
 * Tone history per bank (the listener's 45-day weighted tone, recomputed for every day of the archive) and the
-  market's move after hawkish and after dovish statements (2-year Treasury, euro-area 2-year AAA yield, DI1 1 year).
+  market's move after hawkish and after dovish statements (2-year Treasury, euro-area 2-year AAA yield, DI1 1 year,
+  UK 5-year zero-coupon gilt yield — the Bank of England publishes no keyless 2-year series —, 2-year JGB).
 * The redline: the latest policy statement against the one before, sentence by sentence (difflib), each change
   marked hawkish/dovish by the same lexicon; an AI explanation on click.
 * Chokepoint transits (IMF PortWatch Daily_Chokepoints_Data).
@@ -22,12 +24,13 @@ import re
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 from . import ai, config, krns, macroseries, store
 from .kvcache import cached
 from .net import SourceError, get_bytes, now_iso
-from .sources import bcb_site, ecb, fed
+from .sources import bcb_site, boe, boj, ecb, fed
 
 # ------------------------------------------------------------------ the reading archive
 
@@ -100,10 +103,14 @@ def readings(bank: str | None = None) -> list[dict]:
 
 LIST_TTL = 6 * 3600
 ECB_MOPO = "https://www.ecb.europa.eu/press/govcdec/mopo/{y}/html/index_include.en.html"
-BACKFILL_N = {"FED": 44, "ECB": 24, "BCB": 28}  # about five years of FOMC meetings, three of the others
-PUBLISH_UTC = {"FED": "18:00:00", "ECB": "12:15:00", "BCB": "21:30:00"}
-# BCB publishes after the local close: the market answers on the next session. Fed and ECB publish during theirs.
-AFTER_CLOSE = {"FED": False, "ECB": False, "BCB": True}
+BACKFILL_N = {"FED": 44, "ECB": 24, "BCB": 28, "BOE": 24, "BOJ": 24}  # about five years of FOMC meetings, three of the others
+PUBLISH_UTC = {"FED": "18:00:00", "ECB": "12:15:00", "BCB": "21:30:00", "BOE": "12:00:00", "BOJ": boj.PUBLISH_UTC}  # BOE: 11:00 in BST (boe.uk_noon_utc)
+# BCB publishes after the local close: the market answers on the next session. Fed, ECB and BoE publish during theirs;
+# the BoJ around noon JST, in the Tokyo lunch break (the MoF yield is an end-of-day value, so the day itself counts).
+AFTER_CLOSE = {"FED": False, "ECB": False, "BCB": True, "BOE": False, "BOJ": False}
+BOE_YEARS = 4              # MPS pages are looked for in this many calendar years (this one included)
+BOE_PAST_TTL = 30 * 86400  # a closed year's list of announcements does not change
+BOJ_YEARS = 4
 
 
 def parse_fomc_statements(html: str) -> list[dict]:
@@ -146,9 +153,85 @@ def copom_statements(rows: list[dict]) -> list[dict]:
     return out[::-1]
 
 
+def boe_statements(pages: list[dict]) -> list[dict]:
+    """boe.parse_mps rows → Monetary Policy Summaries newest first, one per announcement day. decision stays 0, as for
+    the Fed and the ECB: the Summary itself says what the MPC voted for (the lexicon reads it); dir and rate from the
+    title are kept for display."""
+    seen, out = set(), []
+    for p in sorted((p for p in pages if p and p.get("date")), key=lambda p: p["date"], reverse=True):
+        if p["date"] in seen:
+            continue
+        seen.add(p["date"])
+        out.append({"key": key_of(p["url"]), "bank": "BOE", "kind": "statement", "speaker": "MPC", "source": boe.SOURCE,
+                    "url": p["url"], "title": p["title"], "date": p["date"],
+                    "published_at": f"{p['date']}T{boe.uk_noon_utc(p['date'])}Z", "decision": 0, "dir": p.get("dir"),
+                    "rate": p.get("rate")})
+    return out
+
+
+def boj_statements(rows: list[dict]) -> list[dict]:
+    """boj.parse_statements rows (any number of yearly indexes) → statements newest first, one per meeting day."""
+    seen, out = set(), []
+    for r in sorted(rows, key=lambda r: r["date"], reverse=True):
+        if r["date"] in seen:
+            continue
+        seen.add(r["date"])
+        out.append({"key": key_of(r["url"]), "bank": "BOJ", "kind": "statement", "speaker": "BoJ", "source": boj.SOURCE,
+                    "url": r["url"], "title": f"{r['title']} ({r['date']})", "date": r["date"],
+                    "published_at": f"{r['date']}T{PUBLISH_UTC['BOJ']}Z", "decision": 0})
+    return out
+
+
+def _boe_month(year: int, month: int) -> dict | None:
+    try:  # a pool thread: its own store connection, closed when done
+        return boe.mps_page(year, month)
+    finally:
+        store.close()
+
+
+def _boe_year(year: int) -> list[dict]:
+    """The MPS pages of one year (every month asked, four at a time; a month without one answers 404). A failure other
+    than 404 raises, so a half-read year is never cached."""
+    today = date.today()
+    months = [m for m in range(1, 13) if (year, m) <= (today.year, today.month)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pages = list(pool.map(lambda m: _boe_month(year, m), months))
+    return [p for p in pages if p]
+
+
+def _boe_list() -> list[dict]:
+    pages, errs = [], []
+    this = date.today().year
+    for y in range(this, this - BOE_YEARS, -1):
+        try:
+            got, _, _ = cached(f"krns:boe:mps:v1:{y}", LIST_TTL if y == this else BOE_PAST_TTL, lambda y=y: _boe_year(y))
+            pages += got
+        except SourceError as e:
+            errs.append(str(e))
+    if not pages and errs:
+        raise SourceError(boe.SOURCE, errs[0])
+    return boe_statements(pages)
+
+
+def _boj_list() -> list[dict]:
+    rows, errs = [], []
+    for y in range(date.today().year, date.today().year - BOJ_YEARS, -1):
+        try:
+            rows += boj.parse_statements(get_bytes(boj.STATE_INDEX.format(y=y), boj.SOURCE, timeout=40).decode("utf-8", "replace"))
+        except SourceError as e:  # a new year's index may not exist yet in January
+            errs.append(str(e))
+    if not rows and errs:
+        raise SourceError(boj.SOURCE, errs[0])
+    return boj_statements(rows)
+
+
 def _list(bank: str) -> list[dict]:
     if bank == "FED":
         rows = parse_fomc_statements(get_bytes(fed.URL, fed.SOURCE, timeout=40).decode("utf-8", "replace"))
+    elif bank == "BOE":
+        rows = _boe_list()
+    elif bank == "BOJ":
+        rows = _boj_list()
     elif bank == "ECB":
         rows, errs = [], []
         for y in range(date.today().year, date.today().year - 4, -1):
@@ -202,7 +285,7 @@ def backfill(bank: str, pause: float = BACKFILL_PAUSE) -> dict:
             failed += 1
             continue
         it = {k: st.get(k) for k in ("key", "bank", "kind", "speaker", "title", "url", "published_at")}
-        it.update(krns.score_text(text, st.get("decision") or 0), basis="text")
+        it.update(krns.score_text(text, st.get("decision") or 0, bank=st["bank"]), basis="text")
         items.append(it)
         if pause:
             time.sleep(pause)
@@ -278,7 +361,14 @@ MARKET = {
     "FED": {"label": ["Treasury 2 anos", "2-year Treasury"], "unit": "%"},
     "ECB": {"label": ["Zona do euro 2 anos (AAA)", "Euro area 2-year (AAA)"], "unit": "%"},
     "BCB": {"label": ["DI1 1 ano", "DI1 1 year"], "unit": "%"},
+    # The BoE's database has no keyless 2-year gilt series: its 5-year zero-coupon estimate, under its own name.
+    "BOE": {"label": ["Gilt 5 anos (cupom zero, BoE)", "5-year gilt (zero coupon, BoE)"], "unit": "%",
+            "note": ["Sem série pública de 2 anos sem chave: usa o juro de 5 anos da curva estimada pelo BoE.",
+                     "No keyless 2-year series: uses the 5-year yield of the BoE's estimated curve."]},
+    "BOJ": {"label": ["JGB 2 anos (MoF)", "2-year JGB (MoF)"], "unit": "%"},
 }
+GILT_FROM = date(2015, 1, 1)   # the gilt and JGB series are fetched once from here and cut to the window asked
+JGB_FROM = date(2015, 1, 1)
 MARKET_TTL = 12 * 3600
 HORIZONS = (1, 5, 20)   # sessions after the statement
 EXPECT = {"hawkish": 1, "dovish": -1}
@@ -291,6 +381,12 @@ def _market_points(bank: str, start: date) -> tuple[list[list], str]:
     if bank == "ECB":
         curve, _, _ = cached(f"krns:ecb2y:v1:{start.isoformat()}", MARKET_TTL, lambda: ecb.yield_curve(start).get("2Y") or {})
         return [[d, v] for d, v in sorted(curve.items()) if v is not None], "ECB (YC, AAA spot 2Y)"
+    if bank == "BOE":
+        pts, _, _ = cached("krns:gilt5y:v1", MARKET_TTL, lambda: boe.gilt_points(GILT_FROM))
+        return [p for p in pts if p[0] >= start.isoformat()], f"Bank of England IADB {boe.GILT_5Y}"
+    if bank == "BOJ":
+        pts, _, _ = cached("krns:jgb2y:v1", MARKET_TTL, lambda: boj.jgb_2y_points(JGB_FROM))
+        return [p for p in pts if p[0] >= start.isoformat()], "MoF Japan (JGB 2Y)"
     from . import scenarios  # lazy: scenarios pulls the curve modules
     levels, src = scenarios._di_levels()
     return [[d, round(v * 100, 4)] for d, v in sorted(levels.items()) if v is not None and d >= start.isoformat()], src
@@ -343,10 +439,10 @@ def reactions(events: list[dict], points: list[list], after_close: bool) -> dict
 def h_tone(q):
     """Tone history of one central bank and the market's move after its statements.
 
-    bank: FED | ECB | BCB (default FED); days: 60–2200 (default 730). history: [[date, tone −1…+1, readings]] — the
+    bank: FED | ECB | BCB | BOE | BOJ (default FED); days: 60–2200 (default 730). history: [[date, tone −1…+1, readings]] — the
     listener's 45-day weighted tone at the end of each day, from the archive of scored texts. readings: the archived
     statements and minutes, newest first. market: the reference yield (2-year Treasury, euro-area 2-year AAA, DI1 1
-    year). reaction: yield change in basis points 1/5/20 sessions after hawkish, neutral and dovish statements.
+    year, UK 5-year zero-coupon gilt, 2-year JGB). reaction: yield change in basis points 1/5/20 sessions after hawkish, neutral and dovish statements.
     backfill: state of the one-off reading of older statements, which starts on the first call."""
     bank = (q.get("bank") or "FED").upper()
     if bank not in krns.BANKS:
@@ -402,15 +498,15 @@ def word_diff(old: str, new: str) -> list[list[str]]:
     return out
 
 
-def sentence_tone(s: str | None) -> str | None:
-    """hawk | dove | mixed for a sentence with lexicon cues, else None."""
+def sentence_tone(s: str | None, bank: str | None = None) -> str | None:
+    """hawk | dove | mixed for a sentence with lexicon cues, else None (bank: that bank's own cues, see krns.score_text)."""
     if not s:
         return None
-    ev = krns.score_text(s, past_damp=False)["evidence"]
+    ev = krns.score_text(s, past_damp=False, bank=bank)["evidence"]
     return ev[0]["dir"] if ev else None
 
 
-def redline(old: str, new: str) -> dict:
+def redline(old: str, new: str, bank: str | None = None) -> dict:
     """The new text against the old one, sentence by sentence: changes in the order of the new text, each
     {op: added | removed | changed, old, new, words (changed only), tone_old, tone_new}, and the counts."""
     a, b = krns.sentences(old), krns.sentences(new)
@@ -434,14 +530,14 @@ def redline(old: str, new: str) -> dict:
                 pair[j] = best
         for i in range(i1, i2):
             if i not in used:
-                changes.append({"op": "removed", "old": a[i], "new": None, "tone_old": sentence_tone(a[i]), "tone_new": None})
+                changes.append({"op": "removed", "old": a[i], "new": None, "tone_old": sentence_tone(a[i], bank), "tone_new": None})
         for j in range(j1, j2):
             if j in pair:
                 o = a[pair[j]]
                 changes.append({"op": "changed", "old": o, "new": b[j], "words": word_diff(o, b[j]),
-                                "tone_old": sentence_tone(o), "tone_new": sentence_tone(b[j])})
+                                "tone_old": sentence_tone(o, bank), "tone_new": sentence_tone(b[j], bank)})
             else:
-                changes.append({"op": "added", "old": None, "new": b[j], "tone_old": None, "tone_new": sentence_tone(b[j])})
+                changes.append({"op": "added", "old": None, "new": b[j], "tone_old": None, "tone_new": sentence_tone(b[j], bank)})
     count = lambda op: sum(1 for c in changes if c["op"] == op)
     return {"changes": changes, "stats": {"added": count("added"), "removed": count("removed"), "changed": count("changed"),
                                            "same": same, "old": len(a), "new": len(b)}}
@@ -459,7 +555,7 @@ def _pair(bank: str) -> tuple[dict, dict, str, str]:
 
 
 def _head(st: dict, text: str) -> dict:
-    sc = krns.score_text(text, st.get("decision") or 0)
+    sc = krns.score_text(text, st.get("decision") or 0, bank=st.get("bank"))
     return {"key": st["key"], "title": st["title"], "date": st["date"], "url": st["url"], "net": sc["net"], "stance": sc["stance"],
             "chg_bp": st.get("chg_bp"), "selic": st.get("selic")}
 
@@ -467,7 +563,7 @@ def _head(st: dict, text: str) -> dict:
 def h_redline(q):
     """The latest policy statement of a bank against the previous one, sentence by sentence.
 
-    bank: FED | ECB | BCB (default FED). latest / previous: title, date, url and the lexicon's reading. changes: in the
+    bank: FED | ECB | BCB | BOE | BOJ (default FED). latest / previous: title, date, url and the lexicon's reading. changes: in the
     order of the new text — added, removed or changed sentences (changed ones with a word-level diff) and the lexicon's
     tone of each side. shift: latest tone − previous tone (+ = more hawkish). stats: the counts."""
     bank = (q.get("bank") or "FED").upper()
@@ -476,7 +572,7 @@ def h_redline(q):
     new, old, tn, to = _pair(bank)
     hn, ho = _head(new, tn), _head(old, to)
     return {"bank": bank, "label": krns.BANKS[bank], "latest": hn, "previous": ho, "shift": round(hn["net"] - ho["net"], 3),
-            **redline(to, tn),
+            **redline(to, tn, bank),
             "method": ["Sentenças comparadas com difflib; uma sentença nova com ≥ 55% de semelhança com uma antiga do mesmo trecho conta "
                        "como reescrita. O tom de cada lado vem do léxico do listener.",
                        "Sentences compared with difflib; a new sentence at least 55% similar to an old one of the same block counts as "
@@ -520,7 +616,7 @@ def h_redline_ai(body):
         ai.require_consent()
     except ValueError as e:
         return {"disabled": str(e)}
-    rl = redline(to, tn)
+    rl = redline(to, tn, bank)
     if not rl["changes"]:
         return {"shift": "neutral", "summary": "", "changes": [], "watch": "", "identical": True, "cached": False}
     req = {**ai.base_body(krns.AI_MODEL, krns.AI_EFFORT, 6_000),
@@ -710,7 +806,7 @@ def _macro_tiles() -> list[dict]:
 def h_signals(q):
     """The dashboard's signal strip, one compact tile per signal. part: policy | logistics | macro (default: all).
 
-    policy: the 45-day tone of the Fed, the ECB and the Copom (value −1…+1, stance, 30-day change, six-month
+    policy: the 45-day tone of the Fed, the ECB, the Copom, the BoE and the BoJ (value −1…+1, stance, 30-day change, six-month
     sparkline). logistics: port calls a day in China, the US West Coast and Brazil, and transits through the three
     busiest chokepoints (7-day mean, change against the 28 days before; IMF PortWatch). macro: US payrolls and
     industrial production, the 2-year Treasury, WTI and how many countries are in recovery or expansion (CYCL).

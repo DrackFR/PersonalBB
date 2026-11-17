@@ -11,7 +11,7 @@ import "./ai.css";
 import { api, apiStream, post, type ApiError } from "../api";
 import { register, withMarket } from "../command";
 import { dateTime, num, t } from "../format";
-import { settings } from "../state";
+import { load, save, settings } from "../state";
 import type { Badge, View } from "../types";
 import { el, fill, loading, showError, toast } from "../ui";
 import { consentLine, icon, isConsentError, md, needsConsent, shortDate, toolInfo, toolLabel, type MdTool } from "./ai";
@@ -34,8 +34,25 @@ interface Report {
 }
 interface Quote {
   security: string; title: string; sections: { id: string; title: string; agent: string }[]; calls?: number;
-  worst_usd?: number; typical_usd?: number; ceiling_usd?: number; models?: Record<string, string>;
+  worst_usd?: number; worst_uncapped_usd?: number; typical_usd?: number; ceiling_usd?: number; models?: Record<string, string>;
+  options?: RunOptions; choices?: Choices; all_sections?: { id: string; title: string; agent: string }[];
 }
+/** RQ-1: what this report runs with (the quote screen's controls; defaults from ASK → Settings). */
+interface RunOptions {
+  ceiling_usd: number; specialist: string; specialist_effort: string; synthesis: string; summary_effort: string;
+  sections: string[]; web?: boolean;
+}
+interface Choices {
+  models: { id: string; label: string; input_usd: number; output_usd: number }[]; efforts: string[];
+  ceiling_min: number; ceiling_max: number; defaults: RunOptions; sections: { id: string; title: string }[];
+  web_uses?: number; web_search_usd?: number;
+}
+const OPT_KEY = "pbb.rpt.options";
+/** The section a row of the plan is switched by ("debate" = bull + bear; the summary always runs). */
+const optOf = (id: string) => (id === "bull" || id === "bear" ? "debate" : id === "summary" ? null : id);
+const EFFORT_LABEL: Record<string, [string, string]> = {
+  low: ["baixo", "low"], medium: ["médio", "medium"], high: ["alto", "high"], xhigh: ["muito alto", "extra high"], max: ["máximo", "max"],
+};
 interface LibItem { id: string; title: string; security: string; status: RStatus; created?: string; updated?: string; cost?: number; sections?: number }
 
 /** A stored report's id: exactly 16 hex characters (no ticker looks like that); anything else is a security. */
@@ -70,6 +87,7 @@ function modelsText(m: Record<string, string> | undefined): string {
 
 /** What a data call is about, short ("fin WEGE3"), for the live line and the Sources table. */
 function callWhat(x: MdTool): string {
+  if (x.name === "web_search") return `${t("busca na web", "web search")}: ${String(x.input?.query ?? "")}`;
   const info = toolInfo(x);
   return info.what === "SQL" || !info.what ? info.id : `${info.what} ${info.id}`.trim();
 }
@@ -116,7 +134,7 @@ function sourcesEl(sections: Section[], tools: RTool[]): HTMLElement {
   const title = (k: string) => (k ? sections.find((s) => s.id === k)?.title ?? k : t("Outras", "Other"));
   const rows = keys.flatMap((k) => [
     el("tr", { class: "rpt-src-g" }, el("td", { colspan: "5" }, title(k), el("span", { class: "rpt-src-gn" }, ` · ${groups.get(k)!.length}`))),
-    ...groups.get(k)!.map((x) => el("tr", { class: x.ok === false ? "rpt-src-x" : "", "data-n": x.n ?? "", title: toolLabel(x) },
+    ...groups.get(k)!.map((x) => el("tr", { class: x.ok === false ? "rpt-src-x" : "", "data-n": x.n ?? "", title: x.name === "web_search" ? callWhat(x) : toolLabel(x) },
       el("td", { class: "rpt-src-n" }, el("span", { class: `ai-sc ai-sc-static${x.ok === false ? " ai-sc-x" : ""}` }, x.n != null ? String(x.n) : "·")),
       el("td", { class: "lbl rpt-src-s" }, x.source || (x.ok ? t("fonte n/d", "source n/a") : "")),
       el("td", { class: "rpt-src-w" }, callWhat(x)),
@@ -259,9 +277,14 @@ async function quoteScreen(v: View, sec: string) {
   loading(v, "RPT");
   toolHead(v, `${t("Relatório de pesquisa", "Research report")} · ${sec}`, libraryBtn(v));
   v.subtitle(sec);
+  const saved = load<Partial<RunOptions> | null>(OPT_KEY, null);
+  const ask = (options?: Partial<RunOptions> | null) =>
+    post<Quote>("/api/ai/report/quote", { security: sec, lang: lang(), ...(options ? { options } : {}) }, {}, { signal: v.signal });
   let q: Quote;
   try {
-    [q] = await Promise.all([post<Quote>("/api/ai/report/quote", { security: sec, lang: lang() }, {}, { signal: v.signal }), loadStatus(v.signal)]);
+    // Choices remembered from an earlier report; when they no longer fit (a model left the table) the defaults.
+    [q] = await Promise.all([ask(saved).catch((e) => (saved && !isConsentError(e) && !v.signal.aborted ? ask(null) : Promise.reject(e))),
+                             loadStatus(v.signal)]);
   } catch (e) {
     if (v.signal.aborted) return;
     if (isConsentError(e)) return void v.body.replaceChildren(el("div", { class: "rpt-q-wrap" }, consentLine()));
@@ -273,28 +296,184 @@ async function quoteScreen(v: View, sec: string) {
   }
   if (v.signal.aborted) return;
   v.status({ source: "RPT", base: t("orçamento · nada foi gasto", "quote · nothing spent"), badge: "manual", badgeText: t("orçamento", "quote") });
-  const ceiling = q.ceiling_usd ?? null;
-  const upTo = q.worst_usd != null && ceiling != null ? Math.min(q.worst_usd, ceiling) : (ceiling ?? q.worst_usd ?? null);
-  const atCeiling = ceiling != null && upTo === ceiling;
+  const ch = q.choices;
+  // Every section of the plan, so a switched-off row can be switched back on (the quote lists only the chosen ones).
+  const allRows = (q.all_sections ?? q.sections).slice();
   const blocked = needsConsent(aiSt);
   const err = el("div", { class: "rpt-q-err", role: "status" });
   const start = el("button", { class: "btn primary rpt-start", disabled: blocked }, icon("spark", "", 1.5), t("Iniciar", "Start")) as HTMLButtonElement;
   const cancel = el("button", { class: "btn", onclick: () => v.retail([]) }, t("Cancelar", "Cancel")) as HTMLButtonElement;
-  const n = q.sections?.length ?? 0;
-  const card = el("div", { class: "card rpt-quote" },
-    el("div", { class: "rpt-q-h" }, el("b", { class: "rpt-q-t" }, q.title || sec),
-      el("span", { class: "rpt-q-n" }, [`${n} ${n === 1 ? t("seção", "section") : t("seções", "sections")}`,
-                                        q.calls != null ? `≈ ${q.calls} ${t("consultas de dados", "data calls")}` : ""].filter(Boolean).join(" · "))),
-    el("table", { class: "grid rpt-q-secs" },
-      el("thead", {}, el("tr", {}, el("th", {}, t("Seção", "Section")), el("th", {}, t("Quem escreve", "Written by")))),
-      el("tbody", {}, ...(q.sections ?? []).map((s) => el("tr", {}, el("td", {}, s.title || s.id), el("td", { class: "lbl" }, s.agent ?? ""))))),
-    q.models && modelsText(q.models) ? el("div", { class: "rpt-q-row" }, el("span", { class: "cap" }, t("Modelos", "Models")), el("span", {}, modelsText(q.models))) : null,
-    el("div", { class: "rpt-q-cost" },
+  const head = el("span", { class: "rpt-q-n" });
+  const cost = el("div", { class: "rpt-q-cost" });
+  const opts: RunOptions | null = q.options ? { ...q.options, sections: [...q.options.sections] } : null;
+
+  // The plan with a switch per optional section (bull and bear share one).
+  const rowsBody = el("tbody");
+  const boxes = new Map<string, HTMLInputElement[]>();
+  const sectionRows = () => {
+    if (!opts) return (q.sections ?? []).map((s) => el("tr", {}, el("td", {}, s.title || s.id), el("td", { class: "lbl" }, s.agent ?? "")));
+    return allRows.map((s) => {
+      const k = optOf(s.id);
+      const on = k == null || opts.sections.includes(k);
+      const box = el("input", { type: "checkbox", checked: on, disabled: k == null,
+                                title: k == null ? t("O resumo sempre é escrito", "The summary is always written")
+                                  : k === "debate" ? t("Otimista e pessimista vão juntos", "Bull and bear go together") : "",
+                                "aria-label": s.title }) as HTMLInputElement;
+      if (k) {
+        boxes.set(k, [...(boxes.get(k) ?? []), box]);
+        box.onchange = () => {
+          const want = box.checked;
+          for (const b of boxes.get(k) ?? []) b.checked = want;
+          opts.sections = want ? [...new Set([...opts.sections, k])] : opts.sections.filter((x) => x !== k);
+          changed();
+        };
+      }
+      return el("tr", { class: on ? "" : "rpt-q-off" },
+        el("td", { class: "rpt-q-ck" }, box), el("td", {}, s.title || s.id), el("td", { class: "lbl" }, s.agent ?? ""));
+    });
+  };
+  fill(rowsBody, ...sectionRows());
+
+  // Models, efforts and the ceiling.
+  const modelSel = (key: "specialist" | "synthesis") => {
+    const sel = el("select", { class: "field sm", "aria-label": key === "specialist" ? t("Modelo dos especialistas", "Specialists' model") : t("Modelo do resumo", "Summary model") },
+      ...(ch?.models ?? []).map((m) => el("option", { value: m.id, selected: opts?.[key] === m.id },
+        `${m.label} · $${num(m.input_usd, 2)} / $${num(m.output_usd, 2)}`))) as HTMLSelectElement;
+    sel.title = t("Preço por milhão de tokens: entrada / saída", "Price per million tokens: input / output");
+    sel.onchange = () => { if (opts) { opts[key] = sel.value; changed(); } };
+    return sel;
+  };
+  const effortSel = (key: "specialist_effort" | "summary_effort") => {
+    const sel = el("select", { class: "field sm", "aria-label": t("Esforço", "Effort") },
+      ...(ch?.efforts ?? []).map((x) => el("option", { value: x, selected: opts?.[key] === x }, t(...(EFFORT_LABEL[x] ?? [x, x]))))) as HTMLSelectElement;
+    sel.title = t("Esforço de raciocínio: mais alto pensa mais e custa mais", "Reasoning effort: higher thinks longer and costs more");
+    sel.onchange = () => { if (opts) { opts[key] = sel.value; changed(); } };
+    return sel;
+  };
+  const ceilIn = el("input", { class: "field sm num rpt-q-ceil", type: "number", inputmode: "decimal", step: "0.5",
+                               min: String(ch?.ceiling_min ?? 0.1), max: String(ch?.ceiling_max ?? 100), value: String(opts?.ceiling_usd ?? q.ceiling_usd ?? ""),
+                               "aria-label": t("Teto deste relatório (US$)", "This report's ceiling (US$)") }) as HTMLInputElement;
+  ceilIn.addEventListener("keydown", (e) => e.stopPropagation());  // digits are not panel number keys here
+  ceilIn.oninput = () => {
+    const x = Number(ceilIn.value);
+    if (opts && Number.isFinite(x) && ch && x >= ch.ceiling_min && x <= ch.ceiling_max) { opts.ceiling_usd = x; ceilIn.classList.remove("bad"); changed(); }
+    else { ceilIn.classList.add("bad"); setBlocked(t(`O teto vai de US$ ${num(ch?.ceiling_min ?? 0.1, 2)} a US$ ${num(ch?.ceiling_max ?? 100, 0)}.`,
+                                                      `The ceiling goes from US$ ${num(ch?.ceiling_min ?? 0.1, 2)} to US$ ${num(ch?.ceiling_max ?? 100, 0)}.`)); }
+  };
+  const reset = el("button", { class: "btn ghost sm", title: t("Volta aos padrões de ASK → Ajustes", "Back to the defaults from ASK → Settings"),
+                               onclick: () => { save(OPT_KEY, null); v.retail(v.ctx.tails); } }, t("Restaurar padrões", "Reset to defaults"));
+  const settingsBox = opts && ch ? el("div", { class: "rpt-q-set" },
+    el("span", { class: "cap" }, t("Especialistas", "Specialists")), modelSel("specialist"), effortSel("specialist_effort"),
+    el("span", { class: "cap" }, t("Resumo", "Summary")), modelSel("synthesis"), effortSel("summary_effort"),
+    el("span", { class: "cap" }, t("Teto", "Ceiling")), el("span", { class: "rpt-q-ceilw" }, "US$", ceilIn), reset)
+    : (q.models && modelsText(q.models) ? el("div", { class: "rpt-q-row" }, el("span", { class: "cap" }, t("Modelos", "Models")), el("span", {}, modelsText(q.models))) : null);
+
+  // RQ-2: web research (off by default; the warning says what it costs)
+  const webBox = el("input", { type: "checkbox", checked: !!opts?.web, "aria-label": t("Pesquisa na web", "Web research") }) as HTMLInputElement;
+  webBox.onchange = () => { if (opts) { opts.web = webBox.checked; changed(); } };
+  const webRow = opts && ch ? el("label", { class: "rpt-q-web" }, webBox,
+    el("span", {}, el("b", {}, t("Pesquisa na web", "Web research")), " — ",
+      t("os analistas também buscam na internet a história da empresa, gestão, concorrentes e notícias recentes, com link para cada página citada.",
+        "the analysts also search the web for the company's history, management, competitors and recent news, with a link to every page they cite.")))
+    : null;
+  const warn = el("div", { class: "rpt-q-warn" });
+  const raiseTo = (x: number) => {
+    if (!opts || !ch) return;
+    const v2 = Math.min(ch.ceiling_max, Math.ceil(x * 2) / 2);
+    ceilIn.value = String(v2);
+    ceilIn.dispatchEvent(new Event("input"));
+  };
+
+  function drawWarn() {
+    const kids: HTMLElement[] = [];
+    if (opts?.web) {
+      const per = ch?.web_search_usd ?? 0.01, uses = ch?.web_uses ?? 3;
+      kids.push(el("div", { class: "note warn" }, t(
+        `A pesquisa na web exige um teto maior: cada etapa de cada seção de dados pode fazer até ${uses} buscas (US$ ${num(per, 2)} cada) e as páginas lidas entram como texto do modelo, então o relatório custa bem mais que um só com dados do terminal.`,
+        `Web research needs a higher spending limit: each step of each data section may run up to ${uses} searches (US$ ${num(per, 2)} each) and the pages read are sent to the model as text, so the report costs much more than one on the terminal's data alone.`)));
+    }
+    // The worst case is always far above the ceiling (every call at its cap); warn when the typical cost gets close.
+    const typ = q.typical_usd, ceil = q.ceiling_usd;
+    if (typ != null && ceil != null && typ >= ceil * 0.6) {
+      const want = Math.min(ch?.ceiling_max ?? 100, Math.max(ceil + 0.5, Math.ceil(typ * 2 * 2) / 2));
+      kids.push(el("div", { class: "note rpt-q-short" },
+        el("span", {}, t(`Este relatório costuma custar cerca de ${usd(typ)}, perto do teto de ${usd(ceil)}: ele pode parar antes de escrever todas as seções.`,
+                          `This report typically costs about ${usd(typ)}, close to the ceiling of ${usd(ceil)}: it may stop before every section is written.`)),
+        opts && want > ceil ? el("button", { class: "btn sm", onclick: () => raiseTo(want) }, t(`Subir o teto para ${usd(want)}`, `Raise the ceiling to ${usd(want)}`)) : null));
+    }
+    fill(warn, ...kids);
+  }
+
+  function drawQuote() {
+    drawWarn();
+    const n = q.sections?.length ?? 0;
+    head.textContent = [`${n} ${n === 1 ? t("seção", "section") : t("seções", "sections")}`,
+                        q.calls != null ? `≈ ${q.calls} ${t("consultas de dados", "data calls")}` : ""].filter(Boolean).join(" · ");
+    const ceiling = q.ceiling_usd ?? null;
+    const upTo = q.worst_usd != null && ceiling != null ? Math.min(q.worst_usd, ceiling) : (ceiling ?? q.worst_usd ?? null);
+    const atCeiling = ceiling != null && upTo === ceiling;
+    fill(cost,
       el("span", { class: "rpt-q-big" }, `${t("Até", "Up to")} ${usd(upTo)}`),
       atCeiling ? el("span", { class: "rpt-q-sub" }, `(${t("o teto", "the ceiling")})`) : null,
-      q.typical_usd != null ? el("span", { class: "rpt-q-sub" }, `· ${t("normalmente", "typically")} ${usd(q.typical_usd)}`) : null),
-    el("p", { class: "rpt-q-p" }, t("O relatório para no teto e entrega o que já escreveu. O teto se ajusta em ASK → Ajustes (Teto por relatório de pesquisa).",
-                                    "The report stops at the ceiling and delivers what it has written. The ceiling is set in ASK → Settings (Ceiling per research report).")),
+      q.typical_usd != null ? el("span", { class: "rpt-q-sub" }, `· ${t("normalmente", "typically")} ${usd(q.typical_usd)}`) : null);
+  }
+  drawQuote();
+
+  let pending = 0, timer = 0, bad = false;
+  function setBlocked(msg: string | null) {
+    bad = !!msg;
+    start.disabled = blocked || bad || pending > 0;
+    err.replaceChildren(...(msg ? [el("div", { class: "note warn" }, msg)] : []));
+  }
+  /** A control changed: re-price after a short pause, remember the choices, and keep Start off until the new quote. */
+  function changed() {
+    if (!opts) return;
+    for (const tr of rowsBody.querySelectorAll("tr")) {
+      const box = tr.querySelector("input");
+      tr.classList.toggle("rpt-q-off", !!box && !box.checked);
+    }
+    if (!opts.sections.some((x) => ["fundamentals", "valuation", "news", "market"].includes(x))) {
+      return setBlocked(t("Escolha ao menos uma seção de dados: fundamentos, valuation, notícias ou mercado.",
+                          "Choose at least one data section: fundamentals, valuation, news or market."));
+    }
+    save(OPT_KEY, opts);
+    pending++;
+    setBlocked(null);
+    cost.classList.add("rpt-q-busy");
+    clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      const mine = { ...opts, sections: [...opts.sections] };
+      try {
+        const nq = await ask(mine);
+        if (v.signal.aborted) return;
+        q = { ...nq, sections: nq.sections };
+        drawQuote();
+        pending = 0;
+        setBlocked(null);
+      } catch (e) {
+        if (v.signal.aborted) return;
+        pending = 0;
+        setBlocked(errMsg(e));
+      } finally {
+        cost.classList.remove("rpt-q-busy");
+      }
+    }, 250);
+  }
+
+  const card = el("div", { class: "card rpt-quote" },
+    el("div", { class: "rpt-q-h" }, el("b", { class: "rpt-q-t" }, q.title || sec), head),
+    el("table", { class: "grid rpt-q-secs" },
+      el("thead", {}, el("tr", {}, ...(opts ? [el("th", { class: "rpt-q-ck" })] : []), el("th", {}, t("Seção", "Section")), el("th", {}, t("Quem escreve", "Written by")))),
+      rowsBody),
+    settingsBox,
+    webRow,
+    cost,
+    warn,
+    el("p", { class: "rpt-q-p" }, opts
+      ? t("O relatório para no teto e entrega o que já escreveu. Os padrões vêm de ASK → Ajustes; o que você muda aqui vale para este relatório e fica lembrado nesta tela.",
+          "The report stops at the ceiling and delivers what it has written. Defaults come from ASK → Settings; what you change here applies to this report and is remembered on this screen.")
+      : t("O relatório para no teto e entrega o que já escreveu. O teto se ajusta em ASK → Ajustes (Teto por relatório de pesquisa).",
+          "The report stops at the ceiling and delivers what it has written. The ceiling is set in ASK → Settings (Ceiling per research report).")),
     el("p", { class: "rpt-q-p" }, t("Nada é gasto até você clicar em Iniciar. As seções aparecem conforme terminam; fechar o painel ou clicar em Parar interrompe o relatório e guarda o que já foi escrito.",
                                     "Nothing is spent until you press Start. Sections appear as they finish; closing the panel or pressing Stop ends the report and keeps what is written.")),
     blocked ? consentLine() : null,
@@ -302,6 +481,7 @@ async function quoteScreen(v: View, sec: string) {
     el("div", { class: "rpt-q-acts" }, start, cancel));
   v.body.replaceChildren(el("div", { class: "rpt-q-wrap" }, card));
   start.onclick = async () => {
+    if (pending || bad) return;
     start.disabled = true;
     err.replaceChildren();
     start.replaceChildren(icon("spark", "ai-live", 1.5), t("Iniciando…", "Starting…"));
@@ -309,7 +489,8 @@ async function quoteScreen(v: View, sec: string) {
     const stopAll = () => ctl.abort();
     v.signal.addEventListener("abort", stopAll, { once: true });
     cancel.onclick = () => { ctl.abort(); v.retail([]); };
-    const it = apiStream<any>("/api/ai/report", { security: q.security || sec, lang: lang() }, { signal: ctl.signal })[Symbol.asyncIterator]();
+    const body = { security: q.security || sec, lang: lang(), ...(opts ? { options: opts } : {}) };
+    const it = apiStream<any>("/api/ai/report", body, { signal: ctl.signal })[Symbol.asyncIterator]();
     let first: IteratorResult<any>;
     try {
       first = await it.next();

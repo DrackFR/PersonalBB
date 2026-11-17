@@ -141,3 +141,23 @@ table.grid.rpt-src tr.rpt-flash td { background: var(--accent-soft); transition:
   .rpt-ags { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 8px; }
   .rpt-doc { padding: 12px 14px 32px; }
 }
+
+/* RQ-1: the quote screen's controls — a switch per section, models / efforts / ceiling, the cost while re-pricing */
+.rpt-q-secs .rpt-q-ck { width: 26px; padding-right: 0; }
+.rpt-q-secs .rpt-q-ck input { margin: 0; vertical-align: middle; accent-color: var(--accent); }
+.rpt-q-secs tr.rpt-q-off td:not(.rpt-q-ck) { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+.rpt-q-set { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
+.rpt-q-set .cap { white-space: nowrap; }
+.rpt-q-set select { min-width: 0; }
+.rpt-q-ceilw { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.rpt-q-ceil { width: 84px; }
+.rpt-q-ceil.bad { border-color: var(--down); }
+.rpt-q-set > .btn.ghost { justify-self: end; }
+.rpt-q-cost.rpt-q-busy { opacity: .55; }
+.rpt-q-web { display: flex; align-items: flex-start; gap: 8px; color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.5; cursor: pointer; }
+.rpt-q-web input { margin: 3px 0 0; accent-color: var(--accent); }
+.rpt-q-web b { color: var(--text-primary); font-weight: 600; }
+.rpt-q-warn { display: flex; flex-direction: column; gap: 6px; }
+.rpt-q-warn:empty { display: none; }
+.rpt-q-warn .note { margin: 0; }
+.rpt-q-short { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }

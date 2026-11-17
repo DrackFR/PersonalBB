@@ -538,6 +538,87 @@ class QuoteTest(Base):
         self.assertEqual(without["typical_usd"], with_fb["typical_usd"])
 
 
+class OptionsTest(Base):
+    """RQ-1: the quote screen sets this report's ceiling, models, efforts and sections."""
+
+    def test_quote_offers_the_choices_and_prices_the_options(self):
+        self.provider(lambda b: self.fail("no model call"))
+        q = rp.quote({"security": SEC, "lang": "en"})
+        self.assertEqual(q["options"]["sections"], list(rp.OPTIONAL))
+        self.assertEqual(q["options"]["ceiling_usd"], 3.0)
+        self.assertEqual(q["options"]["specialist_effort"], rp.EFFORT)
+        ch = q["choices"]
+        self.assertEqual({m["id"] for m in ch["models"]}, set(ai.PRICES))
+        self.assertEqual(ch["efforts"], list(ai.EFFORTS))
+        self.assertEqual((ch["ceiling_min"], ch["ceiling_max"]), aibudget.LIMIT_RANGES["report_usd"])
+        self.assertIn("Bull and bear", [x["title"] for x in ch["sections"]])
+        small = rp.quote({"security": SEC, "options": {"sections": ["fundamentals"], "ceiling_usd": 10,
+                                                        "specialist": "claude-haiku-5-5", "specialist_effort": "low"}})
+        self.assertEqual([x["id"] for x in small["sections"]], ["summary", "fundamentals"])
+        self.assertEqual(small["calls"], rp.SECTION_STEPS + 1)
+        self.assertEqual(small["ceiling_usd"], 10.0)
+        self.assertEqual(small["models"]["specialist"], "claude-haiku-5-5")
+        self.assertLess(small["worst_uncapped_usd"], q["worst_uncapped_usd"])
+        self.assertEqual(self.requests, [])
+
+    def test_bad_options_are_refused(self):
+        for o in ({"ceiling_usd": 0}, {"ceiling_usd": 1000}, {"ceiling_usd": "x"}, {"specialist": "gpt-4"},
+                  {"summary_effort": "huge"}, {"sections": ["risks"]}, {"sections": ["nope"]}, {"sections": "news"}):
+            with self.subTest(o=o), self.assertRaises(ValueError):
+                rp.quote({"security": SEC, "options": o})
+
+    def test_the_run_uses_the_options(self):
+        self.provider()
+        evs, rep = self.run_report(options={"sections": ["news", "debate"], "ceiling_usd": 7.5,
+                                            "specialist": "claude-haiku-5-5", "specialist_effort": "high",
+                                            "synthesis": SONNET, "summary_effort": "low"})
+        self.assertEqual([s["id"] for s in evs[0]["sections"]], ["summary", "news", "bull", "bear"])
+        self.assertEqual(rep["status"], "done")
+        self.assertEqual(rep["ceiling"], 7.5)
+        self.assertEqual(rep["options"]["sections"], ["news", "debate"])
+        by = {section_of(b): b for b in self.requests}
+        self.assertEqual(set(by), {"news", "bull", "bear", "summary"})
+        self.assertEqual((by["news"]["model"], by["news"]["output_config"]["effort"]), ("claude-haiku-5-5", "high"))
+        self.assertEqual(by["bull"]["model"], "claude-haiku-5-5")
+        self.assertEqual((by["summary"]["model"], by["summary"]["output_config"]["effort"]), (SONNET, "low"))
+        summary_text = by["summary"]["messages"][0]["content"][0]["text"]
+        self.assertIn('id="news"', summary_text)
+        self.assertNotIn('id="fundamentals"', summary_text)                # a section left out is not read
+
+
+class WebTest(Base):
+    """RQ-2: web research is off by default; on, the data sections get web_search and the quote prices it."""
+
+    def test_off_by_default_and_priced_when_on(self):
+        self.provider(lambda b: self.fail("no model call"))
+        off = rp.quote({"security": SEC})
+        self.assertFalse(off["options"]["web"])
+        on = rp.quote({"security": SEC, "options": {"web": True}})
+        self.assertTrue(on["options"]["web"])
+        self.assertGreater(on["worst_uncapped_usd"], off["worst_uncapped_usd"])
+        self.assertGreater(on["typical_usd"], off["typical_usd"])
+        with self.assertRaises(ValueError):
+            rp.quote({"security": SEC, "options": {"web": "yes"}})
+
+    def test_the_run_offers_web_search_to_data_sections_only(self):
+        self.provider()
+        evs, rep = self.run_report(options={"web": True})
+        self.assertEqual(rep["status"], "done")
+        self.assertTrue(rep["options"]["web"])
+        for b in self.requests:
+            names = [x.get("name") for x in b.get("tools") or []]
+            sid = section_of(b)
+            if rp.SECTIONS[sid]["tools"]:
+                self.assertIn("web_search", names, sid)
+                self.assertEqual(next(x for x in b["tools"] if x.get("name") == "web_search")["max_uses"], rp.WEB_USES)
+                self.assertIn("Web research is on", b["system"][0]["text"])
+            else:
+                self.assertNotIn("web_search", names, sid)
+        self.requests.clear()
+        self.run_report()
+        self.assertFalse(any("web_search" in [x.get("name") for x in b.get("tools") or []] for b in self.requests))
+
+
 class ConsentTest(Base):
     def test_consent_required_before_the_stream(self):
         self.provider()

@@ -196,3 +196,25 @@ Choices made in `functions/aireport.ts` where §1–3 leave room; no JSON shape 
   `outputCard`). Citation chips resolve against `tools` (tooltip from ai.ts: source · id · as-of, then the call); a
   click scrolls the Sources table to that row. Sources are grouped by the tool's `section` in plan order (calls
   without a known section go under "Other"). CSV export (panel menu) = the first table output in reading order.
+
+## Run options on the quote screen (RQ-1 / RQ-2, 2026-11-17)
+
+`POST /api/ai/report/quote` and `POST /api/ai/report` take an optional `options` object; every field defaults to the
+settings, so a body without it (aiwatch schedules, older clients) runs exactly as before.
+
+| Field | Values | Default |
+|---|---|---|
+| `ceiling_usd` | `aibudget.LIMIT_RANGES["report_usd"]` (0.10–100) | the `report_usd` setting |
+| `specialist`, `specialist_effort` | a model of `ai.PRICES`, an `ai.EFFORTS` value | `specialist_model()`, `EFFORT` |
+| `synthesis`, `summary_effort` | the same | the ASK "normal" mode model and effort |
+| `sections` | subset of `fundamentals valuation news market risks debate` (`debate` = bull + bear), at least one data section; the summary always runs | all |
+| `web` | `true` / `false` | `false` |
+
+Sections left out are not run and not read by later ones. `web: true` gives every data section (the four plus risks)
+the server-side `web_search` tool, `WEB_USES` (3) searches per call, a rule to cite web facts with a link, and puts
+the searches in the quote (`web_searches`); each search is listed with the section's calls (`name: "web_search"`,
+source `web`) and a `pause_turn` continues the section. The quote answers with `options` (the choices as applied),
+`choices` (models with prices, efforts, ceiling range, defaults, optional sections, `web_uses`, `web_search_usd`) and
+`all_sections` (the full plan, for the screen's switches); the stored report keeps `options`. A bad value is HTTP 400.
+The screen remembers the last choices in `localStorage` (`pbb.rpt.options`), warns when web research is on, and
+offers to raise the ceiling when the typical cost reaches 60 % of it.

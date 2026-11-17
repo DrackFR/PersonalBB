@@ -1024,9 +1024,9 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## bcb.gov.br (Copom) (`bcb_site`)
 
 - **Kind**: calendar; read by the worker, no SOURCES panel row
-- **Endpoints**: `https://www.bcb.gov.br/api/servico/sitebcb/copom/comunicados`, `https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm`
+- **Endpoints**: `https://www.bcb.gov.br/api/servico/sitebcb/copom/comunicados`, `https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm`, `https://www.bankofengland.co.uk/rss/news`, `https://www.boj.or.jp/en/rss/whatsnew.xml`
 - **Auth**: none — public site APIs / page
-- **Coverage**: Copom calendar, statements and minutes; FOMC meeting calendar (page scrape)
+- **Coverage**: Copom calendar, statements and minutes; FOMC meeting calendar (page scrape); Bank of England and Bank of Japan policy communication feeds (KRNS listener)
 - **Delay**: scheduled — Copom calendar published by June of the previous year (basis: docs)
 - **Revisions**: calendar comunicados can be replaced; the client reads the latest
 - **Automatic fallback**: none — none

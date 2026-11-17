@@ -3,8 +3,9 @@
 * Maritime logistics from IMF PortWatch (keyless ArcGIS services, AIS-derived): daily port calls by vessel type for a
   country (China, USA) or a set of ports (US West Coast, Shanghai, Ningbo…), the monthly trade nowcast, every port
   with its coordinates and vessel counts, and the global shipping-route network for the map.
-* The policy-maker listener: the latest Fed (speeches, FOMC statements/minutes), ECB (speeches, decisions, accounts)
-  and Copom statements, read with a hawkish/dovish lexicon (English + Portuguese, negation-aware) that scores the
+* The policy-maker listener: the latest Fed (speeches, FOMC statements/minutes), ECB (speeches, decisions, accounts),
+  Copom, Bank of England (Monetary Policy Summary and Minutes, Monetary Policy Report, speeches; sources/boe.py) and
+  Bank of Japan (statements, Summary of Opinions, minutes, Outlook "Bank's View", speeches; sources/boj.py), read with a hawkish/dovish lexicon (English + Portuguese, negation-aware) that scores the
   intent, quotes the sentences it used and maps the likely market impact. A heuristic, not a forecast; an optional
   AI reading (the user's Anthropic key, on demand) goes through ai.call and its daily budget.
 * Topic news (Bing News RSS with thumbnails, Google News RSS as the fallback) and an image proxy limited to Bing's
@@ -29,7 +30,7 @@ from . import ai, cbank, macroseries, newsfeed, store
 from .docviewer import Raw
 from .kvcache import cached
 from .net import SourceError, get_bytes, get_json, now_iso
-from .sources import bcb_site
+from .sources import bcb_site, boe, boj
 
 # ------------------------------------------------------------------ IMF PortWatch
 
@@ -340,19 +341,24 @@ def h_routes(q):
 # ------------------------------------------------------------------ policy-maker listener (NLP)
 
 LISTENER_TTL = 300            # feeds re-read every 5 min while a KRNS tab polls
-LISTENER_KEY = "krns:listener:v6"
+LISTENER_KEY = "krns:listener:v7"   # v7: Bank of England and Bank of Japan
 DOC_TTL = 30 * 86400          # a speech or statement does not change
 LISTEN_DAYS = 60
 TEXT_PER_FEED = 6             # newest items per feed whose full text is read
 TEXT_MAX = 80_000
-TEXT_HOSTS = ("www.federalreserve.gov", "www.ecb.europa.eu")
+TEXT_HOSTS = ("www.federalreserve.gov", "www.ecb.europa.eu", "www.bankofengland.co.uk", "www.boj.or.jp")
 
 FEEDS = [
     {"id": "fed_speech", "bank": "FED", "url": "https://www.federalreserve.gov/feeds/speeches.xml", "source": "Federal Reserve"},
     {"id": "fed_policy", "bank": "FED", "url": "https://www.federalreserve.gov/feeds/press_monetary.xml", "source": "Federal Reserve"},
     {"id": "ecb", "bank": "ECB", "url": "https://www.ecb.europa.eu/rss/press.html", "source": "ECB"},
+    {"id": "boe_news", "bank": "BOE", "url": boe.NEWS_RSS, "source": boe.SOURCE},
+    {"id": "boe_speech", "bank": "BOE", "url": boe.SPEECH_RSS, "source": boe.SOURCE},
+    {"id": "boj", "bank": "BOJ", "url": boj.RSS, "source": boj.SOURCE},
 ]
-BANKS = {"FED": ["Fed (FOMC)", "Fed (FOMC)"], "ECB": ["BCE", "ECB"], "BCB": ["BCB (Copom)", "BCB (Copom)"]}
+# New banks are appended: the order is the order of the bank chips and of the policy tiles.
+BANKS = {"FED": ["Fed (FOMC)", "Fed (FOMC)"], "ECB": ["BCE", "ECB"], "BCB": ["BCB (Copom)", "BCB (Copom)"],
+         "BOE": ["BoE (MPC)", "BoE (MPC)"], "BOJ": ["BoJ", "BoJ"]}
 # Weight of each kind of document in the impact and in the bank's tone.
 KIND_WEIGHT = {"statement": 1.0, "minutes": 0.8, "conference": 0.9, "projections": 0.6, "testimony": 0.7, "speech": 0.6,
                "interview": 0.5, "blog": 0.4, "press": 0.3, "other": 0.2}
@@ -364,6 +370,8 @@ IMPACT = {
     "FED": [("UST 2A", "up"), ("DXY", "up"), ("S&P 500", "down"), ("Ouro", "down"), ("USDBRL", "up")],
     "ECB": [("Bund 2A", "up"), ("EURUSD", "up"), ("Euro Stoxx 50", "down")],
     "BCB": [("DI1", "up"), ("BRL", "up"), ("Ibovespa", "down")],
+    "BOE": [("Gilt 2A", "up"), ("GBPUSD", "up"), ("FTSE 100", "down")],
+    "BOJ": [("JGB 2A", "up"), ("USDJPY", "down"), ("Nikkei 225", "down")],
 }
 
 # (pattern, weight). Matched on lower-cased text; a negation right before a cue flips it.
@@ -422,6 +430,36 @@ DOVE = _R(
     (r"mercado de trabalho .{0,20}(?:desacelera|arrefec|perde)", 1.0),
     (r"espaço para (?:redução|reducao|reduções|cortes)|espaco para (?:reducao|cortes)", 2.0),
 )
+# Bank of England and Bank of Japan wording (2026-11-17), appended so the cues above keep their meaning: Bank Rate and
+# "the policy interest rate" as the rate moved, the MPC's vote language, the BoE's "withdrawal of monetary policy
+# restraint" and gilt sales (QT), the BoJ's "adjust the degree of monetary accommodation" (its phrase for a hike),
+# "continue with monetary easing", the exit from yield curve control / negative rates, and the JGB purchase reduction.
+HAWK += _R(
+    (r"(?:raise|raising|increase|increasing|hike|hiking|lift|lifting) (?:the )?(?:bank rate|policy interest rates?)", 2.0),
+    (r"(?:increase|increases|rise|hike|raise) in (?:the )?(?:bank rate|policy (?:interest )?rate)", 1.5),
+    (r"bank rate (?:should be |would be |to be |be )?(?:increased|raised)\b", 2.0),
+    (r"(?:adjust|adjusting) the degree of (?:monetary )?accommodation", 2.0),
+    (r"(?:end|ending|ended|exit|exiting|discontinue|discontinuing|terminate|terminating) (?:from )?(?:the )?"
+     r"(?:yield curve control|negative interest rate polic(?:y|ies))", 2.0),
+    (r"reduc\w* (?:in |of )?(?:the |its )?(?:monthly )?(?:outright )?purchase amounts? of (?:jgbs|japanese government bonds)"
+     r"|reduc\w* (?:the |its )?(?:jgb|japanese government bond) purchases", 1.0),
+    (r"\bgilt sales\b|reduc\w* (?:in |of )?the stock of (?:uk government bonds|gilts)", 0.5),
+)
+DOVE += _R(
+    (r"(?:lower|lowering|cut|cutting|reduce|reducing|trim|trimming) (?:the )?(?:bank rate|policy interest rates?)", 2.0),
+    (r"(?:reduction|reductions|cut|cuts) in (?:the )?(?:bank rate|policy (?:interest )?rate)", 1.5),
+    (r"bank rate (?:should be |would be |to be |be )?(?:reduced|cut|lowered)\b", 2.0),
+    (r"withdrawal of (?:monetary )?policy restraint", 1.5),
+    (r"bank rate .{0,40}downward path|downward path (?:for|in) bank rate", 1.5),
+    (r"(?:continue|continuing|maintain|maintaining) (?:with )?(?:[\w()-]+ ){0,4}monetary easing", 1.5),  # "continue with Quantitative and Qualitative Monetary Easing"
+    (r"(?:slow|slower|slowing|reduce|reducing) (?:the )?pace of (?:gilt sales|(?:the )?(?:stock )?reduction|quantitative tightening)", 0.7),
+)
+# Cues whose sign depends on where the bank's rate stands. The BoJ's policy rate sits below its own estimates of the
+# neutral rate, so bringing it "toward / closer to the neutral rate" means raising it: for BOJ the shared dovish
+# neutral-rate cue counts hawkish, and the BoJ's "neutral interest rate" wording is a hawkish cue of its own.
+NEUTRAL_BELOW = {"BOJ"}
+BANK_HAWK = {"BOJ": _R((r"(?:closer to|toward|towards) (?:the |a )?neutral interest rate", 1.5))}
+
 NEGATION = re.compile(r"(?:\bnot\b(?!\s+hesitat)|\bno longer\b|\bnor\b|\bnever\b|\bwithout\b|\bunlikely to\b|\bnão\b(?!\s+hesitar)|\bnao\b(?!\s+hesitar)|\bnem\b|\bsem\b)[^.;:,]{0,30}$")
 TOPICS = {
     "inflation": (["Inflação", "Inflation"], re.compile(r"inflat|price stability|preços|precos|inflaç|inflac")),
@@ -429,8 +467,8 @@ TOPICS = {
     "growth": (["Atividade", "Growth"], re.compile(r"economic activity|\bgdp\b|growth|demand|atividade|crescimento|\bpib\b|demanda")),
     "financial": (["Estab. financeira", "Fin. stability"], re.compile(r"financial stability|banking|liquidity|estabilidade financeira|liquidez|crédito|credito")),
     "trade": (["Comércio / tarifas", "Trade / tariffs"], re.compile(r"tariff|trade polic|trade tension|supply chain|tarifa|comércio exterior|comercio exterior|cadeias? de suprimento")),
-    "fx": (["Câmbio", "FX"], re.compile(r"exchange rate|dollar|\beuro\b|câmbio|cambio|\bdólar\b|\bdolar\b")),
-    "balance": (["Balanço", "Balance sheet"], re.compile(r"balance sheet|asset purchases|quantitative|reinvest|balanço|balanco")),
+    "fx": (["Câmbio", "FX"], re.compile(r"exchange rate|dollar|\beuro\b|\byen\b|sterling|câmbio|cambio|\bdólar\b|\bdolar\b")),
+    "balance": (["Balanço", "Balance sheet"], re.compile(r"balance sheet|asset purchases|quantitative|reinvest|\bjgb purchases|gilt sales|balanço|balanco")),
 }
 STANCE_T = 0.25  # |net| at or above which a reading is hawkish/dovish
 PAST = re.compile(r"\b(?:was|were|had been|had|used to|historically|in the past|back then|at the time|em \d{4}|na época|naquela época)\b")
@@ -451,27 +489,31 @@ def _hits(sentence: str, rules) -> list[tuple[float, bool, str]]:
     return out
 
 
-def score_text(text: str, decision: int = 0, past_damp: bool = True) -> dict:
+def score_text(text: str, decision: int = 0, past_damp: bool = True, bank: str | None = None) -> dict:
     """Lexicon reading of a central-bank text: {net −1…+1 (+ = hawkish), stance, hawk, dove, confidence, hits, topics,
     evidence: [{text, dir, weight, cues}]}. A cue right after a negation counts for the other side. decision +1/−1 is
     the rate move itself (a Copom hike or cut): it weighs half of the text's cues (at least 3), so a cut read with
     hawkish guidance comes out near neutral rather than hawkish. Sentences telling history (past tense) count 40%
-    unless past_damp is off (minutes are written in the past tense)."""
+    unless past_damp is off (minutes are written in the past tense). bank (FED, ECB, BCB, BOE, BOJ) adds that bank's
+    own cues (BANK_HAWK) and, for a bank whose rate sits below neutral (NEUTRAL_BELOW), reads "toward neutral" as
+    hawkish; without it the shared lexicon alone is used."""
     hawk, dove, hits = 0.0, 0.0, 0
     ev = []
     low_all = (text or "").lower()
+    hawk_rules = HAWK + BANK_HAWK.get(bank or "", [])
+    below = bank in NEUTRAL_BELOW
     for s in sentences(text):
         low = s.lower()
         h = d = 0.0
         cues = []
-        for w, neg, cue in _hits(low, HAWK):
+        for w, neg, cue in _hits(low, hawk_rules):
             if neg:
                 d += w
             else:
                 h += w
             cues.append(cue)
         for w, neg, cue in _hits(low, DOVE):
-            if neg:
+            if neg != (below and "neutral" in cue):  # negated, or a "toward neutral" cue of a bank below neutral
                 h += w
             else:
                 d += w
@@ -525,7 +567,8 @@ def parse_rss(xml: str) -> list[dict]:
 
 
 def classify(feed_id: str, title: str, link: str) -> tuple[str, str | None]:
-    """(kind, speaker) of one feed item."""
+    """(kind, speaker) of one feed item. kind None: an item the listener does not read (the BoE and BoJ feeds carry
+    everything those banks publish; sources/boe.py and sources/boj.py keep the policy items)."""
     t = title.lower()
     if feed_id == "fed_policy":
         if "fomc statement" in t:
@@ -538,6 +581,10 @@ def classify(feed_id: str, title: str, link: str) -> tuple[str, str | None]:
     if feed_id == "fed_speech":
         speaker = title.split(",", 1)[0].strip() if "," in title else None
         return ("testimony" if "/testimony/" in link else "speech"), speaker
+    if feed_id.startswith("boe_"):
+        return boe.classify(feed_id, title, link)
+    if feed_id == "boj":
+        return boj.classify(title, link)
     # ECB
     speaker = None
     m = re.match(r"\s*([A-ZÀ-Ý][\w.'\- ]{2,40}?):\s", title)
@@ -558,8 +605,9 @@ def classify(feed_id: str, title: str, link: str) -> tuple[str, str | None]:
     return "press", "ECB"
 
 
-def article_text(html: str, host: str) -> str:
-    """The article's own text (Fed: div#article; ECB: <main>), paragraphs joined; navigation and scripts dropped."""
+def article_text(html: str, host: str, section: str | None = None) -> str:
+    """The article's own text (Fed: div#article; BoE: div#content, section "summary" / "minutes" of an MPS page;
+    BoJ: main#contents; ECB: <main>), paragraphs joined; navigation and scripts dropped."""
     h = re.sub(r"<!--[\s\S]*?-->", " ", html or "")
     if host.endswith("federalreserve.gov"):
         i = h.find('id="article"')
@@ -567,6 +615,10 @@ def article_text(html: str, host: str) -> str:
             i = h.find(">", i) + 1
             j = h.find('id="lastUpdate"', i)
             h = h[i:h.rfind("<", i, j) if j > 0 else None]
+    elif host.endswith("bankofengland.co.uk"):
+        h = boe.article_html(h, section)
+    elif host.endswith("boj.or.jp"):
+        h = boj.article_html(h)
     else:
         m = re.search(r"<main[\s>][\s\S]*?</main>", h, re.I)
         if m:
@@ -576,14 +628,43 @@ def article_text(html: str, host: str) -> str:
     return text[:TEXT_MAX]
 
 
+BOJ_SHORT = 1500   # a BoJ page with less text than this is an abstract: its full-text PDF is read instead
+
+
+def _boj_text(url: str, raw: bytes, source: str) -> str:
+    """A BoJ document: a PDF (statements since April 2026, Summary of Opinions, minutes) read with pdftext, or a page
+    (older statements; a speech page, whose full text is the PDF it links)."""
+    if raw[:5] == b"%PDF-":
+        return boj.pdf_text(raw)[:TEXT_MAX]
+    page = raw.decode("utf-8", "replace")
+    text = article_text(page, "www.boj.or.jp")
+    pdf = boj.full_text_pdf(page, url) if len(text) < BOJ_SHORT else None
+    if pdf:
+        return boj.pdf_text(get_bytes(pdf, source, timeout=60))[:TEXT_MAX] or text
+    return text
+
+
+def doc_section(url: str) -> str | None:
+    """Which part of a BoE Monetary Policy Summary and Minutes page an URL means: "minutes" (#minutes), "summary"."""
+    if boe.MPS_PATH not in url:
+        return None
+    return "minutes" if url.endswith("#minutes") else "summary"
+
+
 def doc_text(url: str, source: str) -> str | None:
-    """Full text of one Fed/ECB page, cached 30 days (only those hosts are fetched)."""
+    """Full text of one Fed/ECB/BoE/BoJ document, cached 30 days (only those hosts are fetched). A BoE MPS URL ending
+    in #minutes reads the Minutes, without it the Summary."""
     host = urllib.parse.urlsplit(url).hostname or ""
     if host not in TEXT_HOSTS:
         return None
     key = "krns:doc:v2:" + hashlib.sha1(url.encode()).hexdigest()
 
     def fetch():
+        if host.endswith("boj.or.jp"):
+            return {"text": _boj_text(url, get_bytes(url, source, timeout=60), source)}
+        if host.endswith("bankofengland.co.uk"):
+            page = get_bytes(url.split("#", 1)[0], source, timeout=40).decode("utf-8", "replace")
+            return {"text": article_text(page, host, doc_section(url))}
         page = get_bytes(url, source, timeout=40).decode("utf-8", "replace")
         # A Fed minutes press release only links the minutes: read the minutes page itself.
         m = re.search(r'href="(/monetarypolicy/fomcminutes\d{8}\.htm)"', page) if "/pressreleases/" in url else None
@@ -609,10 +690,17 @@ def _feed_items(feed: dict, errors: list) -> list[dict]:
         return []
     items = []
     for r in parse_rss(xml):
-        kind, speaker = classify(feed["id"], r["title"], r["link"])
-        items.append({"key": hashlib.sha1(r["link"].encode()).hexdigest()[:16], "bank": feed["bank"], "feed": feed["id"],
-                      "source": feed["source"], "kind": kind, "speaker": speaker, "title": r["title"], "url": r["link"],
+        link = boj.https(r["link"]) if feed["bank"] == "BOJ" else r["link"]
+        kind, speaker = classify(feed["id"], r["title"], link)
+        if kind is None:  # BoE / BoJ: not a policy item
+            continue
+        items.append({"key": hashlib.sha1(link.encode()).hexdigest()[:16], "bank": feed["bank"], "feed": feed["id"],
+                      "source": feed["source"], "kind": kind, "speaker": speaker, "title": r["title"], "url": link,
                       "published_at": r["published_at"], "description": r["description"] or None})
+        if feed["bank"] == "BOE" and boe.MPS_PATH in link:  # the Minutes come out with the Summary, on the same page
+            mins = link + "#minutes"
+            items.append({**items[-1], "key": hashlib.sha1(mins.encode()).hexdigest()[:16], "kind": "minutes", "url": mins,
+                          "title": f"Minutes · {r['title']}"})
     return items
 
 
@@ -680,7 +768,8 @@ def _read(item: dict) -> dict:
         body = text or f"{item['title']}. {item.get('description') or ''}"
         decision = item.pop("_decision", 0)
         item.pop("_fetch", None)
-        item.update(score_text(body, decision, past_damp=item["kind"] != "minutes"), basis=basis, chars=len(body))  # minutes are told in the past tense
+        item.update(score_text(body, decision, past_damp=item["kind"] != "minutes", bank=item["bank"]),  # minutes are told in the past tense
+                    basis=basis, chars=len(body))
         return item
     finally:
         store.close()
@@ -719,6 +808,8 @@ def build_listener() -> dict:
         for x in got:  # policy documents always; the newest speeches and notes up to TEXT_PER_FEED
             key_doc = x["kind"] in ("statement", "minutes", "conference", "projections", "testimony")
             x["_fetch"] = key_doc or (x["kind"] != "other" and n < TEXT_PER_FEED)
+            if "to be released" in x["title"].lower():  # BoE: an announced speech whose text is not out yet
+                x["_fetch"] = False
             n += 0 if key_doc else 1
         items += got
     items += _copom_items(errors)
@@ -740,7 +831,8 @@ def build_listener() -> dict:
 
 
 def h_listener(q):
-    """Policy-maker listener: latest Fed, ECB and Copom statements, minutes and speeches read by a hawkish/dovish lexicon.
+    """Policy-maker listener: latest Fed, ECB, Copom, Bank of England and Bank of Japan statements, minutes and speeches
+    read by a hawkish/dovish lexicon.
 
     Each item: bank, kind, speaker, title, url, published_at, net (−1 dovish … +1 hawkish), stance, confidence,
     topics, evidence (the sentences the score came from), basis (full text or summary) and impact (level and assets).
@@ -751,7 +843,11 @@ def h_listener(q):
                        "Heurística, não previsão: confira o texto original.",
                        "Hawkish/dovish lexicon (English and Portuguese) with negation, per sentence; weight by document type and recency. "
                        "A heuristic, not a forecast: check the original text."],
-            "sources": [f["url"] for f in FEEDS] + [bcb_site.URL], "fetched_at": ing, "stale": stale}
+            "sources": [f["url"] for f in FEEDS] + [bcb_site.URL], "fetched_at": ing, "stale": stale,
+            "notes": [["BoJ: comunicados desde abril de 2026, Summary of Opinions, atas e discursos só existem em PDF; o texto é "
+                       "extraído do PDF e pode ter palavras partidas.",
+                       "BoJ: statements since April 2026, the Summary of Opinions, minutes and speeches exist only as PDF; the "
+                       "text is extracted from the PDF and may have split words."]]}
 
 
 AI_SCHEMA = {"type": "object", "additionalProperties": False,

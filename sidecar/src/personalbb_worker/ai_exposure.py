@@ -1316,7 +1316,7 @@ KV: dict[str, str] = {
     **{ns: PUBLIC for ns in (
         "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bench", "bis", "bls", "brapi", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
-        "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "ernnote", "estat","eia", "ern", "estat", "events", "fact", "finnhub",
+        "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "forensic", "fscore", "fxh", "garch", "geqs", "glco", "gmm",
         "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",

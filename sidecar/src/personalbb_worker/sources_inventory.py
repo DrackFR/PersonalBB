@@ -894,10 +894,11 @@ INVENTORY: dict[str, dict] = {
 
     "bcb_site": dict(
         name="bcb.gov.br (Copom)", kind="calendar", registered=False,
-        modules=["sources/bcb_site.py", "sources/fed.py"],
-        endpoints=["https://www.bcb.gov.br/api/servico/sitebcb/copom/comunicados", "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"],
+        modules=["sources/bcb_site.py", "sources/fed.py", "sources/boe.py", "sources/boj.py"],
+        endpoints=["https://www.bcb.gov.br/api/servico/sitebcb/copom/comunicados", "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+                   "https://www.bankofengland.co.uk/rss/news", "https://www.boj.or.jp/en/rss/whatsnew.xml"],
         auth="none", auth_note="public site APIs / page",
-        coverage="Copom calendar, statements and minutes; FOMC meeting calendar (page scrape)",
+        coverage="Copom calendar, statements and minutes; FOMC meeting calendar (page scrape); Bank of England and Bank of Japan policy communication feeds (KRNS listener)",
         delay=_d("scheduled", "Copom calendar published by June of the previous year", "docs"),
         revision="calendar comunicados can be replaced; the client reads the latest",
         fallback=[], fallback_note="none",
