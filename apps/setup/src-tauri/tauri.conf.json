@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PersonalBB Setup",
+  "version": "0.1.0",
+  "identifier": "dev.personalbb.setup",
+  "build": {
+    "frontendDist": [
+      "../ui",
+      "../../desktop/src/design/tokens.css",
+      "../../desktop/public/fonts/jetbrains-mono-latin-400-normal.woff2",
+      "../../desktop/public/fonts/jetbrains-mono-latin-ext-400-normal.woff2",
+      "../../desktop/public/fonts/jetbrains-mono-latin-600-normal.woff2",
+      "../../desktop/public/fonts/jetbrains-mono-latin-ext-600-normal.woff2"
+    ]
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Instalar PersonalBB",
+        "width": 780,
+        "height": 540,
+        "resizable": false,
+        "maximizable": false,
+        "center": true,
+        "decorations": false,
+        "shadow": true,
+        "backgroundColor": "#0c0c0c"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../desktop/src-tauri/icons/icon.ico"],
+    "publisher": "PersonalBB",
+    "copyright": "PersonalBB — uso pessoal"
+  }
+}

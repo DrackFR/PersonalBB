@@ -33,13 +33,30 @@ key is not a secret). The key was generated on 2026-11-17 and its pubkey is set;
 
 1. Bump the version in **all four** places: `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`,
    `apps/desktop/package.json`, `sidecar/src/personalbb_worker/__init__.py` (`package.ps1` refuses when they differ).
-2. `powershell -File scripts\package.ps1 -Notes "What changed"`: builds the installer, `<installer>.sig` and
-   `latest.json` in `%LOCALAPPDATA%\PersonalBB-Dev\slots\1\cargo\release\bundle\nsis`.
+2. `powershell -File scripts\package.ps1 -Notes "What changed"`: builds the installer, `<installer>.sig`,
+   `latest.json` and the setup window `PersonalBB-Setup-<version>.exe` in
+   `%LOCALAPPDATA%\PersonalBB-Dev\slots\1\cargo\release\bundle\nsis`.
 3. `powershell -File scripts\publish-release.ps1` (or `-Draft` to check on GitHub first): creates release
-   `v<version>` in DrackFR/PersonalBB-releases with the three files. Installed copies pick it up within 6 h, or at
+   `v<version>` in DrackFR/PersonalBB-releases with those four files. Installed copies pick it up within 6 h, or at
    their next start.
 4. Copies installed before the updater existed (0.1.0) only know the banner: publish the same version once in
-   USERS → Release with the installer's release URL so they can install it by hand; from then on they update in-app.
+   USERS → Release with the **PersonalBB-Setup** link so they can install it by hand; from then on they update in-app.
+
+## Setup window (BACKLOG AU-2)
+
+`PersonalBB-Setup-<version>.exe` (`apps/setup`) is the file people download. It is a small Tauri app in the app's
+design (dark/light from Windows, Portuguese/English from Windows) with the NSIS installer embedded at build time, and it
+runs that installer silently underneath (`/S`, `/NS` without the desktop shortcut, `/D=<folder>`):
+
+| Screen | What it does |
+|---|---|
+| Options | Detects an existing install in the registry (`HKCU\…\Uninstall\PersonalBB`): **Install** (new: folder + Browse, desktop shortcut), **Update** (older version: same folder, locked), **Reinstall** (same version), or "a newer version is already installed" (no install, only **Open PersonalBB**). Warns when PersonalBB is open (the installer closes it). Refuses the data folders (`state`, `data`, `backups`) as targets |
+| Progress | Bytes written into the install folder against the size package.ps1 measured; closing the window is blocked meanwhile |
+| Done / Error | **Open PersonalBB** (automatic when "Open when done" is on), or the reason (installer exit code, antivirus block, …) with **Try again** |
+
+So the same file installs on a new computer and updates an existing install by hand; the data in
+`%LOCALAPPDATA%\PersonalBB` is never touched. The in-app updater keeps using the NSIS installer directly.
+The window's pure logic is unit-tested with `rustc --edition 2021 --test apps/setup/src-tauri/src/logic.rs`.
 
 ## Testing
 

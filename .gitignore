@@ -28,6 +28,7 @@ notebooks/__marimo__/
 
 # Tauri regenerates these on every build
 apps/desktop/src-tauri/gen/
+apps/setup/src-tauri/gen/
 
 # Embedded Python bundled into the installer (downloaded by scripts/package.ps1, verified by SHA-256)
 apps/desktop/src-tauri/python/

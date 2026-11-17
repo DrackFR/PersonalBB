@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- PersonalBB setup window (BACKLOG AU-2): apps/setup/src-tauri runs the NSIS installer underneath. -->
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instalar PersonalBB</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="setup.css">
+</head>
+<body>
+  <header class="titlebar" data-tauri-drag-region>
+    <svg class="mark" viewBox="60 110 280 180" aria-hidden="true" data-tauri-drag-region>
+      <rect x="66" y="117" width="127" height="100" rx="7"/><rect x="207" y="117" width="127" height="100" rx="7"/>
+      <ellipse cx="200" cy="265" rx="47" ry="18"/>
+    </svg>
+    <span class="tb-title" data-tauri-drag-region><b>PersonalBB</b> <span data-t="setup">· Instalação</span></span>
+    <span class="tb-fill" data-tauri-drag-region></span>
+    <button class="tb-btn" id="tb-min" type="button" data-t-title="minimize" title="Minimizar">
+      <svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg>
+    </button>
+    <button class="tb-btn close" id="tb-close" type="button" data-t-title="close" title="Fechar">
+      <svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>
+    </button>
+  </header>
+
+  <div class="frame">
+    <aside class="side">
+      <svg class="hero" viewBox="60 110 280 180" aria-hidden="true">
+        <rect x="66" y="117" width="127" height="100" rx="7"/><rect x="207" y="117" width="127" height="100" rx="7"/>
+        <ellipse cx="200" cy="265" rx="47" ry="18"/><path class="notch" d="M189 245 h22 v12 a11 5 0 0 1 -22 0 z"/>
+      </svg>
+      <div class="brand">PersonalBB</div>
+      <div class="tag" data-t="tag">Terminal pessoal de pesquisa de mercado</div>
+      <ol class="steps">
+        <li data-step="options"><span class="dot"></span><span data-t="s-options">Opções</span></li>
+        <li data-step="progress"><span class="dot"></span><span data-t="s-progress">Instalação</span></li>
+        <li data-step="done"><span class="dot"></span><span data-t="s-done">Pronto</span></li>
+      </ol>
+      <div class="side-foot"><span data-t="version">Versão</span> <span id="ver">…</span></div>
+    </aside>
+
+    <main class="main">
+      <!-- options -->
+      <section class="view" id="v-options">
+        <h1 id="o-title">…</h1>
+        <p class="lead" id="o-lead"></p>
+        <div class="banner warn" id="o-running" hidden>
+          <span class="ico">!</span><span data-t="running">O PersonalBB está aberto: ele será fechado durante a instalação e você poderá abri-lo de novo no fim.</span>
+        </div>
+        <div class="banner err" id="o-nopayload" hidden>
+          <span class="ico">×</span><span data-t="nopayload">Este instalador está incompleto (compilação de desenvolvimento, sem o pacote do PersonalBB).</span>
+        </div>
+
+        <label class="lbl" for="o-dir" data-t="folder">Pasta de instalação</label>
+        <div class="row">
+          <input class="field" id="o-dir" spellcheck="false" autocomplete="off">
+          <button class="btn" id="o-browse" type="button" data-t="browse">Procurar…</button>
+        </div>
+        <div class="hint" id="o-dir-hint"></div>
+
+        <div class="opts">
+          <label class="opt" id="o-desktop-row"><input type="checkbox" class="switch" id="o-desktop" checked>
+            <span data-t="desktop">Criar atalho na área de trabalho</span></label>
+          <label class="opt"><input type="checkbox" class="switch" id="o-open" checked>
+            <span data-t="open">Abrir o PersonalBB ao terminar</span></label>
+        </div>
+
+        <dl class="facts">
+          <div><dt data-t="space">Espaço necessário</dt><dd id="o-space">—</dd></div>
+          <div><dt data-t="data">Seus dados</dt><dd><span data-t="data-kept">Carteira, teses e configurações ficam em</span> <code id="o-data"></code> <span data-t="data-kept2">e não são alterados.</span></dd></div>
+        </dl>
+      </section>
+
+      <!-- progress -->
+      <section class="view" id="v-progress" hidden>
+        <h1 id="p-title" data-t="installing">Instalando o PersonalBB…</h1>
+        <p class="lead" id="p-step"></p>
+        <div class="bar" id="p-bar"><i id="p-fill"></i></div>
+        <div class="bar-meta"><span id="p-pct"></span><span id="p-dir" class="muted"></span></div>
+        <p class="hint" data-t="dont-close">Não desligue o computador. A janela fecha sozinha quando terminar, se você escolheu abrir o PersonalBB.</p>
+      </section>
+
+      <!-- done -->
+      <section class="view center" id="v-done" hidden>
+        <div class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <h1 id="d-title"></h1>
+        <p class="lead" data-t="done-lead">Tudo pronto. Na primeira vez, o PersonalBB pede seu nome de usuário e sua chave pessoal.</p>
+      </section>
+
+      <!-- error -->
+      <section class="view" id="v-error" hidden>
+        <h1 data-t="error-title">A instalação não terminou</h1>
+        <div class="banner err"><span class="ico">×</span><span id="e-msg"></span></div>
+        <p class="hint" data-t="error-hint">Nada foi apagado: seus dados continuam onde estavam. Você pode tentar de novo.</p>
+      </section>
+
+      <footer class="foot">
+        <button class="btn ghost" id="b-cancel" type="button" data-t="cancel">Cancelar</button>
+        <span class="tb-fill"></span>
+        <button class="btn" id="b-second" type="button" hidden></button>
+        <button class="btn primary" id="b-main" type="button"></button>
+      </footer>
+    </main>
+  </div>
+  <script src="setup.js"></script>
+</body>
+</html>

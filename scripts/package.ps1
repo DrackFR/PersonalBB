@@ -34,6 +34,10 @@
       the build still works but cannot be published as an update. Refuses when the versions in tauri.conf.json,
       Cargo.toml, package.json and the worker's __version__ differ (the updater and the banner compare them).
       scripts\publish-release.ps1 then uploads installer + latest.json.
+  4c. Setup window (BACKLOG AU-2): apps\setup is built after the installer (cargo build --release in the same slot)
+      with that installer embedded, and copied next to it as PersonalBB-Setup-<version>.exe: the app's own install
+      window (welcome / folder / progress / done) that runs the NSIS installer silently. That is the file people
+      download; the NSIS installer stays for in-app updates. Signed too when signing is on. -NoSetupApp skips it.
   5. Prints the installer path (…\cargo\release\bundle\nsis\PersonalBB_<version>_x64-setup.exe), its size and the
      wheelhouse size; warns loudly above 150 MB.
 .EXAMPLE
@@ -43,7 +47,8 @@ param([ValidateRange(1, 3)][int]$Slot = 1, [switch]$NoNative, [switch]$NoPacks,
       [string]$UpdaterKey = $(if ($env:PBB_UPDATER_KEY) { $env:PBB_UPDATER_KEY } else { Join-Path $env:USERPROFILE '.tauri\personalbb-updater.key' }),
       [string]$Notes = '',
       [string]$ReleaseBaseUrl = 'https://github.com/DrackFR/PersonalBB-releases/releases/download',
-      [string]$ExtraConfig = '')  # an extra --config merge file, last (tests: a local feed)
+      [string]$ExtraConfig = '',  # an extra --config merge file, last (tests: a local feed)
+      [switch]$NoSetupApp)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tauri = Join-Path $repo 'apps\desktop\src-tauri'
@@ -254,13 +259,44 @@ if (Test-Path $releaseCopy) {
 } else {
   Write-Warning "No resource copy at $releaseCopy (Tauri's resource location was not confirmed); only the source folder $shipDir was verified."
 }
-$setup = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis') -Filter '*-setup.exe' | Sort-Object LastWriteTime | Select-Object -Last 1
+$setup = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis') -Filter '*-setup.exe' | Where-Object { $_.Name -notlike 'PersonalBB-Setup-*' } | Sort-Object LastWriteTime | Select-Object -Last 1
 if ($signTool) {
   foreach ($f in @((Join-Path $env:CARGO_TARGET_DIR 'release\personalbb.exe'), $setup.FullName)) {
     & $signTool verify /pa /q $f
     if ($LASTEXITCODE) { throw "Signature check failed for $f" }
   }
   Write-Host 'Signed and verified: personalbb.exe and the installer.'
+}
+# ---------------------------------------------------------------- setup window (BACKLOG AU-2)
+$setupApp = $null
+if (-not $NoSetupApp) {
+  # What the installer writes, for the progress bar (approximate: the exe and the bundled resource folders).
+  $expected = [int64]0
+  foreach ($p in @((Join-Path $env:CARGO_TARGET_DIR 'release\personalbb.exe'), $pyDir, $workerDir,
+                   (Join-Path $repo 'sidecar\packs'), $shipDir, (Join-Path $repo 'excel\PersonalBB.bas'))) {
+    if (Test-Path $p) { $expected += [int64](Get-ChildItem $p -Recurse -File -Force | Measure-Object Length -Sum).Sum }
+  }
+  @{ pid = $PID; worktree = $repo; started = (Get-Date).ToString('o'); task = 'package-setup' } | ConvertTo-Json | Set-Content -Encoding utf8 $lock
+  $env:PBB_SETUP_PAYLOAD = $setup.FullName                     # embedded by apps\setup\src-tauri\build.rs
+  $env:PBB_SETUP_EXPECTED_BYTES = "$expected"
+  $env:TAURI_CONFIG = (@{ version = $appVersion } | ConvertTo-Json -Compress)  # the window shows the app's version
+  try {
+    & cargo build --release --manifest-path (Join-Path $repo 'apps\setup\src-tauri\Cargo.toml')
+    if ($LASTEXITCODE) { throw "Setup window build failed ($LASTEXITCODE)." }
+  } finally {
+    Remove-Item Env:PBB_SETUP_PAYLOAD, Env:PBB_SETUP_EXPECTED_BYTES, Env:TAURI_CONFIG -ErrorAction SilentlyContinue
+    Remove-Item $lock -ErrorAction SilentlyContinue
+  }
+  $setupApp = Join-Path $setup.DirectoryName "PersonalBB-Setup-$appVersion.exe"
+  Get-ChildItem $setup.DirectoryName -Filter 'PersonalBB-Setup-*.exe' | Where-Object { $_.FullName -ne $setupApp } | Remove-Item -Force
+  Copy-Item -Force (Join-Path $env:CARGO_TARGET_DIR 'release\personalbb-setup.exe') $setupApp
+  if ($signTool) {
+    $appSign = @($signArgs | Select-Object -SkipLast 1) + @($setupApp)
+    & $signTool @appSign
+    if ($LASTEXITCODE) { throw "Signing $setupApp failed." }
+    & $signTool verify /pa /q $setupApp
+    if ($LASTEXITCODE) { throw "Signature check failed for $setupApp" }
+  }
 }
 if ($updaterConfig) {
   $sig = "$($setup.FullName).sig"
@@ -279,6 +315,7 @@ if ($updaterConfig) {
 }
 $setupMB = [math]::Round($setup.Length / 1MB, 1)
 Write-Host "Installer: $($setup.FullName)  ($setupMB MB)"
+if ($setupApp) { Write-Host "Setup window (the file people download): $setupApp  ($([math]::Round((Get-Item $setupApp).Length / 1MB, 1)) MB)" }
 if ($NoPacks) { Write-Host "Wheelhouse: pip only ($wheelhouseMB MB, -NoPacks): no libraries bundled; the PyPI install is offered instead." }
 else { Write-Host "Wheelhouse bundled: $wheelhouseMB MB of wheels (+ THIRD-PARTY-LICENSES.txt), installed at <app folder>\wheelhouse." }
 if ($setupMB -gt 150) {

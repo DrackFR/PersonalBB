@@ -1,0 +1,21 @@
+[package]
+name = "personalbb-setup"
+version = "0.1.0"  # not shown: the app version comes from package.ps1 (TAURI_CONFIG {"version": …})
+description = "PersonalBB installer window (BACKLOG AU-2)"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# The same tauri the app uses (no new dependency). custom-protocol: the page is always embedded (there is no dev
+# server for the setup window), so a plain `cargo build --release` gives the finished exe.
+tauri = { version = "2", features = ["custom-protocol"] }
+serde_json = "1"
+
+# Same release profile as the app, so the shared Cargo slot reuses the app's compiled dependencies.
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 4

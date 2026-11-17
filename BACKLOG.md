@@ -638,3 +638,8 @@ the current look (modern, minimal). Order chosen by the user: the redesign first
 | ID | Item | Owner | Status |
 |---|---|---|---|
 | AU-1 | Signed in-app updates: tauri-plugin-updater (user approved the dependency 2026-11-17), feed `latest.json` in a separate public repo `DrackFR/PersonalBB-releases`; banner downloads in the background, then **Restart to update** (stops the worker, runs the NSIS installer passively, relaunches). package.ps1 signs the installer and writes latest.json; `scripts/publish-release.ps1` uploads them | auto-update | built and committed 2026-11-17 — cargo check + shell tests + tsc pass; NOT tested end to end (stopped at the user's request: the local test build made the PC lag). Signing key generated 2026-11-17 (`%USERPROFILE%/.tauri/personalbb-updater.key`, password-protected; pubkey set in tauri.conf.json). Open: first real release verifies install + relaunch |
+
+## Custom setup app (user request 2026-11-17) — claimed 2026-11-17 (session "auto-update")
+| ID | Item | Owner | Status |
+|---|---|---|---|
+| AU-2 | `PersonalBB-Setup-<version>.exe`: own installer window in the app's design (dark/light, PT/EN) — welcome / folder / shortcut, progress, done — running the NSIS installer silently underneath (`/S /NS /D=`). The NSIS installer stays for the in-app updater. `apps/setup`, built by package.ps1, uploaded by publish-release.ps1 | auto-update | built 2026-11-17, not committed — cargo check + logic unit tests pass, all screens checked in a browser preview with a mock backend (dark + light); NOT built for real or run against a real install yet (first release does that) |
