@@ -1,0 +1,43 @@
+/* ARGOS (argos.ts): the thesis monitor. Layout only; controls, tables and badges are the kit's, cards the family's
+   (addon.css). Tokens only, one rule set for both themes. */
+.arg-body { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.arg-body > .adn-kpis { margin: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.arg-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 1040px) { .arg-main { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 620px) { .arg-body > .adn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+button.arg-kbtn { color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.arg-kbtn:hover { background: var(--bg-hover); }
+button.arg-kbtn.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.arg-tbl td.arg-title { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.arg-tbl td.arg-sigs { max-width: 210px; overflow: hidden; }
+.arg-tbl :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.arg-tbl td.arg-sigs .badge { max-width: 170px; margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.arg-tbl .dot { margin: 0; }
+
+.arg-t { margin: 2px 0 4px; font-size: var(--fs-lg); font-weight: 500; overflow-wrap: anywhere; }
+.arg-siglist { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; padding: 0; list-style: none; }
+.arg-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 18px; margin-top: 6px; }
+.arg-kv .kvt { border-bottom: 1px solid var(--border-faint); }
+.arg-kv .kvt > :last-child { overflow: hidden; text-overflow: ellipsis; }
+
+.arg-check { display: flex; flex-direction: column; gap: 6px; }
+.arg-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.arg-sum { margin: 0; line-height: 1.45; }
+.arg-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.arg-side-h { margin-bottom: 2px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.arg-pts { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 16px; line-height: 1.4; }
+.arg-cite { display: inline-block; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--accent); font-family: var(--mono); font-size: var(--fs-xs); cursor: help; }
+a.arg-cite { cursor: pointer; text-decoration: none; }
+a.arg-cite:hover { background: var(--accent-soft); text-decoration: none; }
+.arg-ev > summary { color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
+.arg-evl { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; font-size: var(--fs-sm); list-style: none; }
+/* the list fits its card: fixed layout, the thesis title takes what is left */
+.arg-tbl th:nth-child(1) { width: 26px; }
+.arg-tbl td:first-child { text-overflow: clip; }
+.arg-tbl th:nth-child(2) { width: 76px; }
+.arg-tbl th:nth-child(n+4):nth-child(-n+8) { width: 62px; }
+.arg-tbl th:nth-child(9) { width: 98px; }
+.arg-tbl th:nth-child(10) { width: 23%; }
+.arg-tbl td.arg-title, .arg-tbl td.arg-sigs { max-width: none; }

@@ -591,6 +591,7 @@ register({
       hItem(t("Pluto — ranking quantamental", "Pluto — quantamental rank"), () => open("PLUTO"), "PLUTO"),
       hItem(t("Themis — contabilidade forense", "Themis — accounting forensics"), () => open("THEMIS"), "THEMIS"),
       hItem(t("Athena — debate de comitê", "Athena — committee debate"), () => open("ATHENA"), "ATHENA"),
+      hItem(t("Argos — vigia das teses", "Argos — thesis monitor"), () => open("ARGOS"), "ARGOS"),
       el("hr"),
       hItem(t("Fontes e método", "Sources and method"), () => open("HELP KRNS")),
       hItem(t("Atualizar dados", "Refresh data"), () => { loadAll(); toast(t("KRNS: atualizando…", "KRNS: refreshing…")); }));

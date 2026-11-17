@@ -19,7 +19,7 @@ export function addonTop(name: string, desc: [string, string], ...right: (Node |
 }
 
 /** The KRNS AI family, in the order of the KRNS menu. */
-export const FAMILY = ["KRNS", "REIA", "ERA", "ATLAS", "PLUTO", "THEMIS", "ATHENA"] as const;
+export const FAMILY = ["KRNS", "REIA", "ERA", "ATLAS", "PLUTO", "THEMIS", "ATHENA", "ARGOS"] as const;
 
 /** Switcher between the screens of the family (the right side of the top strip): the current one is marked, the others
  *  open in a tab of their own. */

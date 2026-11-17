@@ -489,6 +489,11 @@ ROUTES: dict[str, dict[str, str]] = {
     "atlas": {
         r"^/api/atlas$": PUBLIC,
     },
+    # ARGOS: the user's theses with their signals, and the stored AI checks of them (personal, like /api/tese)
+    "argos": {
+        r"^/api/argos$": PERSONAL,
+        r"^/api/argos/(\d+)$": PERSONAL,
+    },
     # ATHENA: the user's stored debates (model output kept in a library), like the research reports
     "debate": {
         r"^/api/debate$": NEVER,
@@ -1252,6 +1257,7 @@ KV: dict[str, str] = {
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,
     "atlas": PERSONAL,     # ATLAS caches one key per universe or typed ticker list, like ERA
+    "argos": PERSONAL,     # ARGOS: evidence cached per ticker of a thesis, and the AI checks of the theses
     "qrank:ai": PERSONAL,  # PLUTO's AI notes: the key says which names the user asked about (the inputs, "qrank", are public)
     # BRDTH's state lists every ticker of the universes asked for (tickers= can be a W list); DVDCAL caches one key
     # per ticker of the user's portfolio / list (DVDCAL is a personal route)
