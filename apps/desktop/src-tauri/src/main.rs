@@ -34,6 +34,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent};
 
+mod updates;
+
 const DEFAULT_PORT: u16 = 18100; // the installed app's worker; release builds never use another one
 const MAX_STARTS_PER_MIN: usize = 5;
 const START_TIMEOUT: Duration = Duration::from_secs(90); // own child alive but never healthy -> kill + retry
@@ -561,7 +563,10 @@ fn square_corners<R: tauri::Runtime>(_: &tauri::Window<R>) {}
 
 fn main() {
     let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![worker_status, open_external])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Arc::new(updates::Updates::default()))
+        .invoke_handler(tauri::generate_handler![worker_status, open_external, updates::update_check, updates::update_state,
+                                                 updates::update_install])
         // Every window of the app (main, popped-out panels, settings) gets square corners once its page loads.
         .on_page_load(|webview, _| square_corners(&webview.window()))
         // The settings window only hides when closed (it reopens instantly): closing the main window ends the app,

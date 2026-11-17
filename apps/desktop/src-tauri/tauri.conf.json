@@ -63,5 +63,17 @@
     "publisher": "PersonalBB",
     "copyright": "PersonalBB — uso pessoal",
     "shortDescription": "Terminal pessoal de pesquisa de mercado (Brasil primeiro)"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY0NUQ5RjBGRTI5MTA4NTEKUldSUkNKSGlENTlkWkhaWFlROU5oSW14Sk9iZk1hZ3czQjRtY2VKL213Nkt2WEs1TXRJbVZZSmoK",
+      "endpoints": [
+        "https://github.com/DrackFR/PersonalBB-releases/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

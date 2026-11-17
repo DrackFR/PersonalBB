@@ -26,12 +26,24 @@
       Tauri put one there). -NoPacks ships a wheelhouse with ONLY the hash-verified pip wheel (+ its licence), staged in
       apps\desktop\src-tauri\wheelhouse-pip: the embedded Python has no pip, and the app's PyPI fallback runs pip from
       that wheel. No library is bundled; the app offers the pypi.org install instead.
+  4b. In-app updates (BACKLOG AU-1, docs/updates.md): with the updater signing key (-UpdaterKey, default
+      $env:PBB_UPDATER_KEY, else %USERPROFILE%\.tauri\personalbb-updater.key; its password, if any, in
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD) Tauri also writes <installer>.sig, and this script writes latest.json next to
+      the installer (version, -Notes, signature, download URL under -ReleaseBaseUrl/v<version>/). The public key
+      (<key>.pub) goes into the build when tauri.conf.json has none, and must equal it when it has one. Without a key
+      the build still works but cannot be published as an update. Refuses when the versions in tauri.conf.json,
+      Cargo.toml, package.json and the worker's __version__ differ (the updater and the banner compare them).
+      scripts\publish-release.ps1 then uploads installer + latest.json.
   5. Prints the installer path (…\cargo\release\bundle\nsis\PersonalBB_<version>_x64-setup.exe), its size and the
      wheelhouse size; warns loudly above 150 MB.
 .EXAMPLE
   powershell -File scripts\package.ps1
 #>
-param([ValidateRange(1, 3)][int]$Slot = 1, [switch]$NoNative, [switch]$NoPacks)
+param([ValidateRange(1, 3)][int]$Slot = 1, [switch]$NoNative, [switch]$NoPacks,
+      [string]$UpdaterKey = $(if ($env:PBB_UPDATER_KEY) { $env:PBB_UPDATER_KEY } else { Join-Path $env:USERPROFILE '.tauri\personalbb-updater.key' }),
+      [string]$Notes = '',
+      [string]$ReleaseBaseUrl = 'https://github.com/DrackFR/PersonalBB-releases/releases/download',
+      [string]$ExtraConfig = '')  # an extra --config merge file, last (tests: a local feed)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tauri = Join-Path $repo 'apps\desktop\src-tauri'
@@ -89,6 +101,36 @@ if ($signId) {
   $json = @{ bundle = @{ windows = @{ signCommand = @{ cmd = $signTool; args = $signArgs } } } } | ConvertTo-Json -Depth 6
   [IO.File]::WriteAllText($signConfig, $json)  # UTF-8 without BOM: the Tauri CLI's JSON parser rejects a BOM
   Write-Host "Code signing on ($(if ($env:PBB_SIGN_CERT) { 'certificate file' } else { 'certificate store' }))."
+}
+
+# ---------------------------------------------------------------- in-app updates (version check, signing key)
+$conf = Get-Content (Join-Path $tauri 'tauri.conf.json') -Raw | ConvertFrom-Json
+$appVersion = $conf.version
+$versions = [ordered]@{
+  'tauri.conf.json' = $appVersion
+  'Cargo.toml'      = (Select-String -Path (Join-Path $tauri 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+  'package.json'    = (Get-Content (Join-Path $repo 'apps\desktop\package.json') -Raw | ConvertFrom-Json).version
+  '__version__'     = (Select-String -Path (Join-Path $repo 'sidecar\src\personalbb_worker\__init__.py') -Pattern '^__version__\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+}
+if (@($versions.Values | Select-Object -Unique).Count -ne 1) {
+  throw "Versions differ ($(($versions.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')): bump all four together."
+}
+$updaterConfig = $null
+$confPub = "$($conf.plugins.updater.pubkey)".Trim()
+if ($UpdaterKey -and (Test-Path $UpdaterKey)) {
+  $pubFile = "$UpdaterKey.pub"
+  if (-not (Test-Path $pubFile)) { throw "Updater key $UpdaterKey has no $pubFile next to it." }
+  $pub = (Get-Content $pubFile -Raw).Trim()
+  if ($confPub -and $confPub -ne $pub) {
+    throw "The updater public key in tauri.conf.json is not ${pubFile}: installed copies would reject this build's updates."
+  }
+  $env:TAURI_SIGNING_PRIVATE_KEY = (Resolve-Path $UpdaterKey).Path  # a path; the key itself is never printed
+  $updaterConfig = Join-Path $env:TEMP "personalbb-updater-$PID.json"
+  $json = @{ bundle = @{ createUpdaterArtifacts = $true }; plugins = @{ updater = @{ pubkey = $pub } } } | ConvertTo-Json -Depth 6
+  [IO.File]::WriteAllText($updaterConfig, $json)
+  Write-Host "Updater signing on (version $appVersion)."
+} else {
+  Write-Warning "No updater key at '$UpdaterKey': this build cannot be published as an in-app update$(if (-not $confPub) { ', and its in-app updater stays off (no public key)' })."
 }
 
 # ---------------------------------------------------------------- Rust kernels (optional speed-up of GARCH/HMM fits)
@@ -186,7 +228,9 @@ try {
   [IO.File]::WriteAllText($stamp, $stampJson, (New-Object Text.UTF8Encoding $false))  # removed by the finally below
   # --config may repeat (dev.ps1 does the same with tauri dev); each file is merge-patched over tauri.conf.json in order.
   $tauriArgs = @('build') + $(if ($signConfig) { @('--config', $signConfig) } else { @() }) +
-    $(if ($packsConfig) { @('--config', $packsConfig) } else { @() })
+    $(if ($packsConfig) { @('--config', $packsConfig) } else { @() }) +
+    $(if ($updaterConfig) { @('--config', $updaterConfig) } else { @() }) +
+    $(if ($ExtraConfig) { @('--config', (Resolve-Path $ExtraConfig).Path) } else { @() })
   node 'node_modules\@tauri-apps\cli\tauri.js' @tauriArgs
   if ($LASTEXITCODE) { throw "tauri build failed ($LASTEXITCODE)" }
 } finally {
@@ -195,6 +239,8 @@ try {
   Remove-Item $stamp -ErrorAction SilentlyContinue
   if ($signConfig) { Remove-Item $signConfig -ErrorAction SilentlyContinue }
   if ($packsConfig) { Remove-Item $packsConfig -ErrorAction SilentlyContinue }
+  if ($updaterConfig) { Remove-Item $updaterConfig -ErrorAction SilentlyContinue }
+  Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
 }
 # The build takes minutes: check again that the folder that was packed is still exactly the lock's wheels.
 & (Join-Path $PSScriptRoot 'build-wheelhouse.ps1') @shipArgs -Wheelhouse $shipDir -VerifyOnly
@@ -215,6 +261,21 @@ if ($signTool) {
     if ($LASTEXITCODE) { throw "Signature check failed for $f" }
   }
   Write-Host 'Signed and verified: personalbb.exe and the installer.'
+}
+if ($updaterConfig) {
+  $sig = "$($setup.FullName).sig"
+  if (-not (Test-Path $sig) -or (Get-Item $sig).LastWriteTime -lt $setup.LastWriteTime) { throw "No fresh updater signature at $sig." }
+  $feed = [ordered]@{
+    version  = $appVersion
+    notes    = $Notes
+    pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    platforms = [ordered]@{ 'windows-x86_64' = [ordered]@{
+      signature = (Get-Content $sig -Raw).Trim()
+      url       = "$($ReleaseBaseUrl.TrimEnd('/'))/v$appVersion/$([uri]::EscapeDataString($setup.Name))" } }
+  }
+  $latest = Join-Path $setup.DirectoryName 'latest.json'
+  [IO.File]::WriteAllText($latest, ($feed | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
+  Write-Host "Update feed: $latest (+ $($setup.Name).sig). Publish with scripts\publish-release.ps1."
 }
 $setupMB = [math]::Round($setup.Length / 1MB, 1)
 Write-Host "Installer: $($setup.FullName)  ($setupMB MB)"
