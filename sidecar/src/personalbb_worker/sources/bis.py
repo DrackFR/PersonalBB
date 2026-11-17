@@ -69,7 +69,7 @@ def resolve(flow: str) -> dict:
     fl = flows()
     f = fl.get(flow.upper()) or fl.get(f"WS_{flow.upper()}")
     if not f:
-        raise LookupError(f"BIS: fluxo {flow} desconhecido — ex.: WS_CBPOL, WS_SPP, WS_CREDIT_GAP, WS_EER, WS_TC")
+        raise LookupError(f"BIS: fluxo {flow} desconhecido — ex.: WS_CBPOL, WS_SPP, WS_CREDIT_GAP, WS_EER, WS_TC / unknown flow {flow} — e.g. WS_CBPOL, WS_SPP, WS_CREDIT_GAP, WS_EER, WS_TC")
     return f
 
 
@@ -81,7 +81,7 @@ def dims(flow: str) -> list[str]:
 
     out = cached(f"bis:dsd:{flow}", WEEK, fetch)[0]
     if not out:
-        raise LookupError(f"BIS: estrutura de {flow} indisponível")
+        raise LookupError(f"BIS: estrutura de {flow} indisponível / structure of {flow} unavailable")
     return out
 
 
@@ -119,7 +119,9 @@ def series(code: str, years: int) -> dict:
     keyparts = [p.upper() for p in parts[1:]]
     if len(keyparts) != len(dl):
         what = "informe a chave da série" if not keyparts else f"a chave tem {len(keyparts)} dimensões, {flow} usa {len(dl)}"
-        raise ValueError(f"BIS {f['name']}: {what} — {sdmx.template(PREFIX, parts[0].upper(), dl)}")
+        what_en = "provide the series key" if not keyparts else f"the key has {len(keyparts)} dimensions, {flow} uses {len(dl)}"
+        tpl = sdmx.template(PREFIX, parts[0].upper(), dl)
+        raise ValueError(f"BIS {f['name']}: {what} — {tpl} / BIS {f['name']}: {what_en} — {tpl}")
     key = ".".join(keyparts)
     freq = sdmx.freq_of(keyparts[dl.index("FREQ")]) if "FREQ" in dl else None
     start = sdmx.start_year(years, freq)
@@ -127,9 +129,9 @@ def series(code: str, years: int) -> dict:
         data, ingested, stale = cached(f"bis:{flow}.{key}:{start}", sdmx.ttl(freq), lambda: _fetch(flow, key, start))
     except SourceError as e:
         if e.status == 404:
-            raise LookupError(f"BIS: sem dados para {flow} {key}") from None
+            raise LookupError(f"BIS: sem dados para {flow} {key} / no data for {flow} {key}") from None
         if e.status == 400:
-            raise LookupError(f"BIS rejeitou a chave {key} de {flow}") from None
+            raise LookupError(f"BIS rejeitou a chave {key} de {flow} / BIS rejected key {key} of {flow}") from None
         raise
     return sdmx.result(PREFIX, code, data, years, SOURCE, _url(flow, f.get("version"), key), ingested, stale)
 
@@ -153,5 +155,5 @@ def test() -> str:
     d = _fetch("WS_CBPOL", "M.US", last=1)
     obs = [o for o in d["obs"] if o[1] is not None]
     if not obs:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response has no observations")
     return f"juro básico EUA {obs[-1][1]} % em {obs[-1][0][:7]}"

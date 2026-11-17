@@ -92,7 +92,7 @@ def clean_security(v) -> str | None:
         return None
     s = str(v).strip().upper()
     if not _TICKER.match(s):
-        raise ValueError(f"security '{ai._text(s, 30)}' não parece um ticker")
+        raise ValueError(f"security '{ai._text(s, 30)}' não parece um ticker / security '{ai._text(s, 30)}' does not look like a ticker")
     return s
 
 
@@ -100,17 +100,17 @@ def _str(v, n: int, what: str, problems: list, required: bool = False) -> str:
     """Plain text ≤ n characters; over-long or non-text values are problems (reported to the model)."""
     if v is None or v == "":
         if required:
-            problems.append(f"{what} é obrigatório")
+            problems.append(f"{what} é obrigatório / {what} is required")
         return ""
     if not isinstance(v, (str, int, float)) or isinstance(v, bool):
-        problems.append(f"{what} deve ser texto")
+        problems.append(f"{what} deve ser texto / {what} must be text")
         return ""
     s = ai._CTRL.sub("", str(v)).strip()
     if len(s) > n:
-        problems.append(f"{what} longo demais ({len(s)} > {n} caracteres)")
+        problems.append(f"{what} longo demais ({len(s)} > {n} caracteres) / {what} too long ({len(s)} > {n} characters)")
         return s[:n]
     if required and not s:
-        problems.append(f"{what} é obrigatório")
+        problems.append(f"{what} é obrigatório / {what} is required")
     return s
 
 
@@ -118,25 +118,25 @@ def _path(v, what: str, problems: list, required: bool = False) -> str:
     """A path: dotted keys and integer indexes ('bars', 'items.-1', 'data.0.points'); '' = the whole value."""
     if v is None or v == "":
         if required:
-            problems.append(f"{what} é obrigatório (chave ou caminho na linha)")
+            problems.append(f"{what} é obrigatório (chave ou caminho na linha) / {what} is required (key or path in the row)")
         return ""
     if not isinstance(v, str):
-        problems.append(f"{what} deve ser um texto (caminho com pontos)")
+        problems.append(f"{what} deve ser um texto (caminho com pontos) / {what} must be a text (dotted path)")
         return ""
     s = v.strip()
     if len(s) > 120 or ai._CTRL.search(s) or any(not seg for seg in s.split(".")):
-        problems.append(f"{what}: caminho inválido '{ai._text(s, 60)}' (chaves e índices separados por '.')")
+        problems.append(f"{what}: caminho inválido '{ai._text(s, 60)}' (chaves e índices separados por '.') / {what}: invalid path '{ai._text(s, 60)}' (keys and indexes separated by '.')")
         return ""
     return s
 
 
 def _key(v, what: str, problems: list) -> str:
     if not isinstance(v, str) or not v.strip():
-        problems.append(f"{what} deve ser um texto não vazio (chave da linha)")
+        problems.append(f"{what} deve ser um texto não vazio (chave da linha) / {what} must be a non-empty text (row key)")
         return ""
     k = ai._CTRL.sub("", v).strip()
     if len(k) > 40:
-        problems.append(f"{what} longo demais (máx. 40 caracteres)")
+        problems.append(f"{what} longo demais (máx. 40 caracteres) / {what} too long (max. 40 characters)")
     return k[:40]
 
 
@@ -144,7 +144,7 @@ def _int(v, lo: int, hi: int, what: str, problems: list):
     if v is None:
         return None
     if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
-        problems.append(f"{what} deve ser um inteiro de {lo} a {hi}")
+        problems.append(f"{what} deve ser um inteiro de {lo} a {hi} / {what} must be an integer from {lo} to {hi}")
         return None
     return v
 
@@ -154,46 +154,46 @@ def _check_command(cmd: str, names) -> str:
     norm = re.sub(r"\s+", " ", cmd).strip().upper()  # "{sec}" → "{SEC}"
     c = ai.clean_command(norm.replace(SEC, "PETR4"), names)
     if any(t in _NOT_EMBEDDABLE for t in c.split(" ")[:3]):
-        raise ValueError("um painel não embute outro painel (AIP)")
+        raise ValueError("um painel não embute outro painel (AIP) / a panel does not embed another panel (AIP)")
     return norm
 
 
 def _clean_source(src, where: str, problems: list) -> dict | None:
     if not isinstance(src, dict):
-        problems.append(f"{where}: source deve ser {{route, rows}} ou {{sql, limit}}")
+        problems.append(f"{where}: source deve ser {{route, rows}} ou {{sql, limit}} / {where}: source must be {{route, rows}} or {{sql, limit}}")
         return None
     has_route, has_sql = src.get("route") not in (None, ""), src.get("sql") not in (None, "")
     if has_route == has_sql:
-        problems.append(f"{where}: source precisa de exatamente um de route ou sql")
+        problems.append(f"{where}: source precisa de exatamente um de route ou sql / {where}: source needs exactly one of route or sql")
         return None
     if has_route:
         r = src.get("route")
         if not isinstance(r, str) or not r.strip().startswith("/api/") or len(r) > 300 or ai._CTRL.search(r) \
                 or " " in r.strip():
-            problems.append(f"{where}: route deve ser um caminho GET '/api/…' (≤ 300 caracteres, sem espaços)")
+            problems.append(f"{where}: route deve ser um caminho GET '/api/…' (≤ 300 caracteres, sem espaços) / {where}: route must be a GET path '/api/…' (≤ 300 characters, no spaces)")
             return None
         r = r.strip()
         try:
             ai_exposure.normalize(r.replace(SEC, "PETR4"))
         except ValueError as e:
-            problems.append(f"{where}: route inválida ({e})")
+            problems.append(f"{where}: route inválida ({e}) / {where}: invalid route ({e})")
             return None
         out = {"route": r, "rows": _path(src.get("rows"), f"{where}: rows", problems)}
         extra = sorted(set(src) - {"route", "rows"})
     else:
         q = src.get("sql")
         if not isinstance(q, str) or not q.strip():
-            problems.append(f"{where}: sql deve ser um texto SELECT")
+            problems.append(f"{where}: sql deve ser um texto SELECT / {where}: sql must be a SELECT text")
             return None
         q = q.strip()
         if len(q) > MAX_SQL:
-            problems.append(f"{where}: sql longo demais (máx. {MAX_SQL} caracteres)")
+            problems.append(f"{where}: sql longo demais (máx. {MAX_SQL} caracteres) / {where}: sql too long (max. {MAX_SQL} characters)")
             return None
         lim = _int(src.get("limit"), 1, MAX_SQL_ROWS, f"{where}: limit", problems)
         out = {"sql": q, "limit": lim or DEFAULT_SQL_ROWS}
         extra = sorted(set(src) - {"sql", "limit"})
     if extra:
-        problems.append(f"{where}: campos desconhecidos em source: {', '.join(map(str, extra[:5]))}")
+        problems.append(f"{where}: campos desconhecidos em source: {', '.join(map(str, extra[:5]))} / {where}: unknown fields in source: {', '.join(map(str, extra[:5]))}")
     return out
 
 
@@ -210,13 +210,13 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
         try:
             spec = json.loads(spec)
         except ValueError:
-            raise ValueError("spec não é JSON válido") from None
+            raise ValueError("spec não é JSON válido / spec is not valid JSON") from None
     if not isinstance(spec, dict):
-        raise ValueError("spec deve ser um objeto {v, title, blocks}")
+        raise ValueError("spec deve ser um objeto {v, title, blocks} / spec must be an object {v, title, blocks}")
     p: list[str] = []
     v = spec.get("v", SPEC_VERSION)
     if v != SPEC_VERSION:
-        p.append(f"v deve ser {SPEC_VERSION}")
+        p.append(f"v deve ser {SPEC_VERSION} / v must be {SPEC_VERSION}")
     out: dict = {"v": SPEC_VERSION, "title": _str(spec.get("title"), 80, "title", p, required=True)}
     desc = _str(spec.get("description"), 240, "description", p)
     if desc:
@@ -230,32 +230,32 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
         out["security"] = sec
     unknown = sorted(set(spec) - {"v", "title", "description", "security", "blocks"})
     if unknown:
-        p.append(f"campos desconhecidos: {', '.join(map(str, unknown[:6]))}")
+        p.append(f"campos desconhecidos: {', '.join(map(str, unknown[:6]))} / unknown fields: {', '.join(map(str, unknown[:6]))}")
     blocks_in = spec.get("blocks")
     if not isinstance(blocks_in, list) or not blocks_in:
-        p.append(f"blocks deve ser uma lista de 1 a {MAX_BLOCKS} blocos")
+        p.append(f"blocks deve ser uma lista de 1 a {MAX_BLOCKS} blocos / blocks must be a list of 1 to {MAX_BLOCKS} blocks")
         blocks_in = []
     elif len(blocks_in) > MAX_BLOCKS:
-        p.append(f"no máximo {MAX_BLOCKS} blocos (recebi {len(blocks_in)})")
+        p.append(f"no máximo {MAX_BLOCKS} blocos (recebi {len(blocks_in)}) / at most {MAX_BLOCKS} blocks (received {len(blocks_in)})")
         blocks_in = blocks_in[:MAX_BLOCKS]
     blocks, ids, bindings = [], set(), set()
     for i, b in enumerate(blocks_in):
         where = f"bloco {i + 1}"
         if not isinstance(b, dict):
-            p.append(f"{where}: deve ser um objeto")
+            p.append(f"{where}: deve ser um objeto / {where}: must be an object")
             continue
         bid = b.get("id")
         if not isinstance(bid, str) or not _BLOCK_ID.match(bid):
-            p.append(f"{where}: id deve casar [a-z][a-z0-9_]{{0,23}}")
+            p.append(f"{where}: id deve casar [a-z][a-z0-9_]{{0,23}} / {where}: id must match [a-z][a-z0-9_]{{0,23}}")
             bid = f"b{i + 1}"
         elif bid in ids:
-            p.append(f"{where}: id '{bid}' repetido")
+            p.append(f"{where}: id '{bid}' repetido / {where}: id '{bid}' repeated")
         else:
             where = f"bloco '{bid}'"
         ids.add(bid)
         typ = b.get("type")
         if typ not in TYPES:
-            p.append(f"{where}: type deve ser um de {', '.join(TYPES)}")
+            p.append(f"{where}: type deve ser um de {', '.join(TYPES)} / {where}: type must be one of {', '.join(TYPES)}")
             continue
         blk: dict = {"id": bid, "type": typ}
         title = _str(b.get("title"), 80, f"{where}: title", p)
@@ -266,7 +266,7 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
         if typ not in ("kpi", "text"):
             h = b.get("h") or "m"
             if h not in HEIGHTS:
-                p.append(f"{where}: h deve ser s, m ou l")
+                p.append(f"{where}: h deve ser s, m ou l / {where}: h must be s, m or l")
                 h = "m"
             blk["h"] = h
         common = {"id", "type", "title", "w", "h"}
@@ -280,11 +280,11 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
             blk["value"] = _path(b.get("value"), f"{where}: value", p, required=True)
             fmt = b.get("format") or {}
             if not isinstance(fmt, dict):
-                p.append(f"{where}: format deve ser um objeto {{type, decimals, unit}}")
+                p.append(f"{where}: format deve ser um objeto {{type, decimals, unit}} / {where}: format must be an object {{type, decimals, unit}}")
                 fmt = {}
             ftype = fmt.get("type") or "number"
             if ftype not in KPI_FORMATS:
-                p.append(f"{where}: format.type deve ser um de {', '.join(KPI_FORMATS)}")
+                p.append(f"{where}: format.type deve ser um de {', '.join(KPI_FORMATS)} / {where}: format.type must be one of {', '.join(KPI_FORMATS)}")
                 ftype = "number"
             f2 = {"type": ftype}
             dec = _int(fmt.get("decimals"), 0, 8, f"{where}: format.decimals", p)
@@ -303,20 +303,20 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
         elif typ == "chart":
             ct = b.get("chart_type")
             if ct not in ai.CHART_TYPES:
-                p.append(f"{where}: chart_type deve ser um de {', '.join(ai.CHART_TYPES)}")
+                p.append(f"{where}: chart_type deve ser um de {', '.join(ai.CHART_TYPES)} / {where}: chart_type must be one of {', '.join(ai.CHART_TYPES)}")
             blk["chart_type"] = ct if ct in ai.CHART_TYPES else "line"
             blk["x"] = _key(b.get("x"), f"{where}: x", p)
             ys = b.get("y")
             if isinstance(ys, str):
                 ys = [ys]
             if not isinstance(ys, list) or not ys or len(ys) > ai.MAX_SERIES:
-                p.append(f"{where}: y deve ser uma lista de 1 a {ai.MAX_SERIES} chaves")
+                p.append(f"{where}: y deve ser uma lista de 1 a {ai.MAX_SERIES} chaves / {where}: y must be a list of 1 to {ai.MAX_SERIES} keys")
                 ys = []
             y_keys: list[str] = []
             for y in ys:
                 k = _key(y, f"{where}: y", p)
                 if k and k == blk["x"]:
-                    p.append(f"{where}: x não pode estar também em y")
+                    p.append(f"{where}: x não pode estar também em y / {where}: x cannot also be in y")
                 elif k and k not in y_keys:
                     y_keys.append(k)
             blk["y"] = y_keys
@@ -333,20 +333,20 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
         elif typ == "table":
             cols_in = b.get("columns")
             if not isinstance(cols_in, list) or not cols_in or len(cols_in) > ai.MAX_COLUMNS:
-                p.append(f"{where}: columns deve ser uma lista de 1 a {ai.MAX_COLUMNS} colunas")
+                p.append(f"{where}: columns deve ser uma lista de 1 a {ai.MAX_COLUMNS} colunas / {where}: columns must be a list of 1 to {ai.MAX_COLUMNS} columns")
                 cols_in = []
             cols: list[dict] = []
             for c in cols_in:
                 if not isinstance(c, dict):
-                    p.append(f"{where}: cada coluna deve ser um objeto {{key, label, type}}")
+                    p.append(f"{where}: cada coluna deve ser um objeto {{key, label, type}} / {where}: each column must be an object {{key, label, type}}")
                     continue
                 key = _key(c.get("key"), f"{where}: columns.key", p)
                 if key and any(x["key"] == key for x in cols):
-                    p.append(f"{where}: coluna repetida '{key}'")
+                    p.append(f"{where}: coluna repetida '{key}' / {where}: repeated column '{key}'")
                     continue
                 ctype = c.get("type") or "text"
                 if ctype not in ai.COLUMN_TYPES:
-                    p.append(f"{where}: coluna {key}: type deve ser um de {', '.join(ai.COLUMN_TYPES)}")
+                    p.append(f"{where}: coluna {key}: type deve ser um de {', '.join(ai.COLUMN_TYPES)} / {where}: column {key}: type must be one of {', '.join(ai.COLUMN_TYPES)}")
                     ctype = "text"
                 col = {"key": key, "label": _str(c.get("label"), 40, f"{where}: coluna {key}: label", p) or key,
                        "type": ctype}
@@ -364,12 +364,12 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
             sort = b.get("sort")
             if sort not in (None, {}):
                 if not isinstance(sort, dict):
-                    p.append(f"{where}: sort deve ser {{key, dir}}")
+                    p.append(f"{where}: sort deve ser {{key, dir}} / {where}: sort must be {{key, dir}}")
                 else:
                     sk = _key(sort.get("key"), f"{where}: sort.key", p)
                     sd = sort.get("dir") or "desc"
                     if sd not in ("asc", "desc"):
-                        p.append(f"{where}: sort.dir deve ser asc ou desc")
+                        p.append(f"{where}: sort.dir deve ser asc ou desc / {where}: sort.dir must be asc or desc")
                         sd = "desc"
                     if sk:
                         blk["sort"] = {"key": sk, "dir": sd}
@@ -380,11 +380,11 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
         elif typ == "text":
             md = b.get("markdown")
             if not isinstance(md, str) or not md.strip():
-                p.append(f"{where}: markdown deve ser um texto não vazio")
+                p.append(f"{where}: markdown deve ser um texto não vazio / {where}: markdown must be a non-empty text")
                 md = ""
             md = ai._CTRL.sub("", md.replace("\r\n", "\n")).strip()
             if len(md) > 2000:
-                p.append(f"{where}: markdown longo demais ({len(md)} > 2000 caracteres)")
+                p.append(f"{where}: markdown longo demais ({len(md)} > 2000 caracteres) / {where}: markdown too long ({len(md)} > 2000 characters)")
             blk["markdown"] = md[:2000]
             extra = set(b) - common - {"markdown"}
         else:  # function
@@ -396,16 +396,16 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
                 blk["command"] = ""
             extra = set(b) - common - {"command"}
         if extra:
-            p.append(f"{where}: campos desconhecidos para {typ}: {', '.join(sorted(map(str, extra))[:5])}")
+            p.append(f"{where}: campos desconhecidos para {typ}: {', '.join(sorted(map(str, extra))[:5])} / {where}: unknown fields for {typ}: {', '.join(sorted(map(str, extra))[:5])}")
         blocks.append(blk)
     if len(bindings) > MAX_BINDINGS:
         p.append(f"no máximo {MAX_BINDINGS} fontes de dados distintas por painel (há {len(bindings)}); "
-                 "reuse a mesma route em vários blocos")
+                 f"reuse a mesma route em vários blocos / at most {MAX_BINDINGS} distinct data sources per panel ({len(bindings)} found); reuse the same route in several blocks")
     out["blocks"] = blocks
     if not p and _clip_json(out) > MAX_SPEC_CHARS:
-        p.append(f"spec grande demais (máx. {MAX_SPEC_CHARS} caracteres em JSON)")
+        p.append(f"spec grande demais (máx. {MAX_SPEC_CHARS} caracteres em JSON) / spec too large (max. {MAX_SPEC_CHARS} characters of JSON)")
     if p:
-        raise ValueError("; ".join(dict.fromkeys(p)))
+        raise ValueError(_join_pairs(dict.fromkeys(p), "; "))
     return out
 
 
@@ -447,18 +447,18 @@ def extract(obj, path: str, what: str = "rows"):
         here = ".".join(trail) or "a raiz da resposta"
         if isinstance(cur, dict):
             if seg not in cur:
-                raise ShapeError(f"{what} '{path}': não há '{seg}' em {here}; {describe(cur)}")
+                raise ShapeError(f"{what} '{path}': não há '{seg}' em {here}; {describe(cur)} / {what} '{path}': there is no '{seg}' in {here}; {describe(cur)}")
             cur = cur[seg]
         elif isinstance(cur, list):
             if not _INT.match(seg):
                 raise ShapeError(f"{what} '{path}': em {here} há uma lista de {len(cur)} itens; use um índice "
-                                 f"(0, -1…), não '{seg}'")
+                                 f"(0, -1…), não '{seg}' / {what} '{path}': at {here} there is a list of {len(cur)} items; use an index (0, -1…), not '{seg}'")
             i = int(seg)
             if not -len(cur) <= i < len(cur):
-                raise ShapeError(f"{what} '{path}': índice {i} fora da lista de {len(cur)} itens em {here}")
+                raise ShapeError(f"{what} '{path}': índice {i} fora da lista de {len(cur)} itens em {here} / {what} '{path}': index {i} out of the list of {len(cur)} items at {here}")
             cur = cur[i]
         else:
-            raise ShapeError(f"{what} '{path}': em {here} há {_kind(cur)}, não um objeto ou lista")
+            raise ShapeError(f"{what} '{path}': em {here} há {_kind(cur)}, não um objeto ou lista / {what} '{path}': at {here} there is {_kind(cur)}, not an object or list")
         trail.append(seg)
     return cur
 
@@ -473,11 +473,11 @@ def to_rows(value, path: str) -> list[dict]:
     at = f"rows '{path}'" if path else "a resposta inteira (rows vazio)"
     if isinstance(value, list):
         if not value:
-            raise ShapeError(f"{at}: lista vazia (sem linhas)")
+            raise ShapeError(f"{at}: lista vazia (sem linhas) / {at}: empty list (no rows)")
         objs = [r for r in value if isinstance(r, dict)]
         if not objs:
             raise ShapeError(f"{at}: lista de {len(value)} itens que não são objetos ({describe(value)}); "
-                             "aponte para uma lista de objetos ou um objeto de listas")
+                             f"aponte para uma lista de objetos ou um objeto de listas / {at}: list of {len(value)} items that are not objects ({describe(value)}); point to a list of objects or an object of lists")
         return objs
     if isinstance(value, dict):
         cols = {k: v for k, v in value.items() if isinstance(v, list) and v and all(_scalar(x) for x in v[:50])}
@@ -486,9 +486,11 @@ def to_rows(value, path: str) -> list[dict]:
             keys = [k for k, v in cols.items() if len(v) == n]
             return [{k: value[k][i] for k in keys} for i in range(n)]
         lists = [f"{k} ({_kind(v)})" for k, v in value.items() if isinstance(v, list)]
-        raise ShapeError(f"{at}: é um objeto, não uma lista de linhas; {describe(value)}"
-                         + (f". Listas aqui: {', '.join(lists[:6])}" if lists else ""))
-    raise ShapeError(f"{at}: {describe(value)}, não uma lista de linhas")
+        more = f". Listas aqui: {', '.join(lists[:6])}" if lists else ""
+        more_en = f". Lists here: {', '.join(lists[:6])}" if lists else ""
+        raise ShapeError(f"{at}: é um objeto, não uma lista de linhas; {describe(value)}{more}"
+                         f" / {at}: is an object, not a list of rows; {describe(value)}{more_en}")
+    raise ShapeError(f"{at}: {describe(value)}, não uma lista de linhas / {at}: {describe(value)}, not a list of rows")
 
 
 def _scale(v, where: str, p: list[str]) -> float | None:
@@ -498,7 +500,7 @@ def _scale(v, where: str, p: list[str]) -> float | None:
         return None
     n = _num(v)
     if n is None or n == 0 or not 1e-12 <= abs(n) <= 1e12:
-        p.append(f"{where} deve ser um número finito diferente de zero (multiplicador, ex.: 100 para fração → %)")
+        p.append(f"{where} deve ser um número finito diferente de zero (multiplicador, ex.: 100 para fração → %) / {where} must be a finite non-zero number (multiplier, e.g. 100 for fraction → %)")
         return None
     return n
 
@@ -517,7 +519,9 @@ def _num(v):
 
 
 def _missing_key(rows: list[dict], key: str, what: str) -> str:
-    return f"{what} '{key}' não existe nas linhas; chaves da primeira linha: {', '.join(list(rows[0])[:25])}"
+    ks = ', '.join(list(rows[0])[:25])
+    return (f"{what} '{key}' não existe nas linhas; chaves da primeira linha: {ks} / "
+            f"{what} '{key}' does not exist in the rows; first row keys: {ks}")
 
 
 # ------------------------------------------------------------------ resolve
@@ -526,7 +530,7 @@ def _apply_sec(text: str, sec: str | None, quote: bool = False) -> str:
     if SEC not in text:
         return text
     if not sec:
-        raise LookupError("este painel usa {SEC} e precisa de um ativo (security)")
+        raise LookupError("este painel usa {SEC} e precisa de um ativo (security) / this panel uses {SEC} and needs a security")
     return text.replace(SEC, urllib.parse.quote(sec, safe=":^=._-") if quote else sec)
 
 
@@ -553,7 +557,7 @@ def _run_binding(src: dict, sec: str | None, allow_portfolio: bool) -> dict:
                 if spec else None
             return {"ok": True, "data": out, "src": s, "asof": asof, "personal": bool(spec and spec["personal"])}
         if _SEC_SQL.search(src["sql"]) and not sec:
-            raise LookupError("esta consulta usa :sec e o painel não tem um ativo (security)")
+            raise LookupError("esta consulta usa :sec e o painel não tem um ativo (security) / this query uses :sec and the panel has no security")
         try:
             out = ai.run_sql(src["sql"], src["limit"], allow_portfolio, params={"sec": sec}, max_rows=MAX_SQL_ROWS)
         except PermissionError as e:
@@ -579,11 +583,11 @@ def _kpi(blk: dict, res: dict) -> dict:
     row = extract(res["data"], src.get("rows") or "", "rows")
     if isinstance(row, list):
         if not row:
-            raise ShapeError(f"rows '{src.get('rows') or ''}': lista vazia")
+            raise ShapeError(f"rows '{src.get('rows') or ''}': lista vazia / rows '{src.get('rows') or ''}': empty list")
         row = row[-1]
     value = extract(row, blk["value"], "value")
     if isinstance(value, (dict, list)):
-        raise ShapeError(f"value '{blk['value']}': {describe(value)}; aponte para um número ou texto")
+        raise ShapeError(f"value '{blk['value']}': {describe(value)}; aponte para um número ou texto / value '{blk['value']}': {describe(value)}; point to a number or text")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         value = ai._text(value, 80) if value is not None else None
     else:
@@ -610,7 +614,9 @@ def _chart(blk: dict, res: dict, sec: str | None) -> dict:
         out = ai.clean_chart({"type": blk["chart_type"], "title": _apply_sec(blk.get("title") or "", sec),
                               "units": blk.get("units") or "", "x_key": x, "y_keys": blk["y"], "data": data})
     except ValueError as e:
-        raise ShapeError(f"{e}; chaves da primeira linha: {', '.join(list(rows[0])[:25])}") from None
+        pt, _, en = str(e).partition(" / ")  # e is a "pt / en" pair (or plain text)
+        ks = ', '.join(list(rows[0])[:25])
+        raise ShapeError(f"{pt}; chaves da primeira linha: {ks} / {en or pt}; first row keys: {ks}") from None
     if res.get("src"):
         out["source"] = res["src"]
     return out
@@ -667,11 +673,11 @@ def _block(blk: dict, results: dict, sec: str | None) -> dict:
             return {"markdown": blk["markdown"]}
         if typ == "function":
             if not blk.get("command"):
-                return _err("comando inválido", "shape")
+                return _err("comando inválido / invalid command", "shape")
             return {"command": ai.clean_command(_apply_sec(blk["command"], sec))}
         res = results.get(_binding_key(blk["source"]))
         if res is None or not res.get("ok"):
-            return {k: (res or {}).get(k) for k in ("error", "reason")} if res else _err("fonte não resolvida", "failed")
+            return {k: (res or {}).get(k) for k in ("error", "reason")} if res else _err("fonte não resolvida / source not resolved", "failed")
         if typ == "kpi":
             return _kpi(blk, res)
         return _chart(blk, res, sec) if typ == "chart" else _table(blk, res, sec)
@@ -711,11 +717,25 @@ def resolve(spec, *, security=None, allow_portfolio: bool, panel: dict | None = 
     return {"panel": meta, "spec": spec, "blocks": blocks}
 
 
+def _join_pairs(items, sep: str, pt_prefix: str = "", en_prefix: str = "") -> str:
+    """One "pt / en" message from several "pt / en" items (an item without " / " goes into both halves)."""
+    pt, en = [], []
+    for it in items:
+        a, _, b = str(it).partition(" / ")
+        pt.append(a)
+        en.append(b or a)
+    return pt_prefix + sep.join(pt) + " / " + en_prefix + sep.join(en)
+
+
 def problems(result: dict) -> list[str]:
     """The blocks the model should fix: every error except "personal" (the opt-in is the user's choice; that block
     shows the note and the panel still stands)."""
-    return [f"bloco '{bid}' ({d['reason']}): {d['error'][:400]}" for bid, d in result["blocks"].items()
-            if isinstance(d, dict) and d.get("error") and d.get("reason") != "personal"]
+    out = []
+    for bid, d in result["blocks"].items():
+        if isinstance(d, dict) and d.get("error") and d.get("reason") != "personal":
+            pt, _, en = d["error"].partition(" / ")  # the block's error is a "pt / en" pair (or plain text)
+            out.append(f"bloco '{bid}' ({d['reason']}): {pt[:400]} / block '{bid}' ({d['reason']}): {(en or pt)[:400]}")
+    return out
 
 
 def build(inp, allow_portfolio: bool, names: set[str] | None = None) -> dict:
@@ -725,11 +745,12 @@ def build(inp, allow_portfolio: bool, names: set[str] | None = None) -> dict:
     try:
         clean = clean_spec(spec, names)
     except ValueError as e:
-        raise ValueError(f"spec inválida: {e}") from None
+        pt, _, en = str(e).partition(" / ")  # e is a "pt / en" pair (or plain text)
+        raise ValueError(f"spec inválida: {pt} / invalid spec: {en or pt}") from None
     res = resolve(clean, allow_portfolio=allow_portfolio, names=names)
     bad = problems(res)
     if bad:
-        raise ValueError("o painel não resolveu — " + " | ".join(bad))
+        raise ValueError(_join_pairs(bad, " | ", "o painel não resolveu — ", "the panel did not resolve — "))
     return {"kind": "panel", "draft": uuid.uuid4().hex[:16], **res}
 
 
@@ -737,10 +758,10 @@ def build(inp, allow_portfolio: bool, names: set[str] | None = None) -> dict:
 
 def _row(pid: str):
     if not isinstance(pid, str) or not _ID.match(pid):
-        raise LookupError("painel não encontrado")
+        raise LookupError("painel não encontrado / panel not found")
     r = _db().execute("SELECT * FROM ai_panel WHERE id=?", (pid,)).fetchone()
     if not r:
-        raise LookupError("painel não encontrado")
+        raise LookupError("painel não encontrado / panel not found")
     return r
 
 
@@ -783,15 +804,15 @@ def draft_spec(conv_id: str, draft_id: str) -> dict:
     """The spec of build_panel draft `draft_id` kept in conversation `conv_id`'s transcript outputs; Gone when
     either is missing."""
     if not (isinstance(conv_id, str) and _ID.match(conv_id) and isinstance(draft_id, str) and _ID.match(draft_id)):
-        raise Gone("rascunho não encontrado")
+        raise Gone("rascunho não encontrado / draft not found")
     r = ai._db().execute("SELECT transcript FROM ai_conv WHERE id=?", (conv_id,)).fetchone()
     if not r:
-        raise Gone("conversa não encontrada (apagada?): salve o painel pela Biblioteca (AIP) ou peça de novo ao ASK")
+        raise Gone("conversa não encontrada (apagada?): salve o painel pela Biblioteca (AIP) ou peça de novo ao ASK / conversation not found (deleted?): save the panel from the Library (AIP) or ask ASK again")
     for turn in reversed(json.loads(r["transcript"] or "[]")):
         for o in reversed(turn.get("outputs") or [] if isinstance(turn, dict) else []):
             if isinstance(o, dict) and o.get("kind") == "panel" and o.get("draft") == draft_id and o.get("spec"):
                 return o["spec"]
-    raise Gone("rascunho não encontrado nesta conversa")
+    raise Gone("rascunho não encontrado nesta conversa / draft not found in this conversation")
 
 
 def draft_data(q: dict, conv_id: str, draft_id: str) -> dict:
@@ -832,7 +853,7 @@ def save(body: dict) -> dict:
                          "WHERE id=?", (spec["title"], text, ver, now, conv, pid))
         else:
             if conn.execute("SELECT count(*) FROM ai_panel").fetchone()[0] >= MAX_PANELS:
-                raise ValueError(f"no máximo {MAX_PANELS} painéis salvos; apague algum antes")
+                raise ValueError(f"no máximo {MAX_PANELS} painéis salvos; apague algum antes / at most {MAX_PANELS} saved panels; delete one first")
             pid, ver = uuid.uuid4().hex[:16], 1
             conn.execute("INSERT INTO ai_panel (id, title, spec, version, created, updated, conv_id) VALUES (?,?,?,?,?,?,?)",
                          (pid, spec["title"], text, ver, now, now, conv))

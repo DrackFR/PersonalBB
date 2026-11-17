@@ -93,31 +93,32 @@ def pdf_pages(data: bytes) -> int:
 def _doc(sha: str, kind: str, title: str | None) -> tuple[dict, dict]:
     """(document content block, info) for a stored filing."""
     if not re.fullmatch(r"[0-9a-f]{64}", sha or "") or kind not in docviewer.KINDS:
-        raise ValueError("documento inválido")
+        raise ValueError("documento inválido / invalid document")
     path = docviewer._folder() / f"{sha}.{kind}"
     if not path.exists():
-        raise LookupError("documento não está no cache — abra-o pelo visualizador primeiro")
+        raise LookupError("documento não está no cache — abra-o pelo visualizador primeiro / document is not in the cache — open it in the viewer first")
     data = path.read_bytes()
     title = (title or f"documento {sha[:10]}")[:200]
     if kind == "pdf":
         pages = pdf_pages(data)
         if len(data) > MAX_PDF_BYTES:
-            raise ValueError(f"PDF grande demais para a IA ({len(data) // 1_048_576} MB; limite ~22 MB)")
+            raise ValueError(f"PDF grande demais para a IA ({len(data) // 1_048_576} MB; limite ~22 MB) / PDF too large for the AI ({len(data) // 1_048_576} MB; limit ~22 MB)")
         if pages > MAX_PDF_PAGES:
-            raise ValueError(f"PDF com {pages} páginas (limite {MAX_PDF_PAGES})")
+            raise ValueError(f"PDF com {pages} páginas (limite {MAX_PDF_PAGES}) / PDF has {pages} pages (limit {MAX_PDF_PAGES})")
         block = {"type": "document", "title": title, "citations": {"enabled": True},
                  "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(data).decode("ascii")}}
         return block, {"kind": "pdf", "pages": pages, "bytes": len(data)}
     if kind in ("html", "xml", "txt"):
         text = html_text(data) if kind in ("html", "xml") else data.decode("utf-8", "replace")
         if len(text) > MAX_TEXT_CHARS:
-            raise ValueError(f"texto longo demais para a IA ({len(text):,} caracteres)")
+            raise ValueError(f"texto longo demais para a IA ({len(text):,} caracteres) / text too long for the AI ({len(text):,} characters)")
         if not text.strip():
-            raise ValueError("documento sem texto extraível")
+            raise ValueError("documento sem texto extraível / document has no extractable text")
         block = {"type": "document", "title": title, "citations": {"enabled": True},
                  "source": {"type": "text", "media_type": "text/plain", "data": text}}
         return block, {"kind": "text", "chars": len(text), "bytes": len(data)}
-    raise ValueError("a IA lê PDF, HTML e texto; este arquivo é " + kind)
+    raise ValueError("a IA lê PDF, HTML e texto; este arquivo é " + kind
+                     + " / the AI reads PDF, HTML and text; this file is " + kind)
 
 
 def render(msg: dict) -> dict:
@@ -178,7 +179,7 @@ def summary(body: dict) -> dict:
            "messages": [{"role": "user", "content": [block, {"type": "text", "text": SUMMARY_PROMPT}]}]}
     msg = ai.call("doc_summary", req, ref=sha)
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("o modelo recusou resumir este documento")
+        raise ValueError("o modelo recusou resumir este documento / the model refused to summarize this document")
     out = {**render(msg), **info, "sha": sha, "model": msg.get("model"), "generated_at": now_iso(),
            "cost": round(msg["_cost"], 4), "note": ai.NOTE_AI, "truncated": msg.get("stop_reason") == "max_tokens"}
     store.kv_set(key, json.dumps(out, ensure_ascii=False))
@@ -191,7 +192,7 @@ def ask_doc(body: dict) -> dict:
     s = ai.settings()
     question = (body.get("question") or "").strip()
     if not question:
-        raise ValueError("escreva a pergunta")
+        raise ValueError("escreva a pergunta / type the question")
     block, info = _doc(body.get("sha", ""), body.get("kind", ""), body.get("title"))
     block["cache_control"] = {"type": "ephemeral"}
     prompt = ("Responda à pergunta usando apenas este documento, em português, de forma direta, citando as passagens. "
@@ -200,7 +201,7 @@ def ask_doc(body: dict) -> dict:
            "messages": [{"role": "user", "content": [block, {"type": "text", "text": prompt}]}]}
     msg = ai.call("doc_qa", req, ref=body.get("sha"))
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("o modelo recusou responder")
+        raise ValueError("o modelo recusou responder / the model refused to answer")
     return {**render(msg), **info, "model": msg.get("model"), "cost": round(msg["_cost"], 4), "note": ai.NOTE_AI,
             "cache_read": (msg.get("usage") or {}).get("cache_read_input_tokens", 0)}
 
@@ -236,7 +237,8 @@ def news_brief(body: dict) -> dict:
     if terms:
         rows = [r for r in rows if newsfeed.matches({**r, "tickers": json.loads(r.get("tickers") or "[]")}, terms)][:120]
     if not rows:
-        raise LookupError("nenhuma notícia no período" + (f" para {ticker}" if ticker else ""))
+        raise LookupError("nenhuma notícia no período" + (f" para {ticker}" if ticker else "")
+                          + " / no news in the period" + (f" for {ticker}" if ticker else ""))
     listing = "\n".join(f"[{i}] {r['at'][:16]} · {r['source']} · {r['title']}" + (f" — {r['summary'][:300]}" if r.get("summary") else "")
                         for i, r in enumerate(rows, 1))
     prompt = (f"Abaixo estão {len(rows)} manchetes (título e lead) das últimas {hours} h"
@@ -405,7 +407,7 @@ def _rank_batch(batch: list[dict], lang: str) -> tuple[dict, float]:
     try:
         rows = json.loads(ai.text_of(msg)).get("items") or []
     except ValueError:
-        raise ValueError("a IA devolveu uma classificação inválida") from None
+        raise ValueError("a IA devolveu uma classificação inválida / the AI returned an invalid classification") from None
     got = {}
     for r in rows:
         n = r.get("n")
@@ -455,7 +457,7 @@ def _translate_batch(batch: list[dict], lang: str) -> tuple[dict, float]:
     try:
         rows = json.loads(ai.text_of(msg)).get("items") or []
     except ValueError:
-        raise ValueError("a IA devolveu uma tradução inválida") from None
+        raise ValueError("a IA devolveu uma tradução inválida / the AI returned an invalid translation") from None
     out = {}
     for r in rows:
         n = r.get("n")
@@ -634,7 +636,7 @@ def nl_sql(body: dict) -> dict:
     s = ai.settings()
     question = (body.get("question") or "").strip()
     if not question:
-        raise ValueError("escreva a pergunta")
+        raise ValueError("escreva a pergunta / type the question")
     tables = sql_schema_text(ql.schema(counts=False), bool(s["allow_portfolio"]))
     system = [{"type": "text", "cache_control": {"type": "ephemeral"}, "text":
                "You write one read-only SQLite SELECT (or WITH … SELECT) for the PersonalBB QL console. Use only the "
@@ -648,7 +650,7 @@ def nl_sql(body: dict) -> dict:
     try:
         d = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA não devolveu SQL válido; reformule a pergunta") from None
+        raise ValueError("a IA não devolveu SQL válido; reformule a pergunta / the AI did not return valid SQL; rephrase the question") from None
     try:
         ql.check_sql(d.get("sql") or "")
         valid = None

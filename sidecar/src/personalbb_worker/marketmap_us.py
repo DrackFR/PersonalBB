@@ -87,7 +87,7 @@ def _snapshot(code: str, force: bool = False) -> tuple[dict, str | None]:
         _, rows = tvs.scan("america", COLUMNS, [], sort="market_cap_basic", desc=True, limit=1000, usd=False,
                            symbols={"symbolset": [spec["set"]]})
         if not rows:
-            raise SourceError(tvs.SOURCE, f"nenhum membro devolvido para {spec['name']} (o conjunto do índice mudou?)")
+            raise SourceError(tvs.SOURCE, f"nenhum membro devolvido para {spec['name']} (o conjunto do índice mudou?) / no member returned for {spec['name']} (did the index set change?)")
     except SourceError as e:
         if not hit:
             raise

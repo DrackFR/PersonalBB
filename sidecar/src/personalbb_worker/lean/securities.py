@@ -412,7 +412,7 @@ class Portfolio(SymbolDict):
     def __getitem__(self, k):
         sec = self._sec.get(k)
         if sec is None:
-            raise KeyError(f"{k} is not in the portfolio (subscribe it with add_equity / add_forex / add_crypto first)")
+            raise KeyError(f"{k} is not in the portfolio (subscribe it with add_equity, add_forex or add_crypto first)")
         return sec.holdings
 
     def __contains__(self, k):

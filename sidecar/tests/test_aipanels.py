@@ -163,7 +163,7 @@ class PathTest(unittest.TestCase):
         big = {f"key_{i}": i for i in range(200)}
         with self.assertRaises(aipanels.ShapeError) as cm:
             aipanels.extract(big, "nope")
-        self.assertLess(len(str(cm.exception)), 520)  # clipped
+        self.assertLess(len(str(cm.exception)), 1000)  # clipped (describe() is cut at 400 characters in each of the pt / en halves)
         self.assertIn("+175", aipanels.describe(big, 10_000))
 
     def test_rows(self):

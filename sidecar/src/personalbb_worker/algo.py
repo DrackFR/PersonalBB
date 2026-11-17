@@ -124,7 +124,7 @@ def parse_params(body: dict) -> dict:
     if uni:
         from .lean.universes import B3_POOLS
         if uni not in B3_POOLS | {"US100", "B3PIT"}:
-            raise ValueError(f"universe: US100, B3PIT ou um índice B3 ({', '.join(sorted(B3_POOLS))})")
+            raise ValueError(f"universe: US100, B3PIT ou um índice B3 ({', '.join(sorted(B3_POOLS))}) / universe: US100, B3PIT or a B3 index ({', '.join(sorted(B3_POOLS))})")
         p["universe"] = uni
     oreq = body.get("option_requests")
     if oreq not in (None, ""):
@@ -509,7 +509,7 @@ def h_job(q, jid):
     """Job status and progress; the result once done (result=0 to poll without it)."""
     job = _jobs.get(jid)
     if job is None:
-        raise LookupError(f"job {jid} não encontrado / not found (o worker reiniciou? / worker restarted?)")
+        raise LookupError(f"job {jid} não encontrado (o worker reiniciou?) / job {jid} not found (worker restarted?)")
     return _public(job, (q.get("result") or "1") not in ("0", "false"))
 
 

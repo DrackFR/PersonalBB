@@ -275,7 +275,7 @@ def record(ticker: str) -> dict:
     else:
         rec = _brazil(t)
     if len(rec["dates"]) < 2:
-        raise LookupError(f"{t}: sem histórico de preços")
+        raise LookupError(f"{t}: sem histórico de preços / {t}: no price history")
     return {**rec, "ticker": t}
 
 
@@ -299,7 +299,7 @@ def h_tr(q, ticker):
 def h_tra(q):
     tickers = list(dict.fromkeys(t.strip().upper() for t in (q.get("tickers") or "").replace(" ", ",").split(",") if t.strip()))
     if not tickers:
-        raise ValueError("informe ao menos um ticker")
+        raise ValueError("informe ao menos um ticker / provide at least one ticker")
     tickers, period, today = tickers[:MAX_TICKERS], _period(q), date.today()
 
     recs = {}

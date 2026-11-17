@@ -504,7 +504,7 @@ def run_build(refresh: bool = False, previous: bool | None = None) -> None:
 
 def start_build(refresh: bool = False, previous: bool | None = None) -> dict:
     if not _job_lock.acquire(blocking=False):
-        return {**status(), "started": False, "message": "já existe uma construção em andamento"}
+        return {**status(), "started": False, "message": "já existe uma construção em andamento / a build is already in progress"}
     with _state_lock:
         _job.clear()
         _job.update(state="running", phase="starting", started_at=now_iso(), bytes_done=0, bytes_total=0, rows=0,
@@ -589,11 +589,11 @@ def us_symbol(ticker: str) -> str:
     if t.endswith(".US") or t.endswith(" US"):
         t = t[:-3]
     elif "." in t and t.rsplit(".", 1)[1] in ("SA", "YF", "CRYPTO", "CR", "PERP", "CIX", "BR"):
-        raise ValueError(f"{ticker}: 13F cobre só ações listadas nos EUA (ex.: AAPL US)")
+        raise ValueError(f"{ticker}: 13F cobre só ações listadas nos EUA (ex.: AAPL US) / {ticker}: 13F covers only US-listed stocks (e.g. AAPL US)")
     if _BR.match(t) or t.endswith(".SA"):
         raise ValueError(f"{ticker}: 13F cobre só ações listadas nos EUA (ex.: AAPL US); para B3 use HDS / FHLD")
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9.\-/]{0,9}", t):
-        raise ValueError(f"{ticker}: ticker inválido (ex.: AAPL US)")
+        raise ValueError(f"{ticker}: ticker inválido (ex.: AAPL US) / {ticker}: invalid ticker (e.g. AAPL US)")
     return t
 
 
@@ -601,12 +601,12 @@ def _cusip(conn, ticker: str, override: str | None, period: str | None) -> tuple
     if override:
         c = override.strip().upper()
         if not _CUSIP.match(c):
-            raise ValueError(f"{override}: CUSIP inválido (9 caracteres, ex.: 037833100)")
+            raise ValueError(f"{override}: CUSIP inválido (9 caracteres, ex.: 037833100) / {override}: invalid CUSIP (9 characters, e.g. 037833100)")
         return c, "manual"
     key = src.symbol_key(ticker)
     cands = [r["cusip"] for r in conn.execute("SELECT cusip FROM f13_ftd WHERE skey = ? ORDER BY last_date DESC", (key,))]
     if not cands:
-        raise LookupError(f"{ticker}: CUSIP não encontrado nos arquivos de fails-to-deliver da SEC; informe ?cusip=")
+        raise LookupError(f"{ticker}: CUSIP não encontrado nos arquivos de fails-to-deliver da SEC; informe ?cusip= / {ticker}: CUSIP not found in the SEC fails-to-deliver files; provide ?cusip=")
     for c in cands:  # a reused symbol: the CUSIP that 13F filers actually report this quarter
         if conn.execute("SELECT 1 FROM f13_holding h JOIN f13_submission s ON s.id = h.sub_id WHERE h.cusip = ? "
                         "AND s.effective = 1 AND s.period = ? LIMIT 1", (c, period)).fetchone():
@@ -740,10 +740,10 @@ def manager(cik: int, limit: int = 50, period: str | None = None) -> dict:
             name = conn.execute("SELECT manager, form FROM f13_submission WHERE cik = ? ORDER BY filing_date DESC", (cik,)).fetchone()
             if name and conn.execute("SELECT 1 FROM f13_submission WHERE cik = ? AND effective = 1", (cik,)).fetchone():
                 raise LookupError(f"CIK {cik} ({name['manager']}): só emendas NEW HOLDINGS na base, sem o 13F-HR original "
-                                  "(construa com o trimestre anterior)")
+                                  f"(construa com o trimestre anterior) / CIK {cik} ({name['manager']}): only NEW HOLDINGS amendments in the database, without the original 13F-HR (build with the previous quarter)")
             if name:
-                raise LookupError(f"CIK {cik} ({name['manager']}): sem 13F-HR com posições na base ({name['form']})")
-            raise LookupError(f"CIK {cik}: nenhum 13F na base (gestoras com > US$100M; confira o CIK)")
+                raise LookupError(f"CIK {cik} ({name['manager']}): sem 13F-HR com posições na base ({name['form']}) / CIK {cik} ({name['manager']}): no 13F-HR with positions in the database ({name['form']})")
+            raise LookupError(f"CIK {cik}: nenhum 13F na base (gestoras com > US$100M; confira o CIK) / CIK {cik}: no 13F in the database (managers with > US$100M; check the CIK)")
         per = period if period in periods else periods[0]
         want = _prev_quarter(per)  # only the adjacent quarter counts as "previous"
         prev_per = next((p for p in periods if p[:7] == want), None)

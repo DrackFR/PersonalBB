@@ -24,9 +24,9 @@ def _years(q, default: int, top: int = MAX_YEARS) -> int:
     try:
         y = int(q.get("years") or default)
     except ValueError:
-        raise ValueError(f"years: inteiro de 1 a {top}") from None
+        raise ValueError(f"years: inteiro de 1 a {top} / years: integer from 1 to {top}") from None
     if not 1 <= y <= top:
-        raise ValueError(f"years: inteiro de 1 a {top}")
+        raise ValueError(f"years: inteiro de 1 a {top} / years: integer from 1 to {top}")
     return y
 
 
@@ -169,7 +169,7 @@ def h_anp(q):
     """ANP weekly retail fuel prices. q: uf= BR or a state (default BR); years= 1–20 (default 2)"""
     uf = (q.get("uf") or anp.BR).upper()
     if uf != anp.BR and uf not in anp.UFS:
-        raise ValueError(f"uf: BR ou {' '.join(anp.UFS)}")
+        raise ValueError(f"uf: BR ou {' '.join(anp.UFS)} / uf: BR or {' '.join(anp.UFS)}")
     got = anp.weekly(_years(q, 2, 20))
     view = anp_view(got["cells"], uf)
     return {"uf": uf, "ufs": [anp.BR, *anp.UFS], "products": [{"id": k, "label": list(v)} for k, v in anp.PRODUCTS.items()
@@ -199,7 +199,7 @@ def h_caged(q):
     """Formal employment (CAGED via BCB SGS 28763): stock, monthly balance, 12-month sum. q: years= 1–30 (default 5)"""
     got = caged.stock(_years(q, 5))
     if not got["obs"] and got.get("error"):
-        raise LookupError(f"CAGED (SGS {caged.CODE}) indisponível: {got['error']}")
+        raise LookupError(f"CAGED (SGS {caged.CODE}) indisponível: {got['error']} / CAGED (SGS {caged.CODE}) unavailable: {got['error']}")
     return {"label": list(caged.LABEL), "note": caged.NOTE, "code": caged.CODE, **caged_view(got["obs"]),
             "fixture": got["fixture"], "meta": got["meta"]}
 
@@ -218,7 +218,7 @@ def td_history(titles: dict, slug: str | None, start: str | None, end: str | Non
         return {"titles": sorted(cat, key=lambda x: (x["name"], x["maturity"]))}
     key = slug.strip().lower()
     if key not in titles:
-        raise LookupError(f"título não encontrado no histórico do Tesouro Direto: {slug}")
+        raise LookupError(f"título não encontrado no histórico do Tesouro Direto: {slug} / bond not found in the Tesouro Direto history: {slug}")
     t = titles[key]
     lo, hi = start or "0000", end or "9999"
     rows = [_row(d, t["rows"][d]) for d in sorted(t["rows"]) if lo <= d <= hi]
@@ -229,7 +229,7 @@ def td_curve(titles: dict, day: str) -> dict:
     """Every title offered on the latest base date on or before `day` (the TD curve as it stood then)."""
     base = max((d for t in titles.values() for d in t["rows"] if d <= day), default=None)
     if base is None:
-        raise LookupError(f"sem preços do Tesouro Direto até {day}")
+        raise LookupError(f"sem preços do Tesouro Direto até {day} / no Tesouro Direto prices up to {day}")
     rows = [{"symbol": k, "name": t["name"], "kind": t["kind"], "maturity": t["maturity"],
              "years": (date.fromisoformat(t["maturity"]) - date.fromisoformat(base)).days / 365.25, **_row(base, t["rows"][base])}
             for k, t in titles.items() if base in t["rows"] and t["maturity"] > base]
@@ -243,7 +243,7 @@ def _iso(q, k: str) -> str | None:
     try:
         return date.fromisoformat(v).isoformat()
     except ValueError:
-        raise ValueError(f"{k}: data AAAA-MM-DD") from None
+        raise ValueError(f"{k}: data AAAA-MM-DD / {k}: date YYYY-MM-DD") from None
 
 
 def h_td_history(q):

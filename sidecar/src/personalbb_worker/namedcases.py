@@ -42,7 +42,7 @@ class NamedCases:
         if self.upper:
             n = n.upper()
         if not n or not self.rx.fullmatch(n):
-            raise ValueError(f"nome inválido ({self.hint})")
+            raise ValueError(f"nome inválido ({self.hint}) / invalid name ({self.hint})")
         return n
 
     def _load(self, r: dict) -> dict:
@@ -57,17 +57,17 @@ class NamedCases:
     def save(self, raw_name, payload: dict, summary: dict | None = None, base_version=None, note=None) -> dict:
         name = self.name(raw_name)
         if not isinstance(payload, dict):
-            raise ValueError("definição deve ser um objeto")
+            raise ValueError("definição deve ser um objeto / definition must be an object")
         conn = self._db()
         for _ in range(3):
             latest = conn.execute(f"SELECT MAX(version) FROM {self.table} WHERE name=?", (name,)).fetchone()[0] or 0
             if latest == 0:
                 n = conn.execute(f"SELECT COUNT(DISTINCT name) FROM {self.table}").fetchone()[0]
                 if n >= MAX_NAMES:
-                    raise ValueError(f"limite de {MAX_NAMES} nomes salvos — apague algum")
+                    raise ValueError(f"limite de {MAX_NAMES} nomes salvos — apague algum / limit of {MAX_NAMES} saved names — delete one")
             if base_version not in (None, "") and int(base_version) != latest:
                 raise ValueError(f"conflito: '{name}' já está na versão {latest} (você editou a {int(base_version)}) — "
-                                 "recarregue ou salve com outro nome; nada foi sobrescrito")
+                                 f"recarregue ou salve com outro nome; nada foi sobrescrito / conflict: '{name}' is already at version {latest} (you edited {int(base_version)}) — reload or save under another name; nothing was overwritten")
             created = now_iso()
             try:
                 cur = conn.execute(
@@ -81,7 +81,7 @@ class NamedCases:
                         "previous_versions": latest, "summary": summary}
             except sqlite3.IntegrityError:
                 conn.rollback()  # a concurrent save took this version number: take the next one
-        raise ValueError("não foi possível gravar (concorrência)")
+        raise ValueError("não foi possível gravar (concorrência) / could not save (concurrency)")
 
     def get(self, raw_name, version=None) -> dict:
         name = self.name(raw_name)
@@ -91,7 +91,7 @@ class NamedCases:
         else:
             r = conn.execute(f"SELECT * FROM {self.table} WHERE name=? ORDER BY version DESC LIMIT 1", (name,)).fetchone()
         if not r:
-            raise LookupError(f"'{name}' não encontrado")
+            raise LookupError(f"'{name}' não encontrado / '{name}' not found")
         return self._load(r)
 
     def versions(self, raw_name) -> list[dict]:
@@ -118,5 +118,5 @@ class NamedCases:
         n = conn.execute(f"DELETE FROM {self.table} WHERE name=?", (name,)).rowcount
         conn.commit()
         if not n:
-            raise LookupError(f"'{name}' não encontrado")
+            raise LookupError(f"'{name}' não encontrado / '{name}' not found")
         return {"ok": True, "name": name, "deleted_versions": n}

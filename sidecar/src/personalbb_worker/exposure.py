@@ -288,7 +288,7 @@ def h_expo(q):
         return {"empty": True, "excluded": book["excluded"]}
     priced, closes = book["priced"], book["closes"]
     if not priced:
-        raise LookupError("nenhuma posição com preço")
+        raise LookupError("nenhuma posição com preço / no position with a price")
     tickers = [h["ticker"] for h in priced]
     try:
         groups = sectorgroups.group_of(tickers)

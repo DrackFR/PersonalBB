@@ -83,7 +83,7 @@ def _int(q, k, default, lo, hi):
     try:
         v = int(float(q.get(k) or default))
     except (TypeError, ValueError):
-        raise ValueError(f"{k} deve ser um número") from None
+        raise ValueError(f"{k} deve ser um número / {k} must be a number") from None
     return max(lo, min(hi, v))
 
 
@@ -91,7 +91,7 @@ def _float(q, k, default):
     try:
         return float(q.get(k)) if q.get(k) not in (None, "") else default
     except (TypeError, ValueError):
-        raise ValueError(f"{k} deve ser um número") from None
+        raise ValueError(f"{k} deve ser um número / {k} must be a number") from None
 
 
 def _flag(q, k) -> bool:
@@ -269,7 +269,7 @@ def _find_chain(m: Meta, name: str) -> dict | None:
 def chain_detail(m: Meta, name: str) -> dict:
     c = _find_chain(m, name)
     if not c:
-        raise LookupError(f"{name}: rede não encontrada no DefiLlama")
+        raise LookupError(f"{name}: rede não encontrada no DefiLlama / {name}: chain not found on DefiLlama")
     h = chain_history(m, c["name"])
     head = dl.changes(h)
     prots = []
@@ -334,10 +334,10 @@ def protocol_detail(m: Meta, slug: str) -> dict:
             raw = dl.fetch_protocol(slug)
         except SourceError as e:
             if e.status in (400, 404):
-                raise LookupError(f"{slug}: protocolo não encontrado no DefiLlama") from None
+                raise LookupError(f"{slug}: protocolo não encontrado no DefiLlama / {slug}: protocol not found on DefiLlama") from None
             raise
         if not isinstance(raw, dict) or not raw.get("name"):
-            raise LookupError(f"{slug}: protocolo não encontrado no DefiLlama")
+            raise LookupError(f"{slug}: protocolo não encontrado no DefiLlama / {slug}: protocol not found on DefiLlama")
         d = dl.parse_protocol(raw)
         d["slug"] = d["slug"] or slug
         return d
@@ -394,7 +394,7 @@ def h_stablecoin(q, sid):
     key = urllib.parse.unquote(sid)
     row = next((r for r in rows if r["id"] == key), None) or next((r for r in rows if dl.norm(r["symbol"]) == dl.norm(key)), None)
     if not row:
-        raise LookupError(f"{key}: stablecoin não encontrada no DefiLlama")
+        raise LookupError(f"{key}: stablecoin não encontrada no DefiLlama / {key}: stablecoin not found on DefiLlama")
     return m.out(stable_detail(m, row))
 
 
@@ -415,13 +415,13 @@ def _overview_handler(kind: str, q) -> dict:
     if kind == "fees":
         typ = (q.get("type") or "fees").lower()
         if typ not in ("fees", "revenue"):
-            raise ValueError("type deve ser fees ou revenue")
+            raise ValueError("type deve ser fees ou revenue / type must be fees or revenue")
         dt = "dailyRevenue" if typ == "revenue" else None
     try:
         o = overview_data(m, kind, chain, dt)
     except SourceError as e:
         if chain and e.status in (400, 404, 500):
-            raise LookupError(f"{chain}: DefiLlama não tem {('volume de DEX' if kind == 'dexs' else 'taxas')} para esta rede") from None
+            raise LookupError(f"{chain}: DefiLlama não tem {('volume de DEX' if kind == 'dexs' else 'taxas')} para esta rede / {chain}: DefiLlama has no {('DEX volume' if kind == 'dexs' else 'fees')} for this chain") from None
         raise
     n = _int(q, "n", 150, 10, 1000)
     rows = o["rows"]
@@ -462,7 +462,7 @@ def h_yields(q):
     proj = (q.get("project") or "").strip().lower()
     sort = (q.get("sort") or "apy").lower()
     if sort not in SORTS:
-        raise ValueError("sort deve ser apy, tvl, chg_7d ou mean_30d")
+        raise ValueError("sort deve ser apy, tvl, chg_7d ou mean_30d / sort must be apy, tvl, chg_7d or mean_30d")
     sel = [r for r in pools if r["tvl"] >= floor and r["apy"] is not None
            and (not _flag(q, "stable") or r["stable"]) and (not chain or dl.norm(r["chain"]) == chain)
            and (not proj or (r["project"] or "").lower() == proj) and (not _flag(q, "no_il") or not r["il_risk"])
@@ -499,7 +499,7 @@ def h_detail(q, term):
     raw = urllib.parse.unquote(term).strip()
     k = dl.norm(raw)
     if not k:
-        raise ValueError("termo vazio")
+        raise ValueError("termo vazio / empty term")
     if _find_chain(m, raw):
         return m.out({**chain_detail(m, raw), "caveats": CAVEATS})
     prots = m.guard("protocols", lambda: protocol_list(m), []) or []
@@ -527,7 +527,7 @@ def h_detail(q, term):
             d = protocol_detail(m, raw.lower().replace(" ", "-"))
             return m.out({**d, "caveats": CAVEATS})
         except LookupError:
-            raise LookupError(f"{raw}: não é rede, protocolo nem stablecoin conhecida do DefiLlama") from None
+            raise LookupError(f"{raw}: não é rede, protocolo nem stablecoin conhecida do DefiLlama / {raw}: not a known chain, protocol or stablecoin on DefiLlama") from None
     d = protocol_detail(m, slug)
     return m.out({**d, "caveats": CAVEATS})
 

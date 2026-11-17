@@ -215,7 +215,7 @@ def h_copom_doc(q, kind, n):
     def fetch():
         rows = get_json(f"{BCB_API}/{path}?nro_reuniao={int(n)}", bcb_site.SOURCE, timeout=60).get("conteudo") or []
         if not rows:
-            raise LookupError(f"Copom: {kind} da reunião {n} não encontrado")
+            raise LookupError(f"Copom: {kind} da reunião {n} não encontrado / Copom: {kind} of meeting {n} not found")
         r = rows[0]
         body = r.get("textoComunicado") if kind == "comunicado" else r.get("textoAta")
         return {"kind": kind, "meeting": int(n), "date": (r.get("dataReferencia") or "")[:10],

@@ -255,7 +255,7 @@ class BreakerTest(NetCase):
             fake = self.opener(exc)
             with self.assertRaises(net.SourceError) as cm:
                 net.get_bytes(url, self.source)
-            self.assertEqual(str(cm.exception), f"{self.source}: URL inválida")
+            self.assertEqual(str(cm.exception), f"{self.source}: URL inválida / invalid URL")
             self.assertNotIn("SECRET", str(cm.exception) + str(self.stats()["last_error"]))
             self.assertEqual(len(fake.requests), 1)
         self.assertEqual(self.sleeps, [])

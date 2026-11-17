@@ -242,7 +242,7 @@ def fit(x: list[float], k: int = K_DEFAULT, max_iter: int = MAX_ITER, tol: float
     """Gaussian HMM by Baum–Welch. Returns {means, vars, A, pi, gamma (rows), ll, iterations, converged}."""
     T = len(x)
     if T < 10 * k:
-        raise ValueError(f"poucos retornos ({T}) para {k} estados")
+        raise ValueError(f"poucos retornos ({T}) para {k} estados / too few returns ({T}) for {k} states")
     nat = native.module()
     got = nat.regimes_prepare(x, CLIP_MADS) if nat is not None else None
     if got is not None:
@@ -251,11 +251,11 @@ def fit(x: list[float], k: int = K_DEFAULT, max_iter: int = MAX_ITER, tol: float
         x, mask = _prepare(x)
         n_obs, tot_v = sum(mask), None
     if n_obs < 10 * k:
-        raise ValueError(f"poucos retornos não nulos ({n_obs}) para {k} estados")
+        raise ValueError(f"poucos retornos não nulos ({n_obs}) para {k} estados / too few non-null returns ({n_obs}) for {k} states")
     if tot_v is None:
         tot_v = _observed_var(x, mask, n_obs)
     if tot_v <= 0:
-        raise ValueError("série sem variação")
+        raise ValueError("série sem variação / series with no variation")
     floor = max(VAR_FLOOR * tot_v, 1e-14)
     means, vars_, A, pi = _init_params(x, k, kmeans_init(x, k, window), floor)
     em = nat.hmm_em if nat is not None else _em
@@ -509,7 +509,7 @@ def _int(q, key, default, lo, hi):
     if v is None or v == "":
         return default
     if not str(v).isdigit() or not lo <= int(v) <= hi:
-        raise ValueError(f"{key} deve ser um inteiro entre {lo} e {hi}")
+        raise ValueError(f"{key} deve ser um inteiro entre {lo} e {hi} / {key} must be an integer between {lo} and {hi}")
     return int(v)
 
 
@@ -530,7 +530,7 @@ def h_regm(q, ticker):
     need = (30 if freq == "D" else 15) * k
     if len(ds) - 1 < need:
         raise ValueError(f"histórico curto: {max(len(ds) - 1, 0)} retornos; {need} necessários para {k} estados "
-                         f"({'diário' if freq == 'D' else 'semanal'})")
+                         f"({'diário' if freq == 'D' else 'semanal'}) / short history: {max(len(ds) - 1, 0)} returns; {need} needed for {k} states ({'daily' if freq == 'D' else 'weekly'})")
     closes = [c[d] for d in ds]
     key = f"regm:v2:{t}:{freq}:{years}:{k}:{ds[-1]}:{len(ds)}:{closes[-1]:.6g}"
     data, ingested, _ = kvcache.cached(key, CACHE_TTL, lambda: analyse(ds, closes, k, freq))

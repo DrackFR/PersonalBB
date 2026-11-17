@@ -113,7 +113,7 @@ register({
       paint();
       v.body.replaceChildren(holder);
       v.setExport(() => tableExport(`${v.ctx.security}_docs`, d.items, cols));
-      v.status({ source: d.meta?.source === "FIXTURE (sintético)" ? "FIXTURE" : "CVM IPE", ingested: d.meta?.fetched_at,
+      v.status({ source: String(d.meta?.source ?? "").startsWith("FIXTURE") ? "FIXTURE" : "CVM IPE", ingested: d.meta?.fetched_at,
                  ...sourceBadge(d.meta?.source, d.meta?.fetched_at, 60 * 24) });
     } catch (e) {
       showError(v, e);

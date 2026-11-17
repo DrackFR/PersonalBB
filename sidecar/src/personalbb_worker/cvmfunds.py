@@ -321,7 +321,7 @@ def _ingest_reg(key: str, zsrc, meta: dict) -> dict:
     with zipfile.ZipFile(zsrc) as z:
         fundo, classe = src.member(z, "registro_fundo"), src.member(z, "registro_classe")
         if not fundo or not classe:
-            raise SourceError(src.SOURCE, "cadastro de fundos sem registro_fundo/registro_classe")
+            raise SourceError(src.SOURCE, "cadastro de fundos sem registro_fundo/registro_classe / fund registry without registro_fundo/registro_classe")
         funds, by_id = _reg_funds(z, fundo)
         rows = {**funds, **_reg_classes(z, classe, by_id)}   # a class row is more specific than its fund's
     conn = db()
@@ -372,7 +372,7 @@ def _cda_scan(z: zipfile.ZipFile) -> dict:
     n_funds = len(funds)
     names = src.members(z, "_BLC_4_")
     if not names:
-        raise SourceError(src.SOURCE, "CDA sem o bloco 4 (ações)")
+        raise SourceError(src.SOURCE, "CDA sem o bloco 4 (ações) / CDA without block 4 (equities)")
     acc: dict[tuple[str, str, str], list[float]] = {}
     labels: dict[str, str] = {}
     owner: dict[str, str] = {}
@@ -607,7 +607,7 @@ def _summary(rows: list[dict], shorts: list[dict], managers: list[dict], with_pr
 def holders(query: str, period: str | None = None, months: int = KEEP_POSITIONS, budget: int = 2, force: bool = False) -> dict:
     q = query.strip().upper()
     if not (_TICKER.match(q) or _ISIN.match(q)):
-        raise ValueError(f"{query}: informe um ticker (PETR4, TAEE11) ou um ISIN (BRPETRACNPR6)")
+        raise ValueError(f"{query}: informe um ticker (PETR4, TAEE11) ou um ISIN (BRPETRACNPR6) / {query}: enter a ticker (PETR4, TAEE11) or an ISIN (BRPETRACNPR6)")
     pub = src.published("cda", force)
     keys = pub["keys"]
     months = max(KEEP_POSITIONS, min(int(months), HIST_MAX))
@@ -627,7 +627,7 @@ def holders(query: str, period: str | None = None, months: int = KEEP_POSITIONS,
     partial = held[0] if len(held) > 1 and (marks[held[0]]["n_funds"] or 0) < PARTIAL_FUNDS * (marks[held[1]]["n_funds"] or 0) else None
     cur = (period or "").replace("-", "") or (held[1] if partial else held[0])
     if cur not in held:
-        raise ValueError(f"mês {period} não carregado; disponíveis: {', '.join(_ym(k) for k in held)}")
+        raise ValueError(f"mês {period} não carregado; disponíveis: {', '.join(_ym(k) for k in held)} / month {period} not loaded; available: {', '.join(_ym(k) for k in held)}")
     prev = next((k for k in held if k < cur), None)
     code, isin, label = _resolve_code(q, sorted(marks))
     now = {r["cnpj"]: r for r in _q(_POS_SQL, (code, cur))}
@@ -756,7 +756,7 @@ def _ingest_diario(key: str, zsrc, meta: dict) -> dict:
     with zipfile.ZipFile(zsrc) as z:
         name = src.member(z, "inf_diario_fi")
         if not name:
-            raise SourceError(src.SOURCE, f"inf_diario_fi_{key}.zip sem o CSV do informe")
+            raise SourceError(src.SOURCE, f"inf_diario_fi_{key}.zip sem o CSV do informe / inf_diario_fi_{key}.zip without the report CSV")
         with src.Csv(z, name, src.FI_ALIASES) as c:
             acc, last = _diario_scan(c, key)
             bad = c.bad
@@ -871,13 +871,13 @@ def flows(group: str = "classe", classe: str | None = None, gestor: str | None =
           n: int = 30, budget: int = 3, force: bool = False) -> dict:
     group = (group or "classe").lower()
     if group not in ("classe", "gestora"):
-        raise ValueError("group deve ser classe ou gestora")
+        raise ValueError("group deve ser classe ou gestora / group must be classe or gestora")
     classe = classe.upper() if classe else None
     if classe and classe not in CLASSES:
-        raise ValueError(f"classe deve ser uma de {', '.join(CLASSES)}")
+        raise ValueError(f"classe deve ser uma de {', '.join(CLASSES)} / classe must be one of {', '.join(CLASSES)}")
     window = int(window)
     if window not in WINDOWS:
-        raise ValueError("window deve ser 1, 3 ou 12")
+        raise ValueError("window deve ser 1, 3 ou 12 / window must be 1, 3 or 12")
     st = _flow_state(budget, force)
     base = {"group": group, "classe": classe, "gestor": gestor or None, "window": window, "fic": fic,
             "classes": [{"key": k, "pt": v[0], "en": v[1]} for k, v in CLASSES.items()], **_status_fields(st),
@@ -922,13 +922,13 @@ def flows(group: str = "classe", classe: str | None = None, gestor: str | None =
 def fund_flow(cnpj: str, budget: int = 3, force: bool = False) -> dict:
     d = digits(cnpj)
     if len(d) != 14:
-        raise ValueError(f"{cnpj}: CNPJ deve ter 14 dígitos")
+        raise ValueError(f"{cnpj}: CNPJ deve ter 14 dígitos / {cnpj}: CNPJ must have 14 digits")
     st = _flow_state(budget, force)
     marks = st["marks"]
     rows = _q(f"SELECT * FROM cvmf_flow WHERE cnpj=? AND period IN {_in(marks)} ORDER BY period", (d,))
     reg = _one("SELECT * FROM cvmf_reg WHERE cnpj=?", (d,))
     if not rows and not st["missing"]:
-        raise LookupError(f"{fmt_cnpj(d)}: sem informe diário nos meses carregados")
+        raise LookupError(f"{fmt_cnpj(d)}: sem informe diário nos meses carregados / {fmt_cnpj(d)}: no daily report in the loaded months")
     rets = monthly_returns({r["period"]: (r["quota_end"], r["quota_sub"]) for r in rows})
     by = {r["period"]: r for r in rows}
     windows = {str(w): {"net": _sum(by[k]["captc"] - by[k]["resg"] for k in ks if k in by), "ret": compound(rets, ks),
@@ -1038,7 +1038,7 @@ def _fii_state(force: bool) -> dict:
     pub = src.published("fii", force)
     st = _ensure("fii", pub["keys"][-2:][::-1], _ingest_fii, 2, force, files=pub["files"])
     if not st["marks"]:
-        raise SourceError(src.SOURCE, next(iter(st["errors"].values()), "informe mensal de FII indisponível"))
+        raise SourceError(src.SOURCE, next(iter(st["errors"].values()), "informe mensal de FII indisponível / FII monthly report unavailable"))
     return st
 
 
@@ -1102,18 +1102,18 @@ def fii_detail(query: str, force: bool = False) -> dict:
     q = query.strip().upper()
     d = digits(q)
     if len(d) != 14 and not _FII_TICKER.match(q):
-        raise ValueError(f"{query}: informe o ticker (HGLG11) ou o CNPJ do FII")
+        raise ValueError(f"{query}: informe o ticker (HGLG11) ou o CNPJ do FII / {query}: enter the ticker (HGLG11) or the FII CNPJ")
     st = _fii_state(force)
     years = st["marks"]
     if len(d) != 14:
         hit = _one(f"SELECT cnpj FROM cvmf_fii WHERE isin LIKE ? AND substr(ref, 1, 4) IN {_in(years)} "
                    "ORDER BY ref DESC, pl DESC LIMIT 1", (f"BR{q[:4]}%",))
         if not hit:
-            raise LookupError(f"{q}: nenhum FII com ISIN BR{q[:4]}… no informe mensal da CVM")
+            raise LookupError(f"{q}: nenhum FII com ISIN BR{q[:4]}… no informe mensal da CVM / {q}: no FII with ISIN BR{q[:4]}… in the CVM monthly report")
         d = hit["cnpj"]
     series = _fii_rows(years, "AND cnpj = ?", (d,))
     if not series:
-        raise LookupError(f"{fmt_cnpj(d)}: sem informe mensal de FII em {', '.join(sorted(years))}")
+        raise LookupError(f"{fmt_cnpj(d)}: sem informe mensal de FII em {', '.join(sorted(years))} / {fmt_cnpj(d)}: no FII monthly report in {', '.join(sorted(years))}")
     summary = fii_summary(series)
     last = series[-1]
     return {**summary, "query": q, "publico": last["publico"], "started": last["started"], "listed": last["listed"],

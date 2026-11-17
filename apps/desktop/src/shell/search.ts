@@ -85,6 +85,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
   let seq = 0;
   let busy: AbortController | null = null;
   let timer = 0;
+  let pending = false; // securities are being fetched: an empty list means "not yet", not "nothing found"
   const cache = new Map<string, SecHit[]>(); // last terms typed (backspace is instant)
 
   // ---- DOM: dropdown in <body>; spinner inside the input's box (the top bar's search wrapper). The language-dependent
@@ -215,7 +216,9 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
       nodes.push(rowEl(r, i));
     });
     if (!nodes.length) {
-      nodes.push(el("div", { class: "sx-empty" }, input.value.trim()
+      nodes.push(el("div", { class: "sx-empty" }, input.value.trim() && pending
+        ? t("Buscando…", "Searching…")
+        : input.value.trim()
         ? t("Nada encontrado. Enter executa o texto como comando; Ctrl+→ pergunta ao ASK.", "Nothing found. Enter runs the text as a command; Ctrl+→ asks ASK.")
         : t("Digite um ticker (PETR4), uma função (CHART) ou um comando (PETR4 CHART).", "Type a ticker (PETR4), a function (CHART) or a command (PETR4 CHART).")));
     }
@@ -369,6 +372,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
     const hit = wantsSecs ? cache.get(last) : undefined;
     rows = compose(hit ?? []);
     sel = pickSel(hit);
+    pending = wantsSecs && !hit;
     paint();
     if (!wantsSecs || hit) return;
     // Securities: debounced, the previous request cancelled; spinner while it runs.
@@ -382,6 +386,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
         cache.set(last, res.items ?? []);
         if (cache.size > 60) cache.delete(cache.keys().next().value!);
         if (mine !== seq || tab !== "search") return;
+        pending = false;
         const keep = sel >= 0 ? rows[sel]?.value : undefined;
         rows = compose(res.items ?? []);
         // Selection untouched since the preselection (none yet, or still the command row): pick again with the results.
@@ -390,6 +395,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost): () => 
         paint();
       } catch {
         /* worker offline or request replaced: functions/history only */
+        if (mine === seq && tab === "search") { pending = false; paint(); }
       } finally {
         if (busy === ctl) stopBusy();
       }

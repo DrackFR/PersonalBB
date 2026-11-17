@@ -110,7 +110,7 @@ def parse_tickers(s) -> list[str]:
         if not x:
             continue
         if not _TICKER.match(x):
-            raise ValueError(f"ticker inválido: {x}")
+            raise ValueError(f"ticker inválido: {x} / invalid ticker: {x}")
         if x not in out:
             out.append(x)
     return out
@@ -242,10 +242,10 @@ def select_peers(ticker: str, stocks: list[dict], n: int = 8) -> tuple[list[str]
     by_t = {s["stock"].upper(): s for s in stocks if s.get("stock")}
     me = by_t.get(ticker)
     if not me:
-        raise LookupError(f"{ticker} não está na lista de ativos brapi; informe os pares (COMP {ticker} PAR1 PAR2 …)")
+        raise LookupError(f"{ticker} não está na lista de ativos brapi; informe os pares (COMP {ticker} PAR1 PAR2 …) / {ticker} is not in the brapi asset list; provide the peers (COMP {ticker} PEER1 PEER2 ...)")
     sector, mcap = me.get("sector"), _f(me.get("market_cap"))
     if not sector:
-        raise LookupError(f"brapi não informa o setor de {ticker}; informe os pares manualmente")
+        raise LookupError(f"brapi não informa o setor de {ticker}; informe os pares manualmente / brapi does not report the sector of {ticker}; provide the peers manually")
     best = {}  # root -> most liquid class
     for t, s in by_t.items():
         if s.get("sector") != sector or root(t) == root(ticker) or _is_fractional(t):
@@ -269,7 +269,8 @@ def select_peers(ticker: str, stocks: list[dict], n: int = 8) -> tuple[list[str]
 def _build(ticker: str, peers: list[str], records: dict, list_by_t: dict, selection: dict,
            missing: list[str], errors: list[str], source: str) -> dict:
     if ticker not in records:
-        raise LookupError(f"{ticker}: sem dados na brapi Pro" + (f" ({'; '.join(errors)})" if errors else ""))
+        det = f" ({'; '.join(errors).replace(' / ', ' | ')})" if errors else ""
+        raise LookupError(f"{ticker}: sem dados na brapi Pro{det} / {ticker}: no data on brapi Pro{det}")
     target = {**metrics(records[ticker], list_by_t.get(ticker)), "role": "target"}
     rows = [{**metrics(records[p], list_by_t.get(p)), "role": "peer"} for p in peers if p in records]
     if source != fixtures.SOURCE:  # fictitious fixture tickers never go to Yahoo
@@ -384,7 +385,7 @@ def fixture_stocks() -> list[dict]:
 def fixture_comps(ticker: str, peers: list[str], n: int) -> dict:
     """Deterministic synthetic comps for DEMO3 (offline UI); same pipeline as live."""
     if ticker != fixtures.TICKER:
-        raise LookupError(f"modo fixtures: COMP disponível só para {fixtures.TICKER}")
+        raise LookupError(f"modo fixtures: COMP disponível só para {fixtures.TICKER} / fixtures mode: COMP available only for {fixtures.TICKER}")
     records = {r[0]: _fixture_record(r) for r in _FIX}
     stocks = fixture_stocks()
     if peers:
@@ -412,7 +413,8 @@ def h_pro(q, ticker):
         return {**rec, "modules": list(brapi_pro.MODULES), "fixture": True}
     res = brapi_pro.fundamentals([t], q.get("modules"), force=q.get("refresh") == "1")
     if t not in res["records"]:
-        raise LookupError(f"{t}: sem dados na brapi Pro" + (f" ({'; '.join(res['errors'])})" if res["errors"] else ""))
+        det = f" ({'; '.join(res['errors']).replace(' / ', ' | ')})" if res["errors"] else ""
+        raise LookupError(f"{t}: sem dados na brapi Pro{det} / {t}: no data on brapi Pro{det}")
     return {**res["records"][t], "errors": res["errors"]}
 
 

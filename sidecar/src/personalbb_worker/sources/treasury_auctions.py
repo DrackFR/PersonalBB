@@ -247,7 +247,7 @@ def parse_mspd(rows: list[dict]) -> dict:
 
 def _no_fixtures() -> None:
     if config.MODE == "fixtures":
-        raise LookupError("AUCT: modo fixtures não tem leilões do Tesouro (fonte online)")
+        raise LookupError("AUCT: modo fixtures não tem leilões do Tesouro (fonte online) / AUCT: fixtures mode has no Treasury auctions (online source)")
 
 
 def history(years: int) -> tuple[list[dict], str | None, bool]:
@@ -266,7 +266,7 @@ def recent(days: int = RECENT_DAYS) -> tuple[list[dict], str | None, bool]:
     def fetch():
         d = get_json(f"{TD}/auctioned?{urllib.parse.urlencode({'format': 'json', 'days': days})}", SOURCE_TD, timeout=60)
         if not isinstance(d, list):
-            raise SourceError(SOURCE_TD, "resposta inesperada de securities/auctioned")
+            raise SourceError(SOURCE_TD, "resposta inesperada de securities/auctioned / unexpected response from securities/auctioned")
         return [parse_td(r) for r in d]
     return cached(f"auct:us:td:{days}", TTL_RECENT, fetch)
 
@@ -277,7 +277,7 @@ def upcoming() -> tuple[list[dict], str | None, bool]:
     def fetch():
         d = get_json(f"{TD}/upcoming?format=json", SOURCE_TD, timeout=60)
         if not isinstance(d, list):
-            raise SourceError(SOURCE_TD, "resposta inesperada de securities/upcoming")
+            raise SourceError(SOURCE_TD, "resposta inesperada de securities/upcoming / unexpected response from securities/upcoming")
         return sorted((parse_upcoming(r) for r in d), key=lambda r: (r["auction_date"] or "", r["term"] or ""))
     return cached("auct:us:upcoming", TTL_RECENT, fetch)
 
@@ -289,7 +289,7 @@ def maturities() -> tuple[dict, str | None, bool]:
         last = get_json(f"{fiscaldata.API}/{FD_MSPD}?fields=record_date&sort=-record_date&page%5Bsize%5D=1", SOURCE, timeout=60)
         rd = ((last or {}).get("data") or [{}])[0].get("record_date")
         if not rd:
-            raise SourceError(SOURCE, "MSPD sem data de referência")
+            raise SourceError(SOURCE, "MSPD sem data de referência / MSPD without a reference date")
         rows = fiscaldata._rows(FD_MSPD, {"filter": f"record_date:eq:{rd}"})
         return parse_mspd(rows)
     return cached("auct:us:mspd", TTL_MSPD, fetch)

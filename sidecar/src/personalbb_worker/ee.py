@@ -268,7 +268,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
         v = eeg.parse(res, ingested)
         snaps = eeg.save_snap(symbol, v)
     if not v["periods"] and not v["actuals"]:
-        raise LookupError(f"{symbol}: o Yahoo não tem estimativas de analistas para este ativo")
+        raise LookupError(f"{symbol}: o Yahoo não tem estimativas de analistas para este ativo / {symbol}: Yahoo has no analyst estimates for this asset")
     for p in v["periods"]:
         for m in eeg.METRICS:
             p[m]["points"] = eeg.merge_points(p[m]["points"], snaps, p["key"], m)
@@ -309,7 +309,7 @@ def comps(ticker: str, q: dict | None = None) -> dict:
     force = str(q.get("refresh") or "") not in ("", "0")
     symbol, panel_id, market = eeg.yahoo_symbol(ticker)
     if panel_id == fixtures.TICKER or config.MODE == "fixtures":
-        return {"error": "sem pares no modo de demonstração", "peers": [], "company": None}
+        return {"error": "sem pares no modo de demonstração / no peers in demo mode", "peers": [], "company": None}
     res, ingested, _ = yahoo.summary_cached(symbol, MODULES, force)
     me = [a for a in eeg.parse(res, ingested)["actuals"] if a.get("surprise") is not None]
     company = me[-1] if me else None
@@ -331,7 +331,7 @@ def comps(ticker: str, q: dict | None = None) -> dict:
             rows.append({"symbol": sym, "name": pv.get("name"), "surprise": last[-1]["surprise"], "end": last[-1]["end"],
                          "label": last[-1]["label"]})
     out = {"group": sel.get("group"), "method": sel.get("method"), "company": company, "peers": rows, "errors": errors,
-           "error": None if rows else "nenhum par com surpresa de LPA no Yahoo"}
+           "error": None if rows else "nenhum par com surpresa de LPA no Yahoo / no peer with EPS surprise on Yahoo"}
     if company and rows:
         xs = [r["surprise"] for r in rows]
         s = company["surprise"]

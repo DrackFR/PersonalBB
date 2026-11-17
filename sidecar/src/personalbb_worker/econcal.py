@@ -311,7 +311,7 @@ def _load(region: str) -> tuple[list[dict], dict]:
                                            "stale": any(g[2] for _, g, _ in got if g), "error": "; ".join(sorted(set(errs))) or None}
             events += fred_events({rid: g[0] for rid, g, _ in got if g})
         else:
-            status["FRED (agenda EUA)"] = {"ingested_at": None, "stale": True, "error": "FRED_API_KEY ausente — cadastre em SOURCES"}
+            status["FRED (agenda EUA)"] = {"ingested_at": None, "stale": True, "error": "FRED_API_KEY ausente — cadastre em SOURCES / FRED_API_KEY missing; add it in SOURCES"}
     return events, status
 
 
@@ -336,7 +336,7 @@ def h_calendar(q):
     start = date.fromisoformat(q["from"]) if q.get("from") else today - timedelta(days=3)
     end = date.fromisoformat(q["to"]) if q.get("to") else today + timedelta(days=21)
     if end < start or (end - start).days > 200:
-        raise ValueError("período inválido (máx. 200 dias)")
+        raise ValueError("período inválido (máx. 200 dias) / invalid period (max. 200 days)")
     region = (q.get("region") or "ALL").upper()
     if region not in ("ALL", "BR", "US", "GLOBAL"):
         raise ValueError("region must be ALL, BR, US or GLOBAL")
@@ -352,7 +352,7 @@ def h_calendar(q):
     lo, hi = _window()
     if official and (start < lo or end > hi):
         status["janela"] = {"ingested_at": None, "stale": False,
-                            "error": f"eventos só entre {lo:%d/%m/%Y} e {hi:%d/%m/%Y} (janela buscada nas fontes)"}
+                            "error": f"eventos só entre {lo:%d/%m/%Y} e {hi:%d/%m/%Y} (janela buscada nas fontes) / events only between {lo:%d/%m/%Y} and {hi:%d/%m/%Y} (window fetched from the sources)"}
     events = [e for e in events if start.isoformat() <= e["date"] <= end.isoformat()]
     # Values: one series fetch per id (cached by bcb/fred), Focus for the consensus.
     from .app import _series  # lazy: app imports this module

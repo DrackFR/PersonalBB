@@ -112,7 +112,7 @@ def rpc(fn: str, **params) -> object:
             raise ValueError(detail) from None
         raise
     if isinstance(out, dict) and out.get("ok") is False:
-        raise Refused(out.get("error") or "recusado pelo servidor de contas", out.get("code"))
+        raise Refused(out.get("error") or "recusado pelo servidor de contas / refused by the accounts server", out.get("code"))
     return out
 
 
@@ -120,16 +120,16 @@ def rpc(fn: str, **params) -> object:
 
 def validate_username(username: str) -> None:
     if not USERNAME_RE.match(username):
-        raise Refused("usuário: de 3 a 32 caracteres (letras, números, ponto, _ ou -)", "invalid_username")
+        raise Refused("usuário: de 3 a 32 caracteres (letras, números, ponto, _ ou -) / username: 3 to 32 characters (letters, digits, dot, _ or -)", "invalid_username")
 
 
 def validate_password(password: str, username: str) -> None:
     if not 10 <= len(password.encode()) <= 72:
-        raise Refused("a senha deve ter de 10 a 72 caracteres (letras acentuadas contam como 2)", "weak_password")
+        raise Refused("a senha deve ter de 10 a 72 caracteres (letras acentuadas contam como 2) / the password must be 10 to 72 characters (accented letters count as 2)", "weak_password")
     if password.lower() == username.lower():
-        raise Refused("a senha não pode ser igual ao nome de usuário", "weak_password")
+        raise Refused("a senha não pode ser igual ao nome de usuário / the password cannot be the same as the username", "weak_password")
     if len(set(password)) == 1:
-        raise Refused("a senha não pode ser um único caractere repetido", "weak_password")
+        raise Refused("a senha não pode ser um único caractere repetido / the password cannot be a single repeated character", "weak_password")
 
 
 def _credentials(body: dict, field: str = "password") -> tuple[str, str]:
@@ -137,14 +137,14 @@ def _credentials(body: dict, field: str = "password") -> tuple[str, str]:
     user = (body.get("username") or "").strip()
     secret = body.get(field) or ""
     if not user or not secret:
-        raise ValueError("informe usuário e senha")
+        raise ValueError("informe usuário e senha / enter username and password")
     return user, secret
 
 
 def _activation_key(body: dict) -> str:
     key = (body.get("activation_key") or "").strip()
     if not key:
-        raise Refused("informe a chave de ativação (PBB-XXXXX-XXXXX-XXXXX-XXXXX)", "invalid_key")
+        raise Refused("informe a chave de ativação (PBB-XXXXX-XXXXX-XXXXX-XXXXX) / enter the activation key (PBB-XXXXX-XXXXX-XXXXX-XXXXX)", "invalid_key")
     return key
 
 
@@ -272,7 +272,7 @@ def _refused(user: str, error: str, now: float) -> None:
     else:
         # The server gives one message for every reason (password changed elsewhere, device freed, 60 days idle, a
         # license expired without this computer knowing): signing in again answers with the precise refusal.
-        _signed_out(f"sua sessão neste computador terminou: entre de novo ({error})", "session_ended", user)
+        _signed_out(f"sua sessão neste computador terminou: entre de novo ({error}) / your session on this computer ended: sign in again ({error})", "session_ended", user)
 
 
 def _offline(user: str, err: Exception, now: float) -> None:
@@ -282,9 +282,9 @@ def _offline(user: str, err: Exception, now: float) -> None:
     if (last.get("username") or "").lower() == user.lower() and until is not None and now < until:
         _state.update(ok=True, info=last, offline=True, error=None, code=None, hint=None, checked=now, retry_at=0.0)
     elif _expired(last, now):
-        _signed_out("sua licença venceu: conecte-se à internet para renová-la", "license_expired", user, RETRY_S)
+        _signed_out("sua licença venceu: conecte-se à internet para renová-la / your license expired: connect to the internet to renew it", "license_expired", user, RETRY_S)
     else:
-        _signed_out(f"sem conexão com o servidor de contas ({err})", "offline", user, RETRY_S)
+        _signed_out(f"sem conexão com o servidor de contas ({err}) / no connection to the accounts server ({err})", "offline", user, RETRY_S)
 
 
 def _view() -> dict:
@@ -347,7 +347,7 @@ def h_status(q):
             st["server_has_users"] = None
             st["signup"] = None
             if st["code"] != "license_expired":  # the expired screen keeps its code and says it is offline itself
-                st["code"], st["error"] = "offline", f"servidor de contas indisponível ({e})"
+                st["code"], st["error"] = "offline", f"servidor de contas indisponível ({e}) / accounts server unavailable ({e})"
     return st
 
 
@@ -395,13 +395,13 @@ def h_password(body):
     swaps both at once; a vault the old secret cannot open is left as it was and reported."""
     user, token = _session()
     if not user or not token:
-        raise ValueError("entre na sua conta primeiro")
+        raise ValueError("entre na sua conta primeiro / sign in to your account first")
     current, new = body.get("current") or "", body.get("new") or ""
     if not current:
-        raise Refused("informe a senha atual", "bad_credentials")
+        raise Refused("informe a senha atual / enter the current password", "bad_credentials")
     validate_password(new, user)
     if new == current:
-        raise Refused("a nova senha deve ser diferente da atual", "weak_password")
+        raise Refused("a nova senha deve ser diferente da atual / the new password must differ from the current one", "weak_password")
     from . import vault
     payload, report, master = vault.rekey(current, _kind(), new, user)
     # The server replaces the whole vault with what is sent: rows that did not open would be deleted. Ask first.
@@ -409,7 +409,9 @@ def h_password(body):
     gone = [] if report["unreadable"] else report["lost"] + report["settings_lost"]
     if gone and not body.get("discard_unreadable"):
         raise Refused("não foi possível ler: " + ", ".join(gone) + ". Trocar a senha agora apaga esses itens da conta; "
-                      "confirme para continuar ou salve-os de novo antes", "vault_loss")
+                      "confirme para continuar ou salve-os de novo antes"
+                      " / could not read: " + ", ".join(gone) + ". Changing the password now deletes these account items; "
+                      "confirm to continue or save them again first", "vault_loss")
     out = rpc("pbb_change_password", p_username=user, p_device=device_hash(), p_token=token, p_current=current,
               p_new=new, p_vault=payload)
     kind = out.get("pw_kind") or "password"
@@ -462,7 +464,7 @@ def h_app_info(q):
 def _admin(fn: str, **params):
     user, token = _session()
     if not user or not token:
-        raise ValueError("entre como administrador primeiro")
+        raise ValueError("entre como administrador primeiro / sign in as administrator first")
     return rpc(fn, p_admin=user, p_device=device_hash(), p_token=token, **params)
 
 
@@ -503,7 +505,7 @@ def h_user_license(body, username):
     """Set the expiry date (ISO timestamp) or remove it (null = no expiry)."""
     expires = body.get("expires_at") or None
     if expires is not None and _ts(expires) is None:
-        raise ValueError("data de vencimento inválida")
+        raise ValueError("data de vencimento inválida / invalid expiry date")
     out = _admin("pbb_admin_set_license", p_username=username, p_expires_at=expires)
     if _is_me(username):
         check(force=True)
@@ -513,7 +515,7 @@ def h_user_license(body, username):
 def h_user_password_reset(body, username):
     """Temporary password (shown once): every session of that user ends and the old vault can no longer be read."""
     if _is_me(username):
-        raise ValueError("para a sua própria conta use Alterar senha no menu do usuário")
+        raise ValueError("para a sua própria conta use Alterar senha no menu do usuário / for your own account use Change password in the user menu")
     out = _admin("pbb_admin_reset_password", p_username=username)
     return {"username": username, "temp_password": out["temp_password"]}
 
@@ -525,9 +527,9 @@ def _int(body: dict, name: str, lo: int, hi: int, default: int | None = None) ->
     try:
         v = int(raw)
     except (TypeError, ValueError):
-        raise ValueError(f"{name}: informe um número inteiro") from None
+        raise ValueError(f"{name}: informe um número inteiro / {name}: enter an integer") from None
     if not lo <= v <= hi:
-        raise ValueError(f"{name}: entre {lo} e {hi}")
+        raise ValueError(f"{name}: entre {lo} e {hi} / {name}: must be between {lo} and {hi}")
     return v
 
 
@@ -538,7 +540,7 @@ def h_keys(q):
 def h_create_keys(body):
     purpose = body.get("purpose") or "any"
     if purpose not in KEY_PURPOSES:
-        raise ValueError(f"finalidade deve ser uma de {KEY_PURPOSES}")
+        raise ValueError(f"finalidade deve ser uma de {KEY_PURPOSES} / purpose must be one of {KEY_PURPOSES}")
     out = _admin("pbb_admin_create_keys", p_days=_int(body, "days", 1, 3650), p_count=_int(body, "count", 1, 100, 1),
                  p_note=(body.get("note") or "").strip() or None, p_valid_days=_int(body, "valid_days", 1, 3650),
                  p_purpose=purpose)
@@ -558,9 +560,9 @@ def h_release(body):
     version = (body.get("version") or "").strip()
     url = (body.get("url") or "").strip() or None
     if not VERSION_RE.match(version):
-        raise ValueError("versão no formato 1.2.3")
+        raise ValueError("versão no formato 1.2.3 / version in the format 1.2.3")
     if url and not url.startswith("https://"):
-        raise ValueError("o link da versão deve começar com https://")
+        raise ValueError("o link da versão deve começar com https:// / the version link must start with https://")
     _admin("pbb_admin_set_release", p_version=version, p_url=url, p_notes=(body.get("notes") or "").strip() or None)
     return {"ok": True, "version": version}
 

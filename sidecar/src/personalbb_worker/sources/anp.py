@@ -61,7 +61,7 @@ def _texts(data: bytes):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             names = [n for n in z.namelist() if n.lower().endswith(".csv")]
             if not names:
-                raise SourceError(SOURCE, "arquivo zip sem CSV")
+                raise SourceError(SOURCE, "arquivo zip sem CSV / zip file has no CSV")
             for n in names:
                 yield _decode(z.read(n))
     else:
@@ -92,7 +92,7 @@ def reduce(data: bytes) -> dict[str, dict[str, dict[str, list[float]]]]:
         header = [h.strip().lower() for h in next(reader, [])]
         idx = {COLUMNS[h]: i for i, h in enumerate(header) if h in COLUMNS}
         if len(idx) < len(COLUMNS):
-            raise SourceError(SOURCE, "formato do arquivo de preços mudou: faltam colunas")
+            raise SourceError(SOURCE, "formato do arquivo de preços mudou: faltam colunas / price file format changed: columns missing")
         top = max(idx.values())
         for row in reader:
             if len(row) <= top:
@@ -183,6 +183,6 @@ def weekly(years: int) -> dict:
         fetched.append(meta["fetched_at"])
         stale = stale or bool(meta.get("stale"))
     if not semesters and not recent:
-        raise SourceError(SOURCE, "nenhum arquivo de preços disponível")
+        raise SourceError(SOURCE, "nenhum arquivo de preços disponível / no price file available")
     return {"cells": merge(semesters, recent), "fixture": False, "errors": errors,
             "meta": {"source": SOURCE, "url": PAGE, "fetched_at": min(fetched), "stale": stale}}

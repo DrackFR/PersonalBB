@@ -142,7 +142,7 @@ def attribute(days: list[str], holdings: list[dict[str, float]], closes: dict[st
                 acc[s] = acc.get(s, 0.0) + w_[s]
                 ch[s] = ch.get(s, 1.0) * (1 + r_[s])
     if not res:
-        raise LookupError("sem posições com preço no período")
+        raise LookupError("sem posições com preço no período / no priced positions in the period")
     n = len(res)
     sectors = sorted(set(wsum_p) | set(wsum_b))
     if all(r[1] is not None for r in res):
@@ -184,7 +184,7 @@ def ibov_weights() -> tuple[dict[str, float], str]:
     w, _, _ = cached("ibov:portfolio", 12 * 3600, fetch)
     tot = sum(w.values())
     if not tot:
-        raise LookupError("carteira teórica do Ibovespa vazia")
+        raise LookupError("carteira teórica do Ibovespa vazia / Ibovespa theoretical portfolio is empty")
     return {t: x / tot for t, x in w.items()}, "B3 (carteira teórica)"
 
 

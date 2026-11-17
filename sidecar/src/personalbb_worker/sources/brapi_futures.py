@@ -210,7 +210,7 @@ def _cached_or_fetch(k: str, root: str, force: bool, fetch):
         payload = fetch()
     except SourceError as e:
         if e.status == 404:
-            raise LookupError(f"{SOURCE}: sem dados para {k.split(':', 1)[1]}") from e
+            raise LookupError(f"{SOURCE}: sem dados para {k.split(':', 1)[1]} / {SOURCE}: no data for {k.split(':', 1)[1]}") from e
         if row:
             return json.loads(row["payload_json"]), row["source"], row["ingested_at"], True, [str(e)]
         raise
@@ -239,7 +239,7 @@ def term_structure(root: str, include_expired: bool = False, force: bool = False
 
     contracts, src, ing, stale, errors = _cached_or_fetch(f"ts:{root}:{int(include_expired)}", root, force, fetch)
     if not contracts:
-        raise LookupError(f"{SOURCE}: nenhum contrato para {root}")
+        raise LookupError(f"{SOURCE}: nenhum contrato para {root} / {SOURCE}: no contract for {root}")
     return {"root": root, "contracts": contracts, "source": src, "ingested_at": ing, "stale": stale, "errors": errors}
 
 
@@ -359,7 +359,7 @@ def _fixture_raw(root: str, sym: str, expiry: date, last_trade: date, session: d
 def _fixture_symbols(root: str, asof: date) -> list[tuple[str, date, date]]:
     from .. import futures  # lazy: futures imports this module
     if root not in FIXTURE_ROOTS:
-        raise LookupError(f"modo fixtures: FUT disponível só para {', '.join(FIXTURE_ROOTS)}")
+        raise LookupError(f"modo fixtures: FUT disponível só para {', '.join(FIXTURE_ROOTS)} / fixtures mode: FUT available only for {', '.join(FIXTURE_ROOTS)}")
     out = []
     y, m = asof.year, asof.month
     for i in range(0, 12 * 10 + 1):
@@ -391,7 +391,7 @@ def fixture_history(symbol: str, asof: date | None = None, days: int = 260) -> t
     asof = _last_bd(asof or date.today())
     root = symbol[:3]
     if root not in FIXTURE_ROOTS:
-        raise LookupError(f"modo fixtures: FUT disponível só para {', '.join(FIXTURE_ROOTS)}")
+        raise LookupError(f"modo fixtures: FUT disponível só para {', '.join(FIXTURE_ROOTS)} / fixtures mode: FUT available only for {', '.join(FIXTURE_ROOTS)}")
     exp, lt = futures.expiry_for(symbol), futures.last_trade_for(symbol)
     end = min(asof, lt)
     sessions = []

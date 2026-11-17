@@ -1,7 +1,7 @@
 // The shell's two top rows (user reference 23, 2026-11-11):
 //  * the command row (this module's root, a 28 px row of #app on --bg-topbar): the command line at the left ("> "
 //    prompt + #cmd, which search.ts drives; idle placeholder "/ TO OPEN SEARCH"), and centred in the row the outline ★
-//    (favourites menu) followed by the favourites as small filled green shortcut buttons (favorites.ts). Nothing else.
+//    (favourites menu) followed by the favourites as small neutral shortcut buttons (blue on hover) (favorites.ts). Nothing else.
 //  * the right-hand controls (`right`), which main.ts moves to the right end of the workspace tab strip
 //    (shell/wstabs.ts): market pills, then small icons — settings (gear), workspaces / windows / layout, the function
 //    menu, command history, the clock (settings.tz), notices (bell), language, theme and the account avatar. A
@@ -153,6 +153,7 @@ export function windowItems(host: TopbarHost): MenuItem[] {
       { label: t("Encaixar janelas (como no Windows)", "Snap windows (like Windows)"), checked: settings.snap, run: () => host.setSnap(!settings.snap) },
       ...layouts.map(([pt, en, l]) => ({ label: t(pt, en), checked: false, run: () => host.setLayout(l) })),
       { label: t("Cascata", "Cascade"), checked: false, run: () => host.cascade() },
+      { label: t("Redefinir layout", "Reset layout"), checked: false, run: () => host.run("LAYOUT RESET") },
       { label: t("Só o painel ativo", "Active panel only"), checked: settings.layout === "1", run: () => host.setLayout(settings.layout === "1" ? "auto" : "1") },
     ]),
     { label: host.winMode() ? t("Nova janela de painel (Ctrl+T)", "New panel window (Ctrl+T)") : t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"),

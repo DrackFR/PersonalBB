@@ -157,7 +157,7 @@ def port_vol(w: list[float], cov: list[list[float]]) -> float:
 
 def inv_vol(sig: list[float]) -> list[float]:
     if any(s <= 0 for s in sig):
-        raise ValueError("volatilidade nula: não há como ponderar pelo inverso")
+        raise ValueError("volatilidade nula: não há como ponderar pelo inverso / zero volatility: cannot weight by the inverse")
     x = [1 / s for s in sig]
     tot = sum(x)
     return [v / tot for v in x]
@@ -167,7 +167,7 @@ def erc(cov: list[list[float]], tol: float = 1e-10, max_iter: int = 2000) -> tup
     """Equal-risk-contribution weights (sum 1) and the number of sweeps (cyclical coordinate descent)."""
     n = len(cov)
     if any(cov[i][i] <= 0 for i in range(n)):
-        raise ValueError("volatilidade nula: paridade de risco indefinida")
+        raise ValueError("volatilidade nula: paridade de risco indefinida / zero volatility: risk parity undefined")
     b = 1.0 / n
     y = [1 / math.sqrt(cov[i][i]) for i in range(n)]
     it = 0
@@ -188,7 +188,7 @@ def target_weights(shape: list[float], cov: list[list[float]], target: float, ma
     n = len(shape)
     tot = sum(shape)
     if tot <= 0:
-        raise ValueError("pesos nulos")
+        raise ValueError("pesos nulos / zero weights")
     s = [x / tot for x in shape]
     fixed: set[int] = set()
     T2 = target * target
@@ -258,7 +258,7 @@ def shape_for(method: str, sig: list[float], cov: list[list[float]], w0: list[fl
     if method == "rp":
         return erc(cov)[0]
     if sum(w0) <= 0:
-        raise ValueError("sem pesos atuais para escalar")
+        raise ValueError("sem pesos atuais para escalar / no current weights to scale")
     return list(w0)
 
 
@@ -318,7 +318,7 @@ def backtest(dates: list[str], cols: list[list[float]], sig_at: list[dict[str, f
     n = len(cols)
     ends = [k for k in _month_ends(dates) if k >= BT_LOOKBACK - 1 and dates[k] >= since and k + 1 < len(dates)]
     if not ends:
-        raise ValueError(f"histórico comum curto para o back-test: {len(dates)} retornos (mínimo {BT_LOOKBACK} + 1 mês)")
+        raise ValueError(f"histórico comum curto para o back-test: {len(dates)} retornos (mínimo {BT_LOOKBACK} + 1 mês) / common history too short for the back-test: {len(dates)} returns (minimum {BT_LOOKBACK} + 1 month)")
     k0 = ends[0]
     reb = set(ends)
     v_vt = v_base = None
@@ -359,7 +359,7 @@ def backtest(dates: list[str], cols: list[list[float]], sig_at: list[dict[str, f
             cash_base = nb - sum(v_base)
             expo.append([d, round(sum(w), 4), round(info["vol"] * 100, 3)])
     if v_vt is None or not r_vt:
-        raise ValueError("back-test sem rebalanceamentos válidos")
+        raise ValueError("back-test sem rebalanceamentos válidos / back-test with no valid rebalances")
     eq_vt, eq_b, a, b = [], [], 1.0, 1.0
     for x, y in zip(r_vt, r_base):
         a *= 1 + x
@@ -396,14 +396,14 @@ def parse_entries(raw: str | None) -> list[tuple[str, float | None]]:
             continue
         m = ENTRY_RX.match(tok)
         if not m:
-            raise ValueError(f"entrada inválida: {tok} (use TICKER ou TICKER:peso%)")
+            raise ValueError(f"entrada inválida: {tok} (use TICKER ou TICKER:peso%) / invalid entry: {tok} (use TICKER or TICKER:weight%)")
         t, wv = m.group(1), m.group(2)
         if t in seen:
             continue
         seen.add(t)
         out.append((t, float(wv.replace(",", ".")) if wv else None))
     if len(out) > MAX_ASSETS:
-        raise ValueError(f"no máximo {MAX_ASSETS} ativos")
+        raise ValueError(f"no máximo {MAX_ASSETS} ativos / at most {MAX_ASSETS} assets")
     return out
 
 
@@ -415,7 +415,7 @@ def typed_weights(entries: list[tuple[str, float | None]]) -> list[float]:
     rest = 100 - sum(given)
     k = sum(1 for _, w in entries if w is None)
     if k and rest <= 0:
-        raise ValueError("pesos digitados somam 100% ou mais: não sobra peso para os ativos sem peso")
+        raise ValueError("pesos digitados somam 100% ou mais: não sobra peso para os ativos sem peso / typed weights add up to 100% or more: no weight left for the unweighted assets")
     return [(w if w is not None else rest / k) / 100 for _, w in entries]
 
 
@@ -447,9 +447,9 @@ def _num(q, key, default, lo, hi) -> float:
     try:
         x = float(raw)
     except ValueError:
-        raise ValueError(f"{key}: número inválido") from None
+        raise ValueError(f"{key}: número inválido / {key}: invalid number") from None
     if not lo <= x <= hi:
-        raise ValueError(f"{key} entre {lo:g} e {hi:g}")
+        raise ValueError(f"{key} entre {lo:g} e {hi:g} / {key} between {lo:g} and {hi:g}")
     return x
 
 
@@ -516,7 +516,7 @@ def analyse(assets: list[dict], closes: dict[str, dict[str, float]], *, target: 
         if s is None:
             r = log_returns(cs)
             if len(r) < 20:
-                raise ValueError(f"{a['ticker']}: histórico curto ({len(r)} retornos)")
+                raise ValueError(f"{a['ticker']}: histórico curto ({len(r)} retornos) / {a['ticker']}: short history ({len(r)} returns)")
             s = math.sqrt(ewma_next(r)[-1])
             sig_model.append("ewma")
         sig.append(s * math.sqrt(ANN))
@@ -524,7 +524,7 @@ def analyse(assets: list[dict], closes: dict[str, dict[str, float]], *, target: 
     since = (today - timedelta(days=window_days)).isoformat()
     common = sorted(set.intersection(*[{d for d, v in closes[t].items() if v and d >= since} for t in tick]))
     if len(common) - 1 < CORR_MIN:
-        raise ValueError(f"poucos pregões em comum na janela: {max(len(common) - 1, 0)} (mínimo {CORR_MIN})")
+        raise ValueError(f"poucos pregões em comum na janela: {max(len(common) - 1, 0)} (mínimo {CORR_MIN}) / too few common trading days in the window: {max(len(common) - 1, 0)} (minimum {CORR_MIN})")
     cols = [[closes[t][b] / closes[t][a] - 1 for a, b in zip(common, common[1:])] for t in tick]
     R = corr_of(cols) if len(tick) > 1 else [[1.0]]
     cov = cov_from(sig, R)
@@ -664,7 +664,7 @@ def h_vtgt(q):
         for (t, _), w in zip(entries, typed_weights(entries)):
             r = markets.route(t)
             if r is not None and r.market not in ("US", "CRYPTO"):
-                raise ValueError(f"{t}: só ações/FIIs/ETFs da B3, ações dos EUA (.US) e cripto")
+                raise ValueError(f"{t}: só ações/FIIs/ETFs da B3, ações dos EUA (.US) e cripto / {t}: only B3 stocks/REITs/ETFs, US stocks (.US) and crypto")
             held.append({"ticker": r.id if r else t, "currency": "USD" if r else "BRL", "w_typed": w, "qty": None,
                          "market": r.market if r else None})
     else:
@@ -682,7 +682,9 @@ def h_vtgt(q):
     fx_note = _to_brl(closes, [h["ticker"] for h in held if h["currency"] == "USD" and h["ticker"] in closes], errors)
     held = [h for h in held if closes.get(h["ticker"])]
     if not held:
-        raise LookupError("nenhum ativo com preços: " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
+        pt = "; ".join(f"{k}: {str(v).split(' / ', 1)[0]}" for k, v in errors.items())
+        en = "; ".join(f"{k}: {str(v).split(' / ', 1)[-1]}" for k, v in errors.items())
+        raise LookupError(f"nenhum ativo com preços: {pt} / no asset with prices: {en}")
     groups: dict[str, dict] = {}
     if lot_mode == "auto":
         units = [h["ticker"] for h in held if h["market"] is None and h["ticker"].endswith("11")]

@@ -100,7 +100,7 @@ def parse_snd(text: str) -> list[dict]:
     lines = text.splitlines()
     hi = next((i for i, l in enumerate(lines) if l.startswith("Codigo do Ativo")), None)
     if hi is None:
-        raise ValueError("arquivo do SND sem cabeçalho 'Codigo do Ativo'")
+        raise ValueError("arquivo do SND sem cabeçalho 'Codigo do Ativo' / SND file without a 'Codigo do Ativo' header")
     head = [h.strip() for h in lines[hi].split("\t")]
     col = {h: i for i, h in enumerate(head)}
 
@@ -194,7 +194,7 @@ def trades_by_day(rows: list[dict], code: str) -> list[dict]:
 
 def snd() -> tuple[list[dict], dict]:
     if config.MODE == "fixtures":
-        raise LookupError("DEB: modo fixtures não tem dados de debêntures (fonte online)")
+        raise LookupError("DEB: modo fixtures não tem dados de debêntures (fonte online) / DEB: fixtures mode has no debenture data (online source)")
     path, meta = cached_file(SND_URL, SND, "snd_caracteristicas.tsv", SND_TTL)
     if _cache["fetched_at"] != meta.get("fetched_at") or _cache["rows"] is None:
         _cache.update(rows=parse_snd(path.read_bytes().decode("latin-1")), fetched_at=meta.get("fetched_at"))
@@ -337,7 +337,7 @@ def detail(code: str, days: int = 90, force: bool = False) -> dict:
         except SourceError as e:
             errors.append(f"B3: {e}")
     if not rec and not anb and not trades:
-        raise LookupError(f"{c}: não encontrado no SND, na ANBIMA nem nos negócios da B3 dos últimos {days} dias")
+        raise LookupError(f"{c}: não encontrado no SND, na ANBIMA nem nos negócios da B3 dos últimos {days} dias / {c}: not found in SND, ANBIMA or B3 trades of the last {days} days")
     kind = (trades[-1]["kind"] if trades else None) or ("DEB" if rec else None)
     notes = ["Taxa indicativa ANBIMA: média das cotações de mercado secundário (não é negócio); PU e % do par no "
              "mesmo dia. ANBIMA mantém online só os últimos 5 dias úteis — cada arquivo lido fica gravado localmente.",

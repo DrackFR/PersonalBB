@@ -221,7 +221,7 @@ def history(symbol: str, start: str | None = None, end: str | None = None, force
     """Daily buy/sell rates and PUs for one title, ascending by date."""
     symbol = symbol.strip().lower()
     if not symbol:
-        raise ValueError("informe o título (title=tesouro-...)")
+        raise ValueError("informe o título (title=tesouro-...) / enter the bond (title=tesouro-...)")
     start = start or (date.today() - timedelta(days=365)).isoformat()
     end = end or date.today().isoformat()
     if config.MODE == "fixtures":
@@ -324,7 +324,7 @@ def fixture_titles() -> dict:
 def fixture_history(symbol: str, start: str, end: str) -> dict:
     spec = next((s for s in _FIXTURE_SPECS if f"demo-{s[0].lower().replace(' ', '-').replace('+', '')}-" in symbol), None)
     if spec is None:
-        raise LookupError(f"modo fixtures: título desconhecido {symbol}")
+        raise LookupError(f"modo fixtures: título desconhecido {symbol} / fixtures mode: unknown bond {symbol}")
     rng = random.Random(symbol)
     d, last = date.fromisoformat(start), min(date.fromisoformat(end), _fixture_base_date())
     rate, points = spec[-1], []

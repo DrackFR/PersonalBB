@@ -196,9 +196,9 @@ def constant_maturity(iv1: float | None, du1: int | None, iv2: float | None, du2
 def cboe_series(sym: str) -> dict:
     sym = sym.upper()
     if sym not in INDICES:
-        raise LookupError(f"índice {sym} não suportado; disponíveis: {', '.join(INDICES)}")
+        raise LookupError(f"índice {sym} não suportado; disponíveis: {', '.join(INDICES)} / index {sym} not supported; available: {', '.join(INDICES)}")
     if config.MODE == "fixtures":
-        raise LookupError("HIVG: modo fixtures não tem séries da Cboe (fonte online)")
+        raise LookupError("HIVG: modo fixtures não tem séries da Cboe (fonte online) / HIVG: fixtures mode has no Cboe series (online source)")
     path, meta = cached_file(CBOE_URL.format(sym=sym), CBOE, f"{sym}_History.csv", CBOE_TTL)
     pts = parse_cboe(path.read_text("utf-8", errors="replace"))
     return {"symbol": sym, "points": [(d, v / 100) for d, v in pts], "source": f"Cboe ({sym})",
@@ -233,14 +233,14 @@ def snapshot(underlying: str) -> dict:
     if v1["du"] < MIN_DU:
         later = [e for e in monthly if e > v1["expiry"]]
         if not later:
-            raise LookupError(f"{u}: sem vencimento mensal com {MIN_DU}+ DU")
+            raise LookupError(f"{u}: sem vencimento mensal com {MIN_DU}+ DU / {u}: no monthly expiry with {MIN_DU}+ business days")
         v1 = options.chain_view(u, later[0], {})
     nxt = [e for e in monthly if e > v1["expiry"]]
     v2 = options.chain_view(u, nxt[0], {}) if nxt else None
     a1 = atm_iv(v1["rows"], v1["spot"]) if v1.get("spot") else None
     a2 = atm_iv(v2["rows"], v2["spot"]) if v2 and v2.get("spot") else None
     if not a1 and not a2:
-        raise LookupError(f"{u}: sem IV no dinheiro (nenhuma série ATM com prêmio)")
+        raise LookupError(f"{u}: sem IV no dinheiro (nenhuma série ATM com prêmio) / {u}: no at-the-money IV (no ATM series with a premium)")
     row = {"underlying": u, "trade_date": v1["trade_date"], "spot": v1["spot"],
            "iv_front": a1 and a1["iv"], "exp_front": v1["expiry"], "du_front": v1["du"],
            "iv_next": a2 and a2["iv"], "exp_next": v2 and v2["expiry"], "du_next": v2 and v2["du"],
@@ -288,7 +288,7 @@ def backfill(underlying: str, weeks: int = 26) -> dict:
     # spot as traded, like the past chains' strikes (h_prices restates COTAHIST; close_raw keeps the traded close)
     raw = {b["date"]: b.get("close_raw") or b["close"] for b in h_prices({}, u)["bars"] if b.get("close")}
     if not raw:
-        raise LookupError(f"{u}: sem preços para o backfill")
+        raise LookupError(f"{u}: sem preços para o backfill / {u}: no prices for the backfill")
     curve = options.rate_curve()
     have = {r["trade_date"] for r in _db().execute("SELECT trade_date FROM ivhist_b3 WHERE underlying=?", (u,)).fetchall()}
     d = date.today()
@@ -318,7 +318,7 @@ def backfill(underlying: str, weeks: int = 26) -> dict:
                 break
             continue
         if iv1 is None and iv2 is None:
-            errors.append(f"{on}: sem IV ATM")
+            errors.append(f"{on}: sem IV ATM / {on}: no ATM IV")
             continue
         _save({"underlying": u, "trade_date": td if td == on else on, "spot": raw[on], "iv_front": iv1,
                "exp_front": e1.isoformat(), "du_front": du1, "iv_next": iv2, "exp_next": e2.isoformat(), "du_next": du2,
@@ -433,7 +433,7 @@ def security_view(ticker: str, period: str = "1Y", rv_n: int = 21) -> dict:
     if r is not None and r.market == "US":
         if not idx:
             raise LookupError(f"{t}: sem índice de volatilidade gratuito (Cboe publica VIX por ação só para "
-                              f"AAPL, AMZN, GOOG, GS e IBM); ETFs mapeados: SPY, QQQ, IWM, DIA, EWZ, EEM, EFA, FXI, USO, GLD, SLV, GDX")
+                              f"AAPL, AMZN, GOOG, GS e IBM); ETFs mapeados: SPY, QQQ, IWM, DIA, EWZ, EEM, EFA, FXI, USO, GLD, SLV, GDX / {t}: no free volatility index (Cboe publishes per-stock VIX only for AAPL, AMZN, GOOG, GS and IBM); mapped ETFs: SPY, QQQ, IWM, DIA, EWZ, EEM, EFA, FXI, USO, GLD, SLV, GDX")
         out = index_view(idx, period, rv_n)
         if out["underlying"] != t:  # e.g. GOOGL -> VXGOG (GOOG): compare with the security itself
             closes, csrc, err = _closes(t)
@@ -441,7 +441,7 @@ def security_view(ticker: str, period: str = "1Y", rv_n: int = 21) -> dict:
                        errors=[err] if err else [], underlying=t)
         return {**out, "kind": "security", "ticker": t}
     if r is not None:
-        raise LookupError("HIVG: disponível para ações/ETFs da B3 e dos EUA")
+        raise LookupError("HIVG: disponível para ações/ETFs da B3 e dos EUA / HIVG: available for B3 and US stocks/ETFs")
     # B3: local snapshots (+ backfill / OPT captures); VXEWZ as the index-level Brazil proxy
     if config.MODE != "fixtures":
         watch(t)
@@ -549,7 +549,7 @@ def h_hivg(q, ticker):
 def h_hivg_backfill(q, ticker):
     """Backfill weekly B3 ATM IV from brapi past chains. q: weeks=26 (max 104)."""
     if markets.route(ticker) is not None:
-        raise LookupError("backfill só para opções da B3")
+        raise LookupError("backfill só para opções da B3 / backfill only for B3 options")
     return backfill(ticker, int(q.get("weeks") or 26))
 
 

@@ -55,7 +55,7 @@ def _q(params: dict) -> str:
 def _get(path: str, **params):
     d = get_json(f"{BASE}{path}{'?' + _q(params) if params else ''}", SOURCE, timeout=30)
     if not isinstance(d, dict):
-        raise SourceError(SOURCE, "resposta em formato inesperado")
+        raise SourceError(SOURCE, "resposta em formato inesperado / response in an unexpected format")
     return d
 
 
@@ -144,7 +144,7 @@ def get_event(ticker: str) -> tuple[dict, str, bool]:
         d = _get(f"/events/{urllib.parse.quote(ticker)}", with_nested_markets="true")
         e = d.get("event") or {}
         if not e:
-            raise LookupError(f"{ticker}: evento não encontrado na Kalshi")
+            raise LookupError(f"{ticker}: evento não encontrado na Kalshi / {ticker}: event not found on Kalshi")
         return event(e, e.get("markets") or d.get("markets") or [])
     return kvcache.cached(f"pred:k:event:{ticker}", EVENT_TTL, fetch)
 

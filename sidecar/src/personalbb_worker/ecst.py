@@ -154,7 +154,7 @@ def row(spec_id: str, label: list[str], kind: str, s: dict, unit: str | None = N
             "last": last, "prev": prev, "chg": change(last and last["value"], prev and prev["value"], kind),
             "yoy": change(last and last["value"], ago and ago["value"], kind), "spark": [o["value"] for o in obs[-n:]],
             "source": s.get("source"), "ingested_at": s.get("ingested_at"), "stale": s.get("stale", False),
-            "error": None if obs else (s.get("error") or "sem observações")}
+            "error": None if obs else (s.get("error") or "sem observações / no observations")}
 
 
 # ------------------------------------------------------------------ IMF World Economic Outlook
@@ -223,7 +223,7 @@ def weo(iso3: str) -> dict:
         vals = (data.get("values", {}).get(k) or {}).get(iso3) or {}
         rows.append({"key": k, "label": [pt, en], "unit": u, "values": {str(yy): vals.get(str(yy)) for yy in years}})
     if not rows:
-        raise SourceError(IMF, "; ".join(errors.values()) or "sem dados")
+        raise SourceError(IMF, "; ".join(errors.values()) or "sem dados / no data")
     info = meta_ind.get("indicators", {}).get(WEO[0][0], {})
     return {"iso3": iso3, "name": countries().get(iso3, iso3), "years": [str(x) for x in years], "first_projection": str(y),
             "rows": rows, "source": IMF, "vintage": info.get("source"), "modified": info.get("last-modified"),
@@ -234,11 +234,11 @@ def imf_series(code: str) -> dict:
     ind, _, iso3 = code.upper().partition(".")
     spec = next((w for w in WEO if w[0] == ind), None)
     if not iso3:
-        raise ValueError("IMF:<indicador>.<país ISO-3>, ex.: IMF:NGDP_RPCH.BRA")
+        raise ValueError("IMF:<indicador>.<país ISO-3>, ex.: IMF:NGDP_RPCH.BRA / IMF:<indicator>.<ISO-3 country>, e.g. IMF:NGDP_RPCH.BRA")
     data, meta = _imf_file(f"weo_{ind}", ind)
     vals = (data.get("values", {}).get(ind) or {}).get(iso3)
     if not vals:
-        raise LookupError(f"FMI WEO sem {ind} para {iso3}")
+        raise LookupError(f"FMI WEO sem {ind} para {iso3} / IMF WEO has no {ind} for {iso3}")
     y = date.today().year
     return {"id": f"IMF:{ind}.{iso3}", "label": f"{spec[1] if spec else ind} — {countries().get(iso3, iso3)} (projeções ≥ {y})",
             "unit": spec[3] if spec else "", "freq": "A", "obs": [{"date": f"{yy}-12-31", "value": v} for yy, v in sorted(vals.items())],
@@ -277,7 +277,7 @@ def ipea_series(code: str, years: int) -> dict:
     ipea_catalog()
     meta = _ipea_mem["by_code"].get(code.upper())
     if not meta:
-        raise LookupError(f"Ipeadata: série {code} não encontrada no catálogo")
+        raise LookupError(f"Ipeadata: série {code} não encontrada no catálogo / Ipeadata: series {code} not found in the catalog")
     real = meta["code"]
     sid = f"IPEA:{real}"
     key = store.kv_get(f"ipea:{real}")
@@ -288,7 +288,7 @@ def ipea_series(code: str, years: int) -> dict:
             levels = {v.get("NIVNOME") or "" for v in vals}
             keep = "Brasil" if "Brasil" in levels else "" if "" in levels else None
             if keep is None:
-                raise LookupError(f"Ipeadata: {real} é regional (níveis {', '.join(sorted(levels))}) sem agregado Brasil")
+                raise LookupError(f"Ipeadata: {real} é regional (níveis {', '.join(sorted(levels))}) sem agregado Brasil / Ipeadata: {real} is regional (levels {', '.join(sorted(levels))}) with no Brazil aggregate")
             ingested = now_iso()
             conn = store.db()
             conn.execute("DELETE FROM macro_obs WHERE series=?", (sid,))
@@ -355,7 +355,7 @@ def curated_search(terms: list[str]) -> list[dict]:
 def search(text: str) -> dict:
     terms = norm(text).split()
     if not terms:
-        raise ValueError("digite termos de busca, ex.: ECON IPCA serviços")
+        raise ValueError("digite termos de busca, ex.: ECON IPCA serviços / type search terms, e.g. ECON IPCA services")
     results, errors = curated_search(terms), {}
     if config.MODE != "fixtures":
         store.db()
@@ -440,7 +440,7 @@ def h_econ(q):
 def h_weo(q, iso3):
     iso3 = iso3.upper()
     if iso3 not in countries():
-        raise LookupError(f"país {iso3} não está no WEO do FMI")
+        raise LookupError(f"país {iso3} não está no WEO do FMI / country {iso3} is not in the IMF WEO")
     return weo(iso3)
 
 

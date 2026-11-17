@@ -125,12 +125,12 @@ def split_key(code: str, prefix: str) -> list[str]:
     characters with a Portuguese message."""
     parts = (code or "").strip().split(".")
     if not parts or not parts[0]:
-        raise ValueError(f"{prefix}: informe o código da série")
+        raise ValueError(f"{prefix}: informe o código da série / {prefix}: enter the series code")
     for p in parts:
         if not p:
-            raise ValueError(f"{prefix}:{code}: dimensão vazia na chave — informe um valor para cada dimensão")
+            raise ValueError(f"{prefix}:{code}: dimensão vazia na chave — informe um valor para cada dimensão / {prefix}:{code}: empty dimension in the key — enter a value for each dimension")
         if not PART.match(p):
-            raise ValueError(f"{prefix}:{code}: caractere inválido em '{p}'")
+            raise ValueError(f"{prefix}:{code}: caractere inválido em '{p}' / {prefix}:{code}: invalid character in '{p}'")
     return parts
 
 

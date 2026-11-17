@@ -515,7 +515,7 @@ def assemble(code: str, force: bool = False) -> dict:
     notes: list[str] = []
     uni, dropped, meta = _members(code, force)
     if not uni:
-        raise LookupError(f"{code}: carteira do dia sem membros")
+        raise LookupError(f"{code}: carteira do dia sem membros / {code}: today's portfolio has no members")
     tickers = [r["ticker"] for r in uni]
     data, perr, pnotes = quantdata.load(tickers + ["^BVSP"], "BRL")
     notes += pnotes
@@ -588,20 +588,20 @@ def parse_query(q) -> dict:
     w = str(q.get("weights") or "1,1,1,1,1")
     parts = [x.strip() for x in w.split(",")]
     if len(parts) != len(PILLARS):
-        raise ValueError("weights = cinco números q,v,m,r,l (qualidade, valor, momento, revisões, baixo risco)")
+        raise ValueError("weights = cinco números q,v,m,r,l (qualidade, valor, momento, revisões, baixo risco) / weights = five numbers q,v,m,r,l (quality, value, momentum, revisions, low risk)")
     try:
         ws = [float(x) for x in parts]
     except ValueError:
-        raise ValueError("weights: números separados por vírgula") from None
+        raise ValueError("weights: números separados por vírgula / weights: comma-separated numbers") from None
     if any(not math.isfinite(x) or x < 0 or x > 100 for x in ws) or sum(ws) <= 0:
-        raise ValueError("weights entre 0 e 100, ao menos um positivo")
+        raise ValueError("weights entre 0 e 100, ao menos um positivo / weights between 0 and 100, at least one positive")
     neutral = str(q.get("sector_neutral") if q.get("sector_neutral") is not None else "1").strip().lower()
     if neutral not in ("0", "1", "true", "false"):
         raise ValueError("sector_neutral ∈ 0, 1")
     top = q.get("top")
     if top not in (None, ""):
         if not str(top).isdigit() or not 1 <= int(top) <= MAX_UNIVERSE:
-            raise ValueError(f"top entre 1 e {MAX_UNIVERSE}")
+            raise ValueError(f"top entre 1 e {MAX_UNIVERSE} / top between 1 and {MAX_UNIVERSE}")
         top = int(top)
     else:
         top = None
@@ -710,7 +710,7 @@ def h_qrank_ai(body):
     inputs vintage, weights and language; {disabled: reason} without a key or consent."""
     ticker = str(body.get("ticker") or "").strip().upper()[:16]
     if not ticker:
-        raise ValueError("informe ticker")
+        raise ValueError("informe ticker / provide a ticker")
     lang = "en" if body.get("lang") == "en" else "pt"
     p = parse_query({"universe": body.get("universe"), "weights": body.get("weights"),
                      "sector_neutral": body.get("sector_neutral")})
@@ -718,7 +718,7 @@ def h_qrank_ai(body):
     res = score(data["stocks"], p["weights"], p["neutral"])
     row = next((r for r in res["rows"] if r["ticker"] == ticker), None)
     if not row:
-        raise LookupError(f"{ticker} não está ranqueado em {p['universe']}")
+        raise LookupError(f"{ticker} não está ranqueado em {p['universe']} / {ticker} is not ranked in {p['universe']}")
     wtxt = ",".join(f"{p['weights'][x]:g}" for x in PILLAR_IDS)
     ck = f"qrank:ai:v1:{p['universe']}:{ticker}:{ingested}:{wtxt}:{int(p['neutral'])}:{lang}"
     hit = store.kv_get(ck)
@@ -735,11 +735,11 @@ def h_qrank_ai(body):
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": AI_SCHEMA}}
     msg = ai.call("qrank_note", req, ref=f"{p['universe']}:{ticker}")
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("a IA recusou esta linha")
+        raise ValueError("a IA recusou esta linha / the AI refused this line")
     try:
         r = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA devolveu uma nota inválida") from None
+        raise ValueError("a IA devolveu uma nota inválida / the AI returned an invalid note") from None
     out = {"ticker": ticker, "universe": p["universe"], "summary": str(r.get("summary") or "")[:1200],
            "drivers": [str(x)[:240] for x in (r.get("drivers") or [])[:4]],
            "drags": [str(x)[:240] for x in (r.get("drags") or [])[:4]],

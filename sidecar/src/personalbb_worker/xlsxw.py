@@ -55,7 +55,7 @@ XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 def col_letter(col: int) -> str:
     """1 → "A", 27 → "AA"."""
     if not isinstance(col, int) or not 1 <= col <= MAX_COLS:
-        raise ValueError(f"coluna fora do intervalo: {col}")
+        raise ValueError(f"coluna fora do intervalo: {col} / column out of range: {col}")
     s = ""
     while col:
         col, r = divmod(col - 1, 26)
@@ -66,19 +66,19 @@ def col_letter(col: int) -> str:
 def col_index(letters: str) -> int:
     """"A" → 1, "AA" → 27."""
     if not letters or not letters.isalpha():
-        raise ValueError(f"coluna inválida: {letters!r}")
+        raise ValueError(f"coluna inválida: {letters!r} / invalid column: {letters!r}")
     n = 0
     for ch in letters.upper():
         n = n * 26 + ord(ch) - 64
     if n > MAX_COLS:
-        raise ValueError(f"coluna fora do intervalo: {letters}")
+        raise ValueError(f"coluna fora do intervalo: {letters} / column out of range: {letters}")
     return n
 
 
 def cell(row: int, col: int, abs_row: bool = False, abs_col: bool = False) -> str:
     """(7, 3) → "C7"; absolute parts get a "$"."""
     if not isinstance(row, int) or not 1 <= row <= MAX_ROWS:
-        raise ValueError(f"linha fora do intervalo: {row}")
+        raise ValueError(f"linha fora do intervalo: {row} / row out of range: {row}")
     return f"{'$' if abs_col else ''}{col_letter(col)}{'$' if abs_row else ''}{row}"
 
 
@@ -90,10 +90,10 @@ def parse_cell(a1: str) -> tuple[int, int]:
     """"$C$7" → (7, 3)."""
     m = _CELL_RX.match(a1 or "")
     if not m:
-        raise ValueError(f"referência inválida: {a1!r}")
+        raise ValueError(f"referência inválida: {a1!r} / invalid reference: {a1!r}")
     row = int(m.group(2))
     if not 1 <= row <= MAX_ROWS:
-        raise ValueError(f"linha fora do intervalo: {a1}")
+        raise ValueError(f"linha fora do intervalo: {a1} / row out of range: {a1}")
     return row, col_index(m.group(1))
 
 
@@ -122,23 +122,23 @@ def excel_date(d: date) -> int:
 
 def check_sheet_name(name: str) -> str:
     if not isinstance(name, str) or not 1 <= len(name) <= 31:
-        raise ValueError("nome de planilha deve ter de 1 a 31 caracteres")
+        raise ValueError("nome de planilha deve ter de 1 a 31 caracteres / sheet name must be 1 to 31 characters")
     if any(ch in _BAD_SHEET_CHARS for ch in name):
-        raise ValueError(f"nome de planilha com caractere proibido ([]:*?/\\): {name!r}")
+        raise ValueError(f"nome de planilha com caractere proibido ([]:*?/\\): {name!r} / sheet name has a forbidden character ([]:*?/\\): {name!r}")
     if name.startswith("'") or name.endswith("'"):
-        raise ValueError("nome de planilha não pode começar nem terminar com apóstrofo")
+        raise ValueError("nome de planilha não pode começar nem terminar com apóstrofo / sheet name cannot start or end with an apostrophe")
     if _ILLEGAL_XML.search(name):
-        raise ValueError("nome de planilha com caractere de controle")
+        raise ValueError("nome de planilha com caractere de controle / sheet name has a control character")
     if name.lower() == "history":
-        raise ValueError("'History' é reservado pelo Excel")
+        raise ValueError("'History' é reservado pelo Excel / 'History' is reserved by Excel")
     return name
 
 
 def check_text(s: str) -> str:
     if _ILLEGAL_XML.search(s):
-        raise ValueError("texto com caractere de controle inválido em XML")
+        raise ValueError("texto com caractere de controle inválido em XML / text has a control character that is invalid in XML")
     if len(s) > MAX_TEXT:
-        raise ValueError(f"texto acima de {MAX_TEXT} caracteres")
+        raise ValueError(f"texto acima de {MAX_TEXT} caracteres / text longer than {MAX_TEXT} characters")
     return s
 
 
@@ -155,18 +155,18 @@ def _argb(c: str | None) -> str | None:
         return None
     h = c.lstrip("#").upper()
     if not re.fullmatch(r"[0-9A-F]{6}|[0-9A-F]{8}", h):
-        raise ValueError(f"cor inválida: {c!r}")
+        raise ValueError(f"cor inválida: {c!r} / invalid color: {c!r}")
     return h if len(h) == 8 else "FF" + h
 
 
 def _num_text(x) -> str:
     if isinstance(x, bool):
-        raise TypeError("booleano não é número")
+        raise TypeError("booleano não é número / boolean is not a number")
     if isinstance(x, int):
         return str(x)
     x = float(x)
     if not math.isfinite(x):
-        raise ValueError("número não finito (NaN/Inf) não cabe numa célula")
+        raise ValueError("número não finito (NaN/Inf) não cabe numa célula / non-finite number (NaN/Inf) does not fit in a cell")
     return repr(x)
 
 
@@ -180,7 +180,7 @@ class Formula(str):
         if text.startswith("="):
             text = text[1:]
         if not text:
-            raise ValueError("fórmula vazia")
+            raise ValueError("fórmula vazia / empty formula")
         check_text(text)
         return super().__new__(cls, text)
 
@@ -234,11 +234,11 @@ class _Styles:
         if s in self.index:
             return self.index[s]
         if s.halign not in (None, "left", "center", "right", "general", "fill", "justify"):
-            raise ValueError(f"alinhamento inválido: {s.halign}")
+            raise ValueError(f"alinhamento inválido: {s.halign} / invalid alignment: {s.halign}")
         if s.valign not in (None, "top", "center", "bottom"):
-            raise ValueError(f"alinhamento vertical inválido: {s.valign}")
+            raise ValueError(f"alinhamento vertical inválido: {s.valign} / invalid vertical alignment: {s.valign}")
         if s.border not in (None, "thin", "bottom", "top", "box-bottom-double"):
-            raise ValueError(f"borda inválida: {s.border}")
+            raise ValueError(f"borda inválida: {s.border} / invalid border: {s.border}")
         font = self._slot(self.fonts, (s.bold, s.italic, s.size, _argb(s.color)))
         fill = self._slot(self.fills, _argb(s.fill)) if s.fill else 0
         border = self._slot(self.borders, s.border) if s.border else 0
@@ -319,9 +319,9 @@ class Sheet:
             if isinstance(value, (date, datetime)):
                 value = excel_date(value)
             else:
-                raise TypeError(f"tipo de célula não suportado: {type(value).__name__}")
+                raise TypeError(f"tipo de célula não suportado: {type(value).__name__} / unsupported cell type: {type(value).__name__}")
         if isinstance(value, float) and not math.isfinite(value):
-            raise ValueError(f"{self.name}!{a1}: número não finito")
+            raise ValueError(f"{self.name}!{a1}: número não finito / {self.name}!{a1}: non-finite number")
         if isinstance(value, str):
             check_text(value)
         self.cells[(row, col)] = (value, self.wb.styles.xf(style))
@@ -338,7 +338,7 @@ class Sheet:
     def width(self, col: int, w: float) -> None:
         col_letter(col)
         if not 0 <= w <= 255:
-            raise ValueError("largura de coluna entre 0 e 255")
+            raise ValueError("largura de coluna entre 0 e 255 / column width must be between 0 and 255")
         self.widths[col] = float(w)
 
     def freeze(self, row: int, col: int) -> None:
@@ -348,13 +348,13 @@ class Sheet:
 
     def merge(self, r1: int, c1: int, r2: int, c2: int) -> None:
         if r2 < r1 or c2 < c1 or (r1, c1) == (r2, c2):
-            raise ValueError("intervalo de mesclagem inválido")
+            raise ValueError("intervalo de mesclagem inválido / invalid merge range")
         new = (r1, c1, r2, c2)
         for m in self.merges:
             a, b = m.split(":")
             (ra, ca), (rb, cb) = parse_cell(a), parse_cell(b)
             if not (r2 < ra or rb < r1 or c2 < ca or cb < c1):
-                raise ValueError(f"mesclagem sobreposta a {m}")
+                raise ValueError(f"mesclagem sobreposta a {m} / merge overlaps {m}")
         self.merges.append(rng(*new))
 
     # serialising
@@ -428,7 +428,7 @@ class Workbook:
     def add_sheet(self, name: str, tab_color: str | None = None) -> Sheet:
         check_sheet_name(name)
         if any(s.name.lower() == name.lower() for s in self.sheets):
-            raise ValueError(f"planilha repetida: {name}")
+            raise ValueError(f"planilha repetida: {name} / duplicate sheet: {name}")
         s = Sheet(self, name, tab_color)
         self.sheets.append(s)
         return s
@@ -442,14 +442,14 @@ class Workbook:
     def define_name(self, name: str, target: str, sheet: str | None = None) -> None:
         """A defined name: define_name("WACC", "Assumptions!$C$5"); sheet= scopes it to that sheet."""
         if not _NAME_RX.match(name) or re.fullmatch(r"[A-Za-z]{1,3}[0-9]+", name) or name.upper() in ("R", "C", "TRUE", "FALSE"):
-            raise ValueError(f"nome definido inválido: {name!r}")
+            raise ValueError(f"nome definido inválido: {name!r} / invalid defined name: {name!r}")
         scope = None
         if sheet is not None:
             scope = next((i for i, s in enumerate(self.sheets) if s.name == sheet), None)
             if scope is None:
-                raise ValueError(f"planilha inexistente: {sheet}")
+                raise ValueError(f"planilha inexistente: {sheet} / sheet does not exist: {sheet}")
         if any(n.lower() == name.lower() and sc == scope for n, _, sc in self.names):
-            raise ValueError(f"nome definido repetido: {name}")
+            raise ValueError(f"nome definido repetido: {name} / duplicate defined name: {name}")
         check_text(target)
         self.names.append((name, target, scope))
 
@@ -548,7 +548,7 @@ class Workbook:
     def parts(self) -> list[tuple[str, str]]:
         """(member name, XML text) in the order they are zipped."""
         if not self.sheets:
-            raise ValueError("pasta de trabalho sem planilhas")
+            raise ValueError("pasta de trabalho sem planilhas / workbook has no sheets")
         self._sst, self._sst_refs = {}, 0
         sheets = [(f"xl/worksheets/sheet{i}.xml", s.xml(i == 1)) for i, s in enumerate(self.sheets, 1)]
         with_sst = bool(self._sst)

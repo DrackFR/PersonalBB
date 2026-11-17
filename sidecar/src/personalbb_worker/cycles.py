@@ -218,7 +218,7 @@ def build(trail: int = TRAIL_DEFAULT) -> dict:
     except SourceError as e:
         notes.append({"pt": f"IBC-Br indisponível: {e}", "en": f"IBC-Br unavailable: {e}"})
     if not rows:
-        raise SourceError("FRED", "nenhuma série de ciclo disponível (FRED_API_KEY configurada?)")
+        raise SourceError("FRED", "nenhuma série de ciclo disponível (FRED_API_KEY configurada?) / no cycle series available (is FRED_API_KEY set?)")
     asof = max(r["date"] for r in rows if r["kind"] == "cli") if any(r["kind"] == "cli" for r in rows) else None
     lag = [r["code"] for r in rows if r["kind"] == "cli" and asof and r["date"] < asof]
     if lag:
@@ -233,7 +233,7 @@ def h_cycl(q):
     v = q.get("trail") or ""
     trail = int(v) if v.isdigit() else TRAIL_DEFAULT
     if not 1 <= trail <= TRAIL_MAX:
-        raise ValueError(f"trail deve ser um inteiro entre 1 e {TRAIL_MAX}")
+        raise ValueError(f"trail deve ser um inteiro entre 1 e {TRAIL_MAX} / trail must be an integer between 1 and {TRAIL_MAX}")
     key = f"cycl:v1:{trail}:{date.today().isoformat()}"
     data, ingested, stale = kvcache.cached(key, CACHE_TTL, lambda: build(trail))
     return {**data, "computed_at": ingested, "stale": stale or any(r.get("stale") for r in data["countries"])}

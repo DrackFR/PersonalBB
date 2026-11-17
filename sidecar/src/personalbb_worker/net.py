@@ -95,7 +95,7 @@ def _require_online(source: str) -> None:
     if config.MODE == "fixtures":
         raise SourceError(source, "offline (fixtures mode)")
     if source in disabled_sources():
-        raise SourceError(source, "desativado em SOURCES")
+        raise SourceError(source, "desativado em SOURCES / disabled in SOURCES")
 
 
 # ------------------------------------------------------------------ single-flight
@@ -353,7 +353,7 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
                 invalid_url = True
             except _NETWORK_ERRORS as e:
                 if _is_cert_error(e):
-                    raise _fatal(source, "certificado TLS inválido") from e
+                    raise _fatal(source, "certificado TLS inválido / invalid TLS certificate") from e
                 err, transient, healthy = _network_error(source, e), True, False
             else:
                 _count_request(source)
@@ -365,7 +365,7 @@ def _send(req: urllib.request.Request, source: str, timeout: float, retry: bool,
                     healthy = True
                     return out
             if invalid_url:
-                raise _fatal(source, "URL inválida") from None
+                raise _fatal(source, "URL inválida / invalid URL") from None
             delay = _retry_delay(attempt, err.retry_after, started) if retry and transient else None
             if delay is None:
                 _stat(source, False, "network error" if err.status is None else f"HTTP {err.status}")
@@ -406,7 +406,7 @@ def _request(source: str, url: str, **kw) -> urllib.request.Request:
         return urllib.request.Request(url, **kw)
     except ValueError:
         pass
-    raise _fatal(source, "URL inválida") from None
+    raise _fatal(source, "URL inválida / invalid URL") from None
 
 
 def _read_all(resp) -> tuple[bytes, dict]:
@@ -587,7 +587,7 @@ def request_json(url: str, source: str, headers: dict | None = None, data: dict 
         out = json.loads(raw.decode("utf-8")) if raw.strip() else None
     except (UnicodeDecodeError, ValueError) as e:
         _stat(source, False, "invalid JSON")
-        raise SourceError(source, "resposta não é JSON") from e
+        raise SourceError(source, "resposta não é JSON / response is not JSON") from e
     _stat(source, True)
     return out, out_h
 

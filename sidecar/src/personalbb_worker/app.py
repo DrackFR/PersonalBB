@@ -61,7 +61,7 @@ def resolve(ticker: str) -> dict:
 
 def _need_cvm(sec: dict):
     if not sec.get("cd_cvm"):
-        raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível)")
+        raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível) / {sec['ticker']} has no CVM code (not a Brazilian listed company or registry unavailable)")
 
 
 def adjusted(bars: list[dict], divs: list[dict]) -> list[dict]:
@@ -417,7 +417,7 @@ def _monitor_row(ticker: str) -> dict:
         return {"ticker": ticker.upper(), "error": str(e)}
     bars = [b for b in d["bars"] if b.get("close") is not None]
     if not bars:
-        return {"ticker": ticker.upper(), "name": d["security"].get("name"), "error": "sem preços",
+        return {"ticker": ticker.upper(), "name": d["security"].get("name"), "error": "sem preços / no prices",
                 "errors": d.get("errors")}
     last = bars[-1]
 

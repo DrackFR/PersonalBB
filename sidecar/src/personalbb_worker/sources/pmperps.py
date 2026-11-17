@@ -67,7 +67,7 @@ def instruments() -> list[dict]:
     def fetch():
         rows = get_json(f"{BASE}/info/instruments", SOURCE, timeout=20)
         if not isinstance(rows, list):
-            raise SourceError(SOURCE, "instruments: formato inesperado")
+            raise SourceError(SOURCE, "instruments: formato inesperado / instruments: unexpected format")
         return [{"id": r.get("instrument_id"), "symbol": r.get("symbol"), "display": r.get("display_symbol") or r.get("symbol"),
                  "category": r.get("category"), "base": r.get("base_asset"), "quote": r.get("quote_asset"),
                  "max_leverage": r.get("max_leverage"), "funding_interval": r.get("funding_interval"),
@@ -108,7 +108,7 @@ def tickers() -> tuple[dict, str]:
 def klines(instrument_id: int, interval: str, start_ms: int, end_ms: int | None = None) -> list[tuple]:
     """[(open ms, o, h, l, c, volume)] ascending."""
     if interval not in INTERVAL_MS:
-        raise ValueError(f"intervalo deve ser um de {', '.join(INTERVAL_MS)}")
+        raise ValueError(f"intervalo deve ser um de {', '.join(INTERVAL_MS)} / interval must be one of {', '.join(INTERVAL_MS)}")
     end_ms = end_ms or int(time.time() * 1000)
     d = get_json(f"{BASE}/info/klines?instrument_id={instrument_id}&interval={interval}&start_timestamp={start_ms}"
                  f"&end_timestamp={end_ms}", SOURCE, timeout=30)

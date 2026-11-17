@@ -172,7 +172,7 @@ def _yf_prices(r: Route, years: int | None, errors: list, stale: list | None = N
         errors.append(str(e))
         return [], []
     if h["stale"]:
-        errors.append(f"{yahoo.LABEL}: falha ao atualizar — dados em cache de {h['ingested_at']}")
+        errors.append(f"{yahoo.LABEL}: falha ao atualizar — dados em cache de {h['ingested_at']} / {yahoo.LABEL}: refresh failed — cached data from {h['ingested_at']}")
         if stale is not None:  # structured flag (C08): meta.prices reads stale_reason before any error text
             stale.append(errors[-1])
     bars = [{"date": d, "open": o, "high": hi, "low": lo, "close": c, "volume": v, "source": h["source"],
@@ -312,11 +312,12 @@ def fin(r: Route, q: dict) -> dict:
     if is_macro(r) or r.market == "CIX":
         raise not_applicable(r, "FIN")
     if r.market == "YF":
-        raise LookupError(f"FIN não disponível para {r.id} (Yahoo Finance: só preços e proventos)")
+        raise LookupError(f"FIN não disponível para {r.id} (Yahoo Finance: só preços e proventos) / FIN not available for {r.id} (Yahoo Finance: only prices and dividends)")
     if r.market != "US":
-        raise LookupError("FIN não se aplica a perpétuos (sem demonstrações)" if r.market == "PERP" else "FIN não se aplica a cripto")
+        raise LookupError("FIN não se aplica a perpétuos (sem demonstrações) / FIN does not apply to perpetuals (no statements)"
+                          if r.market == "PERP" else "FIN não se aplica a cripto / FIN does not apply to crypto")
     if not sec.get("cik"):
-        raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
+        raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES) / {r.symbol}: CIK not found (set SEC_USER_AGENT in SOURCES)")
     stmt = (q.get("stmt") or "DRE").upper()
     if stmt not in edgar.CONCEPTS:
         raise ValueError(f"statement must be one of {tuple(edgar.CONCEPTS)}")

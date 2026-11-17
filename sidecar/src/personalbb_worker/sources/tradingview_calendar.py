@@ -39,9 +39,9 @@ def _utc(s: str) -> str:
 
 def parse(payload) -> list[dict]:
     if not isinstance(payload, dict) or not isinstance(payload.get("result"), list):
-        raise SourceError(SOURCE, "formato da resposta do calendário mudou (sem 'result')")
+        raise SourceError(SOURCE, "formato da resposta do calendário mudou (sem 'result') / calendar response format changed (no 'result')")
     if payload.get("status") not in (None, "ok"):
-        raise SourceError(SOURCE, f"calendário respondeu status {payload.get('status')!r}")
+        raise SourceError(SOURCE, f"calendário respondeu status {payload.get('status')!r} / calendar responded with status {payload.get('status')!r}")
     out = []
     for r in payload["result"]:
         if not isinstance(r, dict) or not r.get("date") or not r.get("title") or not r.get("country"):

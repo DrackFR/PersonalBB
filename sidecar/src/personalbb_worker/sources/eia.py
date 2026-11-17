@@ -86,7 +86,7 @@ def _num(v) -> float | None:
 def _key() -> str:
     key = config.EIA_API_KEY
     if not key:
-        raise SourceError(SOURCE, secrets.no_key_text(KEY) if secrets.isolated() else f"sem chave — cadastre {KEY} em SOURCES")
+        raise SourceError(SOURCE, secrets.no_key_text(KEY) if secrets.isolated() else f"sem chave — cadastre {KEY} em SOURCES / no key — save {KEY} in SOURCES")
     return key
 
 
@@ -128,9 +128,9 @@ def _get(url: str, code: str) -> dict:
         return get_json(url, SOURCE, timeout=60)
     except SourceError as e:
         if e.status == 404:
-            raise LookupError(f"EIA: série {code} não encontrada") from None
+            raise LookupError(f"EIA: série {code} não encontrada / series {code} not found") from None
         if e.status in (401, 403):
-            raise SourceError(SOURCE, "chave EIA_API_KEY inválida ou bloqueada", e.status) from None
+            raise SourceError(SOURCE, "chave EIA_API_KEY inválida ou bloqueada / EIA_API_KEY is invalid or blocked", e.status) from None
         raise
 
 
@@ -139,7 +139,7 @@ def _response(d: dict, code: str) -> dict:
     if err:
         msg = (err.get("message") if isinstance(err, dict) else str(err))[:200]
         if "api_key" in msg.lower() or "api key" in msg.lower():
-            raise SourceError(SOURCE, "chave EIA_API_KEY inválida")
+            raise SourceError(SOURCE, "chave EIA_API_KEY inválida / EIA_API_KEY is invalid")
         raise LookupError(f"EIA: {code}: {msg}")
     return d.get("response") or {}
 
@@ -168,7 +168,7 @@ def _fetch_alias(alias: str, years: int) -> dict:
     resp = _response(_get(f"{API}/{route}/data/?{q}", alias), alias)
     freq, obs, _ = parse(resp, column, freq)
     if not obs:
-        raise LookupError(f"EIA: {alias} sem observações")
+        raise LookupError(f"EIA: {alias} sem observações / {alias} has no observations")
     return {"label": pt, "unit": unit, "freq": freq, "obs": obs}
 
 
@@ -185,7 +185,7 @@ def _fetch_v1(code: str, years: int) -> dict:
     resp = _response(_get(f"{API}/seriesid/{urllib.parse.quote(code)}?{urllib.parse.urlencode(p)}", code), code)
     freq, obs, first = parse(resp, "value", freq)
     if not obs:
-        raise LookupError(f"EIA: série {code} não encontrada")
+        raise LookupError(f"EIA: série {code} não encontrada / series {code} not found")
     label = first.get("series-description") or first.get("seriesDescription") or first.get("name") or code
     return {"label": str(label), "unit": _unit(first, "value"), "freq": freq, "obs": obs}
 
@@ -214,7 +214,7 @@ def series(code: str, years: int) -> dict:
     real = code.strip().upper()
     alias = ALIASES.get(real)
     if not alias and not _V1.match(real):
-        raise LookupError(f"EIA: código {code} desconhecido — use um apelido ({', '.join(ALIASES)}) ou um id APIv1 (PET.RWTC.D)")
+        raise LookupError(f"EIA: código {code} desconhecido — use um apelido ({', '.join(ALIASES)}) ou um id APIv1 (PET.RWTC.D) / unknown code {code} — use an alias ({', '.join(ALIASES)}) or an APIv1 id (PET.RWTC.D)")
     _key()
     freq_hint = alias[1] if alias else (_v1_freq(real) or "M")
     span = max(years, 15) if freq_hint == "A" else years
@@ -244,5 +244,5 @@ def test() -> str:
     _, obs, _ = parse(_response(_get(f"{API}/{route}/data/?{q}", "WTI"), "WTI"), column, freq)
     obs = [o for o in obs if o["value"] is not None]
     if not obs:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response has no observations")
     return f"WTI US$ {obs[-1]['value']}/barril em {obs[-1]['date']}"

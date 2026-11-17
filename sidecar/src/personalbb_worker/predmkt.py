@@ -209,25 +209,25 @@ def history(venue: str, key: str, rng: str = "1M") -> tuple[list, str, bool]:
     if venue == "kalshi":
         series, _, ticker = (key or "").partition("|")
         if not series or not ticker:
-            raise ValueError("chave de histórico da Kalshi deve ser SÉRIE|MERCADO")
+            raise ValueError("chave de histórico da Kalshi deve ser SÉRIE|MERCADO / Kalshi history key must be SERIES|MARKET")
         return ks.history(series, ticker, rng)
     if venue == "polymarket":
         if not key or not key.isdigit():
-            raise ValueError("chave de histórico da Polymarket deve ser o token do resultado")
+            raise ValueError("chave de histórico da Polymarket deve ser o token do resultado / Polymarket history key must be the outcome token")
         return pg.history(key, rng)
-    raise ValueError("venue deve ser kalshi ou polymarket")
+    raise ValueError("venue deve ser kalshi ou polymarket / venue must be kalshi or polymarket")
 
 
 def book(venue: str, key: str) -> tuple[dict, str, bool]:
     if venue == "kalshi":
         if not re.fullmatch(r"[A-Za-z0-9._\-]+", key or ""):
-            raise ValueError("mercado Kalshi inválido")
+            raise ValueError("mercado Kalshi inválido / invalid Kalshi market")
         return ks.book(key)
     if venue == "polymarket":
         if not key or not key.isdigit():
-            raise ValueError("token Polymarket inválido")
+            raise ValueError("token Polymarket inválido / invalid Polymarket token")
         return pg.book(key)
-    raise ValueError("venue deve ser kalshi ou polymarket")
+    raise ValueError("venue deve ser kalshi ou polymarket / venue must be kalshi or polymarket")
 
 
 def detail(venue: str, eid: str, rng: str = "1M", outcome: str | None = None, lines: int = 4) -> dict:
@@ -236,7 +236,7 @@ def detail(venue: str, eid: str, rng: str = "1M", outcome: str | None = None, li
     elif venue == "polymarket":
         row, at, stale = pg.get_event(eid)
     else:
-        raise ValueError("venue deve ser kalshi ou polymarket")
+        raise ValueError("venue deve ser kalshi ou polymarket / venue must be kalshi or polymarket")
     _order(row)
     _keys(row)
     ld = lead(row)
@@ -418,14 +418,14 @@ def cpi() -> dict:
 def _venue(q) -> str | None:
     v = (q.get("venue") or "").lower() or None
     if v not in (None, "kalshi", "polymarket"):
-        raise ValueError("venue deve ser kalshi ou polymarket")
+        raise ValueError("venue deve ser kalshi ou polymarket / venue must be kalshi or polymarket")
     return v
 
 
 def _rng(q) -> str:
     r = (q.get("range") or "1M").upper()
     if r not in ks.PERIOD:
-        raise ValueError(f"range deve ser um de {', '.join(ks.PERIOD)}")
+        raise ValueError(f"range deve ser um de {', '.join(ks.PERIOD)} / range must be one of {', '.join(ks.PERIOD)}")
     return r
 
 
@@ -437,7 +437,7 @@ def h_markets(q):
     cat = (q.get("cat") or "TOP").upper()
     cat = CAT_ALIASES.get(cat, cat)
     if cat not in CATS:
-        raise ValueError(f"categoria deve ser uma de {', '.join(CATS)}")
+        raise ValueError(f"categoria deve ser uma de {', '.join(CATS)} / category must be one of {', '.join(CATS)}")
     text = (q.get("q") or "").strip()[:120] or None
     lim = int(q["limit"]) if str(q.get("limit") or "").isdigit() else 120
     return listing(cat, text, _venue(q), max(1, min(300, lim)))
@@ -456,7 +456,7 @@ def h_history(q):
     q: venue= kalshi|polymarket; key= hist_key of the outcome (Kalshi SERIES|TICKER, Polymarket token); range= 1D|1W|1M|3M|MAX"""
     v = _venue(q)
     if not v:
-        raise ValueError("venue é obrigatório")
+        raise ValueError("venue é obrigatório / venue is required")
     pts, at, stale = history(v, q.get("key") or "", _rng(q))
     return {"points": pts, "ingested_at": at, "stale": stale}
 
@@ -467,7 +467,7 @@ def h_book(q):
     q: venue= kalshi|polymarket; key= book_key of the outcome (Kalshi ticker, Polymarket token)"""
     v = _venue(q)
     if not v:
-        raise ValueError("venue é obrigatório")
+        raise ValueError("venue é obrigatório / venue is required")
     ob, at, stale = book(v, q.get("key") or "")
     return {**ob, "ingested_at": at, "stale": stale}
 

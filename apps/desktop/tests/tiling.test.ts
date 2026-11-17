@@ -101,7 +101,7 @@ ok("dropping a panel on itself changes nothing", () => {
 console.log(`${n} passed (with drag and drop)`);
 
 // ---- Windows-style snapping (empty zones, dropAt, autoInsert)
-import { autoInsert, compact, dropAt, leaf, leaves, prune, split, tidy } from "../src/tiling.ts";
+import { autoInsert, compact, dropAt, leaf, leaves, prune, split, tidy, validTree } from "../src/tiling.ts";
 const W = (t: Tile | null) => (t ? Object.fromEntries([...rects(t)].filter(([k]) => k > 0).map(([k, r]) => [k, [r.x0, r.x1, r.y0, r.y1].map((x) => +x.toFixed(3))])) : {});
 const full = (t: Tile | null) => !!t && Math.abs(area(t) - 1) < 1e-9;
 
@@ -180,5 +180,16 @@ ok("autoInsert fills the largest empty zone first, else halves the given panel a
   assert.deepEqual(W(autoInsert(a, 3, 1))[3].slice(2), [0.5, 1]);
   assert.deepEqual(W(autoInsert(split("row", leaf(1), leaf(2)), 3, 2, 16 / 9)), { 1: [0, 0.5, 0, 1], 2: [0.5, 1, 0, 0.5], 3: [0.5, 1, 0.5, 1] });
   assert.deepEqual(W(autoInsert(null, 1, null)), { 1: [0, 1, 0, 1] });
+});
+ok("validTree: a saved tree is checked before use", () => {
+  const good = preset("2x2", [1, 2, 3, 4]);
+  assert.deepEqual(validTree(JSON.parse(JSON.stringify(good))), good);
+  assert.equal(validTree(null), null);
+  assert.equal(validTree({ t: "split", dir: "row", r: NaN, a: leaf(1), b: leaf(2) }), null);
+  assert.equal(validTree({ t: "split", dir: "diag", r: 0.5, a: leaf(1), b: leaf(2) }), null);
+  assert.equal(validTree({ t: "split", dir: "row", r: 0.5, a: leaf(1), b: leaf(1) }), null);
+  assert.equal(validTree({ t: "split", dir: "row", r: 0.5, a: leaf(1) }), null);
+  assert.equal(validTree({ t: "leaf", id: 1.5 }), null);
+  assert.equal((validTree({ t: "split", dir: "col", r: -3, a: leaf(1), b: leaf(-1) }) as any).r, 0.05);
 });
 console.log(`${n} passed (with snapping)`);

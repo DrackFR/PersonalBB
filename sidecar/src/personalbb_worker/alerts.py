@@ -233,7 +233,7 @@ def scan_cvm(force: bool = False) -> dict:
     for w in watch:
         row = store.one("SELECT cd_cvm, name FROM security WHERE ticker=?", (w["ticker"],))
         if not row or not row.get("cd_cvm"):
-            _mark([w["ticker"]], entity=None, last_checked=time.time(), last_error="sem código CVM (não é companhia aberta no cadastro)")
+            _mark([w["ticker"]], entity=None, last_checked=time.time(), last_error="sem código CVM (não é companhia aberta no cadastro) / no CVM code (not a listed company in the register)")
             continue
         cd = cvm._norm_cvm(row["cd_cvm"])
         cds.setdefault(cd, w["ticker"])
@@ -325,7 +325,7 @@ def scan_sec(force: bool = False) -> dict:
         try:
             row = _cik(t[:-3])
             if not row:
-                raise LookupError("não encontrado na lista da SEC (defina SEC_USER_AGENT em SOURCES)")
+                raise LookupError("não encontrado na lista da SEC (defina SEC_USER_AGENT em SOURCES) / not found in the SEC list (set SEC_USER_AGENT in SOURCES)")
             cik = int(row["cik"])
             _mark([t], entity=f"SEC:{cik}", name=row.get("name"))
             if cik in done:  # GOOG and GOOGL share one CIK: one request
@@ -344,7 +344,7 @@ def scan_sec(force: bool = False) -> dict:
     for ts in done.values():
         _mark(ts, primed=1, last_checked=time.time(), last_error=None)
     if due:
-        _status("sec", **({"last_ok": now_iso()} if done else {}), last_error=f"{len(errors)} ticker(s) com erro" if errors else None)
+        _status("sec", **({"last_ok": now_iso()} if done else {}), last_error=f"{len(errors)} ticker(s) com erro / {len(errors)} ticker(s) failed" if errors else None)
     return {"tickers": len(watch), "checked": len(due), "new": new, "errors": len(errors)}
 
 

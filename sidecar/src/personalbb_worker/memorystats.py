@@ -631,7 +631,7 @@ def transform(dates: list[str], values: list[float], tr: str) -> tuple[list[str]
     if tr == "LEVEL":
         return list(dates), list(values)
     if tr in ("RET", "PCT") and any(v <= 0 for v in values):
-        raise ValueError("retornos exigem valores positivos: use DIFF ou LEVEL")
+        raise ValueError("retornos exigem valores positivos: use DIFF ou LEVEL / returns require positive values: use DIFF or LEVEL")
     pairs = list(zip(values, values[1:]))
     if tr == "RET":
         xs = [math.log(b / a) for a, b in pairs]
@@ -659,9 +659,9 @@ def diagnose(dates: list[str], values: list[float], tr: str = "RET", per_year: i
         warnings.append("max_obs")
     n = len(x)
     if n < MIN_OBS:
-        raise ValueError(f"série curta: {n} observações (mínimo {MIN_OBS})")
+        raise ValueError(f"série curta: {n} observações (mínimo {MIN_OBS}) / short series: {n} observations (minimum {MIN_OBS})")
     if statistics.pstdev(x) == 0:
-        raise ValueError("série constante: sem variação para analisar")
+        raise ValueError("série constante: sem variação para analisar / constant series: no variation to analyze")
     freq = detect_freq(xd)
     ann = per_year or PER_YEAR[freq]
     mom = moments(x, ann if tr in ("RET", "PCT") else None)
@@ -700,7 +700,7 @@ def load(q) -> dict:
     y = q.get("years")
     years = int(y) if (y or "").isdigit() and 1 <= int(y) <= 40 else None
     if y and years is None:
-        raise ValueError("years entre 1 e 40")
+        raise ValueError("years entre 1 e 40 / years between 1 and 40")
     if expr or (sid and not _ID.match(sid)):
         from .calc import h_calc   # lazy: calc → app
         text = expr or sid
@@ -710,7 +710,7 @@ def load(q) -> dict:
                 "dates": [d for d, _ in obs], "values": [v for _, v in obs], "stale": c.get("stale", False),
                 "years": years or 15}
     if not sid:
-        raise ValueError("informe um ativo (PETR4), uma série (SGS:433) ou uma expressão do CALC (ACC(SGS:433,12))")
+        raise ValueError("informe um ativo (PETR4), uma série (SGS:433) ou uma expressão do CALC (ACC(SGS:433,12)) / provide an asset (PETR4), a series (SGS:433) or a CALC expression (ACC(SGS:433,12))")
     from .forecast import load_input
     is_sec = ":" not in sid
     yrs = years or (5 if is_sec else 15)
@@ -729,7 +729,7 @@ def h_mstats(q):
     tr = (q.get("tr") or ("RET" if src["kind"] == "security" else "AUTO")).upper()
     k = int(q["k"]) if (q.get("k") or "").isdigit() and int(q["k"]) >= 5 else None
     if not src["dates"]:
-        raise LookupError("sem observações")
+        raise LookupError("sem observações / no observations")
     from . import packs
     key = (src["kind"], src["id"], tr, src["years"], k, src["dates"][-1], len(src["dates"]), src["values"][-1],
            packs.available("analysis"))

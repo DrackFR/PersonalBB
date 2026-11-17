@@ -58,10 +58,10 @@ def unseal(master: bytes, name: str, blob: str) -> tuple[str | None, int]:
     try:
         doc = json.loads(zlib.decompress(base64.b64decode(packed)))
     except (ValueError, zlib.error) as e:
-        raise ValueError(f"{name}: conteúdo inválido") from e
+        raise ValueError(f"{name}: conteúdo inválido / {name}: invalid content") from e
     value, at = doc.get("v"), doc.get("at")
     if (value is not None and not isinstance(value, str)) or not isinstance(at, int):
-        raise ValueError(f"{name}: conteúdo inválido")
+        raise ValueError(f"{name}: conteúdo inválido / {name}: invalid content")
     return value, at
 
 
@@ -112,26 +112,26 @@ def pull() -> dict:
 def _item(it: dict, master: bytes) -> dict:
     name, value, at = it.get("name"), it.get("value"), it.get("at")
     if not isinstance(name, str) or not NAME_RE.match(name):
-        raise ValueError(f"nome de preferência inválido: {name!r}")
+        raise ValueError(f"nome de preferência inválido: {name!r} / invalid preference name: {name!r}")
     if value is not None and not isinstance(value, str):
-        raise ValueError(f"{name}: o valor deve ser texto ou null")
+        raise ValueError(f"{name}: o valor deve ser texto ou null / {name}: the value must be text or null")
     if not isinstance(at, int) or isinstance(at, bool) or at < 0:
-        raise ValueError(f"{name}: 'at' deve ser o horário da alteração em ms")
+        raise ValueError(f"{name}: 'at' deve ser o horário da alteração em ms / {name}: 'at' must be the change time in ms")
     blob = seal(master, name, value, at)
     if len(blob) > MAX_BLOB:
         raise ValueError(f"{name}: grande demais para sincronizar ({len(blob) // 1024} KB cifrados; limite "
-                         f"{MAX_BLOB // 1024} KB)")
+                         f"{MAX_BLOB // 1024} KB) / {name}: too large to sync ({len(blob) // 1024} KB encrypted; limit {MAX_BLOB // 1024} KB)")
     return {"name": name, "blob": blob}
 
 
 def push(items: list) -> int:
     """Encrypt and store [{name, value, at}] (value null = deleted). All items are checked before anything is sent."""
     if not isinstance(items, list) or len(items) > MAX_ITEMS:
-        raise ValueError(f"envie uma lista de até {MAX_ITEMS} preferências")
+        raise ValueError(f"envie uma lista de até {MAX_ITEMS} preferências / send a list of up to {MAX_ITEMS} preferences")
     sess, master = _context()
     body = [_item(it if isinstance(it, dict) else {}, master) for it in items]
     if len({b["name"] for b in body}) != len(body):
-        raise ValueError("preferência repetida na mesma lista")
+        raise ValueError("preferência repetida na mesma lista / repeated preference in the same list")
     for i in range(0, len(body), PUT_BATCH):
         license.rpc("pbb_settings_put", **sess, p_items=body[i:i + PUT_BATCH])
     return len(body)

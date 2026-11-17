@@ -519,7 +519,9 @@ def scan_us(start: str, end: str, ciks: str | None = None, max_pages: int = MAX_
         e0 = errors[0]
         why = f"HTTP {e0.status}" if e0.status else str(e0).split(": ", 1)[-1][:80]
         hint = " — instabilidade da SEC; nova tentativa em 2 min" if _server_error(e0) else ""
-        raise SourceError(edgar.SOURCE, f"busca textual falhou em {len(errors)} de {len(QUERIES)} consultas ({why}){hint}",
+        hint_en = " — SEC instability; retrying in 2 min" if _server_error(e0) else ""
+        raise SourceError(edgar.SOURCE, f"busca textual falhou em {len(errors)} de {len(QUERIES)} consultas ({why}){hint}"
+                          f" / full-text search failed in {len(errors)} of {len(QUERIES)} queries ({why}){hint_en}",
                           status=e0.status)
     return {"filings": len(found), "totals": totals}
 
@@ -576,7 +578,7 @@ def analyze_pending(filings: list[dict], limit: int = MAX_DOCS) -> int:
                     if failed >= DOC_FAILURES:
                         raise
                     continue
-                data = {"value": None, "role": None, "error": f"HTTP {e.status}" if e.status else "falha de rede"}
+                data = {"value": None, "role": None, "error": f"HTTP {e.status}" if e.status else "falha de rede / network failure"}
             else:
                 raise
         _doc_fails.pop(url, None)
@@ -1168,12 +1170,12 @@ def resolve_query(raw: str) -> dict:
         if row:
             return {"market": "US", "cik": int(row["cik"]), "name": row.get("name"), "ticker": sym}
         if m:
-            return {"market": "US", "error": f"{sym}: não encontrado na lista de tickers da SEC"}
+            return {"market": "US", "error": f"{sym}: não encontrado na lista de tickers da SEC / {sym}: not found in the SEC ticker list"}
     if B3_TICKER.match(s):
         row = store.one("SELECT cd_cvm, name FROM security WHERE ticker=?", (s,))
         if row and row.get("cd_cvm"):
             return {"market": "BR", "cd": cvm._norm_cvm(row["cd_cvm"]), "name": row.get("name"), "ticker": s}
-        return {"market": "BR", "error": f"{s}: sem código CVM no cadastro (não é companhia aberta?)", "ticker": s}
+        return {"market": "BR", "error": f"{s}: sem código CVM no cadastro (não é companhia aberta?) / {s}: no CVM code in the register (not a listed company?)", "ticker": s}
     return {"text": fold(raw)}
 
 

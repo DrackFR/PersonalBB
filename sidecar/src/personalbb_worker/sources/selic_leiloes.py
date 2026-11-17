@@ -83,13 +83,13 @@ def _url(start: str, end: str) -> str:
 def year(y: int) -> tuple[list[dict], str | None, bool]:
     """All auctions of one calendar year (current year up to today), parsed."""
     if config.MODE == "fixtures":
-        raise LookupError("AUCT: modo fixtures não tem leilões do Tesouro (fonte online)")
+        raise LookupError("AUCT: modo fixtures não tem leilões do Tesouro (fonte online) / AUCT: fixtures mode has no Treasury auctions (online source)")
     today = date.today()
     end = min(date(y, 12, 31), today).isoformat()
 
     def fetch():
         d = get_json(_url(f"{y}-01-01", end), SOURCE, timeout=90)
         if not isinstance(d, dict) or not isinstance(d.get("value"), list):
-            raise SourceError(SOURCE, "resposta inesperada do serviço leiloes_selic")
+            raise SourceError(SOURCE, "resposta inesperada do serviço leiloes_selic / unexpected response from the leiloes_selic service")
         return [parse(r) for r in d["value"]]
     return cached(f"auct:br:{y}", TTL_CURRENT if y >= today.year else TTL_PAST, fetch)

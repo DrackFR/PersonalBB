@@ -213,7 +213,7 @@ def _brapi_hist(symbol: str, rng: str, token: bool) -> tuple[list, str, bool]:
              .get("results") or [{}])[0]
         rows = dedupe_days(r.get("historicalDataPrice") or [])
         if not rows:
-            raise SourceError("brapi", f"{symbol}: histórico vazio")
+            raise SourceError("brapi", f"{symbol}: histórico vazio / {symbol}: empty history")
         return rows
     return cached(f"macro:brapi:{symbol}:{rng}:{int(token)}", TTL, fetch)
 
@@ -223,7 +223,7 @@ def _fred_csv(series_id: str) -> tuple[list, str, bool]:
         text = get_bytes(f"https://fred.stlouisfed.org/graph/fredgraph.csv?{urllib.parse.urlencode({'id': series_id})}", "FRED").decode("utf-8", "replace")
         rows = parse_fred_csv(text)
         if not rows:
-            raise SourceError("FRED", f"{series_id}: CSV sem observações")
+            raise SourceError("FRED", f"{series_id}: CSV sem observações / {series_id}: CSV without observations")
         return rows
     return cached(f"macro:fredcsv:{series_id}", TTL, fetch)
 
@@ -244,7 +244,8 @@ def _cmd(spec: dict, start: str, errors: list, stale: list | None = None) -> lis
     else:
         errors.append(f"sem token brapi: {spec['brapi']} indisponível")
     if not spec.get("fred"):
-        raise LookupError(f"{spec['name']}: exige token brapi (salve em SOURCES)" + (f" — {errors[0]}" if errors else ""))
+        det = f" — {errors[0]}".replace(" / ", " | ") if errors else ""
+        raise LookupError(f"{spec['name']}: exige token brapi (salve em SOURCES){det} / {spec['name']}: requires a brapi token (save it in SOURCES){det}")
     rows, ing, cached_copy = _fred_csv(spec["fred"])
     if cached_copy:
         _cache("FRED indisponível: servindo cache", errors, stale)
@@ -253,7 +254,7 @@ def _cmd(spec: dict, start: str, errors: list, stale: list | None = None) -> lis
 
 def _ibov(start: str, errors: list, stale: list | None = None) -> list[dict]:
     if not config.BRAPI_TOKEN:  # brapi answers 401 for ^BVSP without a token; SGS 7 (Ibovespa) stopped in 2019
-        raise LookupError("IBOV exige token brapi (salve em SOURCES) — sem token use BOVA11 como aproximação")
+        raise LookupError("IBOV exige token brapi (salve em SOURCES) — sem token use BOVA11 como aproximação / IBOV requires a brapi token (save it in SOURCES); without a token use BOVA11 as an approximation")
     from . import stats_api  # lazy: stats_api -> app -> markets -> here
     from .sources import brapi
     try:

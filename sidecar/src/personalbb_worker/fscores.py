@@ -570,7 +570,7 @@ VARIANTS = {
 def choose_variant(market: str, sector: dict, override: str | None = None) -> dict:
     v = (override or "auto").lower()
     if v not in ("auto", *VARIANTS):
-        raise ValueError(f"variant deve ser auto, {', '.join(VARIANTS)}")
+        raise ValueError(f"variant deve ser auto, {', '.join(VARIANTS)} / variant must be auto, {', '.join(VARIANTS)}")
     if v != "auto":
         auto = choose_variant(market, sector)["id"]
         return {"id": v, "forced": True, "auto": auto,
@@ -1049,7 +1049,7 @@ def _br_data(ticker: str, years: int) -> dict:
     from .sources import cvm
     sec = app.resolve(ticker)
     if sec.get("source") == fixtures.SOURCE:
-        raise LookupError("SCORE precisa de demonstrações reais (DEMO3 é fictício)")
+        raise LookupError("SCORE precisa de demonstrações reais (DEMO3 é fictício) / SCORE needs real financial statements (DEMO3 is fictitious)")
     app._need_cvm(sec)
     cd = cvm._norm_cvm(sec["cd_cvm"])
     periods, errors = _br_window(lambda y: cvm.load_facts(cd, "DFP", y), lambda: br_periods(_br_filings(cd)), years)
@@ -1327,7 +1327,7 @@ def _us_data(ticker: str, route, variant: str) -> tuple[dict, dict]:
     from .sources import edgar
     row = edgar.lookup(route.symbol)
     if not row:
-        raise LookupError(f"{route.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
+        raise LookupError(f"{route.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES) / {route.symbol}: CIK not found (set SEC_USER_AGENT in SOURCES)")
     cik = int(row["cik"])
     facts, meta = edgar.companyfacts(cik)
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
@@ -1419,10 +1419,10 @@ METHOD = {
 def _parse(q) -> tuple[str, int, bool]:
     variant = (q.get("variant") or "auto").lower()
     if variant not in ("auto", *VARIANTS):
-        raise ValueError(f"variant deve ser auto, {', '.join(VARIANTS)}")
+        raise ValueError(f"variant deve ser auto, {', '.join(VARIANTS)} / variant must be auto, {', '.join(VARIANTS)}")
     y = str(q.get("years") or MAX_YEARS)
     if not y.isdigit() or not 1 <= int(y) <= MAX_YEARS:
-        raise ValueError(f"years entre 1 e {MAX_YEARS}")
+        raise ValueError(f"years entre 1 e {MAX_YEARS} / years between 1 and {MAX_YEARS}")
     return variant, int(y), str(q.get("refresh") or "") in ("1", "true")
 
 
@@ -1432,7 +1432,7 @@ def build(ticker: str, variant: str = "auto", years: int = MAX_YEARS) -> dict:
     t = ticker.upper()
     r = markets.route(t)
     if r is not None and r.market != "US":
-        raise LookupError(f"SCORE cobre ações da B3 e dos EUA (não {r.id})")
+        raise LookupError(f"SCORE cobre ações da B3 e dos EUA (não {r.id}) / SCORE covers B3 and US stocks (not {r.id})")
     if r is None:
         market = "BR"
         data = _br_data(t, years)

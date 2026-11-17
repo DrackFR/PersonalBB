@@ -1157,7 +1157,7 @@ def h_shares(q, x):
     _brapi_names(p)
     cd = p.cd_of(x)
     if not cd:
-        raise LookupError(f"{x}: empresa não encontrada nos dados da CVM (FCA)")
+        raise LookupError(f"{x}: empresa não encontrada nos dados da CVM (FCA) / {x}: company not found in the CVM data (FCA)")
     sh = p.shares_asof(cd, d)
     t = norm_ticker(x) if not x.isdigit() else None
     e = p.tickers.get(t) if t else None

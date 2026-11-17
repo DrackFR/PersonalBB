@@ -36,7 +36,7 @@ def tokenize(s: str) -> list[str]:
     while pos < len(s):
         m = _TOKEN.match(s, pos)
         if not m or m.end() == pos:
-            raise ValueError(f"caractere inesperado em '{s[pos:pos + 10]}'")
+            raise ValueError(f"caractere inesperado em '{s[pos:pos + 10]}' / unexpected character at '{s[pos:pos + 10]}'")
         out.append(m.group(0).strip())
         pos = m.end()
     return out
@@ -59,7 +59,7 @@ class Parser:
     def parse(self):
         node = self.or_()
         if self.peek() is not None:
-            raise ValueError(f"token inesperado '{self.t[self.i]}'")
+            raise ValueError(f"token inesperado '{self.t[self.i]}' / unexpected token '{self.t[self.i]}'")
         return node
 
     def or_(self):
@@ -114,12 +114,12 @@ class Parser:
     def atom(self):
         tok = self.peek()
         if tok is None:
-            raise ValueError("expressão incompleta")
+            raise ValueError("expressão incompleta / incomplete expression")
         if tok == "(":
             self.take()
             node = self.or_()
             if self.peek() != ")":
-                raise ValueError("faltou ')'")
+                raise ValueError("faltou ')' / missing ')'")
             self.take()
             return node
         tok = self.take()
@@ -190,7 +190,7 @@ def run(expr: str, year: int, policy: str = "exclude", sort: str | None = None, 
     known = set().union(*(c["m"].keys() for c in companies)) if companies else set()
     unknown = names(tree) - known
     if companies and unknown:
-        raise ValueError(f"métrica desconhecida: {', '.join(sorted(unknown))}. Disponíveis: {', '.join(sorted(known))}")
+        raise ValueError(f"métrica desconhecida: {', '.join(sorted(unknown))}. Disponíveis: {', '.join(sorted(known))} / unknown metric: {', '.join(sorted(unknown))}. Available: {', '.join(sorted(known))}")
     coverage = []
     for node in p.comparisons:
         need = names(node)

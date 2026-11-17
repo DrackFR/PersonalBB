@@ -119,7 +119,7 @@ def resolve(parts: list[str]) -> tuple[str, str, list[str] | None, int, str]:
     f = cat["by_df"].get(head) or (cat["by_id"].get(head) if "@" not in head else None)
     if f:
         return f["agency"], f["id"], None, 1, f["name"]
-    raise LookupError(f"OECD: fluxo {parts[0]} desconhecido — use {', '.join(FLOWS)} ou um fluxo do catálogo (ECON <termos>)")
+    raise LookupError(f"OECD: fluxo {parts[0]} desconhecido — use {', '.join(FLOWS)} ou um fluxo do catálogo (ECON <termos>) / OECD: unknown flow {parts[0]} — use {', '.join(FLOWS)} or a catalog flow (ECON <terms>)")
 
 
 def dims(agency: str, fid: str) -> list[str]:
@@ -130,7 +130,7 @@ def dims(agency: str, fid: str) -> list[str]:
 
     out = cached(f"oecd:dsd:{agency}:{fid}", WEEK, fetch)[0]
     if not out:
-        raise LookupError(f"OECD: estrutura de {fid} indisponível")
+        raise LookupError(f"OECD: estrutura de {fid} indisponível / OECD: structure of {fid} unavailable")
     return out
 
 
@@ -166,9 +166,12 @@ def series(code: str, years: int) -> dict:
     dl = dl or dims(agency, fid)
     keyparts = [p.upper() for p in parts[used:]]
     if len(keyparts) != len(dl):
-        what = "informe a chave da série" if not keyparts else f"a chave tem {len(keyparts)} dimensões, {fid} usa {len(dl)}"
-        raise ValueError(f"OECD {flabel}: {what} — {sdmx.template(PREFIX, head.upper(), dl)} "
-                         f"(veja os valores em {_url(agency, fid)})")
+        what, what_en = (("informe a chave da série", "provide the series key") if not keyparts else
+                         (f"a chave tem {len(keyparts)} dimensões, {fid} usa {len(dl)}",
+                          f"the key has {len(keyparts)} dimensions, {fid} uses {len(dl)}"))
+        tpl = sdmx.template(PREFIX, head.upper(), dl)
+        raise ValueError(f"OECD {flabel}: {what} — {tpl} (veja os valores em {_url(agency, fid)})"
+                         f" / OECD {flabel}: {what_en} — {tpl} (see the values at {_url(agency, fid)})")
     key = ".".join(keyparts)
     freq = sdmx.freq_of(keyparts[dl.index("FREQ")]) if "FREQ" in dl else None
     start = sdmx.start_year(years, freq)
@@ -176,11 +179,11 @@ def series(code: str, years: int) -> dict:
         data, ingested, stale = cached(f"oecd:{fid}.{key}:{start}", sdmx.ttl(freq), lambda: _fetch(agency, fid, key, start))
     except SourceError as e:
         if e.status == 404:
-            raise LookupError(f"OECD: sem dados para {fid} {key}") from None
+            raise LookupError(f"OECD: sem dados para {fid} {key} / OECD: no data for {fid} {key}") from None
         if e.status == 400:
-            raise LookupError(f"OECD rejeitou a chave {key} de {fid}") from None
+            raise LookupError(f"OECD rejeitou a chave {key} de {fid} / OECD rejected key {key} of {fid}") from None
         if e.status == 429:
-            raise SourceError(SOURCE, "limite de consultas da OCDE atingido (≈20/min, 60/h) — tente mais tarde", 429) from None
+            raise SourceError(SOURCE, "limite de consultas da OCDE atingido (≈20/min, 60/h) — tente mais tarde / OECD query limit reached (≈20/min, 60/h) — try again later", 429) from None
         raise
     return sdmx.result(PREFIX, code, data, years, SOURCE, _url(agency, fid, key), ingested, stale)
 
@@ -214,5 +217,5 @@ def test() -> str:
     d = _fetch("OECD.SDD.STES", "DSD_STES@DF_CLI", "USA.M.LI.IX._Z.AA.IX._Z.H", date.today().year - 1)
     obs = [o for o in d["obs"] if o[1] is not None]
     if not obs:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response without observations")
     return f"CLI EUA {round(obs[-1][1], 2)} em {obs[-1][0][:7]}"

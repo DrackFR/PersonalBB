@@ -161,8 +161,12 @@ body.ptab-dragging .ptab { cursor: grabbing; }
 /* ==== footer ==================================================================================================== */
 .pstatus { display: flex; align-items: center; gap: 8px; flex: 0 0 20px; height: 20px; padding: 0 var(--pad); overflow: hidden;
   border-top: 1px solid var(--border-faint); color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
-.pstatus .pst { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.pstatus .pnext { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding-left: 6px; }
+.pstatus .pst { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; overflow: hidden; }
+/* source + freshness: one span so the ellipsis lands at its end (text directly in a flex box is clipped mid-word) */
+.pstatus .pst-txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pstatus .pst-more { flex: none; color: var(--text-faint); cursor: help; }
+.pstatus .pst > :is(.badge, button) { flex: none; }
+.pstatus .pnext { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; padding-left: 6px; }
 .pstatus .pnext[hidden] { display: none; }
 .pnext-h { margin-right: 2px; color: var(--text-faint); letter-spacing: var(--ls-caps); text-transform: uppercase; }
 .pnext-a { height: 16px; padding: 0 4px; border: 0; border-radius: var(--r-xs); background: none; color: var(--mnemonic);

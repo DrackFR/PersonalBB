@@ -21,7 +21,7 @@ BASE = "https://api.tiingo.com"
 def _key() -> str:
     k = config.TIINGO_API_KEY
     if not k:
-        raise SourceError(SOURCE, "TIINGO_API_KEY não definido — crie uma chave gratuita em tiingo.com e salve em SOURCES")
+        raise SourceError(SOURCE, "TIINGO_API_KEY não definido — crie uma chave gratuita em tiingo.com e salve em SOURCES / TIINGO_API_KEY is not set — create a free key at tiingo.com and save it in SOURCES")
     return k
 
 
@@ -35,7 +35,7 @@ def test() -> str:
     # /api/test only echoes a greeting; fetch real data so a bad key or plan shows up here.
     d = get_json(f"{BASE}/tiingo/daily/aapl/prices", SOURCE, headers=_headers())
     if not isinstance(d, list) or not d:
-        raise SourceError(SOURCE, f"resposta inesperada: {str(d)[:120]}")
+        raise SourceError(SOURCE, f"resposta inesperada: {str(d)[:120]} / unexpected response: {str(d)[:120]}")
     return f"AAPL {d[-1].get('close')} em {d[-1].get('date', '')[:10]}"
 
 
@@ -60,7 +60,7 @@ def refresh(ticker: str, sec_id: str, years: int = 10) -> None:
     params = urllib.parse.urlencode({"startDate": start.isoformat()})
     rows = get_json(f"{BASE}/tiingo/daily/{urllib.parse.quote(ticker.lower())}/prices?{params}", SOURCE, headers=_headers())
     if not isinstance(rows, list):
-        raise SourceError(SOURCE, f"resposta inesperada: {str(rows)[:120]}")
+        raise SourceError(SOURCE, f"resposta inesperada: {str(rows)[:120]} / unexpected response: {str(rows)[:120]}")
     ingested = now_iso()
     conn = store.db()
     conn.executemany("INSERT OR REPLACE INTO price_bar VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
@@ -92,7 +92,7 @@ def _iex(ticker: str, freq: str, start: date, end: date | None = None) -> list[d
     rows = get_json(f"{BASE}/iex/{urllib.parse.quote(ticker.lower())}/prices?{urllib.parse.urlencode(q)}", SOURCE,
                     headers=_headers())
     if not isinstance(rows, list):
-        raise SourceError(SOURCE, f"resposta inesperada: {str(rows)[:120]}")
+        raise SourceError(SOURCE, f"resposta inesperada: {str(rows)[:120]} / unexpected response: {str(rows)[:120]}")
     return [{"time": _iso_epoch(r["date"]), "open": r.get("open"), "high": r.get("high"), "low": r.get("low"),
              "close": r.get("close"), "volume": r.get("volume")} for r in rows if r.get("close") is not None]
 
@@ -116,7 +116,7 @@ def intraday(ticker: str, interval: str, seconds: int) -> list[dict]:
     Free plan: the hourly request budget is small, so days before the recent window are fetched once (in chunks
     under the bar cap) and kept IEX_HIST_TTL; each refresh asks only for the last few days and merges them in."""
     if interval not in IEX_FREQ:
-        raise ValueError(f"intervalo intraday EUA deve ser um de {', '.join(IEX_FREQ)}")
+        raise ValueError(f"intervalo intraday EUA deve ser um de {', '.join(IEX_FREQ)} / US intraday interval must be one of {', '.join(IEX_FREQ)}")
     freq = IEX_FREQ[interval]
     now = datetime.now(timezone.utc)
     sessions = {86400: 1, 5 * 86400: 5}.get(seconds)

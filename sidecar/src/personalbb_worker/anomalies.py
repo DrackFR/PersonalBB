@@ -44,7 +44,7 @@ def metrics(bars: list[dict]) -> dict:
     """Last-session metrics from ascending bars ({date, open, close, adj_close?, volume}). Pure."""
     bs = [b for b in bars if b.get("close") and b["close"] > 0]
     if len(bs) < SIGMA_N + 2:
-        raise ValueError(f"histórico curto: {len(bs)} pregões (mínimo {SIGMA_N + 2})")
+        raise ValueError(f"histórico curto: {len(bs)} pregões (mínimo {SIGMA_N + 2}) / short history: {len(bs)} sessions (minimum {SIGMA_N + 2})")
     adj = [b.get("adj_close") or b["close"] for b in bs]
     rets = [math.log(b / a) for a, b in zip(adj, adj[1:])]
     r = rets[-1]

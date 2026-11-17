@@ -217,7 +217,7 @@ def di_vertices(settle: date) -> tuple[list[tuple[int, float]], dict]:
         if du > 0 and du not in pts:
             pts[du] = r["rate"]
     if not pts:
-        raise LookupError("DI1: nenhum vértice")
+        raise LookupError("DI1: nenhum vértice / DI1: no vertices")
     return sorted(pts.items()), {"source": ts["source"], "session": board["session"], "ingested_at": ts.get("ingested_at"),
                                  "stale": bool(ts.get("stale"))}
 
@@ -273,9 +273,9 @@ def _float(q: dict, key: str, default: float, lo: float, hi: float) -> float:
     try:
         x = float(v)
     except ValueError as e:
-        raise ValueError(f"{key} deve ser um número") from e
+        raise ValueError(f"{key} deve ser um número / {key} must be a number") from e
     if not lo <= x <= hi:
-        raise ValueError(f"{key} deve estar entre {lo} e {hi}")
+        raise ValueError(f"{key} deve estar entre {lo} e {hi} / {key} must be between {lo} and {hi}")
     return x
 
 
@@ -284,17 +284,17 @@ def _int(q: dict, key: str, default: int, lo: int, hi: int) -> int:
     if v in (None, ""):
         return default
     if not str(v).isdigit() or not lo <= int(v) <= hi:
-        raise ValueError(f"{key} deve ser um inteiro entre {lo} e {hi}")
+        raise ValueError(f"{key} deve ser um inteiro entre {lo} e {hi} / {key} must be an integer between {lo} and {hi}")
     return int(v)
 
 
 def params(q: dict) -> dict:
     mode = (q.get("iv") or "auto").lower()
     if mode not in IV_MODES:
-        raise ValueError(f"iv deve ser um de {IV_MODES}")
+        raise ValueError(f"iv deve ser um de {IV_MODES} / iv must be one of {IV_MODES}")
     fwd = (q.get("fwd") or "spot").lower()
     if fwd not in FWD_MODES:
-        raise ValueError(f"fwd deve ser um de {FWD_MODES}")
+        raise ValueError(f"fwd deve ser um de {FWD_MODES} / fwd must be one of {FWD_MODES}")
     return {"n": _int(q, "n", N_DEFAULT, 1, N_MAX), "weekly": q.get("weekly") == "1", "fwd": fwd,
             "min_du": _int(q, "min_du", MIN_DU_DEFAULT, 1, 60),
             "min_price": _float(q, "min_price", MIN_PRICE_DEFAULT, 0.0, 100.0),
@@ -387,14 +387,14 @@ def surface(underlying: str, q: dict | None = None) -> dict:
     q = q or {}
     u = underlying.upper()
     if markets.route(u) is not None:
-        raise LookupError("IVS: só opções listadas da B3 — a fonte de opções (brapi) não cobre EUA, cripto ou índices macro")
+        raise LookupError("IVS: só opções listadas da B3 — a fonte de opções (brapi) não cobre EUA, cripto ou índices macro / IVS: only B3-listed options — the options source (brapi) does not cover US, crypto or macro indices")
     p = params(q)
     errors: list[str] = []
     fixture = u == fixtures.TICKER or config.MODE == "fixtures"
     chains: list[dict] = []
     if fixture:
         if u != fixtures.TICKER:
-            raise LookupError(f"modo fixtures: IVS disponível só para {fixtures.TICKER}")
+            raise LookupError(f"modo fixtures: IVS disponível só para {fixtures.TICKER} / fixtures mode: IVS available only for {fixtures.TICKER}")
         fx = options.fixture_market()
         all_exps = fx["expirations"]
         trade_date = fx["date"]
@@ -408,10 +408,10 @@ def surface(underlying: str, q: dict | None = None) -> dict:
             errors.append(ex["error"])
         all_exps = ex["expirations"]
         if not all_exps:
-            raise LookupError(f"{u}: sem opções negociadas na brapi")
+            raise LookupError(f"{u}: sem opções negociadas na brapi / {u}: no options traded on brapi")
         picked = _pick_expiries(all_exps, _today().isoformat(), p)
         if not picked:
-            raise LookupError(f"{u}: nenhum vencimento {'' if p['weekly'] else 'mensal '}com {p['min_du']}+ DU")
+            raise LookupError(f"{u}: nenhum vencimento {'' if p['weekly'] else 'mensal '}com {p['min_du']}+ DU / {u}: no {'' if p['weekly'] else 'monthly '}expiry with {p['min_du']}+ business days")
         first_an = None
         for e in picked:
             ch = src.chain(u, e, None, p["refresh"])
@@ -432,13 +432,13 @@ def surface(underlying: str, q: dict | None = None) -> dict:
         dates = sorted({c["date"] for c in chains if c.get("date")})
         trade_date = dates[-1] if dates else _today().isoformat()
         if len(dates) > 1:
-            errors.append(f"cadeias com pregões diferentes ({', '.join(dates)}): cada vencimento usa o seu")
+            errors.append(f"cadeias com pregões diferentes ({', '.join(dates)}): cada vencimento usa o seu / chains with different sessions ({', '.join(dates)}): each expiry uses its own")
         if q.get("spot"):
             spot, spot_src = float(q["spot"]), "informado (spot=)"
         else:
             spot, spot_src = options._live_spot(u, first_an, trade_date, errors)
     if not spot:
-        raise LookupError(f"{u}: sem preço do ativo-objeto")
+        raise LookupError(f"{u}: sem preço do ativo-objeto / {u}: no underlying price")
     if q.get("spot") and fixture:
         spot, spot_src = float(q["spot"]), "informado (spot=)"
     settle = date.fromisoformat(trade_date)

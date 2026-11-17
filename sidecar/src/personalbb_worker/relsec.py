@@ -170,7 +170,7 @@ def br_rels(ticker: str) -> dict:
     errors: list[str] = []
     classes = br_classes(root, errors)
     if not classes:
-        raise LookupError(f"{t}: nenhuma classe de ação com raiz {root} na lista da B3 (brapi)")
+        raise LookupError(f"{t}: nenhuma classe de ação com raiz {root} na lista da B3 (brapi) / {t}: no stock class with root {root} in the B3 list (brapi)")
     cnpj, name = debentures.cnpj_for(t)
     # ADRs
     adrs = []
@@ -275,11 +275,11 @@ def us_rels(r) -> dict:
 
 def h_rels(q, ticker):
     if config.MODE == "fixtures":
-        raise LookupError("RELS: modo fixtures não tem a lista de ativos da B3 (fonte online)")
+        raise LookupError("RELS: modo fixtures não tem a lista de ativos da B3 (fonte online) / RELS: fixtures mode does not have the B3 asset list (online source)")
     r = markets.route(ticker)
     if r is not None:
         if r.market != "US":
-            raise LookupError("RELS: ações da B3 e dos EUA")
+            raise LookupError("RELS: ações da B3 e dos EUA / RELS: B3 and US stocks")
         return us_rels(r)
     return br_rels(ticker)
 

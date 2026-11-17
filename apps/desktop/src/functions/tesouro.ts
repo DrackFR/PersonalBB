@@ -4,6 +4,7 @@ import { LineSeries, createChart, type IChartApi, type Time } from "lightweight-
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, t } from "../format";
+import { settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, toast, type Col } from "../ui";
 import { themeChart, tok } from "./macrokit";
 
@@ -80,7 +81,7 @@ register({
             grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
             rightPriceScale: { borderColor: cssVar("--border") },
             timeScale: { borderColor: cssVar("--border") },
-            localization: { locale: "pt-BR", priceFormatter: (p: number) => num(p, 2) },
+            localization: { locale: settings.lang === "en" ? "en-US" : "pt-BR", priceFormatter: (p: number) => num(p, 2) },
           });
           const [kb, ks] = mode === "rate" ? ["buy_rate", "sell_rate"] : ["buy_price", "sell_price"];
           const buy = chart.addSeries(LineSeries, { color: cssVar("--chart-line"), lineWidth: 1, title: t("compra", "buy"), priceLineVisible: false });

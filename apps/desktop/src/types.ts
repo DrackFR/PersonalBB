@@ -37,6 +37,8 @@ export interface View {
   run(cmd: string): void;
   /** Re-render this panel with new tails (same function/security). */
   retail(tails: string[]): void;
+  /** Run this panel's current function again (the Retry button of an error). */
+  reload?(): void;
   /** Load a security into the other panels of this panel's link group (monitor click). */
   link(security: string): void;
   /** The table Excel / CSV / SNAP export; `manifests`: the C12 execution manifest(s) of the answer(s) that table

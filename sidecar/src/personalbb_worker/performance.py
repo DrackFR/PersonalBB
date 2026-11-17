@@ -242,7 +242,7 @@ def monte_carlo(rets: list[float], horizon: int = 252, sims: int = 1000, seed: i
     returns): percentile bands of the cumulative return at `points` steps, the terminal distribution, the probability
     of a loss and the distribution of each path's maximum drawdown."""
     if len(rets) < 20:
-        return {"error": "poucos retornos para simular"}
+        return {"error": "poucos retornos para simular / too few returns to simulate"}
     rng = random.Random(seed)
     n = len(rets)
     marks = sorted({max(1, round(horizon * k / points)) for k in range(1, points + 1)})

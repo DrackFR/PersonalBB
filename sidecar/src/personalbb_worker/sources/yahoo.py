@@ -141,11 +141,11 @@ def _get(path: str, params: dict, symbol: str):
         return get_json(url, SOURCE, headers=_headers())
     except SourceError as e:
         if e.status == 429:
-            err = SourceError(SOURCE, "limite de requisições do Yahoo (HTTP 429) — tente de novo em alguns minutos", 429)
+            err = SourceError(SOURCE, "limite de requisições do Yahoo (HTTP 429) — tente de novo em alguns minutos / Yahoo rate limit (HTTP 429) — try again in a few minutes", 429)
             err.retry_after = e.retry_after
             raise err from e
         if e.status == 404:
-            raise SourceError(SOURCE, f"{symbol}: símbolo não encontrado no Yahoo", 404) from e
+            raise SourceError(SOURCE, f"{symbol}: símbolo não encontrado no Yahoo / {symbol}: symbol not found on Yahoo", 404) from e
         raise
 
 
@@ -171,7 +171,7 @@ def parse_chart(d: dict, symbol: str) -> dict:
         raise SourceError(SOURCE, f"{symbol}: {e.get('description') or e.get('code') or e}"[:300])
     res = (chart.get("result") or [None])[0]
     if not res:
-        raise SourceError(SOURCE, f"{symbol}: resposta sem dados")
+        raise SourceError(SOURCE, f"{symbol}: resposta sem dados / {symbol}: response has no data")
     m = res.get("meta") or {}
     off = int(m.get("gmtoffset") or 0)
     ts = res.get("timestamp") or []
@@ -245,7 +245,7 @@ def parse_intraday(d: dict, symbol: str) -> list[dict]:
         raise SourceError(SOURCE, f"{symbol}: {e.get('description') or e.get('code') or e}"[:300])
     res = (chart.get("result") or [None])[0]
     if not res:
-        raise SourceError(SOURCE, f"{symbol}: resposta sem dados")
+        raise SourceError(SOURCE, f"{symbol}: resposta sem dados / {symbol}: response has no data")
     q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
     out = {}
     for i, t in enumerate(res.get("timestamp") or []):
@@ -264,13 +264,15 @@ def intraday(symbol: str, interval: str, seconds: int) -> list[dict]:
     1d / 5d are the last 1 / 5 sessions (Yahoo's own ranges), longer ones calendar windows."""
     iv = INTRADAY.get(interval)
     if not iv:
-        raise ValueError(f"intervalo intraday Yahoo deve ser um de {', '.join(INTRADAY)}")
+        raise ValueError(f"intervalo intraday Yahoo deve ser um de {', '.join(INTRADAY)} / Yahoo intraday interval must be one of {', '.join(INTRADAY)}")
     rng = _INTRADAY_RANGE.get(seconds)
     if not rng:
-        raise ValueError("período intraday Yahoo deve ser 1d, 5d, 1mo ou 3mo")
+        raise ValueError("período intraday Yahoo deve ser 1d, 5d, 1mo ou 3mo / Yahoo intraday period must be 1d, 5d, 1mo or 3mo")
     if seconds > _INTRADAY_MAX_DAYS.get(interval, 730) * 86400:
         raise ValueError(f"o Yahoo só guarda barras de {interval} dos últimos {_INTRADAY_MAX_DAYS[interval]} dias — "
-                         f"escolha um período menor ou uma barra maior (1 h)")
+                         f"escolha um período menor ou uma barra maior (1 h) / "
+                         f"Yahoo only keeps {interval} bars for the last {_INTRADAY_MAX_DAYS[interval]} days — "
+                         f"choose a shorter period or a larger bar (1 h)")
     return parse_intraday(_get(f"/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}",
                                {"range": rng, "interval": iv, "includePrePost": "false"}, symbol), symbol)
 
@@ -415,12 +417,12 @@ def _cookie() -> str:
     except urllib.error.HTTPError as e:  # the expected path: 404 with Set-Cookie
         headers = e.headers
     except (urllib.error.URLError, OSError) as e:
-        raise SourceError(SOURCE, f"sessão do Yahoo indisponível ({type(e).__name__})") from e
+        raise SourceError(SOURCE, f"sessão do Yahoo indisponível ({type(e).__name__}) / Yahoo session unavailable ({type(e).__name__})") from e
     for h in headers.get_all("Set-Cookie") or []:
         part = h.split(";", 1)[0].strip()
         if part.startswith("A3="):
             return part
-    raise SourceError(SOURCE, "o Yahoo não abriu sessão (cookie A3 ausente) — o endpoint pode ter mudado")
+    raise SourceError(SOURCE, "o Yahoo não abriu sessão (cookie A3 ausente) — o endpoint pode ter mudado / Yahoo did not open a session (A3 cookie missing) — the endpoint may have changed")
 
 
 def _new_session() -> dict:
@@ -428,7 +430,7 @@ def _new_session() -> dict:
     crumb = net.get_bytes(f"{BASE}/v1/test/getcrumb", SOURCE, timeout=20,
                           headers={"User-Agent": UA, "Cookie": cookie}).decode("utf-8", "replace").strip()
     if not crumb or len(crumb) > 64 or "<" in crumb or " " in crumb:
-        raise SourceError(SOURCE, "o Yahoo não devolveu o crumb da sessão — o endpoint pode ter mudado")
+        raise SourceError(SOURCE, "o Yahoo não devolveu o crumb da sessão — o endpoint pode ter mudado / Yahoo did not return the session crumb — the endpoint may have changed")
     return {"cookie": cookie, "crumb": crumb, "at": time.time()}
 
 
@@ -452,17 +454,17 @@ def quote_summary(symbol: str, modules: tuple[str, ...]) -> dict:
             if e.status == 401 and not attempt:
                 continue  # crumb expired: one new session
             if e.status == 404:
-                raise LookupError(f"{symbol}: sem dados de consenso no Yahoo") from e
+                raise LookupError(f"{symbol}: sem dados de consenso no Yahoo / {symbol}: no consensus data on Yahoo") from e
             if e.status == 429:
-                err = SourceError(SOURCE, "limite de requisições do Yahoo (HTTP 429) — tente de novo em alguns minutos", 429)
+                err = SourceError(SOURCE, "limite de requisições do Yahoo (HTTP 429) — tente de novo em alguns minutos / Yahoo rate limit (HTTP 429) — try again in a few minutes", 429)
                 err.retry_after = e.retry_after
                 raise err from e
             raise
         res = ((d or {}).get("quoteSummary") or {}).get("result") or []
         if not res:
-            raise LookupError(f"{symbol}: sem dados de consenso no Yahoo")
+            raise LookupError(f"{symbol}: sem dados de consenso no Yahoo / {symbol}: no consensus data on Yahoo")
         return res[0]
-    raise SourceError(SOURCE, "sessão do Yahoo recusada (HTTP 401) duas vezes")
+    raise SourceError(SOURCE, "sessão do Yahoo recusada (HTTP 401) duas vezes / Yahoo session rejected (HTTP 401) twice")
 
 
 def summary_cached(symbol: str, modules: tuple[str, ...], force: bool = False) -> tuple[dict, str, bool]:

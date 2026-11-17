@@ -34,7 +34,7 @@ class Raw:
 def source_of(url: str) -> str:
     u = urllib.parse.urlsplit(url)
     if u.scheme != "https" or u.hostname not in HOSTS:
-        raise ValueError("só documentos da CVM, SEC, Banco Central ou Federal Reserve abrem no visualizador")
+        raise ValueError("só documentos da CVM, SEC, Banco Central ou Federal Reserve abrem no visualizador / only CVM, SEC, Banco Central or Federal Reserve documents open in the viewer")
     return HOSTS[u.hostname]
 
 
@@ -68,7 +68,7 @@ def _download(url: str, src: str) -> bytes:
         headers = _headers()
     data = get_bytes(url, src, timeout=90, headers=headers)
     if len(data) > MAX_BYTES:
-        raise ValueError(f"documento grande demais ({len(data) // 1_048_576} MB)")
+        raise ValueError(f"documento grande demais ({len(data) // 1_048_576} MB) / document too large ({len(data) // 1_048_576} MB)")
     return data
 
 
@@ -113,10 +113,10 @@ def h_doc(q):
 
 def h_raw(q, sha, kind):
     if kind not in KINDS:
-        raise ValueError("tipo inválido")
+        raise ValueError("tipo inválido / invalid type")
     path = _folder() / f"{sha}.{kind}"
     if not path.exists():
-        raise LookupError("documento não está no cache — abra-o pelo visualizador")
+        raise LookupError("documento não está no cache — abra-o pelo visualizador / document is not in the cache — open it from the viewer")
     data = path.read_bytes()
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable",
                "Content-Disposition": f'inline; filename="{sha[:12]}.{kind}"'}

@@ -116,7 +116,7 @@ def event(e: dict) -> dict:
 
 def _events(rows) -> list[dict]:
     if not isinstance(rows, list):
-        raise SourceError(SOURCE, "resposta em formato inesperado")
+        raise SourceError(SOURCE, "resposta em formato inesperado / response in unexpected format")
     return [x for x in (event(e) for e in rows if isinstance(e, dict)) if x["outcomes"]]
 
 
@@ -143,7 +143,7 @@ def get_event(eid: str) -> tuple[dict, str, bool]:
     def fetch():
         d = _get(f"{GAMMA}/events/{urllib.parse.quote(eid)}")
         if not isinstance(d, dict) or not d.get("id"):
-            raise LookupError(f"{eid}: evento não encontrado na Polymarket")
+            raise LookupError(f"{eid}: evento não encontrado na Polymarket / {eid}: event not found on Polymarket")
         return event(d)
     return kvcache.cached(f"pred:p:event:{eid}", EVENT_TTL, fetch)
 
@@ -168,7 +168,7 @@ def book(token: str, depth: int = 12) -> tuple[dict, str, bool]:
     def fetch():
         d = _get(f"{CLOB}/book?{urllib.parse.urlencode({'token_id': token})}")
         if not isinstance(d, dict):
-            raise SourceError(SOURCE, "livro em formato inesperado")
+            raise SourceError(SOURCE, "livro em formato inesperado / book in unexpected format")
         side = lambda k: [(_f(x.get("price")), _f(x.get("size"))) for x in d.get(k) or [] if isinstance(x, dict)]  # noqa: E731
         bids = sorted((x for x in side("bids") if x[0] is not None and x[1]), key=lambda x: -x[0])
         asks = sorted((x for x in side("asks") if x[0] is not None and x[1]), key=lambda x: x[0])

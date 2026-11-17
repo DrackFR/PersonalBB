@@ -184,7 +184,7 @@ def _security(ticker: str) -> dict:
         cvm.load_tickers()
         sec = store.one("SELECT ticker, name, cnpj, cd_cvm FROM security WHERE ticker=?", (ticker,))
     if not sec or not sec.get("cnpj"):
-        raise LookupError(f"{ticker}: sem CNPJ no cadastro CVM (não é companhia aberta brasileira ou cadastro indisponível)")
+        raise LookupError(f"{ticker}: sem CNPJ no cadastro CVM (não é companhia aberta brasileira ou cadastro indisponível) / {ticker}: no CNPJ in the CVM registry (not a Brazilian listed company or registry unavailable)")
     return sec
 
 
@@ -218,8 +218,13 @@ def br_holders(ticker: str, year: int | None = None) -> dict:
             return {"ticker": ticker, "market": "BR", "name": sec.get("name") or res["company_name"], "cnpj": cnpj,
                     "share_class": cls, "source": "CVM — Formulário de Referência (dados abertos)", "ingested_at": meta["fetched_at"],
                     "stale": bool(meta.get("stale")), **res, "notes": notes, "errors": errors}
-    raise LookupError(f"{ticker}: nenhum Formulário de Referência com posição acionária em {', '.join(map(str, years))}"
-                      + (f" ({'; '.join(errors)})" if errors else ""))
+    det_pt = "; ".join(str(x).partition(" / ")[0] for x in errors)
+    det_en = "; ".join(str(x).partition(" / ")[2] or str(x) for x in errors)
+    yrs = ", ".join(map(str, years))
+    raise LookupError(f"{ticker}: nenhum Formulário de Referência com posição acionária em {yrs}"
+                      + (f" ({det_pt})" if errors else "")
+                      + f" / {ticker}: no Reference Form with shareholding data in {yrs}"
+                      + (f" ({det_en})" if errors else ""))
 
 
 # ------------------------------------------------------------------ United States (Schedule 13D/13G)
@@ -293,7 +298,7 @@ def us_holders(r) -> dict:
     from .sources import edgar
     row = edgar.lookup(r.symbol)
     if not row:
-        raise LookupError(f"{r.id}: não encontrado na lista de tickers da SEC (defina SEC_USER_AGENT em SOURCES)")
+        raise LookupError(f"{r.id}: não encontrado na lista de tickers da SEC (defina SEC_USER_AGENT em SOURCES) / {r.id}: not found in the SEC ticker list (set SEC_USER_AGENT in SOURCES)")
     cik = int(row["cik"])
     subs, meta = edgar.submissions(cik)
     rec = (subs.get("filings") or {}).get("recent") or {}
@@ -339,10 +344,10 @@ def holders(ticker: str, year: int | None = None) -> dict:
     t = ticker.upper()
     if r := markets.route(t):
         if r.market != "US":
-            raise ValueError(f"{t}: HDS cobre ações brasileiras e americanas (ex.: PETR4, AAPL US)")
+            raise ValueError(f"{t}: HDS cobre ações brasileiras e americanas (ex.: PETR4, AAPL US) / {t}: HDS covers Brazilian and US stocks (e.g. PETR4, AAPL US)")
         return us_holders(r)
     if not _TICKER.match(t):
-        raise ValueError(f"{t}: ticker inválido (ex.: PETR4, AAPL US)")
+        raise ValueError(f"{t}: ticker inválido (ex.: PETR4, AAPL US) / {t}: invalid ticker (e.g. PETR4, AAPL US)")
     return br_holders(t, year)
 
 

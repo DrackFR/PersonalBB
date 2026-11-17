@@ -183,7 +183,8 @@ def h_br(q) -> dict:
     cdi = _on_or_before(cdi_s["obs"], session.isoformat())
     selic = _on_or_before(selic_s["obs"], session.isoformat())
     if not cdi:
-        raise SourceError(bcb.SOURCE, "CDI (SGS 4389) indisponível" + (f": {cdi_s['error']}" if cdi_s.get("error") else ""))
+        _why = f": {cdi_s['error']}" if cdi_s.get("error") else ""
+        raise SourceError(bcb.SOURCE, f"CDI (SGS 4389) indisponível{_why} / CDI (SGS 4389) unavailable{_why}")
     cals, cal_ing, cal_stale = cached("cal:copom", econcal.WEEK, econcal._copom_calendars)
     try:
         fc = focus.h_copom({})
@@ -269,7 +270,7 @@ def _fred_last(sid: str) -> dict | None:
 def h_us(q) -> dict:
     today = date.today()
     if not config.BRAPI_TOKEN:
-        raise LookupError("brapi token ausente (defina BRAPI_TOKEN em SOURCES): futuros de fed funds exigem o plano pago")
+        raise LookupError("brapi token ausente (defina BRAPI_TOKEN em SOURCES): futuros de fed funds exigem o plano pago / brapi token missing (set BRAPI_TOKEN in SOURCES): fed funds futures require the paid plan")
     quotes, q_ing, q_stale = zq_quotes(today)
     contracts, avg = [], {}
     for y, m in _months(today, ZQ_MONTHS):
@@ -281,7 +282,7 @@ def h_us(q) -> dict:
         contracts.append({"month": f"{y}-{m:02d}", "symbol": sym, **qq, "implied": 100 - qq["price"],
                           "chg_bp": (qq["prev"] - qq["price"]) * 100 if qq.get("prev") is not None else None})
     if not avg:
-        raise LookupError("brapi: nenhum contrato de fed funds (ZQ) cotado")
+        raise LookupError("brapi: nenhum contrato de fed funds (ZQ) cotado / brapi: no fed funds (ZQ) contract quoted")
     mts, m_ing, m_stale = cached("cal:fomc", econcal.WEEK, fed.meetings)
     meetings = [date.fromisoformat(m["end"]) for m in mts]
     sep = {m["end"]: m["sep"] for m in mts}
@@ -317,7 +318,7 @@ def h_wirp(q, region):
         return h_br(q)
     if region == "US":
         return h_us(q)
-    raise ValueError("região: BR ou US")
+    raise ValueError("região: BR ou US / region: BR or US")
 
 
 ROUTES_GET = [(r"^/api/wirp/([A-Za-z]{2})$", h_wirp)]

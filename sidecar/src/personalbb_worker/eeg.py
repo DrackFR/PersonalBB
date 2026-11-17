@@ -69,19 +69,19 @@ def yahoo_symbol(ticker: str) -> tuple[str, str, str]:
     from . import markets
     raw = (ticker or "").strip().upper()
     if not raw:
-        raise LookupError("informe um ticker")
+        raise LookupError("informe um ticker / provide a ticker")
     r = markets.route(raw)
     if r is not None:
         if r.market == "US":
             return r.symbol.replace(".", "-"), r.id, "US"
         if r.market == "YF":
             if r.symbol.startswith("^") or "=" in r.symbol:
-                raise LookupError(f"EEG não se aplica a {r.id}: só ações têm estimativas de analistas")
+                raise LookupError(f"EEG não se aplica a {r.id}: só ações têm estimativas de analistas / EEG does not apply to {r.id}: only stocks have analyst estimates")
             return r.symbol, r.id, "YF"
-        raise LookupError(f"EEG não se aplica a {r.id}: só ações têm estimativas de analistas")
+        raise LookupError(f"EEG não se aplica a {r.id}: só ações têm estimativas de analistas / EEG does not apply to {r.id}: only stocks have analyst estimates")
     base = raw[:-3] if raw.endswith(".SA") else raw
     if not base.replace(".", "").isalnum():
-        raise LookupError(f"ticker inválido: {raw}")
+        raise LookupError(f"ticker inválido: {raw} / invalid ticker: {raw}")
     return f"{base}.SA", base, "B3"
 
 
@@ -283,13 +283,13 @@ def _peers(panel_id: str, market: str) -> tuple[list[str], dict]:
         gics, err, _ = marketmap_us._gics()
         me = gics.get(panel_id.removesuffix(".US"))
         if not me:
-            raise LookupError(err or f"{panel_id} não está no S&P 500 (lista GICS da Wikipédia): sem setor para comparar")
+            raise LookupError(err or f"{panel_id} não está no S&P 500 (lista GICS da Wikipédia): sem setor para comparar / {panel_id} is not in the S&P 500 (Wikipedia GICS list): no sector to compare")
         sub = sorted(t for t, r in gics.items() if r.get("sub") == me.get("sub") and t != panel_id.removesuffix(".US"))
         if len(sub) >= 3:
             return [t.replace(".", "-") for t in sub[:SECTOR_PEERS]], {"group": me.get("sub"), "method": "gics_sub"}
         sec = sorted(t for t, r in gics.items() if r.get("sector") == me.get("sector") and t != panel_id.removesuffix(".US"))
         return [t.replace(".", "-") for t in sec[:SECTOR_PEERS]], {"group": me.get("sector"), "method": "gics_sector"}
-    raise LookupError("comparação setorial só para B3 (brapi Pro) e EUA (S&P 500)")
+    raise LookupError("comparação setorial só para B3 (brapi Pro) e EUA (S&P 500) / sector comparison only for B3 (brapi Pro) and US (S&P 500)")
 
 
 def _fy1_pct(view: dict) -> list[dict] | None:
@@ -329,7 +329,7 @@ def sector(view: dict, panel_id: str, market: str, force: bool, company: list[di
         if len(xs) >= 2:
             series.append({"date": d, "value": statistics.median(xs), "n": len(xs)})
     return {"group": sel.get("group"), "method": sel.get("method"), "peers": peers, "used": used, "series": series,
-            "company": company, "errors": errors, "error": None if series else "nenhum par com estimativas no Yahoo"}
+            "company": company, "errors": errors, "error": None if series else "nenhum par com estimativas no Yahoo / no peer with estimates on Yahoo"}
 
 
 # ------------------------------------------------------------------ view
@@ -371,7 +371,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
         v = parse(res, ingested)
         snaps = save_snap(symbol, v)
     if not v["periods"] and not v["actuals"]:
-        raise LookupError(f"{symbol}: o Yahoo não tem estimativas de analistas para este ativo")
+        raise LookupError(f"{symbol}: o Yahoo não tem estimativas de analistas para este ativo / {symbol}: Yahoo has no analyst estimates for this asset")
     company = _fy1_pct(v)  # trend points only, like the peers' curves
     for p in v["periods"]:
         for m in METRICS:
@@ -397,7 +397,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
     }
     if compare == "sector":
         out["sector"] = sector(v, panel_id, market, force, company) if market in ("B3", "US") else {
-            "error": "comparação setorial só para B3 e EUA", "peers": [], "series": [], "company": company}
+            "error": "comparação setorial só para B3 e EUA / sector comparison only for B3 and US", "peers": [], "series": [], "company": company}
     return out
 
 

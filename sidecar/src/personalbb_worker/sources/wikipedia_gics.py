@@ -50,10 +50,10 @@ def parse(payload) -> dict[str, dict]:
     """{ticker: {"name", "sector", "sub"}} from the API answer; SourceError when the table changed shape."""
     text = ((payload or {}).get("parse") or {}).get("wikitext") if isinstance(payload, dict) else None
     if not isinstance(text, str):
-        raise SourceError(SOURCE, "resposta sem wikitext (a página mudou?)")
+        raise SourceError(SOURCE, "resposta sem wikitext (a página mudou?) / response has no wikitext (did the page change?)")
     start = text.find('id="constituents"')
     if start < 0:
-        raise SourceError(SOURCE, "tabela de constituintes não encontrada")
+        raise SourceError(SOURCE, "tabela de constituintes não encontrada / constituents table not found")
     start = text.rfind("{|", 0, start)
     end = text.find("\n|}", start)
     rows = text[start:end if end > 0 else len(text)].split("\n|-")
@@ -81,9 +81,9 @@ def parse(payload) -> dict[str, dict]:
         out[sym] = {"name": _clean(cells[i_sec]) if i_sec is not None and i_sec < len(cells) else sym,
                     "sector": _clean(cells[i_gs]), "sub": _clean(cells[i_sub])}
     if head is None:
-        raise SourceError(SOURCE, "cabeçalho da tabela de constituintes mudou")
+        raise SourceError(SOURCE, "cabeçalho da tabela de constituintes mudou / constituents table header changed")
     if len(out) < 400:
-        raise SourceError(SOURCE, f"tabela de constituintes com só {len(out)} linhas (a página mudou?)")
+        raise SourceError(SOURCE, f"tabela de constituintes com só {len(out)} linhas (a página mudou?) / constituents table has only {len(out)} rows (did the page change?)")
     return out
 
 

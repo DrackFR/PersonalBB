@@ -5,6 +5,26 @@ import { settings } from "./state";
 const loc = () => (settings.lang === "en" ? "en-US" : "pt-BR");
 export const t = (pt: string, en: string) => (settings.lang === "en" ? en : pt);
 
+/** A source name from the worker's meta for display: "FIXTURE (sintético)" reads "FIXTURE (synthetic)" in English.
+ *  The worker's contract string is unchanged; compare against the raw value, show this. */
+export const srcText = <T extends string | null | undefined>(s: T): T =>
+  (typeof s === "string" && settings.lang === "en" ? s.replace(/\(sintético\)/gi, "(synthetic)") : s) as T;
+
+/** A worker message in the "pt / en" convention ("escreva uma pergunta / type a question") in the UI language. The
+ *  first " / " splits it; a short "Source: " prefix of the Portuguese half (SourceError's "<source>: ") is kept for
+ *  English. Text without the separator, or with a half too short to be a sentence, is returned as is. */
+export function bilingual(msg: string, lang: "pt" | "en" = settings.lang === "en" ? "en" : "pt"): string {
+  const i = msg.indexOf(" / ");
+  if (i < 0) return msg;
+  const pt = msg.slice(0, i).trim(), en = msg.slice(i + 3).trim();
+  const pre = /^([^:\n]{1,40}): /.exec(pt)?.[1];
+  const ptBody = pre ? pt.slice(pre.length + 2) : pt;
+  const phrase = (x: string) => x.length >= 8 || /\S\s+\S/.test(x); // "BRL / USD" is a pair, not two languages
+  if (!phrase(ptBody) || !phrase(en)) return msg;
+  if (lang === "pt") return pt;
+  return pre && !en.startsWith(`${pre}:`) ? `${pre}: ${en}` : en;
+}
+
 export function num(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   return new Intl.NumberFormat(loc(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);

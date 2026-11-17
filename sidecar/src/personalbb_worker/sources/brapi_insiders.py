@@ -145,7 +145,7 @@ def transactions(symbol: str, months: int = 12, force: bool = False, today: date
                          {"symbols": symbol, "startDate": start, "endDate": end, "page": page, "limit": PAGE}, SOURCE)
             except SourceError as e:
                 if e.status == 404 and page == 1:
-                    raise LookupError(f"{symbol}: sem relatórios de negociação de insiders na brapi") from e
+                    raise LookupError(f"{symbol}: sem relatórios de negociação de insiders na brapi / {symbol}: no insider trading reports on brapi") from e
                 raise
             res = next((r for r in p.get("results") or []
                         if (r.get("requestedSymbol") or r.get("symbol") or "").upper() == symbol), None)
@@ -188,7 +188,7 @@ def _out(payload: dict, source: str, ingested: str | None, stale: bool) -> dict:
 def fixture_transactions(symbol: str, months: int = 12) -> dict:
     """Deterministic synthetic insider movements for DEMO3, shaped like brapi's raw rows."""
     if symbol.upper() != fixtures.TICKER:
-        raise LookupError(f"modo fixtures: INS disponível só para {fixtures.TICKER}")
+        raise LookupError(f"modo fixtures: INS disponível só para {fixtures.TICKER} / fixtures mode: INS available only for {fixtures.TICKER}")
     today = date.today()
     start, end = window(months, today)
     plan = [  # months ago, day, role group, role text, movement, direction, qty, price

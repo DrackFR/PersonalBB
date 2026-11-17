@@ -96,7 +96,7 @@ def _reset_budget() -> None:  # tests
 
 def _info(body: dict, weight: float = W_INFO, cap: float = BUDGET):
     if not _reserve(weight, cap):
-        raise Busy(f"{SOURCE}: limite de requisições do minuto atingido (orçamento {cap:g} de {LIMIT_PER_MIN})")
+        raise Busy(f"{SOURCE}: limite de requisições do minuto atingido (orçamento {cap:g} de {LIMIT_PER_MIN}) / {SOURCE}: per-minute request limit reached (budget {cap:g} of {LIMIT_PER_MIN})")
     return post_json(INFO_URL, body, SOURCE, timeout=20)
 
 
@@ -151,7 +151,7 @@ def perp_dexs() -> list[str]:
 def parse_markets(dex: str, payload) -> list[dict]:
     """One row per listed perp of a metaAndAssetCtxs answer."""
     if not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[0], dict):
-        raise SourceError(SOURCE, f"metaAndAssetCtxs ({dex or 'principal'}): formato inesperado")
+        raise SourceError(SOURCE, f"metaAndAssetCtxs ({dex or 'principal'}): formato inesperado / metaAndAssetCtxs ({dex or 'main'}): unexpected format")
     meta, ctxs = payload[0], payload[1] or []
     out = []
     for u, c in zip(meta.get("universe") or [], ctxs if isinstance(ctxs, list) else []):
@@ -226,7 +226,7 @@ def parse_spot_pair(payload, base: str, quote: str) -> dict | None:
     """The base/quote pair of a spotMetaAndAssetCtxs answer: {"coin" (the name candles take, e.g. "@107"), "mark",
     "prev", "mid"}; None when the pair is not listed."""
     if not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[0], dict):
-        raise SourceError(SOURCE, "spotMetaAndAssetCtxs: formato inesperado")
+        raise SourceError(SOURCE, "spotMetaAndAssetCtxs: formato inesperado / spotMetaAndAssetCtxs: unexpected format")
     meta, ctxs = payload[0], payload[1] if isinstance(payload[1], list) else []
     names = {t.get("index"): t.get("name") for t in meta.get("tokens") or [] if isinstance(t, dict)}
     pair = next((u for u in meta.get("universe") or [] if isinstance(u, dict) and len(u.get("tokens") or []) == 2
@@ -319,7 +319,7 @@ def ohlc(coin: str, interval: str, start_ms: int, end_ms: int | None = None) -> 
     """[(open ms, o, h, l, c, volume)] ascending for one perp (PERP charts / price history), inside this module's
     request budget (candle_cap); raises Busy when the minute's budget is spent."""
     if interval not in ("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"):
-        raise ValueError("intervalo Hyperliquid: 1m, 5m, 15m, 30m, 1h, 4h, 1d ou 1w")
+        raise ValueError("intervalo Hyperliquid: 1m, 5m, 15m, 30m, 1h, 4h, 1d ou 1w / Hyperliquid interval: 1m, 5m, 15m, 30m, 1h, 4h, 1d or 1w")
     end_ms = end_ms or int(time.time() * 1000)
     step = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}[interval]
     weight = W_INFO + math.ceil((end_ms - start_ms) / 1000 / step / 60)
@@ -346,7 +346,7 @@ LIVE_KEYS_MAX = 64
 
 
 def _unknown(coin: str) -> LookupError:
-    return LookupError(f"{coin}: a Hyperliquid não lista esse contrato")
+    return LookupError(f"{coin}: a Hyperliquid não lista esse contrato / {coin}: Hyperliquid does not list this contract")
 
 
 def parse_book(payload, coin: str = "?") -> dict:
@@ -356,7 +356,7 @@ def parse_book(payload, coin: str = "?") -> dict:
         raise _unknown(coin)
     levels = payload.get("levels") if isinstance(payload, dict) else None
     if not isinstance(levels, list) or len(levels) != 2:
-        raise SourceError(SOURCE, f"l2Book ({coin}): formato inesperado")
+        raise SourceError(SOURCE, f"l2Book ({coin}): formato inesperado / l2Book ({coin}): unexpected format")
     sides = []
     for side in levels:
         out = []
@@ -379,7 +379,7 @@ def parse_trades(payload, coin: str = "?") -> list[dict]:
     if payload is None:
         raise _unknown(coin)
     if not isinstance(payload, list):
-        raise SourceError(SOURCE, f"recentTrades ({coin}): formato inesperado")
+        raise SourceError(SOURCE, f"recentTrades ({coin}): formato inesperado / recentTrades ({coin}): unexpected format")
     out = []
     for x in payload:
         if not isinstance(x, dict):
@@ -435,7 +435,7 @@ def l2_book(coin: str, sig: int | None = None) -> dict:
     """The live order book of one perp (parse_book in "data"), cached BOOK_TTL in memory; `sig` groups prices to
     that many significant figures (SIG_FIGS)."""
     if sig is not None and sig not in SIG_FIGS:
-        raise ValueError("agrupamento de preço (nSigFigs): 2, 3, 4 ou 5")
+        raise ValueError("agrupamento de preço (nSigFigs): 2, 3, 4 ou 5 / price grouping (nSigFigs): 2, 3, 4 or 5")
     body = {"type": "l2Book", "coin": coin}
     if sig is not None:
         body["nSigFigs"] = sig

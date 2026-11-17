@@ -314,3 +314,24 @@ export function autoInsert(t: Tile | null, w: number, at: number | null, aspect 
   const [id, b] = own;
   return insert(t, id, w, (b.x1 - b.x0) * aspect >= b.y1 - b.y0 ? "row" : "col");
 }
+
+/** A saved split tree checked before use (pbb.tree, a workspace's tree): null when it is not a well-formed tree
+ *  (unknown node, non-integer or zero id, a ratio that is not a finite number, a panel id twice); ratios are kept
+ *  within 0.05…0.95 so no side collapses to nothing. */
+export function validTree(t: unknown): Tile | null {
+  const seen = new Set<number>();
+  const walk = (n: unknown): Tile | null => {
+    if (!n || typeof n !== "object") return null;
+    const o = n as Record<string, unknown>;
+    if (o.t === "leaf") {
+      const id = o.id;
+      if (typeof id !== "number" || !Number.isInteger(id) || id === 0 || seen.has(id)) return null;
+      seen.add(id);
+      return leaf(id);
+    }
+    if (o.t !== "split" || (o.dir !== "row" && o.dir !== "col") || typeof o.r !== "number" || !Number.isFinite(o.r)) return null;
+    const a = walk(o.a), b = a && walk(o.b);
+    return a && b ? split(o.dir, a, b, Math.min(Math.max(o.r, 0.05), 0.95)) : null;
+  };
+  return walk(t);
+}

@@ -111,13 +111,13 @@ def universe(tickers: str | None, index: str | None) -> tuple[list[str], str | N
         return [r["ticker"] for r in members.members(index)["rows"]], None
     out = list(dict.fromkeys(t for t in re.split(r"[,\s]+", (tickers or "").upper()) if t))
     if not out:
-        raise ValueError("informe tickers=… ou index=IBOV")
+        raise ValueError("informe tickers=… ou index=IBOV / enter tickers=… or index=IBOV")
     return out, None
 
 
 def calendar(tickers: list[str], back: int = DEFAULT_BACK, ahead: int = DEFAULT_AHEAD, today: date | None = None) -> dict:
     if len(tickers) > MAX_TICKERS:
-        raise ValueError(f"no máximo {MAX_TICKERS} tickers por consulta (recebidos {len(tickers)})")
+        raise ValueError(f"no máximo {MAX_TICKERS} tickers por consulta (recebidos {len(tickers)}) / at most {MAX_TICKERS} tickers per query (received {len(tickers)})")
     today = today or date.today()
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         fetched = list(pool.map(_one, tickers))

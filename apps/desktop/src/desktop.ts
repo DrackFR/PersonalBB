@@ -172,3 +172,54 @@ export function cascade(n: number, W: number, H: number, w = 0.55, h = 0.6, step
   }
   return out;
 }
+
+// ---- saved-layout sanity (2026-11-17): a layout computed while the desk had no size (a hidden or 0×0 browser
+// preview: tilePx on an 8×8 px desk gives x:1, y:1, w:-1, h:-1 for every 2×2 tile) put every window off-screen, and the
+// boxes were saved and restored as they were. Geometry is now computed only against a usable desk size (deskSize) and
+// every restored box goes through sanitizeBox / repairBoxes.
+
+/** Smallest desk (px, each side) geometry may be computed against: below it the GAP margins eat the panels. */
+export const MIN_DESK = 2 * GAP + 160;
+/** Smallest share of the desk a restored window may have on each side, and must show on screen. */
+export const MIN_FRAC = 0.03;
+
+/** The desk size to compute geometry with: the measured one when usable, else the window's, else a nominal
+ *  1280×800 (`ok` false then: the result is an estimate, nothing measured should be trusted or saved from it). */
+export function deskSize(w: number, h: number, winW = 0, winH = 0): { W: number; H: number; ok: boolean } {
+  const good = (v: number) => Number.isFinite(v) && v >= MIN_DESK;
+  return { W: good(w) ? w : good(winW) ? winW : 1280, H: good(h) ? h : good(winH) ? winH : 800, ok: good(w) && good(h) };
+}
+
+/** A restored free-window box made safe: null when it cannot be used (not an object, a non-finite number, a side
+ *  below `min`, or less than `min` of it on the desk on either axis); otherwise the box no larger than the desk and
+ *  moved inside it. */
+export function sanitizeBox(b: unknown, min = MIN_FRAC): Box | null {
+  if (!b || typeof b !== "object") return null;
+  const { x, y, w, h } = b as Record<string, unknown>;
+  const v = [x, y, w, h];
+  if (!v.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  const [bx, by, bw, bh] = v as number[];
+  if (bw < min || bh < min) return null;
+  const shown = (a: number, len: number) => Math.min(1, a + len) - Math.max(0, a);
+  if (shown(bx, bw) < min || shown(by, bh) < min) return null;
+  const W = Math.min(bw, 1), H = Math.min(bh, 1);
+  return { x: clamp(bx, 0, 1 - W), y: clamp(by, 0, 1 - H), w: W, h: H };
+}
+
+/** Sanitise every restored box; the unusable ones take their default (the layout preset's place for that panel).
+ *  `bad`: indexes that fell back. */
+export function repairBoxes(list: unknown[], defaults: Box[], min = MIN_FRAC): { boxes: Box[]; bad: number[] } {
+  const bad: number[] = [];
+  const boxes = list.map((b, i) => {
+    const s = sanitizeBox(b, min);
+    if (s) return s;
+    bad.push(i);
+    return { ...defaults[i] };
+  });
+  return { boxes, bad };
+}
+
+/** Whether any window shows on the desk: at least `min` px of it on both axes (px rectangles relative to the desk). */
+export function anyVisible(list: Px[], W: number, H: number, min = 24): boolean {
+  return list.some((p) => Math.min(W, p.l + p.w) - Math.max(0, p.l) >= min && Math.min(H, p.t + p.h) - Math.max(0, p.t) >= min);
+}

@@ -99,7 +99,7 @@ def summary(dates: list[str], values: list[float], rf_index: list[float] | None 
     """The full metric set for one curve (see module doc)."""
     n = len(values)
     if n < 2 or not values[0]:
-        return {"error": "série curta demais"}
+        return {"error": "série curta demais / series too short"}
     nat = native.module()
     if nat is not None:
         out = nat.perfstats_summary(dates, values, rf_index, bench, periods)
@@ -115,7 +115,7 @@ def _summary_py(dates: list[str], values: list[float], rf_index: list[float] | N
     both together; test_native_perfstats checks that they agree exactly."""
     n = len(values)
     if n < 2 or not values[0]:
-        return {"error": "série curta demais"}
+        return {"error": "série curta demais / series too short"}
     rets = _rets(values)
     rf = _rets(rf_index) if rf_index and len(rf_index) == n else [0.0] * len(rets)
     ex = [r - f for r, f in zip(rets, rf)]

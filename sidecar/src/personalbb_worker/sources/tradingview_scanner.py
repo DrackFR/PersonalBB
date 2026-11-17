@@ -43,12 +43,12 @@ def body(columns: list[str], filters: list[dict], sort: str | None, desc: bool, 
 def parse(payload, columns: list[str]) -> tuple[int, list[dict]]:
     """(totalCount, rows as {"symbol": "NASDAQ:AAPL", <column>: value}); SourceError when the shape changed."""
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
-        raise SourceError(SOURCE, "formato da resposta do screener mudou (sem 'data')")
+        raise SourceError(SOURCE, "formato da resposta do screener mudou (sem 'data') / screener response format changed (no 'data')")
     rows = []
     for item in payload["data"]:
         d = item.get("d") if isinstance(item, dict) else None
         if not isinstance(d, list) or not isinstance(item.get("s"), str) or len(d) != len(columns):
-            raise SourceError(SOURCE, "formato da resposta do screener mudou (linhas sem 's'/'d' ou com nº de colunas diferente)")
+            raise SourceError(SOURCE, "formato da resposta do screener mudou (linhas sem 's'/'d' ou com nº de colunas diferente) / screener response format changed (rows without 's'/'d' or with a different number of columns)")
         rows.append({"symbol": item["s"], **dict(zip(columns, d))})
     total = payload.get("totalCount")
     return (int(total) if isinstance(total, (int, float)) else len(rows)), rows
@@ -57,13 +57,13 @@ def parse(payload, columns: list[str]) -> tuple[int, list[dict]]:
 def scan(market: str, columns: list[str], filters: list[dict], sort: str | None = None, desc: bool = True,
          limit: int = 100, usd: bool = True, symbols: dict | None = None) -> tuple[int, list[dict]]:
     if market != "global" and market not in MARKETS:
-        raise ValueError(f"mercado desconhecido: {market}")
+        raise ValueError(f"mercado desconhecido: {market} / unknown market: {market}")
     try:
         payload = post_json(API.format(market=market), body(columns, filters, sort, desc, limit, market, usd, symbols), SOURCE,
                             timeout=30, headers=HEADERS, idempotent=True)
     except SourceError as e:
         if e.status in (400, 404, 422):
             why = f": {e.detail}" if e.detail else ""
-            raise SourceError(SOURCE, f"consulta recusada (HTTP {e.status}){why} — o endpoint pode ter mudado", e.status) from e
+            raise SourceError(SOURCE, f"consulta recusada (HTTP {e.status}){why} — o endpoint pode ter mudado / query rejected (HTTP {e.status}){why} — the endpoint may have changed", e.status) from e
         raise
     return parse(payload, columns)

@@ -147,13 +147,13 @@ def parse_form4(xml: bytes | str, accession: str = "", filing_date: str | None =
     Raises ValueError for documents that are not a parseable ownershipDocument (or declare a DTD/entities)."""
     data = xml.encode("utf-8") if isinstance(xml, str) else xml
     if _UNSAFE.search(data):
-        raise ValueError("Form 4 com DTD/entidades recusado")
+        raise ValueError("Form 4 com DTD/entidades recusado / Form 4 with DTD/entities refused")
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:
-        raise ValueError(f"Form 4 ilegível: {e}") from e
+        raise ValueError(f"Form 4 ilegível: {e} / unreadable Form 4: {e}") from e
     if root.tag != "ownershipDocument":
-        raise ValueError(f"não é um ownershipDocument ({root.tag})")
+        raise ValueError(f"não é um ownershipDocument ({root.tag}) / not an ownershipDocument ({root.tag})")
     doc_type = _txt(root, "documentType")
     period = (_txt(root, "periodOfReport") or "")[:10] or None
     owners = [_owner(o) for o in root.findall("reportingOwner")]
@@ -238,7 +238,7 @@ def _submissions(cik: int, force: bool = False) -> tuple[dict, dict]:
 
 def _page(name: str) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9_\-]+\.json", name or ""):
-        raise SourceError(SOURCE, f"página de submissions inesperada: {name!r}")
+        raise SourceError(SOURCE, f"página de submissions inesperada: {name!r} / unexpected submissions page: {name!r}")
     path, _ = net.cached_file(f"https://data.sec.gov/submissions/{name}", SOURCE, f"submissions_page_{name}", PAGE_TTL,
                               headers=edgar._headers())
     return json.loads(path.read_text("utf-8"))
@@ -298,7 +298,7 @@ def fetch_doc(cik: int, f: dict) -> dict:
 def _cik(symbol: str) -> dict:
     row = edgar.lookup(symbol) or (edgar.lookup(symbol.replace(".", "-")) if "." in symbol else None)
     if not row:
-        raise LookupError(f"{symbol}: não encontrado na lista da SEC (defina SEC_USER_AGENT em SOURCES)")
+        raise LookupError(f"{symbol}: não encontrado na lista da SEC (defina SEC_USER_AGENT em SOURCES) / {symbol}: not found in the SEC list (set SEC_USER_AGENT in SOURCES)")
     return row
 
 
@@ -415,7 +415,7 @@ def _fix_xml(owners: list[int], period: str, txs: list[tuple], doc_type: str = "
 def fixture_transactions(symbol: str, months: int = 12) -> dict:
     """Deterministic synthetic Form 4s for DEMO.US (fictional people and company), parsed by the real parser."""
     if symbol.upper() not in (FIXTURE_SYMBOL, FIXTURE_SYMBOL[:-3]):
-        raise LookupError(f"modo fixtures: INS EUA disponível só para {FIXTURE_SYMBOL}")
+        raise LookupError(f"modo fixtures: INS EUA disponível só para {FIXTURE_SYMBOL} / fixtures mode: US INS available only for {FIXTURE_SYMBOL}")
     today = date.today()
     start, end = window(months, today)
 

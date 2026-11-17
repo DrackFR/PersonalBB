@@ -956,14 +956,14 @@ def run(dates: list[str], values: list[float], h: int | None = None, log: bool =
         origins: int = 5, b3: bool = False, only: list[str] | None = None) -> dict:
     """Fit every model on (dates, values), forecast h steps, back-test and diagnose. Pure (no I/O)."""
     if len(dates) != len(values):
-        raise ValueError("datas e valores com tamanhos diferentes")
+        raise ValueError("datas e valores com tamanhos diferentes / dates and values with different lengths")
     freq = freq or detect_freq(dates)
     cap = MAX_OBS[freq]
     if len(values) > cap:
         dates, values = dates[-cap:], values[-cap:]
     n = len(values)
     if n < 16:
-        raise LookupError(f"histórico curto demais para previsão ({n} observações; mínimo 16)")
+        raise LookupError(f"histórico curto demais para previsão ({n} observações; mínimo 16) / history too short for a forecast ({n} observations; minimum 16)")
     m = PERIOD[freq]
     if freq == "W" and n < 3 * 52:
         m = 1
@@ -1145,7 +1145,7 @@ def load_input(sid: str, years: int | None) -> dict:
         obs = [(o["date"][:10], float(o["value"])) for o in s.get("obs") or [] if o.get("value") is not None]
         obs.sort()
         if not obs:
-            raise LookupError(f"{sid}: série sem observações")
+            raise LookupError(f"{sid}: série sem observações / {sid}: series with no observations")
         return {"kind": "series", "id": s.get("id") or sid, "label": s.get("label") or sid, "unit": s.get("unit") or "",
                 "source": s.get("source"), "dates": [d for d, _ in obs], "values": [v for _, v in obs],
                 "stale": bool(s.get("stale")), "series_freq": s.get("freq")}
@@ -1156,7 +1156,7 @@ def load_input(sid: str, years: int | None) -> dict:
         cut = (date.today() - timedelta(days=int(366 * years))).isoformat()
         ds = [d for d in ds if d >= cut]
     if not ds:
-        raise LookupError(f"{sid}: sem preços")
+        raise LookupError(f"{sid}: sem preços / {sid}: no prices")
     return {"kind": "security", "id": sid, "label": label(sid), "unit": "preço (ajustado por proventos)", "source": src,
             "dates": ds, "values": [float(c[d]) for d in ds], "stale": False}
 
@@ -1169,7 +1169,7 @@ def h_fcst(q):
     import urllib.parse
     sid = urllib.parse.unquote(q.get("id") or "").strip().upper()
     if not sid:
-        raise ValueError("informe uma série (SGS:433, FRED:CPIAUCSL…) ou um ativo (PETR4)")
+        raise ValueError("informe uma série (SGS:433, FRED:CPIAUCSL…) ou um ativo (PETR4) / enter a series (SGS:433, FRED:CPIAUCSL…) or an asset (PETR4)")
     is_sec = ":" not in sid
     lg = q.get("log")
     log = (lg in ("1", "true", "yes")) if lg not in (None, "") else is_sec

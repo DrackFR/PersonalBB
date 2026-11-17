@@ -15,7 +15,7 @@ import { dateTime, num, t } from "../format";
 import { openMenu } from "../menus";
 import { load, save, settings as appSettings } from "../state";
 import type { Ctx, View } from "../types";
-import { el, showError, toast } from "../ui";
+import { el, toast } from "../ui";
 // aichart (show_chart/show_table cards, follow-up chips, screen awareness) loads with the first ASK render, not at
 // boot: ai.ts is a boot module (launchpad, journal… import its helpers), and aichart pulls in catchart.
 import type { OutSpec } from "./aichart";
@@ -913,7 +913,10 @@ register({
     "AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a numbered chip tied to the query (hover for source · id · date). Each answer shows its steps: a live line while it works and, when done, \u201cFinished · N steps · S s\u201d, which opens the list of calls (source, what was asked, as-of date, error). It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. The home is the question box, with suggested starts and your recent threads. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History, Settings and the latest conversations; « collapses it. In the box: a paperclip to attach another security or a W list as context, Workflows, Optimize (rewrites the question with the cheapest model), the Normal, Fast (cheapest model) or Deep (more effort) answer mode, and send. Charts and tables from the answers sit in an outputs pane at the right when ASK is wide (close it to see them in the thread). Each answer has copy and regenerate. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
   ],
   async render(v) {
-    const [AC, AP]: [AiChart, AiPanel] = await Promise.all([import("./aichart"), import("./aipanel")]);
+    // The shell (nav, home, question box) is drawn at once; the chart/panel modules and the worker's status arrive in
+    // the background. Everything that renders answers (loadConv, send) awaits `mods` first.
+    let AC!: AiChart, AP!: AiPanel;
+    const mods = Promise.all([import("./aichart"), import("./aipanel")]).then(([a, b]) => { AC = a; AP = b; });
     const convKey = `pbb.ask.conv.${v.panelId}`;
     let convId: string | null = load<string | null>(convKey, null);
     // A question tail is asked once, on the panel's first render: re-renders (restart, workspace switch) replay the
@@ -1697,7 +1700,9 @@ register({
         keyNote.hidden = !!st.key;
         paintMode();
       } catch (e) {
-        showError(v, e);
+        // The shell stays usable (history, workflows, the box); the status line says why the AI is not ready.
+        if ((e as Error)?.name === "AbortError" || v.signal.aborted) return;
+        v.status({ source: "Anthropic (Claude)", base: String((e as Error)?.message ?? e), badge: "error", badgeText: t("IA indisponível", "AI unavailable") });
       }
     }
 
@@ -2007,6 +2012,8 @@ register({
     async function loadConv(id: string) {
       try {
         const c = await api(`/api/ai/conv/${id}`, { signal: v.signal });
+        await mods;
+        if (v.signal.aborted || convId !== id) return;
         col.replaceChildren();
         resetTools();
         if (!c.transcript?.length) return showHome();
@@ -2081,6 +2088,10 @@ register({
       if (st && !st.key) { keyNote.hidden = false; return; }
       // No consent yet: nothing is sent; the card opens and, on "I agree", the question goes out (a workflow step does not wait: run it again)
       if (needsConsent(st)) { showConsent(step ? undefined : () => send(text, reuse)); return; }
+      if (!AC) {
+        await mods;  // the answer renderers (normally loaded long before the first question)
+        if (busy || v.signal.aborted) return;
+      }
       closePops();
       main.querySelector(".ai-sheet")?.remove();
       if (mode !== "thread") showThread();
@@ -2215,12 +2226,17 @@ register({
     }
 
     paintMode();
-    await refreshMeta();
+    if (pending || pendingAtt) { convId = null; save(convKey, null); }  // a question from the search / a panel to edit opens a new conversation
+    // The box first (home, or the thread's foot while its transcript loads); status, tabs, workflows and the
+    // conversation load in parallel behind it.
+    if (convId) showThread();
+    else showHome();
+    const meta = refreshMeta();
     refreshTabs();
     loadWorkflows();
-    if (pending || pendingAtt) { convId = null; save(convKey, null); }  // a question from the search / a panel to edit opens a new conversation
     if (convId) await loadConv(convId);
-    else showHome();
+    await meta;
+    if (v.signal.aborted) return;
     if (takeConsentFlag() && needsConsent(st)) showConsent();  // from "AI needs your consent" elsewhere
     if (pending) { ta.value = pending; grow(); send(pending); }  // without a key, send() shows the note; the text stays
     else if (!convId && question.split(/\s+/).length >= 3 && st?.key && load<string | null>(askedKey, null) !== question) {

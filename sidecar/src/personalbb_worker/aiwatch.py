@@ -217,11 +217,11 @@ def h_watch(body: dict) -> dict:
     withdraws the consent and turns it off. lang: the language of digests and scheduled runs."""
     body = body or {}
     if "enabled" in body and not isinstance(body["enabled"], bool):
-        raise ValueError("enabled: true ou false")
+        raise ValueError("enabled: true ou false / enabled: true or false")
     if "digests" in body and not isinstance(body["digests"], bool):
-        raise ValueError("digests: true ou false")
+        raise ValueError("digests: true ou false / digests: true or false")
     if "lang" in body and body["lang"] not in ("pt", "en"):
-        raise ValueError("lang: pt ou en")
+        raise ValueError("lang: pt ou en / lang: pt or en")
     if body.get("enabled") is True:
         ai.require_consent()
     w = _kv(SETTINGS_KEY)
@@ -246,7 +246,7 @@ def _item(r: dict) -> dict:
 def add_item(kind: str, title: str, text: str, link: str | None = None, security: str | None = None,
              cost: float | None = None, ref: str | None = None, basis: str | None = None) -> dict:
     if kind not in KINDS:
-        raise ValueError(f"tipo de item desconhecido: {kind}")
+        raise ValueError(f"tipo de item desconhecido: {kind} / unknown item type: {kind}")
     row = {"id": uuid.uuid4().hex[:16], "ts": now_iso(), "kind": kind, "title": str(title)[:200],
            "text": str(text or "")[:4000], "link": link, "security": security,
            "cost": round(float(cost), 5) if cost is not None else None, "read": 0, "ref": ref, "basis": basis}
@@ -267,7 +267,7 @@ def inbox(q: dict | None = None) -> dict:
     try:
         limit = max(1, min(int(q.get("limit") or 100), MAX_INBOX))
     except ValueError:
-        raise ValueError("limit inválido") from None
+        raise ValueError("limit inválido / invalid limit") from None
     where = " WHERE read=0" if q.get("unread") in ("1", "true") else ""
     rows = [dict(r) for r in _db().execute(f"SELECT * FROM ai_inbox{where} ORDER BY ts DESC, rowid DESC LIMIT ?",
                                            (limit,))]
@@ -279,7 +279,7 @@ def mark_read(body: dict) -> dict:
     body = body or {}
     ids, read = body.get("ids"), body.get("read", True)
     if not isinstance(read, bool):
-        raise ValueError("read: true ou false")
+        raise ValueError("read: true ou false / read: true or false")
     conn = _db()
     with _lock:
         if ids == "all":
@@ -290,7 +290,7 @@ def mark_read(body: dict) -> dict:
                 conn.execute(f"UPDATE ai_inbox SET read=? WHERE id IN ({','.join('?' * len(clean))})",
                              (int(read), *clean))
         else:
-            raise ValueError('ids: uma lista de ids ou "all"')
+            raise ValueError('ids: uma lista de ids ou "all" / ids: a list of ids or "all"')
         conn.commit()
     return {"unread": _unread()}
 
@@ -557,7 +557,7 @@ def _update(sid: str, **fields) -> None:
 
 def clean_cadence(c, kind: str) -> dict:
     if not isinstance(c, dict) or c.get("type") not in CADENCES:
-        raise ValueError("cadence.type: daily, weekly ou on_filing")
+        raise ValueError("cadence.type: daily, weekly ou on_filing / cadence.type: daily, weekly or on_filing")
     if c["type"] == "on_filing":
         if kind != "report":
             raise ValueError("on_filing só vale para relatórios (precisa de um ativo) / on_filing needs a report")
@@ -569,7 +569,7 @@ def clean_cadence(c, kind: str) -> dict:
     if c["type"] == "weekly":
         wd = c.get("weekday")
         if isinstance(wd, bool) or not isinstance(wd, int) or not 0 <= wd <= 6:
-            raise ValueError("cadence.weekday: 0 (segunda) a 6 (domingo)")
+            raise ValueError("cadence.weekday: 0 (segunda) a 6 (domingo) / cadence.weekday: 0 (Monday) to 6 (Sunday)")
         out["weekday"] = wd
     return out
 
@@ -588,16 +588,16 @@ def save(body: dict) -> dict:
         wid = str(body.get("workflow_id") or "")
         params = body.get("params") or {}
         if not isinstance(params, dict):
-            raise ValueError("params deve ser um objeto")
+            raise ValueError("params deve ser um objeto / params must be an object")
         params = {str(k)[:20]: str(v)[:200] for k, v in list(params.items())[:aiworkflows.MAX_PARAMS]}
         rendered = aiworkflows.run({"id": wid, "values": params, "lang": lang})  # unknown id / bad values: refused
         spec = {"workflow_id": wid, "params": params, "wf_title": rendered["title"]}
     else:
-        raise ValueError("kind: report ou workflow")
+        raise ValueError("kind: report ou workflow / kind: report or workflow")
     cad = clean_cadence(body.get("cadence"), kind)
     enabled = body.get("enabled", True)
     if not isinstance(enabled, bool):
-        raise ValueError("enabled: true ou false")
+        raise ValueError("enabled: true ou false / enabled: true or false")
     nxt = _iso(next_slot(cad, _now())) if enabled and cad["type"] != "on_filing" else None
     sid = body.get("id")
     conn = _db()

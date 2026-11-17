@@ -52,7 +52,8 @@ def series(src: str, code: str, years: int) -> dict:
     m = module(src)
     if not code:
         ex = ", ".join(e[0] for e in getattr(m, "EXAMPLES", [])[:2])
-        raise ValueError(f"{src}: informe o código da série" + (f", ex.: {ex}" if ex else ""))
+        raise ValueError(f"{src}: informe o código da série{f', ex.: {ex}' if ex else ''}"
+                         f" / {src}: provide the series code{f', e.g. {ex}' if ex else ''}")
     return m.series(code, years)
 
 

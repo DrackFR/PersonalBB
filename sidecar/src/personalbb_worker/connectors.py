@@ -166,7 +166,7 @@ CONNECTORS = [
 def _find(cid: str) -> dict:
     c = next((c for c in CONNECTORS if c["id"] == cid), None)
     if not c:
-        raise LookupError(f"conector desconhecido: {cid}")
+        raise LookupError(f"conector desconhecido: {cid} / unknown connector: {cid}")
     return c
 
 
@@ -231,14 +231,14 @@ def set_key(cid: str, value: str, name: str | None = None) -> dict:
     """Store the connector's key (or one of its extra secrets, by name) in the Credential Manager."""
     c = _find(cid)
     if not c["secret"]:
-        raise ValueError(f"{c['name']} não usa chave")
+        raise ValueError(f"{c['name']} não usa chave / {c['name']} does not use a key")
     allowed = [c["secret"]] + [x["secret"] for x in c.get("extra", [])]
     name = name or c["secret"]
     if name not in allowed:
-        raise ValueError(f"{c['name']} não usa {name}")
+        raise ValueError(f"{c['name']} não usa {name} / {c['name']} does not use {name}")
     value = (value or "").strip()
     if c["id"] == "edgar" and value and "@" not in value:
-        raise ValueError("a SEC exige um contato com e-mail, ex.: 'Maria Silva maria@exemplo.com'")
+        raise ValueError("a SEC exige um contato com e-mail, ex.: 'Maria Silva maria@exemplo.com' / the SEC requires a contact with an email, e.g. 'Maria Silva maria@example.com'")
     secrets.put(name, value)
     return {"ok": True, "key_origin": secrets.lookup(name)[1]}
 
@@ -361,13 +361,13 @@ def test(cid: str) -> dict:
             from . import aircraft
             r = aircraft.region({"bbox": "-24,-47.25,-23,-46", "src": "opensky"})
             if r.get("permission_required"):
-                raise SourceError("OpenSky", "registre a referência da permissão por escrito antes de usar")
+                raise SourceError("OpenSky", "registre a referência da permissão por escrito antes de usar / record the written permission reference before using")
             msg = f"{r.get('count', 0)} aeronaves na área de São Paulo"
         elif c.get("module"):  # connectors ported from FinceptTerminal: sources/<module>.py has test()
             import importlib
             if c.get("required") and c["secret"] and not secrets.lookup(c["secret"])[1]:
                 raise SourceError(c["source"], secrets.no_key_text(c["secret"]) if secrets.isolated()
-                                   else f"sem chave — cadastre {c['secret']} aqui")
+                                   else f"sem chave — cadastre {c['secret']} aqui / no key; add {c['secret']} here")
             msg = importlib.import_module(f".sources.{c['module']}", __package__).test()
         else:
             msg = "sem teste"

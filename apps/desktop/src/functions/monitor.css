@@ -7,17 +7,16 @@
 .wtb > .wtb-gap { flex: none; width: 6px; }
 .wtb > [hidden] { display: none; }
 .wtb > .wtb-more { min-width: 28px; font-weight: 700; letter-spacing: .08em; }
-/* references 1 and 22: plain caps names, the shown list a filled blue tab with a slanted right edge, then "+" */
+/* plain caps names, the shown list a filled accent tab (square edges, like the kit .tab), then "+" */
 .wtabs { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-right: 6px; }
 .wtabs > button {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 10px; border: 0; border-radius: var(--r-xs) 0 0 var(--r-xs);
+  display: inline-flex; align-items: center; height: 20px; padding: 0 10px; border: 0; border-radius: 0;
   background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); font-weight: 600; letter-spacing: .03em;
   text-transform: uppercase; white-space: nowrap; cursor: pointer;
 }
 .wtabs > button:hover { background: var(--bg-hover); color: var(--text-primary); }
 .wtabs > button.on, .wtabs > button.on:hover {
-  padding-right: 16px; background: var(--accent-fill); color: var(--on-accent);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  background: var(--accent-fill); color: var(--on-accent);
 }
 .wtabs > button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .wtabs > button.wtabs-add { min-width: 22px; padding: 0 6px; font-size: var(--fs); font-weight: 400; }
@@ -40,6 +39,9 @@
 .wmon-hicon svg { display: block; }
 .wmon-hicon rect.wmon-on { fill: currentColor; }
 .wmon-hicon rect.wmon-off { fill: var(--border-strong); }
+
+/* NAME: flexes into the spare width and ellipsizes; the numeric columns keep their content width */
+table.grid.wmon td.wmon-name, table.grid.wmon-groups td.wmon-name { width: 100%; max-width: 0; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* d / xd flag badges */
 .wmon-fl { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: var(--r-xs); font: 600 10px/14px var(--sans); text-align: center; letter-spacing: .02em; }

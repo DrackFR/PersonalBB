@@ -64,7 +64,7 @@ def dims(ds: str) -> list[str]:
         return cached(f"estat:dsd:{ds}", WEEK, fetch)[0]
     except SourceError as e:
         if e.status == 404:
-            raise LookupError(f"Eurostat: conjunto de dados {ds} não existe") from None
+            raise LookupError(f"Eurostat: conjunto de dados {ds} não existe / dataset {ds} does not exist") from None
         raise
 
 
@@ -105,7 +105,7 @@ def series(code: str, years: int) -> dict:
     parts = sdmx.split_key(code, PREFIX)
     ds = parts[0].lower()
     if len(parts) == 1:
-        raise ValueError(f"Eurostat {ds}: informe a chave da série — {_hint(ds)} (veja os valores em {_url(ds)})")
+        raise ValueError(f"Eurostat {ds}: informe a chave da série — {_hint(ds)} (veja os valores em {_url(ds)}) / Eurostat {ds}: provide the series key — {_hint(ds)} (see the values at {_url(ds)})")
     key = ".".join(p.upper() for p in parts[1:])
     freq = sdmx.freq_of(parts[1])  # every Eurostat dataset starts with freq
     start = sdmx.start_year(years, freq)
@@ -115,11 +115,12 @@ def series(code: str, years: int) -> dict:
         m = re.search(r"label['\"]?\s*:\s*['\"](.*?)['\"]\s*\}", e.detail or "")
         detail = m.group(1) if m else ""
         if e.status == 404:
-            raise LookupError(f"Eurostat: conjunto de dados {ds} não existe ou não tem dados para {key}") from None
+            raise LookupError(f"Eurostat: conjunto de dados {ds} não existe ou não tem dados para {key} / dataset {ds} does not exist or has no data for {key}") from None
         if e.status == 400:
             if "NB_FILTERS" in detail:
-                raise LookupError(f"Eurostat {ds}: número de dimensões errado — use {_hint(ds)}") from None
-            raise LookupError(f"Eurostat {ds}: chave {key} inválida" + (f" ({detail[:200]})" if detail else "")) from None
+                raise LookupError(f"Eurostat {ds}: número de dimensões errado — use {_hint(ds)} / Eurostat {ds}: wrong number of dimensions — use {_hint(ds)}") from None
+            raise LookupError(f"Eurostat {ds}: chave {key} inválida" + (f" ({detail[:200]})" if detail else "")
+                                      + f" / Eurostat {ds}: invalid key {key}" + (f" ({detail[:200]})" if detail else "")) from None
         raise
     return sdmx.result(PREFIX, code, data, years, SOURCE, _url(ds), ingested, stale)
 
@@ -169,5 +170,5 @@ def test() -> str:
     d = _fetch("prc_hicp_minr", "M.RCH_A.TOTAL.EA", date.today().year - 1)
     obs = [o for o in d["obs"] if o[1] is not None]
     if not obs:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response has no observations")
     return f"HICP zona do euro {obs[-1][1]} % a/a em {obs[-1][0][:7]}"

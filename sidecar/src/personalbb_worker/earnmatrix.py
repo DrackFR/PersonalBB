@@ -428,9 +428,9 @@ def matrix(ticker: str, fig: str = "SALES", years: int = YEARS) -> dict:
     if r:
         sec = markets.security(r)
         if r.market != "US":
-            raise LookupError(f"EM: {r.id} não tem demonstrações (só ações brasileiras e americanas)")
+            raise LookupError(f"EM: {r.id} não tem demonstrações (só ações brasileiras e americanas) / EM: {r.id} has no financial statements (only Brazilian and US stocks)")
         if not sec.get("cik"):
-            raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
+            raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES) / {r.symbol}: CIK not found (set SEC_USER_AGENT in SOURCES)")
         from .sources import edgar, tiingo
         facts, meta = edgar.companyfacts(sec["cik"])
         if not tiingo.extras(r.id):
@@ -450,7 +450,7 @@ def matrix(ticker: str, fig: str = "SALES", years: int = YEARS) -> dict:
             src, source, fetched = _fixture_br(), "FIXTURE", None
         else:
             if not sec.get("cd_cvm"):
-                raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível)")
+                raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível) / {sec['ticker']} has no CVM code (not a Brazilian public company or registry unavailable)")
             facts, errors = _br_facts(sec["cd_cvm"], list(range(this_year - n, this_year + 1)))
             src, source, fetched = _BR(facts, sec["ticker"]), "CVM DFP/ITR", now_iso()
     cal = src.calendar()

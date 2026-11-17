@@ -6,7 +6,7 @@
 // concurrent GETs of the same URL share one fetch: each caller gets its own parsed copy, and one caller giving up
 // does not cancel the others (the fetch is cancelled only when every caller has gone).
 import type { ContractTag, ContractTypes } from "./contracts.gen";
-import { t } from "./format";
+import { bilingual, t } from "./format";
 
 export const isTauri = "__TAURI_INTERNALS__" in window || location.protocol === "tauri:" || location.hostname === "tauri.localhost";
 /** The installed app, whose shell restarts the worker by itself; dev windows (Vite) start it with scripts/dev.ps1. */
@@ -29,7 +29,7 @@ export class ApiError extends Error {
   body?: any;
 
   constructor(message: string, status: number, source?: string, kind: ApiErrorKind = status === 0 ? "offline" : "http") {
-    super(message);
+    super(bilingual(message)); // worker messages come as "pt / en": show the UI language's half
     this.name = "ApiError";
     this.status = status;
     this.source = source;
@@ -56,10 +56,178 @@ const inflight = new Map<string, Flight>();
 export async function api<T = any>(path: string, init: ApiInit = {}): Promise<T> {
   const { timeoutMs = defaultTimeout(path), signal, ...req } = init;
   const url = API_BASE + path;
-  const raw = await join(shareable(req) ? sharedFlight(url, req) : flight(url, req), signal, timeoutMs);
+  const get = shareable(req);
+  if (!get) lastMutation = Date.now(); // a write may change any GET answer: no cache reuse across it
+  const view = get && signal ? views.get(signal) : undefined;
+  const raw = view ? await viewGet(url, req, signal!, timeoutMs, view)
+    : await attempt(url, req, signal, timeoutMs, get);
+  return answer<T>(raw);
+}
+
+function answer<T>(raw: Raw): T {
   const body = parse(raw);
   if (!raw.ok) throw Object.assign(new ApiError(body?.error ?? `HTTP ${raw.status}`, raw.status, body?.source), { body });
   return body as T;
+}
+
+/** One request (a shared flight for plain GETs), recorded in the connection health below. */
+async function attempt(url: string, req: RequestInit, signal: AbortSignal | null | undefined, timeoutMs: number, get: boolean): Promise<Raw> {
+  const t0 = Date.now();
+  try {
+    const raw = await join(get ? sharedFlight(url, req) : flight(url, req), signal, timeoutMs);
+    const slow = timeoutMs > 0 && timeoutMs <= DEFAULT_TIMEOUT_MS && Date.now() - t0 > SLOW_MS;
+    record(raw.status >= 500 || slow, false);
+    return raw;
+  } catch (e) {
+    if (e instanceof ApiError) record(true, e.kind === "offline");
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- panel resilience (retry, last good answer)
+// A panel binds its View's AbortSignal (bindView); plain GETs made with that signal then
+//  - are retried once after a timeout, an unreachable worker or a 5xx (never a 4xx or an abort);
+//  - fall back to the last good answer of the same URL (kept below) when they still fail, and the panel is told
+//    (hooks.stale) so it can show a stale badge instead of an error;
+//  - during the first render, when the answer is slower than STALE_AFTER_MS and a last good answer exists, resolve
+//    with it at once; when every such request has its fresh answer, hooks.reload() re-renders the panel, whose
+//    requests then reuse those answers (reuseMs) instead of fetching again.
+// Requests without a bound signal (status bar, ribbon, tests) behave exactly as before.
+
+export interface ViewHooks {
+  /** Some answer shown is the last good copy (savedAt: when it was fetched; error: why the fresh one failed), or
+   *  null when every such answer has been refreshed. */
+  stale(info: { savedAt: number; error?: string } | null): void;
+  /** Fresh answers arrived for the last-good copies served while slow: re-render to show them. */
+  reload(): void;
+}
+interface ViewState { hooks: ViewHooks; reuseMs: number; settled: boolean; waiting: number; stale: Map<string, { savedAt: number; error?: string }> }
+const views = new WeakMap<AbortSignal, ViewState>();
+
+/** Opt the requests made with `signal` into retry + last-good fallback (see above). */
+export function bindView(signal: AbortSignal, hooks: ViewHooks, opts: { reuseMs?: number } = {}) {
+  views.set(signal, { hooks, reuseMs: opts.reuseMs ?? 0, settled: false, waiting: 0, stale: new Map() });
+}
+/** The panel's first render finished: later requests (polls, clicks) no longer resolve early with the cached copy. */
+export function viewSettled(signal: AbortSignal) {
+  const v = views.get(signal);
+  if (v) { v.settled = true; v.reuseMs = 0; }
+}
+
+const STALE_AFTER_MS = 2_500;
+const RETRY_DELAY_MS = 800;
+const CACHE_MAX = 150;
+const CACHE_ENTRY_MAX_CHARS = 2_000_000;
+/** Last good (2xx) answer of a GET made by a panel, by URL; insertion order = least recently stored first. */
+const lastGood = new Map<string, { text: string; status: number; at: number }>();
+let lastMutation = 0;
+
+function keep(url: string, raw: Raw) {
+  if (!raw.ok || raw.text.length > CACHE_ENTRY_MAX_CHARS) return;
+  lastGood.delete(url);
+  lastGood.set(url, { text: raw.text, status: raw.status, at: Date.now() });
+  if (lastGood.size > CACHE_MAX) lastGood.delete(lastGood.keys().next().value!);
+}
+
+const transient = (e: unknown) => e instanceof ApiError && (e.kind !== "http" || e.status >= 500);
+
+async function viewGet(url: string, req: RequestInit, signal: AbortSignal, timeoutMs: number, v: ViewState): Promise<Raw> {
+  const hit = lastGood.get(url);
+  if (hit && v.reuseMs && hit.at > lastMutation && Date.now() - hit.at < v.reuseMs) return { ok: true, status: hit.status, text: hit.text };
+  const once = async () => {
+    const raw = await attempt(url, req, signal, timeoutMs, true);
+    if (raw.status >= 500) throw Object.assign(new ApiError(parse(raw)?.error ?? `HTTP ${raw.status}`, raw.status), { raw });
+    return raw;
+  };
+  const fresh = once().catch(async (e) => {
+    if (!transient(e) || signal.aborted) throw e;
+    await sleep(RETRY_DELAY_MS, signal);
+    return once();
+  });
+  const fallback = (e: unknown): Raw => {
+    if (!hit || !transient(e) || signal.aborted) {
+      if ((e as any)?.raw) return (e as any).raw; // a 5xx keeps its own message and body
+      throw e;
+    }
+    markStale(v, url, { savedAt: hit.at, error: (e as Error).message });
+    return { ok: true, status: hit.status, text: hit.text };
+  };
+  const fetched = fresh.then((raw) => { keep(url, raw); clearStale(v, url); return raw; });
+  if (!hit || v.settled) return fetched.catch(fallback);
+  // First render with a last good copy: whichever comes first, the fresh answer or STALE_AFTER_MS.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const early = new Promise<"early">((r) => { timer = setTimeout(() => r("early"), STALE_AFTER_MS); });
+  const first = await Promise.race([fetched.then((raw) => raw, (e) => ({ e })), early]);
+  clearTimeout(timer);
+  if (first !== "early") {
+    if ("e" in first) return fallback(first.e);
+    return first;
+  }
+  markStale(v, url, { savedAt: hit.at });
+  v.waiting++;
+  fetched.then(() => {
+    if (--v.waiting === 0 && !signal.aborted) v.hooks.reload();
+  }, (e) => {
+    v.waiting--;
+    if (e?.name !== "AbortError" && !signal.aborted) markStale(v, url, { savedAt: hit.at, error: (e as Error)?.message });
+  });
+  return { ok: true, status: hit.status, text: hit.text };
+}
+
+function markStale(v: ViewState, url: string, info: { savedAt: number; error?: string }) {
+  v.stale.set(url, info);
+  const oldest = [...v.stale.values()].reduce((a, b) => (b.savedAt < a.savedAt ? b : a));
+  v.hooks.stale({ savedAt: oldest.savedAt, error: info.error ?? oldest.error });
+}
+
+function clearStale(v: ViewState, url: string) {
+  if (!v.stale.delete(url) || v.waiting) return;
+  if (!v.stale.size) v.hooks.stale(null);
+}
+
+// ---------------------------------------------------------------- connection health (status bar dot)
+// Every request's outcome over the last minute: "down" while the latest one could not reach the worker; "degraded"
+// after 2+ failures (timeouts, 5xx, unreachable) or slow answers in the window, or a recent failure with fewer than
+// 3 good answers since; "ok" otherwise. Aborts and 4xx are not failures (the worker answered).
+
+export type LinkHealth = "ok" | "degraded" | "down";
+const SLOW_MS = 10_000;
+const HEALTH_WINDOW_MS = 60_000;
+const outcomes: { at: number; bad: boolean; down: boolean }[] = [];
+let healthNow: LinkHealth = "ok";
+let healthTimer: ReturnType<typeof setTimeout> | undefined;
+const healthListeners = new Set<(h: LinkHealth) => void>();
+
+/** Current link health and the failures counted in the last minute. */
+export function linkHealth(): { state: LinkHealth; failures: number } {
+  return { state: healthNow, failures: outcomes.filter((o) => o.bad).length };
+}
+/** Called whenever the link health changes. */
+export function onLinkHealth(fn: (h: LinkHealth) => void): () => void {
+  healthListeners.add(fn);
+  return () => healthListeners.delete(fn);
+}
+
+function record(bad: boolean, down: boolean) {
+  outcomes.push({ at: Date.now(), bad, down });
+  if (outcomes.length > 200) outcomes.splice(0, outcomes.length - 200);
+  updateHealth();
+}
+
+function updateHealth() {
+  const now = Date.now();
+  while (outcomes.length && now - outcomes[0].at > HEALTH_WINDOW_MS) outcomes.shift();
+  const last = outcomes[outcomes.length - 1];
+  const bad = outcomes.filter((o) => o.bad).length;
+  let lastBad = -1;
+  for (let i = outcomes.length - 1; i >= 0; i--) if (outcomes[i].bad) { lastBad = i; break; }
+  const goodSince = lastBad < 0 ? 0 : outcomes.length - 1 - lastBad;
+  const next: LinkHealth = last?.down ? "down" : bad >= 2 || (lastBad >= 0 && goodSince < 3) ? "degraded" : "ok";
+  clearTimeout(healthTimer);
+  if (bad) (healthTimer = setTimeout(updateHealth, 10_000) as any).unref?.(); // failures age out of the window (unref: node tests)
+  if (next === healthNow) return;
+  healthNow = next;
+  healthListeners.forEach((fn) => { try { fn(next); } catch { /* a listener's bug is not the link's */ } });
 }
 
 export const post = <T = any>(path: string, body: unknown, headers: Record<string, string> = {}, init: ApiInit = {}) =>
@@ -79,12 +247,20 @@ export async function* apiStream<T = any>(path: string, body: unknown, init: { s
     res = await fetch(API_BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: init.signal });
   } catch (e) {
     if (init.signal?.aborted || (e as Error)?.name === "AbortError") throw e;
+    record(true, true);
     throw new ApiError(offlineMessage(), 0, undefined, "offline");
   }
   if (!res.ok || !res.body) {
-    const err = await res.json().catch(() => ({}));
+    const text = await res.text().catch(() => "");
+    if (res.status >= 500 && !isJson(text)) { // the dev proxy's answer when the worker is down (see fetchRaw)
+      record(true, true);
+      throw new ApiError(offlineMessage(), 0, undefined, "offline");
+    }
+    record(res.status >= 500, false);
+    const err = isJson(text) ? fromJson(text) ?? {} : {};
     throw Object.assign(new ApiError(err?.error ?? `HTTP ${res.status}`, res.status, err?.source), { body: err });
   }
+  record(false, false);
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
@@ -94,11 +270,11 @@ export async function* apiStream<T = any>(path: string, body: unknown, init: { s
     for (let i; (i = buf.indexOf("\n")) >= 0; ) {
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
-      if (line) yield JSON.parse(line) as T;
+      if (line) yield fromJson(line) as T;
     }
     if (done) break;
   }
-  if (buf.trim()) yield JSON.parse(buf) as T;
+  if (buf.trim()) yield fromJson(buf) as T;
 }
 
 export const qs = (o: Record<string, string | number | undefined | null>) =>
@@ -208,6 +384,9 @@ async function fetchRaw(url: string, req: RequestInit, busyRetries = 0): Promise
   } catch (e) {
     if (req.signal?.aborted) throw e; // body cut short by a cancelled request: not a response to show
   }
+  // The worker always answers JSON. A 5xx without a JSON body comes from something in front of it (the dev server's
+  // proxy, a gateway) when the worker is down: report it as unreachable, not as a bare "HTTP 500".
+  if (res.status >= 500 && !isJson(text)) throw new ApiError(offlineMessage(), 0, undefined, "offline");
   const wait = busyRetries > 0 ? busyWaitMs(res.status, text) : null;
   if (wait !== null) {
     await sleep(wait, req.signal); // the caller's deadline keeps running; the last caller leaving aborts the wait
@@ -243,9 +422,26 @@ export function checkContract<K extends ContractTag>(tag: K, body: any): Contrac
   return body;
 }
 
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** JSON.parse that puts every "error" string of the answer (an error body, a row's or an item's error) in the UI
+ *  language: the worker writes them as "pt / en" (format.ts bilingual). The reviver runs only when there is one. */
+export function fromJson(text: string): any {
+  return text.includes('"error"')
+    ? JSON.parse(text, (k, v) => (k === "error" && typeof v === "string" ? bilingual(v) : v))
+    : JSON.parse(text);
+}
+
 function parse(raw: Raw): any {
   try {
-    return JSON.parse(raw.text);
+    return fromJson(raw.text);
   } catch {
     return { error: `HTTP ${raw.status}` };
   }

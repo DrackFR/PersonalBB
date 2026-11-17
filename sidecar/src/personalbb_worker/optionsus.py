@@ -49,7 +49,7 @@ def pick_expiry(exps: list[str], wanted: str | None, session: str | None) -> str
         w = wanted.strip()
         hit = [e for e in exps if e.startswith(w)]
         if not hit:
-            raise LookupError(f"vencimento {w} não existe nesta cadeia")
+            raise LookupError(f"vencimento {w} não existe nesta cadeia / expiry {w} does not exist in this chain")
         return hit[0]
     ref = date.fromisoformat(session) if session else date.today()
     monthly = [e for e in exps if third_friday(date.fromisoformat(e)) and (date.fromisoformat(e) - ref).days >= 7]
@@ -145,7 +145,7 @@ def chain_view(sym: str, q: dict | None = None) -> dict:
     spot = raw["quote"].get("current_price") or raw["quote"].get("close")
     exps = sorted({s["expiration"] for s in raw["series"] if s["expiration"] >= (session or "")})
     if not exps:
-        raise LookupError(f"{sym}: cadeia da Cboe sem vencimentos em aberto")
+        raise LookupError(f"{sym}: cadeia da Cboe sem vencimentos em aberto / {sym}: Cboe chain has no open expiries")
     expiry = pick_expiry(exps, q.get("expiry"), session)
     in_exp = [s for s in raw["series"] if s["expiration"] == expiry]
     roots: dict[str, int] = {}
@@ -153,7 +153,7 @@ def chain_view(sym: str, q: dict | None = None) -> dict:
         roots[s["root"]] = roots.get(s["root"], 0) + 1
     root = (q.get("root") or "").upper() or standard_root(und, set(roots)) or max(roots, key=roots.get)
     if root not in roots:
-        raise LookupError(f"raiz {root} não existe no vencimento {expiry}: {', '.join(sorted(roots))}")
+        raise LookupError(f"raiz {root} não existe no vencimento {expiry}: {', '.join(sorted(roots))} / root {root} does not exist in expiry {expiry}: {', '.join(sorted(roots))}")
     series = [s for s in in_exp if s["root"] == root]
     rows = by_strike(series)
     ref = date.fromisoformat(session) if session else date.today()
@@ -254,7 +254,7 @@ def vx_view(q: dict | None = None, today: date | None = None) -> dict:
     try:
         months = max(3, min(60, int(q.get("months") or 12)))
     except ValueError:
-        raise ValueError("months deve ser um inteiro") from None
+        raise ValueError("months deve ser um inteiro / months must be an integer") from None
     today = today or date.today()
     start = today - timedelta(days=round(months * 30.44))
     contracts, missing = [], []
@@ -265,7 +265,7 @@ def vx_view(q: dict | None = None, today: date | None = None) -> dict:
         elif c["rows"]:
             contracts.append(c)
     if not contracts:
-        raise LookupError("Cboe: nenhum contrato VX encontrado")
+        raise LookupError("Cboe: nenhum contrato VX encontrado / no VX contract found")
     live = [c for c in contracts if c["expiry"] > today.isoformat()] or contracts[-2:]
     on = max(r["date"] for c in live for r in c["rows"] if r["settle"] is not None)
     curve = curve_on(contracts, on)

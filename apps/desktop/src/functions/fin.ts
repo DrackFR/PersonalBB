@@ -219,11 +219,14 @@ register({
     const acts = [menuAct(96, t("Ações", "Actions"), actions), menuAct(97, t("Saída", "Output"), output), menuAct(98, t("Configurações", "Settings"), settings)];
     // "[In Millions of BRL]" at the right of the tabs: filled when the statement arrives.
     const unitEl = el("span", { class: "fin-unit" });
+    // One toolbar row: the panel header already names the security, so the bar carries no second "PETR4 BZ Equity";
+    // the menus, the filing and company name, and the periods / currency fields share this row.
+    const bar = redBar({ acts });
+    bar.querySelector(".fa-title")!.replaceWith(el("span", { class: "fin-ctl" }, docBox, nameEl, noteEl, el("span", { class: "fa-gap" }),
+      el("label", { class: "fa-lbl" }, t("Períodos", "Periods")), nInput, perField,
+      el("label", { class: "fa-lbl" }, t("Moeda", "Currency")), curField));
     v.tool.replaceChildren(head(
-      redBar({ sec, acts, right: [t("Análise financeira", "Financial Analysis")] }),
-      el("div", { class: "fa-line" }, docBox, nameEl, noteEl, el("span", { class: "fa-gap" }),
-        el("label", { class: "fa-lbl" }, t("Períodos", "Periods")), nInput, perField,
-        el("label", { class: "fa-lbl" }, t("Moeda", "Currency")), curField),
+      bar,
       el("div", { class: "fin-tabs" },
         tabsRow(TABS.map(([k, pt, en], i) => ({ label: t(pt, en), n: i + 1, on: k === st.tab, run: () => goTab(k) }))), unitEl),
       subsRow(subs.map(([label, , on, run], i) => ({ label, on, run, n: 11 + i })))));

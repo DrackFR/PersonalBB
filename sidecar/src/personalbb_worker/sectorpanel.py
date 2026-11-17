@@ -79,8 +79,10 @@ def resolve(query: str, universe: list[dict]) -> tuple[str, str | None]:
     if len(partial) == 1:
         return partial[0]["id"], None
     if partial:
-        raise ValueError(f"'{query}' é ambíguo: {', '.join(s['pt'] for s in partial)}")
-    raise LookupError(f"'{query}' não é ticker do {INDEX} nem setor B3 — setores: {', '.join(s['pt'] for s in secs)}")
+        raise ValueError(f"'{query}' é ambíguo: {', '.join(s['pt'] for s in partial)}"
+                         f" / '{query}' is ambiguous: {', '.join(s['en'] for s in partial)}")
+    raise LookupError(f"'{query}' não é ticker do {INDEX} nem setor B3 — setores: {', '.join(s['pt'] for s in secs)}"
+                      f" / '{query}' is neither an {INDEX} ticker nor a B3 sector — sectors: {', '.join(s['en'] for s in secs)}")
 
 
 def _records(tickers: list[str]) -> tuple[dict, list[str], list[str]]:

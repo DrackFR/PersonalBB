@@ -196,7 +196,7 @@ def fetch_listing(ttl: float = 12 * 3600) -> list[dict]:
     path, _ = net.cached_file(LIST_URL, SOURCE, "13f_datasets.html", ttl, headers=_hdrs())
     sets = parse_listing(path.read_bytes().decode("utf-8", "replace"))
     if not sets:
-        raise SourceError(SOURCE, "nenhum conjunto 13F encontrado na página de dados da SEC (layout mudou?)")
+        raise SourceError(SOURCE, "nenhum conjunto 13F encontrado na página de dados da SEC (layout mudou?) / no 13F dataset found on the SEC data page (layout changed?)")
     return sets
 
 
@@ -205,7 +205,7 @@ def fetch_ftd_map(folder: Path, files: int = 12, ttl_listing: float = 12 * 3600)
     path, _ = net.cached_file(FTD_URL, SOURCE, "ftd_index.html", ttl_listing, headers=_hdrs())
     items = parse_ftd_listing(path.read_bytes().decode("utf-8", "replace"))[:files]
     if not items:
-        raise SourceError(SOURCE, "nenhum arquivo de fails-to-deliver encontrado na página da SEC")
+        raise SourceError(SOURCE, "nenhum arquivo de fails-to-deliver encontrado na página da SEC / no fails-to-deliver file found on the SEC page")
     folder.mkdir(parents=True, exist_ok=True)
     rel = folder.relative_to(net.raw_root() / SOURCE.lower().replace(" ", "_")).as_posix()
     maps, used = [], []
@@ -247,7 +247,7 @@ def download(url: str, dest: Path, progress=None, ttl: float = 120 * DAY) -> int
                 try:
                     chunk = resp.read(CHUNK)
                 except (OSError, ValueError, Exception) as e:  # noqa: BLE001 — IncompleteRead, reset, timeout
-                    raise SourceError(SOURCE, f"download interrompido após {done:,} bytes ({type(e).__name__})") from e
+                    raise SourceError(SOURCE, f"download interrompido após {done:,} bytes ({type(e).__name__}) / download interrupted after {done:,} bytes ({type(e).__name__})") from e
                 if not chunk:
                     break
                 fh.write(chunk)
@@ -255,16 +255,16 @@ def download(url: str, dest: Path, progress=None, ttl: float = 120 * DAY) -> int
                 if progress:
                     progress(done, total)
         if total and done != total:
-            raise SourceError(SOURCE, f"download incompleto: {done:,} de {total:,} bytes")
+            raise SourceError(SOURCE, f"download incompleto: {done:,} de {total:,} bytes / incomplete download: {done:,} of {total:,} bytes")
         try:
             with zipfile.ZipFile(tmp) as z:
                 z.namelist()
         except zipfile.BadZipFile as e:
-            raise SourceError(SOURCE, "o arquivo baixado não é um zip válido") from e
+            raise SourceError(SOURCE, "o arquivo baixado não é um zip válido / the downloaded file is not a valid zip") from e
         try:
             os.replace(tmp, dest)
         except OSError as e:  # e.g. the old zip locked by antivirus; no paths in the text (/api/13f/status is public)
-            raise SourceError(SOURCE, f"não foi possível gravar o zip baixado ({type(e).__name__})") from e
+            raise SourceError(SOURCE, f"não foi possível gravar o zip baixado ({type(e).__name__}) / could not write the downloaded zip ({type(e).__name__})") from e
     except BaseException as e:
         with contextlib.suppress(OSError):
             os.unlink(tmp)

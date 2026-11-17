@@ -62,11 +62,11 @@ def ols(xs: list[float], ys: list[float]) -> dict:
     """y = α + β·x by least squares; s2 = residual variance with n − 2 degrees of freedom."""
     n = len(xs)
     if n < 3:
-        raise ValueError("poucos pontos para a regressão")
+        raise ValueError("poucos pontos para a regressão / too few points for the regression")
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
     if sxx <= 0:
-        raise ValueError("retorno de mercado sem variação na janela de estimação")
+        raise ValueError("retorno de mercado sem variação na janela de estimação / market return has no variation in the estimation window")
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     beta = sxy / sxx
     alpha = my - beta * mx
@@ -267,7 +267,7 @@ def _security(ticker: str) -> dict:
     r = markets.route(t)
     if r is not None:
         if r.market != "US":
-            raise ValueError(f"{t}: ERN/EVTS cobrem ações da B3 e dos EUA")
+            raise ValueError(f"{t}: ERN/EVTS cobrem ações da B3 e dos EUA / {t}: ERN/EVTS cover B3 and US stocks")
         sec = markets.security(r)
         return {"ticker": r.id, "market": "US", "symbol": r.symbol, "name": sec.get("name"), "cik": sec.get("cik")}
     from .app import resolve  # lazy: app imports this module
@@ -283,7 +283,7 @@ def _tickers(q: dict, limit: int = 40) -> list[str]:
         if x not in out:
             out.append(x)
     if len(out) > limit:
-        raise ValueError(f"no máximo {limit} tickers por consulta")
+        raise ValueError(f"no máximo {limit} tickers por consulta / at most {limit} tickers per query")
     return out
 
 
@@ -533,7 +533,7 @@ def h_ern(q: dict) -> dict:
     """GET /api/ern?tickers=PETR4,VALE3,AAPL.US&days=90[&kinds=ITR,DFP,CALL|&all=1] — upcoming results dates."""
     tickers = _tickers(q)
     if not tickers:
-        raise ValueError("informe tickers (a interface manda as listas do W)")
+        raise ValueError("informe tickers (a interface manda as listas do W) / provide tickers (the UI sends the lists from W)")
     days = max(1, min(int(q.get("days") or 90), 400))
     kinds = _kinds(q)
     today = date.fromisoformat(q["today"]) if q.get("today") else date.today()
@@ -627,7 +627,7 @@ def h_ern_ticker(q: dict, ticker: str) -> dict:
     if s["market"] == "BR":
         cd = s.get("cd_cvm")
         if not cd:
-            raise LookupError(f"{s['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível)")
+            raise LookupError(f"{s['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível) / {s['ticker']} has no CVM code (not a Brazilian listed company or registry unavailable)")
         out["cd_cvm"] = cd
         cals = _calendars({cd}, today).get(cd, [])
         ipe_rows = []
@@ -651,7 +651,7 @@ def h_ern_ticker(q: dict, ticker: str) -> dict:
                          "dia ou da véspera quando houver."]
     else:
         if not s.get("cik"):
-            raise LookupError(f"{s['ticker']}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
+            raise LookupError(f"{s['ticker']}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES) / {s['ticker']}: CIK not found (set SEC_USER_AGENT in SOURCES)")
         rel = us_releases(s["cik"], f"{first}-01-01")
         for r in rel:
             r["period_end"] = _us_period(r["release"])
@@ -751,24 +751,24 @@ def h_extract(body: dict, ticker: str) -> dict:
     JSON-schema answer, cached per document SHA-256 and model (a cached answer is returned at no cost)."""
     s = _security(ticker)
     if s["market"] != "BR" or not s.get("cd_cvm"):
-        raise ValueError("extração por IA só para calendários da CVM (ações da B3)")
+        raise ValueError("extração por IA só para calendários da CVM (ações da B3) / AI extraction only for CVM calendars (B3 stocks)")
     today = date.today()
     filings = calendar_filings({s["cd_cvm"]}, today).get(s["cd_cvm"], [])
     link = body.get("link")
     if link:
         if not any(f["link"] == link for f in filings):
-            raise ValueError("documento não é um Calendário de Eventos Corporativos desta companhia")
+            raise ValueError("documento não é um Calendário de Eventos Corporativos desta companhia / document is not a Corporate Events Calendar of this company")
         filing = next(f for f in filings if f["link"] == link)
     else:
         if not filings:
-            raise LookupError(f"{s['ticker']} sem Calendário de Eventos Corporativos no IPE recente")
+            raise LookupError(f"{s['ticker']} sem Calendário de Eventos Corporativos no IPE recente / {s['ticker']} has no Corporate Events Calendar in recent IPE filings")
         filing = min(filings, key=lambda f: abs(f["ref_year"] - today.year))
     stamp = docviewer.fetch(filing["link"])
     sha, kind = stamp["sha256"], stamp["kind"]
     st = ai.settings()
     model = body.get("model") or st["model"]
     if model not in ai.PRICES:
-        raise ValueError(f"modelo desconhecido: {model}")
+        raise ValueError(f"modelo desconhecido: {model} / unknown model: {model}")
     base = {"ticker": s["ticker"], "sha": sha, "kind": kind, "link": filing["link"], "ref_year": filing["ref_year"],
             "version": filing["version"], "model": model}
     hit = store.kv_get(_ai_key(sha, model))
@@ -785,11 +785,11 @@ def h_extract(body: dict, ticker: str) -> dict:
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": CAL_SCHEMA}}
     msg = ai.call("ern_calendar", req, ref=sha)
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("o modelo recusou ler este documento")
+        raise ValueError("o modelo recusou ler este documento / the model refused to read this document")
     try:
         d = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA não devolveu JSON válido") from None
+        raise ValueError("a IA não devolveu JSON válido / the AI did not return valid JSON") from None
     events = []
     for e in d.get("events") or []:
         when = e.get("date") or ""
@@ -810,10 +810,10 @@ def h_extract(body: dict, ticker: str) -> dict:
 def _pair(text: str) -> tuple[int, int]:
     m = re.fullmatch(r"\s*\[?\s*([+-]?\d+)\s*[,:;]\s*([+-]?\d+)\s*\]?\s*", text or "")
     if not m:
-        raise ValueError("janela no formato inicio,fim (ex.: -2,10)")
+        raise ValueError("janela no formato inicio,fim (ex.: -2,10) / window in the format start,end (e.g. -2,10)")
     lo, hi = int(m.group(1)), int(m.group(2))
     if lo > hi:
-        raise ValueError("janela inválida: início depois do fim")
+        raise ValueError("janela inválida: início depois do fim / invalid window: start after end")
     return lo, hi
 
 
@@ -823,7 +823,7 @@ def _window(text: str | None) -> tuple[int, int] | None:
         return None
     lo, hi = _pair(text)
     if hi - lo > 120 or lo < -120 or hi > 250:
-        raise ValueError("janela do evento de até 120 pregões, entre −120 e +250")
+        raise ValueError("janela do evento de até 120 pregões, entre −120 e +250 / event window of up to 120 sessions, between −120 and +250")
     return lo, hi
 
 
@@ -832,7 +832,7 @@ def _est_window(text: str | None) -> tuple[int, int]:
         return EST
     lo, hi = _pair(text)
     if lo < -1500 or hi - lo < 40:
-        raise ValueError("janela de estimação com pelo menos 40 pregões, a no máximo 1500 do evento")
+        raise ValueError("janela de estimação com pelo menos 40 pregões, a no máximo 1500 do evento / estimation window of at least 40 sessions, at most 1500 before the event")
     return lo, hi
 
 
@@ -969,11 +969,11 @@ def h_evts(q: dict) -> dict:
     """GET /api/evts?tickers=…&type=FR|CM|RES|DIV|USER[,…]&from=&to=&win=-2,10&est=-250,-30&gap=5&timing=amc&dates=…"""
     tickers = _tickers(q, 30)
     if not tickers:
-        raise ValueError("informe tickers")
+        raise ValueError("informe tickers / provide tickers")
     types = [t.strip().upper() for t in (q.get("type") or "FR").split(",") if t.strip()]
     bad = [t for t in types if t not in EVENT_TYPES]
     if bad:
-        raise ValueError(f"tipo de evento ∈ {', '.join(EVENT_TYPES)}")
+        raise ValueError(f"tipo de evento ∈ {', '.join(EVENT_TYPES)} / event type ∈ {', '.join(EVENT_TYPES)}")
     today = date.today()
     until = q.get("to") or today.isoformat()
     since = q.get("from") or (date.fromisoformat(until) - timedelta(days=3 * 365)).isoformat()
@@ -983,7 +983,7 @@ def h_evts(q: dict) -> dict:
     est = _est_window(q.get("est"))
     windows = list(WINDOWS) + ([custom] if custom and custom not in WINDOWS else [])
     if est[1] >= min(w[0] for w in windows):
-        raise ValueError("a janela de estimação precisa terminar antes da janela do evento")
+        raise ValueError("a janela de estimação precisa terminar antes da janela do evento / the estimation window must end before the event window")
     gap = max(0, min(int(q.get("gap") if q.get("gap") not in (None, "") else 5), 60))
     timing = (q.get("timing") or "amc").lower()
     if timing not in TIMING_PT:
@@ -997,7 +997,7 @@ def h_evts(q: dict) -> dict:
         date.fromisoformat(d)
         user.setdefault(tk.upper() or "*", []).append(d)
     if "USER" in types and not user:
-        raise ValueError("informe as datas em dates= (AAAA-MM-DD ou TICKER:AAAA-MM-DD)")
+        raise ValueError("informe as datas em dates= (AAAA-MM-DD ou TICKER:AAAA-MM-DD) / provide dates in dates= (YYYY-MM-DD or TICKER:YYYY-MM-DD)")
     path = (max(-30, min(w[0] for w in windows)), min(60, max(w[1] for w in windows)))
     secs, errors = {}, {}
     for t in tickers:
@@ -1032,7 +1032,7 @@ def h_evts(q: dict) -> dict:
         except Exception as e:
             errors[t] = str(e)
     if sum(len(evs) for _, evs in prepared.values()) > 3000:
-        raise ValueError("eventos demais (> 3000) — reduza o período, os tickers ou os tipos")
+        raise ValueError("eventos demais (> 3000) — reduza o período, os tickers ou os tipos / too many events (> 3000) — narrow the period, tickers or types")
     res = run_study(prepared, windows, est, gap, timing, path, min_obs)
     notes = [
         f"Modelo de mercado: R = α + β·R_bench estimado nos pregões [{est[0]}, {est[1]}] antes do dia 0 (mínimo {min_obs} "

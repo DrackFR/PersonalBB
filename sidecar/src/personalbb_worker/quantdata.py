@@ -68,7 +68,7 @@ def ptax(years: int):
     from . import fx
     obs = {o["date"]: o["value"] for o in fx.series("PTAX", "USD", min(30, max(1, years)))["obs"] if o["value"]}
     if not obs:
-        raise LookupError("PTAX indisponível")
+        raise LookupError("PTAX indisponível / PTAX unavailable")
     return carry(obs)
 
 
@@ -142,7 +142,7 @@ def cdi_annual_mean(since: str, until: str) -> float:
     """Mean daily CDI rate over [since, until] × 252 (arithmetic, the convention of an annualised mean return)."""
     r = [v for d, v in cdi_rates(since).items() if d <= until]
     if not r:
-        raise LookupError("CDI (SGS 12) indisponível na janela")
+        raise LookupError("CDI (SGS 12) indisponível na janela / CDI (SGS 12) unavailable in the window")
     return sum(r) / len(r) * 252
 
 

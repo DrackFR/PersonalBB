@@ -133,7 +133,7 @@ def _cone_rows(rdates: list[str], rv_by_n: dict, windows) -> tuple[list[dict], d
 def cone(dates: list[str], closes: list[float], ann: int = 252, windows=WINDOWS) -> dict:
     """The close-to-close cone from ascending dates/positive closes (pure)."""
     if len(closes) - 1 < MIN_RETURNS:
-        raise ValueError(f"histórico curto: {max(len(closes) - 1, 0)} retornos (mínimo {MIN_RETURNS})")
+        raise ValueError(f"histórico curto: {max(len(closes) - 1, 0)} retornos (mínimo {MIN_RETURNS}) / short history: {max(len(closes) - 1, 0)} returns (minimum {MIN_RETURNS})")
     rets = log_returns(closes)
     rdates = dates[1:]
     rows, series = _cone_rows(rdates, {n: rolling_vol(rets, n, ann) for n in windows}, windows)
@@ -351,7 +351,7 @@ def implied_points(ticker: str) -> tuple[list[dict], list[str]]:
 def _years(q) -> int:
     y = q.get("years") or "5"
     if not str(y).isdigit() or not 1 <= int(y) <= 20:
-        raise ValueError("years entre 1 e 20")
+        raise ValueError("years entre 1 e 20 / years between 1 and 20")
     return int(y)
 
 
@@ -396,7 +396,7 @@ def vcon_for(ticker: str, years: int = 5, closes_fn=None, bars_fn=None) -> dict:
         bars, src = (bars_fn or ohlc_bars)(t)
         bars = [b for b in bars if b[4] and b[4] > 0]
     if not bars:
-        raise LookupError("sem preços")
+        raise LookupError("sem preços / no prices")
     since = (date.fromisoformat(bars[-1][0]) - timedelta(days=round(365.25 * years))).isoformat()
     bars = [b for b in bars if b[0] >= since]
     key = (CACHE_VERSION, t, years)

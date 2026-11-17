@@ -150,7 +150,7 @@ def parse_eia(text: str) -> dict:
     """WPSR table 4 CSV → week dates and the EIA_ROWS lines (now, previous week, year ago, changes)."""
     rows = list(csv.reader(io.StringIO(text)))
     if not rows or len(rows[0]) < 5:
-        raise LookupError("EIA: tabela 4 do WPSR em formato inesperado")
+        raise LookupError("EIA: tabela 4 do WPSR em formato inesperado / WPSR table 4 in an unexpected format")
     head = rows[0]
     week, prev_week, year_ago = _mdy(head[1]), _mdy(head[2]), _mdy(head[4])
     by = {r[0].strip(): r for r in rows[1:] if r}

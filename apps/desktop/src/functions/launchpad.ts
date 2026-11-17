@@ -971,14 +971,16 @@ register({
           { key: "rytd", label: "%YTD", num: true, fmt: (x) => pctSigned(x), heat: true },
           { key: "volume", label: "Volume", num: true, fmt: (x) => (x == null ? "—" : num(x, 0)) },
           { key: "date", label: t("Data", "Date"), fmt: date, cls: () => "wmon-date" },
-          { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", cls: (_, r) => (r.error ? "muted" : "") },
+          { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", cls: (_, r) => `wmon-name${r.error ? " muted" : ""}`,
+            title: (r) => r.name ?? undefined },
         ] as Col<any>[]) builtin[c.key] = c;
         const cols: Col<any>[] = [
           { key: "ticker", label: "Ticker", fmt: (_, r) => tickerCell(r), headTitle: t("Barras: volume relativo", "Bars: relative volume") },
           ...(flagHidden(id) ? [] : [{ key: "flag", label: "Flag", fmt: (_: unknown, r: any) => flagOf(r), raw: (r: any) => (r.xd ? "xd" : r.delayed ? "d" : ""),
             headTitle: t(...FLAG_LEGEND) } as Col<any>]),
           // No per-row × button: Delete (or Backspace) removes the selected row.
-          ...keys.map((k) => builtin[k] ?? fxCols.get(k) ?? (isFxKey(k) ? undefined : defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
+          // NAME sits next to the ticker and takes the spare width (ellipsis, full name in the tooltip).
+          ...[...keys.filter((k) => k === "name"), ...keys.filter((k) => k !== "name")].map((k) => builtin[k] ?? fxCols.get(k) ?? (isFxKey(k) ? undefined : defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
         ];
         if (gp.on) {
           last = { rows, bench, cols: orderedCols(cols) };
@@ -1093,8 +1095,7 @@ register({
       v.subtitle(sec?.security?.name ?? "");
       const cur = curSym(sec?.security?.currency);
       fill(v.body,
-        el("div", { class: "hero" }, el("span", { class: "name" }, sec?.security?.name ?? s),
-          el("span", { class: "pill" }, sec?.security?.market === "US" ? "US" : sec?.security?.market === "CRYPTO" ? t("Cripto", "Crypto") : "B3")),
+        // The security (ticker, market, name) is shown once, in the panel header; no hero repeating it here.
         el("div", { class: "tiles", style: { gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "8px", padding: "8px var(--pad)" } },
           tile(t("Preço", "Price"), "60D", num(last.close), "", sparkline(closes, 120, 34, "var(--chart-line)"), undefined, () => v.run(`${s} CHART`)),
           tile("1D %Chg", "30D", `${chg > 0 ? "+" : ""}${pct(chg, 2)}`, signClass(chg), retBars),
@@ -1162,7 +1163,7 @@ function storyTable(v: View, groups: any[], prefs: NewsPrefs) {
                      g.others.length ? `${t("Também em", "Also in")}: ${g.others.map((o: any) => o.publisher).join(", ")}` : ""].filter(Boolean).join("\n\n") },
     // Tickers wrap onto extra lines rather than being cut: the row grows, the headline keeps its "…".
     { key: "tickers", label: "Ticker", width: "72px", cls: () => "wrap", fmt: (x) => tickerChips(v, x), raw: (g) => g.tickers.join(" ") },
-    { key: "topics", label: t("Tema", "Topic"), width: "96px", fmt: (x: string[]) => el("span", { class: "muted" }, x.slice(0, 2).map((k) => TOPICS[k] ?? k).join(", ")), raw: (g) => g.topics.join(" ") },
+    { key: "topics", label: t("Tema", "Topic"), width: "96px", fmt: (x: string[]) => el("span", { class: "muted" }, x.slice(0, 2).map(topicName).join(", ")), raw: (g) => g.topics.join(" ") },
     { key: "publisher", label: t("Fonte", "Src"), width: "96px", cls: (_, g) => (g.kind === "oficial" ? "oficial" : "") },
     // Stories are ordered by their latest update (a new outlet picking it up bumps it), so show that time.
     { key: "latest", label: t("Hora", "Time"), width: "64px", num: true, fmt: (x) => rowTime(x), raw: (g) => g.latest,
@@ -1178,6 +1179,19 @@ const TOPICS: Record<string, string> = {
   mercados: "Mercados", empresas: "Empresas", inflacao: "Inflação", juros: "Juros", cambio: "Câmbio", pib: "PIB", emprego: "Emprego",
   fiscal: "Fiscal", atividade: "Atividade", credito: "Crédito", regulacao: "Regulação",
 };
+const TOPICS_EN: Record<string, string> = {
+  mercados: "Markets", empresas: "Companies", inflacao: "Inflation", juros: "Interest rates", cambio: "FX", pib: "GDP", emprego: "Jobs",
+  fiscal: "Fiscal", atividade: "Activity", credito: "Credit", regulacao: "Regulation",
+};
+/** Topic label in the terminal language (the worker's ids are Portuguese). */
+const topicName = (k: string): string => t(TOPICS[k] ?? k, TOPICS_EN[k] ?? TOPICS[k] ?? k);
+/** Off-topic reasons the worker reports (news_filter.py), by terminal language. */
+const OFF_REASONS: Record<string, [pt: string, en: string]> = {
+  patrocinado: ["patrocinado", "sponsored"], esporte: ["esporte", "sports"], loteria: ["loteria", "lottery"],
+  entretenimento: ["entretenimento", "entertainment"], "ciência e saúde": ["ciência e saúde", "science & health"],
+  "estilo de vida": ["estilo de vida", "lifestyle"], carreira: ["carreira", "careers"], variedades: ["variedades", "miscellany"],
+};
+const offReason = (k: string): string => { const r = OFF_REASONS[k]; return r ? t(r[0], r[1]) : k; };
 
 register({
   name: "CN",
@@ -1309,7 +1323,7 @@ register({
       ...(hasBR ? [
         ...KINDS.map(([k, pt, en], i) => ({ label: t(pt, en), checked: kindOn(k), ...(i ? {} : { head: t("Tipo (Brasil)", "Kind (Brazil)"), sep: true }),
                                             run: () => toggleKind(k) })),
-        { label: `${t("Temas", "Topics")}: ${summary(topics, (x) => TOPICS[x] ?? x, t("todos", "all"))} …`, sep: true, run: () => nextMenu(topicItems) },
+        { label: `${t("Temas", "Topics")}: ${summary(topics, topicName, t("todos", "all"))} …`, sep: true, run: () => nextMenu(topicItems) },
         { label: `${t("Fontes", "Outlets")}: ${summary(pubs, pubName, t("todas", "all"))} …`, run: () => nextMenu(pubItems) },
       ] : []),
       // Translation and rating are separate switches (one model call serves both); the sort works with neither.
@@ -1325,7 +1339,7 @@ register({
     ];
     const topicItems = (): MenuItem[] => [
       { label: t("Todos os temas", "All topics"), checked: !topics.length, head: t("Temas (Brasil)", "Topics (Brazil)"), run: () => tick("topic", tails.filter((x) => !x.startsWith("T:"))) },
-      ...(feed?.topics ?? []).map((tp: any) => ({ label: `${tp.label} (${tp.stories})`, checked: topics.includes(tp.id), run: () => toggleTail("topic", `T:${tp.id.toUpperCase()}`) })),
+      ...(feed?.topics ?? []).map((tp: any) => ({ label: `${TOPICS[tp.id] ? topicName(tp.id) : tp.label} (${tp.stories})`, checked: topics.includes(tp.id), run: () => toggleTail("topic", `T:${tp.id.toUpperCase()}`) })),
       { label: t("◂ Opções", "◂ Options"), sep: true, run: () => nextMenu(optionItems) },
     ];
     // The tail is stored upper-case (P:G1, P:MONEY_TIMES): match outlet names case-insensitively.
@@ -1365,7 +1379,7 @@ register({
       })),
       ...(hasBR ? KINDS.filter(([k]) => kinds.length === 1 && kinds[0] === k).map(([, pt, en]) =>
         token(t(pt, en), () => set((x) => x === "OFICIAL" || x === "IMPRENSA" || x.startsWith("P:")))) : []),
-      ...(hasBR ? topics.map((tp) => token(TOPICS[tp] ?? tp, () => set((x) => x === `T:${tp.toUpperCase()}`))) : []),
+      ...(hasBR ? topics.map((tp) => token(topicName(tp), () => set((x) => x === `T:${tp.toUpperCase()}`))) : []),
       ...(hasBR ? pubs.map((p) => token(p, () => set((x) => x === pubTail(p)))) : []),
       ...qTails.map((qt) => token(qLabel(qt.slice(2)), () => set((x) => x === qt))),
     ];
@@ -1379,15 +1393,27 @@ register({
       } else if (e.key === "Escape") input.blur();
     });
     const aiSt = el("span", { class: "nws-aist" });
+    const HINT_KEY = "pbb.news.keyhint.dismissed";
+    const hintGone = () => { try { return localStorage.getItem(HINT_KEY) === "1"; } catch { return false; } };
     const paintAi = () => {
-      aiSt.classList.toggle("off", !aiWanted(prefs) || !!aiState.disabled || !!aiState.error);
+      const noKey = aiWanted(prefs) && !!aiState.disabled;
+      aiSt.classList.toggle("off", !aiWanted(prefs) || !!aiState.error);
+      aiSt.title = `${t("Cada manchete é classificada uma vez por Claude Haiku 5.5 (effort médio); só as que estão em outro idioma são traduzidas; custo nesta sessão", "Each headline is rated once by Claude Haiku 5.5 (medium effort); only those in another language are translated; cost this session")} US$ ${aiState.cost.toFixed(4)}`;
+      aiSt.classList.toggle("busy", !!aiState.pending && aiWanted(prefs) && !noKey);
+      if (noKey) {
+        // A hint, not a permanent warning: the text opens SOURCES, the × hides it for good (remembered per browser).
+        if (hintGone()) { aiSt.replaceChildren(); aiSt.title = ""; return; }
+        aiSt.replaceChildren(
+          el("span", { class: "nws-aihint", role: "link", tabindex: "0", title: t("Abrir SOURCES", "Open SOURCES"), onclick: () => v.run("SOURCES") },
+            t("IA: defina ANTHROPIC_API_KEY em SOURCES", "AI: set ANTHROPIC_API_KEY in SOURCES")),
+          el("button", { type: "button", class: "nws-aix", title: t("Dispensar esta dica", "Dismiss this hint"), "aria-label": t("Dispensar", "Dismiss"),
+                         onclick: () => { try { localStorage.setItem(HINT_KEY, "1"); } catch { /* storage unavailable: hidden for this view only */ } aiSt.replaceChildren(); aiSt.title = ""; } }, "×"));
+        return;
+      }
       aiSt.textContent = !aiWanted(prefs) ? t("IA desligada (Opções)", "AI off (Options)")
-        : aiState.disabled ? t("IA: defina ANTHROPIC_API_KEY em SOURCES", "AI: set ANTHROPIC_API_KEY in SOURCES")
         : aiState.error ? `IA: ${aiState.error}`
         : `${prefs.rate && prefs.translate ? t("Relevância e tradução", "Relevance and translation") : prefs.rate ? t("Relevância", "Relevance") : t("Tradução", "Translation")}: Claude Haiku 5.5 · ${ratedNow()} ${t("analisadas", "checked")}`
           + (aiState.pending ? ` · ${t(`analisando ${aiState.pending}…`, `checking ${aiState.pending}…`)}` : "");
-      aiSt.classList.toggle("busy", !!aiState.pending && aiWanted(prefs));
-      aiSt.title = `${t("Cada manchete é classificada uma vez por Claude Haiku 5.5 (effort médio); só as que estão em outro idioma são traduzidas; custo nesta sessão", "Each headline is rated once by Claude Haiku 5.5 (medium effort); only those in another language are translated; cost this session")} US$ ${aiState.cost.toFixed(4)}`;
     };
     // One row as on the reference: the News tab, AI summary, the search field (filter tokens + input), the AI status.
     v.tool.replaceChildren(
@@ -1428,12 +1454,15 @@ register({
                                       g.tickers.join(" "), g.topics.join(" "), g.url, g.others.map((o: any) => o.publisher).join(" ")]) }));
       };
       first ? draw() : keepScroll(draw);
-      const counts = ok.map(({ r, d }) => `${regionLabel(r)} ${r === "BR" ? d.total_groups : d.items.length}`);
       const hiddenTotal = br ? Object.values(br.hidden as Record<string, number>).reduce((a, n) => a + n, 0) : 0;
+      const newsTab = v.tool.querySelector(".nws-tabs button");
+      if (newsTab) newsTab.setAttribute("title", br && hiddenTotal
+        ? `${t("Fora do tema", "Off-topic")}: ${Object.entries(br.hidden as Record<string, number>).map(([k, n]) => `${offReason(k)} ${n}`).join(", ")}` : "");
+      const counts = ok.map(({ r, d }) => `${regionLabel(r)} ${r === "BR" ? d.total_groups : d.items.length}`);
       v.status({ source: [...new Set([br ? t(`${br.sources.filter((s: any) => s.enabled).length} fontes`, `${br.sources.filter((s: any) => s.enabled).length} sources`) : "",
                           ...ok.filter((x) => x.r !== "BR").map((x) => (x.r === "DOCS" ? "CVM IPE" : "Finnhub"))])].filter(Boolean).join(" + "),
                  base: [regions.length > 1 ? counts.join(" · ") : br ? `${br.total_groups} ${t("notícias", "stories")} · ${br.items} ${t("matérias", "items")}` : `${all.length} ${t("notícias", "stories")}`,
-                        br ? `${hiddenTotal} ${t("fora do tema", "off-topic")}` + (hiddenTotal ? ` (${Object.entries(br.hidden).map(([k, n]) => `${k} ${n}`).join(", ")})` : "") : "",
+                        br ? `${hiddenTotal} ${t("fora do tema", "off-topic")}` : "",
                         ...failed.map((x) => `${regionLabel(x.r)}: ${t("erro", "error")} — ${String(x.e?.message ?? x.e)}`)].filter(Boolean).join(" · "),
                  badge: failed.length ? "stale" : "fresh", badgeText: t("ao vivo", "live") });
       if (first && (again === "topic" || again === "pub")) openMenu(optsBtn, again === "topic" ? topicItems() : pubItems(), { plain: true });

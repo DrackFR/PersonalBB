@@ -7,7 +7,7 @@ import "./screen.css";
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, mountTitlebarContent, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
 import "./functions";
-import { api } from "./api";
+import { api, linkHealth, onLinkHealth } from "./api";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
 import { t } from "./format";
 import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, type ViewDef } from "./panels";
@@ -25,6 +25,8 @@ import { waitForWorker } from "./boot";
 import { createTopbar, type TopbarHost, type WorkspaceInfo } from "./shell/topbar";
 import { createWsTabs } from "./shell/wstabs";
 import { startMarkets } from "./shell/markets";
+import { installCommandError } from "./shell/cmderror";
+import { openShortcuts } from "./shell/shortcuts";
 import { installSearch } from "./shell/search";
 import { openGallery, closeGallery } from "./shell/gallery";
 import { listenSettings, mountSettingsPage, openSettings } from "./settingsdialog";
@@ -466,6 +468,7 @@ if (settingsCmd) {
 
   // Boot focus before the search is wired, so the dropdown does not pop open at launch.
   cmd.focus();
+  installCommandError(cmd, (c) => mgr.run(c));
   const openSearch = installSearch(cmd, {
     run: (c) => mgr.run(c),
     openGallery: showGallery,
@@ -529,8 +532,7 @@ if (settingsCmd) {
       timeZone: settings.tz, hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit",
     }).format(new Date());
     fill(statusbar,
-      el("span", {}, el("span", { class: `dot ${health.ok ? "ok" : "bad"}` }),
-        health.ok ? `worker · ${health.mode}` : t("worker offline — exibindo cache do navegador", "worker offline")),
+      workerState(),
       health.universe ? el("span", {}, t("cadastro CVM: ", "CVM registry: ") + health.universe.tickers) : null,
       el("span", {}, mgr.winMode ? t(`janelas independentes · ${mgr.windowCount} abertas`, `independent windows · ${mgr.windowCount} open`)
         : mgr.active ? `${t("painel", "panel")} ${mgr.active.s.id}` : t("sem painéis", "no panels")),
@@ -538,9 +540,11 @@ if (settingsCmd) {
                                 onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
       saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
                                onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
-      el("span", { class: "sp", title: t("Ctrl+roda do mouse ou Ctrl+= / Ctrl+- / Ctrl+0: zoom do painel ativo · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty",
-                                         "Ctrl+wheel or Ctrl+= / Ctrl+- / Ctrl+0: active panel zoom · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty") },
-        "Ctrl+K · Ctrl+T · Ctrl+Tab · F1 · F8–F12 · Alt+← · Ctrl+1–9 · Ctrl+Shift+1–9"),
+      el("span", { class: "sp sc-hint", title: t("Ctrl+roda do mouse ou Ctrl+= / Ctrl+- / Ctrl+0: zoom do painel ativo · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty",
+                                                "Ctrl+wheel or Ctrl+= / Ctrl+- / Ctrl+0: active panel zoom · F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Comdty") },
+        t("Ctrl+K comando · F1 ajuda · ", "Ctrl+K command · F1 help · "),
+        el("button", { type: "button", class: "sc-link", title: t("Lista de todos os atalhos (?)", "List of all shortcuts (?)"), onclick: () => openShortcuts() },
+          t("Atalhos", "Shortcuts"))),
       el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
     );
   }
@@ -555,6 +559,25 @@ if (settingsCmd) {
   }
   pollHealth();
   setInterval(pollHealth, 30000);
+
+  /** Worker dot: /api/health (polled) and the outcome of the panels' own requests over the last minute (api.ts
+   *  linkHealth) — green live, amber slow/errors, red unreachable; back to green after a few good answers. */
+  function workerState() {
+    const link = linkHealth();
+    const [cls, text, tip] = !health.ok || link.state === "down"
+      ? ["bad", health.ok ? t("worker inacessível", "worker unreachable") : t("worker offline — exibindo cache do navegador", "worker offline"),
+         t("O serviço de dados não responde", "The data service does not answer")]
+      : link.state === "degraded"
+        ? ["warn", `worker · ${t("lento/erros", "slow/errors")}`,
+           t(`${link.failures} falha(s) ou resposta(s) lenta(s) no último minuto`, `${link.failures} failure(s) or slow answer(s) in the last minute`)]
+        : ["ok", `worker · ${health.mode}`, ""];
+    return el("span", { title: tip || null }, el("span", { class: `dot ${cls}` }), text);
+  }
+  onLinkHealth((h) => {
+    // Unreachable from the panels' requests: confirm with /api/health at once instead of waiting for the next poll.
+    if (h === "down") void pollHealth();
+    else paintStatus();
+  });
 
   // ------------------------------------------------------------- global keys
   /** Bloomberg's yellow market-sector keys. After a ticker they add its sector (PETR4 <EQUITY>, IBOV <INDEX>,
@@ -589,6 +612,9 @@ if (settingsCmd) {
     } else if (e.key === "F1") {
       e.preventDefault();
       mgr.run(helpCmd());
+    } else if (!inField && e.key === "?" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      openShortcuts();
     } else if (e.altKey && e.key === "ArrowLeft") {
       e.preventDefault();
       mgr.active?.goBack();

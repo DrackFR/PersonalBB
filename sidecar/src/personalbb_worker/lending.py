@@ -236,8 +236,9 @@ def br_lending(ticker: str, force: bool = False) -> dict:
         errors.append(str(e))
     so, sr = _stored(t)
     if not so and not sr:
-        raise LookupError(f"{t}: sem posições de empréstimo na B3 nas últimas sessões"
-                          + (f" ({'; '.join(errors)})" if errors else ""))
+        det = f" ({'; '.join(errors).replace(' / ', ' | ')})" if errors else ""
+        raise LookupError(f"{t}: sem posições de empréstimo na B3 nas últimas sessões{det} / "
+                          f"{t}: no B3 lending positions in the last sessions{det}")
     hist = merge_history(so, sr)
     last_open = next((h for h in reversed(hist) if h.get("qty") is not None), None)
     last_rate = next((h for h in reversed(hist) if h.get("tkr_avg") is not None), None)
@@ -331,7 +332,7 @@ def us_short_interest(r, force: bool = False) -> dict:
         errors.append(si["error"])
     rows = si["rows"]
     if not rows:
-        raise LookupError(f"{r.symbol}: sem short interest na FINRA nos últimos 2 anos")
+        raise LookupError(f"{r.symbol}: sem short interest na FINRA nos últimos 2 anos / {r.symbol}: no FINRA short interest in the last 2 years")
     so = _shares_outstanding(r.symbol, errors)
     last = rows[-1]
     for x in rows:
@@ -352,17 +353,17 @@ def h_si(q, ticker):
     r = markets.route(ticker)
     if r is not None:
         if r.market != "US":
-            raise LookupError("SI: disponível para ações da B3 e dos EUA")
+            raise LookupError("SI: disponível para ações da B3 e dos EUA / SI: available for B3 and US stocks")
         return us_short_interest(r, force)
     if config.MODE == "fixtures":
-        raise LookupError("SI: modo fixtures não tem dados de empréstimo (fonte B3 online)")
+        raise LookupError("SI: modo fixtures não tem dados de empréstimo (fonte B3 online) / SI: fixtures mode has no lending data (B3 source is online)")
     return br_lending(ticker, force)
 
 
 def h_si_rank(q):
     """B3 market-wide lending ranking. q: n=, refresh=1."""
     if config.MODE == "fixtures":
-        raise LookupError("SI: modo fixtures não tem dados de empréstimo (fonte B3 online)")
+        raise LookupError("SI: modo fixtures não tem dados de empréstimo (fonte B3 online) / SI: fixtures mode has no lending data (B3 source is online)")
     return br_ranking(max(5, min(int(q.get("n") or 30), 100)), q.get("refresh") == "1")
 
 

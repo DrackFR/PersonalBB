@@ -95,7 +95,7 @@ def split(code: str) -> tuple[str, str, str]:
     """'PROVIDER.DATASET.SERIES' (as SERIES sends it) → decoded upper-case parts."""
     parts = code.strip().split(".", 2)
     if len(parts) != 3 or not all(parts):
-        raise ValueError("DBN:<provedor>.<dataset>.<série>, ex.: DBN:ECB.EXR.D.USD.EUR.SP00.A")
+        raise ValueError("DBN:<provedor>.<dataset>.<série>, ex.: DBN:ECB.EXR.D.USD.EUR.SP00.A / DBN:<provider>.<dataset>.<series>, e.g. DBN:ECB.EXR.D.USD.EUR.SP00.A")
     return tuple(dec(p).upper() for p in parts)  # type: ignore[return-value]
 
 
@@ -142,7 +142,7 @@ def providers() -> dict[str, dict]:
 def real_provider(up: str) -> str:
     p = next((k for k in providers() if k.upper() == up.upper()), None)
     if p is None:
-        raise LookupError(f"DBnomics: provedor {up} desconhecido (veja db.nomics.world)")
+        raise LookupError(f"DBnomics: provedor {up} desconhecido (veja db.nomics.world) / DBnomics: provider {up} unknown (see db.nomics.world)")
     return p
 
 
@@ -160,7 +160,7 @@ def real_dataset(provider: str, up: str) -> str:
         for cand in dict.fromkeys([up, re.sub(r"LATEST$", "latest", up), up.lower()]):
             if _get(f"series/{_q(provider)}/{_q(cand)}", soft=True, limit=1, observations="false", metadata="false") is not None:
                 return cand
-        raise LookupError(f"DBnomics: dataset {up} não encontrado em {provider}")
+        raise LookupError(f"DBnomics: dataset {up} não encontrado em {provider} / DBnomics: dataset {up} not found in {provider}")
 
     data, _, _ = cached(f"dbn:ds:{provider}:{up}", 30 * DAY, fetch)
     return data
@@ -189,7 +189,7 @@ def _download(p: str, d: str, s: str) -> tuple[str, dict]:
         doc = _get(f"{base}/{_q(real)}", observations=1)
         if doc and (doc.get("series") or {}).get("docs"):
             return real, doc
-    raise LookupError(f"DBnomics: série {s_up} não encontrada em {p}/{d}")
+    raise LookupError(f"DBnomics: série {s_up} não encontrada em {p}/{d} / DBnomics: series {s_up} not found in {p}/{d}")
 
 
 # ------------------------------------------------------------------ parsing
@@ -380,5 +380,5 @@ def test() -> str:
     d = _get("series/ECB/EXR/M.USD.EUR.SP00.A", observations=1, metadata="false")
     s = ((d or {}).get("series") or {}).get("docs") or []
     if not s or not s[0].get("value"):
-        raise SourceError(SOURCE, "resposta sem dados")
+        raise SourceError(SOURCE, "resposta sem dados / response without data")
     return f"EUR/USD média mensal BCE {s[0]['value'][-1]} em {s[0]['period'][-1]} (via DBnomics)"

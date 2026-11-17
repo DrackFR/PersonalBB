@@ -44,7 +44,7 @@ def code(index: str) -> str:
     c = (index or "IBOV").upper().replace("-", "").replace(" ", "").lstrip("^")
     c = ALIASES.get(c, c)
     if c not in INDEXES:
-        raise ValueError(f"índice desconhecido: {index} — use um de {', '.join(INDEXES)}")
+        raise ValueError(f"índice desconhecido: {index} — use um de {', '.join(INDEXES)} / unknown index: {index} — use one of {', '.join(INDEXES)}")
     return c
 
 
@@ -80,7 +80,7 @@ def fetch(idx: str) -> dict:
     for p in range(2, min(pages, 10) + 1):
         results += get_json(_url(idx, p), SOURCE).get("results") or []
     if not results:
-        raise SourceError(SOURCE, f"carteira de {idx} vazia")
+        raise SourceError(SOURCE, f"carteira de {idx} vazia / {idx} portfolio is empty")
     return {"header": first.get("header") or {}, "results": results}
 
 

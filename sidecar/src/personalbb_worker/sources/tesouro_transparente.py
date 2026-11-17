@@ -66,7 +66,7 @@ def _num(s: str) -> float | None:
     try:
         x = float(s.replace(".", "").replace(",", ".") if "," in s else s)
     except ValueError:
-        raise SourceError(SOURCE, f"valor não numérico no arquivo: {s[:20]!r}") from None
+        raise SourceError(SOURCE, f"valor não numérico no arquivo: {s[:20]!r} / non-numeric value in the file: {s[:20]!r}") from None
     return x if math.isfinite(x) else None
 
 
@@ -76,7 +76,7 @@ def parse(data: bytes) -> dict[str, dict]:
     reader = csv.reader(io.StringIO(text), delimiter=";")
     header = [_plain(h) for h in next(reader, [])]
     if any(h not in header for h in HEADER):
-        raise SourceError(SOURCE, "formato do arquivo de preços e taxas mudou: faltam colunas")
+        raise SourceError(SOURCE, "formato do arquivo de preços e taxas mudou: faltam colunas / prices and rates file format changed: columns missing")
     idx = [header.index(h) for h in HEADER]
     top = max(idx)
     out: dict[str, dict] = {}
@@ -87,12 +87,12 @@ def parse(data: bytes) -> dict[str, dict]:
         try:
             maturity, base = _day(row[idx[1]]), _day(row[idx[2]])
         except ValueError:
-            raise SourceError(SOURCE, f"data inválida no arquivo: {row[idx[2]][:12]!r}") from None
+            raise SourceError(SOURCE, f"data inválida no arquivo: {row[idx[2]][:12]!r} / invalid date in the file: {row[idx[2]][:12]!r}") from None
         key = slug(name, maturity)
         title = out.setdefault(key, {"name": name, "kind": kind_of(name), "maturity": maturity, "rows": {}})
         title["rows"][base] = [_num(row[i]) for i in idx[3:]]
     if not out:
-        raise SourceError(SOURCE, "arquivo de preços e taxas vazio")
+        raise SourceError(SOURCE, "arquivo de preços e taxas vazio / prices and rates file is empty")
     return out
 
 

@@ -84,7 +84,7 @@ def _rows(endpoint: str, params: dict) -> list[dict]:
         q = urllib.parse.urlencode({**params, "page[size]": PAGE_SIZE, "page[number]": page})
         d = get_json(f"{API}/{endpoint}?{q}", SOURCE, timeout=90)
         if not isinstance(d, dict) or "data" not in d:
-            raise SourceError(SOURCE, str((d or {}).get("message") or (d or {}).get("error") or "resposta inesperada")[:200])
+            raise SourceError(SOURCE, str((d or {}).get("message") or (d or {}).get("error") or "resposta inesperada / unexpected response")[:200])
         out += d["data"]
         if page >= int((d.get("meta") or {}).get("total-pages") or 1):
             break
@@ -185,7 +185,7 @@ def series(code: str, years: int) -> dict:
     real = code.strip().upper()
     spec = CODES.get(real)
     if not spec:
-        raise LookupError(f"FiscalData: código {code} desconhecido — use um de: {', '.join(CODES)}")
+        raise LookupError(f"FiscalData: código {code} desconhecido — use um de: {', '.join(CODES)} / FiscalData: unknown code {code}; use one of: {', '.join(CODES)}")
     kind, _col, pt, _en, unit, freq = spec
     obs, ingested, stale = cached(f"fiscal:{real}:{years}", TTL[freq], lambda: _fetch(real, years))
     page = {"debt": DEBT_EP, "tga": DTS_EP, "rate": RATE_EP}.get(kind, MTS_EP)[1]
@@ -211,5 +211,5 @@ def test() -> str:
     r = ((d or {}).get("data") or [{}])[0]
     v = _num(r.get("tot_pub_debt_out_amt"))
     if v is None:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response without observations")
     return f"dívida pública total US$ {v / 1e12:.3f} tri em {r.get('record_date')}"

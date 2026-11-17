@@ -1116,21 +1116,21 @@ def normalize(raw: str) -> tuple[str, dict]:
     s = str(raw or "").strip()
     u = urllib.parse.urlsplit(s)
     if u.scheme or u.netloc or not u.path.startswith("/"):
-        raise ValueError("use um caminho local começando com /api/")
+        raise ValueError("use um caminho local começando com /api/ / use a local path starting with /api/")
     try:
         path = urllib.parse.unquote(u.path, errors="strict")
     except UnicodeDecodeError:
-        raise ValueError("caminho com codificação inválida") from None
+        raise ValueError("caminho com codificação inválida / path with invalid encoding") from None
     if _PCT_LEFT.search(path):
-        raise ValueError("caminho com codificação dupla não é aceito")
+        raise ValueError("caminho com codificação dupla não é aceito / double-encoded path is not accepted")
     if _BAD_CHARS.search(path):
-        raise ValueError("caminho com caracteres não aceitos (espaço, controle, '\\', '?' ou '#')")
+        raise ValueError("caminho com caracteres não aceitos (espaço, controle, '\\', '?' ou '#') / path with unaccepted characters (space, control, '\\', '?' or '#')")
     parts = [x for x in path.split("/") if x]
     if any(x in (".", "..") for x in parts):
-        raise ValueError("segmentos '.' e '..' não são aceitos no caminho")
+        raise ValueError("segmentos '.' e '..' não são aceitos no caminho / segments '.' and '..' are not accepted in the path")
     path = "/" + "/".join(parts)
     if not path.lower().startswith("/api/"):  # '/API/…' is refused later by the class of what it would match
-        raise ValueError("use um caminho local começando com /api/")
+        raise ValueError("use um caminho local começando com /api/ / use a local path starting with /api/")
     return path, dict(urllib.parse.parse_qsl(u.query))
 
 

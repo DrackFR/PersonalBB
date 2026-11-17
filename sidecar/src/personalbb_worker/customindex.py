@@ -90,20 +90,20 @@ def parse_def(body: dict) -> dict:
             w = ",".join(f"{k}:{v}" for k, v in w.items())
         weights = backtest.parse_weights(w)
         if not weights:
-            raise ValueError("FIXED: informe weights=TICKER:peso,…")
+            raise ValueError("FIXED: informe weights=TICKER:peso,… / FIXED: provide weights=TICKER:weight,…")
     members = _ids(body.get("members")) or list(weights)
     for t in weights:
         if t not in members:
             members.append(t)
     if not members:
-        raise ValueError("informe os membros do índice")
+        raise ValueError("informe os membros do índice / provide the index members")
     if len(members) > MAX_MEMBERS:
-        raise ValueError(f"no máximo {MAX_MEMBERS} membros")
+        raise ValueError(f"no máximo {MAX_MEMBERS} membros / at most {MAX_MEMBERS} members")
     if method in ("RP", "MINVAR") and len(members) > MAX_OPT:
-        raise ValueError(f"no máximo {MAX_OPT} membros para {method}")
+        raise ValueError(f"no máximo {MAX_OPT} membros para {method} / at most {MAX_OPT} members for {method}")
     for t in members:
         if t.endswith(".CIX") or t.startswith("CIX:"):
-            raise ValueError("um CIX não pode conter outro CIX")
+            raise ValueError("um CIX não pode conter outro CIX / a CIX cannot contain another CIX")
     rebal = str(body.get("rebal") or "Q").upper()
     if rebal not in REBAL:
         raise ValueError("rebal ∈ M, Q, A")
@@ -115,7 +115,7 @@ def parse_def(body: dict) -> dict:
         try:
             date.fromisoformat(start)
         except ValueError:
-            raise ValueError("start deve ser AAAA-MM-DD")
+            raise ValueError("start deve ser AAAA-MM-DD / start must be YYYY-MM-DD")
     lb = str(body.get("lookback") or "1Y").upper()
     if lb not in LOOKBACK:
         raise ValueError(f"lookback ∈ {list(LOOKBACK)}")
@@ -136,9 +136,9 @@ def parse_def(body: dict) -> dict:
         try:
             x = float(str(raw).replace(",", ".").replace("%", ""))
         except ValueError:
-            raise ValueError(f"{label}: número inválido")
+            raise ValueError(f"{label}: número inválido / {label}: invalid number")
         if not lo <= x <= hi:
-            raise ValueError(f"{label} entre {lo} e {hi}")
+            raise ValueError(f"{label} entre {lo} e {hi} / {label} must be between {lo} and {hi}")
         return x
     max_default = 20.0 if method == "CAPPED" else 100.0
     out = {"members": members, "method": method, "weights": weights, "rebal": rebal, "period": period, "start": start or None,
@@ -291,12 +291,12 @@ def compute(d: dict, data: dict[str, dict], cdi_rates: dict[str, float] | None =
     from .quantdata import cdi_index
     members = [t for t in d["members"] if t in data]
     if not members:
-        raise LookupError("nenhum membro com histórico de preços")
+        raise LookupError("nenhum membro com histórico de preços / no member with price history")
     cal = sorted({x for t in members for x in data[t]["dates"]})
     start = start_of(d, today)
     i0 = max(1, bisect_left(cal, start))
     if i0 >= len(cal) - 5:
-        raise LookupError("histórico curto demais a partir da data-base")
+        raise LookupError("histórico curto demais a partir da data-base / history too short from the base date")
     key = "tr" if d["basis"] == "TR" else "close"
     px = {t: on_calendar(cal, data[t]["dates"], data[t][key]) for t in members}
     close = {t: on_calendar(cal, data[t]["dates"], data[t]["close"]) for t in members}
@@ -311,7 +311,7 @@ def compute(d: dict, data: dict[str, dict], cdi_rates: dict[str, float] | None =
     while sched and not targets[sched[0]]:
         targets.pop(sched.pop(0))
     if not sched:
-        raise LookupError("nenhum rebalanceamento com membros precificados no período")
+        raise LookupError("nenhum rebalanceamento com membros precificados no período / no rebalance with priced members in the period")
     sim = backtest.simulate(cal, px, targets, d["cost"], d["base"])
     dates, raw = sim["dates"], sim["values"]
     k = d["base"] / raw[0]
@@ -584,7 +584,7 @@ def h_save(body):
     body = body or {}
     raw = body.get("definition")
     if not isinstance(raw, dict):
-        raise ValueError("definition deve ser um objeto")
+        raise ValueError("definition deve ser um objeto / definition must be an object")
     d = parse_def({**raw, "name": body.get("name")})
     payload = {k: v for k, v in d.items() if k != "name"}
     return cases.save(d["name"], payload, _summary(body.get("summary")), body.get("base_version"), body.get("note"))

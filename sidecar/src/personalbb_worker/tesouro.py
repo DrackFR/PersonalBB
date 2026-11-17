@@ -223,9 +223,9 @@ def vna_ntnb(settle: date, ipca_proj: float | None = None, basis: str = "dc", as
     projection (`anbima`, when it covers this period), else the last IPCA.
     """
     if basis not in ("dc", "du"):
-        raise ValueError("basis deve ser dc (Tesouro/STN) ou du (ANBIMA)")
+        raise ValueError("basis deve ser dc (Tesouro/STN) ou du (ANBIMA) / basis must be dc (Tesouro/STN) or du (ANBIMA)")
     if settle < NTNB_BASE:
-        raise ValueError("liquidação anterior à data-base da NTN-B (15/07/2000)")
+        raise ValueError("liquidação anterior à data-base da NTN-B (15/07/2000) / settlement before the NTN-B base date (15/07/2000)")
     anchor, nxt = _anchor(settle)
     base_m = _prev_month(anchor.year, anchor.month)      # IPCA embedded in VNA(anchor)
     cur_m = (anchor.year, anchor.month)                  # IPCA accruing between the 15ths
@@ -287,7 +287,7 @@ def vna_ntnb(settle: date, ipca_proj: float | None = None, basis: str = "dc", as
                     "label": "PREMISSA: último IPCA publicado repetido como projeção do mês"}
             vna = project_ntnb(vna_anchor, p, num, den)
         else:
-            raise LookupError("sem IPCA para projetar o mês corrente")
+            raise LookupError("sem IPCA para projetar o mês corrente / no IPCA to project the current month")
     return {"kind": "NTN-B", "settle": settle.isoformat(), "vna": float(vna),
             "anchor": {"date": anchor.isoformat(), "vna": float(vna_anchor), "ipca_month": f"{base_m[0]}-{base_m[1]:02d}"},
             "next_anchor": nxt.isoformat(), "projection": {**proj, "month": f"{cur_m[0]}-{cur_m[1]:02d}"},
@@ -300,15 +300,15 @@ def vna_ntnb(settle: date, ipca_proj: float | None = None, basis: str = "dc", as
 def vna_lft(settle: date, selic_proj: float | None = None, as_of: date | None = None) -> dict:
     """LFT VNA on `settle` (pure). Selic of days ≥ as_of (or missing) is projected with the Meta Selic."""
     if settle <= LFT_BASE:
-        raise ValueError("liquidação anterior à data-base da LFT (01/07/2000)")
+        raise ValueError("liquidação anterior à data-base da LFT (01/07/2000) / settlement before the LFT base date (01/07/2000)")
     cutoff = min(settle, as_of) if as_of else settle
     days = _selic_daily(cutoff)
     if not days:
         if config.MODE == "fixtures":
             return _fixture_vna("LFT", settle)
-        raise LookupError("Selic diária (SGS 11) ausente")
+        raise LookupError("Selic diária (SGS 11) ausente / daily Selic (SGS 11) missing")
     if days[0][0] > add_business_days(LFT_BASE - timedelta(days=1), 1):
-        raise LookupError(f"Selic diária (SGS 11) começa em {days[0][0]}, precisa desde 01/07/2000")
+        raise LookupError(f"Selic diária (SGS 11) começa em {days[0][0]}, precisa desde 01/07/2000 / daily Selic (SGS 11) starts on {days[0][0]}, needed from 01/07/2000")
     with localcontext() as ctx:
         ctx.prec = 40
         c = Decimal(1)
@@ -322,7 +322,7 @@ def vna_lft(settle: date, selic_proj: float | None = None, as_of: date | None = 
         if n > 0:
             meta = _dec(selic_proj) if selic_proj is not None else _selic_meta(cutoff)
             if meta is None:
-                raise LookupError("Meta Selic (SGS 432) ausente para projetar")
+                raise LookupError("Meta Selic (SGS 432) ausente para projetar / Selic target (SGS 432) missing for the projection")
             vna = project_lft(known, meta, n)
             proj = {"pct_aa": float(meta), "days": n, "kind": "user" if selic_proj is not None else "meta",
                     "label": "Selic informada pelo usuário" if selic_proj is not None else "Meta Selic (SGS 432) nos dias sem Selic divulgada"}
@@ -346,7 +346,7 @@ def vna(kind: str, settle: date, ipca_proj: float | None = None, selic_proj: flo
         return {**vna_ntnb(settle, ipca_proj, basis, as_of, anbima), "kind": kind}
     if kind == "LFT":
         return vna_lft(settle, selic_proj, as_of)
-    raise ValueError("kind deve ser NTN-B, NTN-B-P ou LFT")
+    raise ValueError("kind deve ser NTN-B, NTN-B-P ou LFT / kind must be NTN-B, NTN-B-P or LFT")
 
 
 # ------------------------------------------------------------------ comparison
@@ -446,7 +446,7 @@ def h_tesouro(q):
 
 def h_history(q):
     if not q.get("title"):
-        raise ValueError("informe title=<símbolo do título> (ex.: tesouro-prefixado-01012029)")
+        raise ValueError("informe title=<símbolo do título> (ex.: tesouro-prefixado-01012029) / provide title=<bond symbol> (e.g. tesouro-prefixado-01012029)")
     return brapi_tesouro.history(q["title"], q.get("start"), q.get("end"), q.get("refresh") == "1")
 
 

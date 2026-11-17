@@ -302,7 +302,7 @@ def panel(n: int, years: int, mode: str = "TODAY") -> dict:
     else:
         uni = quantdata.universe(n)
         if len(uni) < MIN_STOCKS * 2:
-            raise LookupError(f"universo líquido pequeno demais ({len(uni)} ações)")
+            raise LookupError(f"universo líquido pequeno demais ({len(uni)} ações) / liquid universe too small ({len(uni)} stocks)")
     book.add_names(uni)
     base = [r["ticker"] for r in uni]
     aux = quantdata.class_tickers(base, book, today.isoformat())
@@ -324,7 +324,7 @@ def panel(n: int, years: int, mode: str = "TODAY") -> dict:
                 month_end[d[:7]] = d
     months = sorted(m for m in month_end if m >= month_add(first_hold, -1))
     if len(months) < 13:
-        raise LookupError("histórico mensal curto demais")
+        raise LookupError("histórico mensal curto demais / monthly history too short")
     keep = set(months) | {month_add(m, -k) for m in months[:1] for k in range(1, 13)}
     points = {t: month_points(s, month_end, keep) for t, s in data.items()}
     coverage, members = [], {}
@@ -431,7 +431,7 @@ def h_fact(q):
     p = panel(n, WINDOWS[window], mode)
     rows = [r for r in p["rows"] if any(r.get(f) is not None for f in LS)]
     if not rows:
-        raise LookupError("nenhum mês com ações suficientes para formar os fatores")
+        raise LookupError("nenhum mês com ações suficientes para formar os fatores / no month with enough stocks to build the factors")
     stats = []
     for f, pt, en in FACTORS:
         xs = [r[f] for r in rows if r.get(f) is not None]

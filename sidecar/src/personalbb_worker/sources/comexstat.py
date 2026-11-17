@@ -46,9 +46,9 @@ def _number(x) -> float:
     try:
         v = float(x)
     except (TypeError, ValueError):
-        raise SourceError(SOURCE, f"valor não numérico na resposta: {str(x)[:20]!r}") from None
+        raise SourceError(SOURCE, f"valor não numérico na resposta: {str(x)[:20]!r} / non-numeric value in the response: {str(x)[:20]!r}") from None
     if not math.isfinite(v):
-        raise SourceError(SOURCE, "valor não finito na resposta")
+        raise SourceError(SOURCE, "valor não finito na resposta / non-finite value in the response")
     return v
 
 
@@ -63,12 +63,12 @@ def parse(resp) -> dict[str, list[float]]:
     """{"YYYY-MM": [FOB US$, kg]} summed over the rows of each month."""
     rows = ((resp or {}).get("data") or {}).get("list") if isinstance(resp, dict) else None
     if rows is None:
-        raise SourceError(SOURCE, "formato da resposta mudou: sem data.list")
+        raise SourceError(SOURCE, "formato da resposta mudou: sem data.list / response format changed: no data.list")
     out: dict[str, list[float]] = {}
     for r in rows:
         month = r.get("monthNumber", r.get("month"))
         if r.get("year") is None or month is None:
-            raise SourceError(SOURCE, "formato da resposta mudou: linha sem ano/mês")
+            raise SourceError(SOURCE, "formato da resposta mudou: linha sem ano/mês / response format changed: row without year/month")
         key = f"{int(r['year']):04d}-{int(month):02d}"
         acc = out.setdefault(key, [0.0, 0.0])
         acc[0] += _number(r.get("metricFOB", 0))
@@ -97,7 +97,7 @@ def synthetic(product: str, flow: str, first_year: int) -> dict[str, list[float]
 def monthly(product: str, flow: str, years: int) -> dict:
     """Monthly FOB and kg for the last `years` calendar years plus provenance."""
     if product not in PRODUCTS:
-        raise ValueError(f"produto: {' '.join(PRODUCTS)}")
+        raise ValueError(f"produto: {' '.join(PRODUCTS)} / product: {' '.join(PRODUCTS)}")
     if flow not in FLOWS:
         raise ValueError("flow: export | import")
     today = date.today()

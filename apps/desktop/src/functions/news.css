@@ -38,6 +38,11 @@
 .nws-spark svg { display: block; fill: var(--accent); }
 .nws-aist { flex: 0 1 auto; max-width: 40%; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
 .nws-aist.off { color: var(--warn); }
+.nws-aist:empty { display: none; }
+.nws-aihint { color: inherit; text-decoration: underline dotted; cursor: pointer; }
+.nws-aihint:hover { color: var(--text-primary); }
+.nws-aix { margin-left: 6px; padding: 0 4px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.nws-aix:hover { color: var(--text-primary); }
 .nws-aist.busy { color: var(--accent); }
 
 /* ---- the feed: headline in the primary text, the translation label in the accent; AI score 4–5 bold, 5 red,

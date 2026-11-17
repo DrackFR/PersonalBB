@@ -135,7 +135,8 @@ def h_rrg(q):
     def run():
         series, errors, sources = load_closes([bench_id] + tickers)
         if bench_id not in series:
-            raise LookupError(f"benchmark {bench_id} sem preços: {errors.get(bench_id, '')}")
+            pt, _, en = str(errors.get(bench_id, "")).partition(" / ")  # a "pt / en" pair (or plain text)
+            raise LookupError(f"benchmark {bench_id} sem preços: {pt} / benchmark {bench_id} has no prices: {en or pt}")
         bench = series.pop(bench_id)
         res = compute(series, bench, freq, window, tail)
         for t, e in errors.items():

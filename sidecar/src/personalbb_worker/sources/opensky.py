@@ -98,7 +98,7 @@ def normalize(sv: list, now: float) -> dict | None:
 def states(s: float, w: float, n: float, e: float) -> tuple[list[dict], dict, float]:
     """State vectors inside the box -> (records, headers, feed_time). Requires OPENSKY_PERMISSION."""
     if not permission():
-        raise SourceError(SOURCE, "OPENSKY_PERMISSION não definido (os termos exigem acordo prévio por escrito)")
+        raise SourceError(SOURCE, "OPENSKY_PERMISSION não definido (os termos exigem acordo prévio por escrito) / OPENSKY_PERMISSION not set (the terms require prior written agreement)")
     url = f"{BASE}/states/all?lamin={s:.4f}&lomin={w:.4f}&lamax={n:.4f}&lomax={e:.4f}&extended=1"
     tok = _bearer()
     try:

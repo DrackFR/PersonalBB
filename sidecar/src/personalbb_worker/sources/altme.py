@@ -32,7 +32,7 @@ def fetch(limit: int = 0):
     try:
         return json.loads(get_bytes(f"{URL}?limit={int(limit)}&format=json", SOURCE, timeout=30).decode("utf-8"))
     except ValueError as e:
-        raise SourceError(SOURCE, f"resposta inválida ({e.__class__.__name__})") from None
+        raise SourceError(SOURCE, f"resposta inválida ({e.__class__.__name__}) / invalid response ({e.__class__.__name__})") from None
 
 
 def parse(raw: dict) -> dict:

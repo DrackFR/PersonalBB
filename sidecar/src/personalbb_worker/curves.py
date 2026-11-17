@@ -199,7 +199,7 @@ def _fixture_table(region: str) -> dict:
 def h_curve(q, region):
     region = region.upper()
     if region not in ("BR", "US", "EU"):
-        raise ValueError("região: BR, US ou EU")
+        raise ValueError("região: BR, US ou EU / region: BR, US or EU")
     if region == "BR":
         return br_curve()
     if config.MODE == "fixtures":
@@ -208,7 +208,7 @@ def h_curve(q, region):
         return us_curve()
     issuers = (q.get("issuers") or "A").upper()
     if issuers not in ("A", "C"):
-        raise ValueError("issuers: A (AAA) ou C (todos)")
+        raise ValueError("issuers: A (AAA) ou C (todos) / issuers: A (AAA) or C (all)")
     return eu_curve(issuers)
 
 
@@ -379,7 +379,7 @@ def h_yield_spreads(q):
     try:
         years = int(q.get("years") or 10)
     except ValueError:
-        raise ValueError("years: inteiro de 1 a 40")
+        raise ValueError("years: inteiro de 1 a 40 / years: integer from 1 to 40")
     return yield_spreads(years)
 
 

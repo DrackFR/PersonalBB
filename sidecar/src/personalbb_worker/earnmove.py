@@ -309,7 +309,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
     n = int(optstrat._num(q, "n", N_DEFAULT, 1, N_MAX))
     timing_q = (q.get("timing") or "").lower() or None
     if timing_q and timing_q not in TIMINGS:
-        raise ValueError(f"timing deve ser um de {TIMINGS}")
+        raise ValueError(f"timing deve ser um de {TIMINGS} / timing must be one of {TIMINGS}")
     today = _today()
     years = max(2, min(10, math.ceil(n / 4) + 1))
     ern = _ern(u, years, timing_q)
@@ -350,7 +350,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
             post = [e for e in exps if e > nxt["reaction_day"]]
             pre = [e for e in exps if e < nxt["reaction_day"]]
             if not post:
-                raise LookupError(f"nenhum vencimento listado depois de {nxt['reaction_day']}")
+                raise LookupError(f"nenhum vencimento listado depois de {nxt['reaction_day']} / no listed expiry after {nxt['reaction_day']}")
             want = [post[0]] + ([pre[-1]] if pre else post[1:2])
             p = optstrat.params({"max_age": "off", "r": q.get("r"), "spot": q.get("spot"), "refresh": q.get("refresh")})
             d = optstrat.load_chains(u, p, errors=errors, want=want)
@@ -395,9 +395,9 @@ def view(ticker: str, q: dict | None = None) -> dict:
         except Exception as e:  # noqa: BLE001 — a source failure must not hide the history
             errors.append(f"opções: {e}")
     elif nxt:
-        errors.append("a próxima data já passou (atrasada): sem straddle para ela — informe date=")
+        errors.append("a próxima data já passou (atrasada): sem straddle para ela — informe date= / the next date has passed (overdue): no straddle for it — provide date=")
     else:
-        errors.append("ERN sem próxima data de resultado para este ativo: informe date=AAAA-MM-DD")
+        errors.append("ERN sem próxima data de resultado para este ativo: informe date=AAAA-MM-DD / ERN has no next earnings date for this asset: provide date=YYYY-MM-DD")
     # ---- history
     bars, price_src = _bars(u, errors)
     implied = chain["straddle"]["implied_move"] if chain else None

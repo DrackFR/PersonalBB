@@ -16,7 +16,8 @@ const dev = await import("../src/api.ts");
 g.__TAURI_INTERNALS__ = {};
 const tauri = await import("../src/api.ts?installed");
 delete g.__TAURI_INTERNALS__;
-const { api, post, ApiError } = dev;
+const { api, post, ApiError, fromJson } = dev;
+const { bilingual } = await import("../src/format.ts");
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -135,9 +136,27 @@ await ok("HTTP errors carry kind http, the status, the worker's message and sour
 
 await ok("a body that is not JSON reports the HTTP status", async () => {
   const p = api("/api/html");
-  last().resolve(new Response("<html>", { status: 500 }));
+  last().resolve(new Response("<html>", { status: 404 }));
   const err = await p.catch((e) => e);
-  assert.equal(err.message, "HTTP 500");
+  assert.equal(err.message, "HTTP 404");
+});
+
+await ok("a 5xx that is not JSON (the dev proxy with the worker down) is an unreachable worker, not 'HTTP 500'", async () => {
+  const p = api("/api/proxy-down");
+  last().resolve(new Response("", { status: 500 }));
+  const err = await p.catch((e) => e);
+  assert.equal(err.kind, "offline");
+  assert.equal(err.status, 0);
+  assert.ok(!/HTTP 500/.test(err.message));
+});
+
+await ok("worker messages in the 'pt / en' convention show the UI language's half, keeping a source prefix", async () => {
+  assert.equal(bilingual("escreva uma pergunta / type a question", "pt"), "escreva uma pergunta");
+  assert.equal(bilingual("escreva uma pergunta / type a question", "en"), "type a question");
+  assert.equal(bilingual("SEC EDGAR: defina seu contato / set your contact", "en"), "SEC EDGAR: set your contact");
+  assert.equal(bilingual("BRL / USD", "en"), "BRL / USD");
+  assert.equal(bilingual("sem dados", "en"), "sem dados");
+  assert.deepEqual(fromJson('{"rows":[{"error":"sem preços / no prices"}]}'), { rows: [{ error: "sem preços" }] });
 });
 
 await ok("an unreachable worker is kind offline; dev windows point at dev.ps1", async () => {
@@ -183,7 +202,7 @@ await ok("still busy after the retry: the worker's message, status 503, no third
   assert.ok(err instanceof ApiError);
   assert.equal(err.status, 503);
   assert.equal(err.kind, "http");
-  assert.match(err.message, /server busy/);
+  assert.match(err.message, /servidor ocupado/); // "pt / en": the UI language's half (pt in tests)
   assert.equal(err.body.retry_after, 0.02);
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(calls.length, 2);
@@ -263,6 +282,93 @@ await ok("apiStream: an HTTP error carries the worker's message; an abort stays 
   await tick();
   last().reject(new TypeError("Failed to fetch"));
   assert.equal((await r.catch((e) => e)).kind, "offline");
+});
+
+// Panel resilience (bindView): retry once, last good answer, link health.
+const hooks = () => {
+  const log: { stale: any[]; reloads: number } = { stale: [], reloads: 0 };
+  return { log, h: { stale: (i: any) => log.stale.push(i), reload: () => { log.reloads++; } } };
+};
+
+await ok("a bound GET is retried once after a 5xx, never after a 4xx", async () => {
+  const ctrl = new AbortController();
+  const { h } = hooks();
+  dev.bindView(ctrl.signal, h);
+  const p = api("/api/r5", { signal: ctrl.signal });
+  calls[0].resolve(json({ error: "boom" }, 500));
+  await until(() => calls.length === 2);
+  calls[1].resolve(json({ ok: 1 }));
+  assert.deepEqual(await p, { ok: 1 });
+  const q = api("/api/r4", { signal: ctrl.signal });
+  calls[2].resolve(json({ error: "nope" }, 404));
+  assert.equal((await q.catch((e) => e)).status, 404);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(calls.length, 3);
+});
+
+await ok("a bound GET that still fails serves the last good answer and marks the panel stale", async () => {
+  const c1 = new AbortController();
+  dev.bindView(c1.signal, hooks().h);
+  const a = api("/api/lg", { signal: c1.signal });
+  calls[0].resolve(json({ v: 1 }));
+  assert.deepEqual(await a, { v: 1 });
+  const c2 = new AbortController();
+  const { log, h } = hooks();
+  dev.bindView(c2.signal, h);
+  dev.viewSettled(c2.signal);
+  const b = api("/api/lg", { signal: c2.signal });
+  calls[1].reject(new TypeError("Failed to fetch"));
+  await until(() => calls.length === 3);
+  calls[2].resolve(json({ error: "x" }, 502));
+  assert.deepEqual(await b, { v: 1 });
+  assert.equal(log.stale.length, 1);
+  assert.equal(log.stale[0].error, "x");
+  // without a last good copy the error is thrown, with its message
+  const c = api("/api/lg-none", { signal: c2.signal });
+  calls[3].resolve(json({ error: "y" }, 500));
+  await until(() => calls.length === 5);
+  calls[4].resolve(json({ error: "y" }, 500));
+  assert.equal((await c.catch((e) => e)).message, "y");
+});
+
+await ok("first render: a slow GET with a last good copy resolves with it, then reload() once the fresh one is in", async () => {
+  const c1 = new AbortController();
+  dev.bindView(c1.signal, hooks().h);
+  const a = api("/api/slowlg", { signal: c1.signal });
+  calls[0].resolve(json({ v: "old" }));
+  await a;
+  const c2 = new AbortController();
+  const { log, h } = hooks();
+  dev.bindView(c2.signal, h);
+  const b = api("/api/slowlg", { signal: c2.signal });
+  assert.deepEqual(await b, { v: "old" }); // after STALE_AFTER_MS
+  assert.equal(log.stale.length, 1);
+  assert.equal(log.reloads, 0);
+  calls[1].resolve(json({ v: "new" }));
+  await until(() => log.reloads === 1);
+  assert.equal(log.reloads, 1);
+  // the re-render reuses the fresh answer without fetching
+  const c3 = new AbortController();
+  dev.bindView(c3.signal, hooks().h, { reuseMs: 15_000 });
+  assert.deepEqual(await api("/api/slowlg", { signal: c3.signal }), { v: "new" });
+  assert.equal(calls.length, 2);
+});
+
+await ok("an unbound GET is not retried and does not use the last good answer", async () => {
+  const p = api("/api/lg");
+  calls[0].resolve(json({ error: "z" }, 500));
+  assert.equal((await p.catch((e) => e)).message, "z");
+  assert.equal(calls.length, 1);
+});
+
+await ok("link health: unreachable is down, failures degrade, good answers recover", async () => {
+  const off = api("/api/h1");
+  calls[0].reject(new TypeError("Failed to fetch"));
+  await off.catch(() => {});
+  assert.equal(dev.linkHealth().state, "down");
+  for (let i = 0; i < 4; i++) { const p = api(`/api/h-ok${i}`); last().resolve(json({})); await p; }
+  assert.equal(dev.linkHealth().state, "degraded"); // still failures in the last minute
+  assert.ok(dev.linkHealth().failures >= 1);
 });
 
 await tick();

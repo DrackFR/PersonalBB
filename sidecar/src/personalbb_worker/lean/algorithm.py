@@ -609,7 +609,7 @@ class QCAlgorithm(Pascal):
         if sec is None and self._bt is not None and self._bt._options is not None and key(symbol) in self._bt._options.meta:
             sec = self._bt._options.ensure_contract_security(symbol)
         if sec is None:
-            raise KeyError(f"{symbol}: not subscribed (add_equity / add_forex / add_crypto first)")
+            raise KeyError(f"{symbol}: not subscribed (add_equity, add_forex or add_crypto first)")
         o = Order(0, sec.symbol, float(quantity), order_type, self._time, tag, properties, **kw)
         return self._bt.submit(o)
 

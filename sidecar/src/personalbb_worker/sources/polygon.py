@@ -38,7 +38,7 @@ def _key() -> str:
     k = config.POLYGON_API_KEY
     if not k:
         raise SourceError(SOURCE, "POLYGON_API_KEY não definido — crie uma chave gratuita em massive.com (Polygon.io) "
-                                  "e salve em SOURCES")
+                                  "e salve em SOURCES / POLYGON_API_KEY not set — create a free key at massive.com (Polygon.io) and save it in SOURCES")
     return k
 
 
@@ -56,7 +56,7 @@ def _slot() -> None:
                 return
             wait = 60 - (now - _calls[0])
         if wait > BLOCK_UP_TO:
-            err = SourceError(SOURCE, f"limite do plano gratuito ({RPM} requisições/min) — tente em {wait:.0f} s")
+            err = SourceError(SOURCE, f"limite do plano gratuito ({RPM} requisições/min) — tente em {wait:.0f} s / free-plan limit ({RPM} requests/min) — try again in {wait:.0f} s")
             err.retry_after = wait
             raise err
         time.sleep(wait)
@@ -86,7 +86,7 @@ def _get(path: str, params: dict | None = None):
         if isinstance(d, dict) and d.get("status") in ("ERROR", "NOT_AUTHORIZED"):
             raise SourceError(SOURCE, str(d.get("error") or d.get("message") or d["status"])[:300])
         return d
-    raise last or SourceError(SOURCE, "sem resposta")
+    raise last or SourceError(SOURCE, "sem resposta / no response")
 
 
 def _paged(path: str, params: dict, max_pages: int = 5) -> list[dict]:
@@ -167,5 +167,5 @@ def splits(symbol: str) -> list[tuple]:
 def test() -> str:
     rows = daily("AAPL", date.today() - timedelta(days=10))
     if not rows:
-        raise SourceError(SOURCE, "AAPL sem barras nos últimos 10 dias")
+        raise SourceError(SOURCE, "AAPL sem barras nos últimos 10 dias / AAPL has no bars in the last 10 days")
     return f"AAPL {rows[-1][4]} em {rows[-1][0]} · plano gratuito: {RPM} req/min"

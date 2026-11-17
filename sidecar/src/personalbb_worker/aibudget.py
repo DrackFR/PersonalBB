@@ -233,7 +233,7 @@ def save_limits(body: dict, cur: dict) -> None:
               "background_usd": "limite diário em segundo plano (US$)", "report_usd": "limite por relatório (US$)"}
     if "background_enabled" in body:
         if not isinstance(body["background_enabled"], bool):
-            raise ValueError("background_enabled: true ou false")
+            raise ValueError("background_enabled: true ou false / background_enabled: true or false")
         cur["background_enabled"] = body["background_enabled"]
     for k, (lo, hi) in LIMIT_RANGES.items():
         if k not in body:
@@ -241,9 +241,9 @@ def save_limits(body: dict, cur: dict) -> None:
         try:
             v = float(body[k])
         except (TypeError, ValueError):
-            raise ValueError(f"{labels[k]}: número inválido") from None
+            raise ValueError(f"{labels[k]}: número inválido / {labels[k]}: invalid number") from None
         if not math.isfinite(v) or not lo <= v <= hi:
-            raise ValueError(f"{labels[k]} entre {lo:g} e {hi:g}")
+            raise ValueError(f"{labels[k]} entre {lo:g} e {hi:g} / {labels[k]} must be between {lo:g} and {hi:g}")
         cur[k] = int(v) if k == "max_output_tokens" else v
 
 
@@ -643,7 +643,7 @@ class Run:
         if not math.isfinite(c) or c <= 0:
             raise ValueError("teto da execução deve ser positivo / run ceiling must be positive")
         if feature_class not in FEATURE_CLASSES:
-            raise ValueError(f"classe de recurso desconhecida: {feature_class}")
+            raise ValueError(f"classe de recurso desconhecida: {feature_class} / unknown feature class: {feature_class}")
         self.id, self.ceiling, self.label, self.feature_class = uuid.uuid4().hex, c, str(label or "")[:80], feature_class
 
     def totals(self) -> dict:
@@ -674,7 +674,7 @@ def reserve(feature: str, body: dict, ref: str | None = None, turn: float | None
     from . import ai
     fclass = feature_class or (run.feature_class if run is not None else INTERACTIVE)
     if fclass not in FEATURE_CLASSES:
-        raise ValueError(f"classe de recurso desconhecida: {fclass}")
+        raise ValueError(f"classe de recurso desconhecida: {fclass} / unknown feature class: {fclass}")
     s = ai.settings()
     lim = limits(s)
     if fclass == BACKGROUND and not lim["background_enabled"]:

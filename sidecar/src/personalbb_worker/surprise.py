@@ -785,11 +785,11 @@ def h_overview(q):
 def h_history(q):
     ind = (q.get("ind") or "").strip()
     if not ind:
-        raise ValueError("ind= obrigatório (ex.: BR:IPCA, US:CPI)")
+        raise ValueError("ind= obrigatório (ex.: BR:IPCA, US:CPI) / ind= is required (e.g. BR:IPCA, US:CPI)")
     conn = _db()
     rows = history(conn, ind)
     if not rows:
-        raise LookupError(f"sem divulgações registradas de {ind}")
+        raise LookupError(f"sem divulgações registradas de {ind} / no recorded releases for {ind}")
     with_s = [r["s"] for r in rows if r["s"] is not None]
     return {"indicator": ind, "rows": rows, "n": len(rows), "n_surprise": len(with_s), "sd_all": sample_sd(with_s),
             "capture": _capture_info(conn), **_meta()}
@@ -798,13 +798,13 @@ def h_history(q):
 def h_reaction(q):
     ind = (q.get("ind") or "").strip()
     if not ind:
-        raise ValueError("ind= obrigatório (ex.: BR:IPCA, US:CPI)")
+        raise ValueError("ind= obrigatório (ex.: BR:IPCA, US:CPI) / ind= is required (e.g. BR:IPCA, US:CPI)")
     assets = [a.strip().upper() for a in (q.get("assets") or ",".join(DEFAULT_ASSETS)).split(",") if a.strip()][:8]
     if not assets:
-        raise ValueError("assets= vazio")
+        raise ValueError("assets= vazio / assets= is empty")
     for a in assets:
         if a not in ASSETS and not re.match(r"^[A-Z0-9._^=\-]{1,24}$", a):
-            raise ValueError(f"ativo inválido: {a}")
+            raise ValueError(f"ativo inválido: {a} / invalid asset: {a}")
     conn = _db()
     rows = [r for r in history(conn, ind) if r["s"] is not None and _parse(r["cutoff_at"]) <= now_utc()]
     if not rows:

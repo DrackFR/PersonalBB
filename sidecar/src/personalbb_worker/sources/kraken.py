@@ -33,13 +33,13 @@ net.MIN_INTERVAL.setdefault(SOURCE, 1.0)
 def _result(d):
     """The payload's "result", or SourceError for Kraken's {"error": [...]} answers."""
     if not isinstance(d, dict):
-        raise SourceError(SOURCE, f"resposta inesperada: {str(d)[:120]}")
+        raise SourceError(SOURCE, f"resposta inesperada: {str(d)[:120]} / unexpected response: {str(d)[:120]}")
     errs = d.get("error") or []
     if errs:
         raise SourceError(SOURCE, "; ".join(str(e) for e in errs)[:300])
     res = d.get("result")
     if not isinstance(res, dict):
-        raise SourceError(SOURCE, f"resposta sem 'result': {str(d)[:120]}")
+        raise SourceError(SOURCE, f"resposta sem 'result': {str(d)[:120]} / response without 'result': {str(d)[:120]}")
     return res
 
 
@@ -75,7 +75,7 @@ def kraken_pair(pair: str) -> str:
     unreachable; an unknown pair raises SourceError (Kraken does not list it)."""
     pair = pair.upper()
     if "-" not in pair:
-        raise SourceError(SOURCE, f"par inválido: {pair} (use BASE-COTAÇÃO, ex.: BTC-USD)")
+        raise SourceError(SOURCE, f"par inválido: {pair} (use BASE-COTAÇÃO, ex.: BTC-USD) / invalid pair: {pair} (use BASE-QUOTE, e.g. BTC-USD)")
     try:
         table = _pairs()
     except SourceError:
@@ -83,7 +83,7 @@ def kraken_pair(pair: str) -> str:
         return f"{_REVERSE.get(base, base)}{_REVERSE.get(quote, quote)}"
     hit = table.get(pair)
     if not hit:
-        raise SourceError(SOURCE, f"par {pair} não listado na Kraken")
+        raise SourceError(SOURCE, f"par {pair} não listado na Kraken / pair {pair} not listed on Kraken")
     return hit[1]
 
 
@@ -93,7 +93,7 @@ def parse_ohlc(d: dict) -> list[tuple]:
     res = _result(d)
     rows = next((v for k, v in res.items() if k != "last" and isinstance(v, list)), None)
     if rows is None:
-        raise SourceError(SOURCE, "resposta OHLC sem candles")
+        raise SourceError(SOURCE, "resposta OHLC sem candles / OHLC response without candles")
     return [(datetime.fromtimestamp(int(r[0]), timezone.utc).date().isoformat(), float(r[1]), float(r[2]),
              float(r[3]), float(r[4]), float(r[6])) for r in rows]
 
@@ -112,7 +112,7 @@ def parse_ticker(d: dict, pair: str) -> dict:
     res = _result(d)
     t = next(iter(res.values()), None)
     if not t:
-        raise SourceError(SOURCE, f"ticker vazio para {pair}")
+        raise SourceError(SOURCE, f"ticker vazio para {pair} / empty ticker for {pair}")
     last, opened = float(t["c"][0]), float(t["o"])
     return {"pair": pair.upper(), "price": last, "bid": float(t["b"][0]), "ask": float(t["a"][0]),
             "open": opened, "high24": float(t["h"][1]), "low24": float(t["l"][1]), "volume24": float(t["v"][1]),

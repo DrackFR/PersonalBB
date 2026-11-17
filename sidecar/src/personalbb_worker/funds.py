@@ -59,12 +59,12 @@ def metrics_of(f: dict) -> dict:
 def screen_list(rows: list[dict], expr: str, policy: str = "exclude") -> dict:
     """screen.py grammar over brapi catalogue values (same coverage / missing-policy semantics as FIIS)."""
     if policy not in ("exclude", "fail"):
-        raise ValueError("policy deve ser exclude ou fail")
+        raise ValueError("policy deve ser exclude ou fail / policy must be exclude or fail")
     p = screen.Parser(screen.tokenize(expr))
     tree = p.parse()
     unknown = screen.names(tree) - set(SCREEN_FIELDS)
     if unknown:
-        raise ValueError(f"métrica desconhecida: {', '.join(sorted(unknown))}. Disponíveis: {', '.join(SCREEN_FIELDS)}")
+        raise ValueError(f"métrica desconhecida: {', '.join(sorted(unknown))}. Disponíveis: {', '.join(SCREEN_FIELDS)} / unknown metric: {', '.join(sorted(unknown))}. Available: {', '.join(SCREEN_FIELDS)}")
     coverage = [{"criterion": node[4], "total": len(rows),
                  "available": sum(1 for f in rows if all(metrics_of(f).get(x) is not None for x in screen.names(node)))}
                 for node in p.comparisons]
@@ -95,7 +95,7 @@ def fund_list(asset_type: str = "fiinfra", expr: str | None = None, policy: str 
               listed: bool = True, limit: int = 500, force: bool = False) -> dict:
     asset_type = (asset_type or "fiinfra").lower()
     if asset_type not in brapi_funds.TYPES:
-        raise ValueError(f"tipo deve ser um de {', '.join(brapi_funds.TYPES)}")
+        raise ValueError(f"tipo deve ser um de {', '.join(brapi_funds.TYPES)} / type must be one of {', '.join(brapi_funds.TYPES)}")
     if config.MODE == "fixtures":
         lst = {"funds": brapi_funds.fixture_list(asset_type), "source": fixtures.SOURCE, "ingested_at": None,
                "stale": False, "truncated": False}
@@ -157,7 +157,7 @@ def build(symbol: str, reg: dict, ind: dict | None, divs: list[dict] | None, nav
 def detail(symbol: str, force: bool = False, asof: date | None = None) -> dict:
     symbol = symbol.upper()
     if not _TICKER.match(symbol):
-        raise ValueError(f"{symbol} não parece um ticker de fundo listado (ex.: JURO11)")
+        raise ValueError(f"{symbol} não parece um ticker de fundo listado (ex.: JURO11) / {symbol} does not look like a listed fund ticker (e.g. JURO11)")
     asof = asof or date.today()
     if config.MODE == "fixtures" or symbol in _FIX_SYMBOLS:
         B = brapi_funds
@@ -168,7 +168,7 @@ def detail(symbol: str, force: bool = False, asof: date | None = None) -> dict:
     reg = brapi_funds.registry(symbol, force)  # TokenMissing / LookupError / SourceError propagate
     typ = reg["data"].get("asset_type")
     if typ == "fii":
-        raise ValueError(f"{symbol} é FII: use {symbol} FII")
+        raise ValueError(f"{symbol} é FII: use {symbol} FII / {symbol} is a REIT: use {symbol} FII")
     errors, srcs = [], {"cadastro": {"source": reg["source"], "ingested_at": reg["ingested_at"], "stale": reg["stale"]}}
 
     def attempt(name, fn):

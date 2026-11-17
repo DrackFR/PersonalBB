@@ -205,11 +205,11 @@ def _parse_bbox(s: str | None) -> tuple[float, float, float, float]:
     try:
         south, west, north, east = (float(x) for x in s.split(","))
     except ValueError:
-        raise ValueError("bbox = sul,oeste,norte,leste em graus decimais") from None
+        raise ValueError("bbox = sul,oeste,norte,leste em graus decimais / bbox = south,west,north,east in decimal degrees") from None
     if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):
-        raise ValueError("bbox inválido (sul < norte, oeste < leste; sem cruzar o antimeridiano)")
+        raise ValueError("bbox inválido (sul < norte, oeste < leste; sem cruzar o antimeridiano) / invalid bbox (south < north, west < east; not crossing the antimeridian)")
     if north - south > MAX_SPAN or east - west > MAX_SPAN:
-        raise ValueError(f"área grande demais (máx. {MAX_SPAN:.0f}° por lado) — aproxime o mapa")
+        raise ValueError(f"área grande demais (máx. {MAX_SPAN:.0f}° por lado) — aproxime o mapa / area too large (max. {MAX_SPAN:.0f}° per side) — zoom the map in")
     return south, west, north, east
 
 
@@ -276,7 +276,7 @@ def region(q: dict) -> dict:
     """GET /api/air/aircraft?bbox=s,w,n,e&src=adsblol|opensky"""
     p = (q.get("src") or DEFAULT_PROVIDER).lower()
     if p not in PROVIDERS:
-        raise ValueError(f"fonte desconhecida: {p} (adsblol | opensky)")
+        raise ValueError(f"fonte desconhecida: {p} (adsblol | opensky) / unknown source: {p} (adsblol | opensky)")
     bbox = _snap(*_parse_bbox(q.get("bbox")))
     meta = PROVIDERS[p]
     base = {"provider": p, "source": meta["label"], "licence": meta["licence"], "bbox": bbox}
@@ -345,10 +345,10 @@ def classify(ident: str, kind: str | None = None) -> tuple[str, str]:
         raise ValueError("kind = icao24 | callsign")
     if kind == "icao24" or (not kind and re.fullmatch(r"[0-9A-F]{6}", s)):
         if not re.fullmatch(r"[0-9A-F]{6}", s):
-            raise ValueError("ICAO24 = 6 dígitos hexadecimais, ex.: E49EC9")
+            raise ValueError("ICAO24 = 6 dígitos hexadecimais, ex.: E49EC9 / ICAO24 = 6 hexadecimal digits, e.g. E49EC9")
         return s.lower(), "icao24"
     if not re.fullmatch(r"[A-Z0-9]{2,8}", s):
-        raise ValueError("indicativo (callsign) = 2 a 8 letras/dígitos, ex.: TAM3695")
+        raise ValueError("indicativo (callsign) = 2 a 8 letras/dígitos, ex.: TAM3695 / callsign = 2 to 8 letters/digits, e.g. TAM3695")
     return s, "callsign"
 
 
@@ -428,7 +428,7 @@ def watch_edit(body: dict) -> dict:
         n = conn.execute("SELECT COUNT(*) AS n FROM air_watch").fetchone()["n"]
         exists = conn.execute("SELECT 1 FROM air_watch WHERE ident=?", (ident,)).fetchone()
         if n >= MAX_WATCH and not exists:
-            raise ValueError(f"lista cheia ({MAX_WATCH})")
+            raise ValueError(f"lista cheia ({MAX_WATCH}) / list full ({MAX_WATCH})")
         label = str(body.get("label") or "").strip()[:60] or None
         conn.execute("INSERT OR REPLACE INTO air_watch VALUES (?,?,?,coalesce((SELECT added_at FROM air_watch WHERE ident=?),?))",
                      (ident, kind, label, ident, now_iso()))
@@ -444,7 +444,7 @@ def trail(q: dict, icao24: str) -> dict:
     try:
         hours = min(max(float(q.get("hours") or TRAIL_HOURS), 0.1), TRAIL_HOURS)
     except ValueError:
-        raise ValueError("hours deve ser um número") from None
+        raise ValueError("hours deve ser um número / hours must be a number") from None
     pts = [dict(r) for r in _db().execute(
         "SELECT ts, lat, lon, alt_m, gs_ms, track, on_ground, callsign, source FROM air_track "
         "WHERE icao24=? AND ts >= ? ORDER BY ts", (ic, time.time() - hours * 3600)).fetchall()]

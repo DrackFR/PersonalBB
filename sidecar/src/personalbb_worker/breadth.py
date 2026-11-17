@@ -656,7 +656,7 @@ def universe(index: str | None, tickers: list[str] | None, sector: str | None) -
                 rows.append({"ticker": t, "name": sec.get("name"), "sector": None, "sector_id": None, "weight": None})
         skipped = [t.upper() for t in tickers if t.strip() and ("." in t or t.startswith("^"))]
         if not rows:
-            raise ValueError("nenhum ticker da B3 na lista (BRDTH só cobre ações da B3)")
+            raise ValueError("nenhum ticker da B3 na lista (BRDTH só cobre ações da B3) / no B3 ticker in the list (BRDTH only covers B3 stocks)")
         return {"kind": "list", "code": "LIST", "name": "Lista", "rows": rows[:MAX_TICKERS], "skipped": skipped,
                 "portfolio_date": None, "stale": False}
     memb = members.members(index or "IBOV")
@@ -673,7 +673,7 @@ def universe(index: str | None, tickers: list[str] | None, sector: str | None) -
         rows = [r for r in rows if r["sector_id"] == sid]
         if not rows:
             raise ValueError(f"setor {sector} sem membros em {memb['index']} — use um de "
-                             f"{', '.join(s[0] for s in sectors)}")
+                             f"{', '.join(s[0] for s in sectors)} / sector {sector} has no members in {memb['index']}; use one of {', '.join(s[0] for s in sectors)}")
         out.update(kind="sector", sector=sid, sector_name=rows[0]["sector"], sector_name_en=rows[0]["sector_en"])
     out["rows"] = rows[:MAX_TICKERS]
     return out

@@ -28,7 +28,7 @@ def closes(ticker: str) -> tuple[dict[str, float], str]:
     t = ticker.upper()
     if t.startswith("^"):
         if not config.BRAPI_TOKEN:
-            raise SourceError("brapi", "índices (^BVSP) exigem token brapi")
+            raise SourceError("brapi", "índices (^BVSP) exigem token brapi / indices (^BVSP) require a brapi token")
         stamp = store.kv_get(f"index:{t}")
         if not stamp or time.time() - float(stamp) > 6 * 3600:
             params = urllib.parse.urlencode({"range": "max", "interval": "1d", "token": config.BRAPI_TOKEN})
@@ -68,7 +68,7 @@ def h_beta(q, ticker):
 def h_corr(q):
     tickers = [t.strip().upper() for t in (q.get("tickers") or "").replace(" ", ",").split(",") if t.strip()][:20]
     if len(tickers) < 2:
-        raise ValueError("informe pelo menos 2 tickers")
+        raise ValueError("informe pelo menos 2 tickers / provide at least 2 tickers")
     period = (q.get("period") or "1Y").upper()
     freq = (q.get("freq") or "D").upper()
     series, errors = {}, {}
@@ -196,7 +196,7 @@ def corr_pair(a: dict[str, float], b: dict[str, float], freq: str, since: str, w
         lb = resample_last({d: b[d] for d in good}, freq)
     dates = sorted(set(la) & set(lb))
     if len(dates) < 9:
-        raise ValueError(f"poucos pontos em comum ({max(0, len(dates) - 1)} retornos) — aumente o período ou use frequência diária")
+        raise ValueError(f"poucos pontos em comum ({max(0, len(dates) - 1)} retornos) — aumente o período ou use frequência diária / too few common points ({max(0, len(dates) - 1)} returns) — extend the period or use daily frequency")
     ra = [math.log(la[y] / la[x]) for x, y in zip(dates, dates[1:])]
     rb = [math.log(lb[y] / lb[x]) for x, y in zip(dates, dates[1:])]
     rdates = dates[1:]
@@ -228,7 +228,7 @@ def corr_pair(a: dict[str, float], b: dict[str, float], freq: str, since: str, w
         "beta": g("beta"), "alpha": g("alpha"), "alpha_ann": g("alpha_ann"), "r2": g("r2"), "se_beta": g("se_beta"), "t_beta": g("t_beta"),
         "vol_a": _sd(ra) * math.sqrt(per_year), "vol_b": _sd(rb) * math.sqrt(per_year),
         "level_corr": pearson(lv_a, lv_b), "level_n": len(dates),
-        "level_warning": "ρ de níveis: séries com tendência correlacionam por construção (regressão espúria) — use ρ dos retornos",
+        "level_warning": "ρ de níveis: séries com tendência correlacionam por construção (regressão espúria) — use ρ dos retornos / levels ρ: trending series correlate by construction (spurious regression) — use returns ρ",
         "ret_a": ta, "ret_b": tb, "rel": (1 + ta) / (1 + tb) - 1,
         "window": w, "rolling": roll,
         "scatter": [{"date": d, "x": x, "y": y} for d, x, y in zip(rdates, rb, ra)] if meaningful else [],
@@ -263,7 +263,7 @@ def h_corr_pair(q):
     """GET /api/corr/pair?a=PETR4&b=BRENT.CMD&period=2Y&freq=D&window=63"""
     a, b = (q.get("a") or "").strip().upper(), (q.get("b") or "").strip().upper()
     if not a or not b:
-        raise ValueError("informe a e b (ex.: a=PETR4&b=BRENT.CMD)")
+        raise ValueError("informe a e b (ex.: a=PETR4&b=BRENT.CMD) / provide a and b (e.g. a=PETR4&b=BRENT.CMD)")
     period = (q.get("period") or "2Y").upper()
     freq = (q.get("freq") or "D").upper()
     if period not in PAIR_PERIODS or freq not in FREQS:

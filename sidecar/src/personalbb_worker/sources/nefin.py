@@ -41,7 +41,7 @@ def _number(s: str) -> float | None:
     try:
         x = float(s.replace(",", ".")) if s.count(",") == 1 and "." not in s else float(s)
     except ValueError:
-        raise SourceError(SOURCE, f"valor não numérico no arquivo de fatores: {s[:20]!r}") from None
+        raise SourceError(SOURCE, f"valor não numérico no arquivo de fatores: {s[:20]!r} / non-numeric value in the factors file: {s[:20]!r}") from None
     return x if math.isfinite(x) else None
 
 
@@ -53,7 +53,7 @@ def _day(s: str) -> str:
             return date(int(y), int(m), int(d)).isoformat()
         return date.fromisoformat(s[:10]).isoformat()
     except ValueError:
-        raise SourceError(SOURCE, f"data inválida no arquivo de fatores: {s[:20]!r}") from None
+        raise SourceError(SOURCE, f"data inválida no arquivo de fatores: {s[:20]!r} / invalid date in the factors file: {s[:20]!r}") from None
 
 
 def parse(data: bytes) -> dict:
@@ -63,11 +63,11 @@ def parse(data: bytes) -> dict:
     reader = csv.reader(io.StringIO(text), delimiter=";" if first.count(";") > first.count(",") else ",")
     header = [h.strip().strip('"').lower() for h in next(reader, [])]
     if "date" not in header:
-        raise SourceError(SOURCE, "formato do arquivo de fatores mudou: sem a coluna Date")
+        raise SourceError(SOURCE, "formato do arquivo de fatores mudou: sem a coluna Date / factors file format changed: no Date column")
     cols = {HEADER[h]: i for i, h in enumerate(header) if h in HEADER}
     missing = [s for s in SERIES if s not in cols]
     if missing:
-        raise SourceError(SOURCE, f"formato do arquivo de fatores mudou: faltam {', '.join(missing)}")
+        raise SourceError(SOURCE, f"formato do arquivo de fatores mudou: faltam {', '.join(missing)} / factors file format changed: missing {', '.join(missing)}")
     i_date = header.index("date")
     by_day: dict[str, list[float | None]] = {}
     for row in reader:
@@ -75,12 +75,12 @@ def parse(data: bytes) -> dict:
             continue
         by_day[_day(row[i_date])] = [_number(row[cols[s]]) for s in SERIES]
     if not by_day:
-        raise SourceError(SOURCE, "arquivo de fatores vazio")
+        raise SourceError(SOURCE, "arquivo de fatores vazio / empty factors file")
     dates = sorted(by_day)
     out = {"dates": dates, **{s: [by_day[d][k] for d in dates] for k, s in enumerate(SERIES)}}
     rf = sorted(abs(x) for x in out["RF"] if x is not None)
     if rf and rf[len(rf) // 2] > 0.005:  # a daily rate above 0.5% means percent units, not fractions: refuse to guess
-        raise SourceError(SOURCE, "escala inesperada no arquivo de fatores (esperava frações diárias)")
+        raise SourceError(SOURCE, "escala inesperada no arquivo de fatores (esperava frações diárias) / unexpected scale in the factors file (expected daily fractions)")
     return out
 
 

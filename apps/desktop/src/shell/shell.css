@@ -9,7 +9,7 @@
 #wstabs { flex: none; display: flex; }
 #wstabs:empty { display: none; }
 
-/* ==== command row (user reference 23): "> / TO OPEN SEARCH" at the left, ☆ + green shortcut buttons centred ======= */
+/* ==== command row (user reference 23): "> / TO OPEN SEARCH" at the left, ☆ + neutral shortcut buttons centred ======= */
 #topbar { flex: 0 0 28px; display: flex; align-items: stretch; min-width: 0; padding: 0 8px 0 8px; background: var(--bg-topbar); }
 .tb-root { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(180px, 1fr) auto minmax(0, 1fr); align-items: center;
   gap: 12px; font: var(--fs)/1 var(--mono); color: var(--text-primary); }
@@ -85,6 +85,8 @@
 .ws-empty kbd { font: var(--fs-xs)/1 var(--sans); padding: 2px 5px; border: 1px solid var(--border-strong); border-radius: var(--r-xs);
   background: var(--bg-raised); color: var(--text-secondary); }
 .ws-ex { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 18px; }
+/* panels open but none on the desk (panels.ts checkDesk): above every window, on the desk's own background */
+.ws-empty.ws-lost { z-index: 100000; background: var(--bg-desk); }
 
 /* ==== free windows (the visible resize grip; panel.css may restyle these) ======================================== */
 :where(.panel.floating) { box-shadow: var(--shadow-window); }

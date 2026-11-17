@@ -73,9 +73,9 @@ def resolve(sym: str) -> dict:
     """{"coin", "dex", "symbol"} of the Hyperliquid perp behind a typed id; LookupError when none."""
     s = sym.strip().upper()
     if not s:
-        raise ValueError("informe um símbolo (ex.: HL-BTC.PERP DOM)")
+        raise ValueError("informe um símbolo (ex.: HL-BTC.PERP DOM) / enter a symbol (e.g. HL-BTC.PERP DOM)")
     if config.MODE == "fixtures":
-        raise LookupError(f"{s}: modo fixtures — só {fixtures.TICKER} (livro sintético) é servido; a Hyperliquid não é chamada")
+        raise LookupError(f"{s}: modo fixtures — só {fixtures.TICKER} (livro sintético) é servido; a Hyperliquid não é chamada / {s}: fixtures mode — only {fixtures.TICKER} (synthetic book) is served; Hyperliquid is not called")
     with _lock:
         hit = _resolved.get(s)
     if hit and time.time() - hit[0] < RESOLVE_TTL:
@@ -89,7 +89,7 @@ def resolve(sym: str) -> dict:
     if crypto:
         name, dex = head, ""  # BTC-USD.CRYPTO → the main DEX perp of BTC
     elif rest and head == "PM":
-        raise LookupError(f"{s}: o livro da Polymarket Perps não está disponível aqui — DOM/TAS cobrem {SUPPORTED}")
+        raise LookupError(f"{s}: o livro da Polymarket Perps não está disponível aqui — DOM/TAS cobrem {SUPPORTED} / {s}: the Polymarket Perps book is not available here — DOM/TAS cover {SUPPORTED}")
     elif rest and head == "HL":
         name, dex = rest, ""
     elif rest and head.lower() in hl.perp_dexs():
@@ -99,7 +99,9 @@ def resolve(sym: str) -> dict:
     r = _find(name, dex)
     if not r:
         where = "na Hyperliquid" if dex is None else f"no DEX {dex or 'principal'} da Hyperliquid"
-        raise LookupError(f"{s}: nenhum perpétuo listado {where} — DOM/TAS cobrem {SUPPORTED}")
+        where_en = "on Hyperliquid" if dex is None else f"on the {dex or 'main'} DEX of Hyperliquid"
+        raise LookupError(f"{s}: nenhum perpétuo listado {where} — DOM/TAS cobrem {SUPPORTED}"
+                          f" / {s}: no perpetual listed {where_en} — DOM/TAS cover {SUPPORTED}")
     out = {"coin": r["coin"], "dex": r["dex"], "symbol": r["symbol"]}
     with _lock:
         _resolved[s] = (time.time(), out)
@@ -304,7 +306,7 @@ def _int(raw, default: int, lo: int, hi: int) -> int:
     try:
         v = int(raw)
     except (TypeError, ValueError):
-        raise ValueError(f"número inteiro esperado: {raw!r}") from None
+        raise ValueError(f"número inteiro esperado: {raw!r} / integer expected: {raw!r}") from None
     return max(lo, min(hi, v))
 
 

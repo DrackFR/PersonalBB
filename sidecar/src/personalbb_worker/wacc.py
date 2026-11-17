@@ -121,7 +121,7 @@ def _num(v) -> float | None:
     try:
         return float(str(v).replace(",", "."))
     except ValueError:
-        raise ValueError(f"valor inválido: {v}")
+        raise ValueError(f"valor inválido: {v} / invalid value: {v}")
 
 
 # ------------------------------------------------------------------ default inputs (network)
@@ -136,7 +136,7 @@ def _rates_br(out: dict, errors: dict) -> None:
         c = curves.br_curve()
         vertices = [(r["du"], r["rate"] / 100) for r in c["di"]]
         if not vertices:
-            raise LookupError("curva DI1 vazia")
+            raise LookupError("curva DI1 vazia / empty DI1 curve")
         du = min(2520, vertices[-1][0])
         rf = futures.interp_flat_forward(vertices, du)
         out["rf"] = _inp(rf * 100 if rf is not None else None,
@@ -158,7 +158,7 @@ def _rates_us(out: dict, errors: dict) -> None:
         c = curves.us_curve()
         ten = next((x for x in c["tenors"] if x["years"] == 10), None)
         if not ten or ten.get("now") is None:
-            raise LookupError("sem taxa de 10 anos na curva do Treasury")
+            raise LookupError("sem taxa de 10 anos na curva do Treasury / no 10-year rate in the Treasury curve")
         out["rf"] = _inp(ten["now"], "US Treasury 10 anos (par yield)", c.get("date"))
         if ten.get("real") is not None:
             out["rf_real"] = _inp(ten["real"], "TIPS 10 anos (par real yield)", c.get("real_date") or c.get("date"))
@@ -173,7 +173,7 @@ def _beta(ticker: str, out: dict, errors: dict) -> None:
     try:
         b = stats_api.h_beta({"period": "2Y", "freq": "W"}, ticker)
         if b.get("beta_raw") is None:
-            raise LookupError("histórico insuficiente para o beta")
+            raise LookupError("histórico insuficiente para o beta / insufficient history for beta")
         out["beta"] = _inp(b["beta_raw"], f"BETA vs {b['bench_label']}, semanal, 2 anos (MQO)", now_iso()[:10],
                            f"ajustado (Blume) {b['beta_adj']:.2f} · R² {b['r2']:.2f} · n={b['n']}" if b.get("beta_adj") is not None else None,
                            beta_adj=b.get("beta_adj"), r2=b.get("r2"), se=b.get("se_beta"), n=b.get("n"), bench=b["bench"])
@@ -210,7 +210,7 @@ def _rates_us_asof(asof: str, out: dict, errors: dict) -> None:
         nominal = [curves._ust("nominal", yy)[0] for yy in (y - 1, y)]
         rf, when = ust_on(nominal, 10, asof)
         if rf is None:
-            raise LookupError(f"sem taxa de 10 anos do Treasury até {asof}")
+            raise LookupError(f"sem taxa de 10 anos do Treasury até {asof} / no 10-year Treasury rate up to {asof}")
         out["rf"] = _hist(when, rf, "US Treasury 10 anos (par yield), arquivo diário do ano")
     except Exception as e:
         errors["rf"] = str(e)
@@ -232,7 +232,7 @@ def _rates_br_asof(asof: str, out: dict, errors: dict) -> None:
         i10 = next(i for i, (du, _) in enumerate(ca.VERTICES) if du == 2520)
         hist = [h for h in ca.history(ca._stored_di_bars()) if h["date"] <= asof and h["rates"][i10] is not None]
         if not hist:
-            raise LookupError(f"sem ajuste DI1 guardado com vértice de 10 anos até {asof} (CURVE BR guarda ~1 ano de pregões)")
+            raise LookupError(f"sem ajuste DI1 guardado com vértice de 10 anos até {asof} (CURVE BR guarda ~1 ano de pregões) / no stored DI1 settlement with a 10-year vertex up to {asof} (CURVE BR keeps ~1 year of trading days)")
         h = hist[-1]
         out["rf"] = _hist(h["date"], h["rates"][i10], "B3 DI1 pré, vértice 10 anos (2520 DU), ajustes guardados")
     except Exception as e:
@@ -247,7 +247,7 @@ def beta_asof(sec: dict[str, float], bench: dict[str, float], asof: str, period:
     xy = stats.aligned_returns({d: c for d, c in sec.items() if d <= asof}, {d: c for d, c in bench.items() if d <= asof},
                                "W", since)
     if len(xy) < BETA_MIN_WEEKS:
-        raise ValueError(f"só {len(xy)} retornos semanais até {asof} (mínimo {BETA_MIN_WEEKS})")
+        raise ValueError(f"só {len(xy)} retornos semanais até {asof} (mínimo {BETA_MIN_WEEKS}) / only {len(xy)} weekly returns up to {asof} (minimum {BETA_MIN_WEEKS})")
     return {**stats.regress(xy, stats.FREQS["W"]), "start": xy[0][0], "end": xy[-1][0]}
 
 
@@ -323,7 +323,7 @@ def closes_asof(ticker: str, asof: str) -> dict[str, float]:
     jump = next((b for a, b in zip(days, days[1:]) if not RAW_JUMP[0] <= closes[b] / closes[a] - 1 <= RAW_JUMP[1]), None)
     if jump:
         raise LookupError(f"fechamentos como negociados (COTAHIST) com salto em {jump} e sem a lista de desdobramentos: "
-                          "série não ajustável na data")
+                          f"série não ajustável na data / closes as traded (COTAHIST) with a jump at {jump} and no split list: series cannot be adjusted on that date")
     return back_adjusted(closes, [(x["ex_date"], x["rate_declared"] if x["ex_date"] in raw and x.get("rate_declared") else x["rate"])
                                   for x in divs], last_cum=True)
 
@@ -345,14 +345,14 @@ def _fin_br_asof(base: dict, asof: str, errors: dict, extra: dict) -> None:
     bal = base.get("balance") or {}
     loans, cash = bal.get("loans"), bal.get("cash")
     if loans is None:
-        errors["d"] = f"sem balanço com empréstimos e financiamentos recebido pela CVM até {asof}"
+        errors["d"] = f"sem balanço com empréstimos e financiamentos recebido pela CVM até {asof} / no balance sheet with loans and financing received by the CVM up to {asof}"
     else:
         extra["balance"] = {"date": bal.get("date"), "label": bal.get("label"), "gross_debt": loans, "cash": cash,
                             "net_debt": loans - (cash or 0), "available_at": bal.get("available_at"),
                             "source": f"CVM ITR/DFP recebidos até {asof} — BPP 2.01.04 + 2.02.01; BPA 1.01.01 + 1.01.02"}
     ann = base.get("annual") or []
     if not ann:
-        errors["kd"] = f"sem DFP recebido pela CVM até {asof}"
+        errors["kd"] = f"sem DFP recebido pela CVM até {asof} / no DFP received by the CVM up to {asof}"
         return
     a, prev = ann[-1], (ann[-2] if len(ann) > 1 else {})
     fin = a.get("fin_exp")
@@ -369,7 +369,7 @@ def defaults_asof(ticker: str, asof: str, force: bool = False, ctx: dict | None 
     t = ticker.upper()
     r = markets.route(t)
     if r is not None and r.market != "US":
-        raise ValueError(f"{t}: WACC cobre ações brasileiras e americanas")
+        raise ValueError(f"{t}: WACC cobre ações brasileiras e americanas / {t}: WACC covers Brazilian and US stocks")
     market = "US" if r else "BR"
     out, errors, extra = {}, {}, {}
     (_rates_us_asof if r else _rates_br_asof)(asof, out, errors)
@@ -389,7 +389,7 @@ def defaults_asof(ticker: str, asof: str, force: bool = False, ctx: dict | None 
         base = dcf.shares_asof(base, px)   # Brazil: units and thousands; US: splits between the cover page and the close
     if (base.get("shares") or {}).get("scale_status") == "unverified":
         errors["e"] = (f"unidade da contagem de ações não verificável em {asof} (P/VP implausível ou sem patrimônio, e sem "
-                       "lucro por ação que a confirme; ou sem a lista de desdobramentos) — informe e=")
+                       f"lucro por ação que a confirme; ou sem a lista de desdobramentos) — informe e= / unit of the share count cannot be verified at {asof} (implausible P/B or no equity, and no earnings per share to confirm it; or no split list) — provide e=")
         base = {**base, "shares": None}
     sh = base.get("shares") or {}
     if px and px.get("price") is not None and sh.get("shares"):
@@ -397,7 +397,7 @@ def defaults_asof(ticker: str, asof: str, force: bool = False, ctx: dict | None 
                          f"fechamento de {px.get('date')} ({px.get('source') or '—'}) × ações ({sh.get('source') or '—'})",
                          price=px["price"], shares=sh["shares"], shares_date=sh.get("dt_refer"))
     elif "e" not in errors:
-        errors["e"] = f"sem {'preço' if not px else 'número de ações'} até {asof} — informe e="
+        errors["e"] = f"sem {'preço' if not px else 'número de ações'} até {asof} — informe e= / no {'price' if not px else 'share count'} up to {asof} — provide e="
     if r:
         _fin_us(r, out, errors, extra, asof)
     else:
@@ -522,7 +522,7 @@ def _fin_us(r, out: dict, errors: dict, extra: dict, asof: str | None = None) ->
     try:
         row = edgar.lookup(r.symbol)
         if not row:
-            raise LookupError("ticker fora da lista da SEC")
+            raise LookupError("ticker fora da lista da SEC / ticker not in the SEC list")
         facts, _ = edgar.companyfacts(int(row["cik"]))
         gaap = (facts.get("facts") or {}).get("us-gaap") or {}
         d = us_debt(filed_by(gaap, asof) if asof else gaap)
@@ -531,7 +531,7 @@ def _fin_us(r, out: dict, errors: dict, extra: dict, asof: str | None = None) ->
         extra["kd_calc"] = {"period": d["date"], "date": d["date"], "interest": d["interest"], "account": d["interest_concept"],
                             "kd": d["kd"], "unit": "USD", "source": src, "available_at": d["available_at"]}
         if d["gross_debt"] is None:
-            errors["d"] = "dívida não encontrada no XBRL do último 10-K — informe d="
+            errors["d"] = "dívida não encontrada no XBRL do último 10-K — informe d= / debt not found in the XBRL of the latest 10-K — provide d="
     except Exception as e:
         errors["d"] = str(e)
 
@@ -542,7 +542,7 @@ def defaults(ticker: str) -> dict:
     t = ticker.upper()
     r = markets.route(t)
     if r is not None and r.market != "US":
-        raise ValueError(f"{t}: WACC cobre ações brasileiras e americanas")
+        raise ValueError(f"{t}: WACC cobre ações brasileiras e americanas / {t}: WACC covers Brazilian and US stocks")
     market = "US" if r else "BR"
     out, errors, extra = {}, {}, {}
     (_rates_us if r else _rates_br)(out, errors)
@@ -559,7 +559,7 @@ def defaults(ticker: str) -> dict:
             out["e"] = _inp(float(mcap), "valor de mercado (brapi)" if market == "BR" else "valor de mercado (Finnhub)",
                             (q.get("time") or "")[:10] or None, price=q.get("price"))
         else:
-            errors["e"] = "valor de mercado indisponível — informe e="
+            errors["e"] = "valor de mercado indisponível — informe e= / market value unavailable — provide e="
     except Exception as e:
         errors["e"] = str(e)
     (_fin_us if r else _fin_br)(r if r else t, out, errors, extra)
@@ -588,16 +588,16 @@ def check_asof(asof) -> str | None:
     try:
         d = date.fromisoformat(str(asof)[:10])
     except ValueError:
-        raise ValueError(f"asof inválido: {asof} (use AAAA-MM-DD)")
+        raise ValueError(f"asof inválido: {asof} (use AAAA-MM-DD) / invalid asof: {asof} (use YYYY-MM-DD)")
     if d > date.today():
-        raise ValueError(f"asof {d.isoformat()} está no futuro")
+        raise ValueError(f"asof {d.isoformat()} está no futuro / asof {d.isoformat()} is in the future")
     return d.isoformat()
 
 
 def check_mode(mode) -> str:
     m = (mode or "historical").lower()
     if m not in MODES:
-        raise ValueError("mode deve ser historical ou hybrid")
+        raise ValueError("mode deve ser historical ou hybrid / mode must be historical or hybrid")
     return m
 
 
@@ -698,7 +698,7 @@ def wacc(ticker: str, q: dict | None = None, base: dict | None = None, asof: str
     market = base["market"]
     basis = (q.get("debt") or "net").lower()
     if basis not in ("net", "gross"):
-        raise ValueError("debt deve ser net ou gross")
+        raise ValueError("debt deve ser net ou gross / debt must be net or gross")
     di = base["inputs"]
     bal = base.get("balance") or {}
     kc = base.get("kd_calc") or {}

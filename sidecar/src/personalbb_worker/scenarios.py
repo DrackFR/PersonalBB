@@ -211,7 +211,7 @@ def factor_levels(ids: list[str]) -> tuple[dict[str, dict[str, float]], dict[str
         got = list(pool.map(one, ids))
     lv = {k: v[0] for k, v, _ in got if v and v[0]}
     src = {k: v[1] for k, v, _ in got if v and v[0]}
-    err = {k: e or "sem dados" for k, v, e in got if not (v and v[0])}
+    err = {k: e or "sem dados / no data" for k, v, e in got if not (v and v[0])}
     return lv, src, err
 
 
@@ -303,7 +303,7 @@ def _parse_factors(q) -> list[str]:
         raise ValueError("nenhum fator selecionado / no factor selected")
     bad = [x for x in ids if x not in FIDS]
     if bad:
-        raise ValueError(f"fatores desconhecidos: {', '.join(bad)} (use {', '.join(FIDS)})")
+        raise ValueError(f"fatores desconhecidos: {', '.join(bad)} (use {', '.join(FIDS)}) / unknown factors: {', '.join(bad)} (use {', '.join(FIDS)})")
     return [f for f in FIDS if f in ids]
 
 
@@ -315,9 +315,9 @@ def _parse_shocks(q) -> dict[str, float]:
             try:
                 x = float(str(v).replace(",", "."))
             except ValueError:
-                raise ValueError(f"choque {k} inválido: {v}") from None
+                raise ValueError(f"choque {k} inválido: {v} / invalid shock {k}: {v}") from None
             if not math.isfinite(x) or abs(x) > (1000 if KIND[k] == "diff" else 90):
-                raise ValueError(f"choque {k} fora do intervalo")
+                raise ValueError(f"choque {k} fora do intervalo / shock {k} out of range")
             out[k] = x
     return out
 
@@ -337,7 +337,7 @@ def h_scen(q):
     if book["empty"]:
         return {"empty": True, "excluded": book["excluded"]}
     if not book["priced"]:
-        raise LookupError("nenhuma posição com preço")
+        raise LookupError("nenhuma posição com preço / no position with a price")
     levels, sources, ferr = factor_levels(FIDS)
     usable = [k for k in use if k in levels]
     since = since_for(window)

@@ -88,9 +88,9 @@ def _float(q: dict, key: str, default, lo: float, hi: float):
     try:
         x = float(str(v).replace(",", "."))
     except ValueError as e:
-        raise ValueError(f"{key} deve ser um número") from e
+        raise ValueError(f"{key} deve ser um número / {key} must be a number") from e
     if not lo <= x <= hi:
-        raise ValueError(f"{key} deve estar entre {lo:g} e {hi:g}")
+        raise ValueError(f"{key} deve estar entre {lo:g} e {hi:g} / {key} must be between {lo:g} and {hi:g}")
     return x
 
 
@@ -99,7 +99,7 @@ def _int(q: dict, key: str, default, lo: int, hi: int):
     if v in (None, ""):
         return default
     if not str(v).strip().isdigit() or not lo <= int(v) <= hi:
-        raise ValueError(f"{key} deve ser um inteiro entre {lo} e {hi}")
+        raise ValueError(f"{key} deve ser um inteiro entre {lo} e {hi} / {key} must be an integer between {lo} and {hi}")
     return int(v)
 
 
@@ -107,13 +107,13 @@ def params(q: dict) -> dict:
     sign = (q.get("sign") or "a").lower()
     if sign not in SIGNS:
         raise ValueError(f"sign deve ser um de {SIGNS} (a = dealers comprados em calls e vendidos em puts; "
-                         "b = o inverso; unknown = só gama bruto)")
+                         f"b = o inverso; unknown = só gama bruto) / sign must be one of {SIGNS} (a = dealers long calls and short puts; b = the opposite; unknown = raw gamma only)")
     iv = (q.get("iv") or "own").lower()
     if iv not in IV_MODES:
-        raise ValueError(f"iv deve ser um de {IV_MODES}")
+        raise ValueError(f"iv deve ser um de {IV_MODES} / iv must be one of {IV_MODES}")
     stale_iv = (q.get("stale_iv") or "drop").lower()
     if stale_iv not in STALE_IV:
-        raise ValueError(f"stale_iv deve ser um de {STALE_IV}")
+        raise ValueError(f"stale_iv deve ser um de {STALE_IV} / stale_iv must be one of {STALE_IV}")
     exp = (q.get("expiry") or "").strip()
     return {"expiry": exp, "all": exp.lower() == "all", "n": _int(q, "n", N_DEFAULT, 1, N_MAX),
             "weekly": q.get("weekly", "1") != "0", "sign": sign, "iv": iv, "stale_iv": stale_iv,
@@ -537,7 +537,7 @@ def _pick(exps: list[str], ref: str, p: dict) -> list[str]:
         return [options.pick_expiry(exps, p["expiry"] or None, ref)]
     out = [e for e in exps if e >= ref and (p["weekly"] or options.is_monthly(e))]
     if not out:
-        raise LookupError(f"nenhum vencimento {'' if p['weekly'] else 'mensal '}a partir de {ref}")
+        raise LookupError(f"nenhum vencimento {'' if p['weekly'] else 'mensal '}a partir de {ref} / no {'' if p['weekly'] else 'monthly '}expiry from {ref} onward")
     return out[:p["n"]]
 
 
@@ -606,7 +606,7 @@ def load(u: str, p: dict) -> dict:
     first_an = None
     if fixture:
         if u != fixtures.TICKER:
-            raise LookupError(f"modo fixtures: OPTA disponível só para {fixtures.TICKER}")
+            raise LookupError(f"modo fixtures: OPTA disponível só para {fixtures.TICKER} / fixtures mode: OPTA available only for {fixtures.TICKER}")
         fx = options.fixture_market()
         all_exps = fx["expirations"]
         for e in _pick(all_exps, fx["date"], p):
@@ -619,7 +619,7 @@ def load(u: str, p: dict) -> dict:
             errors.append(ex["error"])
         all_exps = ex["expirations"]
         if not all_exps:
-            raise LookupError(f"{u}: sem opções negociadas na brapi")
+            raise LookupError(f"{u}: sem opções negociadas na brapi / {u}: no options traded on brapi")
         for e in _pick(all_exps, _today().isoformat(), p):
             ch = src.chain(u, e, None, p["refresh"])
             if ch.get("error"):
@@ -639,7 +639,7 @@ def load(u: str, p: dict) -> dict:
     dates = sorted({c["date"] for c in chains if c.get("date")})
     trade_date = dates[-1] if dates else None
     if len(dates) > 1:
-        errors.append(f"cadeias com pregões diferentes ({', '.join(dates)}): cada vencimento usa o seu")
+        errors.append(f"cadeias com pregões diferentes ({', '.join(dates)}): cada vencimento usa o seu / chains with different sessions ({', '.join(dates)}): each expiry uses its own")
     if p["spot"]:
         spot, spot_src = p["spot"], "informado (spot=)"
     elif not fixture:
@@ -651,7 +651,7 @@ def load(u: str, p: dict) -> dict:
             rate = options.risk_free(p["r"], trade_date)
         except LookupError as e:
             rate = None
-            errors.append(f"{e} — IV, gama e GEX indisponíveis")
+            errors.append(f"{e} — IV, gama e GEX indisponíveis / {e} — IV, gamma and GEX unavailable")
     for c in chains:
         td = c.get("date") or trade_date
         c["enriched"] = [_enrich(s, spot=spot, trade_date=td, rate=rate, p=p, expiry=c["expiry"],
@@ -757,7 +757,7 @@ def view(underlying: str, q: dict | None = None) -> dict:
     q = q or {}
     u = underlying.upper()
     if markets.route(u) is not None:
-        raise LookupError("OPTA: só opções listadas da B3 — a fonte de opções (brapi) não cobre EUA, cripto ou índices macro")
+        raise LookupError("OPTA: só opções listadas da B3 — a fonte de opções (brapi) não cobre EUA, cripto ou índices macro / OPTA: only B3-listed options — the options source (brapi) does not cover US, crypto or macro indices")
     p = params(q)
     d = load(u, p)
     spot, rate = d["spot"], d["rate"]

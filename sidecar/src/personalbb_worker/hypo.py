@@ -92,14 +92,14 @@ STATE_NAMES = {"calm": ("Calmo", "Calm"), "transition": ("Transição", "Transit
 def _int(v, name: str, lo: int, hi: int, default=None) -> int:
     if v is None or v == "":
         if default is None:
-            raise ValueError(f"{name}: informe um inteiro entre {lo} e {hi}")
+            raise ValueError(f"{name}: informe um inteiro entre {lo} e {hi} / {name}: enter an integer between {lo} and {hi}")
         return default
     try:
         f = float(v)
     except (TypeError, ValueError):
-        raise ValueError(f"{name}: inteiro entre {lo} e {hi}") from None
+        raise ValueError(f"{name}: inteiro entre {lo} e {hi} / {name}: integer between {lo} and {hi}") from None
     if f != int(f) or not lo <= int(f) <= hi:
-        raise ValueError(f"{name}: inteiro entre {lo} e {hi}")
+        raise ValueError(f"{name}: inteiro entre {lo} e {hi} / {name}: integer between {lo} and {hi}")
     return int(f)
 
 
@@ -107,16 +107,16 @@ def _num(v, name: str) -> float:
     try:
         f = float(v)
     except (TypeError, ValueError):
-        raise ValueError(f"{name}: informe um número") from None
+        raise ValueError(f"{name}: informe um número / {name}: enter a number") from None
     if not math.isfinite(f):
-        raise ValueError(f"{name}: número inválido")
+        raise ValueError(f"{name}: número inválido / {name}: invalid number")
     return f
 
 
 def _ticker(v, name: str = "ticker") -> str:
     t = str(v or "").strip().upper()
     if t and not TICKER_RE.match(t):
-        raise ValueError(f"{name} inválido: {v!r}")
+        raise ValueError(f"{name} inválido: {v!r} / invalid {name}: {v!r}")
     return t
 
 
@@ -130,27 +130,27 @@ def _set(v, allowed, name: str) -> list:
         if isinstance(x, str) and x.isdigit() and not isinstance(allowed[0], str):
             x = int(x)
         if x not in allowed:
-            raise ValueError(f"{name}: {x!r} fora de {list(allowed)}")
+            raise ValueError(f"{name}: {x!r} fora de {list(allowed)} / {name}: {x!r} not in {list(allowed)}")
         if x not in out:
             out.append(x)
     if not out:
-        raise ValueError(f"{name}: escolha pelo menos um de {list(allowed)}")
+        raise ValueError(f"{name}: escolha pelo menos um de {list(allowed)} / {name}: choose at least one of {list(allowed)}")
     return sorted(out, key=list(allowed).index)
 
 
 def normalize_condition(c: dict) -> dict:
     if not isinstance(c, dict):
-        raise ValueError("condição deve ser um objeto")
+        raise ValueError("condição deve ser um objeto / condition must be an object")
     typ = str(c.get("type") or "").lower()
     if typ not in TYPES:
-        raise ValueError(f"tipo de condição desconhecido: {c.get('type')!r} (use {', '.join(TYPES)})")
+        raise ValueError(f"tipo de condição desconhecido: {c.get('type')!r} (use {', '.join(TYPES)}) / unknown condition type: {c.get('type')!r} (use {', '.join(TYPES)})")
     out: dict = {"type": typ}
     if typ not in ("dow", "month"):
         out["ticker"] = _ticker(c.get("ticker"))
     if typ in ("ret", "gap", "rsi"):
         op = str(c.get("op") or "").strip()
         if op not in NUM_OPS:
-            raise ValueError(f"{typ}: operador {op!r} (use {', '.join(NUM_OPS)})")
+            raise ValueError(f"{typ}: operador {op!r} (use {', '.join(NUM_OPS)}) / {typ}: operator {op!r} (use {', '.join(NUM_OPS)})")
         out["op"] = op
         out["value"] = _num(c.get("value"), f"{typ}: valor")
     if typ == "ret":
@@ -158,12 +158,12 @@ def normalize_condition(c: dict) -> dict:
     elif typ == "rsi":
         out["n"] = _int(c.get("n"), "rsi: n", 2, 100, 14)
         if not 0 <= out["value"] <= 100:
-            raise ValueError("rsi: valor entre 0 e 100")
+            raise ValueError("rsi: valor entre 0 e 100 / rsi: value between 0 and 100")
     elif typ == "ma":
         op = str(c.get("op") or "").strip().lower()
         op = {">": "above", ">=": "above", "<": "below", "<=": "below"}.get(op, op)
         if op not in MA_OPS:
-            raise ValueError("ma: op 'above' (acima) ou 'below' (abaixo)")
+            raise ValueError("ma: op 'above' (acima) ou 'below' (abaixo) / ma: op 'above' or 'below'")
         out["op"] = op
         out["n"] = _int(c.get("n"), "ma: n (pregões da média)", 2, 400)
     elif typ == "vol":
@@ -181,15 +181,15 @@ def normalize_condition(c: dict) -> dict:
 def normalize_spec(spec: dict) -> dict:
     """Validated, canonical spec (defaults filled, unknown keys dropped). Raises ValueError with the reason."""
     if not isinstance(spec, dict):
-        raise ValueError("spec deve ser um objeto JSON")
+        raise ValueError("spec deve ser um objeto JSON / spec must be a JSON object")
     subject = _ticker(spec.get("subject"), "subject")
     if not subject:
-        raise ValueError("informe o ativo (subject) cujo retorno futuro será medido")
+        raise ValueError("informe o ativo (subject) cujo retorno futuro será medido / provide the asset (subject) whose forward return will be measured")
     conds = spec.get("conditions") or []
     if not isinstance(conds, list) or not conds:
-        raise ValueError("informe pelo menos uma condição")
+        raise ValueError("informe pelo menos uma condição / provide at least one condition")
     if len(conds) > MAX_CONDITIONS:
-        raise ValueError(f"no máximo {MAX_CONDITIONS} condições")
+        raise ValueError(f"no máximo {MAX_CONDITIONS} condições / at most {MAX_CONDITIONS} conditions")
     conditions = [normalize_condition(c) for c in conds]
     hs = spec.get("horizons")
     if hs in (None, "", []):
@@ -197,14 +197,14 @@ def normalize_spec(spec: dict) -> dict:
     if isinstance(hs, str):
         hs = [x for x in re.split(r"[\s,;]+", hs) if x]
     if not isinstance(hs, list):
-        raise ValueError("horizons: lista de pregões")
+        raise ValueError("horizons: lista de pregões / horizons: list of trading days")
     horizons = sorted({_int(h, "horizonte", 1, MAX_H) for h in hs})
     if len(horizons) > MAX_HORIZONS:
-        raise ValueError(f"no máximo {MAX_HORIZONS} horizontes")
+        raise ValueError(f"no máximo {MAX_HORIZONS} horizontes / at most {MAX_HORIZONS} horizons")
     years = _int(spec.get("years"), "years", 1, YEARS_MAX, YEARS_DEFAULT)
     entry = str(spec.get("entry") or "close").lower()
     if entry not in ("close", "next"):
-        raise ValueError("entry: 'close' (fechamento do dia do sinal) ou 'next' (fechamento seguinte)")
+        raise ValueError("entry: 'close' (fechamento do dia do sinal) ou 'next' (fechamento seguinte) / entry: 'close' (close of the signal day) or 'next' (next close)")
     split = spec.get("split", SPLIT_DEFAULT)
     if split in (None, ""):
         split = SPLIT_DEFAULT
@@ -213,14 +213,14 @@ def normalize_spec(spec: dict) -> dict:
     else:
         split = _num(split, "split")
         if not 0.3 <= split <= 0.9:
-            raise ValueError("split: fração entre 0,3 e 0,9 ou uma data AAAA-MM-DD")
+            raise ValueError("split: fração entre 0,3 e 0,9 ou uma data AAAA-MM-DD / split: fraction between 0.3 and 0.9 or a YYYY-MM-DD date")
         split = round(split, 4)
     side = str(spec.get("side") or "long").lower()
     if side not in ("long", "short"):
-        raise ValueError("side: long ou short")
+        raise ValueError("side: long ou short / side: long or short")
     cost = _num(spec.get("cost_bps") or 0, "cost_bps")
     if not 0 <= cost <= 500:
-        raise ValueError("cost_bps entre 0 e 500")
+        raise ValueError("cost_bps entre 0 e 500 / cost_bps between 0 and 500")
     no = spec.get("non_overlapping", True)
     if isinstance(no, str):
         no = no.strip().lower() not in ("0", "false", "no", "nao", "não", "")
@@ -507,7 +507,7 @@ def _cond_values(c: dict, s: dict, ctx: dict) -> dict[str, float | str | int | N
         vals = pct_return(cl, c["n"])
     elif typ == "gap":
         if not any(s["open"]):
-            raise ValueError(f"{s['ticker']}: sem preços de abertura na fonte — a condição gap não pode ser avaliada")
+            raise ValueError(f"{s['ticker']}: sem preços de abertura na fonte — a condição gap não pode ser avaliada / {s['ticker']}: no opening prices at the source — the gap condition cannot be evaluated")
         vals = gap(s["open"], cl)
     elif typ == "ma":
         m = sma(cl, c["n"])
@@ -567,7 +567,7 @@ def run(spec: dict, series: dict[str, dict], vol_fn=None, regime_fn=None) -> dic
     signal = [evaluable[i] and all(f[i] for f in flags) for i in range(N)]
     univ = [i for i in range(N) if evaluable[i]]
     if not univ:
-        raise ValueError("nenhum dia em que todas as condições possam ser avaliadas (histórico curto ou calendários sem datas em comum)")
+        raise ValueError("nenhum dia em que todas as condições possam ser avaliadas (histórico curto ou calendários sem datas em comum) / no day where all conditions can be evaluated (short history or calendars with no dates in common)")
     sig_idx = [i for i in univ if signal[i]]
     split = spec["split"]
     split_date = split if isinstance(split, str) else D[univ[min(len(univ) - 1, int(len(univ) * split))]]
@@ -696,7 +696,7 @@ def load_series(ticker: str, years: int) -> dict:
         cs.append(adj)
         os_.append(o * f if o and o > 0 else None)
     if len(ds) < 30:
-        raise LookupError(f"{t}: histórico de preços insuficiente ({len(ds)} pregões)")
+        raise LookupError(f"{t}: histórico de preços insuficiente ({len(ds)} pregões) / {t}: insufficient price history ({len(ds)} sessions)")
     sec = d.get("security") or {}
     return {"ticker": t, "dates": ds, "close": cs, "open": os_, "source": " + ".join(d.get("sources") or []),
             "name": sec.get("name")}
@@ -759,11 +759,11 @@ def h_hypo(q):
     GET /api/hypo?spec=<JSON> — see /api/hypo/grammar and the module docstring for the spec."""
     raw = q.get("spec")
     if not raw:
-        raise ValueError("informe spec (JSON) — veja /api/hypo/grammar")
+        raise ValueError("informe spec (JSON) — veja /api/hypo/grammar / provide spec (JSON) — see /api/hypo/grammar")
     try:
         spec = json.loads(raw)
     except ValueError:
-        raise ValueError("spec não é JSON válido") from None
+        raise ValueError("spec não é JSON válido / spec is not valid JSON") from None
     return hypo_for(spec)
 
 
@@ -873,7 +873,7 @@ def h_parse(body: dict) -> dict:
     if not text:
         raise ValueError("escreva a hipótese / type the hypothesis")
     if len(text) > 2000:
-        raise ValueError("hipótese longa demais (máx. 2000 caracteres)")
+        raise ValueError("hipótese longa demais (máx. 2000 caracteres) / hypothesis too long (max 2000 characters)")
     subject = _ticker(body.get("subject"), "subject")
     s = ai.settings()
     model = ai.cheapest_model()
@@ -884,11 +884,11 @@ def h_parse(body: dict) -> dict:
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": AI_SCHEMA}}
     msg = ai.call("hypo_parse", req)
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("o modelo recusou traduzir esta hipótese")
+        raise ValueError("o modelo recusou traduzir esta hipótese / the model refused to translate this hypothesis")
     try:
         d = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA não devolveu JSON válido; reformule a hipótese") from None
+        raise ValueError("a IA não devolveu JSON válido; reformule a hipótese / the AI did not return valid JSON; rephrase the hypothesis") from None
     draft = _from_ai(d)
     if not draft["subject"] and subject:
         draft["subject"] = subject

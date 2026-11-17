@@ -140,7 +140,7 @@ class _Inputs:
         r = self.row
         self.s.set(r, 1, label, S_LABEL)
         if value is None:
-            raise LookupError(f"premissa sem valor: {label}")
+            raise LookupError(f"premissa sem valor: {label} / assumption without a value: {label}")
         self.s.set(r, 2, value, _style(kind, fmt))
         if unit:
             self.s.set(r, 3, unit, S_NOTE)
@@ -182,7 +182,7 @@ def _wacc_block(I: _Inputs, c: _Ctx, d: dict, rate_key: str) -> str:
     val = lambda k: _f((comp.get(k) or {}).get("value"))  # noqa: E731
     target = _f(rate.get("value"))
     if target is None:
-        raise LookupError(f"{rate_key} indisponível")
+        raise LookupError(f"{rate_key} indisponível / {rate_key} unavailable")
     parts = ("rf", "beta", "erp", "crp") + (("kd", "tax", "e", "d") if rate_key == "wacc" else ())
     v = {k: val(k) for k in parts}
     v["crp"] = v.get("crp") or 0.0
@@ -254,7 +254,7 @@ def _per_year_block(I: _Inputs, c: _Ctx, d: dict, keys: tuple, labels: list[str]
         drv = (d.get("drivers") or {}).get(k) or {}
         vals = drv.get("values")
         if not vals or len(vals) != n or any(_f(x) is None for x in vals):
-            raise LookupError(f"premissa {k} incompleta")
+            raise LookupError(f"premissa {k} incompleta / assumption {k} incomplete")
         s.set(r, 1, c.L(*DRIVER_LABELS[k]), S_LABEL)
         s.set(r, 2, (_f(shift.get(k)) or 0.0) / 100, _style("assumption", FMT_PCT))
         s.set(r, 3, "%", S_NOTE)
@@ -298,7 +298,7 @@ def _history_entry(d: dict) -> dict:
     for p in reversed(d.get("history") or []):
         if p.get("label") == st.get("base_label") and p.get("end") == st.get("base_end"):
             return p
-    raise LookupError("período-base não encontrado no histórico")
+    raise LookupError("período-base não encontrado no histórico / base period not found in the history")
 
 
 def _build_fcff(wb: Workbook, c: _Ctx, d: dict) -> dict:
@@ -308,7 +308,7 @@ def _build_fcff(wb: Workbook, c: _Ctx, d: dict) -> dict:
     proj = d.get("projection") or []
     labels = [p["label"] for p in proj]
     if len(labels) != n:
-        raise LookupError("projeção incompleta")
+        raise LookupError("projeção incompleta / incomplete projection")
     b0 = _history_entry(d)
     base_end = date.fromisoformat(st["base_end"])
     valdate = date.fromisoformat((d.get("basis") or {}).get("valuation_date") or date.today().isoformat())
@@ -608,7 +608,7 @@ def _build_rim(wb: Workbook, c: _Ctx, d: dict) -> dict:
     shift = (d.get("shifts") or {}).get(scen) or {}
     labels = [p["label"] for p in d.get("projection") or []]
     if len(labels) != n:
-        raise LookupError("projeção incompleta")
+        raise LookupError("projeção incompleta / incomplete projection")
     scen_l = _scenario_label(c, scen)
 
     I = _Inputs(wb, c)
@@ -846,10 +846,10 @@ def build(d: dict, lang: str = "pt", created: datetime | None = None) -> bytes:
 
 def build_workbook(d: dict, lang: str = "pt", created: datetime | None = None) -> tuple[Workbook, dict]:
     if d.get("model") not in ("fcff", "rim"):
-        raise LookupError("modelo não determinado: escolha FCFF ou lucro residual antes de exportar")
+        raise LookupError("modelo não determinado: escolha FCFF ou lucro residual antes de exportar / model not determined: choose FCFF or residual income before exporting")
     if not d.get("valuation"):
         miss = ", ".join(d.get("missing") or []) or "—"
-        raise LookupError(f"sem avaliação para exportar (faltam: {miss})")
+        raise LookupError(f"sem avaliação para exportar (faltam: {miss}) / no valuation to export (missing: {miss})")
     c = _Ctx(d, "en" if str(lang).lower().startswith("en") else "pt")
     c.created = created or datetime.now(timezone.utc).replace(microsecond=0)
     wb = Workbook(title=c.L(f"Modelo DCF — {d.get('ticker')}", f"DCF model — {d.get('ticker')}"), creator="PersonalBB",

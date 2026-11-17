@@ -119,7 +119,7 @@ def _num(v) -> float | None:
     try:
         x = float(str(v).strip().replace(",", "."))
     except ValueError:
-        raise ValueError(f"valor inválido: {v}")
+        raise ValueError(f"valor inválido: {v} / invalid value: {v}")
     return x if math.isfinite(x) else None
 
 
@@ -185,7 +185,7 @@ def resolve_path(spec, n: int, default: list | None) -> tuple[list | None, bool]
     if spec is None or spec == "" or spec == {} or spec == []:
         return (list(default) if default else None), False
     if isinstance(spec, bool):
-        raise ValueError("premissa inválida")
+        raise ValueError("premissa inválida / invalid assumption")
     if isinstance(spec, (int, float)):
         return [float(spec)] * n, True
     if isinstance(spec, str):
@@ -201,7 +201,7 @@ def resolve_path(spec, n: int, default: list | None) -> tuple[list | None, bool]
     if isinstance(spec, list):
         spec = {"years": spec}
     if not isinstance(spec, dict):
-        raise ValueError("premissa inválida")
+        raise ValueError("premissa inválida / invalid assumption")
     vals = list(default) if default else [None] * n
     a, b = _num(spec.get("from")), _num(spec.get("to"))
     if a is not None or b is not None:
@@ -953,7 +953,7 @@ def _br_base(t: str, hist: int, asof: str | None) -> dict:
     from .sources import cvm
     sec = app.resolve(t)
     if sec.get("source") == fixtures.SOURCE:
-        raise LookupError("DCF precisa de demonstrações reais (DEMO3 é fictício)")
+        raise LookupError("DCF precisa de demonstrações reais (DEMO3 é fictício) / DCF needs real financial statements (DEMO3 is fictitious)")
     app._need_cvm(sec)
     cd = cvm._norm_cvm(sec["cd_cvm"])
     errors = {}
@@ -1092,7 +1092,7 @@ def _us_base(t: str, r, hist: int, asof: str | None) -> dict:
     from .sources import edgar
     row = edgar.lookup(r.symbol)
     if not row:
-        raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES)")
+        raise LookupError(f"{r.symbol}: CIK não encontrado (defina SEC_USER_AGENT em SOURCES) / {r.symbol}: CIK not found (set SEC_USER_AGENT in SOURCES)")
     cik = int(row["cik"])
     facts, meta = edgar.companyfacts(cik)
     gaap = (facts.get("facts") or {}).get("us-gaap") or {}
@@ -1165,7 +1165,7 @@ def build_base(ticker: str, hist: int = HIST_YEARS, asof: str | None = None) -> 
     t = ticker.upper()
     r = markets.route(t)
     if r is not None and r.market != "US":
-        raise ValueError(f"{t}: DCF cobre ações brasileiras e americanas")
+        raise ValueError(f"{t}: DCF cobre ações brasileiras e americanas / {t}: DCF covers Brazilian and US stocks")
     base = _us_base(t, r, hist, asof) if r else _br_base(t, hist, asof)
     derive(base["annual"], base.get("ltm"))
     last = base["ltm"] or (base["annual"][-1] if base["annual"] else None)
@@ -1207,10 +1207,10 @@ def as_traded(close: float, day: str, source: str | None, events: list[tuple[str
     if source == cotahist.SOURCE:
         return close, 1.0, None
     if events is None:
-        return None, 1.0, "eventos de ações (desdobramentos/grupamentos) indisponíveis: unidade do preço não verificável"
+        return None, 1.0, "eventos de ações (desdobramentos/grupamentos) indisponíveis: unidade do preço não verificável / share events (splits/reverse splits) unavailable: price unit cannot be verified"
     f = event_factor(events, day, known)
     if close * f > RAW_PRICE_MAX:
-        return None, f, f"preço {close:.2f} × eventos {f:g} acima de R$ {RAW_PRICE_MAX:.0f}: ajuste da brapi com evento não listado"
+        return None, f, f"preço {close:.2f} × eventos {f:g} acima de R$ {RAW_PRICE_MAX:.0f}: ajuste da brapi com evento não listado / price {close:.2f} × events {f:g} above R$ {RAW_PRICE_MAX:.0f}: brapi adjustment with an unlisted event"
     return close * f, f, None
 
 
@@ -1251,7 +1251,7 @@ def _price(ticker: str, asof: str | None) -> dict:
         p = markets.prices(r) if r else app.h_prices({}, t)
         bars = [b for b in p["bars"] if b.get("close") is not None and (not asof or b["date"] <= asof)]
         if not bars:
-            raise LookupError("sem preço")
+            raise LookupError("sem preço / no price")
         b = bars[-1]
         data = {"price": b["close"], "date": b["date"], "source": b.get("source"), "market_cap": None}
         if asof and not r:  # Brazil as of a date: back to as-traded units
@@ -1280,7 +1280,7 @@ def _price(ticker: str, asof: str | None) -> dict:
     else:
         q = (app.h_security({}, t).get("quote") or {})
         if q.get("price") is None:
-            raise LookupError("cotação indisponível")
+            raise LookupError("cotação indisponível / quote unavailable")
         data = {"price": q["price"], "date": str(q.get("time") or "")[:10] or None, "source": q.get("source"),
                 "market_cap": q.get("market_cap"), "stale": q.get("stale", False)}
     store.kv_set(key, json.dumps({"epoch": time.time(), "data": data}))
@@ -1296,9 +1296,9 @@ def parse_assumptions(q: dict) -> dict:
         try:
             a = json.loads(q["a"]) if isinstance(q["a"], str) else q["a"]
         except json.JSONDecodeError as e:
-            raise ValueError(f"a= não é JSON válido: {e}")
+            raise ValueError(f"a= não é JSON válido: {e} / a= is not valid JSON: {e}")
         if not isinstance(a, dict):
-            raise ValueError("a= deve ser um objeto JSON")
+            raise ValueError("a= deve ser um objeto JSON / a= must be a JSON object")
     out = {k: v for k, v in a.items() if k not in ("drivers", "wacc_inputs", "shifts")}
     out["drivers"] = dict(a.get("drivers") or {})
     for k in DRIVERS + FIN_DRIVERS:
@@ -1330,19 +1330,19 @@ def parse_assumptions(q: dict) -> dict:
     for k in ("price", "shares", "exit"):  # C08: a typed 0 is not "unknown" — leave the field empty for that
         v = _num(out.get(k))
         if v is not None and v <= 0:
-            raise ValueError(f"{k} deve ser > 0 (deixe em branco para usar o dado da fonte)")
+            raise ValueError(f"{k} deve ser > 0 (deixe em branco para usar o dado da fonte) / {k} must be > 0 (leave blank to use the source data)")
     if (out.get("tv") or "gordon") not in ("gordon", "exit"):
-        raise ValueError("tv deve ser gordon ou exit")
+        raise ValueError("tv deve ser gordon ou exit / tv must be gordon or exit")
     if (out.get("scenario") or "base") not in ("bear", "base", "bull"):
-        raise ValueError("scenario deve ser bear, base ou bull")
+        raise ValueError("scenario deve ser bear, base ou bull / scenario must be bear, base or bull")
     if (out.get("base") or "ltm") not in ("fy", "ltm"):
-        raise ValueError("base deve ser fy ou ltm")
+        raise ValueError("base deve ser fy ou ltm / base must be fy or ltm")
     if (out.get("model") or "auto") not in ("auto", "fcff", "rim"):
-        raise ValueError("model deve ser fcff ou rim")
+        raise ValueError("model deve ser fcff ou rim / model must be fcff or rim")
     if out.get("asof"):
         date.fromisoformat(str(out["asof"]))
     if (out.get("mode") or "historical") not in PIT_MODES:
-        raise ValueError("mode deve ser historical ou hybrid")
+        raise ValueError("mode deve ser historical ou hybrid / mode must be historical or hybrid")
     return out
 
 
@@ -1350,7 +1350,7 @@ def _years(A: dict) -> int:
     n = _num(A.get("years"))
     n = int(n) if n is not None else DEFAULT_YEARS
     if not YEARS_RANGE[0] <= n <= YEARS_RANGE[1]:
-        raise ValueError(f"years deve estar entre {YEARS_RANGE[0]} e {YEARS_RANGE[1]}")
+        raise ValueError(f"years deve estar entre {YEARS_RANGE[0]} e {YEARS_RANGE[1]} / years must be between {YEARS_RANGE[0]} and {YEARS_RANGE[1]}")
     return n
 
 
@@ -1502,7 +1502,7 @@ def _eval_fcff(base: dict, A: dict, wres: dict | None, px: dict | None, today: d
     use_ltm = (A.get("base") or "ltm") == "ltm" and ltm is not None
     b0 = ltm if use_ltm else (ann[-1] if ann else None)
     if not b0 or not b0.get("revenue") or b0["revenue"] <= 0:
-        raise LookupError("sem receita histórica para projetar (DFP/10-K sem a conta de receita)")
+        raise LookupError("sem receita histórica para projetar (DFP/10-K sem a conta de receita) / no historical revenue to project from (DFP/10-K has no revenue line)")
     recent = ann[-MED_YEARS:]
     med = {"growth": median(p.get("growth") for p in recent), "margin": median(p.get("margin") for p in recent),
            "da": median(p.get("da_pct") for p in recent), "capex": median(p.get("capex_pct") for p in recent),
@@ -1980,11 +1980,13 @@ def _guard_base(base: dict, asof: str) -> tuple[dict, list[str]]:
     bad = [f["label"] for f in base.get("filings") or []
            if not f.get("available_at") or str(f["available_at"])[:10] > asof or str(f.get("dt_refer") or "")[:10] > asof]
     if bad:
-        raise LookupError(f"demonstrações sem data ou posteriores a {asof} na base ({', '.join(bad)}) — recusado")
+        raise LookupError(f"demonstrações sem data ou posteriores a {asof} na base ({', '.join(bad)}) — recusado / statements undated or later than {asof} in the database ({', '.join(bad)}) — refused")
     if not base.get("annual"):
         ex = base.get("undated_excluded") or []
         raise LookupError(f"cobertura incompleta: nenhuma demonstração recebida até {asof}"
-                          + (f" ({len(ex)} sem data de recebimento excluídas: {', '.join(ex[:6])})" if ex else ""))
+                          + (f" ({len(ex)} sem data de recebimento excluídas: {', '.join(ex[:6])})" if ex else "")
+                          + f" / incomplete coverage: no statements received by {asof}"
+                          + (f" ({len(ex)} without a receipt date excluded: {', '.join(ex[:6])})" if ex else ""))
     future = []
     bal = base.get("balance") or {}
     if bal and (str(bal.get("date") or "")[:10] > asof or not bal.get("available_at") or str(bal["available_at"])[:10] > asof):
@@ -2088,7 +2090,7 @@ def calc(ticker: str, q: dict | None = None, assumptions: bool = True) -> dict:
     A = parse_assumptions(q) if assumptions else {k: q[k] for k in ("asof", "mode") if q.get(k)}
     hist = int(_num(q.get("hist")) or HIST_YEARS)
     if not 3 <= hist <= 12:
-        raise ValueError("hist deve estar entre 3 e 12 anos")
+        raise ValueError("hist deve estar entre 3 e 12 anos / hist must be between 3 and 12 years")
     asof = wacc.check_asof(A.get("asof"))
     mode = wacc.check_mode(A.get("mode"))
     if asof:
@@ -2104,7 +2106,7 @@ def calc(ticker: str, q: dict | None = None, assumptions: bool = True) -> dict:
     except Exception as e:
         px, errors["price"] = None, str(e)
     if asof and px and px.get("date") and (date.fromisoformat(asof) - date.fromisoformat(px["date"][:10])).days > MAX_AGE_DAYS:
-        errors["price"] = f"último fechamento em {px['date']}, mais de {MAX_AGE_DAYS} dias antes de {asof} — sem preço na data"
+        errors["price"] = f"último fechamento em {px['date']}, mais de {MAX_AGE_DAYS} dias antes de {asof} — sem preço na data / last close on {px['date']}, more than {MAX_AGE_DAYS} days before {asof} — no price on the date"
         px, too_old = None, too_old + ["price"]
     if asof:
         base = shares_asof(base, px)
@@ -2192,10 +2194,10 @@ def save_case(ticker: str, body: dict, summary: dict | None = None) -> dict:
     t = ticker.upper()
     name = str(body.get("name") or "").strip()
     if not name or len(name) > 80:
-        raise ValueError("name obrigatório (até 80 caracteres)")
+        raise ValueError("name obrigatório (até 80 caracteres) / name is required (up to 80 characters)")
     a = body.get("assumptions")
     if not isinstance(a, dict):
-        raise ValueError("assumptions deve ser um objeto")
+        raise ValueError("assumptions deve ser um objeto / assumptions must be an object")
     parse_assumptions({"a": a})  # validates
     conn = _db()
     for _ in range(3):
@@ -2203,7 +2205,9 @@ def save_case(ticker: str, body: dict, summary: dict | None = None) -> dict:
         bv = body.get("base_version")
         if bv not in (None, "") and int(bv) != latest:
             raise ValueError(f"conflito: o caso '{name}' já está na versão {latest} (você editou a {int(bv)}) — "
-                             "recarregue ou salve com outro nome; nada foi sobrescrito")
+                             "recarregue ou salve com outro nome; nada foi sobrescrito / "
+                             f"conflict: case '{name}' is already at version {latest} (you edited {int(bv)}) — "
+                             "reload or save under another name; nothing was overwritten")
         created = now_iso()
         try:
             cur = conn.execute("INSERT INTO dcf_case (ticker, name, version, assumptions_json, summary_json, note, created_at) "
@@ -2216,7 +2220,7 @@ def save_case(ticker: str, body: dict, summary: dict | None = None) -> dict:
                     "previous_versions": latest, "summary": summary}
         except sqlite3.IntegrityError:
             conn.rollback()  # another save took this version number: take the next one
-    raise ValueError("não foi possível gravar o caso (concorrência)")
+    raise ValueError("não foi possível gravar o caso (concorrência) / could not save the case (concurrency)")
 
 
 def list_cases(ticker: str, q: dict | None = None) -> dict:
@@ -2227,7 +2231,7 @@ def list_cases(ticker: str, q: dict | None = None) -> dict:
     if q.get("id"):
         r = conn.execute(f"SELECT {cols}, assumptions_json FROM dcf_case WHERE ticker=? AND id=?", (t, int(q["id"]))).fetchone()
         if not r:
-            raise LookupError("caso não encontrado")
+            raise LookupError("caso não encontrado / case not found")
         d = dict(r)
         d["assumptions"] = json.loads(d.pop("assumptions_json"))
         d["summary"] = json.loads(d.pop("summary_json")) if d.get("summary_json") else None

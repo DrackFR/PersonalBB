@@ -137,7 +137,7 @@ def ipe_rows(cd_cvm: str, years: int, today: date | None = None) -> tuple[list[d
         rows += got
         metas.append(meta)
     if not metas:
-        raise SourceError(SOURCE, next(iter(errors.values()), "IPE indisponível"))
+        raise SourceError(SOURCE, next(iter(errors.values()), "IPE indisponível / IPE unavailable"))
     meta = {"source": SOURCE, "fetched_at": metas[0].get("fetched_at"), "stale": any(m.get("stale") for m in metas)}
     return rows, meta, errors
 
@@ -255,7 +255,7 @@ def listing(ticker: str, q: dict, mode: str) -> dict:
     if sec.get("source") == fixtures.SOURCE:
         rows, meta, errors = fixture_rows(), {"source": fixtures.SOURCE, "fetched_at": None, "stale": False}, {}
     elif not sec.get("cd_cvm"):
-        raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível)")
+        raise LookupError(f"{sec['ticker']} sem código CVM (não é companhia aberta brasileira ou cadastro indisponível) / {sec['ticker']} has no CVM code (not a Brazilian listed company or registry unavailable)")
     else:
         rows, meta, errors = ipe_rows(sec["cd_cvm"], years)
     items = []

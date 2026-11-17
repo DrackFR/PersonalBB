@@ -31,7 +31,7 @@ _COINBASE = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}
 
 def _brapi(ticker: str, interval: str, range_: str) -> tuple[list, str]:
     if not config.BRAPI_TOKEN:
-        raise SourceError("brapi", "intraday exige token brapi (plano pago) — salve em SOURCES")
+        raise SourceError("brapi", "intraday exige token brapi (plano pago) — salve em SOURCES / intraday requires a brapi token (paid plan) — save it in SOURCES")
     iv = "60m" if interval == "1h" else interval
     params = urllib.parse.urlencode({"range": range_, "interval": iv, "token": config.BRAPI_TOKEN})
     d = get_json(f"https://brapi.dev/api/quote/{urllib.parse.quote(ticker)}?{params}", "brapi")
@@ -77,9 +77,9 @@ def _binance(symbol: str, interval: str, seconds: int) -> list:
 
 def bars(sec_id: str, interval: str, range_: str) -> dict:
     if interval not in INTERVALS:
-        raise ValueError(f"interval deve ser um de {', '.join(INTERVALS)}")
+        raise ValueError(f"interval deve ser um de {', '.join(INTERVALS)} / interval must be one of {', '.join(INTERVALS)}")
     if range_ not in RANGES:
-        raise ValueError(f"range intraday deve ser um de {', '.join(RANGES)}")
+        raise ValueError(f"range intraday deve ser um de {', '.join(RANGES)} / intraday range must be one of {', '.join(RANGES)}")
     key = f"intraday:{sec_id}:{interval}:{range_}"
     cached = store.kv_get(key)
     if cached:
@@ -89,14 +89,16 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
     r = markets.route(sec_id)
     if markets.is_macro(r):  # CDI, Brent, PTAX…: daily/monthly series only
         raise LookupError(f"intraday não disponível para {r.id}: série {'mensal' if r.id == 'IPCA.IDX' else 'diária'} "
-                          f"— use o gráfico diário ({r.id} CHART)")
+                          f"— use o gráfico diário ({r.id} CHART) / "
+                          f"intraday not available for {r.id}: {'monthly' if r.id == 'IPCA.IDX' else 'daily'} series "
+                          f"— use the daily chart ({r.id} CHART)")
     note, ttl = None, TTL
     if r is None:
         data, source = _brapi(sec_id.upper(), interval, range_)
     elif r.market == "PERP":
         iv = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "60m": "1h", "1h": "1h"}.get(interval)
         if not iv:
-            raise ValueError(f"intervalo {interval} não disponível para perpétuos")
+            raise ValueError(f"intervalo {interval} não disponível para perpétuos / interval {interval} not available for perpetuals")
         data, source = perps.intraday(r.symbol, iv, RANGES[range_])
         note = "preço do próprio contrato (mark/negócios do perpétuo), 24 h"
     elif r.market == "CRYPTO":
@@ -124,7 +126,7 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
         live = data and time.time() - data[-1]["time"] < 1800
         ttl = US_TTL if live else US_CLOSED_TTL
     else:
-        raise LookupError(f"intraday não disponível para {r.id} ({r.market}) — use o gráfico diário ({r.id} CHART)")
+        raise LookupError(f"intraday não disponível para {r.id} ({r.market}) — use o gráfico diário ({r.id} CHART) / intraday not available for {r.id} ({r.market}) — use the daily chart ({r.id} CHART)")
     out = {"security": sec_id, "interval": interval, "range": range_, "bars": data, "source": source, "note": note,
            "fetched_at": time.time()}
     store.kv_set(key, json.dumps({"epoch": time.time(), "ttl": ttl, "data": out}))

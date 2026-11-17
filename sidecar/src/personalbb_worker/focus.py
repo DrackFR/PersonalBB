@@ -218,7 +218,7 @@ def _fixture_annual(days: list[str], base: int) -> list[dict]:
 def _base(q) -> int:
     b = str(q.get("base") or "0")
     if b not in ("0", "1"):
-        raise ValueError("base must be 0 (30 dias) or 1 (5 dias úteis)")
+        raise ValueError("base deve ser 0 (30 dias) ou 1 (5 dias úteis) / base must be 0 (30 days) or 1 (5 business days)")
     return int(b)
 
 
@@ -228,7 +228,7 @@ def _load_summary() -> dict:
     years = f"DataReferencia ge '{lo}' and DataReferencia le '{lo + 4}'"
     rows0 = O.focus("ExpectativasMercadoAnuais", f"Data ge '{since.isoformat()}' and baseCalculo eq 0 and {years}", ANNUAL)
     if not rows0:
-        raise SourceError(O.SOURCE_FOCUS, "nenhuma expectativa anual no período")
+        raise SourceError(O.SOURCE_FOCUS, "nenhuma expectativa anual no período / no annual expectations in the period")
     asof = max(r["Data"] for r in rows0)
     rows5 = O.focus("ExpectativasMercadoAnuais", f"Data eq '{asof}' and baseCalculo eq 1 and {years}", ANNUAL)
     return summary(rows0, rows5, asof)
@@ -270,7 +270,7 @@ def h_monthly(q):
     base = _base(q)
     key = (q.get("ind") or "IPCA").upper()
     if key not in MONTHLY:
-        raise ValueError(f"expectativas mensais: {' '.join(MONTHLY)}")
+        raise ValueError(f"expectativas mensais: {' '.join(MONTHLY)} / monthly expectations: {' '.join(MONTHLY)}")
     ind = BY_KEY[key][1]
     if config.MODE == "fixtures":
         days = _fixture_days(50)
@@ -303,12 +303,12 @@ def h_monthly(q):
 def h_history(q, key):
     key = key.upper()
     if key not in BY_KEY:
-        raise ValueError(f"indicador desconhecido: {key}. Use {' '.join(BY_KEY)}")
+        raise ValueError(f"indicador desconhecido: {key}. Use {' '.join(BY_KEY)} / unknown indicator: {key}. Use {' '.join(BY_KEY)}")
     _, ind, det, pt, en, unit, _ = BY_KEY[key]
     base = _base(q)
     ref = str(q.get("ref") or date.today().year)
     if not (ref.isdigit() and len(ref) == 4):
-        raise ValueError("ref must be a year (AAAA)")
+        raise ValueError("ref deve ser um ano (AAAA) / ref must be a year (YYYY)")
     if config.MODE == "fixtures":
         days = _fixture_days(720)
         obs = [_stat(d, v, 80) for d, v in _walk(f"{key}{ref}", days, _FIX_BASE.get(key, 2.5), abs(_FIX_BASE.get(key, 2.5)) * 0.01 + 0.02).items()]
@@ -321,7 +321,7 @@ def h_history(q, key):
                                       lambda: O.focus("ExpectativasMercadoAnuais", filt, f"Data,{STATS}", "Data"))
         src = O.SOURCE_FOCUS
     if not obs:
-        raise LookupError(f"Focus sem expectativas de {ind} para {ref}")
+        raise LookupError(f"Focus sem expectativas de {ind} para {ref} / Focus has no expectations for {ind} for {ref}")
     return {"key": key, "label": [pt, en], "unit": unit, "ref": ref, "base": base,
             "obs": [{"date": r["Data"], "median": r["Mediana"], "mean": r["Media"], "sd": r["DesvioPadrao"], "min": r["Minimo"],
                      "max": r["Maximo"], "resp": r["numeroRespondentes"]} for r in obs],

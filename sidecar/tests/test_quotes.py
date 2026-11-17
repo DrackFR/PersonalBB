@@ -50,7 +50,7 @@ class RowTest(unittest.TestCase):
         r = quotes.row_from_bars("X", {}, [], ["brapi: 404"])
         self.assertEqual(r["error"], "brapi: 404")
         self.assertNotIn("last", r)
-        self.assertEqual(quotes.row_from_bars("X", {}, [])["error"], "sem preços")
+        self.assertEqual(quotes.row_from_bars("X", {}, [])["error"], "sem preços / no prices")
 
 
 class BatchTest(unittest.TestCase):

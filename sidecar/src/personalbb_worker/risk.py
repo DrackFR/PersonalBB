@@ -211,19 +211,19 @@ def analyse(holdings: list[dict], closes: dict[str, dict[str, float]], bench: di
             unpriced.append(h["ticker"])
     value = sum(h["mv"] for h in priced)
     if not priced or value <= 0:
-        raise LookupError("nenhuma posição com preço")
+        raise LookupError("nenhuma posição com preço / no position with a price")
     n_in = lambda c: _n_since(c, since)
     modelled = [h for h in priced if n_in(closes[h["ticker"]]) >= MIN_OBS]
     short = [h["ticker"] for h in priced if h not in modelled]
     if not modelled:
-        raise LookupError(f"histórico curto: nenhuma posição com {MIN_OBS} pregões na janela")
+        raise LookupError(f"histórico curto: nenhuma posição com {MIN_OBS} pregões na janela / short history: no position with {MIN_OBS} sessions in the window")
     use_bench = bool(bench) and n_in(bench) >= MIN_OBS
     m_value = sum(h["mv"] for h in modelled)
     w = [h["mv"] / m_value for h in modelled]
     series = {h["ticker"]: closes[h["ticker"]] for h in modelled} | ({BENCH: bench} if use_bench else {})
     dates, rets = align(series, since)
     if len(dates) < 20:
-        raise LookupError(f"poucos pregões em comum entre as posições ({len(dates)})")
+        raise LookupError(f"poucos pregões em comum entre as posições ({len(dates)}) / too few common sessions across positions ({len(dates)})")
     cols = [rets[h["ticker"]] for h in modelled]
     confs = sorted({*CONFS, conf})
     port, cov, sigma, marginal, component, hist, idx, tails = _analyse_core(cols, w, len(dates), confs, conf)
@@ -358,7 +358,7 @@ def garch_sigmas(ticker: str, closes: dict[str, float]) -> dict:
         ds = [d for d in ds if d >= cut]
     cs = [closes[d] for d in ds]
     if len(cs) - 1 < garch.MIN_RETURNS:
-        raise ValueError(f"histórico curto para GARCH: {max(len(cs) - 1, 0)} retornos (mínimo {garch.MIN_RETURNS})")
+        raise ValueError(f"histórico curto para GARCH: {max(len(cs) - 1, 0)} retornos (mínimo {garch.MIN_RETURNS}) / short history for GARCH: {max(len(cs) - 1, 0)} returns (minimum {garch.MIN_RETURNS})")
     p = _garch_params(ticker, ds, cs)
     rets = [math.log(b / a) for a, b in zip(cs, cs[1:])]
     hs = garch.filter_next(rets, p["mu"], p["omega"], p["alpha"], p["beta"], p["sample_var"])
@@ -485,7 +485,7 @@ def _conf(q) -> float:
     c = float(raw)
     c = c / 100 if c > 1 else c
     if not 0.5 <= c < 1:
-        raise ValueError("conf entre 50 e 99.9 (ex.: 95, 99 ou 0.975)")
+        raise ValueError("conf entre 50 e 99.9 (ex.: 95, 99 ou 0.975) / conf between 50 and 99.9 (e.g. 95, 99 or 0.975)")
     return c
 
 
@@ -505,7 +505,7 @@ def h_risk(q):
     conf = _conf(q)
     horizon = int(q.get("horizon") or 1)
     if not 1 <= horizon <= 250:
-        raise ValueError("horizon entre 1 e 250 pregões")
+        raise ValueError("horizon entre 1 e 250 pregões / horizon between 1 and 250 sessions")
     window = (q.get("window") or "1Y").upper()
     if window not in PERIODS:
         raise ValueError(f"window ∈ {list(PERIODS)}")

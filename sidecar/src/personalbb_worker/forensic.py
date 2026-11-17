@@ -937,7 +937,7 @@ def h_forensic_ai(body):
     ids, questions for management, notes to check. Body: {ticker, lang}. Cached per ticker + data vintage + language."""
     ticker = str((body or {}).get("ticker") or "").strip().upper()
     if not re.fullmatch(r"[A-Z0-9.\-]{1,20}", ticker):
-        raise ValueError("ticker inválido")
+        raise ValueError("ticker inválido / invalid ticker")
     lang = "en" if (body or {}).get("lang") == "en" else "pt"
     d = cached_build(ticker)
     ck = f"forensic:ai:v1:{ticker}:{d.get('vintage')}:{lang}"
@@ -958,11 +958,11 @@ def h_forensic_ai(body):
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": AI_SCHEMA}}
     m = ai.call("forensic", req, ref=ticker)
     if m.get("stop_reason") == "refusal":
-        raise ValueError("a IA recusou esta leitura")
+        raise ValueError("a IA recusou esta leitura / the AI refused this reading")
     try:
         r = json.loads(ai.text_of(m))
     except ValueError:
-        raise ValueError("a IA devolveu uma leitura inválida") from None
+        raise ValueError("a IA devolveu uma leitura inválida / the AI returned an invalid reading") from None
     known = {f["id"] for f in d.get("flags") or []} | {x["id"] for x in d.get("metrics") or []}
     out = {"ticker": ticker, "vintage": d.get("vintage"), "summary": str(r.get("summary") or "")[:2000],
            "concerns": [{"title": str(c.get("title") or "")[:160], "why": str(c.get("why") or "")[:800],

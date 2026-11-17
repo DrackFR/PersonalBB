@@ -388,7 +388,7 @@ def indicators(symbol: str, force: bool = False) -> dict:
     symbol = symbol.upper()
     c = _cached(symbol, "indicators", "v2/fii/indicators", {"symbols": symbol}, _for(symbol, "fiis"), TTL, force)
     if not c["raw"]:
-        raise LookupError(f"{symbol}: FII sem indicadores na brapi")
+        raise LookupError(f"{symbol}: FII sem indicadores na brapi / {symbol}: REIT without indicators on brapi")
     return {**c, "fund": parse_fund(c["raw"]), "admin": parse_admin(c["raw"])}
 
 
@@ -548,7 +548,7 @@ def fixture_list() -> list[dict]:
 def fixture_indicators(symbol: str) -> dict:
     row = next((r for r in _FIX if r[0] == symbol.upper()), None)
     if not row:
-        raise LookupError(f"modo fixtures: FII disponível só para {', '.join(r[0] for r in _FIX)}")
+        raise LookupError(f"modo fixtures: FII disponível só para {', '.join(r[0] for r in _FIX)} / fixtures mode: FII available only for {', '.join(r[0] for r in _FIX)}")
     f = next(x for x in fixture_list() if x["symbol"] == row[0])
     shares = 10_000_000
     as_of = date.today().replace(day=1).isoformat()
@@ -633,7 +633,7 @@ def fixture_prices(symbol: str, days: int = 260) -> list[dict]:
 def _fix_row(symbol: str):
     row = next((r for r in _FIX if r[0] == symbol.upper()), None)
     if not row:
-        raise LookupError(f"modo fixtures: FII disponível só para {', '.join(r[0] for r in _FIX)}")
+        raise LookupError(f"modo fixtures: FII disponível só para {', '.join(r[0] for r in _FIX)} / fixtures mode: FII available only for {', '.join(r[0] for r in _FIX)}")
     return row
 
 

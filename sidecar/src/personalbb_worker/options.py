@@ -199,7 +199,7 @@ def risk_free(override=None, on: str | None = None, curve: dict | None = None) -
     curve = curve or rate_curve()
     a, d = rate_on(curve, on)
     if a is None:
-        raise LookupError("taxa livre de risco indisponível (CDI SGS 4389 e Selic SGS 432); informe r= (ex.: r=0.1365)")
+        raise LookupError("taxa livre de risco indisponível (CDI SGS 4389 e Selic SGS 432); informe r= (ex.: r=0.1365) / risk-free rate unavailable (CDI SGS 4389 and Selic SGS 432); provide r= (e.g. r=0.1365)")
     return {"annual": a, "r_cont": cont_rate(a), "source": curve["source"], "series": curve["series"], "date": d,
             "override": False, "stale": curve.get("stale", False)}
 
@@ -260,14 +260,14 @@ def is_monthly(expiry: str) -> bool:
 def pick_expiry(exps: list[str], wanted: str | None, ref: str | None = None) -> str:
     """Explicit YYYY-MM-DD, or YYYY-MM (that month's monthly expiry first), else the next monthly one."""
     if not exps:
-        raise LookupError("nenhum vencimento disponível")
+        raise LookupError("nenhum vencimento disponível / no expiry available")
     if wanted:
         w = wanted.strip()
         if w in exps:
             return w
         month = [e for e in exps if e.startswith(w[:7])] if re.match(r"^\d{4}-\d{2}", w) else []
         if not month:
-            raise ValueError(f"vencimento {w} não listado; disponíveis: {', '.join(exps[:12])}")
+            raise ValueError(f"vencimento {w} não listado; disponíveis: {', '.join(exps[:12])} / expiry {w} not listed; available: {', '.join(exps[:12])}")
         return next((e for e in month if is_monthly(e)), month[0])
     future = [e for e in exps if not ref or e >= ref] or exps
     return next((e for e in future if is_monthly(e)), future[0])
@@ -379,13 +379,13 @@ def chain_view(underlying: str, expiry: str | None = None, q: dict | None = None
     force = q.get("refresh") == "1"
     basis = (q.get("price") or "auto").lower()
     if basis not in PRICE_BASES:
-        raise ValueError(f"price deve ser um de {PRICE_BASES}")
+        raise ValueError(f"price deve ser um de {PRICE_BASES} / price must be one of {PRICE_BASES}")
     div_q = float(q.get("q") or 0)
     errors: list[str] = []
     fixture = u == fixtures.TICKER or config.MODE == "fixtures"
     if fixture:
         if u != fixtures.TICKER:
-            raise LookupError(f"modo fixtures: OPT disponível só para {fixtures.TICKER}")
+            raise LookupError(f"modo fixtures: OPT disponível só para {fixtures.TICKER} / fixtures mode: OPT available only for {fixtures.TICKER}")
         fx = fixture_market()
         exps, meta = fx["expirations"], {"source": fixtures.SOURCE, "ingested_at": None, "stale": False}
         expiry = pick_expiry(exps, expiry or q.get("expiry"), fx["date"])
@@ -399,7 +399,7 @@ def chain_view(underlying: str, expiry: str | None = None, q: dict | None = None
         if ex.get("error"):
             errors.append(ex["error"])
         if not exps:
-            raise LookupError(f"{u}: sem opções negociadas na brapi")
+            raise LookupError(f"{u}: sem opções negociadas na brapi / {u}: no options traded on brapi")
         expiry = pick_expiry(exps, expiry or q.get("expiry"), date.today().isoformat())
         ch = src.chain(u, expiry, q.get("date") or None, force)
         if ch.get("error"):
@@ -455,7 +455,7 @@ def option_history(symbol: str, q: dict | None = None) -> dict:
     if not expiry:
         inf = infer_from_symbol(s, date.today())
         if not inf or not inf["expiration"]:
-            raise ValueError("informe expiry=YYYY-MM-DD (não foi possível inferir pelo código)")
+            raise ValueError("informe expiry=YYYY-MM-DD (não foi possível inferir pelo código) / provide expiry=YYYY-MM-DD (could not infer it from the code)")
         expiry = inf["expiration"]
         inferred.append("expiration")
     strike = float(q["strike"]) if q.get("strike") else None
@@ -504,16 +504,16 @@ def option_history(symbol: str, q: dict | None = None) -> dict:
 def _leg(raw: dict, i: int) -> dict:
     kind = (raw.get("kind") or raw.get("type") or "").lower()
     if kind not in ("call", "put", "stock"):
-        raise ValueError(f"perna {i + 1}: kind deve ser call, put ou stock")
+        raise ValueError(f"perna {i + 1}: kind deve ser call, put ou stock / leg {i + 1}: kind must be call, put or stock")
     qty = float(raw.get("qty") or 0)
     if qty == 0:
-        raise ValueError(f"perna {i + 1}: qty não pode ser zero")
+        raise ValueError(f"perna {i + 1}: qty não pode ser zero / leg {i + 1}: qty cannot be zero")
     if raw.get("premium") in (None, ""):
-        raise ValueError(f"perna {i + 1}: informe premium (preço de entrada)")
+        raise ValueError(f"perna {i + 1}: informe premium (preço de entrada) / leg {i + 1}: provide premium (entry price)")
     leg = {"kind": kind, "qty": qty, "premium": float(raw["premium"]), "symbol": raw.get("symbol")}
     if kind != "stock":
         if raw.get("strike") in (None, "") or not raw.get("expiry"):
-            raise ValueError(f"perna {i + 1}: opção precisa de strike e expiry")
+            raise ValueError(f"perna {i + 1}: opção precisa de strike e expiry / leg {i + 1}: option needs strike and expiry")
         leg["strike"] = float(raw["strike"])
         leg["expiry"] = str(raw["expiry"])[:10]
         iv = raw.get("iv")
@@ -533,9 +533,9 @@ def strategy(legs: list[dict], spot: float, r: float, settle: date, q: float = 0
              sigma_default: float = DEFAULT_SIGMA, span: float = 0.35, n: int = 121) -> dict:
     """Multi-leg P&L: at the first option expiry (later legs still priced by BS) and today."""
     if not legs:
-        raise ValueError("informe ao menos uma perna")
+        raise ValueError("informe ao menos uma perna / provide at least one leg")
     if not spot or spot <= 0:
-        raise ValueError("spot inválido")
+        raise ValueError("spot inválido / invalid spot")
     legs = [_leg(x, i) for i, x in enumerate(legs)]
     n = max(11, min(int(n), 801))
     horizon = min((date.fromisoformat(x["expiry"]) for x in legs if x["kind"] != "stock"), default=settle)
@@ -646,7 +646,7 @@ def fixture_history(symbol: str, expiry: str) -> dict:
     fx = fixture_market()
     s = next((x for x in fx["chains"].get(expiry, []) if x["symbol"] == symbol), None)
     if s is None:
-        raise LookupError(f"modo fixtures: série {symbol} {expiry} não existe na cadeia sintética de {fixtures.TICKER}")
+        raise LookupError(f"modo fixtures: série {symbol} {expiry} não existe na cadeia sintética de {fixtures.TICKER} / fixtures mode: series {symbol} {expiry} does not exist in the synthetic chain of {fixtures.TICKER}")
     i = fx["expirations"].index(expiry)
     r = cont_rate(FIXTURE_RATE)
     e = date.fromisoformat(expiry)
@@ -682,11 +682,11 @@ def h_strategy(q):
     try:
         legs = json.loads(q.get("legs") or "[]")
     except json.JSONDecodeError as e:
-        raise ValueError(f"legs não é JSON válido: {e}") from e
+        raise ValueError(f"legs não é JSON válido: {e} / legs is not valid JSON: {e}") from e
     if not isinstance(legs, list):
-        raise ValueError("legs deve ser uma lista JSON")
+        raise ValueError("legs deve ser uma lista JSON / legs must be a JSON list")
     if not q.get("spot"):
-        raise ValueError("informe spot=")
+        raise ValueError("informe spot= / provide spot=")
     settle = _date_q(q, "settle") or date.today()
     rate = risk_free(q.get("r"), settle.isoformat())
     out = strategy(legs, float(q["spot"]), rate["r_cont"], settle, float(q.get("q") or 0),

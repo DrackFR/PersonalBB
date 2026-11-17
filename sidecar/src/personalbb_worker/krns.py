@@ -91,16 +91,16 @@ def _pw_query(service: str, params: dict, layer: int = 0) -> dict:
     with PW_SLOTS:
         d = get_json(f"{PW_BASE}/{service}/FeatureServer/{layer}/query?{urllib.parse.urlencode(p)}", PW_SOURCE, timeout=150)
     if not isinstance(d, dict):
-        raise SourceError(PW_SOURCE, "resposta inesperada")
+        raise SourceError(PW_SOURCE, "resposta inesperada / unexpected response")
     if d.get("error"):
         err = d["error"]
         if err.get("code") == 429:
             wait = pw_quota_wait(err)
             _pw_block.update(until=time.time() + wait,
-                             msg=f"cota de requisições esgotada (limite compartilhado do FMI); nova tentativa em {wait:.0f} s")
+                             msg=f"cota de requisições esgotada (limite compartilhado do FMI); nova tentativa em {wait:.0f} s / request quota exhausted (shared IMF limit); retrying in {wait:.0f} s")
             raise SourceError(PW_SOURCE, _pw_block["msg"])
         if err.get("code") == 499:  # seen 2026-11-17 on Daily_Ports_Data and Daily_Chokepoints_Data while the country table stayed open
-            raise SourceError(PW_SOURCE, f"{service}: o FMI está exigindo token para esta tabela (acesso público suspenso no momento)")
+            raise SourceError(PW_SOURCE, f"{service}: o FMI está exigindo token para esta tabela (acesso público suspenso no momento) / {service}: the IMF is requiring a token for this table (public access currently suspended)")
         raise SourceError(PW_SOURCE, f"{err.get('code', '')} {err.get('message', 'erro')}".strip())
     return d
 
@@ -216,7 +216,7 @@ def _fetch_group(gid: str, days: int) -> list[dict]:
             if r["ports"] < n_ports:
                 r.update({t: None for t in TYPES}, imports=None, exports=None)
     if not rows:
-        raise SourceError(PW_SOURCE, f"{gid}: sem observações")
+        raise SourceError(PW_SOURCE, f"{gid}: sem observações / {gid}: no observations")
     return rows[-days:]
 
 
@@ -244,11 +244,11 @@ def h_logistics(q):
     (metric tons), the monthly trade nowcast and the data lag (PortWatch runs about a week behind)."""
     gid = (q.get("group") or "CHN").upper()
     if gid not in GROUPS:
-        raise ValueError(f"grupo desconhecido: {gid} ({', '.join(GROUPS)})")
+        raise ValueError(f"grupo desconhecido: {gid} ({', '.join(GROUPS)}) / unknown group: {gid} ({', '.join(GROUPS)})")
     v = q.get("days") or ""
     days = int(v) if v.isdigit() else DAYS_DEFAULT
     if not DAYS_MIN <= days <= DAYS_MAX:
-        raise ValueError(f"days deve estar entre {DAYS_MIN} e {DAYS_MAX}")
+        raise ValueError(f"days deve estar entre {DAYS_MIN} e {DAYS_MAX} / days must be between {DAYS_MIN} and {DAYS_MAX}")
     rows, ing, stale = cached(f"krns:pw:v2:{gid}:{days}", PW_TTL, lambda: _fetch_group(gid, days))
     g = GROUPS[gid]
     dates = [r["date"] for r in rows]
@@ -294,7 +294,7 @@ def h_ports(q):
                                                       "orderByFields": "ObjectId", "returnGeometry": "false"})
         rows = compact_ports(attrs)
         if not rows:
-            raise SourceError(PW_SOURCE, "lista de portos vazia")
+            raise SourceError(PW_SOURCE, "lista de portos vazia / empty port list")
         return rows
     rows, ing, stale = cached("krns:ports:v1", PORTS_TTL, fetch)
     return {"fields": ["id", "name", "iso3", "lat", "lon", "total", "containers", "tankers", "bulkers", "others"],
@@ -331,7 +331,7 @@ def h_routes(q):
             d = _pw_query("Global_Shipping_Routes", params, layer=15)
         lines = route_lines(d)
         if not lines:
-            raise SourceError(PW_SOURCE, "rotas vazias")
+            raise SourceError(PW_SOURCE, "rotas vazias / empty routes")
         return lines
     lines, ing, stale = cached("krns:routes:v1", ROUTES_TTL, fetch)
     return {"lines": lines, "count": len(lines), "source": PW_SOURCE, "url": PW_URL, "ingested_at": ing, "stale": stale}
@@ -779,7 +779,7 @@ def h_listener_ai(body):
     data, _, _ = cached(LISTENER_KEY, LISTENER_TTL, build_listener)
     item = next((x for x in data["items"] if x["key"] == key), None)
     if not item:
-        raise LookupError("item não encontrado no listener (atualize a lista)")
+        raise LookupError("item não encontrado no listener (atualize a lista) / item not found in the listener (refresh the list)")
     ck = f"krns:ai:v1:{key}:{lang}"
     hit = store.kv_get(ck)
     if hit:
@@ -808,11 +808,11 @@ def h_listener_ai(body):
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": AI_SCHEMA}}
     msg = ai.call("krns_listener", req, ref=key)
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("a IA recusou este texto")
+        raise ValueError("a IA recusou este texto / the AI refused this text")
     try:
         r = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA devolveu uma leitura inválida") from None
+        raise ValueError("a IA devolveu uma leitura inválida / the AI returned an invalid reading") from None
     score = r.get("score")
     out = {"key": key, "stance": r.get("stance"), "score": max(-5, min(5, score)) if isinstance(score, int) else None,
            "intent": str(r.get("intent") or "")[:400], "summary": str(r.get("summary") or "")[:1200],
@@ -930,12 +930,12 @@ def h_news(q):
     free = " ".join((q.get("q") or "").split())[:120]
     if topic:
         if topic not in NEWS_TOPICS:
-            raise ValueError(f"tópico desconhecido: {topic} ({', '.join(NEWS_TOPICS)})")
+            raise ValueError(f"tópico desconhecido: {topic} ({', '.join(NEWS_TOPICS)}) / unknown topic: {topic} ({', '.join(NEWS_TOPICS)})")
         query, label = NEWS_TOPICS[topic]["q"], NEWS_TOPICS[topic]["label"]
     elif free:
         query, label = free, [free, free]
     else:
-        raise ValueError("informe topic ou q")
+        raise ValueError("informe topic ou q / provide topic or q")
     data, ing, stale = cached(f"krns:news:v1:{hashlib.sha1(query.encode()).hexdigest()[:16]}", NEWS_TTL, lambda: fetch_news(query))
     return {**data, "topic": topic or None, "label": label, "q": query, "fetched_at": ing, "stale": stale}
 
@@ -962,7 +962,7 @@ def h_img(q):
     """News thumbnail proxy (Bing News thumbnails only, ≤ 600 kB, image types only), so the app's CSP can show it."""
     u = q.get("u") or ""
     if not IMG_RX.fullmatch(u):
-        raise ValueError("imagem não permitida")
+        raise ValueError("imagem não permitida / image not allowed")
     url = "https://" + u.split("://", 1)[1] + "&w=480&h=270&c=14"
     with _img_lock:
         hit = _img_cache.get(url)
@@ -972,7 +972,7 @@ def h_img(q):
         data = get_bytes(url, "Bing News", timeout=20)
         ct = image_type(data)
         if not ct or len(data) > IMG_MAX_BYTES:
-            raise ValueError("resposta não é uma imagem")
+            raise ValueError("resposta não é uma imagem / response is not an image")
         hit = (data, ct)
         with _img_lock:
             _img_cache[url] = hit

@@ -173,7 +173,7 @@ def _weights(month: str) -> dict:
     def fetch():
         rows = get_json(SIDRA_URL.format(period=month[:4] + month[5:7]), "IBGE SIDRA", timeout=60)
         if not isinstance(rows, list):
-            raise SourceError("IBGE SIDRA", f"tabela 7060 sem dados para {month}")
+            raise SourceError("IBGE SIDRA", f"tabela 7060 sem dados para {month} / table 7060 has no data for {month}")
         out, period = {}, None
         for r in rows[1:]:
             if not isinstance(r, dict):
@@ -187,7 +187,7 @@ def _weights(month: str) -> dict:
                 out[code] = v
                 period = r.get("D3C") if (r.get("D3C") or "").isdigit() else period
         if not out:
-            raise SourceError("IBGE SIDRA", f"tabela 7060 ainda sem pesos para {month}")
+            raise SourceError("IBGE SIDRA", f"tabela 7060 ainda sem pesos para {month} / table 7060 has no weights yet for {month}")
         return {"weights": out, "period": f"{period[:4]}-{period[4:6]}" if period else None}
     data, ing, stale = kvcache.cached(f"infl:weights7060:{month}", WEIGHTS_TTL, fetch)
     return {**data, "ingested_at": ing, "stale": stale}
@@ -208,7 +208,7 @@ def build(months: int) -> dict:
     M = {c: monthly(s["obs"]) for c, s in sgs.items()}
     head = M[HEADLINE]
     if not head:
-        raise SourceError("BCB SGS", "IPCA (SGS 433) indisponível")
+        raise SourceError("BCB SGS", "IPCA (SGS 433) indisponível / IPCA (SGS 433) unavailable")
     last = max(head)
     window = [prev_ym(last, k) for k in range(months - 1, -1, -1)]
 
@@ -285,7 +285,7 @@ def h_infl(q):
     v = q.get("months") or ""
     months = int(v) if v.isdigit() else MONTHS_DEFAULT
     if not MONTHS_MIN <= months <= MONTHS_MAX:
-        raise ValueError(f"months deve ser um inteiro entre {MONTHS_MIN} e {MONTHS_MAX}")
+        raise ValueError(f"months deve ser um inteiro entre {MONTHS_MIN} e {MONTHS_MAX} / months must be an integer between {MONTHS_MIN} and {MONTHS_MAX}")
     data, ingested, stale = kvcache.cached(f"infl:v2:{months}:{date.today().isoformat()}", CACHE_TTL, lambda: build(months))
     return {**data, "computed_at": ingested, "stale": stale or data["stale"]}
 

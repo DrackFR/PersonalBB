@@ -403,25 +403,25 @@ def _num(q: dict, key: str, default, lo: float, hi: float):
     try:
         x = float(str(v).replace(",", "."))
     except ValueError as e:
-        raise ValueError(f"{key} deve ser um número") from e
+        raise ValueError(f"{key} deve ser um número / {key} must be a number") from e
     if not lo <= x <= hi:
-        raise ValueError(f"{key} deve estar entre {lo:g} e {hi:g}")
+        raise ValueError(f"{key} deve estar entre {lo:g} e {hi:g} / {key} must be between {lo:g} and {hi:g}")
     return x
 
 
 def params(q: dict) -> dict:
     tpl = (q.get("template") or "iron_condor").lower()
     if tpl not in TEMPLATES and tpl != "custom":
-        raise ValueError(f"template deve ser um de {sorted(TEMPLATES)} (ou custom com legs=)")
+        raise ValueError(f"template deve ser um de {sorted(TEMPLATES)} (ou custom com legs=) / template must be one of {sorted(TEMPLATES)} (or custom with legs=)")
     d = (q.get("dir") or "long").lower()
     if d not in ("long", "short"):
-        raise ValueError("dir deve ser long ou short")
+        raise ValueError("dir deve ser long ou short / dir must be long or short")
     sel = (q.get("sel") or "").lower() or None
     if sel and sel not in SELS:
-        raise ValueError(f"sel deve ser um de {SELS}")
+        raise ValueError(f"sel deve ser um de {SELS} / sel must be one of {SELS}")
     price = (q.get("price") or "auto").lower()
     if price not in PRICE_MODES:
-        raise ValueError(f"price deve ser um de {PRICE_MODES}")
+        raise ValueError(f"price deve ser um de {PRICE_MODES} / price must be one of {PRICE_MODES}")
     vol = (q.get("vol") or "atm").lower()
     vol_num = None
     if vol not in VOL_MODES:
@@ -429,7 +429,7 @@ def params(q: dict) -> dict:
         vol = "fixed"
     drift = (q.get("drift") or "rn").lower()
     if drift not in DRIFTS:
-        raise ValueError(f"drift deve ser um de {DRIFTS} (rn = neutra ao risco, zero = sem deriva)")
+        raise ValueError(f"drift deve ser um de {DRIFTS} (rn = neutra ao risco, zero = sem deriva) / drift must be one of {DRIFTS} (rn = risk-neutral, zero = no drift)")
     fees = (q.get("fees") or "none").lower()
     if fees in ("", "none", "0"):
         fee_rate, fee_src = 0.0, None
@@ -443,9 +443,9 @@ def params(q: dict) -> dict:
         try:
             legs = json.loads(q["legs"])
         except json.JSONDecodeError as e:
-            raise ValueError(f"legs não é JSON válido: {e}") from e
+            raise ValueError(f"legs não é JSON válido: {e} / legs is not valid JSON: {e}") from e
         if not isinstance(legs, list) or not legs:
-            raise ValueError("legs deve ser uma lista JSON não vazia")
+            raise ValueError("legs deve ser uma lista JSON não vazia / legs must be a non-empty JSON list")
     return {"template": tpl, "dir": d, "sel": sel, "delta": _num(q, "delta", None, 0.01, 0.99),
             "otm": _num(q, "otm", None, -0.5, 1.0), "wing": _num(q, "wing", 0.05, 0.001, 1.0),
             "wing_abs": _num(q, "wing_abs", None, 1e-6, 1e9),
@@ -514,7 +514,7 @@ def _load_br(u: str, p: dict, two: bool, errors: list, want: list[str] | None = 
         else:
             e2 = next((e for e in later if options.is_monthly(e)), later[0] if later else None)
         if not e2:
-            raise LookupError(f"{u}: sem vencimento posterior a {first} para a perna longa")
+            raise LookupError(f"{u}: sem vencimento posterior a {first} para a perna longa / {u}: no expiry after {first} for the long leg")
         d2 = optagg.load(u, {**lp, "expiry": e2})
         errors += [e for e in d2["errors"] if e not in errors]
         chains += d2["chains"]
@@ -588,7 +588,7 @@ def _load_us(u: str, p: dict, two: bool, errors: list, want_in: list[str] | None
     spot_src = "informado (spot=)" if p["spot"] else f"Cboe ({raw['timestamp']} UTC, atraso ≥ 15 min)"
     exps = sorted({s["expiration"] for s in raw["series"] if s["expiration"] >= (session or "")})
     if not exps:
-        raise LookupError(f"{u}: cadeia da Cboe sem vencimentos em aberto")
+        raise LookupError(f"{u}: cadeia da Cboe sem vencimentos em aberto / {u}: Cboe chain has no open expiries")
     e1 = want_in[0] if want_in else optionsus.pick_expiry(exps, p["expiry"], session)
     want = list(want_in) if want_in else [e1]
     if two and not want_in:
@@ -599,7 +599,7 @@ def _load_us(u: str, p: dict, two: bool, errors: list, want_in: list[str] | None
         else:
             e2 = next((e for e in later if optionsus.third_friday(date.fromisoformat(e))), later[0] if later else None)
         if not e2:
-            raise LookupError(f"{u}: sem vencimento posterior a {e1} para a perna longa")
+            raise LookupError(f"{u}: sem vencimento posterior a {e1} para a perna longa / {u}: no expiry after {e1} for the long leg")
         want.append(e2)
     rate = _us_rate(p, errors)
     settle = date.fromisoformat(session) if session else date.today()
@@ -608,7 +608,7 @@ def _load_us(u: str, p: dict, two: bool, errors: list, want_in: list[str] | None
         es = [s for s in raw["series"] if s["expiration"] == e]
         root = optionsus.standard_root(und, {s["root"] for s in es})
         if not root:
-            errors.append(f"{e}: sem raiz padrão ({und}, {und}W) — vencimento ignorado")
+            errors.append(f"{e}: sem raiz padrão ({und}, {und}W) — vencimento ignorado / no standard root ({und}, {und}W) — expiry skipped")
             continue
         roots_used.add(root)
         T_du = us_sessions(settle, date.fromisoformat(e))
@@ -669,7 +669,7 @@ def load_chains(u: str, p: dict, two: bool = False, errors: list | None = None, 
         return _load_br(u, p, two, errors, want)
     if r.market == "US":
         return _load_us(r.id, p, two, errors, want)
-    raise LookupError("OSTR: só opções listadas da B3 (brapi) ou dos EUA (Cboe, TICKER.US)")
+    raise LookupError("OSTR: só opções listadas da B3 (brapi) ou dos EUA (Cboe, TICKER.US) / OSTR: only listed options from B3 (brapi) or the US (Cboe, TICKER.US)")
 
 
 def list_expirations(u: str, refresh: bool = False) -> dict:
@@ -681,17 +681,17 @@ def list_expirations(u: str, refresh: bool = False) -> dict:
         ex = cboe.expirations(r.id)
         return {"market": "US", "expirations": ex["expirations"], "ref": cboe.raw_chain(r.id)["session"]}
     if r is not None:
-        raise LookupError("só opções listadas da B3 (brapi) ou dos EUA (Cboe, TICKER.US)")
+        raise LookupError("só opções listadas da B3 (brapi) ou dos EUA (Cboe, TICKER.US) / only listed options from B3 (brapi) or the US (Cboe, TICKER.US)")
     from . import config, fixtures
     if u == fixtures.TICKER or config.MODE == "fixtures":
         if u != fixtures.TICKER:
-            raise LookupError(f"modo fixtures: opções disponíveis só para {fixtures.TICKER}")
+            raise LookupError(f"modo fixtures: opções disponíveis só para {fixtures.TICKER} / fixtures mode: options available only for {fixtures.TICKER}")
         fx = options.fixture_market()
         return {"market": "BR", "expirations": fx["expirations"], "ref": fx["date"]}
     from .sources import brapi_options as src
     ex = src.expirations(u, refresh)
     if not ex["expirations"]:
-        raise LookupError(f"{u}: sem opções negociadas na brapi")
+        raise LookupError(f"{u}: sem opções negociadas na brapi / {u}: no options traded on brapi")
     return {"market": "BR", "expirations": ex["expirations"], "ref": optagg._today().isoformat()}
 
 
@@ -748,7 +748,10 @@ def select_legs(template: str, direction: str, rows: list[dict], expiries: list[
         if row is None:
             raise LookupError(f"{TEMPLATES[template]['en']}: nenhuma série elegível para a perna '{role}' "
                               f"({kind}, {expiries[0] if role != 'far' else expiries[-1]}) — afrouxe os filtros "
-                              "(min_oi, min_vol, max_age) ou edite as pernas")
+                              "(min_oi, min_vol, max_age) ou edite as pernas / "
+                              f"{TEMPLATES[template]['en']}: no eligible series for the '{role}' leg "
+                              f"({kind}, {expiries[0] if role != 'far' else expiries[-1]}) — loosen the filters "
+                              "(min_oi, min_vol, max_age) or edit the legs")
         legs.append({"kind": kind, "qty": qty, "row": row, "role": role})
 
     def wing(side, K, up):
@@ -831,7 +834,7 @@ def select_legs(template: str, direction: str, rows: list[dict], expiries: list[
     elif template.startswith(("calendar", "diagonal")):
         side = "call" if template.endswith("call") else "put"
         if not c2:
-            raise LookupError("calendário/diagonal: sem cadeia do segundo vencimento")
+            raise LookupError("calendário/diagonal: sem cadeia do segundo vencimento / calendar/diagonal: no chain for the second expiry")
         b, rule = _body(c1, side, spot, p, t["target"])
         add(side, -1, b, "near")
         if template.startswith("calendar"):
@@ -923,18 +926,18 @@ def _user_legs(raw: list, rows: list[dict], p: dict, ctx: dict) -> list[dict]:
     out = []
     for i, x in enumerate(raw):
         if not isinstance(x, dict):
-            raise ValueError(f"perna {i + 1}: deve ser um objeto")
+            raise ValueError(f"perna {i + 1}: deve ser um objeto / leg {i + 1}: must be an object")
         kind = (x.get("kind") or x.get("type") or "").lower()
         if kind not in ("call", "put"):
-            raise ValueError(f"perna {i + 1}: kind deve ser call ou put")
+            raise ValueError(f"perna {i + 1}: kind deve ser call ou put / leg {i + 1}: kind must be call or put")
         try:
             qty = float(x.get("qty") or 0)
         except (TypeError, ValueError) as e:
-            raise ValueError(f"perna {i + 1}: qty inválida") from e
+            raise ValueError(f"perna {i + 1}: qty inválida / leg {i + 1}: invalid qty") from e
         if qty == 0:
-            raise ValueError(f"perna {i + 1}: qty não pode ser zero")
+            raise ValueError(f"perna {i + 1}: qty não pode ser zero / leg {i + 1}: qty cannot be zero")
         if x.get("strike") in (None, "") or not x.get("expiry"):
-            raise ValueError(f"perna {i + 1}: informe strike e expiry")
+            raise ValueError(f"perna {i + 1}: informe strike e expiry / leg {i + 1}: provide strike and expiry")
         K, e = float(x["strike"]), str(x["expiry"])[:10]
         row = next((r for r in rows if r["side"] == kind and r["expiry"] == e and abs(r["strike"] - K) < 1e-6), None)
         out.append(priced_leg(kind, qty, row, mode=p["price"], user={**x, "strike": K, "expiry": e}, **ctx))
@@ -997,7 +1000,7 @@ def view(underlying: str, q: dict | None = None) -> dict:
     u = underlying.upper()
     p = params(q)
     if p["template"] == "custom" and not p["legs"]:
-        raise ValueError("template=custom exige legs=<JSON>")
+        raise ValueError("template=custom exige legs=<JSON> / template=custom requires legs=<JSON>")
     errors: list[str] = []
     two = TEMPLATES.get(p["template"], {}).get("two", False) if not p["legs"] else False
     want = None
@@ -1011,7 +1014,7 @@ def view(underlying: str, q: dict | None = None) -> dict:
     d = load_chains(u, p, two, errors, want=want)
     spot = d["spot"]
     if not spot:
-        raise LookupError(f"{u}: sem preço do ativo (spot) — informe spot=")
+        raise LookupError(f"{u}: sem preço do ativo (spot) — informe spot= / {u}: no underlying price (spot) — provide spot=")
     rate = d["rate"]
     r = rate["r_cont"] if rate else None
     market = d["market"]
@@ -1033,7 +1036,7 @@ def view(underlying: str, q: dict | None = None) -> dict:
         tpl = p["template"]
     for x in legs:
         if x["expiry"] < settle.isoformat():
-            raise ValueError(f"perna {x['kind']} {x['strike']} venceu em {x['expiry']}")
+            raise ValueError(f"perna {x['kind']} {x['strike']} venceu em {x['expiry']} / leg {x['kind']} {x['strike']} expired on {x['expiry']}")
     # vol hypothesis
     first = min(x["expiry"] for x in legs)
     atm_iv, atm_k = _atm_iv(d["rows"], first, spot)

@@ -48,17 +48,17 @@ def resolve(sym: str) -> Contract:
     if rest and head == "PM":
         i = pm.find(rest)
         if not i:
-            raise LookupError(f"{rest}: não listado na Polymarket Perps")
+            raise LookupError(f"{rest}: não listado na Polymarket Perps / {rest}: not listed on Polymarket Perps")
         return Contract(venue="PM", symbol=i["symbol"], base=i["symbol"].split("-")[0], instrument=i)
     if rest and head == "HL":
         r = _hl_find(rest, "")
         if not r:
-            raise LookupError(f"{rest}: não listado no DEX principal da Hyperliquid")
+            raise LookupError(f"{rest}: não listado no DEX principal da Hyperliquid / {rest}: not listed on Hyperliquid's main DEX")
         return Contract(venue="HL", symbol=r["symbol"], base=r["symbol"], dex="", coin=r["coin"], market=r)
     if rest and head.lower() in hl.perp_dexs():
         r = _hl_find(rest, head.lower())
         if not r:
-            raise LookupError(f"{rest}: não listado no DEX {head.lower()} da Hyperliquid")
+            raise LookupError(f"{rest}: não listado no DEX {head.lower()} da Hyperliquid / {rest}: not listed on Hyperliquid's {head.lower()} DEX")
         return Contract(venue="HL", symbol=r["symbol"], base=r["symbol"], dex=r["dex"], coin=r["coin"], market=r)
     i = None
     try:
@@ -70,7 +70,7 @@ def resolve(sym: str) -> Contract:
     r = _hl_find(s.split("-")[0] if s.endswith("-USD") else s, None)
     if r:
         return Contract(venue="HL", symbol=r["symbol"], base=r["symbol"], dex=r["dex"], coin=r["coin"], market=r)
-    raise LookupError(f"{sym}: nenhum perpétuo com esse símbolo na Polymarket Perps nem na Hyperliquid")
+    raise LookupError(f"{sym}: nenhum perpétuo com esse símbolo na Polymarket Perps nem na Hyperliquid / {sym}: no perpetual with this symbol on Polymarket Perps or Hyperliquid")
 
 
 def venue_label(c: Contract) -> str:
@@ -505,7 +505,7 @@ def h_perps(q):
     venue = (q.get("venue") or "").upper() or None
     cat = (q.get("category") or "").lower() or None
     if venue not in (None, "PM", "HL"):
-        raise ValueError("venue deve ser PM ou HL")
+        raise ValueError("venue deve ser PM ou HL / venue must be PM or HL")
     if (q.get("view") or "") == "board":
         if cat and cat not in {g for g, _, _ in BOARD_GROUPS}:
             raise ValueError("category: " + ", ".join(g for g, _, _ in BOARD_GROUPS))

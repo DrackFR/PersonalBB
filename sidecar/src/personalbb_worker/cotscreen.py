@@ -263,7 +263,7 @@ def _query(rep: str, **params) -> list[dict]:
     except SourceError:
         raise
     except ValueError as e:  # json.JSONDecodeError and UnicodeDecodeError are both ValueErrors
-        raise SourceError(SOURCE, f"resposta não é JSON ({type(e).__name__})") from e
+        raise SourceError(SOURCE, f"resposta não é JSON ({type(e).__name__}) / response is not JSON ({type(e).__name__})") from e
 
 
 def _behind(last: str | None, due: date) -> bool:
@@ -275,7 +275,7 @@ def _behind(last: str | None, due: date) -> bool:
 def _fetch(rep: str, codes: tuple[str, ...], years: int) -> dict:
     for c in codes:  # interpolated into SoQL: only plain contract codes
         if not cftc._CODE.match(c):
-            raise LookupError(f"CFTC: código de contrato inválido {c!r}")
+            raise LookupError(f"CFTC: código de contrato inválido {c!r} / CFTC: invalid contract code {c!r}")
     stems = STEMS[rep]
     cols = [c for s in stems for c in cftc.POS[(rep, s)][:2]]
     start = (date.today() - timedelta(days=round(365.25 * years) + 21)).isoformat()
@@ -550,22 +550,22 @@ def class_label(key: str) -> dict:
 def _params(q) -> dict:
     w = str(q.get("window") or DEFAULT_WINDOW).upper()
     if w not in WINDOWS:
-        raise ValueError("window: 1Y, 3Y ou 5Y")
+        raise ValueError("window: 1Y, 3Y ou 5Y / window: 1Y, 3Y or 5Y")
     key = str(q.get("cls") or "SPEC").upper()
     if key not in CLASS_KEYS:
         raise ValueError(f"cls: {', '.join(CLASS_KEYS)}")
     try:
         lo, hi = float(q.get("lo") or 15), float(q.get("hi") or 85)
     except ValueError:
-        raise ValueError("lo/hi: números entre 0 e 100") from None
+        raise ValueError("lo/hi: números entre 0 e 100 / lo/hi: numbers between 0 and 100") from None
     if not (0 <= lo < 50 < hi <= 100):
-        raise ValueError("limiares: 0 ≤ lo < 50 < hi ≤ 100")
+        raise ValueError("limiares: 0 ≤ lo < 50 < hi ≤ 100 / thresholds: 0 <= lo < 50 < hi <= 100")
     rank = str(q.get("rank") or "pctile").lower()
     if rank not in ("pctile", "index"):
-        raise ValueError("rank: pctile ou index")
+        raise ValueError("rank: pctile ou index / rank: pctile or index")
     basis = str(q.get("basis") or "net").lower()
     if basis not in ("net", "pct_oi"):
-        raise ValueError("basis: net ou pct_oi")
+        raise ValueError("basis: net ou pct_oi / basis: net or pct_oi")
     return {"window": w, "years": WINDOWS[w], "cls": key, "lo": lo, "hi": hi, "rank": rank, "basis": basis}
 
 
@@ -720,7 +720,7 @@ def _kind_of(code: str, available: dict) -> str:
 def contract(code: str, q, now: datetime | None = None) -> dict:
     code = code.strip().upper()
     if not cftc._CODE.match(code):
-        raise LookupError("CFTC: código de contrato inválido (ex.: 102741, 088691, 13874A)")
+        raise LookupError("CFTC: código de contrato inválido (ex.: 102741, 088691, 13874A) / CFTC: invalid contract code (e.g. 102741, 088691, 13874A)")
     p = _params(q)
     known = BY_CODE.get(code)
     reps = ("L", "D", "T") if not known else ("L", "D") if known[2] == "com" else ("L", "T")
@@ -730,7 +730,7 @@ def contract(code: str, q, now: datetime | None = None) -> dict:
     if not available:
         if errors:
             raise SourceError(SOURCE, "; ".join(f"{REPORT_NAME[r][0]}: {e}" for r, e in errors.items()))
-        raise LookupError(f"CFTC: contrato {code} sem relatórios nos últimos {DETAIL_YEARS} anos")
+        raise LookupError(f"CFTC: contrato {code} sem relatórios nos últimos {DETAIL_YEARS} anos / CFTC: contract {code} has no reports in the last {DETAIL_YEARS} years")
     kind = _kind_of(code, available)
     u = BY_CODE.get(code)
     reports = {}
@@ -938,7 +938,7 @@ def _cot_fetch_list() -> dict:
     top = _query("L", **{"$select": f"max({DATE}) as last"})
     last = str((top[0] if top else {}).get("last") or "")[:10]
     if len(last) != 10:
-        raise SourceError(SOURCE, "relatório legado sem data")
+        raise SourceError(SOURCE, "relatório legado sem data / legacy report without a date")
     rows: list[dict] = []
     while True:
         page = _query("L", **{"$select": ",".join(_COT_COLS), "$where": f"{DATE} = '{last}T00:00:00.000'",
@@ -975,7 +975,7 @@ def cot_contract(code: str, now: datetime | None = None) -> dict:
     interest and its change, and 52 weeks of each class's net."""
     code = code.strip().upper().replace("_", "+")  # the UI writes '+' as '_' in the path
     if not COT_CODE.match(code):
-        raise LookupError("COTR: código de contrato inválido (ex.: 232741, 088691, 13874+)")
+        raise LookupError("COTR: código de contrato inválido (ex.: 232741, 088691, 13874+) / COTR: invalid contract code (e.g. 232741, 088691, 13874+)")
     data, ingested, stale = _cot_cached(f"cftc:cot:v{CACHE_VERSION}:c:{code}", lambda: _cot_fetch_contract(code), now)
     by: dict[str, dict] = {}
     for r in data.get("rows") or []:
@@ -983,7 +983,7 @@ def cot_contract(code: str, now: datetime | None = None) -> dict:
         if len(d) == 10:
             by[d] = r
     if not by:
-        raise LookupError(f"COTR: contrato {code} sem relatórios no último ano")
+        raise LookupError(f"COTR: contrato {code} sem relatórios no último ano / COTR: contract {code} has no reports in the last year")
     dates = sorted(by)[-COT_HISTORY_WEEKS:]
     row = by[dates[-1]]
     item = cot_item(row) or {}

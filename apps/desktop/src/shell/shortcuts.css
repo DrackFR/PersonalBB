@@ -1,0 +1,12 @@
+/* Keyboard cheat sheet (shell/shortcuts.ts), inside account.ts openModal. */
+.acct-modal:has(.sc-sheet) { width: min(640px, calc(100vw - 32px)); }
+.sc-sheet { display: flex; flex-direction: column; max-height: min(70vh, 560px); overflow-y: auto; }
+.sc-row { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.sc-row:last-child { border-bottom: 0; }
+.sc-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.sc-keys kbd { padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--text-primary);
+  font: 600 var(--fs-xs)/16px var(--stack-cmd); white-space: nowrap; }
+.sc-what { color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.35; }
+.sp.sc-hint { cursor: default; }
+.sc-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.sc-link:hover { text-decoration: underline; }

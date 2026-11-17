@@ -92,14 +92,14 @@ LIMITS = [
 
 def month_code(month: int) -> str:
     if not 1 <= month <= 12:
-        raise ValueError(f"mês inválido: {month}")
+        raise ValueError(f"mês inválido: {month} / invalid month: {month}")
     return MONTH_CODES[month - 1]
 
 
 def code_month(code: str) -> int:
     i = MONTH_CODES.find(code.upper()) if len(code) == 1 else -1
     if i < 0:
-        raise ValueError(f"código de mês B3 inválido: {code}")
+        raise ValueError(f"código de mês B3 inválido: {code} / invalid B3 month code: {code}")
     return i + 1
 
 
@@ -111,7 +111,7 @@ def parse_symbol(sym: str) -> tuple[str, int, int]:
     """DI1F27 -> ("DI1", 2027, 1). Two-digit years are 2000-based."""
     m = _SYMBOL.match(sym.upper().strip())
     if not m:
-        raise ValueError(f"código de contrato inválido: {sym} (esperado RAIZ+MÊS+AA, ex.: DI1F27)")
+        raise ValueError(f"código de contrato inválido: {sym} (esperado RAIZ+MÊS+AA, ex.: DI1F27) / invalid contract code: {sym} (expected ROOT+MONTH+YY, e.g. DI1F27)")
     return m.group(1), 2000 + int(m.group(3)), code_month(m.group(2))
 
 
@@ -230,7 +230,7 @@ def pu_from_rate(rate: float, days: int) -> float:
 
 def rate_from_pu(pu: float, days: int) -> float:
     if days <= 0 or pu <= 0:
-        raise ValueError("DU e PU devem ser positivos")
+        raise ValueError("DU e PU devem ser positivos / DU and PU must be positive")
     return (100000.0 / pu) ** (252 / days) - 1
 
 
@@ -242,7 +242,7 @@ def dv01(rate: float, days: int, multiplier: float = 1.0) -> float:
 def forward_rate(du1: int, r1: float, du2: int, r2: float) -> float:
     """Implied rate between two vertices (DU/252 compounding)."""
     if du2 <= du1:
-        raise ValueError("vértices fora de ordem")
+        raise ValueError("vértices fora de ordem / vertices out of order")
     f1 = (1 + r1) ** (du1 / 252)
     f2 = (1 + r2) ** (du2 / 252)
     return (f2 / f1) ** (252 / (du2 - du1)) - 1
@@ -325,7 +325,7 @@ def rule_chain(root: str, start: date, end: date) -> list[dict]:
     """Rule-listed contracts (near cycle) with last trade in [start, end]."""
     rule = RULES.get(root.upper())
     if not rule:
-        raise LookupError(f"série genérica exige regra de vencimento conhecida ({', '.join(RULES)})")
+        raise LookupError(f"série genérica exige regra de vencimento conhecida ({', '.join(RULES)}) / generic series requires a known expiry rule ({', '.join(RULES)})")
     out = []
     y, m = start.year, start.month
     while date(y, m, 1) <= end + timedelta(days=62):
@@ -438,10 +438,10 @@ def generic_history(root: str, n: int = 1, roll_days: int | None = None, force: 
     """C<n> stitched from rule-listed contracts over the last year (one brapi call per contract, cached)."""
     root = root.upper()
     if not 1 <= n <= 4:
-        raise ValueError("genérico deve ser C1…C4")
+        raise ValueError("genérico deve ser C1…C4 / generic must be C1…C4")
     rule = RULES.get(root)
     if not rule:
-        raise LookupError(f"série genérica exige regra de vencimento conhecida ({', '.join(RULES)})")
+        raise LookupError(f"série genérica exige regra de vencimento conhecida ({', '.join(RULES)}) / generic series requires a known expiry rule ({', '.join(RULES)})")
     roll_days = rule["roll_days"] if roll_days is None else roll_days
     end = asof or date.today()
     while not is_trading_day(end):
@@ -474,7 +474,8 @@ def generic_history(root: str, n: int = 1, roll_days: int | None = None, force: 
             ings.append(h["ingested_at"])
         spec = h["spec"]
     if not bars_by:
-        raise LookupError(f"{root} C{n}: sem histórico" + (f" ({'; '.join(errors)})" if errors else ""))
+        _why = f" ({'; '.join(errors)})" if errors else ""
+        raise LookupError(f"{root} C{n}: sem histórico{_why} / {root} C{n}: no history{_why}")
     bars, segments = stitch(chain, bars_by, sessions, roll_days, n)
     specs = {c["symbol"]: c for c in chain}
     dec = []
@@ -496,7 +497,7 @@ def _root_and_focus(token: str) -> tuple[str, str | None]:
     if _SYMBOL.match(t):
         return parse_symbol(t)[0], t
     if not _ROOT.match(t):
-        raise ValueError(f"raiz de futuro inválida: {token} (ex.: DI1, DOL, WIN, IND)")
+        raise ValueError(f"raiz de futuro inválida: {token} (ex.: DI1, DOL, WIN, IND) / invalid futures root: {token} (e.g. DI1, DOL, WIN, IND)")
     return t, None
 
 
@@ -505,7 +506,7 @@ def _roll(q) -> int | None:
         return None
     r = int(q["roll"])
     if not 0 <= r <= 20:
-        raise ValueError("roll deve estar entre 0 e 20 pregões")
+        raise ValueError("roll deve estar entre 0 e 20 pregões / roll must be between 0 and 20 sessions")
     return r
 
 
@@ -527,7 +528,7 @@ def h_fut_history(q, token):
     if m:
         return generic_history(root, int(m.group(1)), _roll(q), force=q.get("refresh") == "1")
     if parse_symbol(contract)[0] != root:
-        raise ValueError(f"{contract} não pertence a {root}")
+        raise ValueError(f"{contract} não pertence a {root} / {contract} does not belong to {root}")
     return contract_history(contract, force=q.get("refresh") == "1")
 
 

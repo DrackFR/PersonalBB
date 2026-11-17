@@ -122,7 +122,7 @@ def session_file(d: date) -> dict | None:
     try:
         text = unzip_taxaswap(get_bytes(URL.format(d=d), "B3", timeout=45))
     except zipfile.BadZipFile as e:
-        raise SourceError("B3", f"arquivo TS{d:%y%m%d} ilegível") from e
+        raise SourceError("B3", f"arquivo TS{d:%y%m%d} ilegível / file TS{d:%y%m%d} unreadable") from e
     parsed = parse_taxaswap(text) if text else None
     if not parsed or not parsed["curves"].get("PRE"):
         store.kv_set(key + ":miss", str(time.time()))
@@ -156,7 +156,7 @@ def latest(on_or_before: date, tries: int = LOOKBACK, strict: bool = False) -> d
 def br_b3(today: date) -> dict:
     now = latest(today)
     if not now:
-        raise LookupError(f"{SOURCE}: nenhum arquivo nos últimos {LOOKBACK} pregões")
+        raise LookupError(f"{SOURCE}: nenhum arquivo nos últimos {LOOKBACK} pregões / {SOURCE}: no file in the last {LOOKBACK} sessions")
     day = date.fromisoformat(now["date"])
     then, errors = {}, {}
     for k, n in COMPARE.items():

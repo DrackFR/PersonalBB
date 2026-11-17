@@ -393,14 +393,14 @@ def parse_weights(raw: str | None) -> dict[str, float]:
             continue
         k, _, v = part.replace("=", ":").partition(":")
         if not v:
-            raise ValueError(f"peso sem valor: {part} (use TICKER:peso)")
+            raise ValueError(f"peso sem valor: {part} (use TICKER:peso) / weight without a value: {part} (use TICKER:weight)")
         x = float(v.replace("%", "").replace(",", "."))
         if x < 0:
-            raise ValueError("pesos negativos não são aceitos (só compra)")
+            raise ValueError("pesos negativos não são aceitos (só compra) / negative weights are not accepted (long only)")
         out[k.strip().upper()] = out.get(k.strip().upper(), 0.0) + x
     s = sum(out.values())
     if out and s <= 0:
-        raise ValueError("pesos somam zero")
+        raise ValueError("pesos somam zero / weights sum to zero")
     return {k: v / s for k, v in out.items()}
 
 
@@ -423,7 +423,7 @@ def h_btst(q):
         raise ValueError(f"lookback ∈ {list(LOOKBACK)}")
     bps = float(str(q.get("cost") or "5").replace(",", "."))
     if not 0 <= bps <= 500:
-        raise ValueError("cost entre 0 e 500 bps")
+        raise ValueError("cost entre 0 e 500 bps / cost must be between 0 and 500 bps")
     capital = float(q.get("capital") or 100_000)
     fx = (q.get("fx") or "BRL").upper()
     if fx not in ("BRL", "LOCAL"):
@@ -465,7 +465,7 @@ def h_btst(q):
         user_w = parse_weights(q.get("weights")) if method == "USER" else {}
         tickers = list(user_w) if user_w else parse_tickers(q.get("tickers"))
         if method == "USER" and not user_w:
-            raise ValueError("USER: informe weights=TICKER:peso,…")
+            raise ValueError("USER: informe weights=TICKER:peso,… / USER: provide weights=TICKER:weight,…")
         if not tickers or method == "CURRENT":
             hold = quantdata.ledger_weights()
             if not hold["weights"]:
@@ -478,7 +478,7 @@ def h_btst(q):
                 notes.append("ativos = posições atuais do LEDGER (a escolha de hoje aplicada ao passado)")
         cap = MAX_OPT if method in OPTIMISED else MAX_FIXED
         if len(tickers) > cap:
-            raise ValueError(f"no máximo {cap} ativos para {method}")
+            raise ValueError(f"no máximo {cap} ativos para {method} / at most {cap} assets for {method}")
 
     data, errors, load_notes = quantdata.load(tickers + aux, fx)
     notes += load_notes + cvm_notes
@@ -499,7 +499,7 @@ def h_btst(q):
     cal = sorted({d for s in data.values() for d in s["dates"]})
     i0 = max(1, bisect_left(cal, start))
     if i0 >= len(cal) - 20:
-        raise LookupError("histórico curto demais para o período")
+        raise LookupError("histórico curto demais para o período / history too short for the period")
     if method in FIXED:  # fixed weights need the assets to exist: start when the first one trades
         firsts = [s["dates"][0] for s in data.values()]
         i0 = max(i0, bisect_left(cal, min(firsts)))
@@ -542,7 +542,7 @@ def h_btst(q):
     while sched and not targets[sched[0]]:
         targets.pop(sched.pop(0))
     if not sched:
-        raise LookupError("nenhum rebalanceamento com ativos elegíveis no período (histórico curto?)")
+        raise LookupError("nenhum rebalanceamento com ativos elegíveis no período (histórico curto?) / no rebalance with eligible assets in the period (short history?)")
     sim = simulate(cal, px, targets, bps, capital)
     dates, values = sim["dates"], sim["values"]
     cdi_idx = quantdata.cdi_index(dates, cdi)

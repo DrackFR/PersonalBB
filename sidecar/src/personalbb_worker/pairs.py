@@ -98,7 +98,7 @@ def solve(A: list[list[float]], b: list[float]) -> list[float]:
     for c in range(n):
         p = max(range(c, n), key=lambda r: abs(M[r][c]))
         if abs(M[p][c]) < 1e-300:
-            raise ValueError("matriz singular")
+            raise ValueError("matriz singular / singular matrix")
         M[c], M[p] = M[p], M[c]
         for r in range(c + 1, n):
             f = M[r][c] / M[c][c]
@@ -143,7 +143,7 @@ def linreg(x: list[float], y: list[float]) -> dict:
     mx, my = sum(x) / n, sum(y) / n
     sxx = sum((a - mx) ** 2 for a in x)
     if sxx <= 0:
-        raise ValueError("série sem variação")
+        raise ValueError("série sem variação / series with no variation")
     sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
     beta = sxy / sxx
     alpha = my - beta * mx
@@ -197,7 +197,7 @@ def adf(x: list[float], constant: bool = False, maxlag: int | None = None) -> di
     """Augmented Dickey–Fuller τ with AIC lag selection (statsmodels adfuller(autolag='AIC') conventions)."""
     nobs = len(x)
     if nobs < 20:
-        raise ValueError("série curta para ADF")
+        raise ValueError("série curta para ADF / series too short for ADF")
     dx = [b - a for a, b in zip(x, x[1:])]
     ntrend = 1 if constant else 0
     if maxlag is None:
@@ -233,13 +233,13 @@ def adf(x: list[float], constant: bool = False, maxlag: int | None = None) -> di
         if best is None or ic < best[0]:
             best = (ic, p)
     if best is None:
-        raise ValueError("ADF: regressão singular")
+        raise ValueError("ADF: regressão singular / ADF: singular regression")
     p = best[1]
     y, cols = design(p, p)
     r = ols_cols(y, cols)
     stat = r["t"][0]
     if stat is None:
-        raise ValueError("ADF: resíduos nulos")
+        raise ValueError("ADF: resíduos nulos / ADF: null residuals")
     return {"stat": stat, "lag": p, "maxlag": maxlag, "nobs": r["n"], "gamma": r["b"][0], "aic": best[0]}
 
 
@@ -278,7 +278,7 @@ def granger_f(y: list[float], x: list[float], p: int, start: int | None = None) 
     rr = ols_cols(yy, [one] + own)
     df2 = len(rows) - 2 * p - 1
     if df2 < 1 or ru["ssr"] <= 0:
-        raise ValueError("Granger: amostra curta")
+        raise ValueError("Granger: amostra curta / Granger: sample too short")
     f = ((rr["ssr"] - ru["ssr"]) / p) / (ru["ssr"] / df2)
     return {"lags": p, "F": f, "df1": p, "df2": df2, "nobs": len(rows), "ssr_r": rr["ssr"], "ssr_u": ru["ssr"]}
 
@@ -368,7 +368,7 @@ def johansen(la: list[float], lb: list[float], det_order: int = JO_DET, k_ar_dif
             warnings.simplefilter("ignore", np.exceptions.ComplexWarning)
             res = coint_johansen(data, det_order, k_ar_diff)
     if abs(np.imag(res.eig)).max() > 1e-10 or abs(np.imag(res.evec)).max() > 1e-10:
-        raise ValueError("Johansen: autovalores complexos")
+        raise ValueError("Johansen: autovalores complexos / Johansen: complex eigenvalues")
     eig, evec = np.real(res.eig), np.real(res.evec)
     lr1, lr2, cvt, cvm = (np.asarray(v, dtype=float) for v in (res.lr1, res.lr2, res.cvt, res.cvm))
     rank = 0
@@ -507,7 +507,7 @@ def analyse(dates: list[str], pa: list[float], pb: list[float], split: float = S
             exit_: float = EXIT_DEFAULT, cost_bps: float = COST_DEFAULT, window: int = WINDOW_DEFAULT, extras_on: bool = True) -> dict:
     n = len(dates)
     if n < MIN_OBS:
-        raise ValueError(f"poucos pregões em comum: {n} (mínimo {MIN_OBS})")
+        raise ValueError(f"poucos pregões em comum: {n} (mínimo {MIN_OBS}) / too few common trading days: {n} (minimum {MIN_OBS})")
     la, lb = [math.log(x) for x in pa], [math.log(x) for x in pb]
     k = max(60, min(n - 30, int(round(n * split))))
     eg = engle_granger(la[:k], lb[:k])
@@ -516,7 +516,7 @@ def analyse(dates: list[str], pa: list[float], pb: list[float], split: float = S
     ins = spread[:k]
     sd = math.sqrt(sum(s * s for s in ins) / (k - 1))
     if sd <= 0:
-        raise ValueError("spread sem variação")
+        raise ValueError("spread sem variação / spread with no variation")
     z = [s / sd for s in spread]
     hl = half_life(ins)
     oos = None
@@ -637,9 +637,9 @@ def _float(q, key, default, lo, hi) -> float:
     try:
         x = float(raw)
     except ValueError:
-        raise ValueError(f"{key}: número inválido") from None
+        raise ValueError(f"{key}: número inválido / {key}: invalid number") from None
     if not lo <= x <= hi:
-        raise ValueError(f"{key} entre {lo:g} e {hi:g}")
+        raise ValueError(f"{key} entre {lo:g} e {hi:g} / {key} between {lo:g} and {hi:g}")
     return x
 
 
@@ -656,21 +656,21 @@ def h_pair(q):
     from .corrmap import parse_tickers
     a, b = (parse_tickers(q.get("a"), 1) or [""])[0], (parse_tickers(q.get("b"), 1) or [""])[0]
     if not a or not b:
-        raise ValueError("informe a e b (ex.: a=PETR4&b=PETR3)")
+        raise ValueError("informe a e b (ex.: a=PETR4&b=PETR3) / enter a and b (e.g. a=PETR4&b=PETR3)")
     if a == b:
-        raise ValueError("a e b iguais")
+        raise ValueError("a e b iguais / a and b are equal")
     years, since = _since(q)
     split = _float(q, "split", SPLIT_DEFAULT * 100, 30, 95) / 100
     entry = _float(q, "entry", ENTRY_DEFAULT, 0.5, 5)
     exit_ = _float(q, "exit", EXIT_DEFAULT, 0, 3)
     if exit_ >= entry:
-        raise ValueError("exit deve ser menor que entry")
+        raise ValueError("exit deve ser menor que entry / exit must be less than entry")
     cost = _float(q, "cost", COST_DEFAULT, 0, 200)
     window = int(_float(q, "window", WINDOW_DEFAULT, 20, 750))
     closes, errors, sources = load_series([a, b])
     for t in (a, b):
         if t not in closes:
-            raise LookupError(f"{t}: {errors.get(t) or 'sem preços'}")
+            raise LookupError(f"{t}: {errors.get(t) or 'sem preços / no prices'}")
     ds, pa, pb = align(closes[a], closes[b], since)
     res = analyse(ds, pa, pb, split, entry, exit_, cost, window)
     return {"a": a, "b": b, "years": years, "sources": [sources.get(a), sources.get(b)], "computed_at": now_iso(), **res}
@@ -683,9 +683,9 @@ def h_pair_scan(q):
     from .corrmap import parse_tickers
     tickers = parse_tickers(q.get("tickers"), 100)
     if len(tickers) < 2:
-        raise ValueError("informe ao menos 2 tickers (tickers=PETR4,PETR3,…)")
+        raise ValueError("informe ao menos 2 tickers (tickers=PETR4,PETR3,…) / enter at least 2 tickers (tickers=PETR4,PETR3,…)")
     if len(tickers) > SCAN_MAX:
-        raise ValueError(f"no máximo {SCAN_MAX} tickers ({SCAN_MAX * (SCAN_MAX - 1) // 2} pares)")
+        raise ValueError(f"no máximo {SCAN_MAX} tickers ({SCAN_MAX * (SCAN_MAX - 1) // 2} pares) / at most {SCAN_MAX} tickers ({SCAN_MAX * (SCAN_MAX - 1) // 2} pairs)")
     years, since = _since(q)
     closes, errors, sources = load_series(tickers)
     sig = json.dumps([years, since] + [[t, max(c), len(c), c[max(c)]] for t, c in sorted(closes.items())])

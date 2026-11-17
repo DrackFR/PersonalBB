@@ -304,7 +304,7 @@ def h_usdmon(q):
     try:
         years = int(q.get("years") or 5)
     except ValueError:
-        raise ValueError("years: inteiro de 1 a 20")
+        raise ValueError("years: inteiro de 1 a 20 / years: integer from 1 to 20")
     return usdmon(years)
 
 

@@ -433,9 +433,9 @@ def _int(q: dict, key: str, default: int, lo: int, hi: int) -> int:
             raise ValueError("not finite")
         x = int(f)
     except (ValueError, OverflowError):
-        raise ValueError(f"{key} inválido: {raw}")
+        raise ValueError(f"{key} inválido: {raw} / invalid {key}: {raw}")
     if not lo <= x <= hi:
-        raise ValueError(f"{key} deve estar entre {lo} e {hi}")
+        raise ValueError(f"{key} deve estar entre {lo} e {hi} / {key} must be between {lo} and {hi}")
     return x
 
 
@@ -450,9 +450,9 @@ def parse_query(q: dict) -> tuple[int, int, dict, dict]:
         try:
             x = float(str(raw).strip().replace(",", "."))
         except (ValueError, OverflowError):
-            raise ValueError(f"{qk} inválido: {raw}")
+            raise ValueError(f"{qk} inválido: {raw} / invalid {qk}: {raw}")
         if not math.isfinite(x) or not 0 <= x <= SD_MAX[k]:
-            raise ValueError(f"{qk} deve estar entre 0 e {SD_MAX[k]}")
+            raise ValueError(f"{qk} deve estar entre 0 e {SD_MAX[k]} / {qk} must be between 0 and {SD_MAX[k]}")
         sd[k] = x
     rest = {k: v for k, v in q.items() if k not in OWN_KEYS}
     return n, seed, sd, rest

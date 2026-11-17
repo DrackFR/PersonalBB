@@ -116,7 +116,7 @@ def sear(body: dict) -> "ai.Stream":
     if not q:
         raise ValueError("escreva uma pergunta / type a question")
     if len(q) > 600:
-        raise ValueError("pergunta longa demais")
+        raise ValueError("pergunta longa demais / question too long")
     lang = "en" if body.get("lang") == "en" else "pt"
     key = (q.casefold(), lang)
     st = ai.Stream(None)
@@ -158,7 +158,7 @@ def sear(body: dict) -> "ai.Stream":
             if content:
                 messages.append({"role": "assistant", "content": content})
             if msg.get("stop_reason") == "refusal":
-                yield {"type": "error", "error": "o modelo recusou este pedido; reformule a pergunta"}
+                yield {"type": "error", "error": "o modelo recusou este pedido; reformule a pergunta / the model refused this request; rephrase the question"}
                 return
             stop = msg.get("stop_reason")
             if stop == "max_tokens":
@@ -197,9 +197,9 @@ def sear(body: dict) -> "ai.Stream":
                                     "what": (b.get("input") or {}).get("path") or "SQL"})
             messages.append({"role": "user", "content": results})
             if ai.spent() >= s["budget_usd"]:
-                yield {"type": "error", "error": "orçamento diário de IA atingido"}
+                yield {"type": "error", "error": "orçamento diário de IA atingido / daily AI budget reached"}
                 return
-        yield {"type": "error", "error": "a IA não montou a página; tente reformular a pergunta"}
+        yield {"type": "error", "error": "a IA não montou a página; tente reformular a pergunta / the AI did not build the page; try rephrasing the question"}
 
     st.events = events()
     return st

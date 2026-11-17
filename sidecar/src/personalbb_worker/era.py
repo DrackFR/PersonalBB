@@ -72,7 +72,7 @@ def cycle_history(code: str) -> tuple[dict[str, str], dict]:
         obs, ing, stale = macroseries._fred_csv(sid)
     phases = {d[:7]: cycles.phase(x, y) for d, _, x, y in cycles.points(obs)}
     if not phases:
-        raise SourceError("FRED", f"{sid}: sem observações do CLI")
+        raise SourceError("FRED", f"{sid}: sem observações do CLI / {sid}: no CLI observations")
     return phases, {"series": f"FRED:{sid}", "source": "OECD CLI via FRED", "ingested_at": ing, "stale": stale}
 
 
@@ -216,8 +216,11 @@ def build_era(names: list[str], country: str, max_w: float, cov_method: str, cos
                 me[t] = r
     names = [t for t in names if t in me]
     if len(names) < 2:
+        det = "; ".join(f"{k}: {v}" for k, v in excluded.items()).replace(" / ", " | ")
         raise LookupError("são necessários ao menos 2 ativos com histórico mensal suficiente"
-                          + (f" (fora: {'; '.join(f'{k}: {v}' for k, v in excluded.items())})" if excluded else ""))
+                          + (f" (fora: {det})" if excluded else "")
+                          + " / at least 2 assets with enough monthly history are required"
+                          + (f" (excluded: {det})" if excluded else ""))
     common = sorted(set.intersection(*(set(me[t]) for t in names)))
     # CDI of each month (BCB SGS 12 accrued), the risk-free rate and the cash line
     first_day = f"{_next_month(common[0], -1)}-01"
@@ -228,7 +231,7 @@ def build_era(names: list[str], country: str, max_w: float, cov_method: str, cos
     this_month = date.today().isoformat()[:7]  # the month in progress has no month-end yet
     months = [m for m in common if m < this_month and m in cdi_r and known_phase(phases, m) is not None]
     if len(months) < ERA_WARMUP + 12:
-        raise LookupError(f"poucos meses em comum entre ativos, CDI e ciclo ({len(months)}; mínimo {ERA_WARMUP + 12})")
+        raise LookupError(f"poucos meses em comum entre ativos, CDI e ciclo ({len(months)}; mínimo {ERA_WARMUP + 12}) / too few common months across assets, CDI and cycle ({len(months)}; minimum {ERA_WARMUP + 12})")
     R = {t: [me[t][m] for m in months] for t in names}
     cdi = [cdi_r[m] for m in months]
     rf_all = sum(cdi) / len(cdi) * 12
@@ -293,7 +296,7 @@ def h_era(q):
     from . import optimiser as O
     names = O.parse_tickers(q.get("tickers")) or list(ERA_DEFAULT)
     if len(names) > ERA_MAX_ASSETS:
-        raise ValueError(f"no máximo {ERA_MAX_ASSETS} ativos")
+        raise ValueError(f"no máximo {ERA_MAX_ASSETS} ativos / at most {ERA_MAX_ASSETS} assets")
     country = (q.get("country") or "BRA").upper()
     if country not in ERA_COUNTRIES:
         raise ValueError(f"country ∈ {', '.join(ERA_COUNTRIES)}")
@@ -305,9 +308,9 @@ def h_era(q):
     try:
         cost = float(raw_cost)
     except ValueError:
-        raise ValueError("cost deve ser um número (bps)") from None
+        raise ValueError("cost deve ser um número (bps) / cost must be a number (bps)") from None
     if not 0 <= cost <= 200:
-        raise ValueError("cost entre 0 e 200 bps")
+        raise ValueError("cost entre 0 e 200 bps / cost between 0 and 200 bps")
     key = f"era:v1:{','.join(names)}:{country}:{max_w:.4f}:{cov}:{cost:g}"
     data, ing, stale = cached(key, ERA_TTL, lambda: build_era(names, country, max_w, cov, cost))
     return {**data, "computed_at": ing, "stale": stale}

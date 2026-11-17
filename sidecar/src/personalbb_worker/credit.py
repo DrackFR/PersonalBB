@@ -332,7 +332,7 @@ def h_credit(q):
     try:
         years = int(q.get("years") or 10)
     except ValueError:
-        raise ValueError("years: inteiro de 1 a 40")
+        raise ValueError("years: inteiro de 1 a 40 / years: integer from 1 to 40")
     return credit(years)
 
 

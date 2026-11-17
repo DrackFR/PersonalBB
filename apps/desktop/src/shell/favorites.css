@@ -1,16 +1,16 @@
 /* Favourite commands (shell/favorites.ts): the centre of the command row (an outline ★ that opens the menu, then one
-   small filled green shortcut button per favourite, user reference 23), the hotkey hints in the ★ menu, the
+   small neutral shortcut button per favourite; accent only on hover/active), the hotkey hints in the ★ menu, the
    "Gerenciar favoritos" dialog (inside account.ts openModal, with the kit's .field / .btn) and nothing for the FAV
    panel (a plain table). */
 
 /* ---- command row: ☆ + shortcut buttons ---- */
 .fav-bar { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(760px, 46vw); }
 .fav-bar-list { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
-.tb-root .fav-sc { flex: none; height: 18px; max-width: 140px; padding: 0 5px; border-radius: calc(2px * var(--r-on, 1)); background: var(--shortcut);
-  color: var(--on-shortcut); font: 700 var(--fs-xs)/18px var(--stack-cmd); letter-spacing: .02em; text-transform: uppercase;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tb-root .fav-sc:hover { background: var(--shortcut-hover); }
-.tb-root .fav-sc:active { background: var(--shortcut); }
+.tb-root .fav-sc { flex: none; height: 20px; max-width: 140px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--bg-raised); color: var(--text-secondary); font: 600 var(--fs-xs)/18px var(--stack-cmd); letter-spacing: .02em;
+  text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-root .fav-sc:hover { background: var(--bg-hover); border-color: var(--accent); color: var(--accent); }
+.tb-root .fav-sc:active, .tb-root .fav-sc.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .tb-root .fav-sc:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .tb-root .fav-btn { width: 20px; height: 20px; color: var(--text-muted); }
 .tb-root .fav-btn:hover, .tb-root .fav-btn.open { color: var(--text-primary); background: var(--bg-hover); }

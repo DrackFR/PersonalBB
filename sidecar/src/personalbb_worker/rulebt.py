@@ -824,9 +824,9 @@ def _num(q, key, default, lo, hi, kind=float):
     try:
         x = kind(str(v).replace(",", ".").replace("%", ""))
     except ValueError:
-        raise ValueError(f"{key} inválido: {v}") from None
+        raise ValueError(f"{key} inválido: {v} / invalid {key}: {v}") from None
     if not lo <= x <= hi:
-        raise ValueError(f"{key} deve estar entre {lo} e {hi}")
+        raise ValueError(f"{key} deve estar entre {lo} e {hi} / {key} must be between {lo} and {hi}")
     return x
 
 
@@ -842,10 +842,10 @@ def _ma(raw):
         return None
     parts = [p for p in str(raw).replace(";", ",").replace("/", ",").replace(" ", ",").split(",") if p]
     if len(parts) != 2 or not all(p.isdigit() for p in parts):
-        raise ValueError("ma=rápida,lenta (ex.: 50,200)")
+        raise ValueError("ma=rápida,lenta (ex.: 50,200) / ma=fast,slow (e.g. 50,200)")
     f, s = int(parts[0]), int(parts[1])
     if not 2 <= f < s <= 400:
-        raise ValueError("ma: 2 ≤ rápida < lenta ≤ 400")
+        raise ValueError("ma: 2 ≤ rápida < lenta ≤ 400 / ma: 2 ≤ fast < slow ≤ 400")
     return (f, s)
 
 
@@ -885,13 +885,13 @@ def run(dates, c, o, cash_r, cdi_idx, cfg: dict) -> dict:
     regime = None
     if rules.get("regm"):
         if first_fit >= n - 20:
-            raise ValueError(f"histórico curto para o HMM: {n - 1} retornos ({MIN_FIT} antes do início necessários)")
+            raise ValueError(f"histórico curto para o HMM: {n - 1} retornos ({MIN_FIT} antes do início necessários) / short history for the HMM: {n - 1} returns ({MIN_FIT} needed before the start)")
         regime, refits["hmm"] = hmm_states(r, rules["k"], cfg["fit"], first_fit, dates)
     sigma = None
     if cfg["vt"] is not None:
         if cfg["vol"] == "GARCH":
             if first_fit >= n - 20:
-                raise ValueError(f"histórico curto para o GARCH: {n - 1} retornos ({MIN_FIT} antes do início necessários)")
+                raise ValueError(f"histórico curto para o GARCH: {n - 1} retornos ({MIN_FIT} antes do início necessários) / short history for the GARCH: {n - 1} returns ({MIN_FIT} needed before the start)")
             sigma, refits["garch"] = garch_sigma(r, cfg["fit"], first_fit, dates)
         else:
             sigma = ewma_sigma(r)
@@ -899,7 +899,7 @@ def run(dates, c, o, cash_r, cdi_idx, cfg: dict) -> dict:
     want = targets(d, sigma, cfg["side"], cfg["vt"], cfg["cap"])
     ready = next((i for i in range(i_win, n) if want[i] is not None), None)
     if ready is None or ready >= n - 60:
-        raise ValueError("histórico curto: os sinais só ficam disponíveis no fim da série (aumente o período ou reduza as janelas)")
+        raise ValueError("histórico curto: os sinais só ficam disponíveis no fim da série (aumente o período ou reduza as janelas) / short history: signals only become available at the end of the series (increase the period or reduce the windows)")
     start = ready
     if start > i_win:
         notes.append(f"início em {dates[start]} (primeiro pregão com todos os sinais; aquecimento antes do período pedido "
@@ -1007,12 +1007,12 @@ def h_rbt(q, ticker):
     wf = (q.get("wf") or "0") in ("1", "true", "on", "yes")
     mc_n = _num(q, "mc", MC_DEFAULT, 0, 2000, int)
     if 0 < mc_n < 100:
-        raise ValueError("mc: 0 (desligado) ou de 100 a 2000 trajetórias")
+        raise ValueError("mc: 0 (desligado) ou de 100 a 2000 trajetórias / mc: 0 (off) or 100 to 2000 paths")
     block = _num(q, "block", BLOCK_DEFAULT, 5, 126, int)
 
     ds, cs, os_, source, name, currency = _bars(t)
     if len(ds) < 120:
-        raise LookupError(f"{t}: histórico curto ({len(ds)} pregões)")
+        raise LookupError(f"{t}: histórico curto ({len(ds)} pregões) / {t}: short history ({len(ds)} trading days)")
     cash = _choice(q, "cash", "CDI" if currency == "BRL" else "ZERO", ("CDI", "ZERO"))
     window_start = (date.fromisoformat(ds[-1]) - timedelta(days=round(365.25 * years))).isoformat()
     # warm-up kept before the window: indicators and, for expanding fits, up to MAX_FIT returns of fit history

@@ -176,7 +176,7 @@ class InvalidUrlTest(LimiterCase):
         self.assertTrue(err.__suppress_context__)
         self.assertNotIn(SECRET, "".join(traceback.format_exception(err)))
         self.assertEqual(len(fake.at), 1)  # never retried
-        self.assertEqual(net.STATS[src]["last_error"], "URL inválida")
+        self.assertEqual(net.STATS[src]["last_error"], "URL inválida / invalid URL")
 
     def test_value_error_is_not_chained(self):
         self.check(ValueError(f"unknown url type: 'htps://x.test/a?token={SECRET}'"))

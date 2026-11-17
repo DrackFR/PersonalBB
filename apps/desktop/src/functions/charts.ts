@@ -5,7 +5,7 @@ import {
 } from "lightweight-charts";
 import { api, apiContract, qs } from "../api";
 import { macroId, register, withMarket } from "../command";
-import { date, num, signClass, t } from "../format";
+import { date, num, signClass, srcText, t } from "../format";
 import type { SecurityRefV1 } from "../contracts.gen";
 import type { View } from "../types";
 import { secLabel } from "../panels";
@@ -132,6 +132,21 @@ function frameOptions() {
   };
 }
 
+/** Keeps the volume bars above the TradingView attribution logo (bottom-left of the pane, required by the license):
+ *  reserves a ~40 px band at the bottom whatever the panel's height, the volume sits on it and the price scale above. */
+function logoBand(v: View, box: HTMLElement, chart: IChartApi, vol: ISeriesApi<"Histogram">) {
+  const apply = () => {
+    const h = box.clientHeight || 300;
+    const band = Math.min(0.3, Math.max(0.06, 42 / h));
+    vol.priceScale().applyOptions({ scaleMargins: { top: 1 - band - 0.14, bottom: band } });
+    chart.priceScale("right").applyOptions({ scaleMargins: { top: 0.12, bottom: band + 0.16 } });
+  };
+  apply();
+  const ro = new ResizeObserver(apply);
+  ro.observe(box);
+  v.onDispose(() => ro.disconnect());
+}
+
 export function makeChart(v: View, box: HTMLElement): IChartApi {
   const f = frameOptions();
   const chart = createChart(box, {
@@ -145,7 +160,7 @@ export function makeChart(v: View, box: HTMLElement): IChartApi {
     // Low minimum spacing so "fit" can show decades of daily bars (MAX) in a narrow panel.
     timeScale: { ...f.timeScale, minBarSpacing: 0.02 },
     crosshair: { mode: 0, ...f.crosshair },
-    localization: { locale: "pt-BR", priceFormatter: (p: number) => num(p) },
+    localization: { locale: settings.lang === "en" ? "en-US" : "pt-BR", priceFormatter: (p: number) => num(p) },
   });
   // The frame follows the theme; series colours are the caller's (CHART, SERIES and SEAS rebuild on a theme change).
   const off = onThemeChange(() => { try { chart.applyOptions(frameOptions()); } catch { /* chart already removed */ } });
@@ -576,7 +591,7 @@ register({
               `${t("Excesso", "Excess")} `, el("span", { class: signClass(excess) }, `${excess > 0 ? "+" : ""}${num(excess, 2)} p.p.`))) : null,
           null);
         // Source · base · currency · bar size: the legend's tooltip (the panel footer shows source and base too).
-        legend.title = `${d.sources.join(" + ")} · ${base} · ${macro ? sec.unit ?? sec.currency : sec.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`;
+        legend.title = `${srcText(d.sources.join(" + "))} · ${base} · ${macro ? sec.unit ?? sec.currency : sec.currency ?? "BRL"} · ${FREQS.find((f) => f[0] === freq)![1]}`;
       };
       const sub = [
         macro ? ((n: string) => (sec.unit && !n.includes(sec.unit) ? `${n} (${sec.unit})` : n))(t(sec.name ?? v.ctx.security ?? "", sec.name_en ?? sec.name ?? v.ctx.security ?? "")) : "",
@@ -632,7 +647,9 @@ register({
       let vol: ISeriesApi<"Histogram"> | null = null;
       if (bars.some((b: any) => b.volume)) {  // CDI, Brent, PTAX… have no volume
         vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
-        vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
+        // Volume sits above a bottom margin: the TradingView attribution logo (bottom-left of the pane, required by the
+    // license) then lands in empty space instead of on the bars; the price scale leaves the same band free.
+    logoBand(v, box, chart, vol);
       }
       let closes = all.map((b) => ({ time: b.time, value: b.close }));
       const tools = chartTools({ v, chart, series: main, wrap, box, legend, points: () => closes, bar: ui.slots,
@@ -670,7 +687,7 @@ register({
           rows: bars.map((b: any) => [b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, b.source]) }),
           { manifests: [d.manifest] });  // C12: the main series' answer only, not the comparison
       }
-      const src = d.sources.join(" + ");
+      const src = srcText(d.sources.join(" + "));
       v.status({ source: src, event: last.date, ingested: d.ingested_at, base,
                  ...sourceBadge(src, d.ingested_at, 60 * 24, d.metadata?.stale ?? (d.errors ?? []).length > 0) });
     } catch (e) {
@@ -811,7 +828,9 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
                                    disabledNote: t("Desenhos ficam ocultos no modo comparação (VS)", "Drawings are hidden in comparison (VS) mode"),
                                    lastPrice: () => (norm ? null : data.bars[data.bars.length - 1]?.close ?? null), tags });
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: cssVar("--chart-volume"), lastValueVisible: false, priceLineVisible: false });
-    vol.priceScale().applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
+    // Volume sits above a bottom margin: the TradingView attribution logo (bottom-left of the pane, required by the
+    // license) then lands in empty space instead of on the bars; the price scale leaves the same band free.
+    logoBand(v, box, chart, vol);
     let pts: { time: Time; value: number }[] = [];
     // Times are UTC shifted into settings.tz, so format them as UTC.
     const hm = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -854,7 +873,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
         `${secLabel(v.ctx.security!)} · ${label} · ${num(last.close)} `, el("span", { class: signClass(chg) }, `${chg > 0 ? "+" : ""}${num(chg * 100, 2)}%`),
         cmpPart,
         null);
-      legend.title = `${data.source}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : vs ? ` · ${t("preço (mesmo eixo)", "price (same axis)")}` : ""} · ${t("última barra", "last bar")} ${at(last)} · ${n} ${t("barras", "bars")}`;
+      legend.title = `${srcText(data.source)}${data.note ? ` (${data.note})` : ""}${norm ? ` · ${t("base: rebaseado a 100", "base: rebased to 100")}` : vs ? ` · ${t("preço (mesmo eixo)", "price (same axis)")}` : ""} · ${t("última barra", "last bar")} ${at(last)} · ${n} ${t("barras", "bars")}`;
     };
     let modes: { replaying(): boolean; refresh(): void } | null = null;
     const paint = (nd: any, ncmp: any) => {
@@ -866,7 +885,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
                                           volume: b.volume ?? undefined, rawOpen: b.open == null ? null : b.open * k }));
       if (!modes?.replaying()) show(all.length);
       modes?.refresh();
-      v.status({ source: data.source, ingested: new Date(data.fetched_at * 1000).toISOString(), base: `${label} · ${rangeTail}`, badge: "fresh", badgeText: t("ao vivo 60 s", "live 60 s") });
+      v.status({ source: srcText(data.source), ingested: new Date(data.fetched_at * 1000).toISOString(), base: `${label} · ${rangeTail}`, badge: "fresh", badgeText: t("ao vivo 60 s", "live 60 s") });
     };
     paint(d, dv);
     modes = chartModes({ v, chart, series: main, wrap, box, ui, total: () => all.length, show, bar: (i) => all[i],

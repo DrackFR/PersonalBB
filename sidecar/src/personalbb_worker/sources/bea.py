@@ -71,7 +71,7 @@ def _num(v) -> float | None:
 def _key() -> str:
     key = config.BEA_API_KEY
     if not key:
-        raise SourceError(SOURCE, secrets.no_key_text(KEY) if secrets.isolated() else f"sem chave — cadastre {KEY} em SOURCES")
+        raise SourceError(SOURCE, secrets.no_key_text(KEY) if secrets.isolated() else f"sem chave — cadastre {KEY} em SOURCES / no key — register {KEY} in SOURCES")
     return key
 
 
@@ -79,7 +79,7 @@ def parse_code(code: str) -> tuple[str, str, str, str]:
     """(DataSetName, TableName, line selector, freq) for 'NIPA.T10101.A191RL.Q'."""
     m = _CODE.match(code.strip().upper())
     if not m or m.group(1) not in DATASETS:
-        raise LookupError("BEA:<NIPA|NIUNDERLYINGDETAIL>.<tabela>.<linha ou código>[.Q|A|M], ex.: BEA:NIPA.T10101.A191RL.Q")
+        raise LookupError("BEA:<NIPA|NIUNDERLYINGDETAIL>.<tabela>.<linha ou código>[.Q|A|M], ex.: BEA:NIPA.T10101.A191RL.Q / BEA:<NIPA|NIUNDERLYINGDETAIL>.<table>.<line or code>[.Q|A|M], e.g.: BEA:NIPA.T10101.A191RL.Q")
     ds, table, sel, freq = m.groups()
     if not freq:
         freq = "M" if table[:4] in ("T206", "T207", "T208") else "Q"
@@ -124,9 +124,9 @@ def _results(d: dict) -> dict:
     if msg:
         low = msg.lower()
         if "userid" in low or "user id" in low or "api key" in low:
-            raise SourceError(SOURCE, "chave BEA_API_KEY inválida ou não ativada (ative pelo e-mail da BEA)")
+            raise SourceError(SOURCE, "chave BEA_API_KEY inválida ou não ativada (ative pelo e-mail da BEA) / invalid or unactivated BEA_API_KEY (activate it via the BEA e-mail)")
         if "limit" in low or "exceed" in low or "throttl" in low:
-            raise SourceError(SOURCE, f"limite de uso da API BEA: {msg}")
+            raise SourceError(SOURCE, f"limite de uso da API BEA: {msg} / BEA API usage limit: {msg}")
         raise LookupError(f"BEA: {msg}")
     res = (d.get("BEAAPI") or {}).get("Results")
     if isinstance(res, list):
@@ -163,7 +163,7 @@ def _fetch(ds: str, table: str, sel: str, freq: str, years: int) -> dict:
     res = _results(get_json(f"{API}?{urllib.parse.urlencode(params)}", SOURCE, timeout=60))
     first, obs = parse(res.get("Data") or [], sel)
     if not obs:
-        raise LookupError(f"BEA: {table} linha/série {sel} sem dados ({freq})")
+        raise LookupError(f"BEA: {table} linha/série {sel} sem dados ({freq}) / BEA: {table} line/series {sel} has no data ({freq})")
     mult = str(first.get("UNIT_MULT", "0")).strip()
     unit = (first.get("CL_UNIT") or "") + _MULT.get(mult, "")
     return {"label": f"{first.get('LineDescription') or sel} — {table}", "unit": unit.strip(), "mult": mult, "obs": obs,
@@ -229,6 +229,6 @@ def test() -> str:
     _, obs = parse(res.get("Data") or [], "A191RL")
     obs = [o for o in obs if o["value"] is not None]
     if not obs:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response without observations")
     d = obs[-1]["date"]
     return f"PIB real {d[:4]}T{(int(d[5:7]) + 2) // 3}: {obs[-1]['value']}% a.a."

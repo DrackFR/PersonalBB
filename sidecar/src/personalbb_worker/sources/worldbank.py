@@ -68,9 +68,9 @@ def _wb(path: str, **params):
     d = get_json(f"{API}/{path}?{q}", SOURCE, timeout=60)
     if isinstance(d, list) and d and isinstance(d[0], dict) and "message" in d[0]:
         msg = "; ".join(str(m.get("value") or m.get("key")) for m in d[0]["message"] if isinstance(m, dict))
-        raise LookupError(f"World Bank: {msg or 'parâmetro inválido'}")
+        raise LookupError(f"World Bank: {msg or 'parâmetro inválido / invalid parameter'}")
     if not isinstance(d, list) or len(d) < 2 or not isinstance(d[0], dict):
-        raise SourceError(SOURCE, "resposta inesperada")
+        raise SourceError(SOURCE, "resposta inesperada / unexpected response")
     return d[0], d[1] or []
 
 
@@ -169,7 +169,7 @@ def trim(obs: list, freq: str, years: int) -> list:
 def split(code: str) -> tuple[str, str]:
     ind, _, ctry = code.strip().rpartition(".")
     if not ind or not re.fullmatch(r"[A-Za-z0-9]{2,3}", ctry):
-        raise ValueError("WB:<indicador>.<país ISO-3/ISO-2>, ex.: WB:NY.GDP.MKTP.KD.ZG.BRA")
+        raise ValueError("WB:<indicador>.<país ISO-3/ISO-2>, ex.: WB:NY.GDP.MKTP.KD.ZG.BRA / WB:<indicator>.<country ISO-3/ISO-2>, e.g. WB:NY.GDP.MKTP.KD.ZG.BRA")
     return ind, ctry
 
 
@@ -180,15 +180,15 @@ def series(code: str, years: int) -> dict:
     except SourceError:
         iso = ctry.upper()  # country list unreachable: the API takes ISO-2 and ISO-3 alike
     if iso is None:
-        raise LookupError(f"World Bank: país ou agregado {ctry} desconhecido (use ISO-3, ex.: BRA, USA, WLD)")
+        raise LookupError(f"World Bank: país ou agregado {ctry} desconhecido (use ISO-3, ex.: BRA, USA, WLD) / unknown country or aggregate {ctry} (use ISO-3, e.g. BRA, USA, WLD)")
 
     def fetch():
         try:
             head, rows = _wb(f"country/{iso}/indicator/{urllib.parse.quote(ind)}", per_page=20000)
         except LookupError:
-            raise LookupError(f"World Bank: indicador {ind} desconhecido (ou sem dados para {iso})") from None
+            raise LookupError(f"World Bank: indicador {ind} desconhecido (ou sem dados para {iso}) / unknown indicator {ind} (or no data for {iso})") from None
         if not rows:
-            raise LookupError(f"World Bank: sem dados de {ind} para {iso}")
+            raise LookupError(f"World Bank: sem dados de {ind} para {iso} / no {ind} data for {iso}")
         return {**parse(rows), "lastupdated": head.get("lastupdated")}
 
     data, ingested, stale = cached(f"wb:{ind.upper()}.{iso}", 7 * DAY, fetch)
@@ -242,6 +242,6 @@ def search(text: str, limit: int = 20) -> list[dict]:
 def test() -> str:
     _, rows = _wb("country/BRA/indicator/NY.GDP.MKTP.KD.ZG", mrnev=1)
     if not rows or not isinstance(rows[0].get("value"), (int, float)):
-        raise SourceError(SOURCE, "resposta sem dados")
+        raise SourceError(SOURCE, "resposta sem dados / response has no data")
     r = rows[0]
     return f"PIB real do Brasil {r['value']:.2f}% em {r.get('date')} (WDI)"

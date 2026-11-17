@@ -1,6 +1,7 @@
 // Command grammar:
 //   command := [security [qualifier]] [function] [tail…] | function [security] [tail…] | ":" setting
 // Qualifiers are original generic names (EQ FX FUT IDX FUND BOND MACRO), not Bloomberg yellow keys.
+import { t } from "./format";
 import { settings } from "./state";
 import type { Ctx, FnDef } from "./types";
 
@@ -51,6 +52,37 @@ export function lookup(token: string): FnDef | undefined {
   if (!settings.aliases) return undefined;
   for (const d of registry.values()) if (d.aliases?.includes(up)) return d;
   return undefined;
+}
+
+/** The function an alias names, whatever the "aliases" setting says (DES -> DESC): used only for a token that is not a
+ *  function, so a typed alias runs instead of failing. */
+function aliasLookup(token: string): FnDef | undefined {
+  const up = token.toUpperCase();
+  for (const d of registry.values()) if (d.aliases?.includes(up)) return d;
+  return undefined;
+}
+
+/** True when two words differ by one insertion, deletion, substitution or adjacent swap. */
+function nearWord(a: string, b: string): boolean {
+  if (a === b) return false;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    let i = 0;
+    while (a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
+  const [s, l] = a.length < b.length ? [a, b] : [b, a];
+  let i = 0;
+  while (i < s.length && s[i] === l[i]) i++;
+  return s.slice(i) === l.slice(i + 1);
+}
+
+/** The one registered function (or alias) a token is a typo of ("DESCC" -> DESC), or undefined. */
+function closeMatch(token: string): FnDef | undefined {
+  if (token.length < 3) return undefined;
+  const hits = new Set<FnDef>();
+  for (const d of registry.values()) if ([d.name, ...(d.aliases ?? [])].some((n) => n.length >= 3 && nearWord(token, n))) hits.add(d);
+  return hits.size === 1 ? [...hits][0] : undefined;
 }
 
 /** Non-equity series the worker serves as securities (macroseries.py): bare alias -> canonical id. Bare aliases stay
@@ -128,7 +160,7 @@ export type Parsed =
   | { kind: "setting"; key: string; value: string }
   | { kind: "shell"; name: string; args: string[] }
   | { kind: "fn"; ctx: Ctx; explicitSecurity: boolean }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; suggest?: string };  // suggest: the command that probably was meant
 
 /** The input names a function or shell word first, or a security followed by a function ("PETR4 ASK …"). A plain
  *  word ("qual", "what") is not taken for a ticker: the first word must be clearly a security — digits (PETR4,
@@ -176,7 +208,8 @@ export function parse(input: string, current?: Ctx): Parsed {
   const tokens = raw.toUpperCase().split(/\s+/);
   if (SHELL.has(tokens[0])) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
 
-  const first = lookup(tokens[0]);
+  // An alias typed while aliases are off still runs its function ("DES PETR4" -> "DESC PETR4").
+  const first = lookup(tokens[0]) ?? (aliasLookup(tokens[0]) && (tokens.length === 1 || looksLikeTicker(tokens[1])) ? aliasLookup(tokens[0]) : undefined);
   if (first) {
     let rest = tokens.slice(1);
     let security: string | undefined;
@@ -197,8 +230,16 @@ export function parse(input: string, current?: Ctx): Parsed {
   if (rest.length && QUALIFIERS.has(rest[0])) rest = rest.slice(1);
   let fn: FnDef | undefined;
   if (rest.length) {
-    fn = lookup(rest[0]);
-    if (!fn) return { kind: "error", message: `Função desconhecida: ${rest[0]} — digite HELP` };
+    fn = lookup(rest[0]) ?? aliasLookup(rest[0]);  // PETR4 DES -> PETR4 DESC (an alias runs even with aliases off)
+    if (!fn) {
+      const near = closeMatch(rest[0]);
+      if (near) {
+        const at = tokens.indexOf(rest[0], 1);
+        return { kind: "error", suggest: tokens.map((w, i) => (i === at ? near.name : w)).join(" "),
+                 message: t(`Função desconhecida: ${rest[0]}. Quis dizer ${near.name}?`, `Unknown function: ${rest[0]}. Did you mean ${near.name}?`) };
+      }
+      return { kind: "error", message: t(`Função desconhecida: ${rest[0]} — digite HELP`, `Unknown function: ${rest[0]} — type HELP`) };
+    }
     rest = rest.slice(1);
   } else {
     // A bare ticker keeps the panel's security function (e.g. CHART), defaulting to DESC.
@@ -206,7 +247,7 @@ export function parse(input: string, current?: Ctx): Parsed {
     fn = cur?.needsSecurity ? cur : registry.get("DESC");
     rest = cur?.needsSecurity ? current!.tails : [];
   }
-  if (!fn) return { kind: "error", message: "DESC não registrado" };
+  if (!fn) return { kind: "error", message: t("DESC não registrado", "DESC is not registered") };
   rest = foldVs(rest);
   // Functions without a security take the token as a plain tail: "IBOV IDX MEMB" stays MEMB IBOV.
   const plain = used && /\.(IDX|CMD|FX)$/.test(security) ? tokens[0] : security;

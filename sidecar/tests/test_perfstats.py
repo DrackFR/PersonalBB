@@ -58,7 +58,7 @@ class SummaryTest(unittest.TestCase):
         s = perfstats.summary(_dates(4), v, rf_index=rf, bench=[None, 1, 1.01, None])
         self.assertNotIn("beta", s)  # fewer than 3 benchmark pairs
         self.assertIsNotNone(s["sharpe"])
-        self.assertEqual(perfstats.summary(["2024-01-01"], [1.0]), {"error": "série curta demais"})
+        self.assertEqual(perfstats.summary(["2024-01-01"], [1.0]), {"error": "série curta demais / series too short"})
 
     def test_monthly_and_rolling(self):
         d = _dates(400)

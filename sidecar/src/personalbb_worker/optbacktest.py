@@ -130,7 +130,7 @@ def next_expiry(d: date, expiry, sessions, min_du: int = MIN_DU) -> date:
         if e > d and sessions(d, e) >= min_du:
             return e
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    raise ValueError("sem vencimento mensal à frente")
+    raise ValueError("sem vencimento mensal à frente / no monthly expiry ahead")
 
 
 # ------------------------------------------------------------------ inputs
@@ -208,7 +208,7 @@ def iv_points(ticker: str, errors: list) -> tuple[list[tuple[str, float]], str |
         if r is not None and r.market == "US":
             idx = ivhist.SECURITY_INDEX.get(r.symbol)
             if not idx:
-                errors.append(f"{ticker}: sem índice de IV mapeado; usando volatilidade realizada")
+                errors.append(f"{ticker}: sem índice de IV mapeado; usando volatilidade realizada / no IV index mapped; using realized volatility")
                 return [], None
             s = ivhist.cboe_series(idx)
             return s["points"], s["source"]
@@ -677,15 +677,15 @@ def run(ticker: str, strategy: str = "covered_call", period: str = "5Y", otm: fl
         raise ValueError(f"mode ∈ {list(MODES)}")
     route = markets.route(t)
     if route is not None and route.market != "US":
-        raise LookupError("OBT: ações/ETFs da B3 e dos EUA")
+        raise LookupError("OBT: ações/ETFs da B3 e dos EUA / OBT: B3 and US stocks/ETFs only")
     market = "US" if route is not None else "BR"
     if mode == "market" and market == "US":
-        raise LookupError("OBT modo mercado: só opções da B3 (brapi Pro); nos EUA use o modo modelo")
+        raise LookupError("OBT modo mercado: só opções da B3 (brapi Pro); nos EUA use o modo modelo / OBT market mode: only B3 options (brapi Pro); for the US use model mode")
     fees = (fees or ("b3" if market == "BR" else "bps")).lower()
     if fees not in ("b3", "bps"):
         raise ValueError("fees ∈ b3, bps")
     if delta is not None and not 0 < abs(delta) < 1:
-        raise ValueError("delta entre 0 e 1 (ex.: 0.30)")
+        raise ValueError("delta entre 0 e 1 (ex.: 0.30) / delta between 0 and 1 (e.g. 0.30)")
     otm = DEFAULT_OTM[strategy] if otm is None else otm
     window = max(5, min(int(window), 252))
     errors: list[str] = []
@@ -696,10 +696,10 @@ def run(ticker: str, strategy: str = "covered_call", period: str = "5Y", otm: fl
     cut = (date.today() - timedelta(days=int(365.25 * years))).isoformat()
     first = next((i for i, p in enumerate(pts) if p[0] >= cut), None)
     if first is None or len(pts) - first < 40:
-        raise LookupError(f"{t}: histórico de preços insuficiente para o período {period}")
+        raise LookupError(f"{t}: histórico de preços insuficiente para o período {period} / {t}: insufficient price history for period {period}")
     start = max(first, window)  # need `window` sessions before the start for realised vol
     if len(pts) - start < 40:
-        raise LookupError(f"{t}: histórico insuficiente para vol realizada de {window} pregões + período")
+        raise LookupError(f"{t}: histórico insuficiente para vol realizada de {window} pregões + período / {t}: insufficient history for {window}-session realized vol + period")
     dates = [p[0] for p in pts]
     closes = [p[1] for p in pts]
     if r_override not in (None, ""):
@@ -710,7 +710,7 @@ def run(ticker: str, strategy: str = "covered_call", period: str = "5Y", otm: fl
     else:
         rpts, rate_src = rate_points(market, years, errors)
         if not rpts:
-            raise LookupError("taxa livre de risco indisponível; informe r= (ex.: r=0.1065)")
+            raise LookupError("taxa livre de risco indisponível; informe r= (ex.: r=0.1065) / risk-free rate unavailable; provide r= (e.g. r=0.1065)")
         rate_at = step_lookup(rpts)
     hv = [realised_at(closes, i, window) for i in range(len(closes))]
     fallback = [0]
@@ -828,7 +828,7 @@ def h_obt(q, ticker):
     mode=model|market (market: real B3 premiums from brapi Pro), delta= (|delta| target instead of otm),
     tol=0.03 (strike distance from the target, fraction of spot), min_volume=1, max_requests=500, fees=b3|bps."""
     if config.MODE == "fixtures" and ticker.upper() != "DEMO3":
-        raise LookupError("modo fixtures: OBT só para DEMO3")
+        raise LookupError("modo fixtures: OBT só para DEMO3 / fixtures mode: OBT only for DEMO3")
     f = lambda k, d: float(q[k]) if q.get(k) not in (None, "") else d  # noqa: E731
     otm = q.get("otm")
     mr = q.get("max_requests")

@@ -174,12 +174,12 @@ def metrics_of(f: dict) -> dict:
 def screen_funds(fiis: list[dict], expr: str, policy: str = "exclude") -> dict:
     """screen.py grammar over brapi-list metrics; same coverage + missing policy semantics."""
     if policy not in ("exclude", "fail"):
-        raise ValueError("policy deve ser exclude ou fail")
+        raise ValueError("policy deve ser exclude ou fail / policy must be exclude or fail")
     p = screen.Parser(screen.tokenize(expr))
     tree = p.parse()
     unknown = screen.names(tree) - set(SCREEN_FIELDS)
     if unknown:
-        raise ValueError(f"métrica desconhecida: {', '.join(sorted(unknown))}. Disponíveis: {', '.join(SCREEN_FIELDS)}")
+        raise ValueError(f"métrica desconhecida: {', '.join(sorted(unknown))}. Disponíveis: {', '.join(SCREEN_FIELDS)} / unknown metric: {', '.join(sorted(unknown))}. Available: {', '.join(SCREEN_FIELDS)}")
     coverage = []
     for node in p.comparisons:
         need = screen.names(node)
@@ -275,7 +275,7 @@ def build(symbol: str, ind: dict, divs: list[dict] | None, props: dict | None, p
 def detail(symbol: str, force: bool = False, asof: date | None = None, sort: str = "-dy") -> dict:
     symbol = symbol.upper()
     if not _FII.match(symbol):
-        raise ValueError(f"{symbol} não parece um ticker de FII (ex.: HGLG11)")
+        raise ValueError(f"{symbol} não parece um ticker de FII (ex.: HGLG11) / {symbol} does not look like a FII ticker (e.g. HGLG11)")
     asof = asof or date.today()
     if _is_fixture(symbol):
         bars = [{"date": b["date"], "close": b["close"], "adj_close": b["adj_close"]}
@@ -495,7 +495,7 @@ def _run_parts(symbol: str, parts: dict, fixture: bool) -> dict:
 def _check(symbol: str) -> str:
     symbol = symbol.upper()
     if not _FII.match(symbol):
-        raise ValueError(f"{symbol} não parece um ticker de FII (ex.: HGLG11)")
+        raise ValueError(f"{symbol} não parece um ticker de FII (ex.: HGLG11) / {symbol} does not look like a FII ticker (e.g. HGLG11)")
     return symbol
 
 

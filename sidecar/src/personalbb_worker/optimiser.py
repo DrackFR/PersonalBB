@@ -176,7 +176,7 @@ def qp(Q: list[list[float]], c: list[float], A: list[list[float]], b: list[float
             i, side = block
             w[i] = lo[i] if side == "lo" else hi[i]
             work[i] = side
-    raise ArithmeticError("otimizador não convergiu")
+    raise ArithmeticError("otimizador não convergiu / optimizer did not converge")
 
 
 def _least_squares_nu(A: list[list[float]], g: list[float], free: list[int]) -> list[float]:
@@ -188,11 +188,11 @@ def _least_squares_nu(A: list[list[float]], g: list[float], free: list[int]) -> 
 
 def bounds(n: int, max_w: float, min_w: float = 0.0) -> tuple[list[float], list[float]]:
     if n < 1:
-        raise ValueError("nenhum ativo")
+        raise ValueError("nenhum ativo / no assets")
     if not 0 <= min_w <= max_w <= 1:
-        raise ValueError("pesos: 0 ≤ mínimo ≤ máximo ≤ 100%")
+        raise ValueError("pesos: 0 ≤ mínimo ≤ máximo ≤ 100% / weights: 0 ≤ minimum ≤ maximum ≤ 100%")
     if n * max_w < 1 - 1e-12 or n * min_w > 1 + 1e-12:
-        raise ValueError(f"inviável: {n} ativos com peso entre {min_w:.0%} e {max_w:.0%} não somam 100%")
+        raise ValueError(f"inviável: {n} ativos com peso entre {min_w:.0%} e {max_w:.0%} não somam 100% / infeasible: {n} assets with weight between {min_w:.0%} and {max_w:.0%} do not add up to 100%")
     return [min_w] * n, [max_w] * n
 
 
@@ -250,10 +250,10 @@ def risk_parity(cov: list[list[float]], budgets: list[float] | None = None, tol:
     b = budgets or [1.0 / n] * n
     tb = sum(b)
     if any(x < 0 for x in b) or not tb > 0:
-        raise ValueError("paridade de risco: orçamentos de risco devem ser ≥ 0 e somar mais que zero")
+        raise ValueError("paridade de risco: orçamentos de risco devem ser ≥ 0 e somar mais que zero / risk parity: risk budgets must be ≥ 0 and sum to more than zero")
     b = [x / tb for x in b]          # the tolerances below are in risk-share units
     if any(cov[i][i] <= 0 for i in range(n)):
-        raise ValueError("paridade de risco: ativo sem variância")
+        raise ValueError("paridade de risco: ativo sem variância / risk parity: asset with no variance")
     y = [1.0 / math.sqrt(cov[i][i]) for i in range(n)]
     sweeps = 0
     for sweeps in range(1, RP_MAX_ITER + 1):
@@ -516,7 +516,7 @@ def hrp(cov: list[list[float]], method: str = "single") -> tuple[list[float], li
     """Hierarchical risk parity weights, the quasi-diagonal order and the linkage."""
     n = len(cov)
     if any(cov[i][i] <= 0 for i in range(n)):
-        raise ValueError("HRP: ativo sem variância")
+        raise ValueError("HRP: ativo sem variância / HRP: asset with no variance")
     vol = [math.sqrt(cov[i][i]) for i in range(n)]
     dist = [[0.0 if i == j else math.sqrt(min(1.0, max(0.0, 0.5 * (1 - cov[i][j] / (vol[i] * vol[j])))))
              for j in range(n)] for i in range(n)]
@@ -555,7 +555,7 @@ def parse_views(raw: str | None, names: list[str]) -> tuple[list[dict], list[str
             q = float(val.replace("%", "")) / 100
             c = float(conf.replace("%", "")) / 100 if conf else 0.5
             if not 0 < c <= 1:
-                raise ValueError("confiança entre 0 e 100%")
+                raise ValueError("confiança entre 0 e 100% / confidence between 0 and 100%")
             if ">" in lhs or "<" in lhs:
                 sep = ">" if ">" in lhs else "<"
                 a, b = (x.strip() for x in lhs.split(sep, 1))
@@ -566,9 +566,9 @@ def parse_views(raw: str | None, names: list[str]) -> tuple[list[dict], list[str
                 a, b, kind = lhs.strip(), None, "abs"
             for x in (a, b):
                 if x is not None and x not in names:
-                    raise ValueError(f"{x} fora da carteira")
+                    raise ValueError(f"{x} fora da carteira / {x} outside the portfolio")
             if a == b:
-                raise ValueError("visão relativa com o mesmo ativo")
+                raise ValueError("visão relativa com o mesmo ativo / relative view with the same asset")
             views.append({"kind": kind, "a": a, "b": b, "q": q, "conf": c, "text": tok})
         except ValueError as e:
             errors.append(f"{tok}: {e}")
@@ -601,7 +601,7 @@ def black_litterman(cov: list[list[float]], prior_w: list[float], rf: float, vie
     resid = [q - dot(p, pi) for q, p in zip(Q, P)]
     x = solve(M, resid)
     if x is None:
-        raise ArithmeticError("Black–Litterman: visões redundantes ou contraditórias com 100% de confiança")
+        raise ArithmeticError("Black–Litterman: visões redundantes ou contraditórias com 100% de confiança / Black–Litterman: redundant or contradictory views with 100% confidence")
     post = [pi[i] + sum(PtS[r][i] * x[r] for r in range(k)) for i in range(n)]
     Minv_PtS = [solve(M, [PtS[r][j] for r in range(k)]) for j in range(n)]      # column j of M⁻¹ PτΣ
     cov_post = [[cov[i][j] + tS[i][j] - sum(PtS[r][i] * Minv_PtS[j][r] for r in range(k)) for j in range(n)] for i in range(n)]
@@ -761,9 +761,9 @@ class _CutLP:
             row = self.T[r]
             cand = [(self.obj[j] / -row[j], j) for j in range(len(row)) if row[j] < -1e-12]
             if not cand:
-                raise ArithmeticError("LP inviável")
+                raise ArithmeticError("LP inviável / infeasible LP")
             self._pivot(r, min(cand)[1])
-        raise ArithmeticError("dual simplex não convergiu")
+        raise ArithmeticError("dual simplex não convergiu / dual simplex did not converge")
 
     def add_cut(self, a: list[float]):
         n = self.n
@@ -909,7 +909,7 @@ def parse_pct(raw, default: float, name: str) -> float:
     x = float(str(raw).replace(",", ".").rstrip("%"))
     x = x / 100 if x > 1 else x
     if not 0 <= x <= 1:
-        raise ValueError(f"{name} entre 0 e 100%")
+        raise ValueError(f"{name} entre 0 e 100% / {name} between 0 and 100%")
     return x
 
 
@@ -933,24 +933,28 @@ def h_portopt(q):
         tickers, current, source = sorted(hold["weights"]), hold["weights"], "ledger"
         excluded.update({t: "moeda sem conversão" for t in hold["excluded"]})
     if len(tickers) > MAX_ASSETS:
-        raise ValueError(f"no máximo {MAX_ASSETS} ativos")
+        raise ValueError(f"no máximo {MAX_ASSETS} ativos / at most {MAX_ASSETS} assets")
     since = since_for(window)
     data, errors, notes = quantdata.load(tickers, "BRL")
     closes = {t: dict(zip(s["dates"], s["tr"])) for t, s in data.items()}
     for t in list(closes):
         n_in = sum(1 for d in closes[t] if d >= since)
         if n_in < MIN_OBS:
-            excluded[t] = f"histórico curto ({n_in} pregões na janela)"
+            excluded[t] = f"histórico curto ({n_in} pregões na janela) / short history ({n_in} trading days in the window)"
             del closes[t]
     for t, e in errors.items():
         excluded[t] = e
     names = [t for t in tickers if t in closes]
     if len(names) < 2:
+        det_pt = ", ".join(f"{k}: {str(v).partition(' / ')[0]}" for k, v in excluded.items())
+        det_en = ", ".join(f"{k}: {str(v).partition(' / ')[2] or v}" for k, v in excluded.items())
         raise LookupError("são necessários ao menos 2 ativos com histórico na janela"
-                          + (f" (fora: {', '.join(f'{k}: {v}' for k, v in excluded.items())})" if excluded else ""))
+                          + (f" (fora: {det_pt})" if excluded else "")
+                          + " / at least 2 assets with history in the window are needed"
+                          + (f" (excluded: {det_en})" if excluded else ""))
     dates, rets = align({t: closes[t] for t in names}, since)
     if len(dates) < MIN_OBS:
-        raise LookupError(f"poucos pregões em comum entre os ativos ({len(dates)}; mínimo {MIN_OBS})")
+        raise LookupError(f"poucos pregões em comum entre os ativos ({len(dates)}; mínimo {MIN_OBS}) / too few common trading days across the assets ({len(dates)}; minimum {MIN_OBS})")
     cols = [rets[t] for t in names]
     rf = quantdata.cdi_annual_mean(dates[0], dates[-1])
     if current:
@@ -993,7 +997,7 @@ def _extras_from_query(q, names: list[str], notes: list[str]) -> tuple[dict, dic
         raise ValueError(f"linkage ∈ {', '.join(LINKAGES)}")
     beta = parse_pct(q.get("beta"), 0.95, "beta")
     if not 0.5 <= beta < 1:
-        raise ValueError("beta (confiança do CVaR/CDaR) entre 50% e 99,9%")
+        raise ValueError("beta (confiança do CVaR/CDaR) entre 50% e 99,9% / beta (CVaR/CDaR confidence) between 50% and 99.9%")
     tau = float(q.get("tau") or 0.05)
     delta = float(q.get("delta") or 2.5)
     if not (0 < tau <= 1 and 0 < delta <= 20):

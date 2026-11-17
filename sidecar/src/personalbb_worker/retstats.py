@@ -186,7 +186,7 @@ def distribution(dates: list[str], closes: list[float], *, calc: int = 1, log: b
     xd, x = returns(dates, closes, calc, log)
     n = len(x)
     if n < MIN_OBS:
-        raise ValueError(f"poucas observações: {n} (mínimo {MIN_OBS}) — aumente o período")
+        raise ValueError(f"poucas observações: {n} (mínimo {MIN_OBS}) — aumente o período / too few observations: {n} (minimum {MIN_OBS}); lengthen the period")
     mean, sd = statistics.fmean(x), statistics.stdev(x)
     srt = sorted(x)
     g1, g2, G1, G2 = skew_kurt(x)
@@ -222,7 +222,7 @@ def _int(q, key: str, lo: int, hi: int, default: int) -> int:
     if not raw:
         return default
     if not raw.isdigit() or not lo <= int(raw) <= hi:
-        raise ValueError(f"{key} entre {lo} e {hi}")
+        raise ValueError(f"{key} entre {lo} e {hi} / {key} between {lo} and {hi}")
     return int(raw)
 
 
@@ -260,7 +260,7 @@ def h_hrh(q, ticker):
         raise ValueError(f"cl ∈ {list(CLS)}")
     src = load(ticker.upper())
     if not src["dates"]:
-        raise LookupError(f"{ticker.upper()}: sem preços")
+        raise LookupError(f"{ticker.upper()}: sem preços / {ticker.upper()}: no prices")
     key = ("hrh", src["id"], freq, period, calc, bins, ret, cl, src["dates"][-1], len(src["dates"]), src["closes"][-1])
 
     def run():
@@ -346,7 +346,7 @@ def risk_stats(dates: list[str], closes: list[float], *, per_year: int = 252, wi
     [{"id", "label", "dates", "closes"} | {"id", "label", "error"}]."""
     n = len(closes)
     if n < MIN_OBS + 1:
-        raise ValueError(f"poucas sessões: {n} (mínimo {MIN_OBS + 1}) — aumente o período")
+        raise ValueError(f"poucas sessões: {n} (mínimo {MIN_OBS + 1}) — aumente o período / too few sessions: {n} (minimum {MIN_OBS + 1}); lengthen the period")
     rets = [b / a - 1 for a, b in zip(closes, closes[1:])]
     rf_note = None
     rf_index = None
@@ -377,7 +377,7 @@ def risk_stats(dates: list[str], closes: list[float], *, per_year: int = 252, wi
     pos = {d: i for i, d in enumerate(dates)}
     for b in benches or []:
         if b.get("error") or not b.get("dates"):
-            rows.append({"id": b["id"], "label": b.get("label") or b["id"], "error": b.get("error") or "sem preços"})
+            rows.append({"id": b["id"], "label": b.get("label") or b["id"], "error": b.get("error") or "sem preços / no prices"})
             continue
         bmap = dict(zip(b["dates"], b["closes"]))
         common = [d for d in dates if d in bmap]
@@ -389,7 +389,7 @@ def risk_stats(dates: list[str], closes: list[float], *, per_year: int = 252, wi
                 pairs.append((d1, b1 / b0 - 1, a1 / a0 - 1))
         reg = ols_alpha([p[1] for p in pairs], [p[2] for p in pairs], per_year)
         if reg is None:
-            rows.append({"id": b["id"], "label": b.get("label") or b["id"], "error": f"poucas sessões em comum ({len(pairs)})"})
+            rows.append({"id": b["id"], "label": b.get("label") or b["id"], "error": f"poucas sessões em comum ({len(pairs)}) / too few common sessions ({len(pairs)})"})
             continue
         rows.append({"id": b["id"], "label": b.get("label") or b["id"], **reg})
         brets = [p[1] for p in pairs]
@@ -434,7 +434,7 @@ def h_retstat(q, ticker):
     benches_req = [b.strip().upper() for b in str(q.get("bench") or "").replace(" ", ",").split(",") if b.strip()][:4]
     src = load(ticker.upper())
     if not src["dates"]:
-        raise LookupError(f"{ticker.upper()}: sem preços")
+        raise LookupError(f"{ticker.upper()}: sem preços / {ticker.upper()}: no prices")
     benches = benches_req or default_benches(src["id"])
     key = ("stat", src["id"], period, window, tuple(benches), src["dates"][-1], len(src["dates"]), src["closes"][-1])
 
@@ -449,7 +449,7 @@ def h_retstat(q, ticker):
         if br:
             try:
                 c = load("CDI.IDX")
-                rf = {"id": "CDI.IDX", "series": dict(zip(c["dates"], c["closes"]))} if c["dates"] else {"id": "CDI.IDX", "error": "CDI sem dados"}
+                rf = {"id": "CDI.IDX", "series": dict(zip(c["dates"], c["closes"]))} if c["dates"] else {"id": "CDI.IDX", "error": "CDI sem dados / CDI has no data"}
             except Exception as e:   # no CDI: Sharpe / Sortino become None (never rf = 0)
                 rf = {"id": "CDI.IDX", "error": str(e)}
         rows = []
@@ -459,7 +459,7 @@ def h_retstat(q, ticker):
             try:
                 bl = load(b)
                 rows.append({"id": b, "label": _bench_label(b, bl.get("name")), "dates": bl["dates"], "closes": bl["closes"]}
-                            if bl["dates"] else {"id": b, "label": _bench_label(b, None), "error": "sem preços"})
+                            if bl["dates"] else {"id": b, "label": _bench_label(b, None), "error": "sem preços / no prices"})
             except Exception as e:
                 rows.append({"id": b, "label": _bench_label(b, None), "error": str(e)})
         res = risk_stats(ds, cs, per_year=per_year, window=window, rf=rf, benches=rows)

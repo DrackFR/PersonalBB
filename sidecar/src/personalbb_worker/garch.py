@@ -157,13 +157,13 @@ def fit(returns: list[float]) -> dict:
     """GARCH(1,1) QMLE on daily log returns (decimal). Raises ValueError on short or constant series."""
     n = len(returns)
     if n < MIN_RETURNS:
-        raise ValueError(f"histórico curto: {n} retornos (mínimo {MIN_RETURNS})")
+        raise ValueError(f"histórico curto: {n} retornos (mínimo {MIN_RETURNS}) / short history: {n} returns (minimum {MIN_RETURNS})")
     mu = sum(returns) / n
     e = [(r - mu) * 100 for r in returns]          # percent: better-conditioned likelihood surface
     e2 = [x * x for x in e]
     var = sum(e2) / n
     if var <= 1e-12:
-        raise ValueError("série sem variação (retornos nulos)")
+        raise ValueError("série sem variação (retornos nulos) / series with no variation (null returns)")
     # The whole search in one Rust call when the extension is built (None: a NaN reached a sort, Python decides).
     nat = native.module()
     got = nat.GarchSeries(e2).fit(var) if nat is not None else None
@@ -247,7 +247,7 @@ def realised(returns: list[float], window: int = RV_WINDOW) -> list[float | None
 def quantile(sorted_xs: list[float], q: float) -> float:
     """Linear-interpolation quantile of an ascending list (numpy's default)."""
     if not sorted_xs:
-        raise ValueError("lista vazia")
+        raise ValueError("lista vazia / empty list")
     pos = q * (len(sorted_xs) - 1)
     lo = int(math.floor(pos))
     hi = min(lo + 1, len(sorted_xs) - 1)
@@ -344,7 +344,7 @@ def state_of(x: float, q_lo: float, q_hi: float) -> int:
 def vol_state(dates: list[str], vol: list[float]) -> dict:
     """Calmo / Transição / Estresse by the p50 / p85 of the vol history; transitions, spells and the timeline."""
     if len(vol) < 2:
-        raise ValueError("histórico curto para estados de vol")
+        raise ValueError("histórico curto para estados de vol / short history for vol states")
     nat = native.module()
     got = nat.garch_vol_state_core(vol, Q_LO, Q_HI) if nat is not None else None
     q_lo, q_hi, st, counts, probs, rows, run = got if got is not None else _vol_state_core(vol, Q_LO, Q_HI)
@@ -393,14 +393,14 @@ def _vol_state_core(vol: list[float], p_lo: float, p_hi: float) -> tuple:
 def _years(q) -> int:
     y = q.get("years") or "10"
     if not str(y).isdigit() or not 1 <= int(y) <= 30:
-        raise ValueError("years entre 1 e 30")
+        raise ValueError("years entre 1 e 30 / years between 1 and 30")
     return int(y)
 
 
 def _window(cl: dict[str, float], years: int) -> tuple[list[str], list[float]]:
     ds = sorted(d for d, c in cl.items() if c and c > 0)
     if not ds:
-        raise LookupError("sem preços")
+        raise LookupError("sem preços / no prices")
     since = (date.fromisoformat(ds[-1]) - timedelta(days=round(365.25 * years))).isoformat()
     ds = [d for d in ds if d >= since]
     return ds, [cl[d] for d in ds]

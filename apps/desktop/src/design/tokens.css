@@ -11,10 +11,10 @@
   --bg-base: #0c0c0c;        /* window chrome, splash, dialogs' backdrop */
   --bg-desk: #2b2b2b;        /* the grey desk behind the free-floating panels (user reference 21) */
   --bg-topbar: #161616;      /* command row under the workspace tabs */
-  --tabstrip: #bfbfbf;       /* workspace tab strip: light grey bar … */
-  --tabstrip-text: #1a1a1a;
-  --tabstrip-tab: #a6a6a6;   /* … an inactive tab on it … */
-  --tabstrip-on: #151515;    /* … and the active tab, dark */
+  --tabstrip: #1d1d1d;       /* workspace tab strip: a dark bar just under the desk's grey … */
+  --tabstrip-text: #a8a8a8;
+  --tabstrip-tab: #2b2b2b;   /* … an inactive tab on it (the desk's colour) … */
+  --tabstrip-on: #161616;    /* … and the active tab, flush with the command row below */
   --tabstrip-on-text: #ededed;
   --shortcut: #17976a;       /* filled favourite-function buttons in the command row */
   --shortcut-hover: #1cab79;

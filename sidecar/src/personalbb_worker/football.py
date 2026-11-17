@@ -846,7 +846,7 @@ def _us_filer(t: str) -> dict:
     r = markets.route(t)
     row = edgar.lookup(r.symbol)
     if not row:
-        raise LookupError(f"{r.symbol}: CIK não encontrado na SEC")
+        raise LookupError(f"{r.symbol}: CIK não encontrado na SEC / {r.symbol}: CIK not found at the SEC")
     s, meta = edgar.submissions(int(row["cik"]))
     forms = ((s.get("filings") or {}).get("recent") or {}).get("form") or []
     return {"forms": list(forms[:300]), "cik": int(row["cik"]), "fetched_at": (meta or {}).get("fetched_at")}
@@ -865,7 +865,7 @@ def sessions_since(day: str, today: date) -> int:
 def _parse(q: dict) -> dict:
     n = q.get("n") or "8"
     if not str(n).isdigit() or not 3 <= int(n) <= 30:
-        raise ValueError("n (pares) entre 3 e 30")
+        raise ValueError("n (pares) entre 3 e 30 / n (peers) between 3 and 30")
     cases = str(q.get("cases") or "").strip().lower() in ("1", "true", "yes", "sim", "on")
     return {"cases": cases, "n": int(n), "peers": q.get("peers") or None, "refresh": q.get("refresh") == "1"}
 
@@ -880,7 +880,7 @@ def football(ticker: str, q: dict | None = None) -> dict:
     t = ticker.upper()
     kind = security_kind(t)
     if kind == "OTHER":
-        raise ValueError("FFLD cobre ações da B3 e dos EUA (TICKER.US)")
+        raise ValueError("FFLD cobre ações da B3 e dos EUA (TICKER.US) / FFLD covers B3 and US stocks (TICKER.US)")
     currency = "USD" if kind == "US" else "BRL"
     errors: dict[str, str] = {}
     unav: list[dict] = []
@@ -918,11 +918,11 @@ def football(ticker: str, q: dict | None = None) -> dict:
             except Exception as e:  # noqa: BLE001 — each method fails on its own; the field shows the reason
                 errors[k] = str(e) or type(e).__name__
     if "prices" not in res:
-        raise LookupError(f"sem preços para {t}: {errors.get('prices')}")
+        raise LookupError(f"sem preços para {t}: {errors.get('prices')} / no prices for {t}: {errors.get('prices')}")
     px = res["prices"]
     bars_px = px["bars"]
     if not bars_px:
-        raise LookupError(f"sem preços para {t}")
+        raise LookupError(f"sem preços para {t} / no prices for {t}")
     last = bars_px[-1]
     age = sessions_since(last["date"], _today())
     stale = age > STALE_SESSIONS

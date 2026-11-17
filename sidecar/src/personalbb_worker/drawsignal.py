@@ -197,7 +197,7 @@ def _credit() -> tuple[list[tuple[str, float]], dict]:
     d = fred.series(HY_SERIES, 30)
     obs = [(o["date"], o["value"]) for o in d["obs"] if o["value"] is not None]
     if not obs:
-        raise LookupError(d.get("error") or "sem observações")
+        raise LookupError(d.get("error") or "sem observações / no observations")
     return obs, {"source": f"FRED {HY_SERIES}", "ingested_at": d.get("ingested_at"), "stale": d.get("stale"),
                  "first": obs[0][0], "last": obs[-1][0]}
 
@@ -213,7 +213,7 @@ def _curve() -> tuple[list[tuple[str, float]], dict]:
         src = "B3 DI1 (armazenado)"
     obs = [(h["date"], h["slope"]) for h in hist if h.get("slope") is not None]
     if not obs:
-        raise LookupError("sem histórico da curva DI armazenado (abra CURVE BR para baixar)")
+        raise LookupError("sem histórico da curva DI armazenado (abra CURVE BR para baixar) / no stored DI curve history (open CURVE BR to download)")
     return obs, {"source": src, "first": obs[0][0], "last": obs[-1][0], "n": len(obs)}
 
 
@@ -324,7 +324,7 @@ def signal(ticker: str, years: int = 10, horizon: int = HORIZON, dd: float = DD)
     t = ticker.upper()
     ds, cs, src = _closes(t, years)
     if len(ds) < MIN_PCT + MOM_N + 20:
-        raise ValueError(f"histórico curto: {len(ds)} pregões (mínimo {MIN_PCT + MOM_N + 20})")
+        raise ValueError(f"histórico curto: {len(ds)} pregões (mínimo {MIN_PCT + MOM_N + 20}) / short history: {len(ds)} sessions (minimum {MIN_PCT + MOM_N + 20})")
     key = f"draw:v2:{t}:{years}:{horizon}:{dd:g}:{ds[-1]}:{len(ds)}:{cs[-1]:.6g}"
 
     def run():

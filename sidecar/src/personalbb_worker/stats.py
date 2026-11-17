@@ -42,7 +42,7 @@ def aligned_returns(a: dict[str, float], b: dict[str, float], freq: str, since: 
 def regress(xy: list[tuple[str, float, float]], per_year: int) -> dict:
     n = len(xy)
     if n < 8:
-        raise ValueError(f"poucos pontos em comum ({n}) — aumente o período ou use frequência diária")
+        raise ValueError(f"poucos pontos em comum ({n}) — aumente o período ou use frequência diária / too few common points ({n}) — increase the period or use daily frequency")
     xs = [p[1] for p in xy]
     ys = [p[2] for p in xy]
     mx, my = sum(xs) / n, sum(ys) / n
@@ -50,7 +50,7 @@ def regress(xy: list[tuple[str, float, float]], per_year: int) -> dict:
     syy = sum((y - my) ** 2 for y in ys)
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     if sxx == 0 or syy == 0:
-        raise ValueError("série sem variação no período")
+        raise ValueError("série sem variação no período / series with no variation in the period")
     beta = sxy / sxx
     alpha = my - beta * mx
     corr = sxy / math.sqrt(sxx * syy)

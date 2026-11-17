@@ -76,7 +76,7 @@ def cboe_symbol(sym: str) -> str:
     caret = s.startswith("^")
     s = s.lstrip("^")
     if not SYMBOL.match(s):
-        raise ValueError(f"símbolo inválido: {sym!r}")
+        raise ValueError(f"símbolo inválido: {sym!r} / invalid symbol: {sym!r}")
     if s.startswith("_"):
         return s
     return f"_{s}" if caret or s in INDEX_UNDERLYINGS else s
@@ -121,7 +121,7 @@ def parse_chain(payload: dict) -> dict:
     """Whole file → {"underlying", "timestamp", "quote": {...}, "series": [...], "skipped"}."""
     data = (payload or {}).get("data")
     if not isinstance(data, dict) or not isinstance(data.get("options"), list):
-        raise SourceError(SOURCE, "formato da cadeia de opções mudou (sem data.options)")
+        raise SourceError(SOURCE, "formato da cadeia de opções mudou (sem data.options) / option chain format changed (no data.options)")
     und = (data.get("symbol") or payload.get("symbol") or "").lstrip("_^").upper()  # "SPY", "^SPX" (index)
     index = und in INDEX_UNDERLYINGS or (data.get("security_type") or "").lower() == "index"
     series, skipped = [], 0
@@ -147,13 +147,13 @@ def _parsed(path: str, fetched_at: str) -> dict:
 def raw_chain(sym: str) -> dict:
     """Parsed chain file + provenance (cached on disk for CHAIN_TTL, parsed once per download)."""
     if config.MODE == "fixtures":
-        raise LookupError("modo fixtures não tem cadeias da Cboe (fonte online)")
+        raise LookupError("modo fixtures não tem cadeias da Cboe (fonte online) / fixtures mode has no Cboe chains (online source)")
     cs = cboe_symbol(sym)
     try:
         path, meta = cached_file(CHAIN_URL.format(sym=cs), SOURCE, f"options_{cs}.json", CHAIN_TTL)
     except SourceError as e:
         if e.status in (403, 404):
-            raise LookupError(f"{sym}: Cboe não tem cadeia de opções para este símbolo") from None
+            raise LookupError(f"{sym}: Cboe não tem cadeia de opções para este símbolo / {sym}: Cboe has no option chain for this symbol") from None
         raise
     p = _parsed(str(path), meta.get("fetched_at") or "")
     return {**p, "cboe_symbol": cs, "source": SOURCE, "ingested_at": meta.get("fetched_at"), "stale": bool(meta.get("stale"))}
@@ -224,7 +224,7 @@ def parse_vx(text: str) -> list[dict]:
     head = [h.strip().lower() for h in rows[0]]
     need = ("trade date", "settle", "open interest")
     if any(h not in head for h in need):
-        raise SourceError(SOURCE, "formato do CSV de futuros VX mudou")
+        raise SourceError(SOURCE, "formato do CSV de futuros VX mudou / VX futures CSV format changed")
     ix = {h: head.index(h) for h in head}
 
     def col(r, h):
@@ -250,7 +250,7 @@ def _parsed_vx(path: str, fetched_at: str) -> tuple:
 def vx_contract(expiry: date, today: date | None = None) -> dict | None:
     """One contract's history, or None when Cboe has no file for that date (403/404)."""
     if config.MODE == "fixtures":
-        raise LookupError("modo fixtures não tem futuros VX da Cboe (fonte online)")
+        raise LookupError("modo fixtures não tem futuros VX da Cboe (fonte online) / fixtures mode has no Cboe VX futures (online source)")
     today = today or date.today()
     ttl = VX_DONE_TTL if expiry < today - timedelta(days=3) else VX_LIVE_TTL
     e = expiry.isoformat()

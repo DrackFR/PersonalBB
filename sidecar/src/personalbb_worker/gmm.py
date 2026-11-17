@@ -916,13 +916,13 @@ def _ipca_tiles(notes: list, errors: dict, period: str = "1D") -> list[dict]:
         errors["Tesouro Direto (histórico)"] = "; ".join(sorted(stale))
     if period == "1D":
         if not out:
-            raise LookupError("Tesouro IPCA+: sem taxa da data-base anterior (pregão imediatamente antes) para comparar")
+            raise LookupError("Tesouro IPCA+: sem taxa da data-base anterior (pregão imediatamente antes) para comparar / Tesouro IPCA+: no rate for the previous base date (the session immediately before) to compare")
         if gaps:
             notes.append(_note(f"Tesouro IPCA+ {', '.join(gaps)}: sem a taxa da data-base anterior (pregão imediatamente antes) — fora do ranking.",
                                f"Tesouro IPCA+ {', '.join(gaps)}: no rate for the previous base date (the session right before) — left out."))
     else:
         if not out:
-            raise LookupError(f"Tesouro IPCA+: sem taxa na data-base de {period} para comparar")
+            raise LookupError(f"Tesouro IPCA+: sem taxa na data-base de {period} para comparar / Tesouro IPCA+: no rate on the base date of {period} to compare")
         if gaps:
             notes.append(_note(f"Tesouro IPCA+ {', '.join(gaps)}: sem taxa na data-base de {period} — fora do ranking.",
                                f"Tesouro IPCA+ {', '.join(gaps)}: no rate at the {period} base date — left out."))
@@ -960,7 +960,7 @@ def _di(notes: list) -> list[dict]:
     c = _di_curve()
     tiles = di_tiles(c)
     if not tiles:
-        raise LookupError(f"DI1: sem ajuste do pregão anterior a {c['date']} para comparar")
+        raise LookupError(f"DI1: sem ajuste do pregão anterior a {c['date']} para comparar / DI1: no settlement for the session before {c['date']} to compare")
     have = {x["id"] for x in tiles}
     missing = [f"{y}A" for y in DI_YEARS if f"DI{y}Y" not in have]
     if missing:
@@ -1027,7 +1027,7 @@ def _jgb_last_close() -> dict:
     t = jgb_boe.parse_mof(get_bytes(MOF_ALL_URL, jgb_boe.MOF).decode("utf-8", "replace"))
     dates = [d for d, v in t["rows"].items() if any(x is not None for x in v)]
     if not dates:
-        raise SourceError(jgb_boe.MOF, "arquivo histórico sem datas")
+        raise SourceError(jgb_boe.MOF, "arquivo histórico sem datas / historical file without dates")
     return {"tenors": t["tenors"], "rows": {dates[-1]: t["rows"][dates[-1]]}}
 
 
@@ -1145,7 +1145,7 @@ def chartable_coins() -> set[str]:
         bases = sorted({str(p.get("base_currency") or "").upper() for p in live if p.get("quote_currency") == "USD"
                         and p.get("status") == "online" and not p.get("trading_disabled")} - {""})
         if not bases:
-            raise SourceError("Coinbase", "lista de produtos vazia ou em formato inesperado")
+            raise SourceError("Coinbase", "lista de produtos vazia ou em formato inesperado / product list empty or in an unexpected format")
         return bases
     try:
         data, _, _ = cached("gmm:coinbase-usd", PRODUCTS_TTL, fetch)

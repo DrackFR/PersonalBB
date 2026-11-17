@@ -337,7 +337,7 @@ def registry(symbol: str, force: bool = False) -> dict:
     symbol = symbol.upper()
     c = _cached(symbol, "registry", "v2/funds/list", {"symbols": symbol}, _one(symbol, "funds"), LIST_TTL, force)
     if not c["raw"]:
-        raise LookupError(f"{symbol}: fundo não encontrado no catálogo da brapi")
+        raise LookupError(f"{symbol}: fundo não encontrado no catálogo da brapi / {symbol}: fund not found in the brapi catalog")
     return {**c, "data": parse_fund(c["raw"])}
 
 
@@ -413,7 +413,7 @@ def profile(symbol: str, force: bool = False) -> dict:
 def fund_list(asset_type: str, force: bool = False) -> dict:
     """Whole catalogue of one type (paginated, cached 24 h; lean fields)."""
     if asset_type not in TYPES:
-        raise ValueError(f"tipo deve ser um de {', '.join(TYPES)}")
+        raise ValueError(f"tipo deve ser um de {', '.join(TYPES)} / type must be one of {', '.join(TYPES)}")
     row = _db().execute("SELECT * FROM brapi_fund_list WHERE k=?", (asset_type,)).fetchone()
     if row and not force and _now() - row["fetched_epoch"] < LIST_TTL:
         return {"funds": [parse_fund(x) for x in json.loads(row["payload_json"])], "source": row["source"],
@@ -466,7 +466,7 @@ _FIX = [
 def _fix(symbol: str):
     row = next((r for r in _FIX if r[0] == symbol.upper()), None)
     if not row:
-        raise LookupError(f"modo fixtures: FUND disponível só para {', '.join(r[0] for r in _FIX)}")
+        raise LookupError(f"modo fixtures: FUND disponível só para {', '.join(r[0] for r in _FIX)} / fixtures mode: FUND available only for {', '.join(r[0] for r in _FIX)}")
     return row
 
 

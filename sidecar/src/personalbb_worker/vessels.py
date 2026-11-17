@@ -247,7 +247,7 @@ def _run() -> None:
                     _, data = ws.recv()
                 except (socket.timeout, TimeoutError):
                     if now - last_frame > DEAD_AFTER:
-                        raise WebSocketClosed(None, f"sem dados há {DEAD_AFTER} s") from None
+                        raise WebSocketClosed(None, f"sem dados há {DEAD_AFTER} s / no data for {DEAD_AFTER} s") from None
                     if now - last_frame > PING_AFTER and now - last_ping > PING_AFTER:
                         ws.ping(b"pbb")
                         last_ping = now
@@ -261,7 +261,7 @@ def _run() -> None:
             if not got and time.time() - t0 < 10:
                 # AISStream drops the connection right after a subscription it rejects (bad key, bad box).
                 _state["key_problem"] = True
-                msg = f"conexão encerrada logo após a inscrição — verifique AISSTREAM_API_KEY ({msg})"
+                msg = f"conexão encerrada logo após a inscrição — verifique AISSTREAM_API_KEY ({msg}) / connection closed right after subscribing — check AISSTREAM_API_KEY ({msg})"
                 backoff = max(backoff, 30.0)
             _state["last_error"] = msg
         except Exception as e:  # never let a parsing bug kill the collector silently
@@ -312,9 +312,9 @@ def _parse_bbox(s: str | None) -> tuple:
     try:
         south, west, north, east = (float(x) for x in s.split(","))
     except ValueError:
-        raise ValueError("bbox = sul,oeste,norte,leste em graus decimais (ou SANTOS, PARANAGUA, SEPETIBA, TUBARAO)") from None
+        raise ValueError("bbox = sul,oeste,norte,leste em graus decimais (ou SANTOS, PARANAGUA, SEPETIBA, TUBARAO) / bbox = south,west,north,east in decimal degrees (or SANTOS, PARANAGUA, SEPETIBA, TUBARAO)") from None
     if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):
-        raise ValueError("bbox inválido (sul < norte, oeste < leste)")
+        raise ValueError("bbox inválido (sul < norte, oeste < leste) / invalid bbox (south < north, west < east)")
     return south, west, north, east
 
 
@@ -384,7 +384,7 @@ def vessel(q: dict, mmsi: str) -> dict:
     with _lock:
         v = _vessels.get(m)
         if not v:
-            raise LookupError(f"MMSI {m} não está no cache (sem mensagem recente na área inscrita)")
+            raise LookupError(f"MMSI {m} não está no cache (sem mensagem recente na área inscrita) / MMSI {m} is not in the cache (no recent message in the subscribed area)")
         out = _public(v, now)
         pts = list(_trails.get(m, ()))
     segments: list[list[list[float]]] = []

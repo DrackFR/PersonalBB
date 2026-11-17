@@ -68,7 +68,7 @@ def row_from_bars(sid: str, sec: dict, bars: list[dict], errors: list | None = N
             "currency": sec.get("currency"), "unit": sec.get("unit"), "market": sec.get("market") or sec.get("class"),
             "link": True}
     if not bars:
-        return {**base, "error": (errors or [None])[0] or "sem preços"}
+        return {**base, "error": (errors or [None])[0] or "sem preços / no prices"}
     last = bars[-1]
     prev = bars[-2] if len(bars) > 1 else None
     pc = prev["close"] if prev else None
@@ -99,13 +99,13 @@ def _live_row(sid: str) -> dict:
     base = {"id": sid, "ticker": sid, "name": pt, "name_en": en, "currency": None, "unit": unit, "market": "INDEX",
             "link": False, "source": f"brapi {sym}"}
     if not config.BRAPI_TOKEN:
-        return {**base, "error": "exige token brapi (SOURCES)"}
+        return {**base, "error": "exige token brapi (SOURCES) / requires a brapi token (SOURCES)"}
     try:
         q = worldmarkets.quotes([sym]).get(sym) or {}
     except Exception as e:
         return {**base, "error": str(e)}
     if q.get("last") is None:
-        return {**base, "error": "sem cotação"}
+        return {**base, "error": "sem cotação / no quote"}
     tm = q.get("time") if isinstance(q.get("time"), str) else None
     return {**base, "last": q["last"], "prev": q.get("prev"), "chg": q.get("chg"), "pct": q.get("pct"),
             "open": None, "high": None, "low": None, "date": tm[:10] if tm else None, "time": tm, "ingested_at": now_iso()}

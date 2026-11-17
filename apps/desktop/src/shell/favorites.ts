@@ -47,7 +47,7 @@ function icon(name: keyof typeof ICONS, size = 16): HTMLElement {
   return s;
 }
 
-/** The starting set while the user has never stored a list (no "pbb.favs" key): the command row's green shortcut
+/** The starting set while the user has never stored a list (no "pbb.favs" key): the command row's neutral shortcut
  *  buttons (user reference 23: movers, earnings, chat, news, chart grid, screener), all registered functions. Any
  *  change (add, edit, reorder, delete — down to an empty list) stores the list, and from then on it is the user's. */
 export const DEFAULT_FAVS: readonly Favorite[] = [

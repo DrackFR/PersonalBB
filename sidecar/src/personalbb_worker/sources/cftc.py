@@ -100,7 +100,7 @@ def parse_code(code: str) -> tuple[str, str]:
     """(contract code, measure) for '102741.NET_NONCOMM' (measure defaults to NET_NONCOMM)."""
     c, _, m = code.strip().upper().partition(".")
     if not _CODE.match(c):
-        raise LookupError("CFTC:<código do contrato>.<medida>, ex.: CFTC:102741.NET_NONCOMM")
+        raise LookupError("CFTC:<código do contrato>.<medida>, ex.: CFTC:102741.NET_NONCOMM / CFTC:<contract code>.<measure>, e.g. CFTC:102741.NET_NONCOMM")
     return c, m or "NET_NONCOMM"
 
 
@@ -119,10 +119,10 @@ def parse_measure(m: str) -> tuple[str, str | None, str, str]:
         if kind not in ("long", "short", "spread"):
             g = ""
     if g not in GROUPS:
-        raise LookupError(f"CFTC: medida {m} desconhecida — ex.: NET_NONCOMM, NET_MM, NET_LEV, OI, MM_LONG, NET_MM_PCT")
+        raise LookupError(f"CFTC: medida {m} desconhecida — ex.: NET_NONCOMM, NET_MM, NET_LEV, OI, MM_LONG, NET_MM_PCT / CFTC: unknown measure {m} — e.g. NET_NONCOMM, NET_MM, NET_LEV, OI, MM_LONG, NET_MM_PCT")
     rep, stem, label = GROUPS[g]
     if kind == "spread" and POS[(rep, stem)][2] is None:
-        raise LookupError(f"CFTC: {g} não tem posições de spread")
+        raise LookupError(f"CFTC: {g} não tem posições de spread / CFTC: {g} has no spread positions")
     word = {"net": "líquido", "net_pct": "líquido (% OI)", "long": "comprado", "short": "vendido", "spread": "spread"}[kind]
     return rep, stem, kind, f"{word} {label}"
 
@@ -151,7 +151,7 @@ def value(row: dict, rep: str, stem: str | None, kind: str) -> float | None:
 def _query(ds: str, **params) -> list[dict]:
     d = get_json(f"{API}/{DATASETS[ds]}.json?{urllib.parse.urlencode(params)}", SOURCE, timeout=60)
     if not isinstance(d, list):
-        raise SourceError(SOURCE, str((d or {}).get("message") or "resposta inesperada")[:200])
+        raise SourceError(SOURCE, str((d or {}).get("message") or "resposta inesperada / unexpected response")[:200])
     return d
 
 
@@ -176,7 +176,8 @@ def series(code: str, years: int) -> dict:
     data, ingested, stale = cached(f"cftc:{rep}:{contract}:{years}", TTL, lambda: _history(rep, contract, years))
     if not data["rows"]:
         what = {"D": "relatório desagregado (só commodities)", "T": "relatório TFF (só financeiros)"}.get(rep, "relatório legado")
-        raise LookupError(f"CFTC: contrato {contract} sem dados no {what}")
+        what_en = {"D": "disaggregated report (commodities only)", "T": "TFF report (financials only)"}.get(rep, "legacy report")
+        raise LookupError(f"CFTC: contrato {contract} sem dados no {what} / CFTC: contract {contract} has no data in the {what_en}")
     by = {}
     for r in data["rows"]:
         if r.get(DATE):
@@ -283,7 +284,7 @@ def build_report(code: str, rows: dict) -> dict:
                                 "traders_total": _num(r.get("traders_tot_all")),
                                 "classes": [class_row(r, s) for s in REPORT_CLASSES[ds]]}
     if not head:
-        raise LookupError(f"CFTC: contrato {code} sem relatórios")
+        raise LookupError(f"CFTC: contrato {code} sem relatórios / CFTC: contract {code} has no reports")
     return {"code": code, "name": head.get("market_and_exchange_names"), "commodity": head.get("commodity_name"),
             "units": head.get("contract_units"), "date": (head.get(DATE) or "")[:10],
             "open_interest": _num(head.get("open_interest_all")), "reports": reports}
@@ -303,6 +304,6 @@ def report(code: str) -> dict:
 def test() -> str:
     rows = _query("L", **{"$where": "cftc_contract_market_code='102741'", "$order": f"{DATE} DESC", "$limit": 1})
     if not rows:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response without observations")
     net = value(rows[0], "L", "noncomm", "net")
     return f"Real (CME) {rows[0][DATE][:10]}: líquido não comercial {net:+,.0f} contratos".replace(",", ".")

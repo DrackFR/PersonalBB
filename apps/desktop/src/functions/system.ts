@@ -192,10 +192,9 @@ register({
          "Terminal help: quick start, command syntax, asset classes, keyboard, commands and the function catalogue, searchable; HELP <FUNCTION> opens one function's detailed help."],
   async render(v) {
     const first = v.ctx.tails[0] && lookup(v.ctx.tails[0]);
-    // The boot registry has only the first sentence of the help of functions not loaded yet: fetch the full texts
-    // (one small chunk, once) — the detail page and the search both need them; if that fails the first sentence stays.
-    await loadHelp().catch((e: unknown) => console.warn(e));
-    if (v.signal.aborted) return;
+    // The boot registry has only the first sentence of the help of functions not loaded yet: the full texts (one small
+    // chunk, once) are fetched in the background — the layout is drawn at once and the current page repainted when they
+    // arrive (the detail page and the search need them); if that fails the first sentence stays.
     let page: HelpPage = first ? "functions" : lastPage;
     let detail: FnDef | undefined = first ? lookup(first.name) ?? first : undefined;
 
@@ -277,6 +276,13 @@ register({
     v.body.replaceChildren(el("div", { class: "hlp" }, side, main));
     go(page);
     v.status({ source: "PersonalBB", base: settings.lang === "en" ? "en-US" : "pt-BR" });
+    void loadHelp().then(() => {
+      if (v.signal.aborted) return;
+      if (detail) detail = lookup(detail.name) ?? detail; // the registry entry now carries the full text
+      const top = main.scrollTop;
+      go(page);
+      main.scrollTop = top;
+    }, (e: unknown) => console.warn(e));
   },
 });
 

@@ -21,7 +21,7 @@ BASE = "https://finnhub.io/api/v1"
 def _get(path: str, params: dict, ttl: float):
     key = config.FINNHUB_API_KEY
     if not key:
-        raise SourceError(SOURCE, "FINNHUB_API_KEY não definido — salve sua chave em SOURCES")
+        raise SourceError(SOURCE, "FINNHUB_API_KEY não definido — salve sua chave em SOURCES / FINNHUB_API_KEY is not set — save your key in SOURCES")
     url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
     ck = f"finnhub:{path}:{urllib.parse.urlencode(sorted(params.items()))}"
     cached = store.kv_get(ck)
@@ -47,7 +47,7 @@ def test() -> str:
 def quote(symbol: str) -> dict:
     d = _get("/quote", {"symbol": symbol}, 15)
     if not d or not d.get("t"):
-        raise SourceError(SOURCE, f"sem cotação para {symbol}")
+        raise SourceError(SOURCE, f"sem cotação para {symbol} / no quote for {symbol}")
     t = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(d["t"]))
     return {"price": d.get("c"), "change": d.get("d"), "change_pct": d.get("dp"), "open": d.get("o"), "high": d.get("h"),
             "low": d.get("l"), "prev_close": d.get("pc"), "time": t, "date": t[:10], "source": SOURCE, "ingested_at": now_iso()}

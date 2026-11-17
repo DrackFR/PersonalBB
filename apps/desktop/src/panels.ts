@@ -10,18 +10,19 @@
 // □ maximise] [↗ pop out] [⋮ one menu: Actions · Output · Settings — "90/91/92 GO" open those sections] [× close]
 // (user reference 21: only pop out, ⋮ and × stay; the rest is also in ⋮ and on its keys); under it the quote strip,
 // the function's menu row, its tab strip (only with several or named tabs), the tool row, the body and the footer.
-import { api, exportManifests } from "./api";
+import { showCommandError } from "./shell/cmderror";
+import { api, bindView, exportManifests, viewSettled } from "./api";
 import type { PriceBarV1, PricesV1 } from "./contracts.gen";
 import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
-import { big, curSym, date, dateTime, num, t } from "./format";
+import { big, curSym, date, dateTime, num, srcText, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
 import { setTheme, type Theme } from "./design/theme";
 import { secPill, subscribeMarkets } from "./shell/markets";
 import { load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
-import { downloadCsv, el, emptyState, sparkline, toast, toTsv } from "./ui";
+import { downloadCsv, el, emptyState, showError, sparkline, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
 import { openRelated } from "./relatedmenu";
 import { pickFunction } from "./fnpicker";
@@ -31,9 +32,9 @@ import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, openPanelWindow, post
 import { isTauri } from "./api";
 import { ribbonOn, setRibbon } from "./shell/ribbon";
 import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
-         type Rect, type Side, type Target, type Tile } from "./tiling";
+         validTree, type Rect, type Side, type Target, type Tile } from "./tiling";
 import { GAP, OLD_GAP, cascade as cascadeBoxes, clampMove, covered, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx,
-         toBox, toPx, zoneAt, gridMove, gridResize, type Box, type Dir, type Px } from "./desktop";
+         toBox, toPx, zoneAt, gridMove, gridResize, anyVisible, deskSize, repairBoxes, type Box, type Dir, type Px } from "./desktop";
 
 /** Display label in the terminal convention (command.ts, shared with the screen kit): "PETR4 BZ Equity". */
 export { secLabel };
@@ -55,8 +56,9 @@ const pIcon = (name: string, size = 14): HTMLElement => {
   return s;
 };
 
-/** Functions whose quote sits in the title line (reference 17) instead of the strip under it. */
-const TITLE_QUOTE = new Set(["CHART"]);
+/** Functions whose quote sits in the title line (reference 17) instead of a second "PETR4 BZ …" strip under it;
+ *  the secondary figures (At, O/H/L, Val, source) move to its tooltip. */
+const TITLE_QUOTE = new Set(["CHART", "DESC", "FIN", "GD"]);
 
 interface Quote { last: number | null; chg: number | null; pct: number | null; vol: number | null; open: number | null; high: number | null; low: number | null; date: string | null;
                  /** last closes for the sparkline (oldest first), the quote currency and source */ spark: number[]; currency: string | null; source: string | null }
@@ -215,6 +217,10 @@ class Panel {
   exporter: (() => ExportData) | null = null;
   exportManifests: unknown[] = [];  // C12: declared with setExport, sent by SNAP
   lastStatus: StatusInfo | null = null;
+  /** Some answer on screen is the last good copy (api.ts bindView): the status line shows a stale badge. */
+  staleInfo: { savedAt: number; error?: string } | null = null;
+  /** The next show() reuses answers fetched this recently (ms) instead of fetching again (after a stale refresh). */
+  reuseNext = 0;
 
   quoteEl: HTMLElement;
   /** Compact quote in the title line (charts, reference 17). */
@@ -813,6 +819,7 @@ class Panel {
       { label: t("Organizar 3 lado a lado", "Arrange 3 side by side"), run: () => this.mgr.setLayout("3x1") },
       { label: t("Organizar automático", "Arrange automatically"), run: () => this.mgr.setLayout("auto") },
       { label: t("Cascata", "Cascade"), run: () => this.mgr.cascade() },
+      { label: t("Redefinir layout", "Reset layout"), run: () => this.mgr.resetLayout() },
       { label: t("Só o painel ativo (layout 1)", "Active panel only (layout 1)"), run: () => this.mgr.setLayout("1") },
     ];
   }
@@ -972,6 +979,7 @@ class Panel {
    *  that open a related function in this panel, so it keeps its link group. */
   paintFooter(ctx: Ctx | null) {
     this.infoEl.replaceChildren();
+    this.infoEl.removeAttribute("title");
     const steps = nextSteps(ctx, (fn) => registry.get(fn));
     this.nextEl.hidden = !steps.length;
     this.nextEl.setAttribute("aria-label", t("Próximos passos", "Next steps"));
@@ -985,18 +993,30 @@ class Panel {
 
   setStatus(s: StatusInfo) {
     this.lastStatus = s; // kept for SNAP: the snapshot records the source/ingested stamp shown
-    const parts: (string | Node)[] = [];
-    if (s.source) parts.push(`${t("fonte", "source")} ${s.source}`);
-    if (s.event) parts.push(`${t("evento", "event")} ${date(s.event)}`);
-    if (s.published) parts.push(`${t("publicado", "published")} ${date(s.published)}`);
-    if (s.ingested) parts.push(`${t("ingerido", "ingested")} ${dateTime(s.ingested)}`);
-    if (s.base) parts.push(s.base);
+    // The line shows the source and one freshness stamp (ingested, else published, else event), ellipsised as one
+    // span; the other stamps and the function's note (base: often a long breakdown, e.g. NEWS's off-topic counts) go
+    // to the tooltip with everything else, so the line never breaks mid-word or crowds the NEXT chips. A status with
+    // neither source nor stamp shows its note instead.
+    const src = s.source ? `${t("fonte", "source")} ${srcText(s.source)}` : "";
+    const ev = s.event ? `${t("evento", "event")} ${date(s.event)}` : "";
+    const pub = s.published ? `${t("publicado", "published")} ${date(s.published)}` : "";
+    const ing = s.ingested ? `${t("ingerido", "ingested")} ${dateTime(s.ingested)}` : "";
+    const all = [src, ev, pub, ing, s.base ?? ""].filter(Boolean);
+    let shown = [src, ing || pub || ev].filter(Boolean);
+    if (!shown.length && s.base) shown = [s.base];
     const nodes: Node[] = [];
-    parts.forEach((p, i) => {
-      if (i) nodes.push(document.createTextNode(" · "));
-      nodes.push(typeof p === "string" ? document.createTextNode(p) : p);
-    });
-    if (s.badge) nodes.push(el("span", { class: `badge ${s.badge}` }, s.badgeText ?? s.badge));
+    if (shown.length) nodes.push(el("span", { class: "pst-txt" }, shown.join(" · ")));
+    if (all.length > shown.length) nodes.push(el("span", { class: "pst-more", "aria-hidden": "true" }, "+"));
+    this.infoEl.title = all.join("\n");
+    const st = this.staleInfo;
+    if (st) {
+      // Last good copy on screen (api.ts bindView): this badge wins over the function's own; click = load again.
+      const at = new Date(st.savedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+      nodes.push(el("button", { type: "button", class: "badge stale", style: { border: "0", cursor: "pointer" },
+        title: (st.error ? `${st.error}\n` : "") + t("Dados em cache — clique para carregar de novo", "Cached data — click to load again"),
+        onclick: () => this.s.ctx && this.show(this.s.ctx, false) },
+        st.error ? t(`Cache · ${at} · falha`, `Cached · ${at} · failed`) : t(`Cache · ${at} · atualizando…`, `Cached · ${at} · refreshing…`)));
+    } else if (s.badge) nodes.push(el("span", { class: `badge ${s.badge}` }, s.badgeText ?? s.badge));
     this.infoEl.replaceChildren(...nodes);
   }
 
@@ -1010,6 +1030,7 @@ class Panel {
     this.exporter = null;
     this.exportManifests = [];
     this.lastStatus = null;
+    this.staleInfo = null;
     this.gear = null;
     this.fnMenu = null;
     this.menuEl.replaceChildren();
@@ -1033,6 +1054,16 @@ class Panel {
     this.paintQuote(def?.needsSecurity && !def.bare ? ctx.security : undefined);
     this.abort = new AbortController();
     const signal = this.abort.signal;
+    // Retry once + last good answer for this render's GETs (api.ts); a stale refresh re-shows with reuse.
+    bindView(signal, {
+      stale: (info) => {
+        if (signal.aborted) return;
+        this.staleInfo = info;
+        this.setStatus(this.lastStatus ?? {});
+      },
+      reload: () => { if (!signal.aborted) { this.reuseNext = 15_000; this.show(ctx, false); } },
+    }, { reuseMs: this.reuseNext });
+    this.reuseNext = 0;
     const view: View = {
       panelId: this.s.id,
       ctx,
@@ -1043,6 +1074,7 @@ class Panel {
       subtitle: (s) => { this.fnSub = s; this.paintSub(); },
       run: (cmd) => this.mgr.run(cmd, this),
       retail: (tails) => this.show({ ...ctx, tails }, false),
+      reload: () => { if (!signal.aborted) this.show(ctx, false); },
       link: (security) => {
         if (this.s.group) this.mgr.broadcast(this, security);
         else toast(t("Painel sem grupo — defina um grupo (A–F) para vincular", "Panel has no group — set one (A–F) to link"));
@@ -1076,14 +1108,16 @@ class Panel {
         if (miss.length) return packCard(miss[0]);
       }
       await def.render(view);
+      viewSettled(signal);
     };
     run().catch(async (e) => {
+      viewSettled(signal);
       if (e?.name === "AbortError" || signal.aborted) return;
       const { isPackMissing, packOf } = await import("./packs-logic");
       const id = isPackMissing(e) ? packOf(e) ?? def.needs?.[0] : undefined;
       if (id) return packCard(id);
       console.error(e);
-      this.bodyEl.replaceChildren(el("div", { class: "err" }, String(e?.message ?? e)));
+      showError(view, e); // with a Retry button (ui.ts)
     });
   }
 
@@ -1180,7 +1214,10 @@ export class PanelManager {
     });
     if (solo) window.addEventListener("pagehide", () => post({ type: "closed", token: solo }));
     else {
-      window.addEventListener("resize", () => setTimeout(() => this.paintSplitters(), 0));
+      window.addEventListener("resize", () => {
+        setTimeout(() => this.paintSplitters(), 0);
+        this.checkDesk();
+      });
       // A tab dropped on the bare desktop becomes a free window there.
       gridEl.addEventListener("dragover", (e) => {
         if (!this.dragTab || e.target !== gridEl) return;
@@ -1420,8 +1457,11 @@ export class PanelManager {
   // ---------------------------------------------------------------- desktop geometry
   /** Desktop size in px (#grid; the window size before the first layout). */
   private size() {
+    // Never the raw measure of a hidden or collapsed desk: an 8×8 px desk turned a 2×2 preset into x:1, y:1, w:-1, h:-1
+    // for every panel (tilePx's 8 px margins), which was saved and restored off-screen (desktop.ts deskSize).
     const g = this.gridEl.getBoundingClientRect();
-    return { W: g.width || innerWidth || 1, H: g.height || innerHeight || 1 };
+    const { W, H } = deskSize(g.width, g.height, innerWidth, innerHeight);
+    return { W, H };
   }
 
   private byId(id: number) {
@@ -1442,8 +1482,10 @@ export class PanelManager {
    *  snapped layout as they were. Every panel then gets a free rectangle (a snapped one: the size it returns to when
    *  dragged out); with snapping off, the snapped panels become free windows exactly where they are. */
   private settle(tree: Tile | null, layout: Settings["layout"]) {
+    // Boxes that cannot be shown are replaced and saved at once (a reload must not bring them back).
+    if (this.repairFloats(layout)) save(this.storeKey, this.panels.map((p) => p.s));
     const legacy = this.panels.filter((p) => !p.s.float).map((p) => p.s.id);
-    let t = prune(tree, this.panels.map((p) => p.s.id));
+    let t = prune(validTree(tree), this.panels.map((p) => p.s.id));
     if (legacy.length) {
       if (!t) t = preset(layout === "1" ? "auto" : layout, legacy);
       else for (const id of legacy) if (!ids(t).includes(id)) t = insert(t, ids(t).at(-1) ?? id, id, "row");
@@ -1485,6 +1527,19 @@ export class PanelManager {
     const w = clamp((tile.x1 - tile.x0) * 0.85, Math.min(1, 380 / W), 0.6), h = clamp((tile.y1 - tile.y0) * 0.85, Math.min(1, 260 / H), 0.7);
     const x = clamp((tile.x0 + tile.x1) / 2 - w / 2, 0, 1 - w), y = clamp((tile.y0 + tile.y1) / 2 - h / 2, 0, 1 - h);
     return { x, y, w, h };
+  }
+
+  /** Restored free rectangles that cannot be shown (non-finite, too small, off the desk: a layout saved while the
+   *  desk had no size) take the layout preset's place for that panel (desktop.ts repairBoxes). Panels without one
+   *  (tiled-era saves) are left to settle. Returns how many were repaired. */
+  private repairFloats(layout: Settings["layout"]): number {
+    const list = this.panels.filter((p) => p.s.float != null);
+    if (this.solo || !list.length) return 0;
+    const { W, H } = this.size();
+    const r = rects(preset(layout === "1" ? "auto" : layout, this.panels.map((p) => p.s.id)));
+    const { boxes, bad } = repairBoxes(list.map((p) => p.s.float), list.map((p) => tileBox(r.get(p.s.id)!, W, H)));
+    list.forEach((p, i) => { p.s.float = boxes[i]; });
+    return bad.length;
   }
 
   /** Every snapped panel becomes a free window exactly where it is (snapping turned off, cascade). */
@@ -2264,9 +2319,64 @@ export class PanelManager {
 
   /** Empty workspace screen (main window, zero panels); rebuild = repaint its texts (language change). */
   paintEmpty(rebuild = false) {
-    const cur = this.gridEl.querySelector(":scope > .ws-empty");
+    const cur = this.gridEl.querySelector(":scope > .ws-empty:not(.ws-lost)");
     if (rebuild || this.panels.length || this.solo) cur?.remove();
-    if (!this.panels.length && !this.solo && this.emptyView && !this.gridEl.querySelector(":scope > .ws-empty")) this.gridEl.append(this.emptyView());
+    if (!this.panels.length && !this.solo && this.emptyView && !this.gridEl.querySelector(":scope > .ws-empty:not(.ws-lost)")) this.gridEl.append(this.emptyView());
+    if (rebuild) {
+      this.lostEl?.remove();
+      this.lostEl = null;
+    }
+    this.checkDesk();
+  }
+
+  /** Empty-desk guard (the saved-layout bug of 2026-11-17): panels are open but none shows on the desk (all off-screen
+   *  or collapsed), so the desk would look empty while the status bar counts panels. An overlay then offers Reset
+   *  layout. Checked after the layout settles (the windows glide for ~260 ms) and on every resize; never while the
+   *  desk itself has no usable size (hidden, independent windows), where nothing could show anyway. */
+  private lostEl: HTMLElement | null = null;
+  private lostTimer = 0;
+  private checkDesk() {
+    if (this.solo) return;
+    clearTimeout(this.lostTimer);
+    this.lostTimer = window.setTimeout(() => {
+      const g = this.gridEl.getBoundingClientRect();
+      const ready = !this.winMode && this.panels.length > 0 && deskSize(g.width, g.height).ok;
+      const shown = this.panels.filter((p) => !p.root.hidden).map((p) => {
+        const r = p.root.getBoundingClientRect();
+        return { l: r.left - g.left, t: r.top - g.top, w: r.width, h: r.height };
+      });
+      if (!ready || anyVisible(shown, g.width, g.height)) {
+        this.lostEl?.remove();
+        this.lostEl = null;
+        return;
+      }
+      if (this.lostEl?.isConnected) return;
+      const n = this.panels.length;
+      this.lostEl = el("div", { class: "ws-empty ws-lost", role: "alert" },
+        el("div", { class: "ws-empty-in" },
+          el("h2", {}, t("Nenhum painel visível", "No panel visible")),
+          el("p", {}, t(`${n} ${n === 1 ? "painel aberto está" : "painéis abertos estão"} fora da área visível (layout salvo inválido).`,
+                        `${n} open ${n === 1 ? "panel is" : "panels are"} outside the visible area (invalid saved layout).`)),
+          el("div", { class: "ws-ex" },
+            el("button", { type: "button", class: "btn primary ws-btn", onclick: () => this.resetLayout() }, t("Redefinir layout", "Reset layout")))));
+      this.gridEl.append(this.lostEl);
+    }, 320);
+  }
+
+  /** Reset layout (LAYOUT RESET, the menus, the empty-desk button): nothing maximised, every panel back on the desk in
+   *  the layout preset (Auto when the preset does not fit the panel count), its free size included. */
+  resetLayout() {
+    if (this.solo || this.winMode || !this.panels.length) return;
+    const need: Record<string, number> = { "2x2": 4, "1p2": 3, "3x1": 3 };
+    let l = settings.layout === "1" ? "auto" : settings.layout;
+    if (need[l] && need[l] !== this.panels.length) l = "auto";
+    const { W, H } = this.size();
+    const r = rects(preset(l, this.panels.map((p) => p.s.id)));
+    for (const p of this.panels) p.s.float = tileBox(r.get(p.s.id)!, W, H);
+    this.lostEl?.remove();
+    this.lostEl = null;
+    this.setLayout(l);
+    toast(t("Layout redefinido", "Layout reset"));
   }
 
   /** Arrange every window in a preset (2×2 and 3 need their panel count; otherwise Auto); "1" shows the active panel
@@ -2352,7 +2462,7 @@ export class PanelManager {
     const p = parse(input, target?.s.ctx ?? undefined);
     switch (p.kind) {
       case "error":
-        if (p.message) toast(p.message);
+        if (p.message) showCommandError(p.message, p.suggest);
         return;
       case "setting":
         return this.setting(p.key, p.value);
@@ -2425,9 +2535,10 @@ export class PanelManager {
     if (name === "NEW") return this.addPanel(/^(WIN|WINDOW|JANELA)$/.test(args[0] ?? "") ? "window" : "grid");
     if (name === "LAYOUT") {
       if (args[0] === "CASCADE" || args[0] === "CASCATA") return this.cascade();
+      if (args[0] === "RESET" || args[0] === "REDEFINIR") return this.resetLayout();
       const map: Record<string, typeof settings.layout> = { "2X2": "2x2", "1+2": "1p2", "1P2": "1p2", "3": "3x1", "3X1": "3x1", "1": "1", AUTO: "auto" };
       const l = map[args[0] ?? ""];
-      return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1 | AUTO | CASCADE");
+      return l ? this.setLayout(l) : toast("LAYOUT 2x2 | 1+2 | 3x1 | 1 | AUTO | CASCADE | RESET");
     }
     if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
     if (name === "GROUP") {

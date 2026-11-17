@@ -96,7 +96,7 @@ BOUND_RE = re.compile(r"^(?:settings\|)?[A-Za-z][A-Za-z0-9._-]{1,63}\Z")
 
 def _tag(master: bytes, name: str, nonce: bytes, ct: bytes) -> bytes:
     if not isinstance(name, str) or not BOUND_RE.match(name):
-        raise ValueError(f"nome inválido para o cofre: {name!r}")
+        raise ValueError(f"nome inválido para o cofre: {name!r} / invalid name for the vault: {name!r}")
     return hmac.new(_sub(master, "mac"), VERSION + b"|" + name.encode() + b"|" + nonce + ct, hashlib.sha256).digest()
 
 
@@ -110,14 +110,14 @@ def encrypt(master: bytes, name: str, value: str) -> str:
 def decrypt(master: bytes, name: str, blob: str) -> str:
     """The value, or ValueError (also for a blob or name of the wrong type: the server's answer is not trusted)."""
     if not isinstance(blob, str):
-        raise ValueError(f"{name}: valor cifrado inválido")
+        raise ValueError(f"{name}: valor cifrado inválido / {name}: invalid encrypted value")
     ver, _, body = blob.partition(".")
     raw = base64.urlsafe_b64decode(body.encode()) if ver == VERSION.decode() else b""
     if len(raw) < 48:
-        raise ValueError(f"{name}: valor cifrado inválido")
+        raise ValueError(f"{name}: valor cifrado inválido / {name}: invalid encrypted value")
     nonce, ct, tag = raw[:16], raw[16:-32], raw[-32:]
     if not hmac.compare_digest(tag, _tag(master, name, nonce, ct)):
-        raise ValueError(f"{name}: não confere com a chave do cofre")
+        raise ValueError(f"{name}: não confere com a chave do cofre / {name}: does not match the vault key")
     return bytes(a ^ b for a, b in zip(ct, _stream(_sub(master, "enc"), nonce, len(ct)))).decode()
 
 
@@ -288,16 +288,16 @@ def put_many(items: dict[str, str | None]) -> int:
     """Encrypt and upload {name: value}; None or "" deletes that name. Returns how many were sent."""
     sess, master = _session(), _master()
     if not sess:
-        raise ValueError("entre na sua conta (SOURCES → Conta) para salvar chaves no cofre")
+        raise ValueError("entre na sua conta (SOURCES → Conta) para salvar chaves no cofre / sign in to your account (SOURCES → Account) to save keys in the vault")
     if not master:
-        raise ValueError("desbloqueie o cofre com sua senha (SOURCES → Conta)")
+        raise ValueError("desbloqueie o cofre com sua senha (SOURCES → Conta) / unlock the vault with your password (SOURCES → Account)")
     load(force=True)
     if _state["mismatch"]:
-        raise ValueError("o cofre foi cifrado com outra senha: redefina o cofre e salve as chaves de novo")
+        raise ValueError("o cofre foi cifrado com outra senha: redefina o cofre e salve as chaves de novo / the vault was encrypted with another password: reset the vault and save the keys again")
     body = []
     for name, value in items.items():
         if not NAME_RE.match(name) or name.startswith(LOCAL_ONLY):
-            raise ValueError(f"nome de chave inválido: {name}")
+            raise ValueError(f"nome de chave inválido: {name} / invalid key name: {name}")
         value = (value or "").strip()
         body.append({"name": name, "blob": encrypt(master, name, value) if value else None})
     if body:
@@ -320,7 +320,7 @@ def rekey(old_secret: str, old_kind: str, new_password: str, username: str) -> t
     new = derive_password(new_password, username)
     sess = _session()
     if not sess:
-        raise ValueError("entre na sua conta primeiro")
+        raise ValueError("entre na sua conta primeiro / sign in to your account first")
     user, device, token = sess
     stored = _rpc("pbb_vault_get", p_username=user, p_device=device, p_token=token) or {}
     rows = (_rpc("pbb_settings_get", p_username=user, p_device=device, p_token=token) or {}).get("items") or []
@@ -369,7 +369,7 @@ def _reseal_settings(old: bytes, new: bytes, rows: list) -> tuple[list, list]:
 def reset() -> None:
     sess = _session()
     if not sess:
-        raise ValueError("entre na sua conta primeiro")
+        raise ValueError("entre na sua conta primeiro / sign in to your account first")
     user, device, token = sess
     _rpc("pbb_vault_reset", p_username=user, p_device=device, p_token=token)
     load(force=True)

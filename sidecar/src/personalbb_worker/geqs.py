@@ -175,7 +175,7 @@ _MULT = {"K": 1e3, "M": 1e6, "B": 1e9, "BI": 1e9, "T": 1e12, "TRI": 1e12, "MI": 
 def number(v) -> float:
     """12, '12,5', '10B', '2.5 tri', '15%' -> float."""
     if isinstance(v, bool):
-        raise ValueError("valor numérico inválido")
+        raise ValueError("valor numérico inválido / invalid numeric value")
     if isinstance(v, (int, float)):
         return float(v)
     s = str(v).strip().upper().replace("%", "").replace(" ", "")
@@ -185,35 +185,35 @@ def number(v) -> float:
         pass
     m = re.fullmatch(r"(-?\d+(?:[.,]\d+)?)([A-Z]*)", s)
     if not m or (m.group(2) and m.group(2) not in _MULT):
-        raise ValueError(f"valor numérico inválido: {v!r}")
+        raise ValueError(f"valor numérico inválido: {v!r} / invalid numeric value: {v!r}")
     return float(m.group(1).replace(",", ".")) * _MULT.get(m.group(2), 1.0)
 
 
 def tv_filter(field: str, op: str, value) -> dict:
     spec = BY_KEY.get(field)
     if not spec:
-        raise ValueError(f"campo desconhecido: {field}")
+        raise ValueError(f"campo desconhecido: {field} / unknown field: {field}")
     if op not in OPS:
-        raise ValueError(f"operador desconhecido: {op}")
+        raise ValueError(f"operador desconhecido: {op} / unknown operator: {op}")
     text = spec[4] == "text"
     if text and op not in TEXT_OPS:
-        raise ValueError(f"operador {op} não vale para o campo de texto {field}")
+        raise ValueError(f"operador {op} não vale para o campo de texto {field} / operator {op} does not apply to text field {field}")
     if not text and op not in NUM_OPS:
-        raise ValueError(f"operador {op} não vale para o campo numérico {field}")
+        raise ValueError(f"operador {op} não vale para o campo numérico {field} / operator {op} does not apply to numeric field {field}")
     if op == "between":
         parts = value if isinstance(value, (list, tuple)) else re.split(r"\s*(?:;|\.\.|–|a)\s*", str(value).strip())
         if len(parts) != 2:
-            raise ValueError(f"'entre' precisa de dois valores (ex.: 10;20) em {field}")
+            raise ValueError(f"'entre' precisa de dois valores (ex.: 10;20) em {field} / 'entre' (between) needs two values (e.g. 10;20) in {field}")
         lo, hi = sorted((number(parts[0]), number(parts[1])))
         right = [lo, hi]
     elif op == "in":
         right = [x.strip() for x in (value if isinstance(value, (list, tuple)) else str(value).split(",")) if str(x).strip()]
         if not right:
-            raise ValueError(f"lista vazia em {field}")
+            raise ValueError(f"lista vazia em {field} / empty list in {field}")
     elif text:
         right = str(value).strip()
         if not right:
-            raise ValueError(f"valor vazio em {field}")
+            raise ValueError(f"valor vazio em {field} / empty value in {field}")
     else:
         right = number(value)
     return {"left": spec[1], "operation": OPS[op], "right": right}
@@ -223,7 +223,7 @@ def build(req: dict) -> tuple[str, list[str], list[dict], str | None, bool, int]
     """(market, field keys, TradingView filters, sort column, desc, limit) from a GEQS request."""
     market = str(req.get("market") or "america").lower()
     if market not in MARKET_IDS:
-        raise ValueError(f"mercado desconhecido: {market}")
+        raise ValueError(f"mercado desconhecido: {market} / unknown market: {market}")
     cols = [c for c in (req.get("columns") or DEFAULT_COLUMNS) if c in BY_KEY]
     keys = list(dict.fromkeys([*ID_COLUMNS, *cols]))
     filters = [{"left": "is_primary", "operation": "equal", "right": True},
@@ -240,13 +240,13 @@ def build(req: dict) -> tuple[str, list[str], list[dict], str | None, bool, int]
             keys.append(f["field"])  # filtered fields are always shown
     sort = req.get("sort") or "mkt_cap"
     if sort not in BY_KEY:
-        raise ValueError(f"campo de ordenação desconhecido: {sort}")
+        raise ValueError(f"campo de ordenação desconhecido: {sort} / unknown sort field: {sort}")
     if sort not in keys:
         keys.append(sort)
     try:
         limit = max(1, min(LIMIT_MAX, int(req.get("limit") or 100)))
     except (TypeError, ValueError):
-        raise ValueError("limite inválido") from None
+        raise ValueError("limite inválido / invalid limit") from None
     return market, keys, filters, BY_KEY[sort][1], bool(req.get("desc", True)), limit
 
 
@@ -282,7 +282,7 @@ def h_scan(body):
     (total, rows), ingested, stale = cached(key, TTL, lambda: tvs.scan(market, columns, filters, sort, desc, limit))
     out = rows_out(rows, keys, market)
     if out and all(r.get("ticker") is None for r in out):
-        raise SourceError(tvs.SOURCE, "a coluna 'name' veio vazia em todas as linhas — o endpoint mudou")
+        raise SourceError(tvs.SOURCE, "a coluna 'name' veio vazia em todas as linhas — o endpoint mudou / the 'name' column came back empty on every row — the endpoint changed")
     empty = [k for k in keys if out and all(r.get(k) is None for r in out) and k not in ("ticker", "name")]
     return {"market": market, "total": total, "rows": out, "columns": keys, "empty_fields": empty, "source": tvs.SOURCE,
             "ingested_at": ingested, "stale": stale, "fixture": False}
@@ -319,7 +319,7 @@ def h_saved(_q):
 def h_save(body):
     name = str((body or {}).get("name") or "").strip()[:60]
     if not name:
-        raise ValueError("dê um nome à tela")
+        raise ValueError("dê um nome à tela / give the screen a name")
     screen = (body or {}).get("screen") or {}
     build(screen)  # validate before keeping it
     keep = {k: screen.get(k) for k in ("market", "filters", "columns", "sort", "desc", "limit", "include_dr") if k in screen}

@@ -238,12 +238,12 @@ def run(target_levels: dict[str, float], indicator_levels: dict[str, dict[str, f
     """The whole nowcast from monthly levels (keys YYYY-MM)."""
     target = growth(target_levels)
     if not target:
-        raise LookupError("IBC-Br sem dados suficientes")
+        raise LookupError("IBC-Br sem dados suficientes / IBC-Br without enough data")
     growths = {i: growth(lv if sa[i] else seasonal_adjust(lv)) for i, lv in indicator_levels.items() if len(lv) >= 24}
     last_print = max(target)
     model = estimate(target, growths, last_print)
     if model is None:
-        raise LookupError(f"amostra balanceada curta: são precisos {MIN_BALANCED} meses com todos os indicadores")
+        raise LookupError(f"amostra balanceada curta: são precisos {MIN_BALANCED} meses com todos os indicadores / balanced sample too short: {MIN_BALANCED} months with all indicators are needed")
     nowcasts, levels, lag = [], {}, target[last_print]
     level = target_levels[last_print]
     for k in range(1, HORIZON + 1):
@@ -285,7 +285,7 @@ def _monthly(obs) -> dict[str, float]:
 def _sgs(code: str) -> tuple[dict[str, float], dict]:
     s = bcb.series(code, YEARS)
     if not s["obs"]:
-        raise SourceError(bcb.SOURCE, s.get("error") or f"série {code} vazia")
+        raise SourceError(bcb.SOURCE, s.get("error") or f"série {code} vazia / series {code} empty")
     return _monthly((o["date"], o["value"]) for o in s["obs"]), {"source": bcb.SOURCE, "fetched_at": s.get("ingested_at"),
                                                                  "stale": bool(s.get("stale"))}
 

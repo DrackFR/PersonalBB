@@ -122,13 +122,13 @@ def _check(d: dict, code: str) -> dict:
     low = " ".join(msgs).lower()
     if d.get("status") != "REQUEST_SUCCEEDED":
         if "threshold" in low or "daily" in low:
-            raise SourceError(SOURCE, "limite diário de consultas da BLS atingido (sem chave: 25/dia; com chave: 500/dia)")
+            raise SourceError(SOURCE, "limite diário de consultas da BLS atingido (sem chave: 25/dia; com chave: 500/dia) / BLS daily query limit reached (without a key: 25/day; with a key: 500/day)")
         if "key" in low:
-            raise SourceError(SOURCE, "chave BLS_API_KEY inválida ou não ativada")
-        raise SourceError(SOURCE, "; ".join(msgs)[:200] or "consulta não processada")
+            raise SourceError(SOURCE, "chave BLS_API_KEY inválida ou não ativada / BLS_API_KEY invalid or not activated")
+        raise SourceError(SOURCE, "; ".join(msgs)[:200] or "consulta não processada / query not processed")
     series = ((d.get("Results") or {}).get("series") or [{}])[0]
     if not series.get("data") and ("invalid series" in low or "does not exist" in low):
-        raise LookupError(f"BLS: série {code} não encontrada")
+        raise LookupError(f"BLS: série {code} não encontrada / BLS: series {code} not found")
     return series
 
 
@@ -155,7 +155,7 @@ def _fetch(code: str, chunks: int) -> dict:
         catalog = catalog or s.get("catalog")
         if not s.get("data"):
             if i == 0:
-                raise LookupError(f"BLS: série {code} sem observações")
+                raise LookupError(f"BLS: série {code} sem observações / BLS: series {code} has no observations")
             break
         rows += s["data"]
     freq, obs = parse(rows)
@@ -206,6 +206,6 @@ def test() -> str:
     _, obs = parse(s.get("data") or [])
     obs = [o for o in obs if o["value"] is not None]
     if not obs:
-        raise SourceError(SOURCE, "resposta sem observações")
+        raise SourceError(SOURCE, "resposta sem observações / response has no observations")
     mode = "com chave" if key else "sem chave: 25 consultas/dia, 10 anos por consulta"
     return f"CPI-U {obs[-1]['value']} em {obs[-1]['date'][:7]} ({mode})"

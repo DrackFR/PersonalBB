@@ -38,7 +38,7 @@ def _get(url: str, timeout: float = 60):
     try:
         return json.loads(get_bytes(url, SOURCE, timeout=timeout, headers=GZIP).decode("utf-8"))
     except ValueError as e:
-        raise SourceError(SOURCE, f"resposta inválida ({e.__class__.__name__})") from None
+        raise SourceError(SOURCE, f"resposta inválida ({e.__class__.__name__}) / invalid response ({e.__class__.__name__})") from None
 
 
 def _num(x) -> float | None:

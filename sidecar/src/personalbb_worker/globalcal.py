@@ -73,14 +73,14 @@ def countries_for(region: str, extra: str | None = None) -> tuple[str, ...]:
     region = (region or "ALL").upper()
     base = {"ALL": ("BR", "US"), "BR": ("BR",), "US": ("US",)}.get(region)
     if base is None and region != "GLOBAL":
-        raise ValueError(f"região desconhecida: {region}")
+        raise ValueError(f"região desconhecida: {region} / unknown region: {region}")
     if not extra:
         return base or GROUPS["GLOBAL"]
     out: list[str] = []
     for c in (x.strip().upper() for x in extra.split(",") if x.strip()):
         group = GROUPS.get(c) or ((c,) if c in tv.COUNTRIES or c == "WLD" else None)
         if not group:
-            raise ValueError(f"país não coberto: {c} (use {', '.join(['EU', 'UK', *tv.COUNTRIES])})")
+            raise ValueError(f"país não coberto: {c} (use {', '.join(['EU', 'UK', *tv.COUNTRIES])}) / country not covered: {c} (use {', '.join(['EU', 'UK', *tv.COUNTRIES])})")
         out += [g for g in group if g not in out]
     return tuple(out)
 

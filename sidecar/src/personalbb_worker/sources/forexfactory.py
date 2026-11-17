@@ -76,9 +76,9 @@ def parse_xml(data: bytes | str) -> list[dict]:
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:
-        raise ValueError(f"ForexFactory: XML ilegível ({e})") from e
+        raise ValueError(f"ForexFactory: XML ilegível ({e}) / unreadable XML ({e})") from e
     if root.tag != "weeklyevents":
-        raise ValueError("ForexFactory: formato do feed mudou (sem <weeklyevents>)")
+        raise ValueError("ForexFactory: formato do feed mudou (sem <weeklyevents>) / feed format changed (no <weeklyevents>)")
     out = []
     for ev in root.iter("event"):
         g = lambda tag: (ev.findtext(tag) or "").strip()  # noqa: E731
@@ -92,7 +92,7 @@ def parse_xml(data: bytes | str) -> list[dict]:
 def parse_json(rows) -> list[dict]:
     """The JSON feed (ISO dates with the New York offset)."""
     if not isinstance(rows, list):
-        raise ValueError("ForexFactory: formato do feed mudou (JSON não é lista)")
+        raise ValueError("ForexFactory: formato do feed mudou (JSON não é lista) / feed format changed (JSON is not a list)")
     out = []
     for r in rows:
         if not isinstance(r, dict) or not r.get("title") or not r.get("date"):
@@ -112,7 +112,7 @@ def week(name: str = "thisweek") -> list[dict]:
     """One weekly file: XML first (event links), the JSON when the XML cannot be read. A missing file (next week
     before it is published) is an empty list."""
     if name not in WEEKS:
-        raise ValueError(f"semana desconhecida: {name}")
+        raise ValueError(f"semana desconhecida: {name} / unknown week: {name}")
     try:
         return parse_xml(get_bytes(FEED.format(week=name, ext="xml"), SOURCE))
     except SourceError as e:
@@ -124,4 +124,4 @@ def week(name: str = "thisweek") -> list[dict]:
         try:
             return parse_json(json.loads(raw.decode("utf-8")))
         except ValueError as e:
-            raise SourceError(SOURCE, f"feed ilegível: {e}") from e
+            raise SourceError(SOURCE, f"feed ilegível: {e} / unreadable feed: {e}") from e

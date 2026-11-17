@@ -170,7 +170,7 @@ def _sgs_points(code: str, years: int) -> list[tuple[str, float]]:
     s = bcb.series(code, years)
     pts = [(o["date"], o["value"]) for o in s["obs"] if o["value"] is not None]
     if not pts:
-        raise SourceError(bcb.SOURCE, s.get("error") or f"série {code} vazia")
+        raise SourceError(bcb.SOURCE, s.get("error") or f"série {code} vazia / series {code} is empty")
     return pts
 
 
@@ -183,7 +183,7 @@ def _focus12(years: int) -> dict[str, float]:
         return {r["Data"]: r["Mediana"] for r in rows if r.get("Mediana") is not None}
     data, _, _ = cached(f"termprem:focus12:{since[:7]}", TTL, load)
     if not data:
-        raise SourceError(O.SOURCE_FOCUS, "Focus sem expectativas de IPCA 12 meses no período")
+        raise SourceError(O.SOURCE_FOCUS, "Focus sem expectativas de IPCA 12 meses no período / Focus has no 12-month IPCA expectations in the period")
     return dict(sorted(data.items()))
 
 
@@ -191,9 +191,9 @@ def _float(q, k: str, lo: float, hi: float) -> float:
     try:
         v = float(q.get(k) if q.get(k) not in (None, "") else DEFAULTS[k])
     except ValueError:
-        raise ValueError(f"{k}: número entre {lo} e {hi}") from None
+        raise ValueError(f"{k}: número entre {lo} e {hi} / {k}: number between {lo} and {hi}") from None
     if not lo <= v <= hi:
-        raise ValueError(f"{k}: número entre {lo} e {hi}")
+        raise ValueError(f"{k}: número entre {lo} e {hi} / {k}: number between {lo} and {hi}")
     return v
 
 

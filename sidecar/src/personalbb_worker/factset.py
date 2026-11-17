@@ -64,7 +64,7 @@ def fs_id(ticker: str) -> str:
         return f"{t}-BR"
     if _RAW.match(t):
         return t
-    raise LookupError(f"FactSet: {ticker} não é uma ação B3 nem dos EUA (use PETR4 ou AAPL.US)")
+    raise LookupError(f"FactSet: {ticker} não é uma ação B3 nem dos EUA (use PETR4 ou AAPL.US) / FactSet: {ticker} is neither a B3 nor a US stock (use PETR4 or AAPL.US)")
 
 
 def configured() -> bool:
@@ -74,7 +74,7 @@ def configured() -> bool:
 def _auth() -> dict:
     user, key = secrets.get(USER), secrets.get(KEY)
     if not (user and key):
-        raise SourceError(SOURCE, f"credenciais ausentes — cadastre {USER} e {KEY} em SOURCES (FactSet)")
+        raise SourceError(SOURCE, f"credenciais ausentes — cadastre {USER} e {KEY} em SOURCES (FactSet) / missing credentials — register {USER} and {KEY} in SOURCES (FactSet)")
     token = base64.b64encode(f"{user}:{key}".encode()).decode()
     return {"Authorization": f"Basic {token}", "Accept": "application/json"}
 
@@ -82,11 +82,11 @@ def _auth() -> dict:
 def _explain(e: SourceError) -> SourceError:
     if e.status == 401:
         msg = ("chave ou IP não autorizados — confira a chave e se o IP público atual está na faixa cadastrada "
-               "em developer.factset.com → API Authentication")
+               "em developer.factset.com → API Authentication / unauthorized key or IP — check the key and whether the current public IP is in the range registered at developer.factset.com → API Authentication")
     elif e.status == 403:
-        msg = "endpoint não licenciado para esta conta FactSet"
+        msg = "endpoint não licenciado para esta conta FactSet / endpoint not licensed for this FactSet account"
     elif e.status == 400:
-        msg = "identificador não reconhecido pela FactSet (use PETR4 ou AAPL.US)"
+        msg = "identificador não reconhecido pela FactSet (use PETR4 ou AAPL.US) / identifier not recognized by FactSet (use PETR4 or AAPL.US)"
     else:
         return e
     err = SourceError(SOURCE, msg, e.status)
@@ -274,7 +274,7 @@ def _forward_one(ticker: str) -> dict:
     except (SourceError, LookupError) as e:
         return {"ticker": ticker.upper(), "error": str(e)}
     if d["no_coverage"]:
-        return {"ticker": ticker.upper(), "error": d.get("message") or "sem cobertura FactSet"}
+        return {"ticker": ticker.upper(), "error": d.get("message") or "sem cobertura FactSet / no FactSet coverage"}
     est = [i for i, p in enumerate(d["periods"]) if p["kind"] == "estimate"]
     out = {"ticker": ticker.upper(), "fs_id": d["fs_id"], "currency": d["currency"], "fetched_at": d["fetched_at"]}
     for n, i in enumerate(est[:2], 1):
@@ -326,7 +326,7 @@ def h_consensus(q, ticker):
 def h_forward(q):
     tickers = [t for t in re.split(r"[,\s;]+", q.get("tickers") or "") if t]
     if not tickers:
-        raise ValueError("tickers obrigatório (ex.: tickers=PETR4,VALE3)")
+        raise ValueError("tickers obrigatório (ex.: tickers=PETR4,VALE3) / tickers required (e.g. tickers=PETR4,VALE3)")
     return _out(forward(tickers))
 
 

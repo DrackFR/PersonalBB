@@ -1,6 +1,6 @@
 // Free-window geometry: snap zones, magnetic edges, resize limits, placement. Run: pnpm test.
 import assert from "node:assert/strict";
-import { GAP, cascade, clampMove, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx, zoneAt } from "../src/desktop.ts";
+import { GAP, MIN_DESK, anyVisible, cascade, clampMove, deskSize, repairBoxes, sanitizeBox, freeSpot, magnetMove, magnetResize, resizePx, tileBox, tilePx, zoneAt } from "../src/desktop.ts";
 
 let n = 0;
 const ok = (name: string, f: () => void) => { f(); n++; console.log("ok -", name); };
@@ -65,5 +65,54 @@ ok("cascade steps down-right and starts over at the top-left before leaving the 
   assert.ok(c.every((b) => b.x + b.w <= 1 + 1e-9 && b.y + b.h <= 1 + 1e-9));
   assert.ok(c[1].x > c[0].x && c[1].y > c[0].y);
   assert.ok(c.some((b, i) => i > 0 && b.x === c[0].x));
+});
+ok("root cause of the off-screen layout: a 2x2 tile on an 8x8 px desk is x:1, y:1, w:-1, h:-1", () => {
+  for (const r of [{ x0: 0, x1: 0.5, y0: 0, y1: 0.5 }, { x0: 0.5, x1: 1, y0: 0.5, y1: 1 }]) {
+    assert.deepEqual(tileBox(r, 8, 8), { x: 1, y: 1, w: -1, h: -1 });
+  }
+});
+ok("deskSize: a hidden or collapsed desk is never measured; the window size or a nominal one stands in", () => {
+  assert.deepEqual(deskSize(1600, 900), { W: 1600, H: 900, ok: true });
+  assert.deepEqual(deskSize(8, 8, 1400, 850), { W: 1400, H: 850, ok: false });
+  assert.deepEqual(deskSize(0, 0, 0, 0), { W: 1280, H: 800, ok: false });
+  assert.deepEqual(deskSize(NaN, 900, 1000, 700), { W: 1000, H: 900, ok: false });
+  assert.equal(deskSize(MIN_DESK - 1, 900).ok, false);
+  // a 2x2 tile computed on the stand-in size is a sane box
+  const { W: w, H: h } = deskSize(8, 8, 0, 0);
+  assert.ok(sanitizeBox(tileBox({ x0: 0.5, x1: 1, y0: 0.5, y1: 1 }, w, h)));
+});
+ok("sanitizeBox rejects non-finite, negative, too small and off-screen boxes", () => {
+  assert.equal(sanitizeBox({ x: 1, y: 1, w: -1, h: -1 }), null);
+  assert.equal(sanitizeBox({ x: 0.1, y: 0.1, w: 0, h: 0.5 }), null);
+  assert.equal(sanitizeBox({ x: 0.1, y: 0.1, w: 0.01, h: 0.5 }), null);
+  assert.equal(sanitizeBox({ x: NaN, y: 0, w: 0.5, h: 0.5 }), null);
+  assert.equal(sanitizeBox({ x: 0, y: 0, w: Infinity, h: 0.5 }), null);
+  assert.equal(sanitizeBox({ x: "0", y: 0, w: 0.5, h: 0.5 }), null);
+  assert.equal(sanitizeBox(null), null);
+  assert.equal(sanitizeBox(undefined), null);
+  assert.equal(sanitizeBox({ x: 1, y: 0.2, w: 0.4, h: 0.4 }), null);      // starts at the right edge
+  assert.equal(sanitizeBox({ x: -0.6, y: 0.2, w: 0.5, h: 0.4 }), null);   // wholly left of the desk
+  assert.equal(sanitizeBox({ x: 0.2, y: 2, w: 0.5, h: 0.4 }), null);      // below it
+});
+ok("sanitizeBox keeps a good box and clamps a partly off-screen or oversized one inside the desk", () => {
+  assert.deepEqual(sanitizeBox({ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }), { x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
+  assert.deepEqual(sanitizeBox({ x: 0.8, y: -0.1, w: 0.4, h: 0.5 }), { x: 0.6, y: 0, w: 0.4, h: 0.5 });
+  assert.deepEqual(sanitizeBox({ x: -0.2, y: 0, w: 1.5, h: 1.2 }), { x: 0, y: 0, w: 1, h: 1 });
+});
+ok("repairBoxes: bad boxes take their default (the preset tile), good ones stay", () => {
+  const defs = [{ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.5, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0.5, w: 0.5, h: 0.5 }];
+  const { boxes, bad } = repairBoxes([{ x: 1, y: 1, w: -1, h: -1 }, { x: 0.2, y: 0.2, w: 0.3, h: 0.3 }, { x: 0, y: 0, w: NaN, h: 1 }], defs);
+  assert.deepEqual(bad, [0, 2]);
+  assert.deepEqual(boxes, [defs[0], { x: 0.2, y: 0.2, w: 0.3, h: 0.3 }, defs[2]]);
+  assert.notEqual(boxes[0], defs[0]); // a copy, not the default object itself
+  const all = repairBoxes(Array(4).fill({ x: 1, y: 1, w: -1, h: -1 }), Array(4).fill(defs[0]));
+  assert.deepEqual(all.bad, [0, 1, 2, 3]);
+});
+ok("anyVisible: windows 2 px wide in the corner do not count as shown", () => {
+  const corner = Array(4).fill({ l: 1598, t: 898, w: 2, h: 2 });
+  assert.equal(anyVisible(corner, W, H), false);
+  assert.equal(anyVisible([{ l: -500, t: 0, w: 400, h: 300 }], W, H), false);
+  assert.equal(anyVisible([...corner, { l: 1500, t: 800, w: 400, h: 300 }], W, H), true);
+  assert.equal(anyVisible([], W, H), false);
 });
 console.log(`${n} passed`);

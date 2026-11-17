@@ -32,9 +32,9 @@ def check_range(range_: str) -> str:
     """Validate a history range; ranges beyond 3 months need a token."""
     r = (range_ or DEFAULT_RANGE).lower()
     if r not in RANGES:
-        raise ValueError(f"range deve ser um de {', '.join(RANGES)}")
+        raise ValueError(f"range deve ser um de {', '.join(RANGES)} / range must be one of {', '.join(RANGES)}")
     if r not in FREE_RANGES and not config.BRAPI_TOKEN:
-        raise LookupError(f"range {r} exige token brapi (defina BRAPI_TOKEN); sem token o limite é {DEFAULT_RANGE}")
+        raise LookupError(f"range {r} exige token brapi (defina BRAPI_TOKEN); sem token o limite é {DEFAULT_RANGE} / range {r} requires a brapi token (set BRAPI_TOKEN); without a token the limit is {DEFAULT_RANGE}")
     return r
 
 

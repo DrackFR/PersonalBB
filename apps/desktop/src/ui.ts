@@ -44,10 +44,15 @@ export function showError(v: View, e: unknown) {
   if ((e as any)?.name === "AbortError") return;
   const msg = e instanceof Error ? e.message : String(e);
   const src = e instanceof ApiError && e.source ? e.source : "";
+  // Retry re-runs the panel's function (panels: View.reload; embedded views: the same tails again).
+  const retry = () => (v.reload ? v.reload() : v.retail(v.ctx.tails ?? []));
+  const transient = !(e instanceof ApiError) || e.kind !== "http" || e.status >= 500;
   v.body.replaceChildren(
     el("div", { class: "err", role: "alert" },
       el("strong", {}, src ? t(`Falha ao consultar ${src}`, `Request to ${src} failed`) : t("Erro", "Error")),
-      el("div", {}, msg)),
+      el("div", {}, msg),
+      el("div", { style: { marginTop: "8px" } },
+        el("button", { type: "button", class: transient ? "btn sm primary" : "btn sm", onclick: retry }, t("Tentar de novo", "Retry")))),
   );
   v.status({ source: src || undefined, badge: "error", badgeText: t("erro", "error") });
 }

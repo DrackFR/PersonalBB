@@ -38,7 +38,7 @@ def parse(data: bytes) -> dict[str, dict[str, float]]:
     reader = csv.reader(io.StringIO(data.decode("utf-8-sig", "replace")), delimiter=";")
     header = [h.strip().lower() for h in next(reader, [])]
     if any(c not in header for c in COLUMNS):
-        raise SourceError(SOURCE, "formato do arquivo de carga mudou: faltam colunas")
+        raise SourceError(SOURCE, "formato do arquivo de carga mudou: faltam colunas / load file format changed: missing columns")
     i_sub, i_day, i_val = (header.index(c) for c in COLUMNS)
     out: dict[str, dict[str, float]] = {}
     for row in reader:
@@ -51,7 +51,7 @@ def parse(data: bytes) -> dict[str, dict[str, float]]:
             x = float(val.replace(",", "."))
             date.fromisoformat(day)
         except ValueError:
-            raise SourceError(SOURCE, f"valor inválido no arquivo de carga: {day[:12]!r} {val[:20]!r}") from None
+            raise SourceError(SOURCE, f"valor inválido no arquivo de carga: {day[:12]!r} {val[:20]!r} / invalid value in the load file: {day[:12]!r} {val[:20]!r}") from None
         if math.isfinite(x):
             out.setdefault(day, {})[sub] = x
     return out
@@ -112,6 +112,6 @@ def load(years: int) -> dict:
         fetched.append(meta["fetched_at"])
         stale = stale or bool(meta.get("stale"))
     if not by_day:
-        raise SourceError(SOURCE, "arquivos de carga vazios")
+        raise SourceError(SOURCE, "arquivos de carga vazios / empty load files")
     return {**table(by_day), "fixture": False,
             "meta": {"source": SOURCE, "url": PAGE, "fetched_at": min(fetched), "stale": stale}}

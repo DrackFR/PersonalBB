@@ -65,9 +65,9 @@ def _f(body: dict, key: str, default, lo=None, hi=None, label=None):
     try:
         x = float(str(raw).replace(",", ".").replace("%", "").strip())
     except ValueError:
-        raise ValueError(f"{label or key}: número inválido ({raw})")
+        raise ValueError(f"{label or key}: número inválido ({raw}) / {label or key}: invalid number ({raw})")
     if not math.isfinite(x) or (lo is not None and x < lo) or (hi is not None and x > hi):
-        raise ValueError(f"{label or key}: fora do intervalo {lo}–{hi}")
+        raise ValueError(f"{label or key}: fora do intervalo {lo}–{hi} / {label or key}: out of range {lo}–{hi}")
     return x
 
 
@@ -113,7 +113,7 @@ class Sampler:
         self.m = math.log(1 + mu) / 12 - (vol / math.sqrt(12)) ** 2 / 2
         self.s = vol / math.sqrt(12)
         if kind == "BOOT" and not self.real:
-            raise ValueError("amostra histórica vazia")
+            raise ValueError("amostra histórica vazia / empty historical sample")
 
     def _blocks(self, rng: random.Random, n: int, size: int) -> list[int]:
         out: list[int] = []
@@ -326,7 +326,7 @@ def _asset_monthly(key: str, since: str, until: str) -> dict[str, float]:
     sid = {"IBOV": "^BVSP", "IMAB": "IMAB11"}.get(key, key)
     data, errors, _ = quantdata.load([sid], "BRL")
     if sid not in data:
-        raise LookupError(f"{key}: {errors.get(sid, 'sem histórico')}")
+        raise LookupError(f"{key}: {errors.get(sid, 'sem histórico')} / {key}: {errors.get(sid, 'no history')}")
     s = data[sid]
     return month_returns(s["dates"], s["tr"], until)
 
@@ -340,7 +340,7 @@ def history(model: str, mix: dict[str, float], since: str) -> dict:
         from . import performance
         d = performance.h_perf({"period": "ALL"})
         if d.get("empty"):
-            raise LookupError("LEDGER vazio: registre operações ou use o modelo MIX/PARAM")
+            raise LookupError("LEDGER vazio: registre operações ou use o modelo MIX/PARAM / LEDGER is empty: record trades or use the MIX/PARAM model")
         series = month_returns(d["dates"], d["port"], until)
         label = "Carteira do LEDGER (TWR mensal)"
         if d.get("excluded"):
@@ -358,13 +358,16 @@ def history(model: str, mix: dict[str, float], since: str) -> dict:
             notes.append(f"amostra começa em {months[0]} (início do histórico de {', '.join(late)})")
         notes.append("carteira rebalanceada todo mês para os pesos")
     if len(months) < MIN_SAMPLE:
-        short = ""
+        short = short_en = ""
         if model != "LEDGER":
             lens = {k: len(s) for k, s in parts.items()}
             k = min(lens, key=lens.get)
             short = f"; {k} tem só {lens[k]} meses de histórico" if lens[k] < MIN_SAMPLE + 12 else ""
+            short_en = f"; {k} has only {lens[k]} months of history" if lens[k] < MIN_SAMPLE + 12 else ""
         raise LookupError(f"amostra histórica curta demais ({len(months)} meses; mínimo {MIN_SAMPLE}{short}) — "
-                          "tire esse ativo do mix, use outro modelo de retorno ou um início mais antigo")
+                          "tire esse ativo do mix, use outro modelo de retorno ou um início mais antigo"
+                          f" / historical sample too short ({len(months)} months; minimum {MIN_SAMPLE}{short_en}) — "
+                          "drop that asset from the mix, use another return model or an earlier start")
     if len(months) < 60:
         notes.append(f"amostra curta ({len(months)} meses): poucos ciclos de mercado representados")
     return {"months": months, "nominal": nominal, "ipca": [ipca[m] for m in months], "label": label, "notes": notes}
@@ -377,7 +380,7 @@ def focus_path(M: int, start_ym: str) -> tuple[list[float], dict[str, float]]:
     row = next((r for r in d["rows"] if r["key"] == "IPCA"), None)
     by_year = {y: c["now"] for y, c in (row or {}).get("cells", {}).items() if c.get("now") is not None}
     if not by_year:
-        raise LookupError("Focus sem expectativa de IPCA")
+        raise LookupError("Focus sem expectativa de IPCA / Focus has no IPCA expectation")
     last = max(by_year)
     path = []
     for m in range(M):
@@ -402,14 +405,14 @@ def parse(body: dict) -> dict:
         retire_age = _f(body, "retire_age", 65, 0, 120, "idade de aposentadoria")
         end_age = _f(body, "end_age", 95, 1, 130, "idade final")
         if end_age <= age:
-            raise ValueError("idade final deve ser maior que a idade atual")
+            raise ValueError("idade final deve ser maior que a idade atual / final age must be greater than current age")
         years = int(round(end_age - age))
         retire_in = max(0.0, retire_age - age)
     else:
         years = int(_f(body, "years", 40, 1, MAX_YEARS, "horizonte (anos)"))
         retire_in = _f(body, "retire_in", min(25, years), 0, MAX_YEARS, "anos até a aposentadoria")
     if not 1 <= years <= MAX_YEARS:
-        raise ValueError(f"horizonte entre 1 e {MAX_YEARS} anos")
+        raise ValueError(f"horizonte entre 1 e {MAX_YEARS} anos / horizon between 1 and {MAX_YEARS} years")
     wealth = _f(body, "wealth", None, 0, 1e12, "patrimônio")
     src = str(body.get("wealth_src") or ("TYPED" if wealth is not None else "LEDGER")).upper()
     if src not in ("TYPED", "LEDGER"):
@@ -419,7 +422,7 @@ def parse(body: dict) -> dict:
     mix = parse_weights(mix_raw) if model == "MIX" else {}
     for k in mix:
         if k.endswith(".CIX") or k.startswith("CIX:"):
-            raise ValueError("índices CIX não entram no PLAN (use os membros)")
+            raise ValueError("índices CIX não entram no PLAN (use os membros) / CIX indices cannot be used in PLAN (use the members)")
     return {
         "model": model, "infl": infl, "age": age, "years": years, "retire_in": retire_in,
         "wealth": wealth, "wealth_src": src, "mix": mix,
@@ -447,7 +450,7 @@ def run(body: dict) -> dict:
         from . import performance
         d = performance.h_perf({"period": "ALL"})
         if d.get("empty"):
-            raise LookupError("LEDGER vazio: informe o patrimônio inicial")
+            raise LookupError("LEDGER vazio: informe o patrimônio inicial / LEDGER is empty: provide the initial wealth")
         W0 = float(d["value"] or 0.0)
         notes.append(f"patrimônio inicial = valor da carteira no LEDGER (modo {d.get('mode')})")
     since = f"{x['since']:04d}-01"
@@ -487,7 +490,7 @@ def run(body: dict) -> dict:
         ip = _ipca_monthly()
         ipca_hist = [v for k, v in sorted(ip.items()) if k >= since]
         if len(ipca_hist) < MIN_SAMPLE:
-            raise LookupError("IPCA (SGS 433) indisponível")
+            raise LookupError("IPCA (SGS 433) indisponível / IPCA (SGS 433) unavailable")
     if infl_path is None:
         g = math.exp(sum(math.log(1 + r) for r in ipca_hist) / len(ipca_hist))
         infl_info["hist_mean"] = g ** 12 - 1
@@ -545,7 +548,7 @@ def h_save(body):
     body = body or {}
     params = body.get("params")
     if not isinstance(params, dict):
-        raise ValueError("params deve ser um objeto")
+        raise ValueError("params deve ser um objeto / params must be an object")
     parse(params)  # validates
     return cases.save(body.get("name"), params, _summary(body.get("summary")), body.get("base_version"), body.get("note"))
 

@@ -51,7 +51,7 @@ def tokenize(text: str) -> list[tuple[str, str]]:
     while pos < len(text):
         m = _TOKEN.match(text, pos)
         if not m or m.end() == pos:
-            raise ValueError(f"expressão inválida perto de '{text[pos:pos + 12]}'")
+            raise ValueError(f"expressão inválida perto de '{text[pos:pos + 12]}' / invalid expression near '{text[pos:pos + 12]}'")
         kind = m.lastgroup
         out.append((kind, m.group(kind)))
         pos = m.end()
@@ -69,14 +69,14 @@ class Parser:
     def take(self, value=None):
         tok = self.peek()
         if tok[0] is None or (value is not None and tok[1] != value):
-            raise ValueError(f"esperado '{value}'" if value else "expressão incompleta")
+            raise ValueError(f"esperado '{value}' / expected '{value}'" if value else "expressão incompleta / incomplete expression")
         self.i += 1
         return tok
 
     def parse(self):
         node = self.expr()
         if self.i != len(self.toks):
-            raise ValueError(f"sobra na expressão: '{self.peek()[1]}'")
+            raise ValueError(f"sobra na expressão: '{self.peek()[1]}' / leftover in the expression: '{self.peek()[1]}'")
         return node
 
     def expr(self):
@@ -115,7 +115,7 @@ class Parser:
         if kind == "name":
             name = val.upper()
             if name not in FUNCS:
-                raise ValueError(f"função desconhecida: {name}. Use {', '.join(sorted(FUNCS))}")
+                raise ValueError(f"função desconhecida: {name}. Use {', '.join(sorted(FUNCS))} / unknown function: {name}. Use {', '.join(sorted(FUNCS))}")
             self.take("(")
             arg = self.expr()
             extra = []
@@ -123,7 +123,7 @@ class Parser:
                 self.take()
                 k, v = self.take()
                 if k != "num":
-                    raise ValueError(f"{name}: parâmetros extras devem ser números")
+                    raise ValueError(f"{name}: parâmetros extras devem ser números / {name}: extra parameters must be numbers")
                 extra.append(float(v.replace(",", ".")))
             self.take(")")
             return ("call", name, arg, extra)
@@ -131,7 +131,7 @@ class Parser:
             node = self.expr()
             self.take(")")
             return node
-        raise ValueError(f"inesperado: '{val}'")
+        raise ValueError(f"inesperado: '{val}' / unexpected: '{val}'")
 
 
 def series_ids(node) -> list[str]:
@@ -230,7 +230,7 @@ def _year_ago(items: list[tuple[str, float]], i: int, freq: str) -> float | None
 
 def call(name: str, x, extra: list[float]):
     if not isinstance(x, Series):
-        raise ValueError(f"{name} precisa de uma série")
+        raise ValueError(f"{name} precisa de uma série / {name} needs a series")
     it = x.items()
     n = int(extra[0]) if extra else None
     out: dict[str, float] = {}
@@ -249,11 +249,11 @@ def call(name: str, x, extra: list[float]):
         out = {d: it[i - k][1] for i, (d, _) in enumerate(it) if i >= k}
     elif name == "MA":
         if not n or n < 1:
-            raise ValueError("MA(x, n): informe n ≥ 1")
+            raise ValueError("MA(x, n): informe n ≥ 1 / MA(x, n): provide n >= 1")
         out = {d: sum(v for _, v in it[i - n + 1:i + 1]) / n for i, (d, _) in enumerate(it) if i >= n - 1}
     elif name == "ACC":
         if not n or n < 1:
-            raise ValueError("ACC(x, n): informe n ≥ 1 (ex.: ACC(SGS:433, 12))")
+            raise ValueError("ACC(x, n): informe n ≥ 1 (ex.: ACC(SGS:433, 12)) / ACC(x, n): provide n >= 1 (e.g. ACC(SGS:433, 12))")
         out = {d: (math.prod(1 + v / 100 for _, v in it[i - n + 1:i + 1]) - 1) * 100 for i, (d, _) in enumerate(it) if i >= n - 1}
     elif name == "ANN":
         k = n or PER_YEAR.get(x.freq, 12)
@@ -289,14 +289,14 @@ def h_calc(q):
 
     text = (q.get("expr") or "").strip()
     if not text:
-        raise ValueError("informe uma expressão, ex.: SGS:432 - SGS:13522")
+        raise ValueError("informe uma expressão, ex.: SGS:432 - SGS:13522 / enter an expression, e.g. SGS:432 - SGS:13522")
     years = max(1, min(int(q.get("years") or 10), 40))
     tree = Parser(text).parse()
     ids = list(dict.fromkeys(series_ids(tree)))
     if not ids:
-        raise ValueError("a expressão precisa de ao menos uma série (ex.: SGS:433)")
+        raise ValueError("a expressão precisa de ao menos uma série (ex.: SGS:433) / the expression needs at least one series (e.g. SGS:433)")
     if len(ids) > 8:
-        raise ValueError("no máximo 8 séries por expressão")
+        raise ValueError("no máximo 8 séries por expressão / at most 8 series per expression")
     store.db()
     # Fetch one extra year so YOY/ACC/MA have history at the start of the window.
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -305,7 +305,7 @@ def h_calc(q):
     for sid, s in fetched.items():
         obs = {o["date"]: float(o["value"]) for o in s.get("obs", []) if o.get("value") is not None}
         if not obs:
-            raise LookupError(f"{sid}: sem observações ({s.get('error') or 'fonte vazia'})")
+            raise LookupError(f"{sid}: sem observações ({s.get('error') or 'fonte vazia'}) / {sid}: no observations ({s.get('error') or 'empty source'})")
         rows = [{"date": d, "value": v} for d, v in sorted(obs.items())]
         freq = s.get("freq") if s.get("freq") in RANK else infer_freq(rows)
         data[sid] = Series(obs, freq)
@@ -316,11 +316,11 @@ def h_calc(q):
                        "rows": len(rows), "first": rows[0]["date"], "sha256": manifest.digest(rows)})
     result = evaluate(tree, data)
     if isinstance(result, float):
-        raise ValueError("a expressão resulta num número, não numa série")
+        raise ValueError("a expressão resulta num número, não numa série / the expression evaluates to a number, not a series")
     cutoff = (date.today() - timedelta(days=365 * years)).isoformat()
     obs = [{"date": d, "value": v} for d, v in result.items() if d >= cutoff and v is not None and math.isfinite(v)]
     if not obs:
-        raise LookupError("resultado vazio: as séries não têm datas em comum no período")
+        raise LookupError("resultado vazio: as séries não têm datas em comum no período / empty result: the series have no dates in common over the period")
     return {"expr": text, "years": years, "freq": result.freq, "obs": obs, "inputs": inputs,
             "ingested_at": min((i["ingested_at"] for i in inputs if i["ingested_at"]), default=None),
             "stale": any(i["stale"] for i in inputs), "sources": sorted({i["source"] for i in inputs if i["source"]})}

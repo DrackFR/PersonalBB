@@ -130,7 +130,7 @@ def matrix(src: str, ccys: list[str], end: date, side: str = "ask") -> dict:
     if not dates:
         if errors and len(errors) >= len(ccys) - 1:
             raise SourceError(spec["label"], "; ".join(sorted(set(errors.values()))))
-        raise LookupError(f"sem fixings {src} até {end.isoformat()}")
+        raise LookupError(f"sem fixings {src} até {end.isoformat()} / no {src} fixings up to {end.isoformat()}")
     day, prev = dates[0], (dates[1] if len(dates) > 1 else None)
     now, before = by_date[day], (by_date[prev] if prev else {})
     names = {**got["names"], **bcb_olinda.PTAX_CCYS, "BRL": "Real", "EUR": "Euro"}
@@ -169,9 +169,9 @@ def h_cross(q):
     ccys = list(dict.fromkeys(c.strip().upper() for c in (q.get("ccys") or "").split(",") if c.strip())) or DEFAULT[src]
     bad = [c for c in ccys if c not in SOURCES[src]["ccys"]]
     if bad:
-        raise ValueError(f"{', '.join(bad)}: sem fixing {src}. Disponíveis: {' '.join(SOURCES[src]['ccys'])}")
+        raise ValueError(f"{', '.join(bad)}: sem fixing {src}. Disponíveis: {' '.join(SOURCES[src]['ccys'])} / {', '.join(bad)}: no {src} fixing. Available: {' '.join(SOURCES[src]['ccys'])}")
     if len(ccys) < 2:
-        raise ValueError("informe pelo menos 2 moedas")
+        raise ValueError("informe pelo menos 2 moedas / provide at least 2 currencies")
     end = date.fromisoformat(q["date"]) if q.get("date") else date.today()
     return matrix(src, ccys, min(end, date.today()), side)
 
@@ -182,9 +182,9 @@ def series(src: str, ccy: str, years: int) -> dict:
     ccy = ccy.upper()
     sid = f"{src}:{ccy}"
     if src == "PTAX" and ccy not in bcb_olinda.PTAX_CCYS:
-        raise ValueError(f"PTAX: {ccy} sem fixing. Disponíveis: {' '.join(bcb_olinda.PTAX_CCYS)}")
+        raise ValueError(f"PTAX: {ccy} sem fixing. Disponíveis: {' '.join(bcb_olinda.PTAX_CCYS)} / PTAX: {ccy} has no fixing. Available: {' '.join(bcb_olinda.PTAX_CCYS)}")
     if src == "ECB" and ccy not in ECB_CCYS:
-        raise ValueError(f"ECB: {ccy} sem taxa de referência. Disponíveis: {' '.join(ECB_CCYS)}")
+        raise ValueError(f"ECB: {ccy} sem taxa de referência. Disponíveis: {' '.join(ECB_CCYS)} / ECB: {ccy} has no reference rate. Available: {' '.join(ECB_CCYS)}")
     key = store.kv_get(f"fxh:{sid}")  # "epoch|ingested|years"
     parts = key.split("|") if key else None
     stale, error = False, None

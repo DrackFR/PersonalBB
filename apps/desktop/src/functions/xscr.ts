@@ -213,19 +213,14 @@ register({
     if (p.list != null && !listTickers.length) {
       return emptyState(v, `Lista @${p.list} vazia.`, `List @${p.list} is empty.`, [`W @${p.list}`, "XSCR"]);
     }
-    let cat: Catalogue;
-    try {
-      cat = await getCatalogue();
-    } catch (e) {
-      return showError(v, e);
-    }
-    if (v.signal.aborted) return;
-
+    // The toolbar and the results frame are drawn at once; the filter rail needs the metric catalogue (kept from the
+    // last visit in pbb.xscr.cat, refreshed in the background), and Run / Refresh wait for it.
     const st: Saved = { ...DEFAULT_SAVED, ...load<Partial<Saved>>("pbb.xscr", {}) };
     st.conds = (st.conds ?? []).map((c) => ({ ...c }));
     let refreshNow = false;
     let lastData: any = null;
     const persist = () => save("pbb.xscr", st);
+    let paint: () => Promise<void> = async () => {}; // the screen, once the catalogue is in
 
     const uniTitle = p.list != null ? `@${p.list}` : p.tickers.length ? p.tickers.slice(0, 4).join(" ") + (p.tickers.length > 4 ? "…" : "") : t("todas (XBRL)", "all (XBRL)");
     const periods = (): MenuItem[] => {
@@ -257,6 +252,46 @@ register({
     const bRef = actBtn(99, t("Atualizar", "Refresh"), () => { refreshNow = true; void paint(); },
       { title: t("Baixa os frames de novo da SEC, ignorando o cache", "Downloads the frames again from the SEC, skipping the cache") });
     const right = el("span", {}, t(`Screen XBRL — ${p.period} — ${uniTitle}`, `XBRL screen — ${p.period} — ${uniTitle}`));
+
+    // ---- results side: header (count + refresh), summary strip, results, bottom bar (count + export)
+    const countEl = el("span", { class: "cap" }, "");
+    const refreshIcon = el("button", { class: "ibtn", title: t("Baixa os frames de novo da SEC, ignorando o cache", "Downloads the frames again from the SEC, skipping the cache"),
+                                       "aria-label": t("Atualizar", "Refresh"), onclick: () => { refreshNow = true; void paint(); } }, "↻");
+    const root = el("div", { class: "scn" });
+    const showRail = el("button", { class: "scn-link scn-show", onclick: () => root.classList.remove("min") }, t("Filtros", "Filters"));
+    const strip = el("div", { class: "scn-strip xscr-strip" });
+    const res = el("div", { class: "scn-res" });
+    const pageEl = el("span", { class: "dim" }, "");
+    const bar = el("div", { class: "scn-bar" }, pageEl, el("span", { class: "scn-sp" }), bCsv);
+    const railWait = el("aside", { class: "scn-rail" },
+      el("div", { class: "scn-rh" }, el("span", { class: "cap" }, t("Filtros", "Filters"))),
+      el("div", { class: "skeleton", "aria-busy": "true" }, el("div"), el("div", { style: { width: "70%" } }), el("div", { style: { width: "50%" } })));
+    root.append(railWait, el("div", { class: "scn-main" }, el("div", { class: "scn-mh" }, showRail, el("span", { class: "scn-sp" }), countEl, refreshIcon), strip, res, bar));
+    v.body.replaceChildren(root);
+    const vm = { ...v, body: res } as View;
+    v.tool.replaceChildren(head(redBar({ acts: [bPer, bUni, bList, bRef], right: [right] })));
+    numberKeys(v, (n) => {
+      const b = ({ 95: bPer, 96: bUni, 97: bList, 98: bCsv, 99: bRef } as Record<number, HTMLElement>)[n];
+      if (b) { b.click(); return true; }
+      return false;
+    });
+
+    let cat: Catalogue;
+    const savedCat = load<Catalogue | null>("pbb.xscr.cat", null);
+    const freshCat = getCatalogue().then((c) => { save("pbb.xscr.cat", c); return c; });
+    if (savedCat?.metrics?.length) {
+      cat = savedCat;
+      freshCat.catch(() => { /* the kept catalogue serves; the next visit tries again */ });
+    } else {
+      loading(vm, t("catálogo de métricas XBRL", "XBRL metric catalogue"));
+      try {
+        cat = await freshCat;
+      } catch (e) {
+        railWait.querySelector(".skeleton")?.remove();
+        return showError(vm, e);
+      }
+    }
+    if (v.signal.aborted) return;
 
     // ---- the filter rail (reference 12): header, "Add filter", the conditions as rows, options, Clear + Run
     const metricOptions = () => [
@@ -320,7 +355,6 @@ register({
     const runBtn = el("button", { class: "btn primary", onclick: () => { persist(); void paint(); } }, t("Rodar", "Run"));
     const clearBtn = el("button", { class: "btn", onclick: () => { st.conds = []; renderConds(); },
                                     title: t("Remove todos os filtros (a ordenação e o limite ficam)", "Removes every filter (sort and limit stay)") }, t("Limpar", "Clear"));
-    const root = el("div", { class: "scn" });
     const rail = el("aside", { class: "scn-rail" },
       el("div", { class: "scn-rh" }, el("span", { class: "cap" }, t("Filtros", "Filters")),
         el("button", { class: "scn-link", onclick: () => root.classList.add("min") }, t("Ocultar", "Hide"))),
@@ -331,24 +365,7 @@ register({
       el("div", { class: "scn-act" }, clearBtn, runBtn));
     rail.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { persist(); void paint(); } });
 
-    // ---- results side: header (count + refresh), summary strip, results, bottom bar (count + export)
-    const countEl = el("span", { class: "cap" }, "");
-    const refreshIcon = el("button", { class: "ibtn", title: t("Baixa os frames de novo da SEC, ignorando o cache", "Downloads the frames again from the SEC, skipping the cache"),
-                                       "aria-label": t("Atualizar", "Refresh"), onclick: () => { refreshNow = true; void paint(); } }, "↻");
-    const showRail = el("button", { class: "scn-link scn-show", onclick: () => root.classList.remove("min") }, t("Filtros", "Filters"));
-    const strip = el("div", { class: "scn-strip xscr-strip" });
-    const res = el("div", { class: "scn-res" });
-    const pageEl = el("span", { class: "dim" }, "");
-    const bar = el("div", { class: "scn-bar" }, pageEl, el("span", { class: "scn-sp" }), bCsv);
-    root.append(rail, el("div", { class: "scn-main" }, el("div", { class: "scn-mh" }, showRail, el("span", { class: "scn-sp" }), countEl, refreshIcon), strip, res, bar));
-    v.body.replaceChildren(root);
-    const vm = { ...v, body: res } as View;
-    v.tool.replaceChildren(head(redBar({ acts: [bPer, bUni, bList, bRef], right: [right] })));
-    numberKeys(v, (n) => {
-      const b = ({ 95: bPer, 96: bUni, 97: bList, 98: bCsv, 99: bRef } as Record<number, HTMLElement>)[n];
-      if (b) { b.click(); return true; }
-      return false;
-    });
+    railWait.replaceWith(rail);
 
     function exportData(d: any) {
       const lbl = d.metrics as Record<string, Lbl>;
@@ -367,7 +384,7 @@ register({
     }
 
     // ---- the screen
-    const paint = async () => {
+    paint = async () => {
       const refresh = refreshNow;
       refreshNow = false;
       const bad = st.conds.findIndex((c) => parseValue(c.text) == null || !valueOk(c.metric) || c.metric === "gaap:");

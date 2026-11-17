@@ -105,7 +105,7 @@ def _section_text(pack: str) -> str:
 def _check_pack(pack) -> dict:
     man = manifest()
     if not isinstance(pack, str) or pack not in man["packs"]:
-        raise ValueError(f"unknown pack {pack!r} / pacote desconhecido")
+        raise ValueError(f"pacote desconhecido / unknown pack {pack!r}")
     return man
 
 
@@ -165,13 +165,13 @@ def _find_wheel(wh: Path, name: str, version: str) -> Path | None:
 def _wheels_ok(wh: Path | None, entries: list[tuple[str, str, str]]) -> tuple[bool, str | None]:
     """(every wheel of `entries` present in `wh` with the lock's sha256, first problem)."""
     if wh is None or not wh.is_dir():
-        return False, "no wheelhouse / sem wheelhouse"
+        return False, "sem wheelhouse / no wheelhouse"
     for n, v, h in entries:
         w = _find_wheel(wh, n, v)
         if w is None:
-            return False, f"wheel {n}=={v} missing from the wheelhouse / ausente do wheelhouse"
+            return False, f"wheel {n}=={v} ausente do wheelhouse / wheel {n}=={v} missing from the wheelhouse"
         if _sha256(w) != h:
-            return False, f"wheel {w.name}: sha256 differs from packs.lock / difere do packs.lock"
+            return False, f"wheel {w.name}: sha256 difere do packs.lock / wheel {w.name}: sha256 differs from packs.lock"
     return True, None
 
 
@@ -521,11 +521,11 @@ def _pip_cmd(wh: Path | None, lk: dict) -> list[str]:
         w = _find_wheel(wh, n, v) if wh.is_dir() else None
         if w is not None:
             if _sha256(w) != h:
-                raise ValueError(f"wheel {w.name}: sha256 differs from packs.lock / difere do packs.lock")
+                raise ValueError(f"wheel {w.name}: sha256 difere do packs.lock / wheel {w.name}: sha256 differs from packs.lock")
             return [sys.executable, "-I", str(w) + os.sep + "pip"]
     if importlib.util.find_spec("pip") is not None:
         return [sys.executable, "-I", "-m", "pip"]
-    raise ValueError("pip is not available (no wheel in the wheelhouse, no pip in this Python) / pip indisponível")
+    raise ValueError("pip indisponível / pip is not available (no wheel in the wheelhouse, no pip in this Python)")
 
 
 _VERIFY = r"""
@@ -579,7 +579,7 @@ def _run_install(pack: str, source: str, job: dict, lockf) -> None:
         finally:
             timer.cancel()
         if timed_out:
-            raise RuntimeError(f"pip timed out after {PIP_TIMEOUT:g} s / pip excedeu o tempo limite")
+            raise RuntimeError(f"pip excedeu o tempo limite ({PIP_TIMEOUT:g} s) / pip timed out after {PIP_TIMEOUT:g} s")
         if code != 0:
             raise RuntimeError(f"pip exited with code {code}")
         # Verify in a fresh interpreter, with this pack's folder and the (already installed) packs it requires.
@@ -590,7 +590,7 @@ def _run_install(pack: str, source: str, job: dict, lockf) -> None:
                                  stdin=subprocess.DEVNULL, env=_child_env(MPLCONFIGDIR=mpl), timeout=VERIFY_TIMEOUT,
                                  **_popen_kw())
         except subprocess.TimeoutExpired:
-            raise RuntimeError(f"import check timed out after {VERIFY_TIMEOUT:g} s / verificação excedeu o tempo limite") from None
+            raise RuntimeError(f"verificação excedeu o tempo limite ({VERIFY_TIMEOUT:g} s) / import check timed out after {VERIFY_TIMEOUT:g} s") from None
         if chk.returncode != 0:
             raise RuntimeError("import check failed: " + (chk.stderr.strip().splitlines() or ["?"])[-1])
         _say(job, chk.stdout.strip())
@@ -643,18 +643,18 @@ def install(pack: str, source: str = "wheelhouse", confirm: bool = False, confir
     global _thread
     man = _check_pack(pack)
     if confirm is not True:
-        raise ValueError("install needs confirm: true / a instalação exige confirmação")
+        raise ValueError("a instalação exige confirmação (confirm: true) / install needs confirm: true")
     if source not in ("wheelhouse", "pypi"):
         raise ValueError("source must be 'wheelhouse' or 'pypi'")
     if source == "pypi" and confirm_host != PYPI_HOST:
-        raise ValueError(f"downloading from PyPI needs confirm_host: {PYPI_HOST} / o download do PyPI exige confirm_host")
+        raise ValueError(f"o download do PyPI exige confirm_host: {PYPI_HOST} / downloading from PyPI needs confirm_host: {PYPI_HOST}")
     ok, reason = install_supported()
     if not ok:
         raise ValueError(reason)
     activate()
     for r in man["packs"][pack].get("requires", []):
         if _detect(r, man) not in ("installed", "system"):
-            raise ValueError(f"pack '{pack}' needs pack '{r}' first / o pacote '{pack}' exige '{r}' instalado antes")
+            raise ValueError(f"o pacote '{pack}' exige '{r}' instalado antes / pack '{pack}' needs pack '{r}' first")
     lk = lock()
     if not lk.get(pack):
         raise ValueError(f"packs.lock has no section for '{pack}'")
@@ -665,7 +665,7 @@ def install(pack: str, source: str = "wheelhouse", confirm: bool = False, confir
     _pip_cmd(wheelhouse_dir(), lk)  # raises ValueError early when there is no pip at all
     with _lock:
         if any(j["state"] == "running" for j in _jobs.values()):
-            raise ValueError("another pack job is running / outra instalação em andamento")
+            raise ValueError("outra instalação em andamento / another pack job is running")
         lockf = _acquire(_root())  # another window of the app: ValueError
         job = {"pack": pack, "source": source, "state": "running", "started": time.time(), "finished": None,
                "log": collections.deque(maxlen=200), "error": None}
@@ -689,14 +689,14 @@ def wait(timeout: float | None = None) -> None:
 def remove(pack: str, confirm: bool = False) -> dict:
     man = _check_pack(pack)
     if confirm is not True:
-        raise ValueError("remove needs confirm: true / a remoção exige confirmação")
+        raise ValueError("a remoção exige confirmação (confirm: true) / remove needs confirm: true")
     with _lock:
         if any(j["state"] == "running" for j in _jobs.values()):
-            raise ValueError("a pack job is running / há uma instalação em andamento")
+            raise ValueError("há uma instalação em andamento / a pack job is running")
         activate()
         for pid, other in man["packs"].items():
             if pack in other.get("requires", []) and (pack_dir(pid) / MARKER).is_file():
-                raise ValueError(f"pack '{pid}' needs '{pack}': remove it first / remova '{pid}' antes")
+                raise ValueError(f"o pacote '{pid}' exige '{pack}': remova '{pid}' antes / pack '{pid}' needs '{pack}': remove it first")
         d = pack_dir(pack)
         if not d.exists():
             return {"removed": True}

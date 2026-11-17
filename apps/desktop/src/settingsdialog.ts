@@ -9,7 +9,7 @@
 // Each function section renders an ordinary function (FnDef.render) into a View whose body is the content area, so the
 // functions themselves are unchanged. A command run from inside switches section when it is another settings
 // function, applies in place when it is a setting (:theme…), otherwise it runs in the main window's panels (the modal
-// closes). "Geral" is drawn here: theme (dark / light), language, colour-blind palette and the ticker ribbon, as rows
+// closes). "Geral" is drawn here: workspace options, language and the ticker ribbon, as rows
 // "label + description left, control right".
 import "./settingsdialog.css";
 import { isTauri } from "./api";
@@ -23,11 +23,11 @@ import { setTitlebarLabel } from "./titlebar";
 import type { Ctx, View } from "./types";
 import { el } from "./ui";
 
-interface Tab { fn: string; label: [string, string]; admin?: boolean; local?: boolean }
+interface Tab { fn: string; label: [string, string]; admin?: boolean; local?: boolean; /** theme, palette and widget rows drawn above the function */ appearance?: boolean }
 const TABS: Tab[] = [
   { fn: "GERAL", label: ["Geral", "General"], local: true },
   { fn: "SOURCES", label: ["Conectores", "Connectors"] },
-  { fn: "FONTS", label: ["Aparência", "Appearance"] },
+  { fn: "FONTS", label: ["Aparência", "Appearance"], appearance: true },
   { fn: "STATUS", label: ["Estado", "Status"] },
   { fn: "APIDOC", label: ["API local", "Local API"] },
   { fn: "USERS", label: ["Usuários", "Users"], admin: true },
@@ -125,7 +125,7 @@ function openModal(ctx: Ctx, run: (cmd: string) => void) {
 interface BuildHost {
   /** Run a command in the main window's panels (the modal closes). */
   run: (cmd: string) => void;
-  /** Apply a setting command in the main window and stay here (the Geral rows). */
+  /** Apply a setting command in the main window and stay here (the Geral and Aparência rows). */
   apply: (cmd: string) => void;
   close: () => void;
   titled: (s: string) => void;
@@ -170,16 +170,20 @@ function build(ctx: Ctx, mode: "modal" | "page", host: BuildHost) {
     body.replaceChildren();
     body.scrollTop = 0;
     abort = new AbortController();
+    const again = () => show({ fn: tab.fn, tails: [] });
+    // In the settings window the main window stores the change when its message arrives: redraw a moment later.
+    const applyCmd = (cmd: string) => { host.apply(cmd); if (mode === "page") applyLocalSetting(cmd); setTimeout(again, mode === "page" ? 250 : 0); };
     if (tab.local) {
-      const again = () => show({ fn: tab.fn, tails: [] });
-      // In the settings window the main window stores the change when its message arrives: redraw a moment later.
-      general(body, (cmd) => { host.apply(cmd); if (mode === "page") applyLocalSetting(cmd); setTimeout(again, mode === "page" ? 250 : 0); }, again);
+      general(body, applyCmd, again);
       return;
     }
+    // The Appearance page: theme, palette and widget rows first, then the fonts (the FONTS function) under them.
+    const content = tab.appearance ? el("div", { class: "sd-fn" }) : body;
+    if (tab.appearance) body.replaceChildren(...appearanceSection(applyCmd, again), content);
     const view: View = {
       panelId: 0,
       ctx: { ...c, fn: tab.fn },
-      body,
+      body: content,
       tool,
       signal: abort.signal,
       status: (s) => { statusEl.textContent = [s.source, s.base, s.badgeText].filter(Boolean).join(" · "); },
@@ -229,28 +233,39 @@ function build(ctx: Ctx, mode: "modal" | "page", host: BuildHost) {
   return { root, show, dispose };
 }
 
-/** "Geral": the preferences that live in commands (:theme, :lang, :palette, :ribbon), as reference 8's rows. The
- *  theme applies at once in this window (setTheme saves it; the other windows follow the stored setting). */
-function general(body: HTMLElement, apply: (cmd: string) => void, repaint: () => void) {
-  const seg = <T extends string>(value: T, options: [T, string][], pick: (v: T) => void) =>
-    el("div", { class: "seg", role: "radiogroup" }, ...options.map(([v, label]) =>
-      el("button", { type: "button", role: "radio", class: v === value ? "on" : "", "aria-checked": String(v === value),
-                     onclick: () => { if (v !== value) pick(v); } }, label)));
-  const row = (label: string, desc: string, control: HTMLElement) =>
-    el("div", { class: "sd-row" }, el("div", { class: "sd-row-l" }, el("div", { class: "sd-row-t" }, label), el("div", { class: "sd-row-d" }, desc)),
-      el("div", { class: "sd-row-c" }, control));
-  const ribbon = load<boolean>("pbb.ribbon", true) !== false;
+type RowFn = (label: string, desc: string, control: HTMLElement) => HTMLElement;
+const seg = <T extends string>(value: T, options: [T, string][], pick: (v: T) => void) =>
+  el("div", { class: "seg", role: "radiogroup" }, ...options.map(([v, label]) =>
+    el("button", { type: "button", role: "radio", class: v === value ? "on" : "", "aria-checked": String(v === value),
+                   onclick: () => { if (v !== value) pick(v); } }, label)));
+const row: RowFn = (label, desc, control) =>
+  el("div", { class: "sd-row" }, el("div", { class: "sd-row-l" }, el("div", { class: "sd-row-t" }, label), el("div", { class: "sd-row-d" }, desc)),
+    el("div", { class: "sd-row-c" }, control));
+
+/** The Appearance page's rows (they used to sit in Geral): theme, colour-blind palette, widget style, tab colour and
+ *  shape, colour themes. The theme applies at once in this window (setTheme saves it; the other windows follow the
+ *  stored setting). */
+function appearanceSection(apply: (cmd: string) => void, repaint: () => void): HTMLElement[] {
   const cb = load<string>("pbb.palette", "default") === "cb";
-  body.replaceChildren(
-    el("h3", { class: "sd-sec" }, t("Aparência", "Appearance")),
+  return [
+    el("h3", { class: "sd-sec" }, t("Tema e cores", "Theme and colours")),
     row(t("Tema", "Theme"), t("Escuro ou claro, em todas as janelas. O botão ☾ da barra superior também alterna.",
                               "Dark or light, in every window. The ☾ button in the top bar switches it too."),
         seg<Theme>(settings.theme, [["dark", t("Escuro", "Dark")], ["light", t("Claro", "Light")]], (th) => { setTheme(th); repaint(); })),
     row(t("Paleta para daltonismo", "Colour-blind palette"), t("Alta e baixa em azul e laranja em vez de verde e vermelho.",
                                                                "Up and down in blue and orange instead of green and red."),
         seg(cb ? "cb" : "default", [["default", t("Padrão", "Default")], ["cb", t("Azul/laranja", "Blue/orange")]], (v) => apply(`:palette ${v}`))),
-    // Widget style, font, widget tab colour / shape, colour theme; then the workspace options (user captures 2026-11-12).
+    // Widget style, font, widget tab colour / shape, colour theme (user captures 2026-11-12).
     ...appearanceRows(row, repaint),
+    el("h3", { class: "sd-sec" }, t("Fontes", "Fonts")),
+  ];
+}
+
+/** "Geral": the preferences that live in commands (:lang, :ribbon, the workspace options), as reference 8's rows.
+ *  Everything about looks is on the Appearance page. */
+function general(body: HTMLElement, apply: (cmd: string) => void, _repaint: () => void) {
+  const ribbon = load<boolean>("pbb.ribbon", true) !== false;
+  body.replaceChildren(
     el("h3", { class: "sd-sec" }, t("Área de trabalho", "Workspace")),
     ...workspaceRows(row, apply),
     el("h3", { class: "sd-sec" }, t("Preferências", "Preferences")),
@@ -259,8 +274,8 @@ function general(body: HTMLElement, apply: (cmd: string) => void, repaint: () =>
     row(t("Faixa de cotações e manchetes", "Ticker ribbon"), t("Cotações da lista W e manchetes rolando acima da barra de status.",
                                                                "W list quotes and headlines scrolling above the status bar."),
         seg(ribbon ? "on" : "off", [["on", t("Ligada", "On")], ["off", t("Desligada", "Off")]], (v) => apply(`:ribbon ${v}`))),
-    el("p", { class: "sd-more" }, t("Fontes por tipo de texto: Aparência. Chaves e fontes de dados: Conectores.",
-                                    "Fonts per kind of text: Appearance. Keys and data sources: Connectors.")),
+    el("p", { class: "sd-more" }, t("Tema, cores, widgets e fontes: Aparência. Chaves e fontes de dados: Conectores.",
+                                    "Theme, colours, widgets and fonts: Appearance. Keys and data sources: Connectors.")),
   );
 }
 

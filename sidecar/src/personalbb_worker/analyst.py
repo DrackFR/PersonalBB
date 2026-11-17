@@ -153,7 +153,7 @@ def snapshot(ticker: str, force: bool = False) -> dict:
     out = build(res, fetched, panel_id, symbol, market)
     out["stale"] = stale
     if out["rec"]["n"] is None and not out["trend"] and out["target"]["mean"] is None and not any(out["periods"].values()):
-        raise LookupError(f"{symbol}: o Yahoo não tem cobertura de analistas para este ativo")
+        raise LookupError(f"{symbol}: o Yahoo não tem cobertura de analistas para este ativo / {symbol}: Yahoo has no analyst coverage for this asset")
     return out
 
 
@@ -190,7 +190,7 @@ def h_analyst(q, ticker):
 def h_analyst_batch(q):
     raw = [x.strip().upper() for x in str(q.get("tickers") or "").split(",") if x.strip()]
     if not raw:
-        raise ValueError("informe tickers=A,B,…")
+        raise ValueError("informe tickers=A,B,… / provide tickers=A,B,...")
     seen = list(dict.fromkeys(raw))
     return {"rows": batch(seen, str(q.get("refresh") or "") not in ("", "0")), "max": BATCH_MAX,
             "truncated": len(seen) > BATCH_MAX, "source": yahoo.LABEL}

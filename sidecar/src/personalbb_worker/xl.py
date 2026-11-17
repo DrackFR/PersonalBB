@@ -190,10 +190,10 @@ def _index() -> tuple[dict, dict]:
 def resolve_field(raw: str, by_id: dict, alias: dict) -> dict:
     f = re.sub(r"\s+", "_", (raw or "").strip().upper())
     if not f:
-        raise XLError("informe fld")
+        raise XLError("informe fld / provide fld")
     fid = f if f in by_id else alias.get(f)
     if not fid:
-        raise XLError(f"campo desconhecido: {f} (veja /api/xl/flds)")
+        raise XLError(f"campo desconhecido: {f} (veja /api/xl/flds) / unknown field: {f} (see /api/xl/flds)")
     return by_id[fid]
 
 
@@ -201,15 +201,15 @@ def parse_fields(raw: str, route: str) -> list[dict]:
     by_id, alias = _index()
     names = [x for x in re.split(r"[,;]", raw or "") if x.strip()]
     if not names:
-        raise XLError("informe fld")
+        raise XLError("informe fld / provide fld")
     if len(names) > MAX_FIELDS:
-        raise XLError(f"no máximo {MAX_FIELDS} campos por fórmula")
+        raise XLError(f"no máximo {MAX_FIELDS} campos por fórmula / at most {MAX_FIELDS} fields per formula")
     out = []
     for n in names:
         f = resolve_field(n, by_id, alias)
         if not f[route]:
             where = [r.upper() for r in ("bdp", "bdh", "bds") if f[r]]
-            raise XLError(f"{f['id']} não vale em {route.upper()} (use {'/'.join(where)})")
+            raise XLError(f"{f['id']} não vale em {route.upper()} (use {'/'.join(where)}) / {f['id']} does not apply in {route.upper()} (use {'/'.join(where)})")
         out.append(f)
     return out
 
@@ -222,7 +222,7 @@ def norm_sec(raw: str) -> str:
     if toks and toks[-1] in YELLOW_KEYS:
         toks = toks[:-1]
     if not toks:
-        raise XLError("informe sec")
+        raise XLError("informe sec / provide sec")
     if len(toks) == 2:
         t, m = toks
         if m == "US":
@@ -232,7 +232,7 @@ def norm_sec(raw: str) -> str:
         if m in ("CRYPTO", "CR"):
             return f"{t if '-' in t else t + '-USD'}.CRYPTO"
     if len(toks) != 1 or not re.fullmatch(r"[A-Z0-9^][A-Z0-9.\-:_^]{0,40}", toks[0]):
-        raise XLError(f"sec inválido: {raw}")
+        raise XLError(f"sec inválido: {raw} / invalid sec: {raw}")
     s = toks[0]
     if re.fullmatch(r"[A-Z0-9]{2,6}-[A-Z]{3,4}", s):
         return f"{s}.CRYPTO"
@@ -246,7 +246,7 @@ def classify(sec: str) -> str:
             return "foc"
         if prefix in SERIES_PREFIXES:
             return "ser"
-        raise XLError(f"prefixo desconhecido: {prefix}: (use {', '.join(SERIES_PREFIXES)} ou FOCUS)")
+        raise XLError(f"prefixo desconhecido: {prefix}: (use {', '.join(SERIES_PREFIXES)} ou FOCUS) / unknown prefix: {prefix}: (use {', '.join(SERIES_PREFIXES)} or FOCUS)")
     if sec.startswith("^"):
         return "idx"
     from . import markets
@@ -291,7 +291,7 @@ def parse_date(raw, today: date | None = None) -> date | None:
             return date(1899, 12, 30) + timedelta(days=int(float(s)))  # Excel 1900 date system
     except ValueError:
         pass
-    raise XLError(f"data inválida: {raw} (use AAAA-MM-DD, AAAAMMDD, -1Y, -6M, -30D)")
+    raise XLError(f"data inválida: {raw} (use AAAA-MM-DD, AAAAMMDD, -1Y, -6M, -30D) / invalid date: {raw} (use YYYY-MM-DD, YYYYMMDD, -1Y, -6M, -30D)")
 
 
 def fmt_num(x, dec: str = ".") -> str:
@@ -337,7 +337,7 @@ class Sec:
 
     def check(self, f: dict):
         if "global" not in f["kinds"] and self.kind not in f["kinds"]:
-            raise XLError(f"{f['id']} não se aplica a {KIND_LABEL[self.kind]} ({self.id}); vale para {f['markets']}")
+            raise XLError(f"{f['id']} não se aplica a {KIND_LABEL[self.kind]} ({self.id}); vale para {f['markets']} / {f['id']} does not apply to {KIND_LABEL[self.kind]} ({self.id}); applies to {f['markets']}")
 
     # -- prices (B3 / US / crypto) through app.h_prices, which routes US and crypto via markets.prices
     def prices(self) -> dict:
@@ -346,8 +346,8 @@ class Sec:
             p = app.h_prices({}, self.id)
             bars = [b for b in p.get("bars") or [] if b.get("close") is not None]
             if not bars:
-                why = "; ".join(p.get("errors") or []) or "nenhuma barra"
-                raise XLError(f"sem preços para {self.id}: {why}")
+                why = "; ".join(p.get("errors") or [])
+                raise XLError(f"sem preços para {self.id}: {why or 'nenhuma barra'} / no prices for {self.id}: {why or 'no bars'}")
             return {**p, "bars": bars}
         return self._once("prices", load)
 
@@ -357,7 +357,7 @@ class Sec:
             c, src = stats_api.closes(self.id)
             pts = sorted((d, v) for d, v in c.items() if v is not None)
             if not pts:
-                raise XLError(f"sem histórico para {self.id}")
+                raise XLError(f"sem histórico para {self.id} / no history for {self.id}")
             return pts
         return self._once("idx", load)
 
@@ -387,7 +387,7 @@ class Sec:
 
     def comp(self) -> dict:
         if self.kind != "br":
-            raise XLError("COMP_* só para ações B3 (brapi Pro); para EUA use RAT_*")
+            raise XLError("COMP_* só para ações B3 (brapi Pro); para EUA use RAT_* / COMP_* only for B3 stocks (brapi Pro); for US use RAT_*")
 
         def load():
             from . import comps
@@ -399,7 +399,7 @@ class Sec:
             from . import app
             doc = (self.q.get("doc") or "DFP").upper()
             if doc not in ("DFP", "ITR"):
-                raise XLError("doc ∈ DFP (anual) ITR (trimestral)")
+                raise XLError("doc ∈ DFP (anual) ITR (trimestral) / doc ∈ DFP (annual) ITR (quarterly)")
             r = app.h_fin({"stmt": "RAT", "doc": doc}, self.id)
             scale = 1e6 if self.kind == "us" else (1000.0 if r.get("escala") == "MIL" else 1.0)
             return {**r, "money_scale": scale}
@@ -415,11 +415,11 @@ class Sec:
         if self.kind == "ser":
             obs = [(o["date"], o["value"]) for o in self.series()["obs"] if o.get("value") is not None and o["date"] <= today]
             if not obs:
-                raise XLError(f"série {self.id} sem observações")
+                raise XLError(f"série {self.id} sem observações / series {self.id} has no observations")
             return obs
         obs = [(o["date"], o["median"]) for o in self.focus()["obs"] if o.get("median") is not None]
         if not obs:
-            raise XLError(f"Focus {self.id} sem observações")
+            raise XLError(f"Focus {self.id} sem observações / Focus {self.id} has no observations")
         return obs
 
     def point(self, fid: str):
@@ -473,7 +473,7 @@ class Sec:
             if fid == "HIGH_52WEEK":
                 return max((b.get("high") if b.get("high") is not None else b["close"]) for b in span)
             return min((b.get("low") if b.get("low") is not None else b["close"]) for b in span)
-        raise XLError(f"{fid} não disponível para {self.id}")
+        raise XLError(f"{fid} não disponível para {self.id} / {fid} not available for {self.id}")
 
     def history(self, fid: str, start: date) -> dict[str, float]:
         """{date: value} for a BDH field (unfiltered; the caller cuts the window)."""
@@ -565,6 +565,7 @@ def text(body: str, ctype: str = "text/plain") -> Raw:
 
 def na(e) -> Raw:
     msg = str(e) if not isinstance(e, KeyError) else f"campo ausente: {e}"
+    msg = msg.split(" / ", 1)[0]  # "pt / en" messages: a spreadsheet cell keeps the Portuguese half
     msg = re.sub(r"\s+", " ", msg or type(e).__name__).strip()
     return text(f"{NA} {msg[:240]}")
 
@@ -607,7 +608,7 @@ def _window(q) -> tuple[date, date]:
     start = parse_date(q.get("start"), today) or _add_months(today, -12)
     end = parse_date(q.get("end"), today) or today
     if start > end:
-        raise XLError(f"start {start} depois de end {end}")
+        raise XLError(f"start {start} depois de end {end} / start {start} after end {end}")
     return start, end
 
 
@@ -619,7 +620,7 @@ def h_bdp(q):
     if len(names) <= 1:
         parse_fields(q.get("fld"), "bdp")  # one field: its error is the whole answer
     elif len(names) > MAX_FIELDS:
-        raise XLError(f"no máximo {MAX_FIELDS} campos por fórmula")
+        raise XLError(f"no máximo {MAX_FIELDS} campos por fórmula / at most {MAX_FIELDS} fields per formula")
     sec = Sec(norm_sec(q.get("sec")), q)
     by_id, alias = _index()
     cols, values, errors = [], {}, {}
@@ -629,7 +630,7 @@ def h_bdp(q):
             f = resolve_field(n, by_id, alias)
             key = f["id"]
             if not f["bdp"]:
-                raise XLError(f"{f['id']} não vale em BDP (use {'/'.join(r.upper() for r in ('bdh', 'bds') if f[r])})")
+                raise XLError(f"{f['id']} não vale em BDP (use {'/'.join(r.upper() for r in ('bdh', 'bds') if f[r])}) / {f['id']} does not apply in BDP (use {'/'.join(r.upper() for r in ('bdh', 'bds') if f[r])})")
             sec.check(f)
             values[key] = sec.point(key)
         except Exception as e:
@@ -644,7 +645,7 @@ def h_bdp(q):
         return {"sec": sec.id, "kind": sec.kind, "fields": cols, "values": values, "errors": errors,
                 "params": {k: q[k] for k in ("period", "ref", "base", "doc") if q.get(k)}}
     dec = _dec(q)
-    cells = [f"{NA} {errors[c]}" if c in errors else _cell(values[c], dec, f"{NA} sem dado") for c in cols]
+    cells = [f"{NA} {errors[c].split(' / ', 1)[0]}" if c in errors else _cell(values[c], dec, f"{NA} sem dado") for c in cols]
     lines = ([cols] if _flag(q, "hdr", False) else []) + [cells]
     if _fmt(q) == "csv":
         buf = io.StringIO()
@@ -677,10 +678,10 @@ def h_bdh(q):
     pts = q.get("points")
     if pts:
         if not str(pts).isdigit() or int(pts) < 1:
-            raise XLError("points = inteiro ≥ 1")
+            raise XLError("points = inteiro ≥ 1 / points = integer ≥ 1")
         rows = rows[-int(pts):]
     if not rows and _fmt(q) != "json":
-        raise XLError(f"sem dados de {sec.id} entre {s} e {e}")
+        raise XLError(f"sem dados de {sec.id} entre {s} e {e} / no data for {sec.id} between {s} and {e}")
     meta = {"sec": sec.id, "kind": sec.kind, "fields": [f["id"] for f in fields], "start": s, "end": e, "per": per}
     return table_out(["date", *(f["id"] for f in fields)], rows, q, meta)
 
@@ -775,7 +776,7 @@ def h_bds(q):
     """Bulk table: DVD_HIST, INDX_MEMBERS (sec = index code), FOCUS_TABLE, FOCUS_COPOM, DI1_CURVE, TD_CURVE, RAT_TABLE."""
     fields = parse_fields(q.get("fld"), "bds")
     if len(fields) != 1:
-        raise XLError("BDS aceita um campo por fórmula")
+        raise XLError("BDS aceita um campo por fórmula / BDS accepts one field per formula")
     f = fields[0]
     fid = f["id"]
     if fid == "INDX_MEMBERS":
@@ -793,7 +794,7 @@ def h_bds(q):
         sec_id = sec.id
         cols, rows, meta = _bds_dvd(sec, q) if fid == "DVD_HIST" else _bds_ratios(sec)
     if not rows and _fmt(q) != "json":
-        raise XLError(f"{fid}: tabela vazia para {sec_id}")
+        raise XLError(f"{fid}: tabela vazia para {sec_id} / {fid}: empty table for {sec_id}")
     return table_out(cols, rows, q, {"sec": sec_id, "field": fid, **meta})
 
 
@@ -823,10 +824,10 @@ def h_flds(q):
 def h_addin(q):
     """The VBA module (excel/PersonalBB.bas) with PBB_PORT set to this worker's port (or ?port=)."""
     if not ADDIN.is_file():
-        raise LookupError("excel/PersonalBB.bas não está nesta instalação")
+        raise LookupError("excel/PersonalBB.bas não está nesta instalação / excel/PersonalBB.bas is not in this installation")
     port = str(q.get("port") or config.PORT)
     if not port.isdigit() or not 0 < int(port) < 65536:
-        raise ValueError("port inválida")
+        raise ValueError("port inválida / invalid port")
     src = ADDIN.read_bytes().decode("ascii", errors="replace").replace("\r\n", "\n")
     src = re.sub(r"(Public Const PBB_PORT As Long = )\d+", lambda m: m.group(1) + port, src)
     body = src.replace("\n", "\r\n").encode("ascii", errors="replace")  # the VBA editor imports ANSI with CRLF

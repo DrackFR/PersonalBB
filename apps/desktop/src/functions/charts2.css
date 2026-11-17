@@ -35,6 +35,13 @@
 .chart-info .chart-stats, .chart-info .chart-cursor {
   width: auto; max-width: none; padding: 0 0 0 19px; border: 0; border-radius: 0; background: none; font-size: var(--fs-sm);
 }
+/* compact legend: no box over the plot, the stats (high / average / low) on the head's line, the readout below it */
+.chart-info { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 12px; max-width: calc(100% - 80px);
+  padding: 0; border: 0; border-radius: 0; background: none; text-shadow: 0 0 3px var(--chart-bg), 0 0 3px var(--chart-bg); }
+.chart-info .chart-stats { flex-direction: row; flex-wrap: wrap; gap: 0 12px; padding: 0; }
+.chart-info .chart-stats .g { display: none; }
+.chart-info .chart-stats .n, .chart-info .chart-cursor .n { min-width: 0; margin-left: 6px; }
+.chart-info .chart-cursor { flex: 1 0 100%; padding: 0 0 0 20px; }
 .chart-stats { display: flex; flex-direction: column; }
 .chart-stats:empty { display: none; }
 .chart-stats > div, .chart-cursor > div { display: flex; align-items: baseline; gap: 6px; }

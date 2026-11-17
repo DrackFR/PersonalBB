@@ -54,7 +54,7 @@ def _chain(fat: list[int], start: int) -> list[int]:
 def cfb_stream(data: bytes, wanted: tuple[str, ...]) -> bytes:
     """The first stream of the compound file whose name is in `wanted` (case-insensitive)."""
     if data[:8] != CFB_MAGIC or len(data) < 512:
-        raise FormatError("não é um arquivo OLE2")
+        raise FormatError("não é um arquivo OLE2 / not an OLE2 file")
     ss = 1 << struct.unpack_from("<H", data, 0x1E)[0]
     mss = 1 << struct.unpack_from("<H", data, 0x20)[0]
     n_fat, dir_start = struct.unpack_from("<II", data, 0x2C)
@@ -93,7 +93,7 @@ def cfb_stream(data: bytes, wanted: tuple[str, ...]) -> bytes:
         mini = read(root[2], root[3])
         minifat = list(struct.unpack(f"<{len(b) // 4}I", b)) if (b := read(minifat_start, n_minifat * ss)) else []
         return b"".join(mini[n * mss:(n + 1) * mss] for n in _chain(minifat, start))[:size]
-    raise FormatError("arquivo OLE2 sem a planilha (stream Workbook)")
+    raise FormatError("arquivo OLE2 sem a planilha (stream Workbook) / OLE2 file without the workbook (Workbook stream)")
 
 
 # ------------------------------------------------------------------ BIFF8
@@ -294,7 +294,7 @@ def acm_table(sheets: Sheets, date1904: bool = False) -> dict:
         date_col = cols.get("DATE", 0)
         missing = [f"{p}{n:02d}" for p in KINDS.values() for n in MATURITIES if f"{p}{n:02d}" not in cols]
         if missing:
-            raise SourceError(SOURCE, f"formato do arquivo ACM mudou: faltam {', '.join(missing[:4])}")
+            raise SourceError(SOURCE, f"formato do arquivo ACM mudou: faltam {', '.join(missing[:4])} / ACM file format changed: missing {', '.join(missing[:4])}")
         rows: dict[str, dict] = {}
         last = max(r for r, _ in cells)
         for r in range(hdr + 1, last + 1):
@@ -302,11 +302,11 @@ def acm_table(sheets: Sheets, date1904: bool = False) -> dict:
             if day:
                 rows[day] = {f"{p}{n:02d}": cells.get((r, cols[f"{p}{n:02d}"])) for p in KINDS.values() for n in MATURITIES}
         if not rows:
-            raise SourceError(SOURCE, "arquivo ACM sem linhas de dados")
+            raise SourceError(SOURCE, "arquivo ACM sem linhas de dados / ACM file without data rows")
         dates = sorted(rows)
         return {"dates": dates, **{k: {n: [_finite(rows[d][f"{p}{n:02d}"]) for d in dates] for n in MATURITIES}
                                    for k, p in KINDS.items()}}
-    raise SourceError(SOURCE, "formato do arquivo ACM mudou: nenhuma planilha com ACMTP10")
+    raise SourceError(SOURCE, "formato do arquivo ACM mudou: nenhuma planilha com ACMTP10 / ACM file format changed: no sheet with ACMTP10")
 
 
 def parse(data: bytes) -> dict:
@@ -316,8 +316,8 @@ def parse(data: bytes) -> dict:
         if data[:2] == b"PK":
             return acm_table(*xlsx_sheets(data))
     except (FormatError, struct.error, KeyError, IndexError, ElementTree.ParseError, zipfile.BadZipFile) as e:
-        raise SourceError(SOURCE, f"arquivo ACM ilegível ({type(e).__name__})") from None
-    raise SourceError(SOURCE, "arquivo ACM em formato desconhecido (nem .xls nem .xlsx)")
+        raise SourceError(SOURCE, f"arquivo ACM ilegível ({type(e).__name__}) / ACM file unreadable ({type(e).__name__})") from None
+    raise SourceError(SOURCE, "arquivo ACM em formato desconhecido (nem .xls nem .xlsx) / ACM file in unknown format (neither .xls nor .xlsx)")
 
 
 @lru_cache(maxsize=2)

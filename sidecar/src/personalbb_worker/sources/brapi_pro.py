@@ -82,7 +82,7 @@ def _modules(modules) -> str:
     mods = [m.strip() for m in (modules.split(",") if isinstance(modules, str) else modules or MODULES) if m.strip()]
     bad = [m for m in mods if m not in KNOWN_MODULES]
     if bad:
-        raise ValueError(f"módulo brapi desconhecido: {', '.join(bad)}")
+        raise ValueError(f"módulo brapi desconhecido: {', '.join(bad)} / unknown brapi module: {', '.join(bad)}")
     return ",".join(sorted(set(mods)))
 
 

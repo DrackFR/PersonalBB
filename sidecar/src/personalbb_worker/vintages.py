@@ -112,7 +112,7 @@ def _day(x: str | None) -> str | None:
     try:
         return date.fromisoformat(x[:10]).isoformat()
     except ValueError:
-        raise ValueError(f"data inválida: {x!r} (use AAAA-MM-DD)") from None
+        raise ValueError(f"data inválida: {x!r} (use AAAA-MM-DD) / invalid date: {x!r} (use YYYY-MM-DD)") from None
 
 
 def _next_day(d: str) -> str:
@@ -122,7 +122,7 @@ def _next_day(d: str) -> str:
 def norm_sid(sid: str) -> str:
     sid = urllib.parse.unquote(sid).strip().upper()
     if ":" not in sid:
-        raise ValueError("id de série no formato do SERIES, ex.: FRED:GDPC1, SGS:433, IPEA:<código>")
+        raise ValueError("id de série no formato do SERIES, ex.: FRED:GDPC1, SGS:433, IPEA:<código> / series id in the SERIES format, e.g. FRED:GDPC1, SGS:433, IPEA:<code>")
     return sid
 
 
@@ -133,7 +133,7 @@ def _years(q: dict) -> int:
     try:
         return max(1, min(int(y or DEFAULT_YEARS), MAX_YEARS))
     except ValueError:
-        raise ValueError("years: número de anos (1–80) ou MAX") from None
+        raise ValueError("years: número de anos (1–80) ou MAX / years: number of years (1–80) or MAX") from None
 
 
 # ------------------------------------------------------------------ local capture (BCB SGS, Ipeadata, IMF WEO)
@@ -290,9 +290,9 @@ def _fred(path: str, **params) -> dict:
         return get_json(f"{API}/{path}?{urllib.parse.urlencode(params)}", SOURCE, timeout=60)
     except SourceError as e:  # messages never carry the URL (it holds the key)
         if e.status == 429:
-            raise SourceError(SOURCE, "limite do FRED excedido (120 requisições/min por chave) — tente de novo em 1 minuto", 429) from None
+            raise SourceError(SOURCE, "limite do FRED excedido (120 requisições/min por chave) — tente de novo em 1 minuto / FRED limit exceeded (120 requests/min per key) — try again in 1 minute", 429) from None
         if e.status == 400:
-            raise SourceError(SOURCE, f"FRED recusou a consulta de {params.get('series_id')} (HTTP 400: série inexistente ou parâmetro inválido)", 400) from None
+            raise SourceError(SOURCE, f"FRED recusou a consulta de {params.get('series_id')} (HTTP 400: série inexistente ou parâmetro inválido) / FRED refused the query for {params.get('series_id')} (HTTP 400: nonexistent series or invalid parameter)", 400) from None
         raise
 
 
@@ -573,7 +573,7 @@ def series_asof(sid: str, day: str, years: int = DEFAULT_YEARS) -> dict:
     obs = [{"date": o["date"], "value": o["value"]} for o in as_of(d, day)]
     return {"id": d["id"], "label": f"{d.get('label')} (vintage {day})", "unit": d.get("unit"), "freq": d.get("freq"),
             "obs": obs, "source": d.get("source"), "ingested_at": d.get("ingested_at"), "stale": d.get("stale", False),
-            "error": d.get("error") if obs else (d.get("error") or f"nada conhecido em {day} (cobertura desde {(d.get('since') or '—')[:10]})"),
+            "error": d.get("error") if obs else (d.get("error") or f"nada conhecido em {day} (cobertura desde {(d.get('since') or '—')[:10]}) / nothing known at {day} (coverage since {(d.get('since') or '—')[:10]})"),
             "asof": day, "vintage": _vintage_on(d, day)}
 
 

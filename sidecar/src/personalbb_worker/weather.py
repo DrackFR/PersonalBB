@@ -192,12 +192,12 @@ def fetch(ids: list[str]) -> dict[str, dict]:
     try:
         d = get_json(f"{URL}?{urllib.parse.urlencode(q, safe=',')}", SOURCE, timeout=20)
     except ValueError as e:  # not JSON
-        raise SourceError(SOURCE, "resposta não é JSON") from e
+        raise SourceError(SOURCE, "resposta não é JSON / response is not JSON") from e
     if isinstance(d, dict) and d.get("error"):
-        raise SourceError(SOURCE, str(d.get("reason") or "erro"))
+        raise SourceError(SOURCE, str(d.get("reason") or "erro / error"))
     locs = d if isinstance(d, list) else [d]  # one place -> a bare object, several -> a list in request order
     if len(locs) != len(ids) or not all(isinstance(x, dict) for x in locs):
-        raise SourceError(SOURCE, "resposta inesperada")
+        raise SourceError(SOURCE, "resposta inesperada / unexpected response")
     return {cid: parse_location(loc) for cid, loc in zip(ids, locs)}
 
 

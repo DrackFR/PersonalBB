@@ -7,7 +7,7 @@
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
 import { register, secLabel } from "../command";
-import { big, curSym, date, num, t } from "../format";
+import { big, curSym, date, num, srcText, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
 import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, mnChip, numberKeys, redBar, tabsRow } from "../screen";
@@ -474,7 +474,7 @@ register({
         describe(d) ? el("section", { class: "scr-box des-full" }, el("div", { class: "sect" }, t("Descrição", "Description")), el("p", { class: "des-desc des-open" }, describe(d))) : null);
       const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
       v.body.replaceChildren(el("div", { class: "des-wrap" }, body));
-      v.status({ source: [s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + "), ingested: q.ingested_at ?? s.ingested_at,
+      v.status({ source: srcText([s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + ")), ingested: q.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));
       const fsBox = body.querySelector<HTMLElement>(".des-fs");

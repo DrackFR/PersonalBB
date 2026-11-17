@@ -123,12 +123,12 @@ def save_settings(body: dict) -> dict:
     cur = settings()
     if "model" in body:
         if body["model"] not in PRICES:
-            raise ValueError(f"modelo desconhecido: {body['model']}")
+            raise ValueError(f"modelo desconhecido: {body['model']} / unknown model: {body['model']}")
         cur["model"] = body["model"]
     if "budget_usd" in body:
         b = float(body["budget_usd"])
         if not 0 <= b <= 500:
-            raise ValueError("orçamento diário entre US$ 0 e US$ 500")
+            raise ValueError("orçamento diário entre US$ 0 e US$ 500 / daily budget between US$ 0 and US$ 500")
         cur["budget_usd"] = b
     aibudget.save_limits(body, cur)  # call_usd, turn_usd, max_output_tokens
     for k in ("allow_portfolio", "allow_web", "auto_actions", "memory_enabled"):
@@ -200,7 +200,7 @@ def ask_mode(mode: str | None, s: dict | None = None) -> dict:
     s = s or settings()
     mode = mode or "normal"
     if mode not in ASK_MODES:
-        raise ValueError(f"modo de resposta desconhecido: {mode}")
+        raise ValueError(f"modo de resposta desconhecido: {mode} / unknown answer mode: {mode}")
     base = s["effort"]["ask"] if s["effort"].get("ask") in EFFORTS else DEFAULTS["effort"]["ask"]
     model, effort = s["model"], base
     if mode == "fast":
@@ -260,7 +260,7 @@ def h_consent(body: dict) -> dict:
     """POST /api/ai/consent {accept: true|false} → the status's `consent` object."""
     accept = (body or {}).get("accept")
     if not isinstance(accept, bool):
-        raise ValueError("accept: true ou false")
+        raise ValueError("accept: true ou false / accept: true or false")
     if accept:
         store.kv_set(CONSENT_KEY, json.dumps({"version": CONSENT_VERSION, "at": now_iso()}))
     else:
@@ -349,7 +349,7 @@ def call(feature: str, body: dict, ref: str | None = None, timeout: float = 600,
         raise
     cost = res.settle(msg)
     if not isinstance(msg, dict):
-        raise SourceError(SOURCE, "resposta inesperada da API")
+        raise SourceError(SOURCE, "resposta inesperada da API / unexpected API response")
     msg["_cost"] = cost
     if res.limited:
         msg["_limited"] = res.limited
@@ -446,7 +446,7 @@ class _Acc:
                 self.out_reported = ev["usage"]["output_tokens"]
         elif t == "error":
             err = ev.get("error") or {}
-            raise SourceError(SOURCE, err.get("message") or err.get("type") or "erro no stream")
+            raise SourceError(SOURCE, err.get("message") or err.get("type") or "erro no stream / stream error")
         return None
 
     def message(self) -> dict:
@@ -548,7 +548,7 @@ def _resolve_route(path: str, q: dict, allow_portfolio: bool):
         why = other and ai_exposure.route_reason(other, q, allow_portfolio)
         if why:
             raise PermissionError(why)
-        raise LookupError(f"rota inexistente: {path}")
+        raise LookupError(f"rota inexistente: {path} / no such route: {path}")
     pattern, fn, groups = hit
     why = ai_exposure.route_reason(pattern, q, allow_portfolio, groups)
     if why:
@@ -607,7 +607,7 @@ def api_get(path: str, allow_portfolio: bool, contract: bool = False, how: str |
     with ai_exposure.model_call(allow_portfolio):  # history-free without permission: viewer cache, ERN AI extractions
         out = fn(q, *groups)
     if isinstance(out, (docviewer.Raw, Stream)):
-        raise ValueError("resposta binária — use o visualizador")
+        raise ValueError("resposta binária — use o visualizador / binary response; use the viewer")
     out = ai_exposure.redact(pattern, out, allow_portfolio, groups)  # personal marks in public results (watch flags, CIX)
     if not contract:
         return out
@@ -2020,7 +2020,7 @@ def conversations(q: dict | None = None) -> dict:
 def conversation(q: dict, conv_id: str) -> dict:
     r = _db().execute("SELECT id, title, created, updated, transcript FROM ai_conv WHERE id=?", (conv_id,)).fetchone()
     if not r:
-        raise LookupError("conversa não encontrada")
+        raise LookupError("conversa não encontrada / conversation not found")
     return {"id": r["id"], "title": r["title"], "created": r["created"], "updated": r["updated"],
             "transcript": json.loads(r["transcript"])}
 
@@ -2323,7 +2323,7 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
     if not text:
         raise ValueError("escreva uma pergunta / type a question")
     if len(text) > 20_000:
-        raise ValueError("pergunta longa demais")
+        raise ValueError("pergunta longa demais / question too long")
     require_consent()  # AF-5.0: an HTTP 403 before the stream starts
     _key()
     _check_budget()
@@ -2405,7 +2405,7 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                     conv["messages"].append({"role": "assistant", "content": content})
                 stop = msg.get("stop_reason")
                 if stop == "refusal":
-                    yield {"type": "error", "error": "o modelo recusou este pedido (política de uso); reformule a pergunta"}
+                    yield {"type": "error", "error": "o modelo recusou este pedido (política de uso); reformule a pergunta / the model refused this request (usage policy); rephrase the question"}
                     break
                 if stop == "pause_turn":
                     continue
@@ -2535,7 +2535,7 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                                     for i, r in enumerate(results)):
                     break
                 if aibudget.left(s) <= 0:  # spent + what other calls hold now
-                    yield {"type": "error", "error": "orçamento diário de IA atingido durante a resposta"}
+                    yield {"type": "error", "error": "orçamento diário de IA atingido durante a resposta / daily AI budget reached during the answer"}
                     break
             else:
                 yield {"type": "note", "text": f"parei após {MAX_STEPS} etapas; peça para continuar se precisar"}
@@ -2583,17 +2583,17 @@ def optimize(body: dict) -> dict:
     if not text:
         raise ValueError("escreva a pergunta antes de otimizar / type a question first")
     if len(text) > 4000:
-        raise ValueError("pergunta longa demais para otimizar")
+        raise ValueError("pergunta longa demais para otimizar / question too long to optimize")
     model = cheapest_model()
     ctx = {k: v for k, v in (body.get("ctx") or {}).items() if k not in ("panels", "pin")}  # panels only via screen_panels
     req = {**base_body(model, "low", 2_000), "system": [{"type": "text", "text": OPTIMIZE_SYSTEM}],
            "messages": [{"role": "user", "content": _context_line(ctx) + "\n\n<pergunta>\n" + text + "\n</pergunta>"}]}
     msg = call("optimize", req)
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("o modelo recusou reescrever esta pergunta")
+        raise ValueError("o modelo recusou reescrever esta pergunta / the model refused to rewrite this question")
     out = text_of(msg).strip().strip('"“”').strip()
     if not out:
-        raise ValueError("a IA não devolveu uma pergunta; tente de novo")
+        raise ValueError("a IA não devolveu uma pergunta; tente de novo / the AI did not return a question; try again")
     return {"text": out[:4000], "model": msg.get("model") or model, "cost": round(msg.get("_cost", 0.0), 5)}
 
 

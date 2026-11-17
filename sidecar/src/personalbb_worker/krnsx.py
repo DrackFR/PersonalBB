@@ -163,7 +163,7 @@ def _list(bank: str) -> list[dict]:
     today = date.today().isoformat()
     rows = [r for r in rows if r["date"] <= today]
     if not rows:
-        raise SourceError(krns.BANKS[bank][1], "lista de comunicados vazia")
+        raise SourceError(krns.BANKS[bank][1], "lista de comunicados vazia / empty statement list")
     return rows
 
 
@@ -350,11 +350,11 @@ def h_tone(q):
     backfill: state of the one-off reading of older statements, which starts on the first call."""
     bank = (q.get("bank") or "FED").upper()
     if bank not in krns.BANKS:
-        raise ValueError(f"banco desconhecido: {bank} ({', '.join(krns.BANKS)})")
+        raise ValueError(f"banco desconhecido: {bank} ({', '.join(krns.BANKS)}) / unknown bank: {bank} ({', '.join(krns.BANKS)})")
     v = q.get("days") or ""
     days = int(v) if v.isdigit() else TONE_DAYS_DEFAULT
     if not TONE_DAYS_MIN <= days <= TONE_DAYS_MAX:
-        raise ValueError(f"days deve estar entre {TONE_DAYS_MIN} e {TONE_DAYS_MAX}")
+        raise ValueError(f"days deve estar entre {TONE_DAYS_MIN} e {TONE_DAYS_MAX} / days must be between {TONE_DAYS_MIN} and {TONE_DAYS_MAX}")
     bf = start_backfill(bank) if side_effect_query(q) else backfill_state(bank)
     rows = readings(bank)
     today = date.today()
@@ -450,11 +450,11 @@ def redline(old: str, new: str) -> dict:
 def _pair(bank: str) -> tuple[dict, dict, str, str]:
     sts = statement_list(bank)
     if len(sts) < 2:
-        raise LookupError("é preciso ter dois comunicados para comparar")
+        raise LookupError("é preciso ter dois comunicados para comparar / two statements are needed to compare")
     new, old = sts[0], sts[1]
     tn, to = statement_text(new), statement_text(old)
     if not tn or not to:
-        raise SourceError(krns.BANKS[bank][1], "texto do comunicado indisponível")
+        raise SourceError(krns.BANKS[bank][1], "texto do comunicado indisponível / statement text unavailable")
     return new, old, tn, to
 
 
@@ -472,7 +472,7 @@ def h_redline(q):
     tone of each side. shift: latest tone − previous tone (+ = more hawkish). stats: the counts."""
     bank = (q.get("bank") or "FED").upper()
     if bank not in krns.BANKS:
-        raise ValueError(f"banco desconhecido: {bank} ({', '.join(krns.BANKS)})")
+        raise ValueError(f"banco desconhecido: {bank} ({', '.join(krns.BANKS)}) / unknown bank: {bank} ({', '.join(krns.BANKS)})")
     new, old, tn, to = _pair(bank)
     hn, ho = _head(new, tn), _head(old, to)
     return {"bank": bank, "label": krns.BANKS[bank], "latest": hn, "previous": ho, "shift": round(hn["net"] - ho["net"], 3),
@@ -508,7 +508,7 @@ def h_redline_ai(body):
     changes with their meaning, what to watch. Body: {bank, lang}. Cached per pair of statements and language."""
     bank = str(body.get("bank") or "FED").upper()
     if bank not in krns.BANKS:
-        raise ValueError(f"banco desconhecido: {bank}")
+        raise ValueError(f"banco desconhecido: {bank} / unknown bank: {bank}")
     lang = "en" if body.get("lang") == "en" else "pt"
     new, old, tn, to = _pair(bank)
     ck = f"krns:redline:ai:v1:{new['key']}:{old['key']}:{lang}"
@@ -530,11 +530,11 @@ def h_redline_ai(body):
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": RL_SCHEMA}}
     msg = ai.call("krns_redline", req, ref=new["key"])
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("a IA recusou este texto")
+        raise ValueError("a IA recusou este texto / the AI refused this text")
     try:
         r = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA devolveu uma leitura inválida") from None
+        raise ValueError("a IA devolveu uma leitura inválida / the AI returned an invalid reading") from None
     out = {"bank": bank, "shift": r.get("shift") if r.get("shift") in ("hawkish", "dovish", "neutral") else None,
            "summary": str(r.get("summary") or "")[:1200],
            "changes": [{"what": str(x.get("what") or "")[:200], "meaning": str(x.get("meaning") or "")[:300]} for x in (r.get("changes") or [])[:5]],
@@ -580,7 +580,7 @@ def _fetch_chokepoints() -> list[dict]:
                                                      "returnGeometry": "false"}, max_pages=3)
     rows = chokepoint_rows([a for a in attrs if str(a.get("date") or "")[:10] >= since])
     if not rows:
-        raise SourceError(krns.PW_SOURCE, "chokepoints: sem observações")
+        raise SourceError(krns.PW_SOURCE, "chokepoints: sem observações / chokepoints: no observations")
     return rows
 
 
@@ -718,7 +718,7 @@ def h_signals(q):
     function behind it). A source that failed gives its tile an error instead of a value."""
     part = (q.get("part") or "").lower()
     if part and part not in SIGNAL_PARTS:
-        raise ValueError(f"part desconhecida: {part} ({', '.join(SIGNAL_PARTS)})")
+        raise ValueError(f"part desconhecida: {part} ({', '.join(SIGNAL_PARTS)}) / unknown part: {part} ({', '.join(SIGNAL_PARTS)})")
     build = {"policy": _policy_tiles, "logistics": _logistics_tiles, "macro": _macro_tiles}
     tiles = [t for p in SIGNAL_PARTS if not part or p == part for t in build[p]()]
     return {"part": part or None, "tiles": tiles, "fetched_at": now_iso()}
@@ -794,11 +794,11 @@ def h_brief(body):
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}}
     msg = ai.call("krns_brief", req, ref=date.today().isoformat())
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("a IA recusou o resumo")
+        raise ValueError("a IA recusou o resumo / the AI refused the summary")
     try:
         r = json.loads(ai.text_of(msg))
     except ValueError:
-        raise ValueError("a IA devolveu um resumo inválido") from None
+        raise ValueError("a IA devolveu um resumo inválido / the AI returned an invalid summary") from None
     out = {"date": pack["date"], "lang": lang, "headline": str(r.get("headline") or "")[:400],
            "points": [{"signal": str(x.get("signal") or "")[:80], "text": str(x.get("text") or "")[:400],
                        "direction": x.get("direction") if x.get("direction") in ("up", "down", "neutral") else "neutral"}

@@ -73,29 +73,29 @@ def clean_value(typ: str, v, what: str = "valor") -> str:
     """A parameter value as the text put into the prompts, or ValueError."""
     s = ai._text(v, 200) if v is not None else ""
     if not s:
-        raise ValueError(f"{what}: vazio")
+        raise ValueError(f"{what}: vazio / {what}: empty")
     if typ == "ticker":
         s = s.upper()
         if not _TICKER.match(s):
-            raise ValueError(f"{what}: '{s}' não parece um ticker")
+            raise ValueError(f"{what}: '{s}' não parece um ticker / {what}: '{s}' does not look like a ticker")
         return s
     if typ == "tickers":
         xs = [x for x in re.split(r"[,;\s]+", s.upper()) if x]
         if not xs or len(xs) > 20 or not all(_TICKER.match(x) for x in xs):
-            raise ValueError(f"{what}: informe de 1 a 20 tickers separados por vírgula")
+            raise ValueError(f"{what}: informe de 1 a 20 tickers separados por vírgula / {what}: enter 1 to 20 tickers separated by commas")
         return ", ".join(dict.fromkeys(xs))
     if typ == "period":
         s = s.upper()
         if s not in PERIODS:
-            raise ValueError(f"{what}: período deve ser um de {', '.join(PERIODS)}")
+            raise ValueError(f"{what}: período deve ser um de {', '.join(PERIODS)} / {what}: period must be one of {', '.join(PERIODS)}")
         return s
     if typ == "number":
         try:
             x = float(s.replace(",", "."))
         except ValueError:
-            raise ValueError(f"{what}: '{s}' não é um número") from None
+            raise ValueError(f"{what}: '{s}' não é um número / {what}: '{s}' is not a number") from None
         if x != x or x in (float("inf"), float("-inf")):
-            raise ValueError(f"{what}: número inválido")
+            raise ValueError(f"{what}: número inválido / {what}: invalid number")
         return str(int(x)) if x.is_integer() and abs(x) < 1e15 else repr(x)
     if typ == "date":
         try:
@@ -103,7 +103,7 @@ def clean_value(typ: str, v, what: str = "valor") -> str:
                 raise ValueError
             return date.fromisoformat(s).isoformat()
         except ValueError:
-            raise ValueError(f"{what}: data no formato AAAA-MM-DD") from None
+            raise ValueError(f"{what}: data no formato AAAA-MM-DD / {what}: date in the format YYYY-MM-DD") from None
     return s  # text
 
 
@@ -111,57 +111,57 @@ def clean_workflow(d) -> dict:
     """A workflow spec validated and normalised, or ValueError (the message names the field): unknown fields are
     dropped, every $NAME in a prompt must be a parameter, pinned tools must be ASK tools."""
     if not isinstance(d, dict):
-        raise ValueError("workflow deve ser um objeto")
+        raise ValueError("workflow deve ser um objeto / workflow must be an object")
     title = ai._text(d.get("title"), 80)
     if not title:
-        raise ValueError("o workflow precisa de um título")
+        raise ValueError("o workflow precisa de um título / the workflow needs a title")
     params: list[dict] = []
     raw_params = d.get("params") or []
     if not isinstance(raw_params, list):
-        raise ValueError("params deve ser uma lista")
+        raise ValueError("params deve ser uma lista / params must be a list")
     if len(raw_params) > MAX_PARAMS:
-        raise ValueError(f"no máximo {MAX_PARAMS} parâmetros")
+        raise ValueError(f"no máximo {MAX_PARAMS} parâmetros / at most {MAX_PARAMS} parameters")
     for p in raw_params:
         if not isinstance(p, dict):
-            raise ValueError("cada parâmetro deve ser um objeto {name, type, default}")
+            raise ValueError("cada parâmetro deve ser um objeto {name, type, default} / each parameter must be an object {name, type, default}")
         name = str(p.get("name") or "").strip().lstrip("$").upper()
         if not _NAME.match(name):
-            raise ValueError(f"parâmetro '{name[:20]}': use letras, números e _ (ex.: TICKER, PERIOD, PEER)")
+            raise ValueError(f"parâmetro '{name[:20]}': use letras, números e _ (ex.: TICKER, PERIOD, PEER) / parameter '{name[:20]}': use letters, digits and _ (e.g. TICKER, PERIOD, PEER)")
         if any(x["name"] == name for x in params):
-            raise ValueError(f"parâmetro repetido: ${name}")
+            raise ValueError(f"parâmetro repetido: ${name} / duplicate parameter: ${name}")
         typ = p.get("type") or "text"
         if typ not in PARAM_TYPES:
-            raise ValueError(f"parâmetro ${name}: tipo deve ser um de {', '.join(PARAM_TYPES)}")
+            raise ValueError(f"parâmetro ${name}: tipo deve ser um de {', '.join(PARAM_TYPES)} / parameter ${name}: type must be one of {', '.join(PARAM_TYPES)}")
         dflt = p.get("default")
         dflt = clean_value(typ, dflt, f"padrão de ${name}") if dflt not in (None, "") else ""
         params.append({"name": name, "type": typ, "label": ai._text(p.get("label"), 40), "default": dflt})
     raw_steps = d.get("steps")
     if not isinstance(raw_steps, list) or not raw_steps:
-        raise ValueError("o workflow precisa de pelo menos uma etapa")
+        raise ValueError("o workflow precisa de pelo menos uma etapa / the workflow needs at least one step")
     if len(raw_steps) > MAX_STEPS:
-        raise ValueError(f"no máximo {MAX_STEPS} etapas")
+        raise ValueError(f"no máximo {MAX_STEPS} etapas / at most {MAX_STEPS} steps")
     names = {p["name"] for p in params}
     steps: list[dict] = []
     for i, st in enumerate(raw_steps, 1):
         if isinstance(st, str):
             st = {"prompt": st}
         if not isinstance(st, dict):
-            raise ValueError(f"etapa {i}: deve ser um objeto {{prompt, tools}}")
+            raise ValueError(f"etapa {i}: deve ser um objeto {{prompt, tools}} / step {i}: must be an object {{prompt, tools}}")
         prompt = ai._CTRL.sub("", str(st.get("prompt") or "")).strip()
         if not prompt:
-            raise ValueError(f"etapa {i}: pergunta vazia")
+            raise ValueError(f"etapa {i}: pergunta vazia / step {i}: empty question")
         if len(prompt) > MAX_PROMPT:
-            raise ValueError(f"etapa {i}: pergunta longa demais (máx. {MAX_PROMPT} caracteres)")
+            raise ValueError(f"etapa {i}: pergunta longa demais (máx. {MAX_PROMPT} caracteres) / step {i}: question too long (max. {MAX_PROMPT} characters)")
         unknown = sorted({m for m in _PLACEHOLDER.findall(prompt) if m == m.upper() and m not in names})
         if unknown:
-            raise ValueError(f"etapa {i}: {', '.join('$' + u for u in unknown)} não é parâmetro do workflow")
+            raise ValueError(f"etapa {i}: {', '.join('$' + u for u in unknown)} não é parâmetro do workflow / step {i}: {', '.join('$' + u for u in unknown)} is not a workflow parameter")
         tools = st.get("tools") or []
         if not isinstance(tools, list) or any(str(t) not in ai.TOOL_NAMES for t in tools):
-            raise ValueError(f"etapa {i}: ferramentas devem ser do ASK ({', '.join(sorted(ai.TOOL_NAMES))})")
+            raise ValueError(f"etapa {i}: ferramentas devem ser do ASK ({', '.join(sorted(ai.TOOL_NAMES))}) / step {i}: tools must be ASK tools ({', '.join(sorted(ai.TOOL_NAMES))})")
         steps.append({"prompt": prompt, "tools": sorted({str(t) for t in tools})})
     out = {"title": title, "description": ai._text(d.get("description"), 400), "params": params, "steps": steps}
     if len(json.dumps(out, ensure_ascii=False)) > MAX_SPEC:
-        raise ValueError(f"workflow grande demais (máx. {MAX_SPEC} caracteres)")
+        raise ValueError(f"workflow grande demais (máx. {MAX_SPEC} caracteres) / workflow too large (max. {MAX_SPEC} characters)")
     return out
 
 
@@ -175,7 +175,8 @@ def render(spec: dict, values: dict | None) -> list[dict]:
         v = values.get(p["name"], values.get("$" + p["name"]))
         if v in (None, ""):
             if not p["default"]:
-                raise ValueError(f"preencha ${p['name']}" + (f" ({p['label']})" if p["label"] else ""))
+                lab = f" ({p['label']})" if p["label"] else ""
+                raise ValueError(f"preencha ${p['name']}{lab} / fill in ${p['name']}{lab}")
             vals[p["name"]] = p["default"]
         else:
             vals[p["name"]] = clean_value(p["type"], v, f"${p['name']}")
@@ -232,7 +233,7 @@ def save(body: dict) -> dict:
     old = conn.execute("SELECT mtime FROM ai_workflow WHERE id=?", (wid,)).fetchone() if wid else None
     if not old:
         if conn.execute("SELECT count(*) FROM ai_workflow").fetchone()[0] >= MAX_WORKFLOWS:
-            raise ValueError(f"no máximo {MAX_WORKFLOWS} workflows; apague algum antes")
+            raise ValueError(f"no máximo {MAX_WORKFLOWS} workflows; apague algum antes / at most {MAX_WORKFLOWS} workflows; delete one first")
         wid = wid or uuid.uuid4().hex[:16]
     mtime = max(_now_ms(), (old["mtime"] + 1) if old else 0)
     _upsert(wid, spec, mtime, conn)
@@ -248,7 +249,7 @@ def delete(body: dict) -> dict:
     """POST /api/ai/workflows/delete {id} → listing (the deletion is remembered as a tombstone for sync)."""
     wid = str((body or {}).get("id") or "")
     if not _ID.match(wid):
-        raise ValueError("workflow inválido")
+        raise ValueError("workflow inválido / invalid workflow")
     conn = _db()
     conn.execute("DELETE FROM ai_workflow WHERE id=?", (wid,))
     conn.commit()
@@ -271,21 +272,21 @@ def import_doc(body: dict) -> dict:
     doc = (body or {}).get("doc")
     if isinstance(doc, str):
         if len(doc) > 1_000_000:
-            raise ValueError("arquivo grande demais")
+            raise ValueError("arquivo grande demais / file too large")
         try:
             doc = json.loads(doc)
         except ValueError:
-            raise ValueError("o arquivo não é JSON válido") from None
+            raise ValueError("o arquivo não é JSON válido / the file is not valid JSON") from None
     if isinstance(doc, dict) and "items" in doc:
         if doc.get("format") not in (None, FORMAT):
-            raise ValueError("arquivo não é uma exportação de workflows do PersonalBB")
+            raise ValueError("arquivo não é uma exportação de workflows do PersonalBB / the file is not a PersonalBB workflow export")
         items = doc.get("items")
     elif isinstance(doc, dict):
         items = [doc]
     else:
         items = doc
     if not isinstance(items, list) or not items:
-        raise ValueError("nenhum workflow no arquivo")
+        raise ValueError("nenhum workflow no arquivo / no workflow in the file")
     conn = _db()
     have = {json.dumps(json.loads(r["spec"]), sort_keys=True) for r in _rows()}
     count = len(have)
@@ -357,11 +358,11 @@ def run(body: dict) -> dict:
     if str(body.get("id") or "").startswith(askflows.PREFIX):
         spec = askflows.spec(body["id"], body.get("lang"))
         if spec is None:
-            raise LookupError("workflow não encontrado")
+            raise LookupError("workflow não encontrado / workflow not found")
     elif body.get("id"):
         r = _db().execute("SELECT id, spec, created, updated, mtime FROM ai_workflow WHERE id=?", (str(body["id"]),)).fetchone()
         if not r:
-            raise LookupError("workflow não encontrado")
+            raise LookupError("workflow não encontrado / workflow not found")
         spec = json.loads(r["spec"])
     else:
         spec = body.get("workflow")
@@ -441,22 +442,24 @@ def distill(body: dict) -> dict:
     saved). Counted in the daily budget as feature 'workflow'."""
     cid = str((body or {}).get("conv_id") or "")
     if not re.fullmatch(r"[0-9a-f]{16}", cid):
-        raise ValueError("conversa inválida")
+        raise ValueError("conversa inválida / invalid conversation")
     conv = ai.conversation({}, cid)
     text = thread_text(conv["transcript"])
     if not text.strip():
-        raise ValueError("a conversa está vazia")
+        raise ValueError("a conversa está vazia / the conversation is empty")
     s = ai.settings()
     req = {**ai.base_body(s["model"], "low", 8_000), "system": [{"type": "text", "text": DISTILL_SYSTEM}],
            "messages": [{"role": "user", "content": "<conversa>\n" + text + "\n</conversa>"}]}
     req["output_config"] = {**req["output_config"], "format": {"type": "json_schema", "schema": WF_SCHEMA}}
     msg = ai.call("workflow", req, ref=cid)
     if msg.get("stop_reason") == "refusal":
-        raise ValueError("o modelo recusou resumir esta conversa")
+        raise ValueError("o modelo recusou resumir esta conversa / the model refused to summarize this conversation")
     try:
         draft = clean_workflow(_repair(json.loads(ai.text_of(msg))))
     except ValueError as e:
-        raise ValueError(f"a IA não devolveu um workflow válido ({e}); tente de novo ou crie à mão") from None
+        pt, _, en = str(e).partition(" / ")  # e is a "pt / en" pair (or plain text)
+        raise ValueError(f"a IA não devolveu um workflow válido ({pt}); tente de novo ou crie à mão / "
+                         f"the AI did not return a valid workflow ({en or pt}); try again or create it by hand") from None
     return {"draft": draft, "model": msg.get("model") or s["model"], "cost": round(msg.get("_cost", 0.0), 5),
             "note": ai.NOTE_AI}
 
