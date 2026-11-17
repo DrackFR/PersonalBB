@@ -489,6 +489,10 @@ ROUTES: dict[str, dict[str, str]] = {
     "atlas": {
         r"^/api/atlas$": PUBLIC,
     },
+    # BENCH: public prices and CVM filings of a liquid-list or point-in-time universe (no ledger, unlike /api/fact)
+    "factorbench": {
+        r"^/api/bench$": PUBLIC,
+    },
     # ARGOS: the user's theses with their signals, and the stored AI checks of them (personal, like /api/tese)
     "argos": {
         r"^/api/argos$": PERSONAL,
@@ -1273,7 +1277,7 @@ KV: dict[str, str] = {
     "settings": NEVER, "sync": NEVER,
     # public data caches and their freshness stamps
     **{ns: PUBLIC for ns in (
-        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bis", "bls", "brapi", "cal", "cenb", "cftc",
+        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bench", "bis", "bls", "brapi", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
         "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "forensic", "fscore", "fxh", "garch", "geqs", "glco", "gmm",

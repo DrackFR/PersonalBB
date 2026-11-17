@@ -730,6 +730,7 @@ ROUTE_MODULES = (
     "qrank",  # PLUTO: quantamental rank over a B3 index preset (KA-4)
     "atlas",  # ATLAS: macro → equity map — betas to rates, dollar, oil; behaviour by cycle phase (KA-5)
     "dcfxlsx",  # DCF → .xlsx model with live formulas (KA-6)
+    "factorbench",  # BENCH: factor-test bench — rank IC, decay, quantiles, turnover, costs, overfitting (KA-10)
     "argos",  # ARGOS: thesis monitor — signals per open thesis, AI check on a click (KA-9, docs/krns-ai-plan.md)
     "overfit",  # back-test validation: PSR, deflated Sharpe, MinTRL, PBO (POST /api/overfit, stores nothing; KA-7)
 )

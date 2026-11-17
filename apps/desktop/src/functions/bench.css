@@ -1,0 +1,15 @@
+/* BENCH (bench.ts): the factor-test bench. Layout only; controls, tables and cards come from the kit and addon.css.
+   Tokens only, one rule set for both themes. */
+.bn-body { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; }
+.bn-ctl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); }
+.bn-f { display: flex; flex-direction: column; gap: 2px; }
+.bn-f > span { color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.bn-cost { width: 72px; }
+.bn-kpis { margin: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container (max-width: 760px) { .bn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bn-tbl td small { font-size: var(--fs-sm); }
+.bn-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-desk); align-items: start; }
+@container (max-width: 1040px) { .bn-detail { grid-template-columns: minmax(0, 1fr); } }
+.bn-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 16px; }
+.bn-bars .adn-bar { grid-template-columns: 34px minmax(0, 1fr) 64px; }
+.bn-bars .adn-bar i.neg { background: var(--down); }
