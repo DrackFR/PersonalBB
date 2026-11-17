@@ -209,6 +209,8 @@ def nw_lags(n: int) -> int:
     return int(4 * (n / 100) ** (2 / 9))
 
 
+# Rust twin: sidecar/native/src/atlas.rs (atlas_ols) follows this function operation for operation; change both together
+# (test_native_atlas compares them exactly).
 def newey_west(X: list[list[float]], e: list[float], inv: list[list[float]], lags: int) -> list[float]:
     """Newey–West (Bartlett) standard errors: sqrt of diag((X'X)⁻¹ S (X'X)⁻¹)."""
     k = len(X[0])
@@ -224,6 +226,8 @@ def newey_west(X: list[list[float]], e: list[float], inv: list[list[float]], lag
     return [math.sqrt(max(0.0, V[i][i])) for i in range(k)]
 
 
+# Rust twin: sidecar/native/src/atlas.rs (atlas_ols) follows this function operation for operation; change both together
+# (test_native_atlas compares them exactly).
 def ols(y: list[float], X: list[list[float]]) -> dict | None:
     """OLS with the intercept column in X: coefficients, classical and Newey–West standard errors, R², residuals."""
     n, k = len(y), len(X[0])

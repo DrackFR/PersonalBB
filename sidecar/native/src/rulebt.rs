@@ -1237,6 +1237,56 @@ impl WfRuns {
         let k = need!(num(k));
         Ok(Some(py.detach(|| wf_select(&self.rets, &self.expos, &rf, &spans, k))?))
     }
+
+    /// rulebt._wf_trials(self, combos, rf) without the bookkeeping fields: (annualised Sharpe of each run's daily
+    /// excess returns, or None when flat; the overfit.pbo_cscv dict of the days × runs excess-return matrix with
+    /// n_blocks / max_combinations / seed / PBO_WORK / PBO_MIN_ROWS_PER_BLOCK as passed). None (the Python reference
+    /// answers, PBO's ValueError included): fewer than 2 runs, an rf item that is not an exact finite float, a
+    /// non-finite excess return, an overflow, or a matrix pbo_cscv rejects.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn trials<'py>(&self, py: Python<'py>, rf: &Bound<'py, PyAny>, ann: &Bound<'py, PyAny>,
+                   n_blocks: &Bound<'py, PyAny>, max_combinations: &Bound<'py, PyAny>, seed: &Bound<'py, PyAny>,
+                   work: u64, min_rows: usize) -> PyResult<Option<(Vec<Option<f64>>, Bound<'py, pyo3::types::PyDict>)>> {
+        let rf = need!(floats(rf));
+        let ann = need!(num(ann));
+        let (s, mc, seed_v) = need!(crate::overfit::pbo_args(n_blocks, max_combinations, seed));
+        if self.rets.len() < 2 || rf.iter().any(|v| !v.is_finite()) || ann < 0.0 {
+            return Ok(None);
+        }
+        let rets = &self.rets;
+        let res = py.detach(|| -> Option<(Vec<Option<f64>>, crate::overfit::Pbo)> {
+            // ex = [[x - f for x, f in zip(r, rf)] for r in series]
+            let ex: Vec<Vec<f64>> = rets.iter().map(|r| r.iter().zip(&rf).map(|(x, f)| x - f).collect()).collect();
+            if ex.iter().flatten().any(|v| !v.is_finite()) {
+                return None;
+            }
+            let mut sharpes = Vec::with_capacity(ex.len());
+            for e in &ex {
+                let n = e.len();
+                if n < 2 {
+                    sharpes.push(None);
+                    continue;
+                }
+                let m = py_sum(e.iter().copied()) / n as f64;
+                let mut sq = Vec::with_capacity(n);
+                for &x in e {
+                    sq.push(crate::pyfloat::py_fpow(x - m, 2.0)?);
+                }
+                let sd = (py_sum(sq) / (n - 1) as f64).sqrt();
+                sharpes.push(if sd != 0.0 { Some(m / sd * ann.sqrt()) } else { None });
+            }
+            // list(zip(*ex)): rows = days, columns = runs, as long as the shortest run
+            let t = ex.iter().map(Vec::len).min().unwrap_or(0);
+            if t == 0 {
+                return None;
+            }
+            let rows: Vec<Vec<f64>> = (0..t).map(|i| ex.iter().map(|e| e[i]).collect()).collect();
+            let p = crate::overfit::pbo_core(&rows, s, mc, seed_v, work, min_rows)?;
+            Some((sharpes, p))
+        });
+        let Some((sharpes, p)) = res else { return Ok(None) };
+        Ok(Some((sharpes, crate::overfit::pbo_dict(py, &p, n_blocks, seed)?)))
+    }
 }
 
 /// rulebt._wf_runs(dates, c, o, cash_r, cdi_idx, rule_sets, regime, sigma, side, vt, cap, start, sim_kw) with the

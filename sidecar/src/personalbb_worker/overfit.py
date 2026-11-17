@@ -1,7 +1,9 @@
 """Back-test validation statistics: how likely a back-test result is luck once the number of trials is counted.
 
 Pure functions over per-period returns (stdlib only: ``statistics.NormalDist``, ``math``, ``itertools``) plus one
-route, ``POST /api/overfit``, that computes on the numbers the caller sends and stores nothing.
+route, ``POST /api/overfit``, that computes on the numbers the caller sends and stores nothing. ``moments`` and
+``pbo_cscv`` run in Rust when the extension is built (native.py; sidecar/native/src/overfit.rs), bit-identical to the
+``_py`` reference functions here, which answer whenever the kernel declines (returns None).
 
 Units. Every formula uses the **per-period** (non-annualised) Sharpe ratio SR = mean / sd of the per-period returns
 (sample sd, ddof = 1) and the number of observations T. Annualised figures (× √periods_per_year) are for display only
@@ -24,6 +26,8 @@ import itertools
 import math
 import random
 from statistics import NormalDist
+
+from . import native
 
 N01 = NormalDist()
 EULER_GAMMA = 0.5772156649015329          # Euler–Mascheroni constant
@@ -75,6 +79,18 @@ def moments(returns) -> dict:
     """Sample statistics of per-period returns: n, mean, sd (ddof = 1), per-period Sharpe sr = mean / sd, skewness
     γ3 = m3 / m2^{3/2} and (non-excess) kurtosis γ4 = m4 / m2² from the central moments m_k = Σ(x − x̄)^k / n, as in
     Bailey & López de Prado (2012). ValueError on zero variance."""
+    nat = native.module()
+    if nat is not None:
+        out = nat.overfit_moments(returns)
+        if out is not None:
+            return out
+    return _moments_py(returns)
+
+
+def _moments_py(returns) -> dict:
+    """Reference implementation of the Rust twin (native/src/overfit.rs, moments_core) that moments runs when the
+    extension is built (native.py) and the input is in its domain (the kernel returns None otherwise, and this code
+    answers or raises). Change both together; test_native_overfit checks that they agree exactly."""
     r = clean_series(returns)
     n = len(r)
     mu = math.fsum(r) / n
@@ -220,6 +236,19 @@ def pbo_cscv(matrix, n_blocks: int = 16, max_combinations: int = PBO_MAX_COMBINA
     (a negative slope = IS excellence does not carry over), and P(OOS Sharpe(n*) < 0).
 
     More than max_combinations splits → a seeded uniform sample of that many (``sampled`` true). Sharpe per period."""
+    nat = native.module()
+    if nat is not None:
+        out = nat.overfit_pbo_cscv(matrix, n_blocks, max_combinations, seed, PBO_WORK, PBO_MIN_ROWS_PER_BLOCK)
+        if out is not None:
+            return out
+    return _pbo_cscv_py(matrix, n_blocks, max_combinations, seed)
+
+
+def _pbo_cscv_py(matrix, n_blocks: int = 16, max_combinations: int = PBO_MAX_COMBINATIONS, seed: int = PBO_SEED) -> dict:
+    """Reference implementation of the Rust twin (native/src/overfit.rs, pbo_core; the split sample through pyrand.rs
+    sample_range = random.Random(seed).sample) that pbo_cscv runs when the extension is built (native.py) and the input
+    is in its domain (the kernel returns None otherwise, and this code answers or raises). Change both together;
+    test_native_overfit checks that they agree exactly."""
     if not isinstance(matrix, (list, tuple)) or not matrix:
         raise ValueError("matrix: expected a non-empty list of rows")
     if isinstance(n_blocks, bool) or not isinstance(n_blocks, int) or n_blocks < 2 or n_blocks % 2 or n_blocks > 32:

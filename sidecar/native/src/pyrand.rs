@@ -115,6 +115,39 @@ impl PyRandom {
         }
     }
 
+    /// `rng.sample(range(n), k)` (CPython 3.12 `Random.sample` without counts): the pool branch when an n-list is
+    /// smaller than a k-set, else rejection against the set of picks; every draw is `_randbelow` = `randrange`.
+    /// Python raises ValueError for k > n: check before calling.
+    pub(crate) fn sample_range(&mut self, n: usize, k: usize) -> Vec<usize> {
+        debug_assert!(k <= n);
+        let mut setsize = 21usize;
+        if k > 5 {
+            // 4 ** ceil(log(k * 3, 4)); math.log(x, base) = log(x) / log(base)
+            let e = (std::hint::black_box((k * 3) as f64).ln() / std::hint::black_box(4.0f64).ln()).ceil();
+            setsize = setsize.saturating_add(4usize.saturating_pow(e as u32));
+        }
+        let mut out = Vec::with_capacity(k);
+        if n <= setsize {
+            let mut pool: Vec<usize> = (0..n).collect();
+            for i in 0..k {
+                let j = self.randrange((n - i) as u64) as usize;
+                out.push(pool[j]);
+                pool[j] = pool[n - i - 1];
+            }
+        } else {
+            let mut seen = std::collections::HashSet::with_capacity(k);
+            for _ in 0..k {
+                let mut j = self.randrange(n as u64) as usize;
+                while seen.contains(&j) {
+                    j = self.randrange(n as u64) as usize;
+                }
+                seen.insert(j);
+                out.push(j);
+            }
+        }
+        out
+    }
+
     /// `rng.gauss(mu, sigma)`
     #[inline]
     pub(crate) fn gauss(&mut self, mu: f64, sigma: f64) -> f64 {
@@ -156,7 +189,18 @@ fn _pyrandom_stream(seed: i128, kinds: Vec<String>, count: usize) -> PyResult<Ve
     Ok(out)
 }
 
+/// Test hook (test_native_overfit: equals `[rng.sample(range(n), k) for _ in range(times)]` on `random.Random(seed)`).
+#[pyfunction]
+fn _pyrandom_samples(seed: i128, n: usize, k: usize, times: usize) -> PyResult<Vec<Vec<usize>>> {
+    if k > n {
+        return Err(PyValueError::new_err("Sample larger than population or is negative"));
+    }
+    let mut r = PyRandom::new(seed);
+    Ok((0..times).map(|_| r.sample_range(n, k)).collect())
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(_pyrandom_stream, m)?)?;
+    m.add_function(wrap_pyfunction!(_pyrandom_samples, m)?)?;
     Ok(())
 }

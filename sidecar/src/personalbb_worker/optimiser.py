@@ -41,6 +41,8 @@ METHODS = [  # (id, pt, en)
 
 # ---------------------------------------------------------------- linear algebra
 
+# Rust twin: sidecar/native/src/atlas.rs (atlas_ols) follows this function operation for operation; change both together
+# (test_native_atlas compares them exactly).
 def solve(M: list[list[float]], rhs: list[float], tol: float = 1e-14) -> list[float] | None:
     """Gaussian elimination with partial pivoting; None when the matrix is (numerically) singular."""
     n = len(rhs)
@@ -72,6 +74,8 @@ def dot(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
 
+# Rust twin: sidecar/native/src/atlas.rs (atlas_ols) follows this function operation for operation; change both together
+# (test_native_atlas compares them exactly).
 def inverse(M: list[list[float]]) -> list[list[float]] | None:
     n = len(M)
     cols = []

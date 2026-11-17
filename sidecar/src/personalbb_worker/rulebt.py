@@ -41,7 +41,8 @@ measured on the strategy's equity including costs and cash), turnover and costs;
 costs) and the CDI. In-sample × out-of-sample: the same run split at a date or at a % of the sessions (split=70).
 Walk-forward (wf=1): anchored; for each calendar year after the first two, the MA / price-MA / momentum parameters
 are re-chosen from a small grid by the Sharpe up to the previous year end, and that year's returns of the chosen set
-are stitched (a switch pays the cost of the position change). Monte Carlo: circular block bootstrap of the daily
+are stitched (a switch pays the cost of the position change); walk_forward.trials gives every configuration of the
+grid as a trial (annualised Sharpe, PBO by CSCV over the days × configurations matrix: overfit.py). Monte Carlo: circular block bootstrap of the daily
 strategy returns (block 21 sessions, N = 500, fixed seed 7) → percentiles of CAGR and max drawdown, probability of a loss
 and of trailing the CDI.
 
@@ -70,7 +71,7 @@ EWMA_SEED = 20
 MIN_FIT = 500
 MAX_FIT = 2520
 CACHE_TTL = 30 * 86400
-CACHE_VERSION = 1
+CACHE_VERSION = 2  # 2: walk_forward.trials
 MC_SEED = 7
 MC_DEFAULT = 500
 BLOCK_DEFAULT = 21
@@ -720,7 +721,56 @@ def walk_forward(dates, c, o, cash_r, cdi_idx, rules, regime, sigma, side, vt, c
            for y, (best, score, ret) in zip(oos_years, picks)]
     a0 = year_first[oos_years[0]] - 1
     wf_dates = td[a0:a0 + len(eq)]
-    return {"years": sel, "start": wf_dates[0], "dates": wf_dates, "equity": eq, "grid": len(combos), "_a0": a0}
+    return {"years": sel, "start": wf_dates[0], "dates": wf_dates, "equity": eq, "grid": len(combos),
+            "trials": wf_trials(runs, combos, rf), "_a0": a0}
+
+
+WF_PBO_BLOCKS = 16
+
+
+def wf_trials(runs, combos: list[dict], rf: list[float]) -> dict:
+    """Every configuration of the walk-forward grid as a trial for overfit.py (DSR from the measured trial variance,
+    PBO from the real matrix): {n, params, sharpe_ann, n_obs, periods_per_year, pbo} — each configuration's annualised
+    Sharpe of its daily excess returns over the CDI across the whole test (mean ÷ sample sd × √252, None when flat) and
+    the PBO by CSCV (overfit.pbo_cscv, WF_PBO_BLOCKS blocks) over the days × configurations matrix of those excess
+    returns ({value: None, reason {pt, en}} when it does not apply). runs: the grid's (returns, exposure) list or the
+    Rust RulebtWfRuns, whose .trials computes the same on its side."""
+    from . import overfit
+    kern = getattr(runs, "trials", None)
+    if kern is not None:
+        got = kern(rf, ANN, WF_PBO_BLOCKS, overfit.PBO_MAX_COMBINATIONS, overfit.PBO_SEED, overfit.PBO_WORK,
+                   overfit.PBO_MIN_ROWS_PER_BLOCK)
+        if got is not None:
+            return {"n": len(combos), "params": combos, "sharpe_ann": got[0], "n_obs": len(rf), "periods_per_year": ANN,
+                    "pbo": got[1]}
+    return _wf_trials(runs, combos, rf)
+
+
+def _wf_trials(runs, combos: list[dict], rf: list[float]) -> dict:
+    """Reference implementation of the Rust twin RulebtWfRuns.trials (sidecar/native/src/rulebt.rs, PBO through
+    overfit.rs pbo_core) that wf_trials runs when the extension is built (native.py). Change both together;
+    test_native_rulebt checks that they agree exactly."""
+    from . import overfit
+    series = [runs.run(j)[0] for j in range(len(runs))] if hasattr(runs, "run") else [r for r, _ in runs]
+    ex = [[x - f for x, f in zip(r, rf)] for r in series]
+    sharpes = []
+    for e in ex:
+        n = len(e)
+        sd = None
+        if n >= 2:
+            m = sum(e) / n
+            sd = math.sqrt(sum((x - m) ** 2 for x in e) / (n - 1))
+        sharpes.append(m / sd * math.sqrt(ANN) if sd else None)
+    out = {"n": len(combos), "params": combos, "sharpe_ann": sharpes, "n_obs": len(rf), "periods_per_year": ANN}
+    if len(ex) < 2:
+        out["pbo"] = {"value": None, "reason": {"pt": "uma configuração só: não há escolha a avaliar",
+                                                "en": "a single configuration: no selection to assess"}}
+        return out
+    try:
+        out["pbo"] = overfit.pbo_cscv(list(zip(*ex)), WF_PBO_BLOCKS)
+    except ValueError as e:
+        out["pbo"] = {"value": None, "reason": {"pt": str(e), "en": str(e)}}
+    return out
 
 
 def _wf_runs(dates, c, o, cash_r, cdi_idx, rule_sets, regime, sigma, side, vt, cap, start, sim_kw) -> list[tuple]:

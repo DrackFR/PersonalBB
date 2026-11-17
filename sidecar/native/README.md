@@ -18,10 +18,13 @@ One Rust file per worker module, each behind a Cargo feature of the same name (a
 | `dcfmc.rs` | `dcfmc_value`, `dcfmc_simulate` (draws with `pyrand.rs`), `dcfmc_summary` | `statistics.stdev` / `fmean` (exact-fraction arithmetic), tornado glue |
 | `risk.rs` | `risk_analyse_core`, `risk_cov_matrix`, `risk_corr`, `risk_euler`, `risk_align`, `risk_common_dates`, `risk_n_since`, `RiskSpans.z`, `risk_garch_core`, `risk_sample_z` | `NormalDist`, `stats.regress`, `performance.*`, holdings, handlers |
 | `backtest.rs` | `backtest_simulate`, `backtest_metrics`, `backtest_schedule`, `backtest_on_calendar`, `backtest_yearly`, `backtest_sample_var` | optimiser calls, screens, handlers |
-| `rulebt.rs` | `rulebt_sma`, `_log_returns`, `_ewma_sigma`, `_refit_points`, `_garch_paths`, `_clip_bounds`, `_forward_states`, `_directions`, `_targets`, `_simulate`, `_sortino`, `_held_stats`, `_hist`, `_mc_paths`, `rulebt_wf_runs` / `RulebtWfRuns.select` | bars, cache, parsing, rule text, dict assembly |
+| `rulebt.rs` | `rulebt_sma`, `_log_returns`, `_ewma_sigma`, `_refit_points`, `_garch_paths`, `_clip_bounds`, `_forward_states`, `_directions`, `_targets`, `_simulate`, `_sortino`, `_held_stats`, `_hist`, `_mc_paths`, `rulebt_wf_runs` / `RulebtWfRuns.select` / `RulebtWfRuns.trials` (walk-forward trials: Sharpe per configuration, PBO via `overfit.rs`) | bars, cache, parsing, rule text, dict assembly |
+| `overfit.rs` | `overfit_moments` (behind `psr`, `min_track_record`, `deflated_sharpe`, `analyse`), `overfit_pbo_cscv` (block sums, seeded split sample, CSCV loop, degradation) | `NormalDist` cdf / inv_cdf, `expected_max_sharpe`, route parsing and readings |
+| `atlas.rs` | `atlas_ols` = twin of `nefin.ols` (with `optimiser.inverse` / `solve`, `nefin.newey_west`, `nw_lags`), routed from `atlas._ols`; `False` where `nefin.ols` returns None | `scenarios.align` / `resample_last` (dates, dicts), phase and sector tables, `statistics.median` |
+| `factorbench.rs` | `factorbench_stats` = `factorbench.factor_stats` (`ranks`, `pearson` with `math.fsum`, `spearman`, `buckets`, turnover, rank autocorrelation), routed from `factorbench._kernel` | summaries, overfitting glue, data loading |
 
-Shared: `pyfloat.rs` (CPython float semantics), `pyrand.rs` (twin of `random.Random(int seed)`: `random`, `gauss`,
-`randrange`, same stream draw for draw). Some kernels are exported and parity-tested but not routed, because the list
+Shared: `pyfloat.rs` (CPython float semantics: `py_sum`, `py_fsum` = `math.fsum`, `py_fpow` = `float_pow`), `pyrand.rs`
+(twin of `random.Random(int seed)`: `random`, `gauss`, `randrange`, `sample(range(n), k)`, same stream draw for draw). Some kernels are exported and parity-tested but not routed, because the list
 conversion costs more than the Python code at realistic sizes (single-value helpers such as `garch_quantile`,
 `risk_span_sigma`, `dcf_project`, `calendar_br_is_business_day`); the module's Python file says which.
 
@@ -31,6 +34,16 @@ through `techind.run_study` 172 → 5.1 ms; `perfstats.rolling` 103 → 10.7 ms;
 Carlo (2,000 draws) 23.5 → 1.5 ms; `risk.analyse` (20 tickers) 108 → 47 ms; `backtest.simulate` (20 tickers)
 4.9 → 1.8 ms; `garch.fit` 87 → 3.8 ms; `regimes.fit` k = 4 ≈ 900 → 9.8 ms; RBT run with HMM + GARCH vol target, Monte
 Carlo and walk-forward 5.5 s → 0.19 s.
+
+N04 (2026-11-17, same PC, Python → Rust including the list conversion): `overfit.pbo_cscv` 1,000 rows × 200
+configurations × 16 blocks 440 → 18 ms (2,520 × 50: 392 → 16 ms; 5,000 × 100 × 12: 417 → 32 ms); `overfit.moments`
+2,520 returns 0.93 → 0.22 ms; `overfit.analyse` with a 1,000 × 200 matrix 456 → 20 ms; ATLAS regressions, 60 names ×
+2,520 days, daily 4.0 s → 0.58 s and weekly 0.85 → 0.37 s (the rest is `scenarios.align`, Python dates); factor bench
+`factor_stats`, 8 signals × 120 months × 150 names × 4 horizons 809 → 88 ms; RBT walk-forward trials (144
+configurations × 2,520 days: Sharpe per configuration + PBO) 521 → 24 ms. Measured and left in Python (the conversion
+eats the gain or the work is dict/str/datetime bound): `qrank.score` (150 names × 16 metrics 9.7 ms, of which the
+numeric part 2.7 ms, `rank_rows` 1.2 ms), `krnsx.tone_series` (32 ms, `krns.bank_tone` datetime parsing),
+`krnsx.reactions` 0.4 ms, `argos.price_facts` 0.05 ms, `forensic.compute` 1.1 ms (12 years).
 
 ## Rules
 

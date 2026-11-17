@@ -9,7 +9,10 @@ What runs in Rust (each twin is bit-identical to its Python code, which stays th
     over longer spans), bonds (float present value, yield bisection, day counts);
   - dcf (sensitivity grids, reverse-DCF solves), dcfmc (the Monte Carlo draws, with pyrand.rs = random.Random);
   - risk (covariance, Euler, VaR/ES cores), backtest (simulate, metrics, schedule), rulebt (indicators, HMM forward
-    filter, simulate, Monte Carlo paths, walk-forward grid).
+    filter, simulate, Monte Carlo paths, walk-forward grid);
+  - overfit (sample moments behind PSR / MinTRL / DSR, PBO by CSCV with the seeded split sample = random.sample),
+    atlas (the joint OLS with Newey–West errors, twin of nefin.ols), factorbench (factor_stats: rank ICs, quantile
+    portfolios, turnover, rank autocorrelation).
 One Rust file per module in sidecar/native/src; sidecar/native/README.md lists what is routed and what stays in
 Python (I/O, handlers, Decimal and statistics.* arithmetic, rounding, dict assembly). A kernel returns None for
 input it cannot twin exactly (ints in a float series, NaN reaching a sort, …) and the Python code then answers.
@@ -24,7 +27,7 @@ import os
 import threading
 from contextlib import contextmanager
 
-ABI_VERSION = 3  # must equal ABI_VERSION in sidecar/native/src/lib.rs
+ABI_VERSION = 4  # must equal ABI_VERSION in sidecar/native/src/lib.rs
 
 _lock = threading.Lock()
 _loaded = False

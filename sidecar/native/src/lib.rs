@@ -43,9 +43,15 @@ mod risk;
 mod backtest;
 #[cfg(feature = "rulebt")]
 mod rulebt;
+#[cfg(feature = "overfit")]
+mod overfit;
+#[cfg(feature = "atlas")]
+mod atlas;
+#[cfg(feature = "factorbench")]
+mod factorbench;
 
 /// Bumped whenever a signature or a result changes; `native.py` refuses a build with another value.
-const ABI_VERSION: u32 = 3;
+const ABI_VERSION: u32 = 4;
 
 #[pymodule]
 mod _pbbnative {
@@ -78,6 +84,12 @@ mod _pbbnative {
         super::backtest::register(m)?;
         #[cfg(feature = "rulebt")]
         super::rulebt::register(m)?;
+        #[cfg(feature = "overfit")]
+        super::overfit::register(m)?;
+        #[cfg(feature = "atlas")]
+        super::atlas::register(m)?;
+        #[cfg(feature = "factorbench")]
+        super::factorbench::register(m)?;
         Ok(())
     }
 }

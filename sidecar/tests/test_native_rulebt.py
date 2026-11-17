@@ -397,6 +397,18 @@ class EngineTest(Parity):
                    {"rules": rules | {"ma": None}, "wf": True, "mc": 0}, {"cost": 0.0, "slip": 0.0, "mc": 100, "block": 5}):
             self.run_both(1500, self.cfg(**kw))
 
+    def test_walk_forward_trials(self):
+        """walk_forward.trials (every grid configuration as a trial for overfit.py) is the same on both paths."""
+        rules = self.cfg()["rules"]
+        got = self.run_both(1500, self.cfg(rules=rules | {"mom": 6}, mc=0))
+        tr = got[1]["walk_forward"]["trials"]
+        self.assertEqual(tr["n"], 36)
+        self.assertEqual(len(tr["params"]), 36)
+        self.assertEqual(len(tr["sharpe_ann"]), 36)
+        self.assertEqual(tr["n_obs"], tr["pbo"]["n_rows"])
+        self.assertEqual(tr["pbo"]["n_configs"], 36)
+        self.assertTrue(0 <= tr["pbo"]["value"] <= 1)
+
     def test_run_short_history_raises_alike(self):
         self.run_both(300, self.cfg(rules=self.cfg()["rules"] | {"ma": (50, 250)}))
 
@@ -437,7 +449,7 @@ class EngineTest(Parity):
         cash = [0.0] + [0.0004] * 1499
         idx = cdi_index(1500)
         refs = ["_sma", "_log_returns", "_ewma_sigma", "_directions", "_targets", "_simulate", "_sortino", "_held_stats",
-                "_mc_paths", "_hist_py", "_wf_runs", "_wf_select"]
+                "_mc_paths", "_hist_py", "_wf_runs", "_wf_select", "_wf_trials"]
         boom = {name: mock.patch.object(R, name, side_effect=AssertionError(name)) for name in refs}
         for p in boom.values():
             p.start()

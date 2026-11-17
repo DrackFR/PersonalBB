@@ -25,7 +25,9 @@ moves at the regression frequency over the window). Now: each factor's last 1-mo
 implied move of each stock for that move (β × move), and the cycle phase in force.
 
 Cost: one quantdata.series per name (cached 12 h each, 6 in parallel), five factor series (cached by their modules), the
-CLI (FRED, cached), the CDI (BCB SGS 12) and the index members (B3, cached 6 h); the regressions are microseconds. A cold
+CLI (FRED, cached), the CDI (BCB SGS 12) and the index members (B3, cached 6 h). The regressions run through the Rust
+twin of nefin.ols when the extension is built (_ols; 60 names × 10 years daily: 4.0 s in Python, 0.6 s with it, the
+rest being scenarios.align). A cold
 run over 40 names is bounded by the 40 price histories (~20–60 s on a cold cache, seconds once the series are cached);
 the assembled payload is cached ATLAS_TTL per universe/country/window/frequency/day.
 """
@@ -36,7 +38,7 @@ import time
 from datetime import date, timedelta
 from statistics import median
 
-from . import era, scenarios
+from . import era, native, scenarios
 from .kvcache import cached
 from .stats import resample_last
 
@@ -89,17 +91,30 @@ def cdi_annual_pp(rates: dict[str, float]) -> dict[str, float]:
     return {d: ((1 + r) ** 252 - 1) * 100 for d, r in rates.items() if r is not None}
 
 
+def _ols(y: list[float], X: list[list[float]]) -> dict | None:
+    """nefin.ols through its Rust twin (native/src/atlas.rs, ols_core) when the extension is built (native.py) and
+    the input is in its domain: the kernel returns False where nefin.ols returns None, and None to decline (then
+    nefin.ols answers). nefin.ols, optimiser.inverse / solve and nefin.newey_west are the reference: change them
+    together with atlas.rs; test_native_atlas checks that they agree exactly."""
+    from .nefin import ols
+    nat = native.module()
+    if nat is not None:
+        out = nat.atlas_ols(y, X)
+        if out is not None:
+            return out or None
+    return ols(y, X)
+
+
 def regress(y_levels: dict[str, float], levels: dict[str, dict[str, float]], keep: list[str], freq: str, since: str) -> dict:
     """Joint OLS of the stock's returns on the factor moves (scenarios.align: common dates, resampled; rate factor
     'DI' as differences, the rest as returns). {ok: True, …} or {ok: False, reason: {pt, en}, n}."""
-    from .nefin import ols
     dates, y, xs = scenarios.align(y_levels, {k: levels[k] for k in keep}, freq, since)
     n = len(dates)
     if n < MIN_OBS[freq]:
         return {"ok": False, "n": n, "reason": {"pt": f"poucas observações em comum ({n}; mínimo {MIN_OBS[freq]})",
                                                 "en": f"too few common observations ({n}; minimum {MIN_OBS[freq]})"}}
     X = [[1.0] + [xs[k][i] for k in keep] for i in range(n)]
-    r = ols(y, X)
+    r = _ols(y, X)
     if r is None:
         return {"ok": False, "n": n, "reason": {"pt": "regressão singular (série sem variação?)",
                                                 "en": "singular regression (constant series?)"}}
