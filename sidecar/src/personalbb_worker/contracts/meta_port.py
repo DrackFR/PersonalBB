@@ -87,7 +87,9 @@ def _perf_common(payload: dict, today: date, stats: bool) -> dict:
     if unpriced:
         partial.append("sem histórico de preço (valorizada pelo último preço negociado): " + ", ".join(unpriced))
     if excluded:
-        partial.append("lançamentos fora de BRL excluídos (sem conversão cambial): " + ", ".join(excluded))
+        partial.append("lançamentos excluídos por modo ou PTAX indisponível: " + ", ".join(excluded))
+    for cur, reason in sorted((payload.get("fx_errors") or {}).items()):
+        partial.append(f"{cur}: {reason}")
     if bench and bench in errors:
         notes.append(f"benchmark {bench} indisponível: {errors[bench]}")
     mwr_why = (payload.get("metrics") or {}).get("mwr_reason") if type(payload.get("metrics")) is dict else None
@@ -126,8 +128,9 @@ def perf(path: str, payload: dict, pattern: str, today: date | None = None) -> d
         stale=c["stale"] is not None, stale_reason=c["stale"], partial=c["partial"] is not None, partial_reason=c["partial"],
         missing_values=c["missing"], missing_reason="índice sem valor no dia (base zero)" if c["missing"] else None,
         usage=meta.usage(pattern, [LEDGER_SOURCE], (path,)), notes=c["notes"],
-        portfolio=_portfolio([BASE_CURRENCY], "TWR: só lançamentos em BRL (os demais em excluded); MWR: fluxos em BRL "
-                                              "à PTAX venda de cada data",
+        portfolio=_portfolio(payload.get("currencies", [BASE_CURRENCY]),
+                             (payload.get("fx_basis") or "TWR: só lançamentos em BRL (os demais em excluded)") +
+                             "; MWR: fluxos convertidos à PTAX de cada data",
                              returns, flows, c["asof"], c["unpriced"], c["excluded"]),
         why={"frequency": "sem dados", "asof": "sem lançamentos", "published_at": "dados do usuário: sem publicação",
              "ingested_at": "calculado a partir do LEDGER e dos preços gravados"})}

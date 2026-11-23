@@ -68,6 +68,18 @@ class AttributeTest(unittest.TestCase):
               "P": {"2026-01-05": 50, "2026-01-06": 55, "2026-01-07": 55}}     # sector A, held
     sector = staticmethod(lambda t: {"X": "A", "P": "A", "Y": "B"}.get(t, "Outros"))
 
+    def test_historical_weights_and_incomplete_fallback(self):
+        hold = [{"P": 1}] * 3
+        historical = {self.days[0]: {"X": 1.0}, self.days[1]: {"Y": 1.0}}
+        result = attribute(self.days, hold, self.closes, {"X": 1.0}, self.sector, historical)
+        self.assertAlmostEqual(result["bench_ret"], 1.1 * 1.1 - 1)
+        self.assertAlmostEqual(result["totals"]["total"], result["active"])
+        self.assertEqual(result["benchmark_reconstruction"]["mode"], "historical_constituents")
+        self.assertFalse(result["benchmark_reconstruction"]["approximate"])
+        fallback = attribute(self.days, hold, self.closes, {"X": 1.0}, self.sector, {self.days[0]: {"X": 1.0}})
+        self.assertTrue(fallback["benchmark_reconstruction"]["rebalancing_omitted"])
+        self.assertIsNone(fallback["benchmark_reconstruction"]["published_bench_ret"])
+
     def test_reconstructed_benchmark_and_sum(self):
         hold = [{"P": 1, "Y": 1}, {"P": 1, "Y": 1}, {"P": 1, "Y": 1}]
         # Today's weights of one X and one Y: 12.1 / 34.1 and 22 / 34.1 → constant-quantity index 30 → 31 → 34.1.

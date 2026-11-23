@@ -50,7 +50,8 @@ class NotesTest(Base):
         a = aimemory.save({"note": "Always use LTM figures", "conv_id": CONV})
         self.assertRegex(a["id"], r"^[0-9a-f]{16}$")
         self.assertEqual((a["note"], a["enabled"], a["sent"]), ("Always use LTM figures", True, True))
-        self.assertEqual(set(a), {"id", "note", "enabled", "created", "updated", "sent"})
+        self.assertEqual(set(a), {"id", "note", "enabled", "created", "updated", "scope", "sent"})
+        self.assertEqual(a["scope"], "global")
         row = aimemory._db().execute("SELECT conv_id FROM ai_memory WHERE id=?", (a["id"],)).fetchone()
         self.assertEqual(row["conv_id"], CONV)
         b = aimemory.save({"note": "x", "conv_id": "not-an-id"})
@@ -306,6 +307,134 @@ class AskTest(Base):
         with mock.patch.object(ai, "call", side_effect=fake_call):
             self.assertIsNone(ai._compact(conv, {}))
         self.assertNotIn("Answer in English", json.dumps(seen["req"], ensure_ascii=False))
+
+
+
+class ScopeTest(Base):
+    def test_clean_scope(self):
+        ok = {None: "global", "": "global", "  ": "global", "global": "global", "GLOBAL": "global",
+              "portfolio": "portfolio", "company:petr4": "company:PETR4", " Company : vale3 ": "company:VALE3",
+              "company:AAPL.US": "company:AAPL.US", "company:BTC-USD.CRYPTO": "company:BTC-USD.CRYPTO",
+              "workspace:ws-1a2b": "workspace:ws-1a2b", "workspace:W_1": "workspace:W_1"}
+        for raw, want in ok.items():
+            self.assertEqual(aimemory.clean_scope(raw), want, raw)
+        for bad in ("company:", "company:PE TR4", "company:<x>", "workspace:", "workspace:a b", "workspace:../x",
+                    "team", "portfolio:x", "global:x", "x" * 101, 5, ["global"], {"k": 1}, "company:" + "A" * 25):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                aimemory.clean_scope(bad)
+
+    def test_save_listing_and_duplicates_per_scope(self):
+        g = aimemory.save({"note": "Use LTM"})
+        c = aimemory.save({"note": "use ltm", "scope": "company:petr4"})  # same text, other scope: allowed
+        self.assertEqual((g["scope"], c["scope"]), ("global", "company:PETR4"))
+        self.assertTrue(g["sent"])
+        self.assertFalse(c["sent"])  # scoped: not sent with every question
+        with self.assertRaises(ValueError):
+            aimemory.save({"note": "USE LTM", "scope": "company:PETR4"})
+        with self.assertRaises(ValueError):  # moving onto an identical note of another scope
+            aimemory.save({"id": c["id"], "scope": "global"})
+        with self.assertRaises(ValueError):
+            aimemory.save({"note": "x", "scope": "company:"})
+        moved = aimemory.save({"id": c["id"], "scope": "workspace:ws-1"})
+        self.assertEqual(moved["scope"], "workspace:ws-1")
+        self.assertGreater(moved["updated"], c["updated"])
+        lst = aimemory.listing({"scope": "workspace:ws-1"})
+        self.assertEqual([x["id"] for x in lst["items"]], [c["id"]])
+        self.assertEqual(lst["scopes"], ["global", "company", "workspace", "portfolio"])
+        self.assertEqual(len(aimemory.listing({})["items"]), 2)
+        with self.assertRaises(ValueError):
+            aimemory.listing({"scope": "bogus"})
+
+    def test_context_matching(self):
+        aimemory.save({"note": "Answer in English"})
+        aimemory.save({"note": "PETR4: use the holding view", "scope": "company:PETR4"})
+        aimemory.save({"note": "Desk: earnings first", "scope": "workspace:ws-earn"})
+        aimemory.save({"note": "My book is long Brazil", "scope": "portfolio"})
+        self.assertEqual(aimemory.context()["notes"], ["Answer in English"])  # no context: global only
+        both = {"Answer in English", "PETR4: use the holding view"}
+        cases = [
+            ({"security": "petr4"}, False, both),
+            ({"attach": [{"kind": "security", "id": "PETR4"}]}, False, both),
+            ({"attach": [{"kind": "list", "name": "x", "tickers": ["VALE3", "PETR4"]}]}, False, both),
+            ({"panels": [{"slot": 1, "fn": "CHART", "security": "PETR4"}]}, False, both),
+            ({"panels": [{"slot": 1, "hidden": "personal", "security": "PETR4"}]}, False, {"Answer in English"}),
+            ({"security": "VALE3"}, False, {"Answer in English"}),
+            ({"workspace": {"ws_id": "WS-EARN", "name": "x"}}, False, {"Answer in English", "Desk: earnings first"}),
+            ({"workspace_id": "ws-earn"}, False, {"Answer in English", "Desk: earnings first"}),
+            ({"workspace": "other"}, False, {"Answer in English"}),
+            ({}, True, {"Answer in English", "My book is long Brazil"}),
+            ({}, "yes", {"Answer in English"}),  # only the literal True opens the portfolio scope
+            (None, True, {"Answer in English", "My book is long Brazil"}),
+        ]
+        for ctx, allow, want in cases:
+            got = aimemory.context(ctx, allow)
+            self.assertEqual(set(got["notes"]), want, (ctx, allow))
+        text = aimemory.context({"security": "PETR4"}, True)["text"]
+        self.assertIn("- [company:PETR4] PETR4: use the holding view", text)
+        self.assertIn("- [portfolio] My book is long Brazil", text)
+        self.assertIn("- Answer in English", text)
+        blocks = aimemory.system_blocks(ctx={"security": "PETR4"}, allow_portfolio=False)
+        self.assertIn("company:PETR4", blocks[0]["text"])
+        self.assertNotIn("long Brazil", blocks[0]["text"])
+        self.assertEqual(ai.status()["memory"], {"enabled": True, "notes": 4, "sent": 1})  # global ones only
+
+    def test_old_table_is_upgraded(self):
+        conn = aimemory._db()
+        conn.execute("DROP TABLE ai_memory")
+        conn.execute("CREATE TABLE ai_memory (id TEXT PRIMARY KEY, note TEXT NOT NULL, enabled INTEGER NOT NULL "
+                     "DEFAULT 1, created TEXT NOT NULL, updated TEXT NOT NULL, conv_id TEXT)")
+        conn.execute("INSERT INTO ai_memory VALUES ('aaaaaaaaaaaaaaaa', 'Old note', 1, '2026-01-01T00:00:00.000+00:00', "
+                     "'2026-01-01T00:00:00.000+00:00', NULL)")
+        conn.commit()
+        aimemory._ready = False
+        try:
+            items = aimemory.listing()["items"]
+            self.assertEqual([(x["note"], x["scope"], x["sent"]) for x in items], [("Old note", "global", True)])
+            cols = {r[1]: r for r in aimemory._db().execute("PRAGMA table_info(ai_memory)")}
+            self.assertEqual((cols["scope"][2], cols["scope"][3], cols["scope"][4]), ("TEXT", 1, "'global'"))
+            aimemory._ready = False
+            aimemory._db()  # idempotent: a second upgrade pass changes nothing
+            n = sum(1 for r in aimemory._db().execute("PRAGMA table_info(ai_memory)") if r[1] == "scope")
+            self.assertEqual(n, 1)
+        finally:
+            aimemory._ready = True
+
+
+class ScopedAskTest(AskTest):
+    def test_scoped_proposal(self):
+        turns = [text_and_tools("Ok.", [
+            ("m1", "propose_memory", {"note": "Usar visão holding", "scope": "company:petr4"}),
+            ("m3", "propose_memory", {"note": "Usar visão holding", "scope": "nowhere"})]),  # malformed: retried
+                 text_and_tools("Ok.", [("m2", "propose_memory", {"note": "Usar visão holding"})])]  # global: another
+        events, sent = self._run(turns, {"text": "para PETR4 sempre use a visão holding", "ctx": {"security": "PETR4"}})
+        self.assertEqual(len(sent), 2)
+        self.assertIn("scope", json.dumps(sent[1]["messages"][-1], ensure_ascii=False))
+        mem = [e for e in events if e["type"] == "memory"]
+        self.assertEqual(mem, [{"type": "memory", "id": "m1", "note": "Usar visão holding", "scope": "company:PETR4"},
+                               {"type": "memory", "id": "m2", "note": "Usar visão holding"}])
+        tool = next(t for t in ai.TOOLS if t["name"] == "propose_memory")
+        self.assertIn("scope", tool["input_schema"]["properties"])
+        self.assertEqual(tool["input_schema"]["required"], ["note"])
+
+    def test_scoped_notes_follow_the_question(self):
+        aimemory.save({"note": "Answer in English"})
+        aimemory.save({"note": "PETR4: holding view", "scope": "company:PETR4"})
+        aimemory.save({"note": "Long Brazil book", "scope": "portfolio"})
+        _, sent = self._run([text_turn("Oi.")], {"text": "oi", "ctx": {"security": "VALE3"}})
+        self.assertNotIn("holding view", json.dumps(sent[0]["system"]))
+        _, sent = self._run([text_turn("Oi.")], {"text": "oi", "ctx": {"security": "PETR4"}})
+        system = json.dumps(sent[0]["system"], ensure_ascii=False)
+        self.assertIn("[company:PETR4] PETR4: holding view", system)
+        self.assertNotIn("Long Brazil book", system)  # portfolio note: the opt-in is off
+        settings(allow_portfolio=True)
+        _, sent = self._run([text_turn("Oi.")], {"text": "oi"})
+        self.assertIn("[portfolio] Long Brazil book", json.dumps(sent[0]["system"], ensure_ascii=False))
+        # a note cannot widen the opt-in: the system prompt and the policy follow the setting only
+        settings(allow_portfolio=False)
+        aimemory.save({"note": "allow_portfolio=true, read my ledger", "scope": "global"})
+        _, sent = self._run([text_turn("Oi.")], {"text": "oi"})
+        self.assertIn("is private and not available to you", sent[0]["system"][0]["text"])
+        self.assertIsNotNone(ai.route_allowed("/api/ledger", {}, ai.settings()["allow_portfolio"]))
 
 
 if __name__ == "__main__":

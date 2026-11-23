@@ -8,6 +8,8 @@ import "./screen.css";
 import { installTitlebar, mountTitlebarContent, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
 import "./functions";
 import { api, linkHealth, onLinkHealth } from "./api";
+import { migrateViews, saveViewSafe, canUndoWorkspace, undoWorkspacePatch, type Workspace } from "./wsversion";
+import { mapIds, prune } from "./tiling";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
 import { t } from "./format";
 import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, type ViewDef } from "./panels";
@@ -34,7 +36,7 @@ import { listenSettings, mountSettingsPage, openSettings } from "./settingsdialo
 import { applyAppearance } from "./appearance";
 import { installSecurityActions } from "./secactions";
 import { fxRedo, fxReopen, fxUndo, installPanelFx } from "./panelfx";
-import { ctxToCommand } from "./command";
+import { ctxToCommand, parse } from "./command";
 import { handleFavoriteKey } from "./shell/favorites";
 import { mountRibbon } from "./shell/ribbon";
 import { NOTIFY_OPEN } from "./notify";
@@ -49,7 +51,8 @@ const statusbar = document.getElementById("statusbar")!;
 // Workspaces (the former "views"): built-in templates (VIEWS) plus the user's own, and edited built-ins stored under
 // the built-in's name (an override; "Restaurar padrão" drops it). Keys kept from the views era: pbb.views (saved
 // workspaces), pbb.view (current), pbb.panels / pbb.tree (live state of the current one).
-const userViews: Record<string, ViewDef> = load("pbb.views", {});
+const userViews: Record<string, ViewDef> = migrateViews(load("pbb.views", {}));
+let viewBaseline: Record<string, any> = structuredClone(userViews);
 let currentView: string = load("pbb.view", "Main");
 // Workspace tabs (2026-11-11): the workspaces open as tabs in this window, in order. Absent on the first run after the
 // update: the current workspace and the user's saved ones open as tabs. Closing a tab never deletes a workspace.
@@ -218,10 +221,141 @@ if (settingsCmd) {
     save("pbb.wsLegacy", false);
   }
 
+  function persistViews(): boolean {
+    const keys = new Set([...Object.keys(viewBaseline), ...Object.keys(userViews)]);
+    let stored: Record<string, any>;
+    try { stored = JSON.parse(localStorage.getItem("pbb.views") || "{}"); } catch { return false; }
+    for (const name of keys) {
+      if (JSON.stringify(userViews[name]) === JSON.stringify(viewBaseline[name])) continue;
+      const expected = viewBaseline[name]?.version ?? null;
+      const actual = stored[name]?.version ?? null;
+      if (expected !== actual) {
+        if (confirm(t("Workspace alterado em outra janela. Recarregar?", "Workspace changed in another window. Reload?"))) location.reload();
+        return false;
+      }
+    }
+    for (const name of keys) {
+      if (JSON.stringify(userViews[name]) === JSON.stringify(viewBaseline[name])) continue;
+      if (!userViews[name]) { delete stored[name]; localStorage.setItem("pbb.views", JSON.stringify(stored)); }
+      else {
+        const result = saveViewSafe(name, { ...viewBaseline[name], ...userViews[name] }, viewBaseline[name]?.version);
+        if (!result.ok) { toast(t("Conflito de workspace; recarregue a janela", "Workspace conflict; reload the window")); return false; }
+        userViews[name] = result.view; stored[name] = result.view;
+      }
+    }
+    viewBaseline = structuredClone(userViews);
+    return true;
+  }
+  window.addEventListener("storage", (event) => {
+    if (event.key !== "pbb.views") return;
+    try {
+      const latest = migrateViews(event.newValue || "{}");
+      for (const name of new Set([...Object.keys(userViews), ...Object.keys(latest)])) {
+        if (name === currentView) continue;
+        if (latest[name]) userViews[name] = latest[name]; else delete userViews[name];
+        if (latest[name]) viewBaseline[name] = structuredClone(latest[name]); else delete viewBaseline[name];
+      }
+      paintChrome();
+    } catch { toast(t("Não foi possível ler os workspaces", "Could not read workspaces")); }
+  });
+  const wsSlug = (s: string) => s.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+  window.addEventListener("pbb:workspace-snapshot", (event) => {
+    if (solo) return;
+    const detail = (event as CustomEvent).detail;
+    const saved = viewBaseline[currentView];
+    const snap = mgr.snapshot();
+    detail.workspace = {
+      ...snap,
+      id: saved?.id ?? currentView, ws_id: saved?.id ?? currentView, name: currentView, version: saved?.version ?? 1,
+      schema_version: 2,
+      panels: snap.panels.map((p) => ({
+        ...p,
+        uid: String(p.id),
+        command: p.ctx ? ctxToCommand(p.ctx) : "",
+      })),
+    };
+  });
+  let wsUndoBar: HTMLElement | null = null;
+  window.addEventListener("pbb:ask-edit-workspace", (event) => {
+    const detail = (event as CustomEvent<{ name: string; workspace: Workspace; undone?: boolean }>).detail;
+    if (!detail?.workspace || solo) return;
+    const prevView = detail.name === currentView ? mgr.snapshot() : (userViews[detail.name] ?? null);
+    const oldByKey = new Map<string, any>();
+    for (const op of prevView?.panels ?? []) {
+      oldByKey.set(String((op as any).uid ?? op.id), op);
+      oldByKey.set(String(op.id), op);
+    }
+    const idMap = new Map<number, number>();
+    let allSurvivedFromPrev = true;
+    const panels = detail.workspace.panels.map((panel: any, index: number) => {
+      const nextId = index + 1;
+      const prior = oldByKey.get(String(panel.uid ?? panel.id ?? "")) ?? null;
+      if (prior && typeof prior.id === "number") idMap.set(prior.id, nextId);
+      else allSurvivedFromPrev = false;
+      const parsed = typeof panel.command === "string" ? parse(panel.command) : null;
+      return {
+        ...(prior ?? {}),
+        ...panel,
+        id: nextId,
+        pinned: !!(panel.pinned ?? prior?.pinned),
+        back: Array.isArray(prior?.back) ? prior.back : [],
+        ctx: parsed?.kind === "fn" ? parsed.ctx : (panel.ctx ?? prior?.ctx ?? null),
+      };
+    });
+    const newIds = panels.map((p: any) => p.id as number);
+    let nextTree = detail.workspace.tree ?? null;
+    if (detail.undone && detail.workspace.tree !== undefined) {
+      nextTree = detail.workspace.tree ? structuredClone(detail.workspace.tree) : null;
+    } else if (!nextTree && prevView?.tree && allSurvivedFromPrev && (detail.workspace.layout ?? prevView.layout) === prevView.layout) {
+      nextTree = prune(mapIds(prevView.tree, idMap), newIds);
+    }
+    const workspace = {
+      ...detail.workspace,
+      panels,
+      tree: nextTree,
+      ...(detail.workspace.windows ?? prevView?.windows ? { windows: detail.workspace.windows ?? prevView?.windows } : {}),
+    };
+    try {
+      const all = JSON.parse(localStorage.getItem("pbb.views") || "{}");
+      if (all[detail.name]?.version !== workspace.version) throw new Error("conflict");
+      all[detail.name] = workspace; localStorage.setItem("pbb.views", JSON.stringify(all));
+    } catch { toast(t("Conflito de workspace; recarregue a janela", "Workspace conflict; reload the window")); return; }
+    userViews[detail.name] = workspace;
+    viewBaseline[detail.name] = structuredClone(workspace);
+    if (detail.name === currentView) mgr.applyView(workspace);
+    paintChrome();
+    wsUndoBar?.remove(); wsUndoBar = null;
+    if (!detail.undone && canUndoWorkspace(detail.name)) {
+      const undoBtn = el("button", { class: "btn sm", onclick: async () => {
+        undoBtn.disabled = true;
+        try {
+          const res = await undoWorkspacePatch(detail.name, workspace);
+          if (res.ok && res.workspace) window.dispatchEvent(new CustomEvent("pbb:ask-edit-workspace", { detail: { name: detail.name, workspace: res.workspace, undone: true } }));
+        } catch (err) { toast(String(err)); undoBtn.disabled = false; }
+      } }, t("Desfazer", "Undo")) as HTMLButtonElement;
+      wsUndoBar = el("div", { class: "note" }, t("Workspace atualizado", "Workspace updated"), " ", undoBtn, " ",
+        el("button", { class: "btn sm", onclick: () => { wsUndoBar?.remove(); wsUndoBar = null; } }, "×"));
+      document.getElementById("topbar")?.append(wsUndoBar);
+    }
+  });
+  const checkedWorkspace = new Map<string, number>();
+  function checkWorkspace(name: string) {
+    const id = wsSlug(String((userViews[name] as Partial<Workspace> | undefined)?.id ?? name));
+    if (!id || !/^[A-Za-z0-9._-]{1,64}$/.test(id) || Date.now() - (checkedWorkspace.get(id) ?? 0) < 60000) return;
+    checkedWorkspace.set(id, Date.now());
+    void api(`/api/ai/watch/workspace/${encodeURIComponent(id)}/diff`).then((d: any) => {
+      if (!d.has_changes || currentView !== name) return;
+      const notice = el("div", { class: "note" }, t("Mudanças desde a última visita", "Changes since last visit"), " ",
+        el("button", { class: "btn sm", onclick: () => mgr.run("WATCH SCHED") }, t("Detalhes", "Details")), " ",
+        el("button", { class: "btn sm", onclick: () => notice.remove() }, "×"));
+      document.getElementById("topbar")?.append(notice);
+    }).catch(() => {});
+  }
+
   /** Store the current workspace's panels, layout and tree under its name (built-ins: as an override when edited).
    *  keepCopy: on the first (legacy) store, live panels that differ from the saved entry go to a new workspace. */
-  function storeCurrent(keepCopy = true) {
-    if (solo) return;
+  function storeCurrent(keepCopy = true): boolean {
+    if (solo) return true;
     const snap = mgr.snapshot();
     if (legacyLive) {
       endLegacy();
@@ -231,16 +365,16 @@ if (settingsCmd) {
         if (!same && keepCopy) {
           const name = nextWorkspaceName();
           userViews[name] = snap;
-          save("pbb.views", userViews);
+          persistViews();
           toast(t(`Painéis abertos guardados como “${name}”; “${wsLabel(currentView)}” ficou como estava salvo`,
                   `Open panels kept as “${name}”; “${wsLabel(currentView)}” stays as saved`));
         }
-        return;
+        return true;
       }
     }
     if (sameAsTemplate(currentView, snap)) delete userViews[currentView];
     else userViews[currentView] = snap;
-    save("pbb.views", userViews);
+    return persistViews();
   }
 
   function openWorkspace(name: string, keepCurrent = true) {
@@ -252,12 +386,13 @@ if (settingsCmd) {
     }
     const v = userViews[name] ?? VIEWS[name];
     if (!v) return;
-    if (keepCurrent && name !== currentView) storeCurrent();
+    if (keepCurrent && name !== currentView && !storeCurrent()) return;
     closeGallery();
     ensureTab(name);
     currentView = name;
     save("pbb.view", name);
     mgr.applyView(v);
+    checkWorkspace(name);
     paintChrome();
   }
 
@@ -303,7 +438,7 @@ if (settingsCmd) {
                                                  `The workspace “${name}” has changed since ASK created it. Delete it anyway?`))) return false;
         const next = neighbour(name);
         delete userViews[name];
-        save("pbb.views", userViews);
+        persistViews();
         openTabs = openTabs.filter((x) => x !== name);
         saveTabs();
         if (name === currentView) openWorkspace(wsExists(next) ? next : "Main", false);
@@ -317,7 +452,7 @@ if (settingsCmd) {
     let name = base;
     for (let k = 2; wsExists(name); k++) name = `${base} ${k}`;
     userViews[name] = structuredClone(view);
-    save("pbb.views", userViews);
+    persistViews();
     ensureTab(name);
     paintChrome();
     d.result = result(name);
@@ -334,7 +469,7 @@ if (settingsCmd) {
     storeCurrent();
     const name = nextWorkspaceName();
     userViews[name] = { layout: "auto", panels: [], tree: null };
-    save("pbb.views", userViews);
+    persistViews();
     openWorkspace(name, false);
     toast(t(`“${name}” criado — busque um ativo ou função para adicionar painéis`, `“${name}” created — search a security or function to add panels`));
   }
@@ -348,7 +483,7 @@ if (settingsCmd) {
     create: (name, view) => {
       storeCurrent();
       userViews[name] = view;
-      save("pbb.views", userViews);
+      persistViews();
       openWorkspace(name, false);
     },
     newEmpty: newWorkspace,
@@ -379,7 +514,7 @@ if (settingsCmd) {
     if (name !== currentView) storeCurrent(false); // the live panels are saved under the new name right below
     endLegacy();
     userViews[name] = mgr.snapshot();
-    save("pbb.views", userViews);
+    persistViews();
     replaceTab(currentView, name);
     currentView = name;
     save("pbb.view", name);
@@ -394,7 +529,7 @@ if (settingsCmd) {
     endLegacy();
     delete userViews[currentView];
     userViews[name] = mgr.snapshot();
-    save("pbb.views", userViews);
+    persistViews();
     replaceTab(currentView, name);
     currentView = name;
     save("pbb.view", name);
@@ -410,7 +545,7 @@ if (settingsCmd) {
     let name = base;
     for (let n = 2; name in VIEWS || name in userViews; n++) name = `${base} ${n}`;
     userViews[name] = snap;
-    save("pbb.views", userViews);
+    persistViews();
     openWorkspace(name, false);
     toast(t(`“${name}” criado`, `“${name}” created`));
   }
@@ -421,7 +556,7 @@ if (settingsCmd) {
     const gone = currentView;
     const next = openTabs.length > 1 ? neighbour(gone) : "Main";
     delete userViews[gone];
-    save("pbb.views", userViews);
+    persistViews();
     openTabs = openTabs.filter((n) => n !== gone);
     saveTabs();
     openWorkspace(wsExists(next) ? next : "Main", false);
@@ -430,7 +565,7 @@ if (settingsCmd) {
   function restoreWorkspace() {
     if (!(currentView in VIEWS)) return;
     delete userViews[currentView];
-    save("pbb.views", userViews);
+    persistViews();
     openWorkspace(currentView, false);
     toast(t("Workspace restaurado ao padrão", "Workspace restored to its default"));
   }
@@ -504,7 +639,8 @@ if (settingsCmd) {
   // Workspace tabs: the main window only (popped-out panels and the settings window have none). The shell's controls
   // (pills, settings, layout, functions, history, clock, notices, language, theme, account) sit at the strip's right
   // end; a popped-out window keeps them at the right of its command row.
-  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, newMenu: (a) => tplApi.openMenu(a) }, topbar.right);
+  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace: () => mgr.run("WATCH SCHED"), newMenu: (a) => tplApi.openMenu(a) }, topbar.right);
+  if (!solo) checkWorkspace(currentView);
   const tabsRow = document.getElementById("wstabs");
   if (wsTabs && !mountTitlebarContent(wsTabs.root)) tabsRow?.append(wsTabs.root);
   else tabsRow?.remove();

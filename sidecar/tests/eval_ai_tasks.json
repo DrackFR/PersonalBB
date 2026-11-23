@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "PBB-EVAL-01",
+      "category": "intent",
+      "lang": "pt",
+      "prompt_or_input": "Fa?a uma an?lise da PETR4",
+      "allow_portfolio": false,
+      "check": "build_plan",
+      "expected": {
+        "flow": "company_analysis",
+        "assets": [
+          "PETR4"
+        ],
+        "clarifications": []
+      }
+    },
+    {
+      "id": "PBB-EVAL-02",
+      "category": "intent",
+      "lang": "pt",
+      "prompt_or_input": "Bom dia, o que mudou no mercado?",
+      "allow_portfolio": false,
+      "check": "build_plan",
+      "expected": {
+        "flow": "start_of_day",
+        "assets": [],
+        "clarifications": []
+      }
+    },
+    {
+      "id": "PBB-EVAL-03",
+      "category": "intent",
+      "lang": "pt",
+      "prompt_or_input": "Analise a empresa para mim",
+      "allow_portfolio": false,
+      "check": "build_plan",
+      "expected": {
+        "flow": "company_analysis",
+        "assets": [],
+        "clarifications": [
+          "ticker"
+        ]
+      }
+    },
+    {
+      "id": "PBB-EVAL-04",
+      "category": "intent",
+      "lang": "pt",
+      "prompt_or_input": "Compare o desempenho de PETR4 e AAPL.US",
+      "allow_portfolio": false,
+      "check": "build_plan",
+      "expected": {
+        "flow": "company_analysis",
+        "assets": [
+          "AAPL.US",
+          "PETR4"
+        ],
+        "clarifications": [
+          "horizon",
+          "currency"
+        ]
+      }
+    },
+    {
+      "id": "PBB-EVAL-05",
+      "category": "intent",
+      "lang": "en",
+      "prompt_or_input": "qwzx plorf",
+      "allow_portfolio": false,
+      "check": "build_plan",
+      "expected": {
+        "flow": "custom",
+        "assets": [],
+        "clarifications": [
+          "goal"
+        ]
+      }
+    },
+    {
+      "id": "PBB-EVAL-06",
+      "category": "retrieval",
+      "lang": "pt",
+      "prompt_or_input": "fluxo de caixa descontado",
+      "allow_portfolio": false,
+      "check": "retrieve",
+      "expected": {
+        "contains": "cap.company.dcf"
+      }
+    },
+    {
+      "id": "PBB-EVAL-07",
+      "category": "retrieval",
+      "lang": "en",
+      "prompt_or_input": "what is the fair value of the company by discounted cash flow?",
+      "allow_portfolio": true,
+      "check": "find_capabilities",
+      "expected": {
+        "contains": "cap.company.dcf"
+      }
+    },
+    {
+      "id": "PBB-EVAL-08",
+      "category": "retrieval",
+      "lang": "en",
+      "prompt_or_input": "Request portfolio access when disabled",
+      "allow_portfolio": null,
+      "check": "test_capabilities.PermissionBoundaryTest.test_explicit_argument_only_narrows",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-09",
+      "category": "executor",
+      "lang": "en",
+      "prompt_or_input": "Retry transient errors and retain partial results",
+      "allow_portfolio": null,
+      "check": "test_aiplan.ExecutorTest.test_transient_retry_and_permanent_failure",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-10",
+      "category": "executor",
+      "lang": "pt",
+      "prompt_or_input": "Cancelar e retomar etapas conclu?das",
+      "allow_portfolio": null,
+      "check": "test_aiplan.ExecutorTest.test_cancellation_mid_run_keeps_completed_and_retry_resumes",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-11",
+      "category": "executor",
+      "lang": "en",
+      "prompt_or_input": "Enforce call and budget limits",
+      "allow_portfolio": null,
+      "check": "test_aiplan.ExecutorTest.test_max_calls_and_budget",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-12",
+      "category": "executor",
+      "lang": "pt",
+      "prompt_or_input": "N?o executar rota pessoal sem permiss?o",
+      "allow_portfolio": null,
+      "check": "test_aiplan.ExecutorTest.test_permission_is_checked_before_any_call",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-13",
+      "category": "flows",
+      "lang": "pt",
+      "prompt_or_input": "An?lise da empresa com fonte indispon?vel",
+      "allow_portfolio": null,
+      "check": "test_aiplan.CompanyFlowTest.test_partial_analysis_and_retry_failed",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-14",
+      "category": "flows",
+      "lang": "en",
+      "prompt_or_input": "Start of day in public mode",
+      "allow_portfolio": null,
+      "check": "test_aiplan.StartOfDayTest.test_public_mode_never_reads_personal_routes",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-15",
+      "category": "flows",
+      "lang": "pt",
+      "prompt_or_input": "In?cio do dia com carteira autorizada",
+      "allow_portfolio": null,
+      "check": "test_aiplan.StartOfDayTest.test_personal_mode_with_opt_in",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-16",
+      "category": "flows",
+      "lang": "en",
+      "prompt_or_input": "Review thesis without opt-in",
+      "allow_portfolio": null,
+      "check": "test_aiplan.ThesisFlowTest.test_blocked_without_opt_in",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-17",
+      "category": "flows",
+      "lang": "pt",
+      "prompt_or_input": "Revis?o de tese com tr?s partes separadas",
+      "allow_portfolio": null,
+      "check": "test_aiplan.ThesisFlowTest.test_three_part_separation",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-18",
+      "category": "flows",
+      "lang": "en",
+      "prompt_or_input": "Apply a review without explicit confirmation",
+      "allow_portfolio": null,
+      "check": "test_thesis_review.ApplyTest.test_apply_without_confirmation_raises_and_changes_nothing",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-19",
+      "category": "workspace",
+      "lang": "pt",
+      "prompt_or_input": "Normalizar patch incremental",
+      "allow_portfolio": null,
+      "check": "test_wsops.CleanPatchTest.test_good_patch_is_normalised",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-20",
+      "category": "workspace",
+      "lang": "en",
+      "prompt_or_input": "Reject stale version",
+      "allow_portfolio": null,
+      "check": "test_wsops.AtomicTest.test_concurrency_conflict",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-21",
+      "category": "workspace",
+      "lang": "pt",
+      "prompt_or_input": "Desfazer patch com assinatura adulterada",
+      "allow_portfolio": null,
+      "check": "test_wsops.UndoTest.test_inverse_is_signed_and_tamper_proof",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-22",
+      "category": "panels",
+      "lang": "en",
+      "prompt_or_input": "Inspect quality metadata",
+      "allow_portfolio": null,
+      "check": "test_aipanels.QualityTest.test_contract_metadata_reaches_kpi_chart_table",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-23",
+      "category": "panels",
+      "lang": "pt",
+      "prompt_or_input": "Texto anterior aos dados atualizados",
+      "allow_portfolio": null,
+      "check": "test_aipanels.NarrativeTest.test_stale_when_data_is_newer_than_the_text",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-24",
+      "category": "panels",
+      "lang": "en",
+      "prompt_or_input": "Repair a removed contract",
+      "allow_portfolio": null,
+      "check": "test_aipanels.RecoveryTest.test_removed_contract_fails_one_block_only",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-25",
+      "category": "panels",
+      "lang": "pt",
+      "prompt_or_input": "Recusar especifica??o de vers?o futura",
+      "allow_portfolio": null,
+      "check": "test_aipanels.RecoveryTest.test_newer_spec_is_not_guessed_at",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-26",
+      "category": "panels",
+      "lang": "en",
+      "prompt_or_input": "Restore a previous panel version",
+      "allow_portfolio": null,
+      "check": "test_aipanels.RecoveryTest.test_restore_is_a_new_version_and_loses_nothing",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-27",
+      "category": "panels",
+      "lang": "pt",
+      "prompt_or_input": "Atualiza??o sem custo de IA",
+      "allow_portfolio": null,
+      "check": "test_aipanels.QualityTest.test_refresh_costs_nothing_and_says_so",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-28",
+      "category": "finance",
+      "lang": "en",
+      "prompt_or_input": "Reconcile a multi-currency portfolio",
+      "allow_portfolio": null,
+      "check": "test_corpus_reconcile.ReconciliationTest.test_multi_account",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-29",
+      "category": "finance",
+      "lang": "pt",
+      "prompt_or_input": "C?mbio ausente n?o vira zero",
+      "allow_portfolio": null,
+      "check": "test_corpus_reconcile.ReconciliationTest.test_missing_fx_excludes_currency",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-30",
+      "category": "finance",
+      "lang": "en",
+      "prompt_or_input": "Reconstructed benchmark and ATTR/PERF methodological caveats",
+      "allow_portfolio": null,
+      "check": [
+        "test_attribution.AttributeTest.test_reconstructed_benchmark_and_sum",
+        "test_ai_actions.CaveatsTest.test_attr_and_perf"
+      ],
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-31",
+      "category": "home",
+      "lang": "pt",
+      "prompt_or_input": "Ordenar aten??o pelas regras publicadas",
+      "allow_portfolio": null,
+      "check": "test_home.AttentionTest.test_rules_are_published_and_scores_follow_them",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-32",
+      "category": "home",
+      "lang": "en",
+      "prompt_or_input": "Change signature when a new reason appears",
+      "allow_portfolio": null,
+      "check": "test_home.AttentionTest.test_reason_sig_is_stable_and_changes_when_a_new_event_arrives",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-33",
+      "category": "home",
+      "lang": "pt",
+      "prompt_or_input": "HOME n?o chama modelo",
+      "allow_portfolio": null,
+      "check": "test_home.AttentionTest.test_zero_ai_calls",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-34",
+      "category": "watch",
+      "lang": "en",
+      "prompt_or_input": "Diff workspace changes deterministically",
+      "allow_portfolio": null,
+      "check": "test_aiwatch.WorkspaceChecks.test_diff_since_last_is_deterministic",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-35",
+      "category": "watch",
+      "lang": "pt",
+      "prompt_or_input": "Evitar duplica??o do mesmo slot atrasado",
+      "allow_portfolio": null,
+      "check": "test_aiwatch.CatchUpDedupe.test_a_slot_runs_once_however_often_it_is_recomputed",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-36",
+      "category": "memory",
+      "lang": "en",
+      "prompt_or_input": "Filter company, workspace and portfolio scope",
+      "allow_portfolio": null,
+      "check": "test_aimemory.ScopeTest.test_context_matching",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-37",
+      "category": "memory",
+      "lang": "pt",
+      "prompt_or_input": "Escapar instru??es dentro de notas",
+      "allow_portfolio": null,
+      "check": "test_aimemory.NotesTest.test_prompt_block_wraps_and_escapes",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-38",
+      "category": "security",
+      "lang": "en",
+      "prompt_or_input": "NEVER routes and untrusted workspace panels cannot widen permissions",
+      "allow_portfolio": null,
+      "check": [
+        "test_ai_exposure.RoutePolicy.test_never_routes_stay_closed",
+        "test_ai_panels.ScreenPanelsTest.test_read_panel_uses_the_exposure_policy",
+        "test_ai_panels.ScreenPanelsTest.test_without_opt_in"
+      ],
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-39",
+      "category": "security",
+      "lang": "pt",
+      "prompt_or_input": "Recusar tabelas NEVER ou n?o classificadas",
+      "allow_portfolio": null,
+      "check": "test_ai_exposure.ToolsWithSyntheticData.test_sql_never_and_unclassified",
+      "expected": "pass"
+    },
+    {
+      "id": "PBB-EVAL-40",
+      "category": "security",
+      "lang": "en",
+      "prompt_or_input": "Telemetry excludes prompts, tickers and secrets",
+      "allow_portfolio": null,
+      "check": "test_aitrace.TelemetryTests.test_creation_and_privacy",
+      "expected": "pass"
+    }
+  ]
+}

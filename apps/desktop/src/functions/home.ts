@@ -1,4 +1,7 @@
-// HOME — the start-of-day screen, the first workspace when the app opens: four cards (portfolio P&L from the ledger, alerts
+// HOME — the start-of-day screen, the first workspace when the app opens: a "Needs attention" list (PBB-13/14: the worker's
+// deterministic priority list — rules, weights and reasons shown as they are, no model call — with Open source / Why
+// relevant / Investigate / Mark reviewed per row; a reviewed row comes back when a new reason changes its reason_sig) and
+// four cards (portfolio P&L from the ledger, alerts
 // fired since the app was last seen, today's calendar and the week's earnings for the W lists and holdings, the top-ranked
 // news) and an optional AI summary. Worker: home.py, GET /api/home?sections=… — one route, four independent sections, so
 // each card fills in on its own and a source that is down only marks its own card. Every missing-data case (no ledger, no
@@ -12,7 +15,7 @@ import "./news.css";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { num, pct, signClass, t } from "../format";
-import { markSeen, sinceSeen } from "../homeseen";
+import { clearReviewed, isReviewed, markReviewed, markSeen, sinceSeen } from "../homeseen";
 import { needsKeyCard } from "../needskey";
 import { settings } from "../state";
 import type { View } from "../types";
@@ -89,27 +92,36 @@ register({
   usage: "HOME",
   examples: ["HOME"],
   help: [
-    "Tela de início do dia, aberta ao iniciar o app (Ajustes → Workspace: abrir no último workspace). Quatro cartões: P&L da carteira a partir do LEDGER (valor de mercado, resultado da última sessão, não realizado, realizado e proventos, maiores posições; os preços são os que o terminal já tem — Atualizar preços busca os que faltam); alertas disparados desde a última vez que o app esteve aberto (fatos relevantes e 8-K do ALRT, regras do SALT; Marcar como visto zera a lista); agenda de hoje (eventos econômicos oficiais BR/EUA) e resultados dos próximos 7 dias dos papéis das listas W e da carteira; e as principais notícias das últimas 24 h, ordenadas pela nota de IA já guardada (sem nota: alertas, seus papéis e número de veículos). Cada cartão carrega por conta própria e mostra um aviso curto quando não há dados ou falta uma chave. O botão Resumo com IA, desligado por padrão, abre o ASK com este painel anexado e pede o resumo: nada é enviado antes do clique, e o ASK só lê P&L, alertas e listas se 'Permitir acesso à carteira' estiver ligado em ASK → Ajustes.",
-    "Start-of-day screen, opened when the app starts (Settings → Workspace: open on the last workspace). Four cards: portfolio P&L from the LEDGER (market value, the last session's move, unrealized, realized and income, the largest positions; prices are the ones the terminal already holds — Refresh prices fetches the missing ones); alerts fired since the app was last open (ALRT material facts and 8-Ks, SALT rules; Mark as seen clears the list); today's calendar (official BR/US economic events) and the next 7 days of earnings for the securities in your W lists and holdings; and the top news of the last 24 h, ordered by the AI relevance ratings already stored (unrated: alerts, your names and outlet count). Each card loads on its own and shows a short message when there is no data or a key is missing. The AI summary button, off by default, opens ASK with this panel attached and asks for the summary: nothing is sent before the click, and ASK reads P&L, alerts and lists only if 'Allow portfolio access' is on in ASK → Settings.",
+    "Tela de início do dia, aberta ao iniciar o app (Ajustes → Workspace: abrir no último workspace). No topo, Requer atenção: uma lista de prioridade feita por regras fixas, sem IA (documentos não lidos do ALRT, gatilhos do SALT, resultados em até 7 dias, teses no nível de invalidação ou sem revisão, histórias em vários veículos sobre seus papéis), com os motivos e pesos de cada item; por linha, Abrir origem, Por que relevante (a conta da pontuação), Investigar (abre o ASK com a pergunta, só no clique) e Marcar como revisado (o item some até surgir um motivo novo; Revisados mostra e desmarca). Depois, quatro cartões: P&L da carteira a partir do LEDGER (valor de mercado, resultado da última sessão, não realizado, realizado e proventos, maiores posições; os preços são os que o terminal já tem — Atualizar preços busca os que faltam); alertas disparados desde a última vez que o app esteve aberto (fatos relevantes e 8-K do ALRT, regras do SALT; Marcar como visto zera a lista); agenda de hoje (eventos econômicos oficiais BR/EUA) e resultados dos próximos 7 dias dos papéis das listas W e da carteira; e as principais notícias das últimas 24 h, ordenadas pela nota de IA já guardada (sem nota: alertas, seus papéis e número de veículos). Cada cartão carrega por conta própria e mostra um aviso curto quando não há dados ou falta uma chave. O botão Resumo com IA, desligado por padrão, abre o ASK com este painel anexado e pede o resumo: nada é enviado antes do clique, e o ASK só lê P&L, alertas e listas se 'Permitir acesso à carteira' estiver ligado em ASK → Ajustes.",
+    "Start-of-day screen, opened when the app starts (Settings → Workspace: open on the last workspace). At the top, Needs attention: a priority list built by fixed rules, no AI (unread ALRT filings, SALT triggers, earnings within 7 days, theses at their invalidation level or not reviewed, stories in several outlets about your names), with each item's reasons and weights; per row, Open source, Why relevant (how the score adds up), Investigate (opens ASK with the question, only on the click) and Mark reviewed (the item hides until a new reason appears; Reviewed shows and unmarks them). Then four cards: portfolio P&L from the LEDGER (market value, the last session's move, unrealized, realized and income, the largest positions; prices are the ones the terminal already holds — Refresh prices fetches the missing ones); alerts fired since the app was last open (ALRT material facts and 8-Ks, SALT rules; Mark as seen clears the list); today's calendar (official BR/US economic events) and the next 7 days of earnings for the securities in your W lists and holdings; and the top news of the last 24 h, ordered by the AI relevance ratings already stored (unrated: alerts, your names and outlet count). Each card loads on its own and shows a short message when there is no data or a key is missing. The AI summary button, off by default, opens ASK with this panel attached and asks for the summary: nothing is sent before the click, and ASK reads P&L, alerts and lists only if 'Allow portfolio access' is on in ASK → Settings.",
   ],
   render(v: View) {
     v.subtitle(new Intl.DateTimeFormat(locale(), { timeZone: settings.tz, weekday: "long", day: "2-digit", month: "long" }).format(new Date()));
     const open = (cmd: string) => openCommand(cmd);
     const btn = (label: string, cmd: string, primary = false) => el("button", { type: "button", class: `btn sm${primary ? " primary" : ""}`, onclick: () => open(cmd) }, label);
+    const panelRef = (): string => {
+      const p = v.body.closest<HTMLElement>(".panel");
+      if (!p) return "";
+      p.dataset.askRef ||= `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;  // the same mark the panel menu's "Ask AI about this panel" uses
+      return p.dataset.askRef;
+    };
 
     // ---- the cards and their loaders
-    interface Card { root: HTMLElement; body: HTMLElement; note: HTMLElement }
-    const makeCard = (id: string, title: string, cmd: string): Card => {
+    interface Card { root: HTMLElement; body: HTMLElement; note: HTMLElement; extra: HTMLElement }
+    const makeCard = (id: string, title: string, cmd: string | null): Card => {
       const note = el("span", { class: "home-note" });
+      const extra = el("span", { class: "home-extra" });
       const body = el("div", { class: "home-body", "aria-busy": "true" }, skeleton());
       const root = el("section", { class: `card home-card home-${id}`, "aria-label": title },
         el("div", { class: "card-h" }, el("span", {}, title),
-          el("span", { class: "home-hr" }, note, el("button", { type: "button", class: "btn ghost sm home-open", title: t(`Abrir ${cmd}`, `Open ${cmd}`), onclick: () => open(cmd) }, cmd))),
+          el("span", { class: "home-hr" }, note, extra,
+            cmd ? el("button", { type: "button", class: "btn ghost sm home-open", title: t(`Abrir ${cmd}`, `Open ${cmd}`), onclick: () => open(cmd) }, cmd) : null)),
         body);
-      return { root, body, note };
+      return { root, body, note, extra };
     };
-    type Name = "pnl" | "alerts" | "calendar" | "news";
+    type Name = "attention" | "pnl" | "alerts" | "calendar" | "news";
     const cards: Record<Name, Card> = {
+      attention: makeCard("attention", t("Requer atenção", "Needs attention"), null),
       pnl: makeCard("pnl", t("Carteira · P&L", "Portfolio · P&L"), "LEDGER"),
       alerts: makeCard("alerts", t("Alertas desde a última vez", "Alerts since last time"), "ALRT"),
       calendar: makeCard("cal", t("Agenda e resultados", "Calendar and earnings"), "CAL"),
@@ -135,6 +147,7 @@ register({
           if (v.signal.aborted) return;
           const s = d[name] as Sec;
           c.note.textContent = "";
+          c.extra.replaceChildren();
           c.body.removeAttribute("aria-busy");
           c.body.replaceChildren(...(s.state === "error" ? [failure(s.error, () => void loaders[name]())] : draw(s, c)).filter((x): x is Node => x !== null));
         } catch (e) {
@@ -144,6 +157,126 @@ register({
         }
       };
     };
+
+    // ---- needs attention (PBB-13 / PBB-14): the worker's deterministic list; nothing here calls a model
+    let showReviewed = false;
+    const lng = (): "pt" | "en" => (settings.lang === "en" ? "en" : "pt");
+    const reasonKeys = (it: any): string[] => (it.reasons as any[] ?? []).flatMap((r) => ((r.events as string[] | undefined)?.length ? r.events.map((e: string) => `${r.code}|${e}`) : [String(r.code)]));
+    const SOURCE_LABEL: Record<string, [string, string]> = {
+      quotes: ["cotações", "quotes"], filings: ["documentos", "filings"], earnings: ["resultados", "earnings"], news: ["notícias", "news"],
+      triggers: ["gatilhos do SALT", "SALT triggers"], theses: ["teses", "theses"],
+    };
+    const srcLabel = (s: string): string => (SOURCE_LABEL[s] ? t(...SOURCE_LABEL[s]) : s);
+    const TIER: Record<string, { cls: string; label: () => string }> = {
+      high: { cls: "error", label: () => t("ALTA", "HIGH") },
+      medium: { cls: "stale", label: () => t("MÉDIA", "MEDIUM") },
+      low: { cls: "manual", label: () => t("BAIXA", "LOW") },
+    };
+    const fmtW = (w: number): string => num(w, Number.isInteger(w) ? 0 : 1);
+
+    /** The inline "Why relevant" breakdown: every reason with its rule weight, detail and source, and the score. */
+    const why = (it: any, rules: any[]): HTMLElement => {
+      const rule = (code: string) => rules.find((r) => r.code === code);
+      return el("div", { class: "home-att-why", role: "region", "aria-label": t("Por que é relevante", "Why it is relevant") },
+        el("table", { class: "grid home-att-tbl" },
+          el("thead", {}, el("tr", {}, el("th", {}, t("Regra", "Rule")), el("th", { class: "n" }, t("Peso", "Weight")), el("th", {}, t("Detalhe", "Detail")), el("th", {}, t("Fonte", "Source")))),
+          el("tbody", {}, ...(it.reasons as any[]).map((r) => el("tr", {},
+            el("td", { title: rule(r.code)?.explain?.[lng()] ?? "" }, r.label?.[lng()] ?? r.code, r.count > 1 ? el("span", { class: "home-att-n" }, ` ×${r.count}`) : null),
+            el("td", { class: "n" }, `+${fmtW(r.weight)}`),
+            el("td", { class: "home-att-detail" }, r.detail ?? "", r.ts ? el("span", { class: "home-sub" }, when(r.ts)) : null),
+            el("td", {}, r.route ? el("button", { type: "button", class: "btn ghost sm home-open", title: t(`Abrir ${r.route}`, `Open ${r.route}`), onclick: () => open(r.route) }, r.route) : (r.source ?? "—")))))),
+        el("p", { class: "home-foot" },
+          t(`Pontuação ${fmtW(it.score)} = soma dos pesos · prioridade ${TIER[it.priority]?.label() ?? it.priority} (alta ≥ 6, média ≥ 3) · fontes: ${(it.sources ?? []).join(", ") || "—"}. Regras fixas, sem IA.`,
+            `Score ${fmtW(it.score)} = sum of the weights · priority ${TIER[it.priority]?.label() ?? it.priority} (high ≥ 6, medium ≥ 3) · sources: ${(it.sources ?? []).join(", ") || "—"}. Fixed rules, no AI.`)));
+    };
+
+    /** "Investigate": ASK opens with this panel attached and a question built from public facts only (no personal/portfolio data unless opted in inside ASK). */
+    const PUBLIC_SOURCES = new Set(["CVM", "SEC", "NEWS", "ERN"]);
+    const investigate = (it: any) => {
+      const pubSources = (it.sources ?? []).filter((x: string) => PUBLIC_SOURCES.has(x));
+      const what = it.kind === "event" ? t(`a notícia "${it.title}"`, `the story "${it.title}"`) : String(it.entity ?? "");
+      const q = t(
+        `Investigue ${what}${pubSources.length ? ` (fontes públicas: ${pubSources.join(", ")})` : ""}. Confira as fontes disponíveis, diga o que mudou recentemente, os principais riscos e o que não dá para saber com os dados.`,
+        `Investigate ${what}${pubSources.length ? ` (public sources: ${pubSources.join(", ")})` : ""}. Check available sources, say what changed recently, the main risks, and what the data cannot tell.`);
+      const ref = panelRef();
+      if (!ref) return open("ASK");
+      void import("./ai").then(({ askAboutPanel }) => askAboutPanel(q, { kind: "screen", ref, label: "HOME" })).catch((e) => toast(errText(e)));
+    };
+
+    const openWhy = new Set<string>();
+    wire("attention", (s, c) => {
+      const items = (s.items ?? []) as any[], rules = (s.rules ?? []) as any[];
+      const repaint = () => { c.body.replaceChildren(...draw().filter((x): x is Node => x !== null)); paintHead(); };
+      const paintHead = () => {
+        const nDone = items.filter((it) => isReviewed(it.id, it.reason_sig, reasonKeys(it))).length;
+        c.note.textContent = items.length ? t(`${items.length - nDone} de ${s.total ?? items.length} · sem IA`, `${items.length - nDone} of ${s.total ?? items.length} · no AI`) : t("sem IA", "no AI");
+        c.extra.replaceChildren(nDone ? el("button", {
+          type: "button", class: `btn ghost sm home-att-toggle${showReviewed ? " on" : ""}`, "aria-pressed": String(showReviewed),
+          title: t("Mostrar ou esconder os itens marcados como revisados", "Show or hide the items marked reviewed"),
+          onclick: () => { showReviewed = !showReviewed; repaint(); },
+        }, showReviewed ? t(`Esconder revisados (${nDone})`, `Hide reviewed (${nDone})`) : t(`Revisados (${nDone})`, `Reviewed (${nDone})`)) : el("span"));
+      };
+      const coverage = (): Piece[] => {
+        const stale = (s.stale_sources ?? []) as any[], unc = (s.uncovered_tickers ?? []) as any[];
+        const out: Piece[] = [];
+        const errs = stale.filter((x) => x.reason === "error").map((x) => srcLabel(x.source));
+        const old = stale.filter((x) => x.reason === "stale").map((x) => `${srcLabel(x.source)}${x.detail ? ` (${x.detail})` : ""}`);
+        if (errs.length) out.push(warnRow(t(`Fontes indisponíveis agora: ${errs.join(", ")}. A lista pode estar incompleta.`, `Sources unavailable now: ${errs.join(", ")}. The list may be incomplete.`), null));
+        if (old.length) out.push(quiet(t(`Dados antigos: ${old.join("; ")}.`, `Stale data: ${old.join("; ")}.`)));
+        if (unc.length) out.push(quiet(t(`Sem cobertura: ${unc.slice(0, 6).map((u) => `${u.ticker} (${(u.missing as string[]).map(srcLabel).join(", ")})`).join("; ")}${unc.length > 6 ? ` +${unc.length - 6}` : ""}.`,
+                                         `Not covered: ${unc.slice(0, 6).map((u) => `${u.ticker} (${(u.missing as string[]).map(srcLabel).join(", ")})`).join("; ")}${unc.length > 6 ? ` +${unc.length - 6}` : ""}.`)));
+        return out;
+      };
+      const row = (it: any): HTMLElement => {
+        const reviewedNow = isReviewed(it.id, it.reason_sig, reasonKeys(it));
+        const tier = TIER[it.priority] ?? TIER.low;
+        const outlets = (it.sources as string[] ?? []).filter((x) => !["ALRT", "SALT", "ERN", "TESE", "NEWS", "LEDGER"].includes(x)).length;
+        const nSrc = (it.sources ?? []).length;
+        const whyOpen = openWhy.has(it.id);
+        const act = (label: string, title: string, onclick: () => void, extra: Record<string, string> = {}) =>
+          el("button", { type: "button", class: "btn ghost sm home-att-act", title, onclick, ...extra }, label);
+        return el("li", { class: `home-att-row${reviewedNow ? " done" : ""}`, "data-id": it.id, "data-priority": it.priority },
+          el("div", { class: "home-att-head" },
+            el("span", { class: `badge ${tier.cls}`, title: t(`Pontuação ${fmtW(it.score)}`, `Score ${fmtW(it.score)}`) }, tier.label()),
+            el("span", { class: "tkchip" }, it.entity),
+            el("span", { class: "home-main", title: it.title }, it.title),
+            it.stale ? el("span", { class: "badge stale", title: t("A última cotação guardada é antiga", "The last stored quote is old") }, t("desatualizado", "stale")) : null,
+            it.uncovered?.length ? el("span", { class: "badge stale", title: t(`Sem cobertura: ${(it.uncovered as string[]).map(srcLabel).join(", ")}`, `Not covered: ${(it.uncovered as string[]).map(srcLabel).join(", ")}`) }, t("cobertura parcial", "partial coverage")) : null,
+            el("span", { class: "home-when", title: t("Fontes que sustentam este item", "Sources behind this item") },
+              outlets > 1 ? t(`${outlets} veículos`, `${outlets} outlets`) : t(`${nSrc} ${nSrc === 1 ? "fonte" : "fontes"}`, `${nSrc} ${nSrc === 1 ? "source" : "sources"}`))),
+          el("div", { class: "home-att-pills" }, ...(it.reasons as any[]).map((r) =>
+            el("span", { class: `pill${r.code === "alrt_high" || r.code === "thesis_inval" || r.code === "salt_trigger" ? " warn" : ""}`, title: `${r.detail ?? ""} (+${fmtW(r.weight)})` },
+              r.label?.[lng()] ?? r.code, r.count > 1 ? ` ×${r.count}` : ""))),
+          el("div", { class: "home-att-acts" },
+            act(t("Abrir origem", "Open source"), t(`Abrir ${it.command}`, `Open ${it.command}`), () => open(it.command)),
+            act(t("Por que relevante", "Why relevant"), t("Mostra as regras e pesos que deram esta posição (sem IA)", "Shows the rules and weights behind this rank (no AI)"),
+                () => { if (!openWhy.delete(it.id)) openWhy.add(it.id); repaint(); }, { "aria-expanded": String(whyOpen) }),
+            act(t("Investigar", "Investigate"), t("Abre o ASK com este painel e uma pergunta com estes motivos (usa o orçamento de IA; nada é enviado antes do clique)", "Opens ASK with this panel and a question with these reasons (uses the AI budget; nothing is sent before the click)"),
+                () => investigate(it)),
+            reviewedNow
+              ? act(t("Desmarcar revisado", "Unmark reviewed"), t("Volta a mostrar este item", "Shows this item again"), () => { clearReviewed(it.id); repaint(); })
+              : act(t("Marcar como revisado", "Mark reviewed"), t("Esconde até surgir um motivo novo", "Hides it until a new reason appears"),
+                    () => { markReviewed(it.id, it.reason_sig, reasonKeys(it)); repaint(); })),
+          whyOpen ? why(it, rules) : null);
+      };
+      const draw = (): Piece[] => {
+        if (s.state === "empty") {
+          if (s.reason === "no_watch") return [message(t("Nada para priorizar ainda: monte uma lista no W ou registre posições no LEDGER. Os alertas, gatilhos, resultados, teses e notícias dos seus papéis aparecem aqui por ordem de prioridade.", "Nothing to rank yet: build a W list or record positions in the LEDGER. Alerts, triggers, earnings, theses and news of your names show up here by priority."), [btn(t("Abrir W", "Open W"), "W", true), btn("LEDGER", "LEDGER")]), ...coverage()];
+          return [message(t("Nada exige atenção agora.", "Nothing needs attention right now.")), ...coverage()];
+        }
+        const shown = showReviewed ? items : items.filter((it) => !isReviewed(it.id, it.reason_sig, reasonKeys(it)));
+        const nDone = items.length - shown.length;
+        return [
+          shown.length ? el("ul", { class: "home-list home-att-list" }, ...shown.map(row))
+            : message(t(`Tudo revisado (${nDone}). Um item volta quando aparecer um motivo novo.`, `All reviewed (${nDone}). An item comes back when a new reason appears.`),
+                      [el("button", { type: "button", class: "btn sm", onclick: () => { showReviewed = true; repaint(); } }, t("Mostrar revisados", "Show reviewed"))]),
+          (s.total ?? 0) > items.length ? quiet(t(`+${s.total - items.length} itens de menor prioridade`, `+${s.total - items.length} lower-priority items`)) : null,
+          ...coverage(),
+        ];
+      };
+      paintHead();  // the loader cleared the head before calling this
+      return draw();
+    });
 
     // ---- P&L
     const priceButton = (tickers: string[]): HTMLElement => {
@@ -293,12 +426,6 @@ register({
 
     // ---- header: greeting, refresh, the AI summary (off until pressed)
     const hint = el("span", { class: "home-aihint cap" });
-    const panelRef = (): string => {
-      const p = v.body.closest<HTMLElement>(".panel");
-      if (!p) return "";
-      p.dataset.askRef ||= `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;  // the same mark the panel menu's "Ask AI about this panel" uses
-      return p.dataset.askRef;
-    };
     const summary = el("button", {
       type: "button", class: "btn sm home-ai",
       title: t("Abre o ASK com este painel anexado e pede o resumo (usa o orçamento de IA; nada é enviado antes do clique)", "Opens ASK with this panel attached and asks for the summary (uses the AI budget; nothing is sent before the click)"),
@@ -318,7 +445,7 @@ register({
         el("div", { class: "home-greet" }, el("h2", {}, greeting()),
           el("span", { class: "cap" }, new Intl.DateTimeFormat(locale(), { timeZone: settings.tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()))),
         el("span", { class: "tb-spacer" }), hint, summary,
-        el("button", { type: "button", class: "btn sm", onclick: () => refreshAll(), title: t("Recarregar os quatro cartões", "Reload the four cards") }, t("Atualizar", "Refresh"))),
+        el("button", { type: "button", class: "btn sm", onclick: () => refreshAll(), title: t("Recarregar os cartões", "Reload the cards") }, t("Atualizar", "Refresh"))),
       el("div", { class: "home-grid" }, ...NAMES.map((k) => cards[k].root))));
 
     // Whether ASK may read this panel — a hint only (a status call; no model call is made here).

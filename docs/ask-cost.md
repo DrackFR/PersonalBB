@@ -29,7 +29,7 @@ Every model call goes through this: `ai.call` / `ai.stream` are the only functio
 (`test_only_call_and_stream_post_to_the_messages_endpoint`), and every other module spends through them — features
 `ask`, `optimize`, `sear`, `workflow`, `doc_summary`, `doc_qa`, `news`, `news_rank`, `news_translate`, `sql`,
 `ern_calendar`, `hypo_parse`, `krns_listener`, `compact`, `report`, `report_summary` (AF-5.2 research reports,
-inside one run each), `watch_digest` (AF-5.4 filing digests), and the KRNS AI family's on-click calls `krns_redline`,
+inside one run each), `watch_digest` (AF-5.4 filing digests), `watch_workspace` (PBB-15 optional workspace diff summary), and the KRNS AI family's on-click calls `krns_redline`,
 `krns_brief`, `forensic` (THEMIS), `debate` (ATHENA, one run per debate), `qrank_note` (PLUTO) `argos` (ARGOS thesis check), `ern_note` (CLIO), `bt_critique` (RBT critique), `screen_parse` (DELPHI) and `sector_primer` (GAIA;
 `test_callers_of_the_model_are_the_known_features` fails
 when a new one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no

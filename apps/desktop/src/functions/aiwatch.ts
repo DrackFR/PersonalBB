@@ -1,6 +1,8 @@
 // AI watchers (AF-5.4, docs/ai-watchers.md §3): WATCH.
 //  * WATCH            — Inbox: what the watchers left (filing digests, scheduled reports and workflows), unread marked.
-//  * WATCH SCHED      — Schedules: the saved jobs, "New schedule" (a report for a security or a saved workflow), Run now.
+//  * WATCH SCHED      — Schedules: the saved jobs, "New schedule" (a report for a security, a saved workflow, or a
+//                       workspace check — PBB-15: a deterministic diff of a workspace's tickers, no AI unless asked),
+//                       Run now, and "Changes" (GET /api/ai/watch/workspace/<id>/diff: what changed, without running).
 //  * WATCH SET        — Settings: the Background AI switch (with its declaration), filing digests, today's allowance.
 // The tab lives in the tail (WATCH / WATCH SCHED / WATCH SET) so a workspace restores it. Titles and texts that come from
 // the worker are model output: untrusted, always text nodes. Nothing here calls a model; every model call is the worker's.
@@ -17,13 +19,21 @@ import { openCommand } from "./embed";
 
 // ------------------------------------------------------------------ shapes (contract §2)
 
-type Kind = "digest" | "report" | "workflow" | "note";
+type Kind = "digest" | "report" | "workflow" | "note" | "workspace_check";
+type SKind = "report" | "workflow" | "workspace_check";
 interface Item { id: string; ts: string; kind: Kind; title: string; text: string; security?: string | null; link?: string | null;
                  cost?: number | null; read: boolean; basis?: string | null }
 interface Cadence { type: "daily" | "weekly" | "on_filing"; time?: string; weekday?: number }
-interface Schedule { id: string; kind: "report" | "workflow"; security?: string | null; workflow_id?: string | null; params?: Record<string, string>;
+interface Schedule { id: string; kind: SKind; security?: string | null; workflow_id?: string | null; params?: Record<string, string>;
                      title: string; cadence: Cadence; enabled: boolean; created?: string; last_run?: string | null;
-                     last_status?: "ok" | "partial" | "failed" | "skipped" | null; last_note?: string | null; next_run?: string | null }
+                     last_status?: "ok" | "partial" | "failed" | "skipped" | null; last_note?: string | null; next_run?: string | null;
+                     // workspace_check only
+                     workspace_id?: string; workspace_name?: string; tickers?: string[]; panel_commands?: string[]; summarize?: boolean;
+                     baseline?: string | null; last_check?: { at?: string | null; changes?: number | null; tickers?: number } | null }
+interface WsChange { key: string; type: "filing" | "trigger" | "price_move"; ticker: string; id?: number; subject?: string | null;
+                     importance?: string | null; change?: number; since?: string; date?: string; command?: string }
+interface WsDiff { workspace_id: string; workspace_name?: string; schedule_id?: string | null; prev_at?: string | null; has_changes: boolean;
+                   baseline: boolean; changes: WsChange[]; added?: string[]; removed?: string[]; uncovered?: string[]; truncated?: number }
 interface WState {
   enabled: boolean; digests: boolean; unread: number; auto_off?: string | null;
   consent?: { given: boolean; at?: string | null; version?: number; required_version?: number };
@@ -106,6 +116,7 @@ const KIND: Record<Kind, { cls: string; label: () => string }> = {
   report: { cls: "manual", label: () => t("relatório", "report") },
   workflow: { cls: "manual", label: () => "workflow" },
   note: { cls: "warn", label: () => t("aviso", "note") },
+  workspace_check: { cls: "info", label: () => "workspace" },
 };
 const kindOf = (k: string) => KIND[(k as Kind) in KIND ? (k as Kind) : "note"];
 
@@ -114,6 +125,13 @@ const RUN: Record<string, { cls: string; label: () => string }> = {
   partial: { cls: "warn", label: () => t("parcial", "partial") },
   failed: { cls: "error", label: () => t("falhou", "failed") },
   skipped: { cls: "manual", label: () => t("pulado", "skipped") },
+};
+
+const FACTS: Record<SKind, () => string> = {
+  report: () => t("Um relatório de pesquisa completo é escrito a cada execução e guardado em RPT.", "A full research report is written on each run and kept in RPT."),
+  workflow: () => t("O workflow roda como uma conversa do ASK, com as perguntas dele.", "The workflow runs as an ASK conversation, with its own questions."),
+  workspace_check: () => t("Compara, sem IA, os documentos do ALRT, os gatilhos do SALT e os últimos fechamentos dos tickers com a checagem anterior. Sem mudança, não custa nada e nada chega na caixa de entrada; com mudanças, chega um item com a lista (uma vez por conjunto de mudanças).",
+                           "Compares, without AI, the ALRT filings, SALT triggers and last closes of the tickers with the previous check. No change costs nothing and posts nothing; with changes, one inbox item lists them (once per set of changes)."),
 };
 
 function parseSecurity(raw: string): string | null {
@@ -366,7 +384,7 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
 
   function paintForm() {
     if (!formOpen) { formBox.replaceChildren(); return; }
-    let kind: "report" | "workflow" = "report";
+    let kind: SKind = "report";
     let wf: Wf | null = null;
     const inputs = new Map<string, HTMLInputElement>();
 
@@ -375,6 +393,26 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
                               placeholder: t("ativo — ex.: WEGE3, AAPL US", "security — e.g. WEGE3, AAPL US") }) as HTMLInputElement;
     const wfSel = el("select", { class: "field wi-wf", "aria-label": "Workflow" }) as HTMLSelectElement;
     const paramsBox = el("div", { class: "wi-params" });
+    const wsSlug = (s: string) => s.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+    const readSavedViews = (): Record<string, any> => {
+      try { const x = JSON.parse(localStorage.getItem("pbb.views") || "{}"); return x && typeof x === "object" ? x : {}; } catch { return {}; }
+    };
+    const wsListId = `wi-ws-${Math.random().toString(36).slice(2, 8)}`;
+    const wsList = el("datalist", { id: wsListId }, ...Object.keys(readSavedViews()).map((n) => el("option", { value: n })));
+    const wsName = el("input", { class: "field wi-ws", maxlength: "80", spellcheck: "false", list: wsListId, "aria-label": t("Nome do workspace", "Workspace name"),
+                                 placeholder: t("workspace — ex.: Bancos", "workspace — e.g. Banks") }) as HTMLInputElement;
+    const wsTickers = el("input", { class: "field wi-ws-tk", maxlength: "600", spellcheck: "false", "aria-label": t("Tickers do workspace", "Workspace tickers"),
+                                    placeholder: t("tickers — ex.: ITUB4, BBAS3, BBDC4", "tickers — e.g. ITUB4, BBAS3, BBDC4") }) as HTMLInputElement;
+    const wsCmds = el("input", { class: "field wi-ws-cmd", maxlength: "600", spellcheck: "false", "aria-label": t("Comandos dos painéis (opcional)", "Panel commands (optional)"),
+                                 placeholder: t("painéis (opcional) — ex.: ITUB4 GP; BBAS3 DES", "panels (optional) — e.g. ITUB4 GP; BBAS3 DES") }) as HTMLInputElement;
+    const wsAi = el("input", { type: "checkbox", class: "wi-ws-ai" }) as HTMLInputElement;
+    const wsBox = el("div", { class: "wi-wsbox" },
+      wsList,
+      el("div", { class: "wi-frow" }, wsName, wsTickers),
+      el("div", { class: "wi-frow" }, wsCmds,
+        el("label", { class: "wi-check", title: t("Com mudanças, pede ao modelo mais barato um resumo de 2–3 frases (segundo plano, dentro da reserva). Sem isso a checagem não usa IA.",
+                                                   "With changes, asks the cheapest model for a 2–3 sentence summary (background, inside the allowance). Without it the check uses no AI.") },
+          wsAi, t("Resumo com IA quando houver mudanças", "AI summary when something changed"))));
     const cadSel = el("select", { class: "field", "aria-label": t("Frequência", "Cadence") },
       el("option", { value: "daily" }, t("Todo dia", "Every day")), el("option", { value: "weekly" }, t("Toda semana", "Every week")),
       el("option", { value: "on_filing" }, t("A cada documento novo (CVM/SEC)", "On each new filing (CVM/SEC)"))) as HTMLSelectElement;
@@ -385,15 +423,21 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
     const cancel = el("button", { class: "btn", onclick: () => { formOpen = false; paintTop(); paintForm(); } }, t("Cancelar", "Cancel"));
 
     const kindSeg = el("div", { class: "seg sm", role: "group", "aria-label": t("Tipo", "Kind") });
+    const facts = el("div", { class: "wi-facts" });
     const paintKind = () => {
       fill(kindSeg,
         el("button", { type: "button", class: kind === "report" ? "on" : "", "aria-pressed": String(kind === "report"), "data-kind": "report", onclick: () => { kind = "report"; paintKind(); } },
           t("Relatório de um ativo", "Report on a security")),
         el("button", { type: "button", class: kind === "workflow" ? "on" : "", "aria-pressed": String(kind === "workflow"), "data-kind": "workflow", onclick: () => { kind = "workflow"; paintKind(); void loadWf(); } },
-          t("Workflow salvo", "Saved workflow")));
+          t("Workflow salvo", "Saved workflow")),
+        el("button", { type: "button", class: kind === "workspace_check" ? "on" : "", "aria-pressed": String(kind === "workspace_check"), "data-kind": "workspace_check",
+                       onclick: () => { kind = "workspace_check"; paintKind(); } },
+          t("Checagem de workspace", "Workspace check")));
       sec.hidden = kind !== "report";
       wfSel.hidden = kind !== "workflow";
       paramsBox.hidden = kind !== "workflow";
+      wsBox.hidden = kind !== "workspace_check";
+      facts.textContent = FACTS[kind]();
       // "on a new filing" only makes sense for a report of a security
       const onFiling = cadSel.querySelector<HTMLOptionElement>('option[value="on_filing"]')!;
       onFiling.disabled = kind !== "report";
@@ -441,6 +485,20 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
         const s = parseSecurity(sec.value);
         if (!s) { err.textContent = t("Digite um ativo, como WEGE3.", "Type a security, such as WEGE3."); sec.focus(); return; }
         body.security = s;
+      } else if (kind === "workspace_check") {
+        const name = wsName.value.trim();
+        const tks = wsTickers.value.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+        if (!name) { err.textContent = t("Dê um nome ao workspace.", "Name the workspace."); wsName.focus(); return; }
+        if (!tks.length) { err.textContent = t("Informe ao menos um ticker.", "Give at least one ticker."); wsTickers.focus(); return; }
+        const savedViews = readSavedViews();
+        const matched = savedViews[name] ?? Object.entries(savedViews).find(([k]) => wsSlug(k) === wsSlug(name))?.[1];
+        const rawId = typeof matched?.id === "string" && matched.id ? matched.id : name;
+        const wid = wsSlug(rawId);
+        if (wid) body.workspace_id = wid;
+        body.workspace_name = name;
+        body.tickers = tks;
+        body.panel_commands = wsCmds.value.split(";").map((x) => x.trim()).filter(Boolean);
+        body.summarize = wsAi.checked;
       } else {
         if (!wf) { err.textContent = t("Escolha um workflow.", "Choose a workflow."); return; }
         body.workflow_id = wf.id;
@@ -470,20 +528,52 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
       el("div", { class: "cap" }, t("Novo agendamento", "New schedule")),
       el("div", { class: "wi-frow" }, kindSeg, sec, wfSel),
       paramsBox,
+      wsBox,
       el("div", { class: "wi-frow" },
         el("span", { class: "wi-f-l" }, t("Quando", "When")), cadSel, dayOpts, time,
         el("span", { class: "wi-f-d" }, t("Horário do computador. Só roda com o PersonalBB aberto; um horário perdido roda uma vez na próxima abertura (até 36 h depois).",
                                          "Computer's local time. Runs only while PersonalBB is open; a missed slot runs once at the next start (up to 36 h late)."))),
       err,
-      el("div", { class: "wi-facts" }, kind === "report" ? t("Um relatório de pesquisa completo é escrito a cada execução e guardado em RPT.", "A full research report is written on each run and kept in RPT.")
-                                                          : t("O workflow roda como uma conversa do ASK, com as perguntas dele.", "The workflow runs as an ASK conversation, with its own questions.")),
+      facts,
       el("div", { class: "wi-acts" }, save, cancel)));
     sec.focus();
   }
 
   // ---- the table
   const specOf = (s: Schedule, enabled: boolean) => ({ id: s.id, kind: s.kind, cadence: s.cadence, enabled,
-    ...(s.kind === "report" ? { security: s.security } : { workflow_id: s.workflow_id, params: s.params ?? {} }) });
+    ...(s.kind === "report" ? { security: s.security }
+      : s.kind === "workspace_check" ? { workspace_id: s.workspace_id, workspace_name: s.workspace_name, tickers: s.tickers ?? [],
+                                         panel_commands: s.panel_commands ?? [], summarize: !!s.summarize, baseline: s.baseline ?? undefined }
+      : { workflow_id: s.workflow_id, params: s.params ?? {} }) });
+
+  /** "Changes": the deterministic diff of a workspace since its last check (nothing runs, nothing is stored, no AI). */
+  const diffs = new Map<string, WsDiff | string>();
+  async function showDiff(s: Schedule, b: HTMLButtonElement) {
+    if (!s.workspace_id) return;
+    if (diffs.has(s.id)) { diffs.delete(s.id); paintTable(); return; }
+    b.disabled = true;
+    try { diffs.set(s.id, await api<WsDiff>(`/api/ai/watch/workspace/${enc(s.workspace_id)}/diff`, { signal: v.signal })); }
+    catch (e) { if (v.signal.aborted) return; diffs.set(s.id, errMsg(e)); }
+    if (!v.signal.aborted) paintTable();
+  }
+  const changeText = (c: WsChange): string => c.type === "filing"
+    ? t(`documento novo${c.importance === "high" ? " (alta)" : ""}: ${c.subject ?? "—"}`, `new filing${c.importance === "high" ? " (high)" : ""}: ${c.subject ?? "—"}`)
+    : c.type === "trigger" ? t(`regra do SALT disparada (#${c.id})`, `SALT rule fired (#${c.id})`)
+    : `${c.change != null ? `${c.change > 0 ? "+" : ""}${num(c.change * 100, 1)}%` : "—"} (${c.since ?? "?"} → ${c.date ?? "?"})`;
+  function diffRow(s: Schedule, cols: number): HTMLElement | null {
+    const d = diffs.get(s.id);
+    if (d === undefined) return null;
+    const body = typeof d === "string" ? el("div", { class: "note warn wi-note" }, d)
+      : el("div", { class: "wi-diff" },
+          el("div", { class: "wi-diff-h" },
+            el("span", { class: `badge ${d.has_changes ? "info" : "manual"}` }, d.baseline ? t("sem referência", "no baseline") : d.has_changes ? t(`${d.changes.length} mudança(s)`, `${d.changes.length} change(s)`) : t("sem mudanças", "no changes")),
+            el("span", { class: "wi-f-d" }, d.prev_at ? t(`desde ${dateTime(d.prev_at)} · sem IA`, `since ${dateTime(d.prev_at)} · no AI`) : t("a primeira execução guarda a referência · sem IA", "the first run records the baseline · no AI"))),
+          d.changes.length ? el("ul", { class: "wi-diff-l" }, ...d.changes.map((c) => el("li", {},
+            el("span", { class: "tkchip" }, c.ticker), el("span", { class: "wi-diff-t" }, changeText(c)),
+            c.command ? el("button", { type: "button", class: "btn ghost sm", onclick: () => openCommand(c.command!) }, c.command) : null))) : null,
+          d.uncovered?.length ? el("div", { class: "wi-f-d" }, t(`Sem cotação guardada: ${d.uncovered.join(", ")}`, `No stored quote: ${d.uncovered.join(", ")}`)) : null);
+    return el("tr", { class: "wi-diffrow" }, el("td", { colspan: String(cols) }, body));
+  }
 
   function paintTable() {
     if (failed) { fill(tableBox, el("div", { class: "empty" }, el("div", { class: "down" }, failed),
@@ -513,20 +603,27 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
                                     onclick: () => void runNow(s, runBtn as HTMLButtonElement) }, icon("spark", "", 1.5), t("Rodar agora", "Run now")) as HTMLButtonElement;
       const del = el("button", { class: "ibtn sm wi-del", title: t("Apagar", "Delete"), "aria-label": t(`Apagar ${s.title}`, `Delete ${s.title}`),
                                  onclick: () => void remove(s) }, icon("trash", "", 1.6));
-      return el("tr", { class: s.enabled ? "" : "wi-off", "data-id": s.id },
+      const diffBtn = s.kind === "workspace_check"
+        ? el("button", { class: `btn sm${diffs.has(s.id) ? " on" : ""}`, "aria-expanded": String(diffs.has(s.id)),
+                         title: t("O que mudou desde a última checagem (não roda nada, sem IA)", "What changed since the last check (runs nothing, no AI)"),
+                         onclick: (e: Event) => void showDiff(s, e.currentTarget as HTMLButtonElement) }, t("Mudanças", "Changes")) as HTMLButtonElement
+        : null;
+      const main = el("tr", { class: s.enabled ? "" : "wi-off", "data-id": s.id },
         el("td", { class: "wi-st", title: s.title }, el("span", {}, s.title)),
         el("td", { class: "lbl" }, cadenceText(s.cadence)),
         el("td", { class: "lbl wi-col-next", title: s.next_run ? dateTime(s.next_run) : "" }, s.enabled ? ahead(s.next_run) : t("pausado", "paused")),
-        el("td", { class: "lbl wi-col-last", title: s.last_run ? dateTime(s.last_run) : "" },
+        el("td", { class: "lbl wi-col-last", title: [s.last_run ? dateTime(s.last_run) : "", s.last_note ?? ""].filter(Boolean).join(" · ") },
           s.last_run ? ago(s.last_run) : t("nunca", "never"), " ",
           rs ? el("span", { class: `badge ${rs.cls} wi-run`, title: s.last_note ?? "", "data-status": s.last_status }, rs.label()) : null),
         el("td", { class: "wi-sw" }, sw),
-        el("td", { class: "wi-acts-c" }, runBtn, del));
+        el("td", { class: "wi-acts-c" }, diffBtn, runBtn, del));
+      const extra = diffRow(s, 6);
+      return extra ? [main, extra] : [main];
     };
     fill(tableBox, running, el("div", { class: "wi-scroll" }, el("table", { class: "grid wi-tbl" },
       el("thead", {}, el("tr", {}, th(t("Agendamento", "Schedule")), th(t("Quando", "When")), th(t("Próxima", "Next"), "wi-col-next"), th(t("Última", "Last"), "wi-col-last"),
                             th(t("Ativo", "On")), th(""))),
-      el("tbody", {}, ...items.map(tr)))));
+      el("tbody", {}, ...items.flatMap(tr)))));
   }
 
   async function runNow(s: Schedule, btn: HTMLButtonElement) {

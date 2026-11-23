@@ -17,6 +17,8 @@ from pathlib import Path
 
 from personalbb_worker import app, config
 
+import _subproc
+
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parent / "src"
 REPO = HERE.parents[1]
@@ -136,8 +138,9 @@ class ProfileGuardTest(unittest.TestCase):
         self.dev = self.local / "PersonalBB-Dev"
 
     def run_probe(self, **env: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, "-c", PROBE], cwd=self.tmp, env=clean_env(self.local, **env),
-                              capture_output=True, text=True, timeout=120)
+        # sidecar/src goes on the child's sys.path by _subproc: the bundled Python ignores PYTHONPATH. The probe's own
+        # environment is exactly clean_env(...) (no PERSONALBB_* from this process) plus SYSTEMROOT / SYSTEMDRIVE.
+        return _subproc.run_python(PROBE, cwd=self.tmp, env=clean_env(self.local, **env))
 
     def assert_refused(self, out: subprocess.CompletedProcess):
         self.assertNotEqual(out.returncode, 0, out.stdout)
@@ -225,8 +228,8 @@ class ProfileGuardTest(unittest.TestCase):
     def test_sandbox_runs_with_the_test_profile_outside_the_real_folder(self):
         code = "import os; from personalbb_worker import config; print('PROFILE=' + os.environ['PERSONALBB_PROFILE']); " \
                "print('INSIDE=' + str(config.inside_real_root(config.STATE_DIR) or config.inside_real_root(config.DATA_DIR)))"
-        out = subprocess.run([sys.executable, str(SANDBOX), "-c", code], cwd=self.tmp, env=clean_env(self.local),
-                             capture_output=True, text=True, timeout=120)
+        out = subprocess.run([sys.executable, str(SANDBOX), "-c", code], cwd=self.tmp,
+                             env=_subproc.child_env(clean_env(self.local)), capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("PROFILE=test", out.stdout)
         self.assertIn("INSIDE=False", out.stdout)

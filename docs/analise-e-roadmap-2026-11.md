@@ -1,3 +1,9 @@
+> **Retrato histórico — não é o estado atual.** Este documento descreve o commit `9d6af3b` (análise de 2026-11-02;
+> o commit é de 2026-11-01). Contagens (testes, rotas, funções), itens marcados como ausentes, pendentes ou sem tela
+> e as recomendações abaixo valiam naquele momento, e muitos foram implementados depois. Para o estado atual, veja
+> `BACKLOG.md` (plano e itens concluídos), `README.md` e os documentos em `docs/` (por exemplo `docs/contracts.md`,
+> `docs/sources.md`, `docs/manifests.md`). Não edite os números aqui para "atualizá-los": mantenha-os como registro.
+
 # PersonalBB — análise, pendências e roadmap (2026-11-02)
 
 > **Decisão de 2026-11-02**: o app continua **privado** (não será distribuído ao público). A seção 6 fica como

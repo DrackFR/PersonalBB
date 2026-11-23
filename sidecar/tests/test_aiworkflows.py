@@ -1,7 +1,7 @@
 """User ASK workflows (OB-5.4): validation, render, storage, import/export (untrusted), the account-sync merge and
 "Salvar como workflow" with a scripted model (no network)."""
 
-from _isolation import TMP as _TMP  # noqa: F401
+from _isolation import TMP as _TMP, ai_consent  # noqa: F401
 
 import json
 import unittest
@@ -173,6 +173,8 @@ class SyncTest(unittest.TestCase):
 
 class DistillTest(unittest.TestCase):
     def setUp(self):
+        self._consent = store.kv_get(ai.CONSENT_KEY)
+        ai_consent()
         clear()
         ai._db().execute("DELETE FROM ai_usage")
         ai._db().commit()
@@ -187,6 +189,7 @@ class DistillTest(unittest.TestCase):
         ai._save_conv(self.conv, {})
 
     def tearDown(self):
+        store.kv_set(ai.CONSENT_KEY, self._consent if self._consent is not None else "null")
         self.key.stop()
 
     def test_distill(self):

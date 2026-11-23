@@ -493,3 +493,11 @@ textarea.ai-docq { width: 100%; min-height: 48px; margin-bottom: 6px; }
 /* thread: he stands on the line above the composer (the foot's top border; 10 px = .ai-foot's top padding) */
 .ai-perch { position: absolute; bottom: calc(100% + 10px); left: 14px; z-index: 1; pointer-events: none; }
 .ai-thread:has(.ai-perch:not([hidden])) .ai-log { padding-bottom: 36px; }
+
+.ai-plan, .ai-review, .ai-telemetry { padding: 10px; margin: 8px 0; }
+.ai-review-part { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ai-review-part pre, .ai-telemetry-out { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); }
+.ai-review-srcs { margin: 4px 0 0; padding-left: 16px; color: var(--text-secondary); }
+.ai-review-srcs a { color: var(--accent); }
+.ai-mem-scope { width: auto; flex: 0 0 auto; }
+.ai-mem-target { width: 120px; flex: 0 0 auto; }

@@ -1,11 +1,19 @@
-// First-run assistant: shown once to a profile with no connector key (per /api/health "keys") that has not finished or
-// dismissed it. Step 1 says what each key unlocks and saves + tests it through the same endpoints as SOURCES; step 2
-// opens a starter workspace (a recipe or the main one). Reopened any time with openOnboarding() (HELP).
+// Goal-first assistant (PBB-04A): shown once to a profile with no connector key (per /api/health "keys") that has not
+// finished or dismissed it. Step 1 asks the goal (or "continue without keys"); step 2 shows what already works with no
+// key plus only the optional connectors that goal can use (AI apart, off until enabled) and saves + tests a key through
+// the same endpoints as SOURCES; step 3 opens a starter workspace, real public ones tagged apart from the DEMO3 (FIXTURE)
+// demo. The state machine, catalogue and telemetry are in onboarding-logic.ts. Reopened any time with openOnboarding() (HELP).
 import { api, post } from "./api";
 import { t } from "./format";
-import { RECIPES, VIEW_LABELS } from "./panels";
-import { load, save } from "./state";
+import { VIEW_LABELS } from "./panels";
+import { load, save, settings } from "./state";
 import { el, toast } from "./ui";
+import {
+  GOAL_DEFS, GOALS, aiConnector, aiNote, complete, connectorsForGoal, continueWithoutKeys, continueWithoutKeysLabel, dataBadge,
+  dismiss, emitOnboardingTrace, initialState, markKeySaved, nextStep, prevStep, publicModeNote, publicSourcesForGoal,
+  recommendedStarter, selectGoal, skip, startersForGoal, traceOf,
+  type ConnectorInfo, type OnboardingGoal, type OnboardingState, type Pair, type Starter,
+} from "./onboarding-logic";
 import "./onboarding.css";
 
 export interface OnboardingHost {
@@ -14,29 +22,8 @@ export interface OnboardingHost {
 }
 
 const DONE_KEY = "pbb.onboarding"; // "done" | "dismissed": never shown again on its own
-
-/** The keys worth offering on day one, in order, with what each one unlocks (connector ids from connectors.py). */
-const OFFER: { id: string; what: [string, string]; fns: string }[] = [
-  { id: "brapi", fns: "W · CHART · DIV · GD",
-    what: ["Cotações, histórico, proventos e fundamentos da B3. Sem token o histórico gratuito é de ~3 meses.",
-           "B3 quotes, price history, dividends and fundamentals. Without a token the free history is ~3 months."] },
-  { id: "fred", fns: "MACRO US · SERIES FRED: · CURVE US",
-    what: ["Macro dos EUA: juros, inflação, emprego e milhares de séries do Fed de St. Louis.",
-           "US macro: rates, inflation, jobs and thousands of St. Louis Fed series."] },
-  { id: "anthropic", fns: "ASK · NEWS ✦ · DOCS ✦",
-    what: ["IA sobre os seus dados: perguntas com citação, resumos de documentos e notícias, SQL em linguagem natural (pago por uso, com teto diário).",
-           "AI over your data: cited answers, filing and news summaries, natural-language SQL (pay per use, with a daily cap)."] },
-  { id: "finnhub", fns: "ERN · CN · NEWS US",
-    what: ["EUA: cotação ao vivo, perfil, múltiplos, consenso de analistas e notícias.", "US: live quote, profile, multiples, analyst consensus and news."] },
-  { id: "tiingo", fns: "CHART · DIV (US)",
-    what: ["EUA: preços diários ajustados e dividendos para gráficos e análises de ativos americanos.", "US: adjusted daily prices and dividends for charts and analytics of US securities."] },
-  { id: "edgar", fns: "FIN · DOCS · ALRT (US)",
-    what: ["SEC EDGAR: lista de tickers, 10-K/10-Q e 8-K. Não é chave: a SEC exige seu nome e e-mail no cabeçalho.",
-           "SEC EDGAR: ticker list, 10-K/10-Q and 8-K. Not a key: the SEC requires your name and e-mail in the request header."] },
-  { id: "coingecko", fns: "CRYPTO",
-    what: ["Cripto: monitor por valor de mercado e perfil das moedas (opcional; sem chave o limite é baixo).",
-           "Crypto: market-cap monitor and coin profiles (optional; without a key the rate limit is low)."] },
-];
+const tp = (p: Pair) => t(p[0], p[1]);
+const lang = () => (settings.lang === "en" ? "en" : "pt");
 
 let host: OnboardingHost | null = null;
 let isOpen = false;
@@ -58,38 +45,61 @@ export function openOnboarding() {
   if (!host || isOpen) return;
   const h = host;
   const restore = document.activeElement;
-  let step = 0;
+  let st: OnboardingState = initialState();
+  let connectors: Promise<Map<string, any>> | null = null; // one /api/connectors call per opening
   const body = el("div", { class: "onb-body" });
-  const stepNo = el("span", { class: "onb-step" });
-  const back = el("button", { type: "button", class: "btn onb-btn", onclick: () => go(step - 1) }, t("Voltar", "Back"));
-  const next = el("button", { type: "button", class: "btn primary onb-btn", onclick: () => go(step + 1) });
+  const stepNo = el("span", { class: "onb-step", "aria-live": "polite" });
+  const back = el("button", { type: "button", class: "btn onb-btn", onclick: () => move(prevStep(st)) }, t("Voltar", "Back"));
+  const next = el("button", { type: "button", class: "btn primary onb-btn", onclick: onNext });
   const sheet = el("div", { class: "onb-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "onb-title" },
     el("div", { class: "onb-head" },
       el("h2", { id: "onb-title" }, t("Primeiros passos", "Getting started")), stepNo,
       el("button", { type: "button", class: "ibtn onb-x", title: t("Agora não (Esc)", "Not now (Esc)"), "aria-label": t("Fechar o assistente", "Close the assistant"),
-                     onclick: () => finish("dismissed") }, "×")),
+                     onclick: () => finish(dismiss(st)) }, "×")),
     body,
     el("div", { class: "onb-foot" },
-      el("button", { type: "button", class: "btn ghost onb-btn link", onclick: () => finish("dismissed") }, t("Agora não", "Not now")),
+      el("button", { type: "button", class: "btn ghost onb-btn link", onclick: () => finish(skip(st)) }, t("Agora não", "Not now")),
       el("span", { class: "onb-sp" }), back, next));
   const root = el("div", { class: "onb-overlay" }, sheet);
 
-  function go(n: number) {
-    if (n > 1) return finish("done", "Main");
-    step = Math.max(0, n);
-    stepNo.textContent = t(`${step + 1} de 2`, `${step + 1} of 2`);
-    back.hidden = step === 0;
-    next.textContent = step === 0 ? t("Próximo", "Next") : t("Abrir o principal", "Open Main");
-    body.replaceChildren(...(step === 0 ? connectorsStep() : workspaceStep()));
-    body.scrollTop = 0;
-    (body.querySelector<HTMLElement>("input, .onb-card") ?? next).focus();
+  /** Apply a transition: trace it, close the dialog when it ended, redraw otherwise. */
+  function move(n: OnboardingState) {
+    if (n === st) return;
+    st = n;
+    emitOnboardingTrace(traceOf(st));
+    if (st.status !== "open") return finish(st, true);
+    render();
   }
 
-  function finish(how: "done" | "dismissed", workspace?: string) {
-    save(DONE_KEY, how);
+  function onNext() {
+    if (st.step === 3 && st.goal) move(complete(st, recommendedStarter(st.goal).id));
+    else move(nextStep(st));
+  }
+
+  function render() {
+    stepNo.textContent = t(`${st.step} de 3`, `${st.step} of 3`);
+    back.hidden = st.step === 1;
+    next.hidden = false;
+    next.disabled = false;
+    if (st.step === 1) { next.textContent = t("Próximo", "Next"); next.disabled = !st.goal; }
+    else if (st.step === 2) next.textContent = t("Próximo", "Next");
+    else next.textContent = t("Abrir o recomendado", "Open the recommended one");
+    body.replaceChildren(...(st.step === 1 ? goalStep() : st.step === 2 ? keysStep(st.goal!) : workspaceStep(st.goal!)));
+    body.scrollTop = 0;
+    (body.querySelector<HTMLElement>(".onb-card[aria-pressed='true'], .onb-card, input") ?? next).focus();
+  }
+
+  /** Close the dialog. `traced`: the transition already emitted its event. */
+  function finish(final: OnboardingState, traced = false) {
+    if (final.status === "open") return;
+    if (!traced) { st = final; emitOnboardingTrace(traceOf(st)); }
+    save(DONE_KEY, final.status);
     close();
-    if (workspace) h.openWorkspace(workspace);
-    else if (how === "dismissed") toast(t("Assistente fechado — reabra em HELP ou configure as chaves em SOURCES", "Assistant closed — reopen it from HELP or set keys in SOURCES"));
+    const c = final.choice;
+    if (c) {
+      if (c.workspace) h.openWorkspace(c.workspace);
+      if (c.command) h.run(c.command);
+    } else toast(t("Assistente fechado — reabra em HELP ou configure as chaves em SOURCES", "Assistant closed — reopen it from HELP or set keys in SOURCES"));
   }
 
   function close() {
@@ -102,9 +112,9 @@ export function openOnboarding() {
   // start a command" never sees them.
   sheet.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Escape") { e.preventDefault(); finish("dismissed"); return; }
+    if (e.key === "Escape") { e.preventDefault(); finish(dismiss(st)); return; }
     if (e.key !== "Tab") return;
-    const all = [...sheet.querySelectorAll<HTMLElement>("button, input, a[href], [tabindex='0']")].filter((x) => !x.hidden && x.offsetParent);
+    const all = [...sheet.querySelectorAll<HTMLElement>("button:not(:disabled), input, a[href], [tabindex='0']")].filter((x) => !x.hidden && x.offsetParent);
     const i = all.indexOf(document.activeElement as HTMLElement);
     if (e.shiftKey ? i <= 0 : i === all.length - 1) {
       e.preventDefault();
@@ -112,35 +122,63 @@ export function openOnboarding() {
     }
   });
 
-  function workspaceStep(): HTMLElement[] {
-    const card = (key: string, label: [string, string], blurb: string, fns: string[]) =>
-      el("button", { type: "button", class: "onb-card", onclick: () => finish("done", key) },
-        el("b", {}, t(...label)), el("span", { class: "onb-blurb" }, blurb), el("span", { class: "onb-fns" }, fns.join(" · ")));
+  const badge = (kind: "public" | "personal" | "demo") => {
+    const b = dataBadge(kind, lang());
+    return el("span", { class: `onb-tag ${b.tone}` }, b.text);
+  };
+
+  // ---- step 1: the goal ------------------------------------------------------------------------------------------
+  function goalStep(): HTMLElement[] {
+    const card = (g: OnboardingGoal) => {
+      const d = GOAL_DEFS[g];
+      return el("button", { type: "button", class: "onb-card", "aria-pressed": String(st.goal === g), onclick: () => move(selectGoal(st, g)) },
+        el("b", {}, tp(d.title)), el("span", { class: "onb-blurb" }, tp(d.blurb)));
+    };
     return [
-      el("p", { class: "onb-lead" }, t("Escolha por onde começar. Cada receita abre painéis ligados no mesmo grupo: um ticker digitado em um deles chega aos outros. Todas ficam no menu de workspaces.",
-                                      "Pick where to start. Each recipe opens panels linked in one group: a ticker typed in one of them reaches the others. They all stay in the workspace menu.")),
-      el("div", { class: "onb-cards" },
-        card("Main", VIEW_LABELS.Main, t("Monitor W, gráfico, painel gráfico e notícias", "W monitor, chart, graphic dashboard and news"), ["W", "CHART", "GD", "NEWS"]),
-        ...RECIPES.map((r) => card(r.key, r.label, t(...r.blurb), r.panels.map(([fn]) => fn)))),
+      el("p", { class: "onb-lead" }, t("O que você quer fazer primeiro? Isso escolhe as fontes e o workspace inicial — dá para mudar tudo depois.",
+                                      "What do you want to do first? This picks the sources and the starter workspace — you can change everything later.")),
+      el("div", { class: "onb-cards", role: "group", "aria-label": t("Objetivo inicial", "Initial goal") }, ...GOALS.map(card)),
+      el("div", { class: "onb-nokeys" },
+        el("button", { type: "button", class: "btn primary onb-cta", onclick: () => move(continueWithoutKeys(st)) }, continueWithoutKeysLabel(lang())),
+        el("p", { class: "onb-note" }, publicModeNote(lang()))),
     ];
   }
 
-  function connectorsStep(): HTMLElement[] {
-    const list = el("div", { class: "onb-conns", "aria-busy": "true" }, el("p", { class: "onb-muted" }, t("Carregando conectores…", "Loading connectors…")));
-    api("/api/connectors").then((d: any) => {
-      const byId = new Map<string, any>(d.connectors.map((c: any) => [c.id, c]));
-      list.removeAttribute("aria-busy");
-      list.replaceChildren(...OFFER.filter((o) => byId.has(o.id)).map((o) => connectorRow(byId.get(o.id), o)));
-    }).catch((e) => list.replaceChildren(el("p", { class: "onb-err" }, String((e as Error).message ?? e))));
+  // ---- step 2: sources and optional keys for the goal ------------------------------------------------------------
+  function keysStep(goal: OnboardingGoal): HTMLElement[] {
+    const pub = publicSourcesForGoal(goal);
+    const dataList = el("div", { class: "onb-conns", "aria-busy": "true" }, el("p", { class: "onb-muted" }, t("Carregando conectores…", "Loading connectors…")));
+    const aiList = el("div", { class: "onb-conns" });
+    connectors ??= api("/api/connectors").then((d: any) => new Map<string, any>(d.connectors.map((c: any) => [c.id, c])));
+    connectors.then((byId) => {
+      dataList.removeAttribute("aria-busy");
+      const rows = connectorsForGoal(goal).filter((o) => byId.has(o.id)).map((o) => connectorRow(byId.get(o.id), o));
+      dataList.replaceChildren(...(rows.length ? rows : [el("p", { class: "onb-muted" }, t("Nenhum conector opcional disponível.", "No optional connector available."))]));
+      const ai = aiConnector();
+      if (byId.has(ai.id)) aiList.replaceChildren(connectorRow(byId.get(ai.id), ai));
+    }).catch((e) => {
+      connectors = null;
+      dataList.removeAttribute("aria-busy");
+      dataList.replaceChildren(el("p", { class: "onb-err" }, String((e as Error).message ?? e)));
+    });
     return [
-      el("p", { class: "onb-lead" }, t("O terminal já funciona com dados públicos (CVM, BCB, Tesouro e o COTAHIST da B3 importado à mão). Cada chave abaixo libera mais — todas são opcionais e ficam guardadas cifradas neste computador ou no cofre da sua conta. Dá para fazer isso depois em ",
-                                      "The terminal already works on public data (CVM, BCB, Treasury and B3 COTAHIST imported by hand). Each key below unlocks more — all are optional and are stored encrypted on this computer or in your account vault. You can do this later in "),
+      el("h3", { class: "onb-sec" }, t("Já funciona, sem nenhuma chave", "Already works, with no key")),
+      el("ul", { class: "onb-pub" }, ...pub.map((s) =>
+        el("li", {}, el("b", {}, s.name), badge("public"),
+          el("span", { class: "onb-fns" }, s.fns),
+          el("span", { class: "onb-blurb" }, tp(s.covers) + (s.setup === "manual-import" ? t(" (importação manual)", " (manual import)") : ""))))),
+      el("h3", { class: "onb-sec" }, t(`Chaves opcionais para: ${tp(GOAL_DEFS[goal].title)}`, `Optional keys for: ${tp(GOAL_DEFS[goal].title)}`)),
+      el("p", { class: "onb-lead" }, t("Cada chave libera mais dados — todas são opcionais e ficam guardadas cifradas neste computador ou no cofre da sua conta. Dá para fazer isso depois em ",
+                                      "Each key unlocks more data — all are optional and stored encrypted on this computer or in your account vault. You can do this later in "),
         el("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); close(); h.run("SOURCES"); } }, "SOURCES"), "."),
-      list,
+      dataList,
+      el("h3", { class: "onb-sec" }, t("IA (ASK) — opcional", "AI (ASK) — optional")),
+      el("p", { class: "onb-note" }, aiNote(lang())),
+      aiList,
     ];
   }
 
-  function connectorRow(c: any, o: (typeof OFFER)[number]): HTMLElement {
+  function connectorRow(c: any, o: ConnectorInfo): HTMLElement {
     const inputId = `onb-key-${c.id}`;
     const state = el("span", { class: `onb-state ${c.key_origin ? "ok" : ""}` }, c.key_origin ? t("definida", "set") : t("não definida", "not set"));
     const out = el("div", { class: "onb-out", role: "status" });
@@ -155,6 +193,7 @@ export function openOnboarding() {
         input.value = "";
         state.className = "onb-state ok";
         state.textContent = t("definida", "set");
+        st = markKeySaved(st);
         const r = await post(`/api/connectors/${c.id}/test`, {});
         out.className = `onb-out ${r.ok ? "ok" : "bad"}`;
         out.textContent = r.ok ? `${t("OK", "OK")} — ${r.message}` : r.message;
@@ -168,14 +207,32 @@ export function openOnboarding() {
       el("div", { class: "onb-conn-h" },
         el("label", { for: inputId }, c.name), state,
         el("span", { class: "onb-fns" }, o.fns),
-        el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, c.id === "edgar" ? t("regras da SEC »", "SEC rules »") : t("obter chave »", "get a key »"))),
-      el("p", { class: "onb-what" }, t(...o.what)),
+        el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, o.kind === "identity" ? t("regras da SEC »", "SEC rules »") : t("obter chave »", "get a key »"))),
+      el("p", { class: "onb-what" }, tp(o.what)),
       el("div", { class: "onb-conn-in" }, input,
         el("button", { type: "button", class: "btn onb-btn", onclick: saveAndTest }, t("Salvar e testar", "Save and test"))),
       out);
   }
 
+  // ---- step 3: the starter workspace -----------------------------------------------------------------------------
+  function workspaceStep(goal: OnboardingGoal): HTMLElement[] {
+    const card = (s: Starter, i: number) => {
+      const label = s.label ?? VIEW_LABELS[s.workspace ?? s.id] ?? [s.id, s.id];
+      return el("button", { type: "button", class: `onb-card${s.data === "demo" ? " demo" : ""}`, onclick: () => move(complete(st, s.id)) },
+        el("b", {}, tp(label)), badge(s.data),
+        i === 0 ? el("span", { class: "onb-rec" }, t("recomendado", "recommended")) : null,
+        el("span", { class: "onb-blurb" }, tp(s.blurb)), el("span", { class: "onb-fns" }, s.fns.join(" · ")));
+    };
+    return [
+      el("p", { class: "onb-lead" }, t("Escolha por onde começar. Cada workspace abre painéis ligados: um ticker digitado em um deles chega aos outros. Todos ficam no menu de workspaces.",
+                                      "Pick where to start. Each workspace opens linked panels: a ticker typed in one of them reaches the others. They all stay in the workspace menu.")),
+      el("div", { class: "onb-cards", role: "group", "aria-label": t("Workspace inicial", "Starter workspace") }, ...startersForGoal(goal).map(card)),
+      el("p", { class: "onb-note" }, publicModeNote(lang())),
+    ];
+  }
+
   document.body.append(root);
   isOpen = true;
-  go(0);
+  emitOnboardingTrace(traceOf(st));
+  render();
 }

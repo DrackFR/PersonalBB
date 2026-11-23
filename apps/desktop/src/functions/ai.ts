@@ -17,6 +17,7 @@ import { load, save, settings as appSettings } from "../state";
 import type { Ctx, View } from "../types";
 import { needsKeyCard } from "../needskey";
 import { el, toast } from "../ui";
+import { measureRender } from "../aitrace";
 // aichart (show_chart/show_table cards, follow-up chips, screen awareness) loads with the first ASK render, not at
 // boot: ai.ts is a boot module (launchpad, journal… import its helpers), and aichart pulls in catchart.
 import type { OutSpec } from "./aichart";
@@ -376,7 +377,7 @@ function hostWorkspace(op: "create" | "find", name: string, layout: string, entr
 
 /** Tools that drive screens or put a chart / table / follow-up chips in the answer rather than fetch data: no
  *  citation number, not listed under Sources. */
-const ACTION_TOOLS = new Set(["suggest_command", "open_panel", "open_layout", "open_workspace", "show_chart", "show_table", "suggest_followups", "build_panel"]);
+const ACTION_TOOLS = new Set(["suggest_command", "open_panel", "open_layout", "open_workspace", "show_chart", "show_table", "suggest_followups", "build_panel", "edit_workspace", "thesis_review", "propose_thesis_review"]);
 const isAction = (name?: string) => !!name && ACTION_TOOLS.has(name);
 
 /** First sentence (or clause before ':'/';') of a help text, for the platform catalogue. */
@@ -1791,6 +1792,63 @@ register({
      *  auto-run off, no shell wiring) the commands become buttons. `opened` gathers this answer's panels so a second
      *  "active" action does not replace the first one. */
     function actionChip(a: any, live: boolean, opened: number[]): HTMLElement {
+      if (a.kind === "edit_workspace") {
+        if (!live) return el("div", { class: "card muted" }, t("Alteração de workspace do histórico (somente leitura)", "Workspace edit from history (read-only)"));
+        const box = el("div", { class: "card" }, t("Carregando alterações…", "Loading changes…"));
+        void (async () => {
+          try {
+            const detail: { workspace?: any } = {}; window.dispatchEvent(new CustomEvent("pbb:workspace-snapshot", { detail }));
+            const workspace = detail.workspace, patch = a.patch;
+            if (!workspace || !patch) throw new Error(t("Workspace ou alteração indisponível", "Workspace or patch unavailable"));
+            const curId = String(workspace.ws_id ?? workspace.id ?? "");
+            if (a.workspace_id && curId !== String(a.workspace_id)) {
+              throw new Error(t("Esta alteração pertence a outro workspace; volte à aba original antes de aplicar.", "This edit belongs to another workspace; switch back to the original tab before applying."));
+            }
+            const mod = await import("../wspatch");
+            const preview = await post("/api/ai/workspace/preview", { workspace, patch });
+            const reload = async () => {
+              const views = JSON.parse(localStorage.getItem("pbb.views") || "{}");
+              const fresh = views[workspace.name]; if (!fresh) throw new Error("Workspace unavailable");
+              return { ...fresh, name: workspace.name };
+            };
+            box.replaceChildren(mod.workspacePatchCard({ name: workspace.name, workspace, patch, preview, reload,
+              onApplied: (next) => window.dispatchEvent(new CustomEvent("pbb:ask-edit-workspace", { detail: { name: workspace.name, workspace: next } })) }));
+          } catch (e) { box.textContent = String(e); }
+        })();
+        return box;
+      }
+      if (a.kind === "thesis_review" || a.kind === "propose_thesis_review") {
+        const review = a.review ?? a; const tid = review.thesis_id ?? a.thesis_id; const rid = review.id ?? a.review_id;
+        const pc = review.proposed_change;
+        const hasChange = !!(pc && typeof pc === "object" && Object.keys(pc).length);
+        const part = (label: string, value: unknown) => el("div", { class: "ai-review-part" }, el("b", {}, label),
+          el("pre", {}, typeof value === "string" ? value : JSON.stringify(value ?? [], null, 2)));
+        const renderEvidence = (evs: unknown, srcs: unknown) => {
+          const items = [...(Array.isArray(evs) ? evs : []), ...(Array.isArray(srcs) ? srcs : [])];
+          if (!items.length) return el("span", { class: "muted" }, "—");
+          return el("ul", { class: "ai-review-srcs" }, ...items.map((item: any) => {
+            const rawUrl = typeof item?.url === "string" && /^https?:\/\//i.test(item.url) ? item.url : null;
+            const label = String(item?.title || item?.route || item?.source || (typeof item === "string" ? item : JSON.stringify(item)));
+            const meta = [item?.kind, item?.source, item?.date || item?.asof].filter(Boolean).join(" · ");
+            return el("li", {},
+              rawUrl ? el("a", { href: rawUrl, target: "_blank", rel: "noopener noreferrer" }, label)
+                : el("span", {}, label),
+              meta ? el("span", { class: "muted" }, ` (${meta})`) : null);
+          }));
+        };
+        const status = el("span", { class: "muted" }, String(review.status ?? "pending"));
+        return el("section", { class: "card ai-review" }, status,
+          part(t("Invalidação calculável", "Calculable invalidation"), review.calculable_invalidation),
+          el("div", { class: "ai-review-part" }, el("b", {}, t("Evidências textuais e fontes", "Textual evidence and sources")),
+            renderEvidence(review.textual_evidence, review.sources)),
+          part(t("Interpretação de IA — gerado por IA", "AI interpretation — AI generated"), review.ai_interpretation),
+          part(t("Alteração proposta na tese", "Proposed thesis change"), hasChange ? pc : t("Nenhuma alteração proposta.", "No change proposed.")),
+          el("button", { class: "btn primary", disabled: !tid || !rid || !hasChange || review.status === "applied", onclick: async (e: Event) => {
+            const button = e.currentTarget as HTMLButtonElement; button.disabled = true;
+            try { await post(`/api/tese/${encodeURIComponent(tid)}/review/${encodeURIComponent(rid)}/apply`, { confirm: true }); status.textContent = t("Aplicada", "Applied"); }
+            catch (error) { toast(String(error)); button.disabled = false; }
+          } }, t("Confirmar e aplicar à tese", "Confirm & apply to thesis")));
+      }
       if (a.kind === "open_workspace") return workspaceChip(a, live);
       const cmds: string[] = a.commands ?? [];
       const buttons = (note?: string) => el("div", { class: "ai-act ai-act-off" },
@@ -1921,24 +1979,27 @@ register({
      *  Save posts it (with this conversation) and the chip reads "Saved · Undo"; Dismiss removes the chip and records
      *  it per conversation so a replay does not offer it again. A replay whose note is already in memory shows as
      *  Saved. Errors (limit, memory off) stay in the chip. */
-    function memoryChip(m: { id?: string; note: string }, live: boolean): HTMLElement {
+    function memoryChip(m: { id?: string; note: string; scope?: string }, live: boolean): HTMLElement {
       const note = String(m.note ?? "").trim();
+      const scope = String(m.scope || "global").trim() || "global";
+      const dkey = memKey(`${scope}:${note}`);
       const conv = convId;
       const chip = el("div", { class: "ai-act ai-mem", hidden: !live });
       let state: "offer" | "saved" = "offer";
       let itemId = "";
       let err = "";
       let working = false;
+      const sbadge = scope !== "global" ? el("span", { class: "badge" }, scope) : null;
       const paint = () => {
         chip.className = `ai-act ai-mem${state === "offer" ? " ai-mem-off" : ""}`;
         const msg = err ? [el("span", { class: "ai-mem-err down", role: "alert" }, err)] : [];
         if (state === "saved") {
-          chip.replaceChildren(el("i", { class: "dot ok" }), icon("memory", "ai-mem-ic", 1.6),
+          chip.replaceChildren(el("i", { class: "dot ok" }), icon("memory", "ai-mem-ic", 1.6), ...(sbadge ? [sbadge] : []),
             el("span", { class: "ai-act-t ai-mem-t", title: note }, el("span", { class: "ai-mem-k" }, t("Salvo", "Saved")), " ", note),
             el("button", { class: "ai-act-b", disabled: working, title: t("Apaga esta nota da memória", "Deletes this note from memory"), onclick: undo }, t("Desfazer", "Undo")), ...msg);
           return;
         }
-        chip.replaceChildren(el("i", { class: "dot" }), icon("memory", "ai-mem-ic", 1.6),
+        chip.replaceChildren(el("i", { class: "dot" }), icon("memory", "ai-mem-ic", 1.6), ...(sbadge ? [sbadge] : []),
           el("span", { class: "ai-act-t ai-mem-t", title: note }, el("span", { class: "ai-mem-k" }, t("Lembrar", "Remember")), ": ", note),
           el("button", { class: "ai-act-b", disabled: working, title: t("Guarda esta nota na memória do ASK (enviada com as próximas perguntas)", "Saves this note in ASK memory (sent with your next questions)"), onclick: saveIt }, t("Salvar", "Save")),
           el("button", { class: "ai-act-b ai-act-q", disabled: working, onclick: dismiss }, t("Dispensar", "Dismiss")), ...msg);
@@ -1947,7 +2008,7 @@ register({
         if (working) return;
         working = true; err = ""; paint();
         try {
-          const r = await post("/api/ai/memory", { note, ...(conv ?? convId ? { conv_id: conv ?? convId } : {}) });
+          const r = await post("/api/ai/memory", { note, scope, ...(conv ?? convId ? { conv_id: conv ?? convId } : {}) });
           itemId = String(r?.id ?? r?.item?.id ?? "");
           state = "saved";
           memP = null;
@@ -1968,8 +2029,8 @@ register({
         const k = conv ?? convId;
         if (k) {
           const all = load<Record<string, string[]>>(MEM_DISMISSED_KEY, {});
-          const xs = (all[k] ?? []).filter((x) => x !== memKey(note));
-          xs.push(memKey(note));
+          const xs = (all[k] ?? []).filter((x) => x !== dkey && x !== memKey(note));
+          xs.push(dkey);
           delete all[k];
           all[k] = xs.slice(-40);  // re-inserted last: the cap below keeps the most recent conversations
           save(MEM_DISMISSED_KEY, Object.fromEntries(Object.entries(all).slice(-200)));
@@ -1979,9 +2040,10 @@ register({
       paint();
       if (!live) {
         // replay: already in memory → Saved; dismissed in this conversation → nothing; the list is fetched once, lazily
-        if (conv && (load<Record<string, string[]>>(MEM_DISMISSED_KEY, {})[conv] ?? []).includes(memKey(note))) { chip.hidden = true; chip.remove(); return chip; }
+        const dismissed = conv ? (load<Record<string, string[]>>(MEM_DISMISSED_KEY, {})[conv] ?? []) : [];
+        if (conv && (dismissed.includes(dkey) || dismissed.includes(memKey(note)))) { chip.hidden = true; chip.remove(); return chip; }
         memItems().then((items) => {
-          const hit = items?.find((x: any) => memKey(String(x.note ?? "")) === memKey(note));
+          const hit = items?.find((x: any) => memKey(String(x.note ?? "")) === memKey(note) && String(x.scope || "global") === scope);
           if (hit) { state = "saved"; itemId = String(hit.id); paint(); }
           chip.hidden = false;
         });
@@ -2130,7 +2192,9 @@ register({
         return out.length ? out : undefined;
       };
       const base = reuse ? { ...reuse, attach: wire(reuse.attach, false) } : { security: sec, fn: v.ctx.fn, attach: wire(attach, false) };
-      const ctx = { ...base, panels: panels.length ? panels : undefined, wf: step?.label ?? reuse?.wf,
+      const workspaceDetail: { workspace?: any } = {};
+      window.dispatchEvent(new CustomEvent("pbb:workspace-snapshot", { detail: workspaceDetail }));
+      const ctx = { ...base, workspace: workspaceDetail.workspace, panels: panels.length ? panels : undefined, wf: step?.label ?? reuse?.wf,
                     lang: appSettings.lang === "en" ? "en" : "pt" };  // the worker asks for the answer in this language
       if (gone.length) toast(t(`Anexo descartado (painel fechado): ${[...new Set(gone)].join(" · ")}`, `Attachment dropped (panel closed): ${[...new Set(gone)].join(" · ")}`), 5000);
       gone.length = 0;
@@ -2145,7 +2209,7 @@ register({
       }
       const b = answerBlock({ text, ctx }, true);
       log.scrollTop = log.scrollHeight;
-      let answer = "", progressText = "", raf = 0;
+      let answer = "", progressText = "", raf = 0, runId: string | undefined;
       const tools: MdTool[] = [];
       const opened: number[] = [];
       const paint = (final = false) => {
@@ -2176,7 +2240,15 @@ register({
                        ...(pin?.length ? { pin_tools: pin } : {}),
                        ...(!convId || !catalogueSent ? { functions: functionCatalogue() } : {}) };
         for await (const ev of apiStream<any>("/api/ai/ask", body, { signal: busy.signal })) {
-          if (ev.type === "conv") {
+          if (ev.run_id) runId = ev.run_id;
+          if (ev.type === "plan") {
+            const plan = ev.plan ?? ev;
+            measureRender(runId, "ask", () => b.sug.append(el("details", { class: "card ai-plan" },
+              el("summary", {}, t("Plano", "Plan")), el("p", {}, String(plan.goal ?? "")),
+              el("ol", {}, ...(plan.steps ?? []).map((step: any) => el("li", {}, typeof step === "string" ? step : String(step.title ?? step.label ?? step.description ?? JSON.stringify(step))))),
+              (plan.needs_clarification || plan.clarifications_needed?.length) ? el("p", {}, String(plan.clarifying_question ?? plan.question ?? plan.clarifications_needed?.[0]?.question ?? "")) : null)));
+          }
+          else if (ev.type === "conv") {
             const isNew = convId !== ev.id;
             convId = ev.id;
             save(convKey, ev.id);
@@ -2206,7 +2278,7 @@ register({
             if (gap() < 60) log.scrollTop = log.scrollHeight;
           } else if (ev.type === "followups") b.setFollowups(ev.questions ?? []);
           else if (ev.type === "suggest") b.sug.append(suggestBtn(ev));
-          else if (ev.type === "memory") { if (st?.memory && ev.note) b.sug.append(memoryChip({ id: ev.id, note: ev.note }, true)); }
+          else if (ev.type === "memory") { if (st?.memory && ev.note) b.sug.append(memoryChip({ id: ev.id, note: ev.note, scope: ev.scope }, true)); }
           else if (ev.type === "action") {
             b.sug.append(actionChip(ev, true, opened));
             setTimeout(() => { if (!v.signal.aborted) ta.focus({ preventScroll: true }); });  // keep typing in ASK
@@ -2318,6 +2390,26 @@ function memoryBlock(memOn: HTMLInputElement): HTMLElement {
   const add = el("input", { class: "field ai-mem-in", type: "text", maxlength: String(MEM_NOTE_MAX), autocomplete: "off",
                             placeholder: t("Ex.: use sempre números dos últimos 12 meses", "E.g. always use last-twelve-month figures"),
                             "aria-label": t("Nova nota de memória", "New memory note") }) as HTMLInputElement;
+  const scopeKind = el("select", { class: "field ai-mem-scope", "aria-label": t("Escopo da nota", "Note scope") },
+    el("option", { value: "global" }, t("Global", "Global")),
+    el("option", { value: "company" }, t("Empresa", "Company")),
+    el("option", { value: "workspace" }, t("Workspace", "Workspace")),
+    el("option", { value: "portfolio" }, t("Carteira", "Portfolio"))) as HTMLSelectElement;
+  const scopeTarget = el("input", { class: "field ai-mem-target", type: "text", maxlength: "64", hidden: true,
+                                    "aria-label": t("Alvo do escopo", "Scope target") }) as HTMLInputElement;
+  const paintScope = () => {
+    const k = scopeKind.value;
+    scopeTarget.hidden = k !== "company" && k !== "workspace";
+    scopeTarget.placeholder = k === "company" ? "PETR4" : t("id do workspace", "workspace id");
+  };
+  scopeKind.addEventListener("change", paintScope);
+  const resolvedScope = (): string | null => {
+    const k = scopeKind.value;
+    if (k === "global" || k === "portfolio") return k;
+    const raw = scopeTarget.value.trim();
+    if (!raw) return null;
+    return k === "company" ? `company:${raw.toUpperCase()}` : `workspace:${raw}`;
+  };
   const count = el("span", { class: "ai-mem-ct" });
   const addBtn = el("button", { class: "btn", type: "button" }, t("Adicionar nota", "Add a note")) as HTMLButtonElement;
   const paintAdd = () => {
@@ -2334,8 +2426,10 @@ function memoryBlock(memOn: HTMLInputElement): HTMLElement {
   async function submitAdd() {
     const note = add.value.trim();
     if (!note) return;
+    const scope = resolvedScope();
+    if (!scope) { fail(t("Informe o ativo ou id do workspace para este escopo.", "Enter the ticker or workspace id for this scope.")); return; }
     addBtn.disabled = true;
-    if (await write({ note })) add.value = "";
+    if (await write({ note, scope })) { add.value = ""; scopeTarget.value = ""; }
     paintAdd();
   }
   addBtn.onclick = submitAdd;
@@ -2343,9 +2437,10 @@ function memoryBlock(memOn: HTMLInputElement): HTMLElement {
   add.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submitAdd(); } });
 
   function row(it: any): HTMLElement {
+    const scope = String(it.scope || "global");
     const on = el("input", { class: "switch", type: "checkbox", checked: !!it.enabled,
                              "aria-label": t("Enviar esta nota", "Send this note") }) as HTMLInputElement;
-    on.addEventListener("change", async () => { if (!(await write({ id: it.id, note: it.note, enabled: on.checked }))) on.checked = !on.checked; });
+    on.addEventListener("change", async () => { if (!(await write({ id: it.id, note: it.note, enabled: on.checked, scope }))) on.checked = !on.checked; });
     let text: HTMLElement;
     if (editing === it.id) {
       let closed = false;
@@ -2360,7 +2455,7 @@ function memoryBlock(memOn: HTMLInputElement): HTMLElement {
           if (!v || v === it.note) return close();
           closed = true;  // the blur that follows the repaint must not cancel
           inp.disabled = true;
-          if (await write({ id: it.id, note: v, enabled: !!it.enabled })) editing = null;
+          if (await write({ id: it.id, note: v, enabled: !!it.enabled, scope })) editing = null;
           else { closed = false; inp.disabled = false; inp.focus(); }
         }
       });
@@ -2372,7 +2467,7 @@ function memoryBlock(memOn: HTMLInputElement): HTMLElement {
     }
     const over = it.enabled && it.sent === false;
     return el("div", { class: `ai-mem-row${it.enabled ? "" : " ai-mem-dis"}` }, on,
-      el("span", { class: "ai-mem-b" }, text,
+      el("span", { class: "ai-mem-b" }, scope !== "global" ? el("span", { class: "badge" }, scope) : null, scope !== "global" ? " " : null, text,
         over ? el("span", { class: "ai-mem-over", title: t("Esta nota não cabe nos caracteres enviados e fica de fora das perguntas.", "This note does not fit in the characters sent and is left out of your questions.") },
                  t("não enviada: acima do limite", "not sent: over the limit")) : null),
       el("button", { class: "ibtn", type: "button", title: t("Editar", "Edit"), "aria-label": t("Editar a nota", "Edit the note"),
@@ -2396,10 +2491,21 @@ function memoryBlock(memOn: HTMLInputElement): HTMLElement {
     list.classList.toggle("ai-mem-off", !memOn.checked);
   }
   memOn.addEventListener("change", paint);
+  paintScope();
   paintAdd();
   reload();
   return el("div", { class: "ai-mem-set" }, usage, list, err,
-    el("div", { class: "ai-mem-addrow" }, add, count, addBtn));
+    el("div", { class: "ai-mem-addrow" }, scopeKind, scopeTarget, add, count, addBtn));
+}
+
+function telemetryBlock(): HTMLElement {
+  const out = el("pre", { class: "ai-telemetry-out" });
+  const refresh = async () => { try { const result = await api("/api/ai/telemetry"); out.textContent = JSON.stringify(result.summary, null, 2); } catch (e) { out.textContent = String(e); } };
+  void refresh();
+  return el("div", { class: "card ai-telemetry" },
+    el("p", {}, t("Dados locais, sem conteúdo das conversas.", "Local data, without conversation content.")), out,
+    el("button", { class: "btn sm", onclick: async () => { try { const data = await api("/api/ai/telemetry/export"); const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "personalbb-telemetry.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { toast(String(e)); } } }, t("Exportar JSON", "Export JSON")), " ",
+    el("button", { class: "btn sm", onclick: async () => { if (!confirm(t("Apagar telemetria local?", "Clear local telemetry?"))) return; try { await post("/api/ai/telemetry/clear", {}); await refresh(); } catch (e) { toast(String(e)); } } }, t("Apagar", "Clear")));
 }
 
 function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () => void = () => {}) {
@@ -2455,6 +2561,8 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
             t("Notas curtas que você salvou (preferências e convenções) vão à Anthropic com cada pergunta do ASK. Só você as cria: o ASK apenas propõe. Elas não ampliam o que ele pode ler ou fazer. Mudanças nas notas valem na hora; o interruptor vale ao Salvar.",
               "Short notes you saved (preferences and conventions) go to Anthropic with every ASK question. Only you create them: ASK only proposes. They do not widen what it may read or do. Changes to notes apply at once; the switch applies on Save."), memOn),
         memoryBlock(memOn)] : []),
+      el("div", { class: "sect ai-set-sect" }, t("Telemetria local", "Local telemetry")),
+      telemetryBlock(),
       el("div", { class: "sect ai-set-sect" }, t("Modelo e custo", "Model and cost")),
       row(t("Modelo", "Model"), null, model),
       row(t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)"), `${t("hoje", "today")} ${usd(st.spent_today)}`, budget),

@@ -21,8 +21,8 @@ register({
   aliases: ["YAS"],
   usage: "BOND <LTN|NTN-F|NTN-B|NTN-B-P|LFT> <ano>",
   help: [
-    "Precificação de títulos do Tesouro pela metodologia DU/252: fluxo de caixa com dias úteis (calendário nacional), PU truncado em 6 casas, cotação em 4, duração Macaulay/modificada, DV01 e cenários ±25/50/100 bp. NTN-B e LFT precisam do VNA (campo editável) para o PU. Informe taxa ou preço (PU / cotação %) para resolver a outra. Validação contra os exemplos oficiais do Tesouro ainda pendente.",
-    "Treasury bond pricing under DU/252: business-day cash flows (national calendar), PU truncated to 6 decimals, quote to 4, Macaulay/modified duration, DV01 and ±25/50/100 bp scenarios. NTN-B and LFT need the VNA (editable field) for the PU. Enter a rate or a price (PU / quote %) to solve the other. Validation against Tesouro's official worked examples is still pending.",
+    "Precificação de títulos do Tesouro (LTN, NTN-F, NTN-B, NTN-B Principal, LFT) em DU/252: fluxo de caixa com dias úteis (calendário nacional), duração Macaulay/modificada, DV01 e cenários ±25/50/100 bp. A rota /api/bond usa por padrão method=stn, a tabela de regras da STN em Decimal (taxa truncada em 6 casas, expoente DU/252 em 14, PU em 6, cotação em 4): reproduz dígito a dígito os exemplos oficiais da STN (LTN, NTN-F, NTN-B, LFT) e os PUs publicados do Tesouro Direto ao centavo para LTN, NTN-F, NTN-B e NTN-B Principal. A LFT é conferida pela taxa implícita, não pelo PU. NTN-B e LFT precisam do VNA para o PU: sem VNA digitado, usa-se o do worker (IPCA do SIDRA/Selic encadeados), e o VNA do dia ainda não divulgado é uma projeção (IPCA projetado ou Meta Selic), marcada como premissa — o PU herda essa incerteza. Duração, DV01 e cenários vêm do motor em ponto flutuante, não da tabela da STN. O modo legado method=simple (arredondamento em ponto flutuante, cupom da NTN-B 2,9563) só existe na API: pode diferir alguns centavos nas NTN-B longas. Informe taxa ou preço (PU / cotação %) para resolver a outra; liquidação padrão D+1.",
+    "Treasury bond pricing (LTN, NTN-F, NTN-B, NTN-B Principal, LFT) under DU/252: business-day cash flows (national calendar), Macaulay/modified duration, DV01 and ±25/50/100 bp scenarios. The /api/bond route defaults to method=stn, the STN rule table in Decimal arithmetic (rate truncated to 6 dp, DU/252 exponent to 14, PU to 6, quote to 4): it reproduces the official STN worked examples (LTN, NTN-F, NTN-B, LFT) digit for digit and the published Tesouro Direto PUs to the cent for LTN, NTN-F, NTN-B and NTN-B Principal. The LFT is checked through its implied rate, not its PU. NTN-B and LFT need the VNA for the PU: with none typed, the worker's VNA is used (SIDRA IPCA / chained Selic), and the VNA of a day not yet published is a projection (projected IPCA or Meta Selic), labelled as an assumption — the PU inherits that uncertainty. Duration, DV01 and scenarios come from the floating-point engine, not from the STN table. The legacy method=simple (floating-point rounding, NTN-B coupon 2.9563) exists only in the API: it can differ by a few cents on long NTN-Bs. Enter a rate or a price (PU / quote %) to solve the other; settlement defaults to T+1.",
   ],
   render(v) {
     const kind = KINDS.find((k) => v.ctx.tails.includes(k)) ?? "LTN";
@@ -99,7 +99,11 @@ function renderBond(v: View, out: HTMLElement, r: any) {
   );
   v.setExport(() => tableExport(`${r.kind}_${r.maturity}_fluxos`, r.flows, flowCols));
   v.status({ source: t("motor interno DU/252 (calendário nacional)", "in-house DU/252 engine (national calendar)"), event: r.settle,
-             base: t("não validado contra exemplos do Tesouro", "not yet validated against Tesouro examples"), badge: "manual", badgeText: t("cálculo", "calc") });
+             base: r.method === "simple"
+               ? t("método legado (simple): não é a tabela STN, pode diferir centavos do Tesouro Direto", "legacy method (simple): not the STN table, can differ by cents from Tesouro Direto")
+               : t("método STN: bate com exemplos da STN e PUs do Tesouro Direto (LTN/NTN-F/NTN-B/NTN-B-P); LFT pela taxa implícita; VNA pode ser projeção",
+                   "STN method: matches STN examples and Tesouro Direto PUs (LTN/NTN-F/NTN-B/NTN-B-P); LFT via implied rate; VNA may be a projection"),
+             badge: "manual", badgeText: t("cálculo", "calc") });
 }
 
 // ------------------------------------------------------------------ SCREEN

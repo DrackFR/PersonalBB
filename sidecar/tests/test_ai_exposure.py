@@ -6,13 +6,13 @@ from _isolation import TMP as _TMP  # noqa: F401  (must come before personalbb_w
 import json
 import os
 import re
-import subprocess
-import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from personalbb_worker import ai, ai_exposure as X, app, apidoc, dcf, store
+
+import _subproc
 
 PKG = Path(ai.__file__).resolve().parent
 SECRET = "SYNTHETIC_PRIVATE_PROBE_C02"
@@ -99,10 +99,9 @@ class EverythingClassified(unittest.TestCase):
 
     def test_every_table_of_a_fresh_database_has_a_class(self):
         state = Path(_TMP) / "exposure-schema-probe" / "state"
-        env = {**os.environ, "PERSONALBB_STATE_DIR": str(state), "PERSONALBB_DATA_DIR": str(state.parent / "data"),
-               "PYTHONPATH": str(PKG.parent) + os.pathsep + os.environ.get("PYTHONPATH", "")}
-        res = subprocess.run([sys.executable, "-c", _SCHEMA_PROBE], env=env, capture_output=True, text=True,
-                             timeout=300, cwd=str(PKG.parent))
+        env = {**os.environ, "PERSONALBB_STATE_DIR": str(state), "PERSONALBB_DATA_DIR": str(state.parent / "data")}
+        # sidecar/src goes on the child's sys.path by _subproc (the bundled Python ignores PYTHONPATH)
+        res = _subproc.run_python(_SCHEMA_PROBE, env=env, timeout=300)
         self.assertEqual(res.returncode, 0, res.stderr[-3000:])
         out = json.loads(res.stdout.strip().splitlines()[-1])
         tables = set(out["tables"])

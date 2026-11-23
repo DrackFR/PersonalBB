@@ -24,10 +24,19 @@ has no prices still lists, without the price fields.
 
 Storage: thesis table in the worker's SQLite store. Routes: GET /api/tese (list + filters), GET /api/tese/<id>
 (card with linked decisions and alert states), POST /api/tese {op: create|update|status|delete}.
+
+Thesis reviews (PBB-07, docs/ai-flows.md). A review keeps three parts apart: the calculable invalidation (deterministic
+checks — price against the invalidation level and the target, horizon expiry, overdue catalysts; no AI), the textual
+evidence (filings, news, the user's own invalidation text, with their sources) and the AI interpretation (labelled as
+such, possibly empty). A review is stored `pending` and NEVER changes the thesis or the decision journal; only
+apply_review(..., confirm=True) — an explicit user confirmation — writes its proposed change (status, target,
+inval_price, inval_text, conviction, optionally a linked decision) in one transaction and marks it `applied`.
+Routes: GET /api/tese/<id>/reviews, POST /api/tese/<id>/review, POST /api/tese/<id>/review/<rev_id>/apply {confirm: true}.
 """
 
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -66,6 +75,19 @@ def _db():
           entry_price REAL, entry_date TEXT, exit_price REAL, exit_date TEXT, closed_at TEXT,
           created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS ix_thesis_ticker ON thesis(ticker);
+        CREATE TABLE IF NOT EXISTS thesis_review (
+          id TEXT PRIMARY KEY,
+          thesis_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          calculable_invalidation TEXT NOT NULL,
+          textual_evidence TEXT NOT NULL,
+          ai_interpretation TEXT,
+          proposed_change TEXT,
+          sources TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          applied_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS ix_thesis_review_thesis ON thesis_review(thesis_id);
         """)
         _ready.add(id(conn))
     return conn
@@ -372,6 +394,7 @@ def op(body, prices_fn=None) -> dict:
         decisions._db()
         with conn:
             unlinked = conn.execute("UPDATE decision SET thesis_id=NULL WHERE thesis_id=?", (old["id"],)).rowcount
+            conn.execute("DELETE FROM thesis_review WHERE thesis_id=?", (old["id"],))  # reviews of a deleted thesis
             conn.execute("DELETE FROM thesis WHERE id=?", (old["id"],))
         return {"ok": True, "deleted": old["id"], "decisions_unlinked": unlinked}
     if kind == "status":
@@ -553,5 +576,315 @@ def h_card(q, tid):
     return card(tid, with_prices=q.get("prices") not in ("0", "false"))
 
 
-ROUTES_GET = [(r"^/api/tese$", h_list), (r"^/api/tese/(\d+)$", h_card)]
-ROUTES_POST = [(r"^/api/tese$", lambda body: op(body))]
+# ---------------------------------------------------------------- reviews (PBB-07)
+
+REVIEW_FIELDS = ("status", "target", "inval_price", "inval_text", "conviction")  # what a review may change
+REVIEW_EXTRA = ("decision_note", "decision_action")  # an optional linked decision (DECI) written on apply
+MAX_REVIEW_JSON = 200_000   # characters of each stored JSON part
+MAX_REVIEWS_PER_THESIS = 200
+REVIEW_ID_RX = re.compile(r"^[0-9a-f]{16}$")
+CONFIRM_REQUIRED = "confirmação explícita obrigatória / explicit confirmation required"
+AI_LABEL = {"pt": "Interpretação gerada por IA (não determinística) — não é verificação; confira as fontes.",
+            "en": "AI-generated interpretation (non-deterministic) — not a verification; check the sources."}
+CALC_METHOD = {
+    "pt": "Checagens determinísticas, sem IA: último fechamento contra o nível de invalidação e o alvo (pelo lado da "
+          "tese), dias até o horizonte e catalisadores vencidos não marcados como feitos. Sem preço o estado é "
+          "'unknown' (nunca zero). A condição textual de invalidação não é avaliada aqui: vai para a evidência textual.",
+    "en": "Deterministic checks, no AI: last close against the invalidation level and the target (by the thesis "
+          "side), days to the horizon and overdue catalysts not marked done. Without a price the state is 'unknown' "
+          "(never zero). The textual invalidation condition is not evaluated here: it goes to the textual evidence."}
+
+
+def _pos(x) -> float | None:
+    """A finite positive number, else None (missing stays missing, never 0)."""
+    if x is None or isinstance(x, bool):
+        return None
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) and v > 0 else None
+
+
+def build_calculable_invalidation(thesis_row: dict, price_data: dict | None = None, signals: list | None = None,
+                                  today_s: str | None = None) -> dict:
+    """The deterministic part of a thesis review (no AI): price vs invalidation level and target, horizon expiry,
+    overdue catalysts, plus deterministic signals passed in (ARGOS price/evidence signals). thesis_row: a thesis row
+    or card; price_data: {last, date, source} (default: the card's own last / last_date / price_source)."""
+    th = dict(thesis_row or {})
+    side = th.get("side") if th.get("side") in SIDES else "long"
+    sign = 1 if side == "long" else -1
+    today_s = today_s or today()
+    if isinstance(price_data, dict):
+        last, last_day, src = _pos(price_data.get("last")), price_data.get("date") or price_data.get("last_date"), \
+            price_data.get("source")
+    else:
+        last, last_day, src = _pos(th.get("last")), th.get("last_date"), th.get("price_source")
+    if last is None:
+        last_day = src = None
+    checks: list[dict] = []
+
+    def chk(cid, status, pt, en, **kw):
+        checks.append({"id": cid, "status": status, "detail": {"pt": pt, "en": en}, **kw})
+
+    for cid, level, hit_word, lbl_pt, lbl_en in (("inval_price", _pos(th.get("inval_price")), "triggered", "invalidação",
+                                                  "invalidation"),
+                                                 ("target", _pos(th.get("target")), "reached", "alvo", "target")):
+        if level is None:
+            chk(cid, "not_set", f"Sem nível de {lbl_pt}.", f"No {lbl_en} level.", threshold=None, value=None)
+            continue
+        if last is None:
+            chk(cid, "unknown", f"Sem preço: não dá para comparar com o nível de {lbl_pt} {level:g}.",
+                f"No price: cannot compare with the {lbl_en} level {level:g}.", threshold=level, value=None)
+            continue
+        if cid == "inval_price":
+            hit = last <= level if sign > 0 else last >= level
+        else:
+            hit = last >= level if sign > 0 else last <= level
+        chk(cid, hit_word if hit else "ok",
+            f"Último fechamento {last:g} ({last_day}) {'atingiu' if hit else 'não atingiu'} o nível de {lbl_pt} {level:g}.",
+            f"Last close {last:g} ({last_day}) {'hit' if hit else 'did not hit'} the {lbl_en} level {level:g}.",
+            threshold=level, value=last, distance=level / last - 1, unit="price", asof=last_day, source=src)
+    if th.get("horizon"):
+        try:
+            days = (date.fromisoformat(str(th["horizon"])[:10]) - date.fromisoformat(today_s)).days
+        except ValueError:
+            days = None
+        if days is None:
+            chk("horizon", "unknown", "Horizonte ilegível.", "Unreadable horizon.", threshold=th.get("horizon"), value=None)
+        else:
+            chk("horizon", "expired" if days < 0 else "ok",
+                f"Horizonte {th['horizon']}: {days} dias.", f"Horizon {th['horizon']}: {days} days.",
+                threshold=str(th["horizon"])[:10], value=days, unit="days", asof=today_s)
+    else:
+        chk("horizon", "not_set", "Sem horizonte.", "No horizon.", threshold=None, value=None)
+    cats = th.get("catalysts")
+    if isinstance(cats, str):
+        try:
+            cats = json.loads(cats or "[]")
+        except ValueError:
+            cats = []
+    dated = [c for c in cats or [] if isinstance(c, dict) and c.get("date")]
+    overdue = [{"date": c["date"], "text": c.get("text")} for c in dated if not c.get("done") and str(c["date"]) < today_s]
+    if not dated:
+        chk("catalysts", "not_set", "Sem catalisadores com data.", "No dated catalysts.", value=None, overdue=[])
+    else:
+        chk("catalysts", "overdue" if overdue else "ok",
+            f"{len(overdue)} catalisador(es) vencido(s) sem marcar como feito.",
+            f"{len(overdue)} overdue catalyst(s) not marked done.", value=len(overdue), unit="count", overdue=overdue,
+            asof=today_s)
+    sigs = [{k: s.get(k) for k in ("id", "level", "pt", "en")} for s in signals or [] if isinstance(s, dict) and s.get("id")]
+    by = {c["id"]: c["status"] for c in checks}
+    triggered = [c["id"] for c in checks if c["status"] in ("triggered", "reached", "expired", "overdue")]
+    if by["inval_price"] == "triggered":
+        verdict = "invalidation_triggered"
+    elif by["target"] == "reached":
+        verdict = "target_reached"
+    elif triggered or any(s.get("level") == "alert" for s in sigs):
+        verdict = "attention"
+    elif "unknown" in by.values():
+        verdict = "unknown"
+    else:
+        verdict = "intact"
+    return {"thesis_id": th.get("id"), "ticker": th.get("ticker"), "side": side, "status": th.get("status"),
+            "asof": today_s, "price": {"value": last, "unit": "price", "date": last_day, "source": src},
+            "checks": checks, "triggered": triggered, "signals": sigs, "verdict": verdict,
+            "textual_condition": th.get("inval_text") or None, "deterministic": True, "method": CALC_METHOD}
+
+
+def _json_part(x, name: str, kinds: tuple) -> str:
+    if not isinstance(x, kinds):
+        want = " ou ".join("objeto" if k is dict else "lista" if k is list else "texto" for k in kinds)
+        want_en = " or ".join("object" if k is dict else "list" if k is list else "text" for k in kinds)
+        raise ValueError(f"{name}: deve ser {want} / {name}: must be {want_en}")
+    try:
+        s = json.dumps(x, ensure_ascii=False, allow_nan=False, default=str)
+    except ValueError:
+        raise ValueError(f"{name}: número inválido (NaN/∞) / {name}: invalid number (NaN/∞)") from None
+    if len(s) > MAX_REVIEW_JSON:
+        raise ValueError(f"{name}: grande demais / {name}: too large")
+    return s
+
+
+def clean_proposed_change(pc, old: dict) -> dict | None:
+    """The allowed part of a proposed change, validated against the thesis `old` (None when there is nothing)."""
+    if pc is None or pc == {}:
+        return None
+    if not isinstance(pc, dict):
+        raise ValueError("proposed_change deve ser um objeto / proposed_change must be an object")
+    unknown = sorted(set(pc) - set(REVIEW_FIELDS) - set(REVIEW_EXTRA))
+    if unknown:
+        raise ValueError(f"campos não permitidos: {', '.join(unknown)} / fields not allowed: {', '.join(unknown)}")
+    out: dict = {}
+    if "status" in pc:
+        st = str(pc["status"] or "").strip().lower()
+        if st not in STATUSES:
+            raise ValueError(f"status deve ser {', '.join(STATUSES)} / status must be {', '.join(STATUSES)}")
+        out["status"] = st
+    fields = {k: pc[k] for k in ("target", "inval_price", "inval_text", "conviction") if k in pc}
+    if fields:
+        c = clean(fields, old)  # same rules as an edit (levels vs side, conviction 1–5)
+        out.update({k: c[k] for k in fields})
+    note = str(pc.get("decision_note") or "").replace("\r\n", "\n").strip()
+    if note:
+        if len(note) > 4000:
+            raise ValueError("decision_note longo demais (máx. 4000) / decision_note too long (max 4000)")
+        out["decision_note"] = note
+        if pc.get("decision_action"):
+            from . import decisions
+            act = str(pc["decision_action"]).strip().lower()
+            act = decisions._ALIASES.get(act, act)
+            if act not in decisions.ACTIONS:
+                raise ValueError(f"decision_action deve ser uma de {', '.join(decisions.ACTIONS)} / decision_action "
+                                 f"must be one of {', '.join(decisions.ACTIONS)}")
+            out["decision_action"] = act
+    elif pc.get("decision_action"):
+        raise ValueError("decision_action sem decision_note / decision_action without decision_note")
+    return out or None
+
+
+def _review_out(row: dict) -> dict:
+    def load(s):
+        return json.loads(s) if s else None
+    pc = load(row["proposed_change"])
+    ai_part = load(row["ai_interpretation"])
+    return {"id": row["id"], "thesis_id": row["thesis_id"], "created_at": row["created_at"], "status": row["status"],
+            "applied_at": row["applied_at"], "calculable_invalidation": load(row["calculable_invalidation"]),
+            "textual_evidence": load(row["textual_evidence"]) or [],
+            "ai_interpretation": ai_part, "ai_label": AI_LABEL if ai_part is not None else None,
+            "proposed_change": pc, "sources": load(row["sources"]) or [],
+            "requires_confirmation": row["status"] == "pending" and bool(pc)}
+
+
+def save_review(thesis_id: int, *, calculable_invalidation: dict, textual_evidence: list,
+                ai_interpretation: dict | str | None, proposed_change: dict | None, sources: list) -> dict:
+    """Store a `pending` review of thesis `thesis_id` (16-hex id). Never touches the thesis or decision tables."""
+    old = _get(thesis_id)
+    conn = _db()
+    if store.one("SELECT COUNT(*) AS n FROM thesis_review WHERE thesis_id=?", (old["id"],))["n"] >= MAX_REVIEWS_PER_THESIS:
+        raise ValueError(f"até {MAX_REVIEWS_PER_THESIS} revisões por tese / at most {MAX_REVIEWS_PER_THESIS} reviews per thesis")
+    calc = _json_part(calculable_invalidation, "calculable_invalidation", (dict,))
+    text = _json_part(textual_evidence, "textual_evidence", (list,))
+    ai_s = None if ai_interpretation in (None, "", {}) else _json_part(ai_interpretation, "ai_interpretation", (dict, str))
+    pc = clean_proposed_change(proposed_change, old)
+    pc_s = json.dumps(pc, ensure_ascii=False) if pc else None
+    srcs = _json_part(sources, "sources", (list,))
+    rid = os.urandom(8).hex()
+    with conn:
+        conn.execute("INSERT INTO thesis_review(id, thesis_id, created_at, calculable_invalidation, textual_evidence, "
+                     "ai_interpretation, proposed_change, sources, status) VALUES (?,?,?,?,?,?,?,?,'pending')",
+                     (rid, old["id"], now_iso(), calc, text, ai_s, pc_s, srcs))
+    return {"ok": True, "review": _review_out(store.one("SELECT * FROM thesis_review WHERE id=?", (rid,)))}
+
+
+def list_reviews(thesis_id: int) -> list[dict]:
+    """The reviews of a thesis, newest first."""
+    old = _get(thesis_id)
+    _db()
+    return [_review_out(r) for r in store.rows("SELECT * FROM thesis_review WHERE thesis_id=? ORDER BY created_at DESC, "
+                                               "rowid DESC", (old["id"],))]
+
+
+def apply_review(thesis_id: int, review_id: str, *, confirm: bool = False, prices_fn=None) -> dict:
+    """Apply a pending review's proposed change — only with confirm=True (the user's explicit confirmation).
+
+    In one transaction: marks the review `applied` (only if still pending: no double apply), updates the allowed
+    thesis fields (re-validated against the thesis as it is now), changes the status like op status (exit price
+    frozen on close) and, with a decision_note, adds a DECI decision linked to the thesis. SALT rules follow after
+    the commit (their warnings are returned)."""
+    if confirm is not True:
+        raise ValueError(CONFIRM_REQUIRED)
+    rid = str(review_id or "").strip().lower()
+    if not REVIEW_ID_RX.match(rid):
+        raise ValueError("id de revisão inválido / invalid review id")
+    old = _get(thesis_id)
+    conn = _db()
+    row = store.one("SELECT * FROM thesis_review WHERE id=? AND thesis_id=?", (rid, old["id"]))
+    if not row:
+        raise LookupError(f"revisão {rid} não existe / review {rid} not found")
+    if row["status"] != "pending":
+        raise ValueError("revisão já aplicada / review already applied")
+    pc = clean_proposed_change(json.loads(row["proposed_change"] or "null"), old)
+    if not pc:
+        raise ValueError("revisão sem mudança proposta / review has no proposed change")
+    from . import decisions
+    decisions._db()
+    now = now_iso()
+    fields = {k: pc[k] for k in ("target", "inval_price", "inval_text", "conviction") if k in pc}
+    st = pc.get("status")
+    status_sets = None
+    if st and st != old["status"]:
+        if st == "ativa":
+            status_sets = ("ativa", None, None, None)
+        else:
+            keep = old["status"] != "ativa" and old["exit_price"]  # closed → closed: keep the first exit price
+            ex = ex_day = None
+            if not keep:
+                try:
+                    p = price_path(old["ticker"], prices_fn)
+                    ex, ex_day = p["last"], p["date"]
+                except Exception:
+                    pass
+            status_sets = (st, old["closed_at"] or now, old["exit_price"] if keep else ex,
+                           old["exit_date"] if keep else ex_day)
+    dc = None
+    if pc.get("decision_note"):
+        dc = decisions.clean({"ticker": old["ticker"], "action": pc.get("decision_action") or "manter",
+                              "reason": pc["decision_note"], "thesis_id": old["id"]})
+        dprice, dbasis = decisions._price_basis(dc)
+    dec_id = None
+    with conn:
+        cur = conn.execute("UPDATE thesis_review SET status='applied', applied_at=? WHERE id=? AND thesis_id=? "
+                           "AND status='pending'", (now, rid, old["id"]))
+        if cur.rowcount != 1:
+            raise ValueError("revisão já aplicada / review already applied")
+        if fields:
+            sets = ", ".join(f"{k}=?" for k in fields)
+            conn.execute(f"UPDATE thesis SET {sets}, updated_at=? WHERE id=?", (*fields.values(), now, old["id"]))
+        if status_sets:
+            conn.execute("UPDATE thesis SET status=?, closed_at=?, exit_price=?, exit_date=?, updated_at=? WHERE id=?",
+                         (*status_sets, now, old["id"]))
+        if dc:
+            cur = conn.execute(
+                "INSERT INTO decision(day, ticker, action, size, size_unit, price, price_basis, reason, plan, plan_exit, plan_stop, "
+                "review_date, thesis_id, ledger_ids, confidence, emotions, tags, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (dc["day"], dc["ticker"], dc["action"], dc["size"], dc["size_unit"], dprice, dbasis, dc["reason"], dc["plan"],
+                 dc["plan_exit"], dc["plan_stop"], dc["review_date"], dc["thesis_id"], json.dumps(dc["ledger_ids"]),
+                 dc["confidence"], json.dumps(dc["emotions"], ensure_ascii=False), json.dumps(dc["tags"], ensure_ascii=False),
+                 now, now))
+            dec_id = cur.lastrowid
+    th = _get(old["id"])
+    warnings = _sync_rules(th)
+    return {"ok": True, "review": _review_out(store.one("SELECT * FROM thesis_review WHERE id=?", (rid,))),
+            "thesis": card(th["id"], prices_fn, with_prices=False), "decision_id": dec_id,
+            "applied_fields": sorted(fields) + (["status"] if status_sets else []), "warnings": warnings}
+
+
+def h_reviews(q, tid):
+    """The stored reviews of a thesis (calculable invalidation, textual evidence, AI interpretation kept apart; pending
+    or applied)."""
+    return {"items": list_reviews(int(tid))}
+
+
+def h_review_save(body, tid):
+    """POST /api/tese/<id>/review {textual_evidence, ai_interpretation, proposed_change, sources}: store a pending
+    review. The calculable invalidation is ALWAYS recomputed here from the thesis card (a posted one is ignored), so
+    the deterministic part never comes from the model. Nothing in the thesis changes."""
+    if not isinstance(body, dict):
+        raise ValueError("corpo deve ser um objeto JSON / body must be a JSON object")
+    c = card(int(tid))
+    return save_review(int(tid), calculable_invalidation=build_calculable_invalidation(c),
+                       textual_evidence=body.get("textual_evidence") or [], ai_interpretation=body.get("ai_interpretation"),
+                       proposed_change=body.get("proposed_change"), sources=body.get("sources") or [])
+
+
+def h_review_apply(body, tid, rid):
+    """POST /api/tese/<id>/review/<rev_id>/apply {confirm: true}: apply the review's proposed change. Only the JSON
+    literal true confirms (a string "false" does not)."""
+    return apply_review(int(tid), rid, confirm=isinstance(body, dict) and body.get("confirm") is True)
+
+
+ROUTES_GET = [(r"^/api/tese$", h_list), (r"^/api/tese/(\d+)$", h_card), (r"^/api/tese/(\d+)/reviews$", h_reviews)]
+ROUTES_POST = [(r"^/api/tese$", lambda body: op(body)), (r"^/api/tese/(\d+)/review$", h_review_save),
+               (r"^/api/tese/(\d+)/review/([0-9a-f]+)/apply$", h_review_apply)]  # 16-hex checked in apply_review

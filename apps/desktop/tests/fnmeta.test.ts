@@ -1,7 +1,7 @@
 // Build-time function metadata (scripts/fn-meta.mjs): what ships eagerly, what loads lazily, what falls back to boot.
 // Run: pnpm test.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 // @ts-expect-error plain JS module without types
@@ -132,6 +132,26 @@ try {
     assert.ok(boot.has(path.join(fn, "booted.ts")));
     assert.ok(boot.has(path.join(fn, "helper.ts")));
     assert.ok(!boot.has(path.join(fn, "alpha.ts")));
+  });
+  ok("the README's function count is the number of distinct registered names", () => {
+    // register() keys a Map by name, so aliases are not extra functions and a repeated name would silently replace
+    // another one: count distinct names across the real functions folder (what the Functions badge and heading claim).
+    const realSrc = path.resolve(import.meta.dirname, "..", "src"), realFn = path.join(realSrc, "functions");
+    const boots = bootModules(realFn, realSrc);
+    const names: string[] = [];
+    for (const f of readdirSync(realFn).filter((x) => x.endsWith(".ts") && x !== "index.ts").sort()) {
+      const file = path.join(realFn, f);
+      const m = analyze(file, { srcRoot: realSrc, boot: boots.has(file) });
+      if (m.defs) names.push(...m.defs.map((d: any) => d.name));
+      else names.push(...[...readFileSync(file, "utf8").matchAll(/register\(\{\s*name:\s*"([^"]+)"/g)].map((x) => x[1]));
+    }
+    const unique = new Set(names);
+    assert.equal(unique.size, names.length, `a function name is registered twice: ${names.filter((x, i) => names.indexOf(x) !== i)}`);
+    const readme = readFileSync(path.resolve(import.meta.dirname, "..", "..", "..", "README.md"), "utf8");
+    const badge = /badge\/functions-(\d+)-/.exec(readme)?.[1], heading = /^(\d+) functions, each opened by a mnemonic/m.exec(readme)?.[1];
+    assert.equal(badge, heading, "README: the Functions badge and the line under '## Functions' disagree");
+    assert.equal(Number(badge), unique.size,
+      `README says ${badge} functions but apps/desktop/src/functions registers ${unique.size}: update the badge and the line under '## Functions'`);
   });
 } finally {
   rmSync(root, { recursive: true, force: true });

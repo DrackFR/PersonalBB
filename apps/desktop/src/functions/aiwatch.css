@@ -93,6 +93,23 @@ tr.wi-off > td:first-child { color: var(--text-muted); }
 .wi-ferr .ai-consent-line { margin: 0; }
 .wi-acts { display: flex; gap: 8px; }
 
+/* workspace checks (PBB-15): the form fields and the inline "Changes" diff row */
+.wi-wsbox { display: flex; flex-direction: column; gap: 8px; }
+.wi-wsbox[hidden] { display: none; }
+.field.wi-ws { width: 220px; max-width: 100%; }
+.field.wi-ws-tk, .field.wi-ws-cmd { flex: 1 1 260px; min-width: 0; }
+.field.wi-ws-tk { text-transform: uppercase; }
+.field.wi-ws-tk::placeholder { text-transform: none; }
+.wi-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); cursor: pointer; }
+tr.wi-diffrow > td { padding: 6px 10px 10px; background: var(--bg-sunken); }
+.wi-diff { display: flex; flex-direction: column; gap: 6px; }
+.wi-diff-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.wi-diff-h .wi-f-d { flex: 1 1 auto; }
+.wi-diff-l { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.wi-diff-l li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.wi-diff-t { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.wi-acts-c .btn.on { color: var(--accent); }
+
 /* ------------------------------------------------------------------ settings */
 .wi-set { display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
 .wi-set > .sect { margin: 10px 0 2px; }

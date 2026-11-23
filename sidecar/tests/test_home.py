@@ -278,8 +278,8 @@ class RouteTest(Base):
         with mock.patch("personalbb_worker.econcal.h_calendar", return_value={"events": [], "sources": {}}), \
                 mock.patch("personalbb_worker.events.h_ern", return_value={"rows": [], "errors": {}}):
             out = home.h_home({"today": TODAY_S})
-        self.assertEqual(out["sections"], ["pnl", "alerts", "calendar", "news"])
-        self.assertEqual([out[s]["state"] for s in out["sections"]], ["ok", "ok", "empty", "ok"])
+        self.assertEqual(out["sections"], ["pnl", "alerts", "calendar", "news", "attention"])
+        self.assertEqual([out[s]["state"] for s in out["sections"]], ["ok", "ok", "empty", "ok", "ok"])
         one = home.h_home({"sections": "alerts"})
         self.assertEqual(one["sections"], ["alerts"])
         self.assertNotIn("pnl", one)
@@ -308,6 +308,169 @@ class RouteTest(Base):
 
     def test_tickers_are_validated(self):
         self.assertEqual(home._tickers("petr4, VALE3;aapl.us ../x PETR4 <script>"), ["PETR4", "VALE3", "AAPL.US"])
+
+
+class AttentionTest(Base):
+    """PBB-13: the deterministic "Needs attention" list — rules, merge per entity / news event, reason_sig, coverage."""
+
+    def setUp(self):
+        super().setUp()
+        from personalbb_worker import thesis
+        self.thesis = thesis
+        thesis._db()
+        store.db().execute("DELETE FROM thesis")
+        store.db().commit()
+        self.addCleanup(lambda: (store.db().execute("DELETE FROM thesis"), store.db().commit()))
+
+    def ern(self, rows=None, errors=None):
+        return mock.patch("personalbb_worker.events.h_ern", return_value={"rows": rows or [], "errors": errors or {}})
+
+    def row(self, tk, days, kind="ITR"):
+        return {"ticker": tk, "name": tk, "market": "BR", "date": (TODAY + timedelta(days=days)).isoformat(), "days": days,
+                "kind": kind, "status": "ok"}
+
+    def att(self, q=None, rows=None, errors=None):
+        with self.ern(rows, errors):
+            return home.h_home({"sections": "attention", "today": TODAY_S, **(q or {})})["attention"]
+
+    def add_thesis(self, ticker, inval=None, side="long", updated=None):
+        stamp = updated or datetime.now(timezone.utc).isoformat(timespec="seconds")
+        cur = store.db().execute("INSERT INTO thesis(ticker, title, side, inval_price, status, alerts, created_at, updated_at) "
+                                 "VALUES (?,?,?,?, 'ativa', 0, ?, ?)", (ticker, f"Tese {ticker}", side, inval, stamp, stamp))
+        store.db().commit()
+        return cur.lastrowid
+
+    def by_id(self, a):
+        return {x["id"]: x for x in a["items"]}
+
+    def test_rules_are_published_and_scores_follow_them(self):
+        demo_ledger.seed(TODAY)
+        a = self.att(rows=[self.row("PETR4", 2), self.row("MGLU3", 1)])
+        self.assertEqual(a["state"], "ok")
+        self.assertEqual(a["ai_calls"], 0)
+        self.assertEqual([r["code"] for r in a["rules"]], [r["code"] for r in home.ATTENTION_RULES])
+        for r in a["rules"]:
+            self.assertTrue(r["label"]["pt"] and r["label"]["en"] and r["explain"]["pt"] and r["explain"]["en"])
+        items = self.by_id(a)
+        petr = items["tk:PETR4"]
+        self.assertEqual({r["code"]: r["weight"] for r in petr["reasons"]},
+                         {"alrt_high": 5.0, "salt_trigger": 4.0, "earn_held": 2.5, "held": 1.0})
+        self.assertEqual((petr["score"], petr["priority"], petr["command"]), (12.5, "high", "ALRT PETR4"))
+        self.assertEqual(petr["sources"], ["ALRT", "ERN", "LEDGER", "SALT"])
+        self.assertEqual([r["code"] for r in petr["reasons"]][0], "alrt_high")        # heaviest first
+        vale = items["tk:VALE3"]
+        self.assertEqual(({r["code"] for r in vale["reasons"]}, vale["score"], vale["priority"]),
+                         ({"alrt_unread", "held"}, 3.0, "medium"))
+        news = [x for x in a["items"] if x["kind"] == "event"]
+        self.assertEqual(len(news), 1)                                                 # the PETR4 story in 2 outlets
+        self.assertEqual((news[0]["entity"], news[0]["score"], news[0]["priority"]), ("PETR4", 2.0, "low"))
+        self.assertIn("Petrobras", news[0]["title"])
+        self.assertGreaterEqual(len(set(news[0]["sources"]) - {"NEWS"}), 2)
+        self.assertNotIn("tk:MGLU3", items)                                            # not held, not watched
+        self.assertNotIn("tk:ITUB4", items)                                            # its filing was read
+        self.assertNotIn("tk:BBAS3", items)                                            # backfill only
+        self.assertEqual([x["id"] for x in a["items"]][:2], ["tk:PETR4", "tk:VALE3"])  # tier, then score
+        self.assertEqual(a["counts"], {"high": 1, "medium": 1, "low": 1})
+        for x in a["items"]:
+            self.assertEqual(set(x), {"id", "entity", "kind", "title", "priority", "score", "reasons", "reason_sig", "sources",
+                                      "command", "latest_ts", "stale", "uncovered"})
+            for r in x["reasons"]:
+                self.assertTrue({"code", "label", "weight", "detail", "route", "ts"} <= set(r))
+        json.dumps(a, allow_nan=False)
+
+    def test_extra_events_of_a_rule_add_half_its_weight(self):
+        self.assertEqual(home._weight("alrt_unread", 1), 2.0)
+        self.assertEqual(home._weight("alrt_unread", 3), 4.0)
+        self.assertEqual(home._weight("alrt_unread", 50), home._weight("alrt_unread", home.EXTRA_MAX))
+        self.assertEqual([home._tier(x) for x in (0, 2.99, 3, 5.99, 6, 40)], ["low", "low", "medium", "medium", "high", "high"])
+
+    def test_reason_sig_is_stable_and_changes_when_a_new_event_arrives(self):
+        demo_ledger.seed(TODAY)
+        first = {x["id"]: x["reason_sig"] for x in self.att()["items"]}
+        again = {x["id"]: x["reason_sig"] for x in self.att()["items"]}
+        self.assertEqual(first, again)                                                  # deterministic
+        conn = alerts._db()
+        conn.execute("INSERT INTO alert_item(key, entity, ticker, company, source, category, type, subject, filed, filed_date, link, "
+                     "version, importance, first_seen_at, read, backfill, hidden) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0)",
+                     ("demo:new-1", "demo-1", "VALE3", "Vale", "CVM", "Comunicado ao Mercado", None, "Nova emissão", None, TODAY_S,
+                      None, "1", "normal", datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        conn.commit()
+        after = {x["id"]: x for x in self.att()["items"]}
+        self.assertNotEqual(after["tk:VALE3"]["reason_sig"], first["tk:VALE3"])         # a new filing: resurfaces
+        self.assertEqual(after["tk:VALE3"]["reasons"][0]["count"], 2)
+        self.assertEqual(after["tk:PETR4"]["reason_sig"], first["tk:PETR4"])            # untouched entity: same mark
+        with self.ern([self.row("VALE3", 3)]):
+            new_reason = {x["id"]: x["reason_sig"] for x in home.h_home({"sections": "attention", "today": TODAY_S})["attention"]["items"]}
+        self.assertNotEqual(new_reason["tk:VALE3"], after["tk:VALE3"]["reason_sig"])      # a new reason too
+
+    def test_thesis_invalidation_and_stale(self):
+        demo_ledger.seed(TODAY)
+        self.add_thesis("WEGE3", inval=43.0)                                            # last 42.60 <= 43: breached
+        self.add_thesis("BBAS3", updated=(datetime.now(timezone.utc) - timedelta(days=200)).isoformat(timespec="seconds"))
+        self.add_thesis("ITUB4", inval=33.0)                                            # 34.15: 3.4% away: near
+        items = self.by_id(self.att())
+        wege = items["tk:WEGE3"]
+        self.assertEqual({r["code"]: r["weight"] for r in wege["reasons"]}, {"thesis_inval": 5.0, "held": 1.0})
+        self.assertEqual((wege["priority"], wege["command"]), ("high", "ARGOS"))
+        self.assertIn("rompeu", wege["reasons"][0]["detail"])
+        itub = items["tk:ITUB4"]
+        self.assertEqual({r["code"]: r["weight"] for r in itub["reasons"]}, {"thesis_inval": 3.0, "held": 1.0})
+        bbas = items["tk:BBAS3"]
+        self.assertEqual({r["code"] for r in bbas["reasons"]}, {"thesis_stale", "held"})
+
+    def test_a_missing_or_broken_source_is_a_coverage_note_not_an_error(self):
+        demo_ledger.seed(TODAY)
+        with mock.patch.object(self.thesis, "listing", side_effect=RuntimeError("thesis table broke")), \
+                mock.patch("personalbb_worker.events.h_ern", side_effect=RuntimeError("ern down")):
+            a = home.h_home({"sections": "attention", "today": TODAY_S})["attention"]
+        self.assertEqual(a["state"], "ok")
+        failed = {s["source"]: s for s in a["stale_sources"]}
+        self.assertEqual(failed["theses"]["reason"], "error")
+        self.assertIn("ern down", failed["earnings"]["detail"])
+        self.assertIn("tk:PETR4", self.by_id(a))
+
+    def test_stale_and_uncovered_markers(self):
+        demo_ledger.seed(TODAY)
+        old = (TODAY - timedelta(days=20)).isoformat()
+        store.db().execute("DELETE FROM price_bar WHERE ticker='VALE3'")
+        store.db().execute("INSERT INTO price_bar(ticker, date, close, source, ingested_at) VALUES ('VALE3', ?, 57, 'demo-seed', 't')", (old,))
+        store.db().commit()
+        a = self.att({"tickers": "PETR4,VALE3,ZZZZ3"}, errors={"PETR4": "sem calendário"})
+        vale = self.by_id(a)["tk:VALE3"]
+        self.assertTrue(vale["stale"])
+        self.assertIn({"source": "quotes", "reason": "stale", "detail": "VALE3"}, a["stale_sources"])
+        miss = {u["ticker"]: u["missing"] for u in a["uncovered_tickers"]}
+        self.assertEqual(miss["ZZZZ3"], ["filings", "quotes"])                         # no close, not in the ALRT watch set
+        self.assertEqual(miss["PETR4"], ["earnings"])
+        self.assertEqual(self.by_id(a)["tk:PETR4"]["uncovered"], ["earnings"])
+
+    def test_nothing_to_show(self):
+        a = self.att()
+        self.assertEqual((a["state"], a["reason"], a["items"], a["total"]), ("empty", "no_watch", [], 0))
+        self.assertEqual(len(a["rules"]), len(home.ATTENTION_RULES))
+
+    def test_zero_ai_calls(self):
+        demo_ledger.seed(TODAY)
+        with mock.patch.object(ai, "call", side_effect=AssertionError("model called")), \
+                mock.patch.object(ai, "request_json", side_effect=AssertionError("model called")), \
+                mock.patch.object(ai, "open_stream", side_effect=AssertionError("model called")):
+            a = self.att()
+        self.assertEqual(a["state"], "ok")
+
+    def test_the_calendar_and_the_attention_list_share_one_earnings_call(self):
+        demo_ledger.seed(TODAY)
+        calls = []
+
+        def h_ern(q):
+            calls.append(q)
+            return {"rows": [self.row("PETR4", 1)], "errors": {}}
+
+        with mock.patch("personalbb_worker.econcal.h_calendar", return_value={"events": [], "sources": {}}), \
+                mock.patch("personalbb_worker.events.h_ern", side_effect=h_ern):
+            out = home.h_home({"sections": "calendar,attention", "today": TODAY_S})
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(out["calendar"]["earnings"]["items"][0]["ticker"], "PETR4")
+        self.assertIn("earn_held", {r["code"] for r in self.by_id(out["attention"])["tk:PETR4"]["reasons"]})
 
 
 class ExposureTest(unittest.TestCase):

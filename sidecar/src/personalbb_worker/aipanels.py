@@ -10,7 +10,13 @@ table, text or function), each data block bound to a GET route of this worker or
     checked with ai.clean_chart / ai.clean_table rules. A block that fails carries {error, reason} and the rest of
     the panel still resolves;
   * stores what the user saves (ai_panel, previous specs in ai_panel_version; class never for the assistant) and
-    serves the routes the AIP function and ASK's canvas use.
+    serves the routes the AIP function and ASK's canvas use (versions and restore included: a restore is a new
+    version, history is never lost).
+
+PBB-11 / PBB-12: kpi, chart and table blocks carry the contract's data-quality facts (`quality`); analytical text
+blocks dated with generated_at / based_on_asof say when the data is newer than the text (narrative_stale); a refresh
+never costs a model call (panel.refresh_cost_usd 0.0, redoing the analysis is a separate ASK turn); migrate_spec
+upgrades legacy specs and refuses newer ones; a saved panel's block whose route was removed is "contract_removed".
 
 `build_panel` (ASK's output tool, ai.py) calls build(): a spec that does not validate or resolve goes back to the model
 with what was found at each path, so it can correct it. Nothing is saved by the model.
@@ -42,8 +48,10 @@ TYPES = ("kpi", "chart", "table", "text", "function")
 DEFAULT_W = {"kpi": 3, "chart": 6, "table": 6, "text": 12, "function": 6}
 HEIGHTS = ("s", "m", "l")
 KPI_FORMATS = ("number", "percent", "text", "date")
-REASONS = ("personal", "refused", "not_found", "shape", "failed")
+REASONS = ("personal", "refused", "not_found", "shape", "failed", "contract_removed", "incompatible_version")
 SEC = "{SEC}"
+_ISO_WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SEC_SQL = re.compile(r"[:@$]sec\b", re.I)
 
 _ID = re.compile(r"^[0-9a-f]{16}$")
@@ -58,6 +66,36 @@ _ready = False
 
 class ShapeError(ValueError):
     """A path or key that does not fit the data (reason "shape"); the message names what is there."""
+
+
+class IncompatibleSpecError(ValueError):
+    """A saved spec written by a newer version of the app (v > SPEC_VERSION): never guessed at, never resolved."""
+    code = "incompatible_version"
+
+
+def migrate_spec(raw_spec) -> tuple[dict, list[str]]:
+    """(spec, notes) for a stored spec before it is cleaned and resolved. v == 1 comes back as is, no notes; a legacy
+    spec without `v` (it has `blocks`) is migrated additively to v1 with a note; v above SPEC_VERSION raises
+    IncompatibleSpecError (code "incompatible_version"), any other `v` or shape a plain ValueError."""
+    if isinstance(raw_spec, str):
+        try:
+            raw_spec = json.loads(raw_spec)
+        except ValueError:
+            raise ValueError("spec não é JSON válido / spec is not valid JSON") from None
+    if not isinstance(raw_spec, dict):
+        raise ValueError("spec deve ser um objeto {v, title, blocks} / spec must be an object {v, title, blocks}")
+    if "v" not in raw_spec:
+        if not isinstance(raw_spec.get("blocks"), list):
+            raise ValueError("spec sem v e sem blocks: não dá para migrar / spec without v and without blocks: cannot migrate")
+        return {**raw_spec, "v": SPEC_VERSION}, [
+            f"spec sem versão (anterior à v1): migrada para v{SPEC_VERSION} / spec without a version (pre-v1): migrated to v{SPEC_VERSION}"]
+    v = raw_spec["v"]
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        raise ValueError(f"v inválido ({ai._text(v, 20)}) / invalid v ({ai._text(v, 20)})")
+    if v > SPEC_VERSION:
+        raise IncompatibleSpecError(f"versão de especificação incompatível (v{v} > v{SPEC_VERSION}) / "
+                                    f"incompatible spec version (v{v} > v{SPEC_VERSION})")
+    return raw_spec, []
 
 
 # ------------------------------------------------------------------ storage
@@ -386,7 +424,14 @@ def clean_spec(spec, names: set[str] | None = None) -> dict:
             if len(md) > 2000:
                 p.append(f"{where}: markdown longo demais ({len(md)} > 2000 caracteres) / {where}: markdown too long ({len(md)} > 2000 characters)")
             blk["markdown"] = md[:2000]
-            extra = set(b) - common - {"markdown"}
+            for key, n in (("generated_at", 40), ("based_on_asof", 20)):  # dated analytical text (staleness at resolve)
+                val = _str(b.get(key), n, f"{where}: {key}", p)
+                if val and not _ISO_WHEN.match(val):
+                    p.append(f"{where}: {key} deve ser uma data ISO (AAAA-MM-DD ou AAAA-MM-DDTHH:MM:SSZ) / "
+                             f"{where}: {key} must be an ISO date (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ)")
+                elif val:
+                    blk[key] = val
+            extra = set(b) - common - {"markdown", "generated_at", "based_on_asof"}
         else:  # function
             cmd = b.get("command")
             try:
@@ -539,11 +584,58 @@ def _err(msg: str, reason: str) -> dict:
     return {"error": redact(str(msg))[:600], "reason": reason}
 
 
-def _run_binding(src: dict, sec: str | None, allow_portfolio: bool) -> dict:
-    """{ok, data, src, asof, personal} or {ok: False, error, reason} for one binding, through the same gate as ASK."""
+def _quality(out, md: dict | None = None) -> dict | None:
+    """The data-quality facts of a contracted answer (its `metadata` and `contract` tag, C08) in the shape blocks carry:
+    {stale, stale_reason, partial, partial_reason, missing_values, currency, unit, asof, contract}; None when the
+    answer states none (an uncontracted route)."""
+    if md is None:
+        md = out.get("metadata") if isinstance(out, dict) and isinstance(out.get("metadata"), dict) else None
+    if not md:
+        return None
+
+    def txt(k: str, n: int = 200):
+        v = md.get(k)
+        return ai._text(v, n) or None if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+
+    mv = md.get("missing_values")
+    tag = out.get("contract") if isinstance(out, dict) else None
+    return {"stale": bool(md.get("stale")), "stale_reason": txt("stale_reason"),
+            "partial": bool(md.get("partial")), "partial_reason": txt("partial_reason"),
+            "missing_values": mv if isinstance(mv, int) and not isinstance(mv, bool) else None,
+            "currency": txt("currency", 12), "unit": txt("unit", 40), "asof": txt("asof", 40),
+            "contract": ai._text(tag, 60) or None if isinstance(tag, str) else None}
+
+
+def _route_exists(path: str) -> bool:
+    """Does any registered GET route (any letter case: that one is a permission matter) match the path?"""
+    from . import app
+    try:
+        norm, _q = ai_exposure.normalize(path)
+    except ValueError:
+        return True  # an invalid path is the validator's business, not a removed contract
+    return ai_exposure.resolve(norm, app.ROUTES_GET) is not None or \
+        ai_exposure.resolve_any_case(norm, app.ROUTES_GET) is not None
+
+
+def _removed(route: str) -> dict:
+    shown = route.split("?", 1)[0][:80]
+    return {"ok": False, **_err(f"a fonte '{shown}' não existe mais neste app / the source '{shown}' no longer exists in this app",
+                                "contract_removed"),
+            "repair_hint": {"pt": "Esta fonte de dados foi removida ou renomeada. Edite o bloco para apontar para outra fonte "
+                                  "ou use 'Refazer análise com IA'; os demais blocos continuam funcionando.",
+                            "en": "This data source was removed or renamed. Edit the block to point to another source "
+                                  "or use 'Redo AI analysis'; the other blocks keep working."}}
+
+
+def _run_binding(src: dict, sec: str | None, allow_portfolio: bool, saved: bool = False) -> dict:
+    """{ok, data, src, asof, personal, quality} or {ok: False, error, reason} for one binding, through the same gate as
+    ASK. `saved`: the panel is a saved one, so a route that no longer exists is reason "contract_removed" (with a
+    repair_hint) rather than the plain "not_found" of a draft being written."""
     try:
         if "route" in src:
             path = _apply_sec(src["route"], sec, quote=True)
+            if saved and not _route_exists(path):
+                return _removed(path)
             try:
                 out = ai.api_get(path, allow_portfolio, contract=True)
             except PermissionError as e:
@@ -555,7 +647,11 @@ def _run_binding(src: dict, sec: str | None, allow_portfolio: bool) -> dict:
             label, asof = ai.provenance(out)
             s = {"route": spec["route"], "command": spec["command"], "personal": spec["personal"], "label": label} \
                 if spec else None
-            return {"ok": True, "data": out, "src": s, "asof": asof, "personal": bool(spec and spec["personal"])}
+            quality = _quality(out)
+            if quality and quality["asof"]:
+                asof = quality["asof"]  # the contract's declared as-of wins
+            return {"ok": True, "data": out, "src": s, "asof": asof, "personal": bool(spec and spec["personal"]),
+                    "quality": quality}
         if _SEC_SQL.search(src["sql"]) and not sec:
             raise LookupError("esta consulta usa :sec e o painel não tem um ativo (security) / this query uses :sec and the panel has no security")
         try:
@@ -568,7 +664,7 @@ def _run_binding(src: dict, sec: str | None, allow_portfolio: bool) -> dict:
         rows = [dict(zip(cols, r)) for r in out.get("rows") or []]
         personal = any(ai_exposure.table_class(t) == ai_exposure.PERSONAL for t in out.get("tables") or [])
         md = out.get("metadata") if isinstance(out.get("metadata"), dict) else {}
-        return {"ok": True, "data": rows, "asof": md.get("asof"), "personal": personal,
+        return {"ok": True, "data": rows, "asof": md.get("asof"), "personal": personal, "quality": _quality(out, md),
                 "src": {"route": None, "command": None, "personal": personal, "label": "cache local (QL)"}}
     except LookupError as e:
         return {"ok": False, **_err(e, "not_found")}
@@ -595,7 +691,18 @@ def _kpi(blk: dict, res: dict) -> dict:
     delta = None
     if blk.get("delta"):
         delta = _scaled(_num(extract(row, blk["delta"], "delta")), blk["format"].get("scale"))
-    return {"value": value, "delta": delta, "asof": ai._text(res.get("asof"), 40) or None, "source": res.get("src")}
+    out = {"value": value, "delta": delta, "asof": ai._text(res.get("asof"), 40) or None, "source": res.get("src")}
+    return _with_quality(out, res)
+
+
+def _with_quality(out: dict, res: dict) -> dict:
+    """The binding's contract facts on a resolved kpi / chart / table (none when its route states none), and the
+    block-level as-of when the binding has one."""
+    if res.get("quality"):
+        out["quality"] = dict(res["quality"])
+    if "asof" not in out and res.get("asof"):
+        out["asof"] = ai._text(res["asof"], 40) or None
+    return out
 
 
 def _chart(blk: dict, res: dict, sec: str | None) -> dict:
@@ -619,7 +726,7 @@ def _chart(blk: dict, res: dict, sec: str | None) -> dict:
         raise ShapeError(f"{pt}; chaves da primeira linha: {ks} / {en or pt}; first row keys: {ks}") from None
     if res.get("src"):
         out["source"] = res["src"]
-    return out
+    return _with_quality(out, res)
 
 
 def _sort_rows(rows: list[dict], key: str, desc: bool) -> list[dict]:
@@ -663,7 +770,7 @@ def _table(blk: dict, res: dict, sec: str | None) -> dict:
         raise ShapeError(str(e)) from None
     if res.get("src"):
         out["source"] = res["src"]
-    return out
+    return _with_quality(out, res)
 
 
 def _block(blk: dict, results: dict, sec: str | None) -> dict:
@@ -677,7 +784,7 @@ def _block(blk: dict, results: dict, sec: str | None) -> dict:
             return {"command": ai.clean_command(_apply_sec(blk["command"], sec))}
         res = results.get(_binding_key(blk["source"]))
         if res is None or not res.get("ok"):
-            return {k: (res or {}).get(k) for k in ("error", "reason")} if res else _err("fonte não resolvida / source not resolved", "failed")
+            return {k: res[k] for k in ("error", "reason", "repair_hint") if k in res} if res else _err("fonte não resolvida / source not resolved", "failed")
         if typ == "kpi":
             return _kpi(blk, res)
         return _chart(blk, res, sec) if typ == "chart" else _table(blk, res, sec)
@@ -689,30 +796,63 @@ def _block(blk: dict, results: dict, sec: str | None) -> dict:
         return _err(e, "shape")
 
 
+def _date10(v) -> str | None:
+    """YYYY-MM-DD of an ISO date or datetime text; None when it is not one (a quarter label, free text)."""
+    s = str(v or "").strip()[:10]
+    return s if _ISO_DATE.match(s) else None
+
+
+def _narrative(blk: dict, newest: str | None) -> dict:
+    """The dating of an analytical text block against the newest data as-of of the same resolve: stale when the data
+    is newer than the date the text was based on (based_on_asof, else the day it was generated). The text is never
+    presented as newly computed: a stale one carries the note that points to "Redo AI analysis"."""
+    gen, based = blk.get("generated_at"), blk.get("based_on_asof")
+    ref = _date10(based) or _date10(gen)
+    stale = bool(newest and ref and newest > ref)
+    out = {"generated_at": gen or None, "based_on_asof": based or None, "narrative_stale": stale}
+    if stale:
+        when = gen or based
+        out["narrative_note"] = (
+            f"Texto analítico gerado em {when}; dados atualizados posteriormente ({newest}) — use 'Refazer análise com IA' para atualizar / "
+            f"Analytical text generated on {when}; data refreshed later ({newest}) — use 'Redo AI analysis' to update")
+    return out
+
+
 def resolve(spec, *, security=None, allow_portfolio: bool, panel: dict | None = None,
             names: set[str] | None = None) -> dict:
-    """{panel: {id, version, saved, title, security, personal, resolved_at}, spec, blocks: {id: BlockData}} — each
-    distinct binding fetched once through ai.api_get / ai.run_sql (policy and opt-in checked now), in parallel.
-    `security` overrides the spec's ({SEC}, :sec); `panel` = {id, version} of a saved panel (None for a draft)."""
+    """{panel: {id, version, saved, title, security, personal, resolved_at, data_asof, refresh_cost_usd,
+    ai_redo_available}, spec, blocks: {id: BlockData}} — each distinct binding fetched once through ai.api_get /
+    ai.run_sql (policy and opt-in checked now), in parallel. `security` overrides the spec's ({SEC}, :sec); `panel` =
+    {id, version} of a saved panel (None for a draft). Refreshing never calls a model (refresh_cost_usd 0.0); a block
+    whose route no longer exists in a saved panel is reason "contract_removed" and the others still resolve. Kpi,
+    chart and table blocks carry `quality` (the contract's stale / partial / missing facts) when their route has a
+    contract; text blocks dated with generated_at / based_on_asof carry narrative_stale."""
     spec = clean_spec(spec, names)
     sec = clean_security(security) or spec.get("security")
+    panel = panel or {}
+    saved = bool(panel.get("id"))
     srcs: dict[str, dict] = {}
     for b in spec["blocks"]:
         if b.get("source"):
             srcs.setdefault(_binding_key(b["source"]), b["source"])
     keys = list(srcs)
     with ThreadPoolExecutor(max_workers=POOL) as pool:
-        done = list(pool.map(lambda k: _run_binding(srcs[k], sec, allow_portfolio), keys))
+        done = list(pool.map(lambda k: _run_binding(srcs[k], sec, allow_portfolio, saved), keys))
     results = dict(zip(keys, done))
     blocks = {b["id"]: _block(b, results, sec) for b in spec["blocks"]}
+    newest = max((d for d in (_date10(x.get("asof") or (x.get("quality") or {}).get("asof"))
+                              for x in blocks.values() if isinstance(x, dict) and not x.get("error")) if d), default=None)
+    for b in spec["blocks"]:
+        if b["type"] == "text" and (b.get("generated_at") or b.get("based_on_asof")):
+            blocks[b["id"]] = {**blocks[b["id"]], **_narrative(b, newest)}
     personal = any(r.get("personal") or r.get("reason") == "personal" for r in done)
     try:
         title = _apply_sec(spec["title"], sec)
     except LookupError:
         title = spec["title"]
-    panel = panel or {}
-    meta = {"id": panel.get("id"), "version": panel.get("version"), "saved": bool(panel.get("id")), "title": title,
-            "security": sec, "personal": personal,
+    meta = {"id": panel.get("id"), "version": panel.get("version"), "saved": saved, "title": title,
+            "security": sec, "personal": personal, "data_asof": newest,
+            "refresh_cost_usd": 0.0, "ai_redo_available": True,  # refresh = data only; redoing the analysis is a separate, paid ASK turn
             "resolved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     return {"panel": meta, "spec": spec, "blocks": blocks}
 
@@ -784,12 +924,34 @@ def get(q: dict, panel_id: str) -> dict:
             "updated": r["updated"], "spec": json.loads(r["spec"])}
 
 
+def _incompatible(r, e: IncompatibleSpecError) -> dict:
+    """The answer for a saved panel written by a newer app version: HTTP 200 with panel.error and no blocks, so the UI
+    explains it instead of guessing; the stored spec is untouched (and nothing is resolved)."""
+    return {"panel": {"id": r["id"], "version": r["version"], "saved": True, "title": r["title"], "security": None,
+                      "personal": False, "data_asof": None, "refresh_cost_usd": 0.0, "ai_redo_available": True,
+                      "resolved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "error": str(e), "reason": e.code,
+                      "repair_hint": {"pt": "Este painel foi salvo por uma versão mais nova do app. Atualize o app, ou peça ao ASK para refazer o painel.",
+                                      "en": "This panel was saved by a newer version of the app. Update the app, or ask ASK to rebuild the panel."}},
+            "spec": json.loads(r["spec"]), "blocks": {}}
+
+
 def data(q: dict, panel_id: str) -> dict:
     """GET /api/aipanel/<id>/data?sec=VALE3 → the saved panel resolved now (blocks with their data or an error each);
-    sec replaces the panel's security. Every source passes ASK's exposure policy and portfolio opt-in again."""
+    sec replaces the panel's security. Every source passes ASK's exposure policy and portfolio opt-in again. A refresh
+    costs nothing (panel.refresh_cost_usd 0.0); a block whose route was removed is reason "contract_removed" with a
+    repair_hint while the others resolve; a spec from a newer app is panel.reason "incompatible_version" with no
+    blocks; panel.migration lists what a legacy spec needed."""
     r = _row(panel_id)
-    return resolve(json.loads(r["spec"]), security=(q or {}).get("sec") or None,
-                   allow_portfolio=ai.settings()["allow_portfolio"], panel={"id": r["id"], "version": r["version"]})
+    try:
+        spec, notes = migrate_spec(r["spec"])
+    except IncompatibleSpecError as e:
+        return _incompatible(r, e)
+    out = resolve(spec, security=(q or {}).get("sec") or None,
+                  allow_portfolio=ai.settings()["allow_portfolio"], panel={"id": r["id"], "version": r["version"]})
+    if notes:
+        out["panel"]["migration"] = notes
+    return out
 
 
 class Gone(LookupError):
@@ -819,9 +981,11 @@ def draft_data(q: dict, conv_id: str, draft_id: str) -> dict:
     """GET /api/aipanel/draft/<conv>/<draft>/data?sec=VALE3 → an unsaved build_panel draft resolved now, read from
     its conversation (AF-4 workspaces hold it as 'AIP DRAFT <conv> <draft>'); panel.draft and panel.conv added. HTTP 404
     when the conversation or the draft is gone. Sources pass ASK's exposure policy and portfolio opt-in again."""
-    spec = draft_spec(conv_id, draft_id)
+    spec, notes = migrate_spec(draft_spec(conv_id, draft_id))
     out = resolve(spec, security=(q or {}).get("sec") or None, allow_portfolio=ai.settings()["allow_portfolio"])
     out["panel"]["draft"], out["panel"]["conv"] = draft_id, conv_id
+    if notes:
+        out["panel"]["migration"] = notes
     return out
 
 
@@ -879,14 +1043,37 @@ def versions(pid: str) -> list[dict]:
         "SELECT version, saved, spec FROM ai_panel_version WHERE panel_id=? ORDER BY version DESC", (pid,))]
 
 
+def versions_get(q: dict, panel_id: str) -> dict:
+    """GET /api/aipanel/<id>/versions → {id, items: [{version, saved, spec}]}: the previous specs of a saved panel,
+    newest first (the last 20); the current one is GET /api/aipanel/<id>."""
+    return {"id": panel_id, "items": versions(panel_id)}
+
+
+def restore(body: dict, panel_id: str) -> dict:
+    """POST /api/aipanel/<id>/restore {version} → {id, version, restored_from}: a previous version's spec saved as a NEW
+    version (the current spec goes into the history first, so nothing is ever lost). 404 when that version is not kept."""
+    ver = (body or {}).get("version")
+    if isinstance(ver, str) and ver.isdigit():
+        ver = int(ver)
+    if isinstance(ver, bool) or not isinstance(ver, int):
+        raise ValueError("version deve ser um inteiro / version must be an integer")
+    found = next((v for v in versions(panel_id) if v["version"] == ver), None)
+    if found is None:
+        raise Gone(f"versão {ver} não encontrada (guardamos as últimas {MAX_VERSIONS}) / version {ver} not found (the last {MAX_VERSIONS} are kept)")
+    new = save({"id": panel_id, "spec": found["spec"]})
+    return {"id": panel_id, "version": new["version"], "restored_from": ver}
+
+
 ROUTES_GET = [
     (r"^/api/aipanel$", listing),
     (r"^/api/aipanel/([0-9a-f]{16})$", get),
     (r"^/api/aipanel/([0-9a-f]{16})/data$", data),
+    (r"^/api/aipanel/([0-9a-f]{16})/versions$", versions_get),
     (r"^/api/aipanel/draft/([0-9a-f]{16})/([0-9a-f]{16})/data$", draft_data),
 ]
 ROUTES_POST = [
     (r"^/api/aipanel$", save),
     (r"^/api/aipanel/render$", render),
     (r"^/api/aipanel/([0-9a-f]{16})/delete$", delete),
+    (r"^/api/aipanel/([0-9a-f]{16})/restore$", restore),
 ]

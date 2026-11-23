@@ -57,6 +57,7 @@ WORKER_MENTIONS = {
     "contracts/meta.py": "export flag false for a FactSet source",
     "sources_inventory.py": "this inventory",
     "earnmatrix.py": "docstring: FactSet consensus is merged in the browser, never fetched or stored here",
+    "capabilities.py": "catalogue metadata describing display-only FactSet connector requirements; never imports or accesses factset data",
 }
 UI_MENTIONS = {"comps.ts", "des.ts", "estimates.ts", "valuation.ts", "launchpad.ts", "factset.ts", "factsetkit.ts", "mcp.ts",
                "em.ts"}  # em.ts: FactSet consensus display only; exportOf() writes filed figures + EST records

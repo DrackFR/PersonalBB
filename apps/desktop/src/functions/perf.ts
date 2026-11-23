@@ -19,15 +19,16 @@ const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${
 register({
   name: "PERF",
   title: ["Desempenho da carteira", "Portfolio performance"],
-  tails: [...PERIODS, "VS", "STATS"],
-  usage: "PERF [1M|3M|6M|YTD|12M|ALL] [VS <BENCHMARK>] [STATS]",
+  tails: [...PERIODS, "VS", "STATS", "MULTI", "BRLONLY"],
+  usage: "PERF [1M|3M|6M|YTD|12M|ALL] [VS <BENCHMARK>] [MULTI|BRLONLY] [STATS]",
   help: [
     "Retorno ponderado pelo tempo (TWR) da carteira registrada no LEDGER, comparado ao CDI e a um benchmark (padrão Ibovespa; VS <ticker> para outro). Avaliação diária em dias úteis da B3 com o fechamento de cada ativo; aportes e retiradas não contam como rentabilidade. Se o ledger tiver DEPOSIT/WITHDRAW, esses são os fluxos; senão cada compra é dinheiro novo e vendas/proventos ficam como caixa. Mostra volatilidade anualizada, queda máxima, MWR (TIR) e a tabela de retornos mensais. Lançamentos em outras moedas ficam fora (sem conversão cambial ainda). Página 2 (Estatísticas, ou PERF STATS): tabela completa de métricas (CAGR, Sharpe/Sortino sobre o CDI, Calmar, Omega, Ulcer, VaR/CVaR, assimetria, curtose, taxa de acerto, beta, alfa, tracking error, captura de alta/baixa…) da carteira e do benchmark, piores quedas, retornos mensais por ano, Sharpe/vol/beta móveis, histograma dos retornos diários e Monte Carlo (reamostragem dos retornos diários) dos próximos 252 pregões.",
-    "Time-weighted return (TWR) of the portfolio recorded in LEDGER, against CDI and a benchmark (default Ibovespa; VS <ticker> for another). Daily valuation on B3 business days at each holding's close; deposits and withdrawals do not count as return. With DEPOSIT/WITHDRAW in the ledger those are the flows; otherwise every purchase is new money and sales/dividends stay as cash. Shows annualised volatility, maximum drawdown, MWR (IRR) and monthly returns. Entries in other currencies are excluded (no FX conversion yet). Page 2 (Statistics, or PERF STATS): the full metric table (CAGR, Sharpe/Sortino over CDI, Calmar, Omega, Ulcer, VaR/CVaR, skew, kurtosis, win rate, beta, alpha, tracking error, up/down capture…) for the portfolio and the benchmark, worst drawdowns, monthly returns by year, rolling Sharpe/vol/beta, the daily return histogram and a Monte Carlo (bootstrap of daily returns) of the next 252 sessions.",
+    "Time-weighted return (TWR) of the portfolio recorded in LEDGER, against CDI and a benchmark (default Ibovespa; VS <ticker> for another). Daily valuation on B3 business days at each holding's close; deposits and withdrawals do not count as return. With DEPOSIT/WITHDRAW in the ledger those are the flows; otherwise every purchase is new money and sales/dividends stay as cash. Shows annualised volatility, maximum drawdown, MWR (IRR) and monthly returns. Multi-currency mode converts at PTAX sell; BRLONLY excludes other currencies. Page 2 (Statistics, or PERF STATS): the full metric table (CAGR, Sharpe/Sortino over CDI, Calmar, Omega, Ulcer, VaR/CVaR, skew, kurtosis, win rate, beta, alpha, tracking error, up/down capture…) for the portfolio and the benchmark, worst drawdowns, monthly returns by year, rolling Sharpe/vol/beta, the daily return histogram and a Monte Carlo (bootstrap of daily returns) of the next 252 sessions.",
   ],
   async render(v) {
     const tails = v.ctx.tails;
     const period = tails.find((x) => PERIODS.includes(x)) ?? "ALL";
+    const currency_mode = tails.includes("BRLONLY") ? "brl_only" : "multi";
     const vsAt = tails.indexOf("VS");
     const bench = vsAt >= 0 ? tails[vsAt + 1] : undefined;
     const benchInput = el("input", { class: "field", placeholder: "benchmark (^BVSP)", value: bench ?? "", style: { width: "140px", textTransform: "uppercase" },
@@ -40,13 +41,20 @@ register({
     });
     v.tool.replaceChildren(
       seg(PERIODS.map((p) => [p, p === "ALL" ? t("Início", "Inception") : p]), (x) => x === period, (p) => v.retail([...tails.filter((x) => !PERIODS.includes(x)), p])),
+      seg([["MULTI", t("Multimoeda (BRL)", "Multi-currency (BRL)")], ["BRLONLY", t("Só BRL", "BRL only")]],
+        (x) => x === (currency_mode === "multi" ? "MULTI" : "BRLONLY"),
+        (x) => v.retail([...tails.filter((y) => y !== "MULTI" && y !== "BRLONLY"), x])),
       el("span", { class: "tb-gap" }), el("span", { class: "cap" }, "vs"), benchInput,
       el("span", { class: "tb-spacer" }),
       el("button", { class: "btn sm", onclick: () => v.run("LEDGER") }, "LEDGER"), el("button", { class: "btn sm", onclick: () => v.run("PORT") }, "PORT"));
     loading(v, t("preços da carteira, CDI e benchmark", "portfolio prices, CDI and benchmark"));
     try {
-      const d: any = await apiContract("perf.v1", `/api/perf?${qs({ period, bench })}`, { signal: v.signal });
-      if (d.empty) return emptyState(v, "Sem lançamentos — registre operações em LEDGER", "No entries — record trades in LEDGER", ["LEDGER"]);
+      const d: any = await apiContract("perf.v1", `/api/perf?${qs({ period, bench, currency_mode })}`, { signal: v.signal });
+      if (d.empty) {
+        const why = Object.values(d.fx_errors ?? {}).join(" · ");
+        return emptyState(v, d.excluded?.length ? `Sem moedas avaliáveis: ${d.excluded.join(", ")}. ${why}` : "Sem lançamentos — registre operações em LEDGER",
+          d.excluded?.length ? `No currencies can be valued: ${d.excluded.join(", ")}. ${why}` : "No entries — record trades in LEDGER", ["LEDGER"]);
+      }
       const m = d.metrics;
       const chip = (label: string, val: string, cls = "", title?: string) => kpiCard(label, val, null, cls, title);
       const box = el("div", { class: "chart-box" });
@@ -80,10 +88,15 @@ register({
               "Portfolio mode: each purchase counts as new money; sales and dividends stay as cash. Record DEPOSIT/WITHDRAW in LEDGER to measure the whole account."),
           d.excluded.length ? ` ${t("Fora do cálculo (outra moeda)", "Excluded (other currency)")}: ${d.excluded.join(", ")}.` : "",
           Object.keys(d.errors).length ? ` ${t("Sem preço (usado o preço da operação)", "No price (trade price used)")}: ${Object.keys(d.errors).join(", ")}.` : "",
-          d.metadata?.stale ? ` ${t("Desatualizado", "Stale")}: ${d.metadata.stale_reason}.` : ""));
+          d.metadata?.stale ? ` ${t("Desatualizado", "Stale")}: ${d.metadata.stale_reason}.` : ""),
+        el("div", { class: "note" },
+          el("div", {}, `${t("Moedas", "Currencies")}: ${(d.currencies ?? []).join(", ")} · ${d.fx_basis ?? ""}`),
+          el("div", {}, `${t("Caixa por moeda", "Cash by currency")}: ${Object.entries(d.cash_by_currency ?? {}).map(([c, x]) => `${c} ${num(x as number, 2)}`).join(" · ") || "—"}`),
+          ...Object.values(d.fx_errors ?? {}).map((x) => el("div", {}, String(x))),
+          ...(d.reconciliation_notes ?? []).map((n: any) => el("div", {}, t(n.pt, n.en)))));
       const tabs = pageTabs(v, [
         { label: t("Desempenho", "Performance"), build: () => page1 },
-        { label: t("Estatísticas", "Statistics"), build: () => statsPage(v, period, bench) },
+        { label: t("Estatísticas", "Statistics"), build: () => statsPage(v, period, bench, currency_mode) },
       ], { start: tails.includes("STATS") ? 1 : 0 });
       fill(v.body, tabs.el);
       const chart = makeChart(v, box);
@@ -216,11 +229,11 @@ function rollingChart(v: View, title: string, height: number, dates: string[], s
   return card(title, legend, area);
 }
 
-function statsPage(v: View, period: string, bench: string | undefined): HTMLElement {
+function statsPage(v: View, period: string, bench: string | undefined, currency_mode: string): HTMLElement {
   const host = el("div", { class: "pf-page pf-stats" }, el("div", { class: "scr-note" }, t("Calculando estatísticas…", "Computing statistics…")));
   (async () => {
     try {
-      const d: any = await apiContract("perf_stats.v1", `/api/perf/stats?${qs({ period, bench })}`, { signal: v.signal });
+      const d: any = await apiContract("perf_stats.v1", `/api/perf/stats?${qs({ period, bench, currency_mode })}`, { signal: v.signal });
       if (d.empty || d.short) {
         host.replaceChildren(el("div", { class: "scr-note" }, t("Histórico curto demais para estatísticas.", "History too short for statistics.")));
         return;

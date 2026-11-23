@@ -303,7 +303,21 @@ register({
           el("td", { class: "pf-cl" }, h.ticker),
           el("td", { class: "pf-cn", colspan: String(shown.length - 1) }, `${t("Qtde.", "Qty")} ${num(h.qty, h.qty % 1 ? 2 : 0)}`)))));
       sectorTbl.classList.add("pf-find");
+      const recon = d.benchmark_reconstruction;
+      const approxBanner = recon?.approximate
+        ? el("div", { class: "note warn" },
+            el("span", { class: "badge warn" }, t("Benchmark aproximado (carteira atual)", "Approximate benchmark (current constituents)")),
+            " ",
+            t(recon.caveat_pt, recon.caveat_en),
+            recon.approximation_gap != null
+              ? ` ${t("Diferença vs publicado", "Gap vs published")}: ${signed(recon.approximation_gap)}.`
+              : "")
+        : null;
+      const reconNotes = Array.isArray(d.reconciliation_notes) && d.reconciliation_notes.length
+        ? d.reconciliation_notes.map((n: any) => el("div", {}, t(n.pt, n.en)))
+        : [];
       sh.show(el("div", { class: "pf-page" },
+        approxBanner,
         el("div", { class: "kpis sm" },
           chip(t("Carteira", "Portfolio"), signed(d.port_ret), signClass(d.port_ret)),
           chip(sectors ? t("Ibovespa (reconstr.)", "Ibovespa (rebuilt)") : "Ibovespa", signed(d.bench_ret), signClass(d.bench_ret)),
@@ -315,7 +329,7 @@ register({
         card(sectors ? t("Atribuição por setor — abra um setor para ver as posições", "Attribution by sector — open a sector for its holdings")
           : t("Carteira por setor", "Portfolio by sector"), null, sectorTbl),
         card(t("Classificação das posições atuais", "Current holdings classification"), null, findable(table(d.holdings, holdCols))),
-        el("div", { class: "note" }, notes)));
+        el("div", { class: "note" }, notes, ...reconNotes)));
       asOf.textContent = date(d.until);
       sh.bar.loaded(viewCols);
       setExceptions(v, [

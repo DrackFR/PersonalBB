@@ -25,6 +25,7 @@ export interface WsTabsHost extends TopbarHost {
   /** The `+` menu (new empty workspace / new from a template, tplmenu.ts) under `anchor`; Ctrl+click still creates the
    *  empty one directly. Without it `+` creates an empty workspace. */
   newMenu?(anchor: HTMLElement): void;
+  watchWorkspace?(): void;
 }
 
 export interface WsTabs { root: HTMLElement; paint(): void }
@@ -67,7 +68,7 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
         // a 1 px anchor at the pointer: the menu opens where the click was
         const at = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "1px", height: "1px" } });
         document.body.append(at);
-        openMenu(at, workspaceItems(host), { plain: true });
+        openMenu(at, [...workspaceItems(host), ...(host.watchWorkspace ? [{ label: t("Vigiar workspace", "Watch workspace"), run: host.watchWorkspace }] : [])], { plain: true });
         setTimeout(() => at.remove(), 0);
       },
       onpointerdown: (e: PointerEvent) => {

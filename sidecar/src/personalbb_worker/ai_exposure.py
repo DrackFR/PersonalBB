@@ -380,6 +380,7 @@ ROUTES: dict[str, dict[str, str]] = {
     "thesis": {
         r"^/api/tese$": PERSONAL,
         r"^/api/tese/(\d+)$": PERSONAL,
+        r"^/api/tese/(\d+)/reviews$": PERSONAL,
     },
     "decisions": {
         r"^/api/deci$": PERSONAL,
@@ -750,6 +751,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/aipanel$": NEVER,
         r"^/api/aipanel/([0-9a-f]{16})$": NEVER,
         r"^/api/aipanel/([0-9a-f]{16})/data$": NEVER,
+        r"^/api/aipanel/([0-9a-f]{16})/versions$": NEVER,
         r"^/api/aipanel/draft/([0-9a-f]{16})/([0-9a-f]{16})/data$": NEVER,  # AF-4: a draft read from its conversation
     },
     # ASK memory (AF-5.1): the user's own notes — reach the model only as the system prompt's memory block
@@ -770,6 +772,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ai/watch$": NEVER,
         r"^/api/ai/watch/inbox$": NEVER,
         r"^/api/ai/watch/schedules$": NEVER,
+        r"^/api/ai/watch/workspace/([A-Za-z0-9._-]{1,64})/diff$": NEVER,
     },
     "earnmatrix": {
         r"^/api/em/([A-Za-z0-9._\-]+)$": PUBLIC,  # filed figures; the user's EST records are redacted (REDACT)
@@ -777,6 +780,17 @@ ROUTES: dict[str, dict[str, str]] = {
     # HOME (H1): P&L from the ledger, the alert log since the last visit, earnings of the watch list and holdings
     "home": {
         r"^/api/home$": PERSONAL,
+    },
+    # PBB-01: local task telemetry — never exposed to ASK data tools
+    "aitrace": {
+        r"^/api/ai/telemetry$": NEVER,
+        r"^/api/ai/telemetry/export$": NEVER,
+    },
+    # PBB-02..04: public semantic catalogue & retriever (never checks user keys or personal data); /check checks keys -> NEVER
+    "capabilities": {
+        r"^/api/capabilities$": PUBLIC,
+        r"^/api/capabilities/retrieve$": PUBLIC,
+        r"^/api/capabilities/check$": NEVER,
     },
 }
 
@@ -1210,13 +1224,14 @@ TABLES: dict[str, str] = {
     "ai_inbox": NEVER, "ai_schedule": NEVER,  # aiwatch.py (AF-5.4): watcher inbox (model output) and the user's schedules
     "monitor_formula": PERSONAL,  # aicolumns.py (AF-5.3): the user's saved W formula columns (definitions)
     "ai_reservation": NEVER,  # aibudget.py (C14): cost reservations of the model calls (the spend ledger's other half)
+    "ai_task_event": NEVER,  # aitrace.py (PBB-01): local task telemetry events (sanitised, never for ASK)
     # routines.py: the user's command routines and their run log (side-effect automation: never for ASK)
     "routine": NEVER, "routine_run": NEVER,
     "news_ai": PUBLIC,  # aidocs.py: cached AI briefs of public news
     # user-authored or derived from the user's data
     "snapshot": PERSONAL, "salt_rule": PERSONAL, "salt_trigger": PERSONAL, "alert_watch": PERSONAL,
     "alert_item": PERSONAL, "air_watch": PERSONAL, "air_track": PERSONAL, "chart_drawing": PERSONAL,
-    "thesis": PERSONAL, "decision": PERSONAL, "dcf_case": PERSONAL, "plan_case": PERSONAL, "cix_def": PERSONAL,
+    "thesis": PERSONAL, "thesis_review": PERSONAL, "decision": PERSONAL, "dcf_case": PERSONAL, "plan_case": PERSONAL, "cix_def": PERSONAL,
     "paper_order": PERSONAL, "ivhist_watch": PERSONAL, "news_source_state": PERSONAL,
     "ivhist_b3": PERSONAL,  # B3 IV snapshots exist only for the watched underlyings: its tickers are the watch list
     # public data caches

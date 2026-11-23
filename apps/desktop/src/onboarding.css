@@ -1,5 +1,5 @@
-/* First-run assistant (onboarding.ts): a centred card (--r-lg) over the dimmed desk; connector rows and starter
-   workspaces as cards (reference 7); buttons and fields are the kit's .btn / .field. Tokens only. */
+/* Goal-first assistant (onboarding.ts): a centred card (--r-lg) over the dimmed desk; goals, connector rows and starter
+   workspaces as cards (reference 7); buttons and fields are the kit's .btn / .field. Tokens only (both themes). */
 .onb-overlay { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--overlay); }
 .onb-sheet { display: flex; flex-direction: column; width: min(760px, 100%); max-height: min(88vh, 820px); border: 1px solid var(--border);
   border-radius: var(--r-lg); background: var(--bg-panel); color: var(--text-primary); box-shadow: var(--shadow-pop); font: var(--fs)/1.45 var(--sans); }
@@ -20,7 +20,7 @@
 .onb-btn[hidden] { display: none; }
 .onb-btn.link { color: var(--text-secondary); }
 
-/* step 1: connectors (cards with a state pill, as reference 7) */
+/* step 2: sources and optional connectors (cards with a state pill, as reference 7) */
 .onb-conns { display: flex; flex-direction: column; gap: 8px; }
 .onb-conn { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised); }
 .onb-conn-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -40,7 +40,7 @@
 .onb-out.ok { color: var(--up); }
 .onb-out.bad { color: var(--down); }
 
-/* step 2: starter workspace cards */
+/* step 1 goals and step 3 starter workspace cards */
 .onb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .onb-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-lg);
   background: var(--bg-raised); color: var(--text-primary); text-align: left; font: var(--fs)/1.4 var(--sans); cursor: pointer; }
@@ -49,6 +49,25 @@
 .onb-card b { font: 500 var(--fs)/1.3 var(--stack-head); }
 .onb-blurb { color: var(--text-secondary); font-size: var(--fs-sm); }
 .onb-card .onb-fns { margin-top: auto; }
+.onb-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.onb-card.demo { border-style: dashed; }
+.onb-rec { align-self: flex-start; color: var(--accent); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+
+/* step 1: "continue without keys" */
+.onb-nokeys { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.onb-cta { white-space: normal; text-align: left; height: auto; min-height: 28px; padding-top: 6px; padding-bottom: 6px; }
+.onb-note { margin: 8px 0 0; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* step 2: keyless public sources, section titles; data-origin tags (real public / own data / synthetic demo) */
+.onb-sec { margin: 14px 0 6px; color: var(--text-muted); font: 500 var(--fs-xs)/1.3 var(--sans); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.onb-sec:first-child { margin-top: 0; }
+.onb-pub { display: flex; flex-direction: column; gap: 6px; margin: 0 0 4px; padding: 0; list-style: none; }
+.onb-pub li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised); }
+.onb-pub .onb-blurb { flex: 1 1 100%; }
+.onb-tag { display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid transparent; border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.6; width: fit-content; }
+.onb-tag.ok { color: var(--up); background: var(--up-soft); }
+.onb-tag.info { color: var(--info); background: var(--accent-soft); }
+.onb-tag.warn { color: var(--warn); background: var(--warn-soft); }
 
 @media (max-width: 560px) {
   .onb-conn-in { flex-direction: column; }

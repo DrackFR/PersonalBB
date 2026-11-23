@@ -10,6 +10,7 @@ from unittest import mock
 
 from personalbb_worker import ai, store
 
+from test_ai_charts import text_and_tools
 from test_ai_cite import text_turn, tool_turn
 
 FUNCS = [
@@ -57,7 +58,8 @@ class ActionsTest(unittest.TestCase):
         self.assertFalse(op["additionalProperties"])
         ol = tools["open_layout"]["input_schema"]
         self.assertEqual(ol["properties"]["commands"]["maxItems"], ai.MAX_LAYOUT)
-        self.assertEqual(ai.ACTION_TOOLS, {"suggest_command", "open_panel", "open_layout", "open_workspace"})  # AF-4
+        self.assertEqual(ai.ACTION_TOOLS, {"suggest_command", "open_panel", "open_layout", "open_workspace",
+                                           "edit_workspace"})  # AF-4, PBB-10
         json.dumps(ai.TOOLS)  # serialisable as sent to the API
 
     # ---- validation
@@ -179,6 +181,138 @@ class ActionsTest(unittest.TestCase):
     def test_default_on(self):
         self.assertTrue(ai.DEFAULTS["auto_actions"])
         self.assertTrue(ai.settings()["auto_actions"])
+
+
+
+BLOCKS = {"flow": "thesis_review", "thesis_id": 7, "blocked": False, "partial": False,
+          "calculable_invalidation": {"thesis_id": 7, "verdict": "attention", "triggered": ["horizon"], "checks": [],
+                                      "deterministic": True},
+          "textual_evidence": [{"kind": "news", "title": "Fato relevante", "route": "/api/news"}],
+          "ai_interpretation": {"label": {"pt": "IA", "en": "AI"}, "source": "ARGOS", "content": {"status": "ok"}},
+          "sources": [{"route": "/api/tese/7", "asof": "2026-11-20", "source": "TESE"}]}
+
+
+class ThesisReviewTest(unittest.TestCase):
+    """PBB-07: propose_thesis_review stores a pending draft; it never applies it and needs the portfolio opt-in."""
+
+    def setUp(self):
+        _isolation.ai_consent()
+        ai._db().execute("DELETE FROM ai_usage")
+        ai._db().commit()
+        store.kv_set("ai:settings", json.dumps({"allow_portfolio": True}))
+        from personalbb_worker import aiplan, thesis
+        self.saved = []
+
+        def save_review(tid, **kw):
+            self.saved.append((tid, kw))
+            return {"ok": True, "review": {"id": "abcdef0123456789", "thesis_id": tid, "status": "pending",
+                                           "calculable_invalidation": kw["calculable_invalidation"],
+                                           "textual_evidence": kw["textual_evidence"],
+                                           "ai_interpretation": kw["ai_interpretation"],
+                                           "proposed_change": kw["proposed_change"]}}
+
+        self.patches = [
+            mock.patch.object(ai.secrets, "get", side_effect=lambda n: "test-key" if n == ai.KEY_NAME else None),
+            mock.patch.object(ai, "_catalogue", return_value="- /api/x"),
+            mock.patch.object(thesis, "exists", side_effect=lambda tid: int(tid) == 7),
+            mock.patch.object(thesis, "save_review", side_effect=save_review),
+            mock.patch.object(thesis, "apply_review", side_effect=AssertionError("never applied by ASK")),
+            mock.patch.object(aiplan, "thesis_review_blocks", return_value=BLOCKS)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        store.kv_set("ai:settings", json.dumps({}))
+
+    def _run(self, turns, body):
+        sent = []
+
+        def fake_open(url, source, headers=None, json_body=None, timeout=600):
+            sent.append(json.loads(json.dumps(json_body)))
+            return turns.pop(0)
+
+        with mock.patch.object(ai, "open_stream", side_effect=fake_open):
+            events = list(ai.ask(body).events)
+        return events, sent
+
+    def test_draft_stored_and_shown_never_applied(self):
+        inp = {"thesis_id": 7, "proposed_status": "Invalidada", "proposed_inval_text": "Perde o suporte de R$ 30",
+               "rationale": "O fato relevante contradiz a tese [T1]."}
+        events, sent = self._run([text_and_tools("Preparei a revisão.", [("r1", "propose_thesis_review", inp)])],
+                                 {"text": "revise a tese 7"})
+        self.assertEqual(len(sent), 1)  # text + an accepted draft: no second model call
+        act = next(e for e in events if e["type"] == "action")
+        self.assertEqual((act["kind"], act["auto"], act["requires_confirmation"], act["thesis_id"], act["review_id"],
+                          act["proposed_status"]),
+                         ("thesis_review", False, True, 7, "abcdef0123456789", "invalidada"))
+        self.assertEqual(act["apply_route"], "/api/tese/7/review/abcdef0123456789/apply")
+        self.assertEqual(act["calculable_invalidation"], BLOCKS["calculable_invalidation"])
+        self.assertEqual(act["textual_evidence"], BLOCKS["textual_evidence"])
+        tid, kw = self.saved[0]
+        self.assertEqual(tid, 7)
+        self.assertEqual(kw["proposed_change"], {"status": "invalidada", "inval_text": "Perde o suporte de R$ 30"})
+        self.assertEqual(kw["ai_interpretation"]["rationale"], "O fato relevante contradiz a tese [T1].")
+        self.assertEqual(kw["ai_interpretation"]["argos"], BLOCKS["ai_interpretation"])
+        self.assertEqual(kw["calculable_invalidation"], BLOCKS["calculable_invalidation"])  # never the model's
+        tool_ev = next(e for e in events if e["type"] == "tool" and e["name"] == "propose_thesis_review")
+        self.assertNotIn("n", tool_ev)
+        turn = ai.conversation({}, events[0]["id"])["transcript"][-1]
+        self.assertEqual(turn["actions"][0]["kind"], "thesis_review")
+
+    def test_needs_the_opt_in(self):
+        store.kv_set("ai:settings", json.dumps({"allow_portfolio": False}))
+        events, sent = self._run([text_and_tools("Vou revisar.", [("r1", "propose_thesis_review", {"thesis_id": 7})])],
+                                 {"text": "revise a tese 7"})
+        self.assertEqual(len(sent), 1)  # final refusal: nothing for the model to fix
+        self.assertFalse([e for e in events if e["type"] == "action"])
+        res = next(e for e in events if e["type"] == "tool_result" and e["id"] == "r1")
+        self.assertIn("PortfolioOptInRequired", res["error"])
+        self.assertEqual(self.saved, [])
+        with self.assertRaises(ai.PortfolioOptInRequired):
+            ai.propose_thesis_review({"thesis_id": 7}, "yes")  # only the literal True
+
+    def test_bad_inputs_go_back(self):
+        for inp, word in (({"thesis_id": 99}, "não existe"), ({"thesis_id": "x"}, "thesis_id"),
+                          ({"thesis_id": 7, "proposed_status": "vendida"}, "proposed_status"),
+                          ({"thesis_id": 7, "proposed_inval_text": "x" * 600}, "longo demais"),
+                          ({"thesis_id": 7, "apply": True}, "campos desconhecidos")):
+            events, sent = self._run([text_and_tools("Ok.", [("r1", "propose_thesis_review", inp)]), text_turn("Ok.")],
+                                     {"text": "revise"})
+            self.assertEqual(len(sent), 2, word)
+            res = sent[1]["messages"][-1]["content"][0]
+            self.assertTrue(res["is_error"])
+            self.assertIn(word, res["content"])
+        self.assertEqual(self.saved, [])
+
+    def test_one_per_answer(self):
+        turns = [text_and_tools("Ok.", [("r1", "propose_thesis_review", {"thesis_id": 7}),
+                                        ("r2", "propose_thesis_review", {"thesis_id": 7})])]
+        events, sent = self._run(turns, {"text": "revise"})
+        self.assertEqual([e["id"] for e in events if e["type"] == "action"], ["r1"])
+        self.assertEqual(len(self.saved), 1)
+
+
+class CaveatsTest(unittest.TestCase):
+    def test_attr_and_perf(self):
+        attr = {"rows": [], "benchmark_reconstruction": {"approximate": True, "approximation_gap": -0.0123}}
+        self.assertIn("APROXIMADO", ai.method_caveats("/api/attr?period=1Y", attr)[0])
+        self.assertIn("-0.0123", ai.method_caveats("/api/attr", attr)[0])
+        self.assertEqual(ai.method_caveats("/api/attr", {"benchmark_reconstruction": {"approximate": False}}), [])
+        wrapped = {"contract": "x.v1", "metadata": {}, "data": {"excluded": ["AAPL.US", "MSFT.US"], "fx_errors": {"USD": "x"}}}
+        notes = ai.method_caveats("/api/perf", wrapped)
+        self.assertIn("2 posição", notes[0])
+        self.assertNotIn("AAPL", " ".join(notes))
+        self.assertIn("1 moeda", notes[1])
+        self.assertIn("somente BRL", ai.method_caveats("/api/perf/stats", {"currency_mode": "brl_only", "excluded": []})[0])
+        self.assertEqual(ai.method_caveats("/api/fin/PETR4", attr), [])
+        self.assertIn("RESSALVA DE MÉTODO", ai.SYSTEM)
+        for name in ("find_capabilities", "edit_workspace", "propose_thesis_review"):
+            self.assertIn(name, ai.SYSTEM)
+            self.assertIn(name, ai.TOOL_NAMES)
+            self.assertIn(name, ai.NO_CITE)
+        json.dumps(ai.TOOLS)
 
 
 if __name__ == "__main__":

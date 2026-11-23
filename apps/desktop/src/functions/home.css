@@ -64,3 +64,20 @@
 .home-imp i.on { background: var(--accent); }
 .home-story .home-main { white-space: normal; }
 .home-item .badge { flex: none; }
+
+/* Needs attention (PBB-13/14): full-width first card; one row per entity / news event with reason pills and four actions */
+.home-attention { grid-column: 1 / -1; }
+.home-extra { display: inline-flex; align-items: center; }
+.home-extra:empty { display: none; }
+.home-att-toggle.on { color: var(--accent); }
+.home-att-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; }
+.home-att-row.done { opacity: .6; }
+.home-att-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.home-att-head .badge, .home-att-head .tkchip { flex: none; }
+.home-att-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.home-att-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.home-att-act { font-size: var(--fs-xs); }
+.home-att-why { margin-top: 2px; padding: 6px 8px; border: 1px solid var(--border-faint); border-radius: var(--r-sm); background: var(--bg-sunken); }
+.home-att-tbl td, .home-att-tbl th { font-size: var(--fs-xs); vertical-align: top; }
+.home-att-detail { white-space: normal; color: var(--text-secondary); }
+.home-att-n { color: var(--text-muted); }

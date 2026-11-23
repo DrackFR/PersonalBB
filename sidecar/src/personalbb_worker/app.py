@@ -741,6 +741,9 @@ ROUTE_MODULES = (
     "argos",  # ARGOS: thesis monitor — signals per open thesis, AI check on a click (KA-9, docs/krns-ai-plan.md)
     "overfit",  # back-test validation: PSR, deflated Sharpe, MinTRL, PBO (POST /api/overfit, stores nothing; KA-7)
     "home",  # HOME: start-of-day screen — P&L, alerts since last seen, today's calendar + earnings, top news (H1)
+    "aitrace",  # PBB-01: local privacy-sanitised task telemetry (/api/ai/telemetry*)
+    "capabilities",  # PBB-02..04: semantic capability catalogue, availability check & intent retriever
+    "wsops",  # PBB-10: validated incremental workspace operations (/api/ai/workspace/preview|apply)
 )
 
 

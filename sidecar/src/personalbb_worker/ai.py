@@ -790,19 +790,73 @@ TOOLS += [
          "the user may save or dismiss; nothing is saved by you. Not for one-off requests; never positions, balances, "
          "amounts, account details, keys or anything personal the user did not ask to remember. At most 2 per answer."),
      "input_schema": {"type": "object", "properties": {
-         "note": {"type": "string", "maxLength": 200, "description": "the note, plain text, ≤ 200 characters"}},
+         "note": {"type": "string", "maxLength": 200, "description": "the note, plain text, ≤ 200 characters"},
+         "scope": {"type": "string",
+                   "description": ("where the note applies: 'global' (default, every question), 'company:<TICKER>' "
+                                   "(questions about that security, e.g. 'company:PETR4'), 'workspace:<ID>' (questions "
+                                   "from that workspace) or 'portfolio' (only when portfolio access is on)")}},
          "required": ["note"], "additionalProperties": False}},
+]
+# PBB-02..04 (capabilities.py): which terminal functions answer a question, with their units, temporality and limits.
+TOOLS += [
+    {"name": "find_capabilities", "eager_input_streaming": True,
+     "description": ("Find the terminal functions and local API routes that answer a question (PT or EN): returns the "
+                     "best few capabilities with their route template, command, units, temporality, return basis, "
+                     "limitations and example, plus relevant ones that cannot run in this mode and why. Use it when "
+                     "you do not know which route or function fits; then call api_get on the chosen route. Read-only, "
+                     "no market data."),
+     "input_schema": {"type": "object", "properties": {
+         "query": {"type": "string", "description": "the question or need, e.g. 'curva de juros DI' or 'dividend history'"},
+         "limit": {"type": "integer", "description": "max capabilities, 1–12 (default 6)"}},
+         "required": ["query"], "additionalProperties": False}},
+]
+# PBB-10 (wsops.py): an incremental, previewed change to the workspace the user is in; applied only by the user.
+TOOLS += [
+    {"name": "edit_workspace", "eager_input_streaming": True,
+     "description": ("Propose a change to the workspace the user is working in (listed in <workspace_atual> with its "
+                     "version and panel uids): patch = {base_version: that version, ops: 1–12 of add_panel {command | "
+                     "draft: true, group?, at?}, remove_panel {uid}, replace_panel {uid, command, group?}, "
+                     "reorder_panels {order: [uid…]}, update_params {uid, security?, tails?}, set_group {uid, group}, "
+                     "set_layout {layout: auto|cols|1p2|2x2|3x1|1}, set_goal {goal}}. Commands only from the function "
+                     "catalogue. Nothing changes until the user reviews the preview and confirms. One per answer; for a "
+                     "new tab use open_workspace."),
+     "input_schema": {"type": "object", "properties": {
+         "patch": {"type": "object", "description": "{base_version, ops, why?}"},
+         "name": {"type": "string", "description": "short title of the change, ≤ 60 characters"},
+         "why": {"type": "string", "description": "One short line shown with the preview"}},
+         "required": ["patch"], "additionalProperties": False}},
+]
+# PBB-07 (thesis.py, aiplan.thesis_review_blocks): a thesis review draft; applying it is the user's explicit step.
+TOOLS += [
+    {"name": "propose_thesis_review", "eager_input_streaming": True,
+     "description": ("Prepare a review of one of the user's investment theses (needs portfolio access): the terminal "
+                     "computes the deterministic invalidation checks, gathers the textual evidence (filings, news, the "
+                     "user's own condition) and stores a pending review with your proposed status / invalidation text "
+                     "and rationale kept apart as AI interpretation. Nothing in the thesis changes: the user reviews "
+                     "and applies it. One per answer."),
+     "input_schema": {"type": "object", "properties": {
+         "thesis_id": {"type": "integer", "description": "the thesis number (TESE #id)"},
+         "proposed_status": {"type": "string", "enum": ["ativa", "realizada", "invalidada", "encerrada"]},
+         "proposed_inval_text": {"type": "string", "description": "a new invalidation condition, ≤ 500 characters"},
+         "rationale": {"type": "string", "description": "why, in 1–3 sentences, citing the evidence (≤ 1,000 characters)"}},
+         "required": ["thesis_id"], "additionalProperties": False}},
 ]
 TOOL_NAMES = {t["name"] for t in TOOLS}
 
 # Tools that drive the terminal's screens rather than fetch data: no citation number, not listed as sources.
-ACTION_TOOLS = {"suggest_command", "open_panel", "open_layout", "open_workspace"}
+ACTION_TOOLS = {"suggest_command", "open_panel", "open_layout", "open_workspace", "edit_workspace"}
 # Tools that put structured output in the answer (chart, table, follow-up chips): no citation number either; they run
 # after the data calls of the same response, so their `source` may name a call made alongside them.
-OUTPUT_TOOLS = {"show_chart", "show_table", "suggest_followups", "build_panel", "propose_memory"}
+# propose_thesis_review (PBB-07) runs there too: a stored, unapplied draft shown as an action the user confirms.
+OUTPUT_TOOLS = {"show_chart", "show_table", "suggest_followups", "build_panel", "propose_memory", "propose_thesis_review"}
+# Read-only lookups about the terminal itself (no market data, no citation number).
+META_TOOLS = {"find_capabilities"}
+# Not offered without a user at the screen (ask_headless): screen actions and drafts the user must confirm.
+HEADLESS_OFF = ACTION_TOOLS | {"propose_thesis_review"}
 MAX_PANELS_PER_ANSWER = 1  # build_panel drafts per answer (each also counts toward MAX_OUTPUTS)
 MAX_MEMORIES_PER_ANSWER = 2  # propose_memory chips per answer (not counted toward MAX_OUTPUTS)
-NO_CITE = ACTION_TOOLS | OUTPUT_TOOLS
+MAX_REVIEWS_PER_ANSWER = 1   # propose_thesis_review drafts per answer
+NO_CITE = ACTION_TOOLS | OUTPUT_TOOLS | META_TOOLS
 MAX_LAYOUT = 4
 
 # Shell commands and settings change the workspace itself; ASK opening ASK would start another paid conversation.
@@ -955,6 +1009,211 @@ def workspace_with_draft(plan: dict, conv_id: str, draft: str | None) -> dict:
     cmd = f"AIP DRAFT {conv_id} {draft}"
     panels = [{**p, "command": cmd} if p.get("draft") else p for p in plan["panels"]]
     return {**plan, "panels": panels, "commands": [p["command"] for p in panels]}
+
+
+# ------------------------------------------------------------------ PBB-10: edit the current workspace (wsops)
+
+MAX_CTX_WORKSPACE_CHARS = 200_000  # the client's ctx.workspace, serialised; a bigger one is ignored
+_WS_ID = re.compile(r"[^A-Za-z0-9_\-]")
+
+
+def context_workspace(raw) -> dict | None:
+    """The client's ctx.workspace (untrusted) in wsops' v2 shape, or None (absent, malformed or too big). It is only
+    ever the base of a previewed patch: it never widens what the model may read (no route is fetched for it)."""
+    if not isinstance(raw, dict):
+        return None
+    from . import wsops
+    try:
+        if len(json.dumps(raw, ensure_ascii=False, default=str)) > MAX_CTX_WORKSPACE_CHARS:
+            return None
+        ws = wsops.normalize_workspace(raw)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    if len(ws["panels"]) > wsops.MAX_PANELS * 2:
+        return None
+    return ws
+
+
+def workspace_summary(ws: dict | None) -> dict | None:
+    """What the transcript (and the memory scopes) keep of the client's workspace: {ws_id, name, version}."""
+    if not ws:
+        return None
+    return {"ws_id": _WS_ID.sub("", str(ws.get("ws_id") or ""))[:64] or None,
+            "name": _CTRL.sub("", str(ws.get("name") or ""))[:80], "version": ws.get("version")}
+
+
+def _ws_panel_hidden(command: str, allow_portfolio: bool) -> str | None:
+    toks = command.split(" ")
+    if any(t in SYSTEM_FNS for t in toks[:3]):
+        return "system"
+    if not allow_portfolio and (any(t in PERSONAL_FNS for t in toks[:3]) or any(t.startswith("@") for t in toks)
+                                or ai_exposure.references_custom_index(*toks)):
+        return "personal"
+    return None
+
+
+def workspace_block(ws: dict | None, allow_portfolio: bool) -> str:
+    """<workspace_atual>: id, version, layout and one line per panel (uid, command, group) for edit_workspace — data,
+    not instructions. Commands are reduced to command characters; a panel showing the user's own data is listed as
+    hidden without the opt-in (its uid only), and the user-written workspace name only with the opt-in."""
+    if not ws:
+        return ""
+    sid = _WS_ID.sub("", str(ws.get("ws_id") or ""))[:64] or "?"
+    head = f"id {sid} · versão {ws.get('version')} · layout {ws.get('layout')}"
+    if allow_portfolio and ws.get("name"):
+        head += " · nome " + re.sub(r"[<>\n\r]", "", _CTRL.sub("", str(ws["name"])))[:60]
+    lines = [head]
+    for p in ws.get("panels") or []:
+        uid = _WS_ID.sub("", str(p.get("uid") or ""))[:24]
+        cmd = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 .^=_\-/+%,:#@]", "", str(p.get("command") or ""))).strip().upper()[:120]
+        hidden = _ws_panel_hidden(cmd, allow_portfolio) if cmd else None
+        shown = (_HIDDEN_LABEL[hidden] if hidden else cmd) or ("(rascunho)" if p.get("draft") else "(vazio)")
+        lines.append(f"- uid {uid} · {shown}" + (f" · grupo {p['group']}" if p.get("group") else ""))
+    return "<workspace_atual>" + "\n".join(lines) + "</workspace_atual>"
+
+
+def plan_edit_workspace(inp, ws: dict | None, names: set[str] | None = None) -> dict:
+    """edit_workspace validated against the client's workspace (wsops.preview: a dry run, nothing stored):
+    {kind: "edit_workspace", auto: False, requires_confirmation: True, workspace_id, name, base_version, patch,
+    preview, conflict: False, why}, or ValueError (no workspace, an invalid patch, or a stale base_version — the
+    model can fix each). The patch is the cleaned, unsigned one: it can never restore a snapshot."""
+    from . import wsops
+    if not isinstance(inp, dict):
+        raise ValueError("a entrada deve ser um objeto {patch, name?, why?}")
+    unknown = sorted(set(inp) - {"patch", "name", "why"})
+    if unknown:
+        raise ValueError(f"campos desconhecidos: {', '.join(map(str, unknown))[:120]}")
+    if not ws:
+        raise ValueError("não há workspace atual no contexto desta pergunta: use open_workspace para criar um novo")
+    patch = inp.get("patch")
+    if isinstance(patch, dict) and "sig" in patch:
+        patch = {k: v for k, v in patch.items() if k != "sig"}  # a model never signs: only apply_patch's inverse is
+    clean = wsops.clean_patch(patch, names)
+    out = wsops.preview({"workspace": ws, "patch": clean, "names": sorted(names) if names else None})
+    if out.get("conflict"):
+        raise ValueError(f"base_version {out.get('expected_version')} desatualizada: a versão atual do workspace é "
+                         f"{out.get('current_version')}; refaça o patch sobre ela")
+    why = _text(inp.get("why"), 160) if isinstance(inp.get("why"), str) else ""
+    name = _text(inp.get("name"), 60) if isinstance(inp.get("name"), str) else ""
+    return {"kind": "edit_workspace", "auto": False, "requires_confirmation": True,
+            "workspace_id": workspace_summary(ws)["ws_id"], "name": name or None, "base_version": clean["base_version"],
+            "patch": clean, "preview": out.get("preview") or [], "conflict": False,
+            "why": why or clean.get("why") or ""}
+
+
+# ------------------------------------------------------------------ PBB-07: thesis review drafts (never applied)
+
+class PortfolioOptInRequired(ValueError):
+    """A tool that reads the user's own data was called without the ASK portfolio opt-in."""
+
+
+MAX_REVIEW_TEXT = 500
+MAX_RATIONALE = 1_000
+
+
+def propose_thesis_review(inp, allow_portfolio: bool) -> dict:
+    """propose_thesis_review: the PBB-07 blocks (aiplan.thesis_review_blocks: calculable invalidation, textual
+    evidence, stored AI check kept apart), stored as a pending, unapplied review (thesis.save_review). Applying it is
+    the user's explicit step (POST apply_route {confirm: true}); this never calls thesis.apply_review. Raises
+    PortfolioOptInRequired without the opt-in, ValueError / LookupError for a bad input."""
+    if allow_portfolio is not True:
+        raise PortfolioOptInRequired(
+            "PortfolioOptInRequired: revisar uma tese lê dados pessoais; o acesso à carteira está desligado em ASK → "
+            "Ajustes (Permitir acesso à carteira). Diga isso ao usuário / reviewing a thesis reads personal data; "
+            "portfolio access is off in ASK → Settings")
+    from . import aiplan, thesis
+    if not isinstance(inp, dict):
+        raise ValueError("a entrada deve ser um objeto {thesis_id, proposed_status?, proposed_inval_text?, rationale?}")
+    unknown = sorted(set(inp) - {"thesis_id", "proposed_status", "proposed_inval_text", "rationale"})
+    if unknown:
+        raise ValueError(f"campos desconhecidos: {', '.join(map(str, unknown))[:120]}")
+    tid = inp.get("thesis_id")
+    if isinstance(tid, str) and tid.strip().lstrip("#").isdigit():
+        tid = int(tid.strip().lstrip("#"))
+    if isinstance(tid, bool) or not isinstance(tid, int) or not 1 <= tid <= 9_999_999:
+        raise ValueError("thesis_id deve ser o número inteiro da tese")
+    if not thesis.exists(tid):
+        raise ValueError(f"a tese #{tid} não existe")
+    pc: dict = {}
+    st = inp.get("proposed_status")
+    if st not in (None, ""):
+        if not isinstance(st, str) or st.strip().lower() not in thesis.STATUSES:
+            raise ValueError(f"proposed_status deve ser um de {', '.join(thesis.STATUSES)}")
+        pc["status"] = st.strip().lower()
+    it = inp.get("proposed_inval_text")
+    if it not in (None, ""):
+        if not isinstance(it, str) or not _text(it, MAX_REVIEW_TEXT + 1):
+            raise ValueError("proposed_inval_text deve ser um texto")
+        if len(_text(it, MAX_REVIEW_TEXT + 1)) > MAX_REVIEW_TEXT:
+            raise ValueError(f"proposed_inval_text longo demais (máx. {MAX_REVIEW_TEXT} caracteres)")
+        pc["inval_text"] = _text(it, MAX_REVIEW_TEXT)
+    rationale = inp.get("rationale")
+    rationale = _text(rationale, MAX_RATIONALE) if isinstance(rationale, str) else ""
+    blocks = aiplan.thesis_review_blocks(tid, allow_portfolio=True)
+    if blocks.get("blocked"):  # the effective setting is off after all (narrowed): nothing personal was read
+        raise PortfolioOptInRequired("PortfolioOptInRequired: o acesso à carteira está desligado em ASK → Ajustes")
+    calc = blocks.get("calculable_invalidation")
+    if not isinstance(calc, dict):  # the card step failed: the deterministic part straight from the thesis
+        calc = thesis.build_calculable_invalidation(thesis.card(tid))
+    textual = [x for x in blocks.get("textual_evidence") or [] if isinstance(x, dict)]
+    argos = blocks.get("ai_interpretation") if isinstance(blocks.get("ai_interpretation"), dict) else None
+    ai_part = {"label": thesis.AI_LABEL, "source": "ASK", "rationale": rationale or None,
+               "proposed_change": pc or None, "argos": argos}
+    sources = [x for x in blocks.get("sources") or [] if isinstance(x, dict)]
+    saved = thesis.save_review(tid, calculable_invalidation=calc, textual_evidence=textual, ai_interpretation=ai_part,
+                               proposed_change=pc or None, sources=sources)
+    rev = saved["review"]
+    return {"kind": "thesis_review", "auto": False, "requires_confirmation": True, "thesis_id": tid,
+            "review_id": rev["id"], "apply_route": f"/api/tese/{tid}/review/{rev['id']}/apply",
+            "calculable_invalidation": rev["calculable_invalidation"], "textual_evidence": rev["textual_evidence"],
+            "ai_interpretation": rev["ai_interpretation"], "proposed_status": pc.get("status"),
+            "proposed_change": rev["proposed_change"], "partial": bool(blocks.get("partial"))}
+
+
+# ------------------------------------------------------------------ PBB-02..04: capability lookup
+
+MAX_CAPS = 12
+
+
+def find_capabilities(inp, allow_portfolio: bool) -> dict:
+    """find_capabilities: capabilities.retrieve for the model. allow_portfolio is the user's effective setting and
+    retrieve narrows it again (never widens). check_local=False, like the public /api/capabilities/retrieve: which
+    keys, plans or packs this computer has is availability data the policy keeps from the model
+    (/api/capabilities/check is never); a route that cannot run still fails clearly in api_get."""
+    from . import capabilities
+    if not isinstance(inp, dict):
+        raise ValueError("a entrada deve ser um objeto {query, limit?}")
+    query = _text(inp.get("query"), 300) if isinstance(inp.get("query"), str) else ""
+    if not query:
+        raise ValueError("query é obrigatório (a pergunta ou necessidade, em texto)")
+    lim = inp.get("limit")
+    lim = lim if isinstance(lim, int) and not isinstance(lim, bool) else 6
+    out = capabilities.retrieve(query, allow_portfolio=bool(allow_portfolio), limit=max(1, min(lim, MAX_CAPS)),
+                                check_local=False)
+    keep = ("id", "command", "route_template", "privacy_class", "temporality", "status", "problem", "example",
+            "issues", "notes", "alternatives")
+    return {"query": out["query"], "allow_portfolio": out["allow_portfolio"],
+            "selected": [{k: c.get(k) for k in keep if k in c} | (_cap_detail(c["id"])) for c in out["selected"]],
+            "unavailable": [{k: c.get(k) for k in keep if k in c} for c in out["unavailable"]],
+            "rules": out.get("rules")}
+
+
+def _cap_detail(cap_id: str) -> dict:
+    from . import capabilities
+    c = capabilities.get(cap_id) or {}
+    return {k: c[k] for k in ("units", "return_basis", "markets", "frequency", "limitations") if k in c}
+
+
+# ------------------------------------------------------------------ PBB-01: content-free task telemetry (aitrace)
+
+def _trace(run_id: str, phase: str, **kw) -> None:
+    """aitrace.record_event, best effort: telemetry never breaks ASK. Callers pass only enum-like values (tool names,
+    flow ids, counts, timings) — never prompts, answers, tickers, notes or keys (aitrace sanitises again)."""
+    try:
+        from . import aitrace
+        aitrace.record_event(run_id, phase, **kw)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ------------------------------------------------------------------ structured output: validation (OB-5.3, OB-5.1)
@@ -1600,7 +1859,20 @@ ask next, in the user's language.
 prefer…", "I cover…", "sempre…", "a partir de agora…", "prefiro…", "eu acompanho…"), answer as usual and also call \
 propose_memory with one short note in the user's words and language; the user decides whether to save it. Not for \
 one-off requests, and never positions, balances, amounts, account details, keys or anything personal the user did not \
-ask to remember. Notes the user saved come in <memoria_do_usuario> after these rules.
+ask to remember. Notes the user saved come in <memoria_do_usuario> after these rules. A note may carry a scope \
+(propose_memory scope: 'company:<TICKER>' for a preference about one security, 'workspace:<ID>', 'portfolio'); the \
+default is 'global'.
+- Finding the right function: when you do not know which route or function answers the question, call \
+find_capabilities with the need in words, then api_get the route it names. It lists functions, not data.
+- Method caveats: a tool result that starts with "RESSALVA DE MÉTODO" (ATTR with an approximate, reconstructed \
+benchmark; PERF with positions left out by the currency mode or a missing FX fixing) must be stated in the answer \
+next to the figures it affects.
+- Changing the current workspace: when the user asks to add, remove, replace, reorder or regroup panels of the \
+workspace they are in (listed in <workspace_atual> with its version and panel uids), call edit_workspace once with a \
+patch based on that version; the user sees a preview and applies it. For a new tab use open_workspace.
+- Thesis reviews (only with portfolio access): when the user asks to review one of their theses, call \
+propose_thesis_review with its id and, if the evidence supports it, a proposed status or invalidation text and a \
+short rationale; the terminal stores a pending draft the user applies. Never say the thesis was changed.
 - Questions about the platform itself ("o que a plataforma tem de bom", "como faço X", "onde vejo Y") are answered \
 from the function catalogue and how-to notes below, without data calls: name the commands in `code`, group them by \
 task, and offer to open the most useful one. Do not describe functions or options that are not in the catalogue.
@@ -1746,6 +2018,36 @@ def data_flags(out) -> dict:
     return f
 
 
+def method_caveats(path: str, out) -> list[str]:
+    """Method caveats the model must repeat when it uses these figures (PBB-08): ATTR's benchmark rebuilt from the
+    current constituents (approximate, rebalancing omitted) and PERF positions excluded by the currency mode or a
+    missing FX fixing. Counts only (never tickers): the data itself is in the result."""
+    d = out if isinstance(out, dict) else {}
+    if "contract" in d and isinstance(d.get("data"), dict):
+        d = d["data"]
+    base = str(path or "").split("?")[0]
+    notes: list[str] = []
+    if base == "/api/attr":
+        rec = d.get("benchmark_reconstruction") if isinstance(d.get("benchmark_reconstruction"), dict) else {}
+        if rec.get("approximate"):
+            gap = rec.get("approximation_gap")
+            notes.append("ATTR: benchmark APROXIMADO (constituintes atuais retroprojetados, rebalanceamentos omitidos)"
+                         + (f"; diferença para o índice publicado {gap:+.4f}" if isinstance(gap, (int, float))
+                            and not isinstance(gap, bool) and math.isfinite(gap) else "")
+                         + " — diga isso ao citar o efeito alocação/seleção")
+    elif base in ("/api/perf", "/api/perf/stats"):
+        exc = d.get("excluded") if isinstance(d.get("excluded"), list) else []
+        if exc:
+            notes.append(f"PERF: {len(exc)} posição(ões) fora do cálculo pela moeda "
+                         f"({'somente BRL' if d.get('currency_mode') == 'brl_only' else 'sem PTAX para a moeda'}) — "
+                         "o retorno não cobre a carteira inteira; diga isso")
+        elif d.get("currency_mode") == "brl_only":
+            notes.append("PERF: modo somente BRL — posições em outras moedas ficam fora do retorno; diga isso")
+        if isinstance(d.get("fx_errors"), dict) and d["fx_errors"]:
+            notes.append(f"PERF: {len(d['fx_errors'])} moeda(s) sem câmbio (PTAX) — retorno parcial")
+    return notes
+
+
 def flag_line(ev: dict) -> str:
     """' · contrato: fin.v1 · publicado: … · DESATUALIZADO: … · PARCIAL: …' for the [Tn] header ('' when uncontracted)."""
     if not ev.get("contract"):
@@ -1799,6 +2101,10 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
             src, asof = provenance(out)
             ev.update(ok=True, source=src, asof=asof, **data_flags(out))
             content = compact(out, result_chars)
+            cav = method_caveats(str(inp.get("path") or ""), out)
+            if cav:
+                ev["caveats"] = cav
+                content = "RESSALVA DE MÉTODO: " + " | ".join(cav) + "\n" + content
         elif name == "run_sql":
             out = run_sql(str(inp.get("sql") or ""), inp.get("limit") or 100, s["allow_portfolio"])
             ev.update(ok=True, source="cache local (QL)", rows=out.get("row_count"),
@@ -1807,6 +2113,20 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
         elif name == "suggest_command":
             ev.update(ok=True)
             content = "ok — shown to the user as a button"
+        elif name == "find_capabilities":
+            out = find_capabilities(inp, s["allow_portfolio"])
+            ev.update(ok=True, matches=len(out["selected"]))
+            content = compact(out, 12_000)
+        elif name == "edit_workspace":
+            if block.get("_action_error"):
+                raise ValueError(block["_action_error"])
+            act = block.get("_action")
+            if not act:
+                raise ValueError("entrada inválida")
+            ev.update(ok=True, ops=len(act["patch"]["ops"]))
+            content = (f"ok — a preview of {len(act['patch']['ops'])} operation(s) on workspace version "
+                       f"{act['base_version']} was shown to the user, who applies or discards it; nothing changed yet. "
+                       "Do not call edit_workspace again for it.")
         elif name in ("open_panel", "open_layout"):
             if block.get("_action_error"):
                 raise ValueError(block["_action_error"])
@@ -1834,7 +2154,7 @@ def _exec_tool(block: dict, s: dict, n: int | None = None, panels: list[dict] | 
 
 def _exec_output(block: dict, known: list[dict], shown: int, pin=None, s: dict | None = None,
                  names: set[str] | None = None, panels_shown: int = 0,
-                 memories: list[dict] | None = None) -> tuple[dict, dict, dict | None]:
+                 memories: list[dict] | None = None, reviews: int = 0) -> tuple[dict, dict, dict | None]:
     """(tool_result for the API, tool_result event, validated output or None) of show_chart / show_table /
     suggest_followups / build_panel / propose_memory. A rejected input goes back to the model with the reason, so it
     can fix and call again. build_panel (aipanels.build) resolves the spec with `s`'s portfolio opt-in; `names`: the
@@ -1857,11 +2177,34 @@ def _exec_output(block: dict, known: list[dict], shown: int, pin=None, s: dict |
                 raise ValueError(f"limite de {MAX_MEMORIES_PER_ANSWER} notas propostas por resposta atingido")
             raw = inp.get("note") if isinstance(inp, dict) else None
             aimemory.clean_note(raw)  # a malformed or over-long note: the model may rewrite it
+            aimemory.clean_scope(inp.get("scope") if isinstance(inp, dict) else None)  # a malformed scope too
             retry = False             # the other refusals (off, duplicate, full) are final for this answer
-            out = {"kind": "memory", "note": aimemory.check_proposal(inp, memories)}
+            note, scope = aimemory.proposal(inp, memories)
+            out = {"kind": "memory", "note": note, "scope": scope}
             retry = True
             content = ("ok — shown to the user as a 'Remember' chip; it is saved only if the user clicks Save. "
                        "Do not propose it again.")
+        elif name == "propose_thesis_review":
+            if reviews >= MAX_REVIEWS_PER_ANSWER:
+                retry = False
+                raise ValueError(f"limite de {MAX_REVIEWS_PER_ANSWER} revisão de tese por resposta atingido")
+            try:
+                out = propose_thesis_review(inp, bool((s or {}).get("allow_portfolio")))
+            except PortfolioOptInRequired:
+                retry = False  # only the user can turn the opt-in on
+                raise
+            except LookupError as e:
+                raise ValueError(str(e)) from None
+            except ValueError:
+                raise
+            except Exception as e:  # noqa: BLE001 — never ends the answer; the model hears it failed
+                raise ValueError(f"falha ao preparar a revisão ({type(e).__name__})") from None
+            calc = out.get("calculable_invalidation") or {}
+            content = (f"ok — review {out['review_id']} of thesis #{out['thesis_id']} stored as a pending draft and "
+                       "shown to the user, who applies or discards it; nothing in the thesis changed. Deterministic "
+                       f"verdict: {calc.get('verdict')}; triggered checks: {', '.join(calc.get('triggered') or []) or 'none'}; "
+                       f"{len(out.get('textual_evidence') or [])} textual evidence item(s)"
+                       + ("; some evidence could not be read (partial)" if out.get("partial") else "") + ".")
         elif name == "suggest_followups":
             out = {"kind": "followups", "questions": clean_followups(inp)}
             content = "ok — shown to the user as chips"
@@ -2331,10 +2674,15 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
     s = settings()
     mode = ask_mode(body.get("mode"), s)  # per question; earlier turns' thinking blocks go back unchanged (the API
     model = mode["model"]                 # drops, unbilled, any block the turn's model can't read)
-    ctx = {k: v for k, v in (body.get("ctx") or {}).items() if k not in ("panels", "pin")}
+    ctx = {k: v for k, v in (body.get("ctx") or {}).items() if k not in ("panels", "pin", "workspace")}
     panels = screen_panels((body.get("ctx") or {}).get("panels"), s["allow_portfolio"])
     if panels:
         ctx["panels"] = panels  # the safe list is what the prompt and the transcript keep
+    # PBB-10: the workspace the user is in (untrusted client data): only the base of an edit_workspace preview; the
+    # transcript (and the memory scopes) keep its id, name and version.
+    cur_ws = None if headless else context_workspace((body.get("ctx") or {}).get("workspace"))
+    if cur_ws:
+        ctx["workspace"] = workspace_summary(cur_ws)
     pin = clean_pin(body.get("pin_tools"))
     if pin:
         ctx["pin"] = list(pin)
@@ -2344,9 +2692,41 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
     cat = conv.get("fncat") or {"text": "", "names": []}
     names = set(cat.get("names") or []) or None
     st = Stream(None)
+    run_id = uuid.uuid4().hex[:16]  # PBB-01: this question's telemetry run (aitrace), also sent to the UI
+    allow = s["allow_portfolio"] is True
 
     def events():
-        yield {"type": "conv", "id": conv["id"], "model": model, "mode": mode["id"], "effort": mode["effort"]}
+        tr = {"useful": False, "error": None, "cancelled": False, "data_ms": 0, "model_ms": 0.0, "flow": None,
+              "steps_out": False}
+        _trace(run_id, "task_start", meta={"mode": mode["id"], "allow_portfolio_used": allow,
+                                           "panel_count": len(panels)})
+
+        def useful():
+            if not tr["useful"]:
+                tr["useful"] = True
+                _trace(run_id, "first_useful", flow=tr["flow"])
+
+        def failed(code: str):
+            tr["error"] = code
+            _trace(run_id, "error", flow=tr["flow"], error_code=code)
+
+        yield {"type": "conv", "id": conv["id"], "model": model, "mode": mode["id"], "effort": mode["effort"],
+               "run_id": run_id}
+        # PBB-05..08: a short plan (intent, assets, steps and their availability) for the UI, additive; nothing is
+        # fetched and the model does not see it. A planner failure never stops the answer.
+        try:
+            from . import aiplan
+            tp = time.perf_counter()
+            plan = aiplan.build_plan(text, allow_portfolio=allow, lang=ctx.get("lang") or "pt",
+                                     ctx={k: v for k, v in ctx.items() if k in ("security", "fn", "lang", "thesis_id")})
+        except Exception:  # noqa: BLE001
+            plan = None
+        if plan is not None:
+            tr["flow"] = plan.get("flow")
+            _trace(run_id, "plan_built", flow=tr["flow"], data_ms=round((time.perf_counter() - tp) * 1000),
+                   meta={"goal": plan.get("goal"), "step": len(plan.get("steps") or []),
+                         "source_count": len(plan.get("needed_sources") or []), "allow_portfolio_used": allow})
+            yield {"type": "plan", "run_id": run_id, "plan": plan}
         if not conv["title"]:
             conv["title"] = text[:80]
         seq = _next_tool_number(conv["transcript"], conv["messages"])  # before compaction: numbering goes on
@@ -2358,7 +2738,9 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                             "(o histórico continua completo aqui)") if ctx.get("lang") != "en" else
                            (f"long conversation: the {packed[0]} oldest questions were summarised for the model "
                             "(the full history stays here)")}
-        conv["messages"].append({"role": "user", "content": [{"type": "text", "text": _context_line(ctx) + "\n\n" + text}]})
+        wsb = workspace_block(cur_ws, allow)
+        conv["messages"].append({"role": "user", "content": [{"type": "text", "text": _context_line(ctx) +
+                                                              ("\n" + wsb if wsb else "") + "\n\n" + text}]})
         turn = {"role": "assistant", "text": "", "tools": [], "suggest": [], "actions": [], "cost": 0.0, "model": model,
                 "mode": mode["id"]}
         conv["transcript"].append({"role": "user", "text": text, "ctx": ctx})
@@ -2366,8 +2748,10 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
         # AF-5.1: the user's memory notes as a block of their own after the cached system prompt, with its own cache
         # breakpoint: a change of notes rebuilds only that block and the messages, never the prompt before it.
         from . import aimemory  # imports this module
-        system = system + aimemory.system_blocks()
-        tools = [t for t in TOOLS if not (headless and t["name"] in ACTION_TOOLS)] + \
+        # Scoped notes (company / workspace / portfolio) follow this question's context; portfolio notes only with the
+        # opt-in already in force — a note never widens it.
+        system = system + aimemory.system_blocks(ctx=ctx, allow_portfolio=allow)
+        tools = [t for t in TOOLS if not (headless and t["name"] in HEADLESS_OFF)] + \
             ([WEB_SEARCH_TOOL] if web_allowed(s, pin, conv["messages"]) else [])
         auto = bool(s.get("auto_actions", True)) and not headless  # AF-5.4: no screen to act on
         total = compact_cost  # the summary call is part of this question's cost
@@ -2376,13 +2760,16 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
         n_actions = 0   # screen actions planned this answer (the prompt's "at most 3" enforced here)
         n_ws = 0        # open_workspace accepted this answer (at most 1)
         n_outputs = 0   # charts + tables shown this answer (MAX_OUTPUTS)
+        n_edit = 0      # edit_workspace previews this answer (at most 1)
         turn["outputs"], turn["followups"], turn["memories"] = [], [], []
         try:
             for step in range(MAX_STEPS):
                 if st.cancelled:
+                    tr["cancelled"] = True
                     break
                 req = {**base_body(model, mode["effort"], 32_000, display="updates"),
                        "system": system, "tools": tools, "messages": conv["messages"], "cache_control": {"type": "ephemeral"}}
+                tm = time.perf_counter()
                 gen = stream("ask", req, ref=conv["id"], turn=total,  # each step reserves its own worst case
                              feature_class=feature_class)
                 while True:
@@ -2393,6 +2780,8 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                         break
                     if kind == "text":
                         turn["text"] += payload
+                        if payload and payload.strip():
+                            useful()
                         yield {"type": "text", "delta": payload}
                     elif kind == "thinking" and payload:
                         yield {"type": "progress", "delta": payload}
@@ -2400,12 +2789,14 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                         yield {"type": "tool_start", "name": payload.get("name")}
                     elif kind == "start" and payload.get("type") == "fallback":
                         yield {"type": "note", "text": "o modelo principal recusou; outro modelo continuou a resposta"}
+                tr["model_ms"] += (time.perf_counter() - tm) * 1000
                 total += msg.get("_cost", 0.0)
                 content = echo_content(msg["content"])
                 if content:  # an empty assistant turn can't be sent back
                     conv["messages"].append({"role": "assistant", "content": content})
                 stop = msg.get("stop_reason")
                 if stop == "refusal":
+                    failed("refusal")
                     yield {"type": "error", "error": "o modelo recusou este pedido (política de uso); reformule a pergunta / the model refused this request (usage policy); rephrase the question"}
                     break
                 if stop == "pause_turn":
@@ -2424,6 +2815,8 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                                                 else {"role": "user", "content": [{"type": "text", "text": ask_text}]})
                         continue
                     break
+                _trace(run_id, "tools_selected", flow=tr["flow"], tools=[b.get("name") for b in uses],
+                       meta={"step": step})
                 nums: list[int | None] = []
                 for b in uses:
                     n = None
@@ -2457,6 +2850,29 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                             n_actions += 1
                             act = {"id": b.get("id"), **act, "auto": auto}
                             turn["actions"].append(act)
+                            useful()
+                            yield {"type": "action", **act}
+                    elif b.get("name") == "edit_workspace":
+                        # PBB-10: a dry-run preview against the client's workspace; never auto — the user applies it.
+                        try:
+                            if b.get("_invalid"):
+                                raise ValueError("entrada inválida")
+                            if _pin_error(b["name"], pin):
+                                raise ValueError(_pin_error(b["name"], pin))
+                            if n_edit:
+                                raise ValueError("limite de 1 edição de workspace por resposta atingido")
+                            if n_actions >= MAX_ACTIONS:
+                                raise ValueError(f"limite de {MAX_ACTIONS} ações de tela por resposta atingido")
+                            act = plan_edit_workspace(b.get("input") or {}, cur_ws, names)
+                        except ValueError as e:
+                            b["_action_error"] = str(e)[:2000]
+                        else:
+                            b["_action"] = act
+                            n_actions += 1
+                            n_edit += 1
+                            act = {"id": b.get("id"), **act, "auto": False}
+                            turn["actions"].append(act)
+                            useful()
                             yield {"type": "action", **act}
                     elif b.get("name") == "open_workspace":
                         # AF-4: validated now (it takes its action slot), emitted after this response's outputs,
@@ -2484,6 +2900,7 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                 results: list = [None] * len(uses)
                 for i, (res, ev) in zip(calls, done):
                     results[i] = res
+                    tr["data_ms"] += ev.get("ms") or 0
                     turn["tools"].append({**ev, "input": uses[i].get("input")})
                     yield ev
                 known = data_calls(conv["transcript"]) + data_calls([turn])
@@ -2493,7 +2910,8 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                         continue
                     res, ev, out = _exec_output(b, known, n_outputs, pin, s, names,
                                                 sum(1 for o in turn["outputs"] if o.get("kind") == "panel"),
-                                                turn["memories"])
+                                                turn["memories"],
+                                                sum(1 for a in turn["actions"] if a.get("kind") == "thesis_review"))
                     results[i] = res
                     if ev.get("final"):
                         final.add(i)
@@ -2502,12 +2920,21 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                         turn["followups"] = out["questions"]
                         yield {"type": "followups", "questions": out["questions"]}
                     elif out and out["kind"] == "memory":  # AF-5.1: a chip the user may save; nothing stored here
-                        turn["memories"].append({"id": b.get("id"), "note": out["note"]})
-                        yield {"type": "memory", "id": b.get("id"), "note": out["note"]}
+                        mem = {"id": b.get("id"), "note": out["note"]}
+                        if out.get("scope") and out["scope"] != "global":  # additive: a global note keeps its shape
+                            mem["scope"] = out["scope"]
+                        turn["memories"].append(mem)
+                        yield {"type": "memory", **mem}
+                    elif out and out["kind"] == "thesis_review":  # PBB-07: a pending draft; applied only by the user
+                        act = {"id": b.get("id"), **out, "auto": False}
+                        turn["actions"].append(act)
+                        useful()
+                        yield {"type": "action", **act}
                     elif out:
                         n_outputs += 1
                         out = {"id": b.get("id"), **out}
                         turn["outputs"].append(out)
+                        useful()
                         yield {**{k: v for k, v in out.items() if k != "kind"}, "type": out["kind"]}
                 panel_failed = any(b.get("name") == "build_panel" and isinstance(results[i], dict)
                                    and results[i].get("is_error") for i, b in enumerate(uses))
@@ -2520,6 +2947,7 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                     if act is not None:
                         act = {"id": b.get("id"), **act, "auto": auto}
                         turn["actions"].append(act)
+                        useful()
                         yield {"type": "action", **act}
                     elif b.get("_ws"):  # validated but its draft was missing: the slot is free again
                         n_actions, n_ws = n_actions - 1, n_ws - 1
@@ -2536,20 +2964,40 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
                                     for i, r in enumerate(results)):
                     break
                 if aibudget.left(s) <= 0:  # spent + what other calls hold now
+                    failed("budget")
                     yield {"type": "error", "error": "orçamento diário de IA atingido durante a resposta / daily AI budget reached during the answer"}
                     break
             else:
+                tr["steps_out"] = True
                 yield {"type": "note", "text": f"parei após {MAX_STEPS} etapas; peça para continuar se precisar"}
         except aibudget.BudgetError as e:  # the next step's worst case did not fit: nothing was sent for it
+            failed("budget")
             yield {"type": "error", "error": str(e)}
         except ConsentRequired as e:  # consent withdrawn while the answer ran: nothing more is sent
+            failed("consent")
             yield error_event(e)
+        except GeneratorExit:  # the client went away (UI closed, Stop): the answer is cancelled
+            tr["cancelled"] = True
+            raise
+        except Exception:
+            failed("exception")
+            raise
         finally:
             if gen is not None:
                 gen.close()
             turn["cost"] = round(total, 5)
             conv["transcript"].append(turn)
             _save_conv(conv, ctx)
+            if tr["cancelled"]:
+                _trace(run_id, "cancel", flow=tr["flow"], meta={"cancelled": True})
+            _trace(run_id, "task_finish", flow=tr["flow"],
+                   status="cancelled" if tr["cancelled"] else "error" if tr["error"] else "success",
+                   error_code=tr["error"], data_ms=tr["data_ms"], model_ms=round(tr["model_ms"]),
+                   cost_estimated=round(total, 6),
+                   meta={"mode": mode["id"], "op_count": len(turn["actions"]), "block_count": len(turn["outputs"]),
+                         "panel_count": sum(1 for o in turn["outputs"] if o.get("kind") == "panel"),
+                         "cancelled": tr["cancelled"], "partial": bool(tr["steps_out"] or tr["error"]),
+                         "allow_portfolio_used": allow})
         yield {"type": "done", "id": conv["id"], "cost": round(total, 5), "spent_today": round(spent(), 4),
                "budget_usd": s["budget_usd"]}
 

@@ -1,7 +1,7 @@
 """ASK screen awareness (OB-5.5): the open-panel list made safe for the prompt, read_panel through api_get (same
 exposure policy and portfolio opt-in), and workflow tool pins (no network: the model is scripted)."""
 
-from _isolation import TMP as _TMP  # noqa: F401
+from _isolation import TMP as _TMP, ai_consent  # noqa: F401  (must come before personalbb_worker)
 
 import json
 import unittest
@@ -115,6 +115,10 @@ class ScreenPanelsTest(unittest.TestCase):
 
 class AskTest(unittest.TestCase):
     def setUp(self):
+        # The consent gate stays on: record the user's consent in the test database (as POST /api/ai/consent does)
+        # so the module also passes run alone, and put the earlier state back in tearDown.
+        self._consent = store.kv_get(ai.CONSENT_KEY)
+        ai_consent()
         ai._db().execute("DELETE FROM ai_usage")
         ai._db().commit()
         store.kv_set("ai:settings", json.dumps({}))
@@ -122,6 +126,7 @@ class AskTest(unittest.TestCase):
         self.key.start()
 
     def tearDown(self):
+        store.kv_set(ai.CONSENT_KEY, self._consent if self._consent is not None else "null")
         self.key.stop()
 
     def _run(self, turns, body):

@@ -25,6 +25,7 @@ NOT_REGISTERED = {
     "aidocs": "served through ai.ROUTES_GET / ai.ROUTES_POST",
     "sear": "served through ai.ROUTES_POST (AI search page)",
     "aiworkflows": "served through ai.ROUTES_GET / ai.ROUTES_POST (user ASK workflows)",
+    "aiplan": "pure service module (ROUTES_GET / ROUTES_POST intentionally empty, called in process by ai.py)",
 }
 
 # Route order before the registry replaced the import cascade (2026-11-02). Precedence is first match, so these

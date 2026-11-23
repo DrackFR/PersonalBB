@@ -93,4 +93,79 @@ await ok("startSeen beats now, every 30 s, on pagehide and when hidden — once"
   assert.equal(m.sinceSeen(), null, "the heartbeat does not move this session's mark");
 });
 
+// ------------------------------------------------------------------ "Needs attention" reviewed marks (PBB-14)
+const REVIEWED = "pbb.home.reviewed.v1";
+
+await ok("an item is not reviewed until marked, then only for the reason_sig it had", async () => {
+  local.m.clear();
+  const m = await load();
+  assert.equal(m.isReviewed("tk:PETR4", "aaaa"), false);
+  const mark = m.markReviewed("tk:PETR4", "aaaa");
+  assert.equal(mark.id, "tk:PETR4");
+  assert.equal(mark.sig, "aaaa");
+  assert.ok(Math.abs(Date.parse(mark.at) - Date.now()) < 2000);
+  assert.equal(m.isReviewed("tk:PETR4", "aaaa"), true);
+  assert.equal(m.isReviewed("tk:PETR4", "bbbb"), false, "a new reason changes the sig: the item resurfaces");
+  assert.equal(m.isReviewed("tk:VALE3", "aaaa"), false, "marks are per item");
+});
+
+await ok("marks survive a reload (localStorage) and the legacy keys are untouched", async () => {
+  const m = await load();
+  assert.equal(m.isReviewed("tk:PETR4", "aaaa"), true);
+  assert.ok(JSON.parse(local.getItem(REVIEWED)!)["tk:PETR4"].sig === "aaaa");
+  assert.equal(local.getItem(SESSION), null);
+  assert.equal(typeof m.sinceSeen, "function");
+  assert.equal(typeof m.markSeen, "function");
+});
+
+await ok("with reason keys: a subset of what was seen stays reviewed, a new key resurfaces it", async () => {
+  const m = await load();
+  m.markReviewed("news:c2", "s1", ["news_cluster|news:c2:outlets=2", "news_cluster|news:c2:PETR4", "news_cluster|news:c2:PETR4"]);
+  assert.deepEqual(m.listReviewed().find((x) => x.id === "news:c2")!.keys, ["news_cluster|news:c2:outlets=2", "news_cluster|news:c2:PETR4"]);
+  assert.equal(m.isReviewed("news:c2", "s2", ["news_cluster|news:c2:PETR4"]), true, "a reason went away: still reviewed");
+  assert.equal(m.isReviewed("news:c2", "s3", ["news_cluster|news:c2:outlets=3", "news_cluster|news:c2:PETR4"]), false, "a third outlet");
+  assert.equal(m.isReviewed("news:c2", "s3"), false, "without keys only the sig counts");
+  assert.equal(m.isReviewed("tk:PETR4", "zzzz", ["anything"]), false, "a mark without keys needs the same sig");
+});
+
+await ok("re-marking stores the new sig; clearReviewed removes one or all; listReviewed is newest first", async () => {
+  const m = await load();
+  m.markReviewed("tk:PETR4", "bbbb");
+  assert.equal(m.isReviewed("tk:PETR4", "aaaa"), false);
+  assert.equal(m.isReviewed("tk:PETR4", "bbbb"), true);
+  const ids = m.listReviewed().map((x) => x.id);
+  assert.deepEqual([...ids].sort(), ["news:c2", "tk:PETR4"]);
+  for (let i = 1; i < m.listReviewed().length; i++) assert.ok(m.listReviewed()[i - 1].at >= m.listReviewed()[i].at);
+  m.clearReviewed("tk:PETR4");
+  assert.equal(m.isReviewed("tk:PETR4", "bbbb"), false);
+  assert.equal(m.isReviewed("news:c2", "s1"), true);
+  m.clearReviewed();
+  assert.deepEqual(m.listReviewed(), []);
+  assert.deepEqual(JSON.parse(local.getItem(REVIEWED)!), {});
+});
+
+await ok("bad stored marks are ignored and the store is capped", async () => {
+  local.setItem(REVIEWED, JSON.stringify({ ok: { sig: "x", at: "2026-11-20T00:00:00.000Z" }, bad1: { sig: 3, at: "x" }, bad2: null, bad3: "y" }));
+  let m = await load();
+  assert.deepEqual(m.listReviewed().map((x) => x.id), ["ok"]);
+  local.setItem(REVIEWED, "not json");
+  m = await load();
+  assert.deepEqual(m.listReviewed(), []);
+  local.setItem(REVIEWED, JSON.stringify([1, 2]));
+  m = await load();
+  assert.deepEqual(m.listReviewed(), []);
+  for (let i = 0; i < 305; i++) m.markReviewed(`id${i}`, "s");
+  assert.equal(m.listReviewed().length, 300);
+});
+
+await ok("without storage the marks live in memory for this load", async () => {
+  const keepLocal = g.localStorage;
+  g.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  const m = await load();
+  assert.deepEqual(m.listReviewed(), []);
+  m.markReviewed("tk:X", "s");
+  assert.equal(m.isReviewed("tk:X", "s"), true);
+  g.localStorage = keepLocal;
+});
+
 console.log(`${n} homeseen tests passed`);

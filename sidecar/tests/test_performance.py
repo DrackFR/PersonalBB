@@ -1,5 +1,7 @@
 """TWR, flows, splits and statistics of the ledger performance engine (offline)."""
 
+from _isolation import TMP as _TMP  # noqa: F401
+
 import unittest
 from datetime import date
 
@@ -70,6 +72,15 @@ class BookTest(unittest.TestCase):
         self.assertEqual(b["excluded"], ["AAPL.US"])
         self.assertEqual(b["values"], [0, 0, 0, 0, 0])
 
+    def test_excluded_foreign_deposit_does_not_change_brl_book_mode(self):
+        es = [_e(1, "2026-10-05", "BUY", "AAAA3", 10, 10),
+              _e(2, "2026-10-05", "DEPOSIT", amount=100, currency="USD")]
+        b = book(es, self.days, lambda t, d: 10, fx_on=lambda c, d: None)
+        self.assertEqual(b["mode"], "carteira")
+        self.assertEqual(b["values"], [100] * 5)
+        self.assertEqual(b["flows"], [100, 0, 0, 0, 0])
+        self.assertIn("USD", b["fx_errors"])
+
     def test_missing_price_uses_trade_price(self):
         es = [_e(1, "2026-10-05", "BUY", "ZZZZ3", 5, 8)]
         b = book(es, self.days, lambda t, d: None)
@@ -93,6 +104,44 @@ class StatsTest(unittest.TestCase):
         self.assertAlmostEqual(m[2]["port"], 0.1)
         self.assertEqual(period_start("YTD", date(2025, 5, 1), date(2026, 10, 28)), date(2026, 1, 1))
         self.assertEqual(period_start("ALL", date(2025, 5, 1), date(2026, 10, 28)), date(2025, 5, 1))
+
+    def test_zero_peak_stats_and_invalid_twr_base(self):
+        from personalbb_worker.performance import invalid_twr_days
+        s = stats([0.0, 0.0])
+        self.assertIsNone(s["total"])
+        self.assertEqual(s["max_drawdown"], 0.0)
+        self.assertAlmostEqual(stats([1.05], base=1.0)["total"], 0.05)
+        self.assertEqual(invalid_twr_days([100.0, 10.0], [100.0, -150.0]), 1)
+
+    def test_h_perf_inception_day0_and_excluded_mwr_suppression(self):
+        from unittest import mock
+        from personalbb_worker import ledger, performance, portfx, stats_api, totalreturn
+        from personalbb_worker.sources import bcb
+
+        class Today(date):
+            @classmethod
+            def today(cls):
+                return cls(2024, 3, 1)
+
+        entries = [
+            _e(1, "2024-03-01", "BUY", "AAAA3", 10, 100),
+            _e(2, "2024-03-01", "BUY", "AAPL.US", 1, 100, currency="USD"),
+        ]
+        with mock.patch.object(performance, "date", Today), \
+             mock.patch.object(ledger, "_active", return_value=entries), \
+             mock.patch.object(ledger, "positions", return_value={"mwr": 0.12, "mwr_reason": None}), \
+             mock.patch.object(portfx, "fx_series_loader", return_value={"USD": (["2024-03-01"], {"2024-03-01": 5.0})}), \
+             mock.patch.object(totalreturn, "record", side_effect=lambda t: {"dates": ["2024-03-01"], "closes": [105.0 if t == "AAAA3" else 100.0]}), \
+             mock.patch.object(bcb, "series", return_value={"obs": []}), \
+             mock.patch.object(stats_api, "closes", return_value=({"2024-03-01": 100.0}, "ok")), \
+             mock.patch.object(stats_api, "label", return_value="Ibovespa"):
+            multi = performance.h_perf({"period": "ALL", "currency_mode": "multi"})
+            brl = performance.h_perf({"period": "ALL", "currency_mode": "brl_only"})
+        self.assertAlmostEqual(multi["port"][0], 1.05 / (1000 + 500) * 1500 if False else (1050 + 500) / (1000 + 500))
+        self.assertAlmostEqual(multi["metrics"]["twr"], (1050 + 500) / (1000 + 500) - 1)
+        self.assertEqual(multi["metrics"]["mwr"], 0.12)
+        self.assertIsNone(brl["metrics"]["mwr"])
+        self.assertTrue(brl["metrics"]["mwr_reason"])
 
 
 if __name__ == "__main__":

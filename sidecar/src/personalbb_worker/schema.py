@@ -67,11 +67,17 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("aiworkflows", "ai_workflow"),  # the user's saved ASK workflows (W4-3)
     **_tables("aipanels", "ai_panel", "ai_panel_version"),  # AF-3: the user's saved AI panels (AIP) and previous specs
     **_tables("aimemory", "ai_memory"),  # AF-5.1: the user's ASK memory notes
+    "ai_memory.scope": Obj("column", "aimemory", "ai_memory", since=2),  # Wave 4A: scoped ASK memory
     **_tables("aireports", "ai_report"),  # AF-5.2: the user's research reports (docs/ai-reports.md)
     **_tables("aicolumns", "monitor_formula"),  # AF-5.3: the user's W formula columns (docs/ai-columns.md)
     **_tables("aiwatch", "ai_inbox", "ai_schedule"),  # AF-5.4: AI watchers' inbox and schedules (docs/ai-watchers.md)
+    "ai_schedule.last_run_slot": Obj("column", "aiwatch", "ai_schedule", since=2),  # PBB-15: catch-up slot dedupe
+    "ai_schedule.state_json": Obj("column", "aiwatch", "ai_schedule", since=2),     # PBB-15: workspace diff baseline
+    "ai_inbox.dedupe_key": Obj("column", "aiwatch", "ai_inbox", since=2),           # PBB-15: inbox dedupe key
     **_tables("aibudget", "ai_reservation"),  # C14: each model call's hold on the daily AI ceiling (docs/ask-cost.md)
     **_on("index", "aibudget", "ai_reservation", "ix_ai_reservation_state"),
+    **_tables("aitrace", "ai_task_event"),  # PBB-01: local, content-free task telemetry events
+    **_on("index", "aitrace", "ai_task_event", "ix_ai_task_event_run", "ix_ai_task_event_day"),
     # AF-5.0: run ceilings, feature classes, the basis of an estimate (nullable, additive: older workers write NULL)
     **{f"ai_reservation.{c}": Obj("column", "aibudget", "ai_reservation", since=2)
        for c in ("run_id", "feature_class", "basis")},
@@ -95,6 +101,8 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("snapshots", "snapshot"),
     **_tables("thesis", "thesis"),
     **_on("index", "thesis", "thesis", "ix_thesis_ticker"),
+    **_tables("thesis", "thesis_review", since=2),
+    **_on("index", "thesis", "thesis_review", "ix_thesis_review_thesis", since=2),
     # namedcases.NamedCases(table) instances: the DDL is in namedcases.py, the table name in the owner
     **_tables("customindex", "cix_def", also=("namedcases",)),
     **_tables("plan", "plan_case", also=("namedcases",)),

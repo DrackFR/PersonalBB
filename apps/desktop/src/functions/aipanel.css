@@ -107,3 +107,7 @@ svg.ai-ic.aip-dic { flex: none; width: 14px; height: 14px; color: var(--text-mut
 .aip-draft.aio-fill .aip-dslot { flex: 1; min-height: 0; margin: 0 -12px -12px; overflow: auto; }
 .aip-compact { max-height: 460px; overflow: auto; }
 .aip-draft:not(.aio-fill) .aip-grid { padding: 4px 10px 8px; }
+.aip-narrative-date { margin-top: 8px; color: var(--text-muted); font-size: var(--fs-xs); }
+.aip-versions { position: relative; }
+.aip-version-list { position: absolute; z-index: 10; right: 0; min-width: 220px; max-height: 240px; overflow: auto; }
+.aip-version-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

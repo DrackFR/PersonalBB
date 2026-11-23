@@ -32,7 +32,7 @@ export interface BlockSpec {
 export interface PanelSpec { v: 1; title: string; description?: string; security?: string; blocks: BlockSpec[] }
 export interface PanelMeta {
   id: string | null; version: number | null; saved?: boolean; title: string; security?: string | null;
-  personal?: boolean; resolved_at?: string | null;
+  personal?: boolean; resolved_at?: string | null; refresh_cost_usd?: number; ai_redo_available?: boolean; reason?: string; error?: string; repair_hint?: { pt?: string; en?: string };
 }
 export interface ResolveResult { panel: PanelMeta; spec: PanelSpec; blocks: Record<string, any> }
 /** A build_panel draft as the NDJSON `panel` event and the turn's `outputs` carry it. */
@@ -122,19 +122,31 @@ function openBtn(src: OutSource | null | undefined, open: (cmd: string) => void)
                         "aria-label": t("Abrir num painel novo", "Open in a new panel"), onclick: () => open(cmd) }, icon("open", "", 1.6));
 }
 
-function errorNote(data: any): HTMLElement {
+function qualityBadges(data: any): HTMLElement[] {
+  const q = data?.quality ?? {}; const out: HTMLElement[] = [];
+  const add = (label: string, title = label) => out.push(el("span", { class: "badge", title }, label));
+  if (q.fixture || data?.fixture) add("fixture");
+  if (q.partial) add(t("parcial", "partial"), q.partial_reason || "partial");
+  if (q.stale) add(t("desatualizado", "stale"), q.stale_reason || "stale");
+  if (q.missing_values > 0) add(t("faltantes", "missing") + ": " + q.missing_values);
+  if (data?.reason === "contract_removed") add(t("contrato removido", "contract removed"));
+  return out;
+}
+function errorNote(data: any, repair?: () => void): HTMLElement {
   return el("div", { class: "note aip-err", role: "note" },
     el("div", {}, String(data?.error ?? t("sem dados", "no data"))),
+    data?.repair_hint ? el("div", { class: "aip-err-hint" }, t(data.repair_hint.pt ?? "", data.repair_hint.en ?? "")) : null,
+    repair && ["contract_removed", "incompatible_version"].includes(data?.reason) ? el("button", { class: "btn sm", onclick: repair }, t("Pedir à IA para reparar", "Ask AI to repair")) : null,
     data?.reason === "personal"
       ? el("div", { class: "aip-err-hint" }, t("Precisa da permissão da carteira: ASK → Ajustes → Permitir acesso à carteira.",
                                                  "Needs portfolio access: ASK → Settings → Allow portfolio access."))
       : null);
 }
 
-function kpiBlock(b: BlockSpec, data: any, sec: string | null | undefined, open: (cmd: string) => void): HTMLElement {
+function kpiBlock(b: BlockSpec, data: any, sec: string | null | undefined, open: (cmd: string) => void, repair: () => void): HTMLElement {
   const label = applySec(b.label || b.title || b.id, sec);
-  const head = el("div", { class: "aip-kh" }, el("span", { class: "kpi-l", title: label }, label), data?.error ? null : openBtn(data?.source, open));
-  if (!data || data.error) return el("div", { class: "kpi sm aip-b aip-kpi" }, head, errorNote(data));
+  const head = el("div", { class: "aip-kh" }, el("span", { class: "kpi-l", title: label }, label), ...qualityBadges(data), data?.error ? null : openBtn(data?.source, open));
+  if (!data || data.error) return el("div", { class: "kpi sm aip-b aip-kpi" }, head, errorNote(data, repair));
   const delta = typeof data.delta === "number" ? data.delta : null;
   const foot = [fmtAsof(data.asof), data.source?.label ?? ""].filter(Boolean).join(" · ");
   return el("div", { class: "kpi sm aip-b aip-kpi" }, head,
@@ -194,6 +206,11 @@ export function panelView(v: View, r: ResolveResult, opts: PanelViewOpts = {}): 
   const open = opts.open ?? ((cmd: string) => openCommand(cmd));
   const sec = r.panel?.security ?? r.spec?.security ?? null;
   const grid = el("div", { class: "aip-grid" });
+  const repair = () => editInAsk({ kind: "panel", id: r.panel?.id ?? null, spec: r.spec });
+  if (r.panel?.reason === "incompatible_version") {
+    grid.append(errorNote(r.panel, repair));
+    return { el: el("div", { class: "aip" }, grid), dispose: sc.dispose };
+  }
   const mounts: (() => void)[] = [];
   for (const b of r.spec?.blocks ?? []) {
     const type: BlockType = (["kpi", "chart", "table", "text", "function"] as const).includes(b.type) ? b.type : "text";
@@ -201,12 +218,14 @@ export function panelView(v: View, r: ResolveResult, opts: PanelViewOpts = {}): 
     const w = Math.max(2, Math.min(12, Math.round(Number(b.w) || DEFAULT_W[type])));
     const h = type === "kpi" || type === "text" ? null : (["s", "m", "l"].includes(b.h as string) ? b.h : "m");
     let node: HTMLElement;
-    if (type === "kpi") node = kpiBlock(b, data, sec, open);
+    if (type === "kpi") node = kpiBlock(b, data, sec, open, repair);
     else if (type === "text") {
       const text = String(data?.markdown ?? b.markdown ?? "");
       node = el("section", { class: "card aip-b aip-text" },
-        b.title ? cardHead(applySec(b.title, sec)) : null,
-        data?.error ? errorNote(data) : md(text));
+        b.title || data?.narrative_stale ? cardHead(applySec(b.title || b.id, sec), ...(data?.narrative_stale ? [el("span", { class: "badge" }, t("análise desatualizada", "stale narrative"))] : [])) : null,
+        data?.error ? errorNote(data, repair) : md(text),
+        data?.narrative_note ? el("div", { class: "aip-err-hint" }, (() => { const [pt, en] = String(data.narrative_note).split(" / "); return t(pt, en || pt); })()) : null,
+        data?.generated_at || data?.based_on_asof ? el("div", { class: "aip-narrative-date" }, [data.generated_at && t("Gerado: ", "Generated: ") + fmtAsof(data.generated_at), data.based_on_asof && t("Base: ", "Based on: ") + fmtAsof(data.based_on_asof)].filter(Boolean).join(" · ")) : null);
     } else if (type === "function") {
       const f = functionBlock(sv, data, applySec(b.title, sec), open);
       node = f.el;
@@ -217,12 +236,12 @@ export function panelView(v: View, r: ResolveResult, opts: PanelViewOpts = {}): 
       const rows = isErr ? [] : type === "chart" ? (data.data ?? []) : (data.rows ?? []);
       const n = rows.length;
       const count = isErr ? null : el("span", { class: "aip-n" }, `${n} ${type === "chart" ? t("pontos", "points") : t("linhas", "rows")}`);
-      const body = isErr ? errorNote(data)
+      const body = isErr ? errorNote(data, repair)
         : !n ? el("div", { class: "aip-none" }, t("Sem dados", "No data"))
         : type === "chart" ? chartBody(sv, { ...data, title } as ChartSpec, true)
         : tableBody({ ...data, title } as TableSpec);
       node = el("section", { class: `card aip-b aip-${type}` },
-        cardHead(title, count, isErr ? null : sourceMark(data.source, data.asof ?? null), isErr ? null : openBtn(data.source, open)),
+        cardHead(title, ...qualityBadges(data), count, isErr ? null : sourceMark(data.source, data.asof ?? null), isErr ? null : openBtn(data.source, open)),
         el("div", { class: "aip-body" }, body));
     }
     node.classList.add(`aip-w${w}`);
@@ -315,7 +334,7 @@ export function draftCard(v: View, out: PanelOut, o: DraftOpts): HTMLElement {
     }
   };
   const refreshBtn = el("button", { class: "ibtn sm", title: t("Atualizar os dados do rascunho (sem chamar a IA)", "Refresh the draft's data (no AI call)"),
-                                    "aria-label": t("Atualizar", "Refresh") }, icon("regen", "", 1.6)) as HTMLButtonElement;
+                                    "aria-label": t("Atualizar ($0)", "Refresh ($0)") }, icon("regen", "", 1.6)) as HTMLButtonElement;
   refreshBtn.onclick = async () => {
     refreshBtn.disabled = true;
     err.textContent = "";
@@ -347,7 +366,7 @@ export function draftCard(v: View, out: PanelOut, o: DraftOpts): HTMLElement {
   draw();
   return el("div", { class: `aio-card aip-draft${o.fill ? " aio-fill" : ""}` },
     el("div", { class: "aio-h" }, icon("panel", "aip-dic", 1.6), el("b", { title: cur.panel?.title ?? "" }, cur.panel?.title || cur.spec?.title || t("Painel", "Panel")),
-      el("span", { class: "pill aip-pill" }, t("rascunho", "draft")), info, el("span", { class: "tb-spacer" }), err, acts, refreshBtn),
+      el("span", { class: "pill aip-pill" }, t("rascunho", "draft")), info, el("span", { class: "tb-spacer" }), err, acts, cur.panel?.ai_redo_available ? el("button", { class: "btn sm", onclick: () => editInAsk({ kind: "panel", id: fixedBase, spec: cur.spec }) }, t("Refazer análise IA", "Redo AI Analysis")) : null, refreshBtn),
     slot);
 }
 
@@ -417,7 +436,7 @@ async function panelScreen(v: View, src: PanelSrc, sec: string | undefined) {
     } finally { refreshBtn.disabled = false; }
   };
   const refreshBtn = el("button", { class: "btn sm", title: t("Atualizar os dados (sem chamar a IA)", "Refresh the data (no AI call)"), onclick: () => refresh() },
-    icon("regen", "", 1.6), t("Atualizar", "Refresh")) as HTMLButtonElement;
+    icon("regen", "", 1.6), t("Atualizar ($0)", "Refresh ($0)")) as HTMLButtonElement;
   const secField = r.spec.security
     ? el("input", { class: "field sm aip-sec", value: r.panel.security ?? r.spec.security, maxlength: "24", spellcheck: "false",
                     "aria-label": t("Ativo do painel", "Panel security"), title: t("Ativo do painel: Enter abre o painel para este ativo", "Panel security: Enter opens the panel for this security") }) as HTMLInputElement
@@ -461,6 +480,18 @@ async function panelScreen(v: View, src: PanelSrc, sec: string | undefined) {
     secField ? el("span", { class: "tb-gap" }) : null, secField,
     el("span", { class: "tb-spacer" }),
     refreshBtn,
+    r.panel.ai_redo_available ? el("button", { class: "btn sm", onclick: () => editInAsk({ kind: "panel", id: r.panel.id ?? id, spec: r.spec }) }, t("Refazer análise IA", "Redo AI Analysis")) : null,
+    id ? el("details", { class: "aip-versions", ontoggle: async (e: Event) => {
+      const details = e.currentTarget as HTMLDetailsElement; if (!details.open) return;
+      const list = details.querySelector(".aip-version-list") as HTMLElement;
+      list.replaceChildren(el("div", {}, t("Carregando...", "Loading...")));
+      try {
+        const result = await api<{ items: { version: number; saved: string }[] }>(`/api/aipanel/${encodeURIComponent(id)}/versions`, { signal: v.signal });
+        list.replaceChildren(...(result.items.length ? result.items.map(item => el("div", { class: "aip-version-row" }, el("span", {}, `v${item.version} · ${dateTime(item.saved)}`), el("button", { class: "btn sm", onclick: async () => {
+          try { await post(`/api/aipanel/${encodeURIComponent(id)}/restore`, { version: item.version }); details.open = false; await refresh(); toast(t("Versão restaurada", "Version restored")); } catch (err) { toast(errMsg(err), 5000); }
+        } }, t("Restaurar", "Restore")))) : [el("div", {}, t("Sem versões anteriores", "No previous versions"))]));
+      } catch (err) { list.replaceChildren(el("div", { class: "down" }, errMsg(err))); }
+    } }, el("summary", { class: "btn sm" }, t("Versões", "Versions")), el("div", { class: "card aip-version-list" })) : null,
     el("button", { class: "btn sm", title: t("Abre o ASK com este painel anexado: descreva a mudança e envie", "Opens ASK with this panel attached: describe the change and send"),
                    onclick: () => editInAsk({ kind: "panel", id: r.panel.id ?? id, spec: r.spec }) }, icon("spark", "", 1.5), t("Editar com ASK", "Edit with ASK")),
     el("button", { class: "ibtn", title: t("Biblioteca de painéis (AIP)", "Panel library (AIP)"), "aria-label": t("Biblioteca", "Library"), onclick: () => v.run("AIP") }, icon("history", "", 1.6)));

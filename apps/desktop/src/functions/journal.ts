@@ -248,6 +248,48 @@ register({
       }
     };
 
+    function reviewSection(c: any): HTMLElement {
+      const list = el("div", { class: "jr-pad" }, t("Carregando revisões…", "Loading reviews…"));
+      const renderSources = (evs: any[], srcs: any[]): HTMLElement => {
+        const items = [...(Array.isArray(evs) ? evs : []), ...(Array.isArray(srcs) ? srcs : [])];
+        if (!items.length) return el("span", { class: "muted" }, "—");
+        return el("ul", { class: "jr-src-list" }, ...items.map((item: any) => {
+          const rawUrl = typeof item?.url === "string" && /^https?:\/\//i.test(item.url) ? item.url : null;
+          const label = String(item?.title || item?.route || item?.source || (typeof item === "string" ? item : JSON.stringify(item)));
+          const meta = [item?.kind, item?.source, item?.date || item?.asof].filter(Boolean).join(" · ");
+          return el("li", {},
+            rawUrl ? el("a", { href: rawUrl, target: "_blank", rel: "noopener noreferrer" }, label)
+              : el("span", {}, label),
+            meta ? el("span", { class: "muted" }, ` (${meta})`) : null);
+        }));
+      };
+      const loadReviews = async () => {
+        try {
+          const result = await api(`/api/tese/${c.id}/reviews`, { signal: v.signal });
+          const part = (title: string, value: unknown) => el("div", { class: "jr-pad" }, el("b", {}, title),
+            el("pre", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, typeof value === "string" ? value : JSON.stringify(value ?? [], null, 2)));
+          list.replaceChildren(...(result.items?.length ? result.items.map((r: any) => {
+            const hasChange = !!(r.proposed_change && typeof r.proposed_change === "object" && Object.keys(r.proposed_change).length);
+            const apply = el("button", { class: "btn sm", disabled: !hasChange || r.status === "applied", onclick: async () => {
+              apply.disabled = true;
+              try { await post(`/api/tese/${c.id}/review/${encodeURIComponent(r.id)}/apply`, { confirm: true }); await paintCard(); }
+              catch (e) { toast(errMsg(e)); apply.disabled = false; }
+            } }, t("Aplicar revisão", "Apply review")) as HTMLButtonElement;
+            return el("div", { class: "card jr-sec" }, el("div", { class: "card-h" }, dateTime(r.created_at), " ", el("span", { class: "badge" }, r.status)),
+              part(t("Invalidação calculável", "Calculable invalidation"), r.calculable_invalidation),
+              el("div", { class: "jr-pad" }, el("b", {}, t("Evidências textuais e fontes", "Textual evidence and sources")),
+                renderSources(r.textual_evidence, r.sources)),
+              part(t("Interpretação de IA — gerado por IA", "AI interpretation — AI generated"), r.ai_interpretation),
+              part(t("Alteração proposta", "Proposed change"), hasChange ? r.proposed_change : t("Nenhuma alteração proposta.", "No change proposed.")),
+              r.status !== "applied" && hasChange ? apply : null);
+          }) : [el("span", { class: "muted" }, t("Nenhuma revisão salva.", "No saved reviews."))]));
+        } catch (e) { if ((e as Error).name !== "AbortError") list.textContent = errMsg(e); }
+      };
+      void loadReviews();
+      return el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t("Revisões", "Reviews"),
+        el("button", { class: "btn sm", onclick: () => v.run(`ASK Revise a tese #${c.id}`) }, t("Revisar com ASK", "Review with ASK"))), list);
+    }
+
     function thesisCard(c: any): HTMLElement {
       const kinds = c.side === "long" ? { target: "above", inval: "below" } : { target: "below", inval: "above" };
       const flags = (c.flags as string[]).map((f) => f === "alvo"
@@ -304,6 +346,7 @@ register({
         el("div", { class: "card jr-sec" }, el("div", { class: "card-h jr-h" }, t(`Decisões ligadas (${decs.length})`, `Linked decisions (${decs.length})`),
             el("a", { href: "#", class: "jr-link", onclick: (e: Event) => { e.preventDefault(); v.run(`DECI ${c.ticker} T${c.id} NOVA`); } }, t("+ decisão", "+ decision"))),
           decs.length ? table(decs, decCols, { onRow: (r) => v.run(`DECI ${r.id}`) }) : el("div", { class: "muted jr-pad" }, t("Nenhuma decisão ligada.", "No linked decision."))),
+        reviewSection(c),
         el("div", { class: "jr-actions" },
           el("button", { class: "btn primary", onclick: () => { mode = "edit"; paintCard(); } }, t("Editar", "Edit")),
           ...(closed ? [el("button", { class: "btn", onclick: () => act({ op: "status", id: c.id, status: "ativa" }, t("Tese reativada", "Thesis reopened")) }, t("Reativar", "Reopen"))]

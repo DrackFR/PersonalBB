@@ -765,6 +765,11 @@ _PERF_SERIES = {
               doc="conta: DEPOSIT/WITHDRAW are the external flows; carteira: each BUY is new money."),
     "excluded": F(Arr(Str()), required=False, doc="Non-BRL entries left out (no FX conversion)."),
     "errors": F(Map(Str()), required=False, doc="Ticker → why it has no price history (valued at its trade price)."),
+    "currency_mode": F(Str(), required=False), "base_currency": F(Str(), required=False),
+    "currencies": F(Arr(Str()), required=False), "fx_basis": F(Str(), required=False),
+    "fx_carried_days": F(Num(integer=True, nonneg=True), required=False),
+    "fx_errors": F(Map(Str()), required=False), "cash_by_currency": F(Map(Num()), required=False),
+    "reconciliation_notes": F(Arr(Any()), required=False),
 }
 
 PERF = Contract("perf", 1, (r"^/api/perf$",), Obj("PerfV1", {

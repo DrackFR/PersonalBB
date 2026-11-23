@@ -856,6 +856,14 @@ export interface PerfV1 {
   excluded?: string[];
   /** Ticker → why it has no price history (valued at its trade price). */
   errors?: Record<string, string>;
+  currency_mode?: string;
+  base_currency?: string;
+  currencies?: string[];
+  fx_basis?: string;
+  fx_carried_days?: number;
+  fx_errors?: Record<string, string>;
+  cash_by_currency?: Record<string, number>;
+  reconciliation_notes?: unknown[];
   /** Book value on the last day (BRL). */
   value?: number;
   metrics?: PerfMetricsV1;
@@ -887,6 +895,14 @@ export interface PerfStatsV1 {
   excluded?: string[];
   /** Ticker → why it has no price history (valued at its trade price). */
   errors?: Record<string, string>;
+  currency_mode?: string;
+  base_currency?: string;
+  currencies?: string[];
+  fx_basis?: string;
+  fx_carried_days?: number;
+  fx_errors?: Record<string, string>;
+  cash_by_currency?: Record<string, number>;
+  reconciliation_notes?: unknown[];
   /** Under 3 days of history: only dates and bench_label. */
   short?: boolean;
   summary?: Record<string, unknown>;

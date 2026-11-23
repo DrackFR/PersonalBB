@@ -312,15 +312,21 @@ class DecisionTest(Base):
 class RoutesTest(unittest.TestCase):
     def test_route_patterns_and_docstrings(self):
         import re
-        paths = {"/api/tese": thesis.h_list, "/api/tese/12": thesis.h_card, "/api/deci": decisions.h_list,
-                 "/api/deci/stats": decisions.h_stats, "/api/deci/ledger": decisions.h_ledger, "/api/deci/7": decisions.h_detail}
+        paths = {"/api/tese": thesis.h_list, "/api/tese/12": thesis.h_card, "/api/tese/12/reviews": thesis.h_reviews,
+                 "/api/deci": decisions.h_list, "/api/deci/stats": decisions.h_stats,
+                 "/api/deci/ledger": decisions.h_ledger, "/api/deci/7": decisions.h_detail}
         routes = thesis.ROUTES_GET + decisions.ROUTES_GET
         for path, fn in paths.items():
             hit = [f for p, f in routes if re.match(p, path)]
             self.assertEqual(hit, [fn], path)
             self.assertTrue(fn.__doc__, path)
         posts = thesis.ROUTES_POST + decisions.ROUTES_POST
-        self.assertEqual(sorted(p for p, _ in posts), [r"^/api/deci$", r"^/api/tese$"])
+        self.assertEqual(sorted(p for p, _ in posts), [
+            r"^/api/deci$",
+            r"^/api/tese$",
+            r"^/api/tese/(\d+)/review$",
+            r"^/api/tese/(\d+)/review/([0-9a-f]+)/apply$",
+        ])
 
 
 if __name__ == "__main__":

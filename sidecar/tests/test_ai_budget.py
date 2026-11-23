@@ -11,8 +11,6 @@ from _isolation import TMP as _TMP, ai_consent  # noqa: F401  (must come before 
 import ast
 import json
 import os
-import subprocess
-import sys
 import threading
 import time
 import unittest
@@ -22,6 +20,8 @@ from unittest import mock
 
 from personalbb_worker import ai, aibudget, aidocs, sear, store
 from personalbb_worker.net import SourceError
+
+import _subproc
 
 PKG = Path(ai.__file__).resolve().parent
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
@@ -646,7 +646,6 @@ class Race(Base):
 
     CHILD = r"""
 import sys
-sys.path.insert(0, sys.argv[1])
 import _isolation  # the parent's throwaway dirs (PERSONALBB_TEST_TMP is inherited)
 import json, os
 from pathlib import Path
@@ -657,7 +656,7 @@ aibudget._db()
 print("ready", flush=True)
 sys.stdin.readline()
 admitted = 0
-for _ in range(int(sys.argv[2])):
+for _ in range(int(sys.argv[1])):
     try:
         aibudget.reserve("race", body)   # left open on purpose: the worst moment for the ceiling
         admitted += 1
@@ -673,9 +672,9 @@ print(json.dumps({"admitted": admitted, "pid": os.getpid()}), flush=True)
         budget = k * w + w / 2
         self.settings(budget_usd=budget)
         store.db().commit()
-        env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(PKG.parent), os.environ.get("PYTHONPATH", "")])}
-        procs = [subprocess.Popen([sys.executable, "-c", self.CHILD, str(Path(__file__).resolve().parent), str(tries)],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        # _subproc puts sidecar/src and sidecar/tests on each child's sys.path (the bundled Python ignores PYTHONPATH)
+        procs = [_subproc.popen_python(self.CHILD, str(tries), tests=True, stdin=_subproc.PIPE,
+                                       stdout=_subproc.PIPE, stderr=_subproc.PIPE)
                  for _ in range(procs_n)]
         try:
             for p in procs:
@@ -819,7 +818,7 @@ class NoBypass(Base):
                     found.add(node.args[0].value)
         self.assertEqual(found, {"ask", "optimize", "sear", "workflow", "doc_summary", "doc_qa", "news", "news_rank",
                                  "news_translate", "sql", "ern_calendar", "hypo_parse", "krns_listener", "compact",
-                                 "report", "report_summary", "column", "watch_digest",
+                                 "report", "report_summary", "column", "watch_digest", "watch_workspace",
                                  "krns_redline", "krns_brief", "forensic", "debate", "qrank_note", "argos",
                                  "ern_note", "bt_critique", "screen_parse", "sector_primer"})  # KRNS AI wave 1
 

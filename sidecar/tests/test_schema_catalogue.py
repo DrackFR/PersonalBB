@@ -3,6 +3,7 @@ the module that owns it, the catalogue matches a fresh database built by every m
 ai_exposure.TABLES and backup.py's table lists. Static source scan + one child process on a throwaway state dir."""
 
 from _isolation import TMP as _TMP  # noqa: F401  (must precede package import)
+import _subproc  # noqa: E402
 
 import json  # noqa: E402
 import os  # noqa: E402
@@ -228,10 +229,8 @@ class FreshDatabase(unittest.TestCase):
     def setUpClass(cls):
         state = Path(_TMP) / "schema-catalogue-probe" / "state"
         env = {**os.environ, "PERSONALBB_STATE_DIR": str(state), "PERSONALBB_DATA_DIR": str(state.parent / "data"),
-               "PERSONALBB_TEST_TMP": _TMP, "PERSONALBB_PROFILE": "test",
-               "PYTHONPATH": str(PKG.parent) + os.pathsep + os.environ.get("PYTHONPATH", "")}
-        res = subprocess.run([sys.executable, "-c", _FRESH_PROBE], env=env, capture_output=True, text=True,
-                             timeout=300, cwd=str(PKG.parent))
+               "PERSONALBB_TEST_TMP": _TMP, "PERSONALBB_PROFILE": "test"}
+        res = _subproc.run_python(_FRESH_PROBE, env=env, timeout=300)
         if res.returncode != 0:
             raise AssertionError(res.stderr[-3000:])
         cls.out = json.loads(res.stdout.strip().splitlines()[-1])

@@ -11,7 +11,7 @@ External flows, so TWR measures the investments and not the money moved in and o
   - "carteira" mode — trades only: each BUY is new money; sale proceeds, dividends/JCP (net
     of fees) stay in the book as cash.
 TWR chain-links daily returns with flows at the start of the day: r = V_t / (V_{t-1} + F_t) − 1.
-Only BRL entries are included (foreign-currency entries need FX conversion and are listed as excluded).
+Multi-currency entries are converted to BRL at each day's PTAX; BRL-only remains available.
 """
 
 import math
@@ -45,15 +45,29 @@ def chain(values: list[float], flows: list[float]) -> list[float]:
     return out
 
 
-def stats(index: list[float], per_year: int = 252) -> dict:
+def invalid_twr_days(values: list[float], flows: list[float]) -> int:
+    """Count active periods whose starting capital base (prior value + flow) is non-positive."""
+    prev, bad = 0.0, 0
+    for v, f in zip(values, flows):
+        base = prev + f
+        if base <= 1e-9 and (abs(prev) > 1e-9 or abs(f) > 1e-9):
+            bad += 1
+        prev = v
+    return bad
+
+
+def stats(index: list[float], per_year: int = 252, *, base: float | None = None) -> dict:
     rets = [b / a - 1 for a, b in zip(index, index[1:]) if a]
     peak, mdd = -math.inf, 0.0
     for x in index:
         peak = max(peak, x)
-        mdd = min(mdd, x / peak - 1)
+        if peak > 0:
+            mdd = min(mdd, x / peak - 1)
     vol = (math.sqrt(sum((r - sum(rets) / len(rets)) ** 2 for r in rets) / (len(rets) - 1)) * math.sqrt(per_year)
            if len(rets) > 2 else None)
-    return {"total": index[-1] / index[0] - 1 if index else None, "vol": vol, "max_drawdown": mdd}
+    denom = base if base is not None else (index[0] if index else None)
+    total = index[-1] / denom - 1 if (index and denom and denom > 0) else None
+    return {"total": total, "vol": vol, "max_drawdown": mdd}
 
 
 def annualise(total: float | None, days: int) -> float | None:
@@ -77,9 +91,13 @@ def monthly(dates: list[date], series: dict[str, list[float]]) -> list[dict]:
     return out
 
 
-def book(entries: list[dict], days: list[date], close_on) -> dict:
+def book(entries: list[dict], days: list[date], close_on, *, currency_mode: str = "multi", fx_on=None) -> dict:
     """Daily values and flows for BRL entries. close_on(ticker, day) -> close or None.
     Entries dated on a weekend/holiday (or before the first day) count on the next business day."""
+    if currency_mode not in ("multi", "brl_only"):
+        raise ValueError("modo de moeda inválido / invalid currency mode")
+    if currency_mode == "multi" and fx_on is not None:
+        return _multi_book(entries, days, close_on, fx_on)
     brl = [e for e in entries if (e.get("currency") or "BRL") == "BRL"]
     excluded = sorted({e["ticker"] or e["kind"] for e in entries if (e.get("currency") or "BRL") != "BRL"})
     account_mode = any(e["kind"] in ("DEPOSIT", "WITHDRAW") for e in brl)
@@ -123,6 +141,70 @@ def book(entries: list[dict], days: list[date], close_on) -> dict:
     return {"values": values, "flows": flows, "mode": "conta" if account_mode else "carteira", "excluded": excluded}
 
 
+def _multi_book(entries, days, close_on, fx_on, *, _account_mode=None):
+    """Replay each currency independently; exclude an entire currency if a required fixing is missing."""
+    iso = [d.isoformat() for d in days]
+    currencies = sorted({(e.get("currency") or "BRL").upper() for e in entries})
+    account_mode = (any(e["kind"] in ("DEPOSIT", "WITHDRAW") for e in entries)
+                    if _account_mode is None else _account_mode)
+    books, errors, excluded = {}, {}, set()
+    for cur in currencies:
+        rows = [e for e in entries if (e.get("currency") or "BRL").upper() == cur]
+        by_day = {}
+        for e in sorted(rows, key=lambda e: (e["trade_date"], e.get("id") or 0)):
+            i = bisect_left(iso, e["trade_date"])
+            if i < len(days):
+                by_day.setdefault(i, []).append(e)
+        later = lambda e: math.prod(float(s["price"] or 1) for s in rows if s["kind"] == "SPLIT"
+                                    and s["ticker"] == e["ticker"] and s["trade_date"] > e["trade_date"])
+        qty, last_trade_px, cash, values, flows, carried = {}, {}, 0.0, [], [], 0
+        for i, d in enumerate(days):
+            flow = 0.0
+            todays = by_day.get(i, [])
+            for e in todays:
+                kind, amt, ticker = e["kind"], float(e["amount"] or 0), e["ticker"]
+                if kind in ("BUY", "SELL"):
+                    factor = later(e)
+                    qty[ticker] = qty.get(ticker, 0.0) + float(e["qty"]) * factor * (1 if kind == "BUY" else -1)
+                    last_trade_px[ticker] = float(e["price"]) / factor
+                if account_mode:
+                    cash += amt
+                    if kind in ("DEPOSIT", "WITHDRAW"):
+                        flow += amt
+                elif kind == "BUY":
+                    flow -= amt
+                else:
+                    cash += amt
+            active = [t for t, q in qty.items() if abs(q) > 1e-12]
+            needs_rate = bool(todays or active or abs(cash) > 1e-12)
+            rate = (1.0, d.isoformat(), 0) if cur == "BRL" else (fx_on(cur, d) if needs_rate else None)
+            if needs_rate and (rate is None or not math.isfinite(rate[0]) or rate[0] <= 0 or rate[1] > d.isoformat()):
+                errors[cur] = f"PTAX {cur} indisponível em {d.isoformat()} / no PTAX fixing on or before {d.isoformat()}"
+                excluded.update(e.get("ticker") or e["kind"] for e in rows)
+                break
+            if not needs_rate:
+                values.append(0.0)
+                flows.append(0.0)
+                continue
+            r, fixing, _ = rate
+            if fixing < d.isoformat():
+                carried += len(active) + (1 if abs(cash) > 1e-12 else 0)
+            mv = sum(qty[t] * (px if (px := close_on(t, d)) is not None else last_trade_px[t]) for t in active)
+            values.append((mv + cash) * r)
+            flows.append(flow * r)
+        else:
+            books[cur] = {"values": values, "flows": flows, "cash": cash, "carried": carried}
+    included_mode = any(e["kind"] in ("DEPOSIT", "WITHDRAW") and
+                        (e.get("currency") or "BRL").upper() in books for e in entries)
+    if included_mode != account_mode:
+        return _multi_book(entries, days, close_on, fx_on, _account_mode=included_mode)
+    return {"values": [sum(b["values"][i] for b in books.values()) for i in range(len(days))],
+            "flows": [sum(b["flows"][i] for b in books.values()) for i in range(len(days))],
+            "mode": "conta" if account_mode else "carteira", "excluded": sorted(excluded),
+            "currencies": sorted(books), "cash_by_currency": {c: b["cash"] for c, b in books.items()},
+            "fx_carried_days": sum(b["carried"] for b in books.values()), "fx_errors": errors}
+
+
 def carry_forward(closes: dict[str, float]):
     """close_on(day) using the last close on or before the day (None before the first)."""
     ds = sorted(closes)
@@ -143,8 +225,11 @@ def period_start(period: str, first: date, today: date) -> date:
 # ---------------------------------------------------------------- HTTP handler
 
 def h_perf(q):
-    from . import ledger, stats_api, totalreturn  # lazy: these import app, which imports this module's routes
+    from . import ledger, portfx, stats_api, totalreturn  # lazy: these import app, which imports this module's routes
     from .sources import bcb
+    currency_mode = (q.get("currency_mode") or "multi").lower()
+    if currency_mode not in ("multi", "brl_only"):
+        raise ValueError("modo de moeda inválido / invalid currency mode")
     entries = ledger._active()
     if not entries:
         return {"empty": True}
@@ -153,7 +238,7 @@ def h_perf(q):
     days = business_days(first, today)
     if not days:
         return {"empty": True}
-    tickers = sorted({e["ticker"] for e in entries if e["ticker"] and (e.get("currency") or "BRL") == "BRL"})
+    tickers = sorted({e["ticker"] for e in entries if e["ticker"] and (currency_mode == "multi" or (e.get("currency") or "BRL") == "BRL")})
     prices, errors, read = {}, {}, {}
     for t in tickers:
         try:
@@ -163,7 +248,26 @@ def h_perf(q):
             prices[t] = carry_forward(read[t])
         except Exception as e:  # a missing price history values that holding at its last trade price
             errors[t] = str(e)
-    b = book(entries, days, lambda t, d: prices[t](d) if t in prices else None)
+    currencies = {(e.get("currency") or "BRL").upper() for e in entries}
+    fx_cache = portfx.fx_series_loader(currencies, first.isoformat()) if currency_mode == "multi" else {}
+    b = book(entries, days, lambda t, d: prices[t](d) if t in prices else None,
+             currency_mode=currency_mode, fx_on=lambda c, d: portfx.fx_on(fx_cache, c, d))
+    if currency_mode == "brl_only":
+        only_brl = [e for e in entries if (e.get("currency") or "BRL").upper() == "BRL"]
+        b["cash_by_currency"] = _multi_book(only_brl, days, lambda t, d: prices[t](d) if t in prices else None,
+                                            lambda c, d: None)["cash_by_currency"]
+    fx_errors = b.get("fx_errors", {})
+    for cur in fx_errors:
+        if isinstance(fx_cache.get(cur), str):
+            fx_errors[cur] += ": " + fx_cache[cur]
+    used_currencies = b.get("currencies", ["BRL"] if "BRL" in currencies else [])
+    fx_basis = ("BCB PTAX venda (fechamento), última cotação até cada dia / BCB PTAX closing sell, latest fixing on or before each day"
+                if currency_mode == "multi" else "Somente BRL; outras moedas excluídas / BRL only; other currencies excluded")
+    notes = portfx.reconcile_notes(currency_mode, used_currencies, fx_carried_days=b.get("fx_carried_days", 0))
+    if not used_currencies:
+        return {"empty": True, "currency_mode": currency_mode, "base_currency": "BRL", "currencies": [],
+                "fx_basis": fx_basis, "fx_carried_days": 0, "fx_errors": fx_errors,
+                "cash_by_currency": {}, "excluded": b["excluded"], "reconciliation_notes": notes}
     port = chain(b["values"], b["flows"])
 
     # CDI: SGS 12 is the daily rate (% a.d.) of each business day; it accrues into the next day.
@@ -188,13 +292,32 @@ def h_perf(q):
     p_start = period_start(period, first, today)
     i0 = bisect_left([d.isoformat() for d in days], p_start.isoformat())
     sl = slice(i0, len(days))
-    rebase = lambda s: [v / s[i0] if (v is not None and s[i0]) else None for v in s[sl]] if s[i0] else [None] * (len(days) - i0)
-    P, C, B = rebase(port), rebase(cdi), (rebase(bench) if bench[i0] else [None] * (len(days) - i0))
+    if i0 == 0:
+        P, C, B = list(port), list(cdi), list(bench)
+        sp, sc = stats(P, base=1.0), stats(C, base=1.0)
+        sb = stats(B, base=1.0) if all(v is not None for v in B) else {"total": None, "vol": None, "max_drawdown": None}
+    else:
+        rebase = lambda s: [v / s[i0] if (v is not None and s[i0]) else None for v in s[sl]] if s[i0] else [None] * (len(days) - i0)
+        P, C, B = rebase(port), rebase(cdi), (rebase(bench) if bench[i0] else [None] * (len(days) - i0))
+        sp, sc = stats(P), stats(C)
+        sb = stats(B) if all(v is not None for v in B) else {"total": None, "vol": None, "max_drawdown": None}
     dd = days[sl]
     span = (dd[-1] - dd[0]).days if len(dd) > 1 else 0
-    sp, sc = stats(P), stats(C)
-    sb = stats(B) if all(v is not None for v in B) else {"total": None, "vol": None, "max_drawdown": None}
+    bad_twr = invalid_twr_days(b["values"], b["flows"])
+    if bad_twr:
+        notes.append({"id": "twr_invalid_base",
+                      "pt": f"PERF: {bad_twr} dia(s) com base de capital não positiva (resgate acima do valor anterior); retorno diário mantido neutro.",
+                      "en": f"PERF: {bad_twr} day(s) with non-positive starting capital (withdrawal exceeded prior value); daily step left neutral."})
     pos = ledger.positions()
+    if b["excluded"] or fx_errors:
+        mwr = None
+        mwr_pt = "MWR omitido: moedas ou ativos excluídos nesta visão (veja excluded / fx_errors)"
+        mwr_en = "MWR omitted: currencies or holdings excluded in this view (see excluded / fx_errors)"
+        mwr_reason = pos.get("mwr_reason") if (pos.get("mwr") is None and pos.get("mwr_reason")) else f"{mwr_pt} / {mwr_en}"
+        notes.append({"id": "mwr_excluded", "pt": mwr_pt, "en": mwr_en})
+    else:
+        mwr = pos.get("mwr")
+        mwr_reason = pos.get("mwr_reason")
     series = {"port": P, "cdi": C} | ({"bench": B} if sb["total"] is not None else {})
     out = {
         "dates": [d.isoformat() for d in dd], "port": P, "cdi": C, "bench": B, "bench_id": bench_id,
@@ -203,14 +326,17 @@ def h_perf(q):
             "twr": sp["total"], "twr_ann": annualise(sp["total"], span), "cdi": sc["total"], "bench": sb["total"],
             "pct_cdi": sp["total"] / sc["total"] if sp["total"] is not None and sc["total"] else None,
             "vol": sp["vol"], "max_drawdown": sp["max_drawdown"], "bench_vol": sb["vol"], "bench_max_drawdown": sb["max_drawdown"],
-            "mwr": pos.get("mwr"), "mwr_reason": pos.get("mwr_reason"), "days": len(dd), "since": dd[0].isoformat()},
-        "monthly": monthly(dd, series),
+            "mwr": mwr, "mwr_reason": mwr_reason, "days": len(dd), "since": dd[0].isoformat()},
+        "monthly": monthly(dd, series), "currency_mode": currency_mode, "base_currency": "BRL", "currencies": used_currencies,
+        "fx_basis": fx_basis, "fx_carried_days": b.get("fx_carried_days", 0), "fx_errors": fx_errors,
+        "cash_by_currency": b.get("cash_by_currency", {}), "reconciliation_notes": notes,
     }
     from . import manifest
     return manifest.with_recipe(out, lambda: manifest.recipe(  # C12: what PERF read, the period resolved on today
-        "perf", "performance", params={"period": period, "period_start": p_start.isoformat(), "bench": bench_id},
+        "perf", "performance", params={"period": period, "period_start": p_start.isoformat(), "bench": bench_id, "currency_mode": currency_mode},
         inputs=[manifest.mapping_input(t, read[t]) for t in sorted(read)]
-        + [manifest.mapping_input("CDI", cdi_rate), manifest.mapping_input(f"bench:{bench_id}", bench_raw)],
+        + [manifest.mapping_input("CDI", cdi_rate), manifest.mapping_input(f"bench:{bench_id}", bench_raw)]
+        + [manifest.mapping_input(f"PTAX:{c}", v[1]) for c, v in sorted(fx_cache.items()) if isinstance(v, tuple)],
         not_fingerprinted=[MWR_GAP], clock=today))
 
 
@@ -279,8 +405,11 @@ def h_perf_stats(q):
     if base.get("empty"):
         return base
     dates, P, B, C = base["dates"], base["port"], base["bench"], base["cdi"]
+    fx_defaults = {"currency_mode": "multi", "base_currency": "BRL", "currencies": ["BRL"], "fx_basis": None,
+                   "fx_carried_days": 0, "fx_errors": {}, "cash_by_currency": {}, "reconciliation_notes": []}
+    fx_fields = {k: base.get(k, d) for k, d in fx_defaults.items()}
     if len(dates) < 3:
-        return {"short": True, "dates": dates, "bench_label": base["bench_label"]}
+        return {"short": True, "dates": dates, "bench_label": base["bench_label"], **fx_fields}
     bench_ok = base["metrics"]["bench"] is not None and all(v is not None for v in B)
     Bv = B if bench_ok else None
     rets = [b / a - 1 for a, b in zip(P, P[1:]) if a]
@@ -311,7 +440,7 @@ def h_perf_stats(q):
         "rolling_bench": perfstats.rolling(dates, B, window) if bench_ok else None,
         "hist": hp | {"bench": histogram(brets, 40, lo, hi)["counts"] if bench_ok else None, "mean": m, "sd": sd, "n": n},
         "montecarlo": monte_carlo(rets, horizon, sims),
-        "excluded": base["excluded"], "errors": base["errors"],
+        "excluded": base["excluded"], "errors": base["errors"], **fx_fields,
         **({"manifest": base["manifest"]} if base.get("manifest") else {}),  # C12: PERF's recipe (same inputs)
         "notes": ["Sharpe/Sortino sobre o excesso ao CDI; Sharpe móvel com rf = 0",
                   "Monte Carlo: reamostragem i.i.d. (com reposição) dos retornos diários do período — ignora "

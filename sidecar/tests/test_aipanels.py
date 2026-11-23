@@ -2,7 +2,7 @@
 policy (personal / refused / not found per block), saved panels with versions and limits, the build_panel tool in the
 scripted ASK loop and the panel attachment in the question's context (no network: routes and the model are fakes)."""
 
-from _isolation import TMP as _TMP  # noqa: F401
+from _isolation import TMP as _TMP, ai_consent  # noqa: F401  (must come before personalbb_worker)
 
 import json
 import unittest
@@ -40,9 +40,11 @@ FAKES = {r"^/api/garch/([A-Za-z0-9.\-^]+)$": fake_garch, r"^/api/div/([A-Za-z0-9
          r"^/api/ledger$": fake_ledger}
 
 
-def patched_routes():
-    """The real route table (real patterns, so the real exposure classes) with fake handlers for the routes used."""
-    routes = [(p, FAKES.get(p, fn)) for p, fn in app.ROUTES_GET]
+def patched_routes(fakes: dict | None = None):
+    """The real route table (real patterns, so the real exposure classes) with fake handlers for the routes used
+    (`fakes` overrides or extends FAKES)."""
+    table = {**FAKES, **(fakes or {})}
+    routes = [(p, table.get(p, fn)) for p, fn in app.ROUTES_GET]
     return [mock.patch.object(app, "ROUTES_GET", routes),
             mock.patch("personalbb_worker.contracts.in_process", side_effect=lambda pattern, norm, out, how=None: out)]
 
@@ -388,8 +390,298 @@ class StorageTest(unittest.TestCase):
             ai.run_sql("SELECT * FROM ai_panel", 10, True)
 
 
+# ------------------------------------------------------------------ PBB-11 / PBB-12
+
+GARCH_PATTERN = r"^/api/garch/([A-Za-z0-9.\-^]+)$"
+QUALITY_META = {"currency": "BRL", "unit": "%", "asof": "2026-11-12", "stale": True, "stale_reason": "cache servido após falha",
+                "partial": True, "partial_reason": "faltam 2 datas", "missing_values": 2, "missing_reason": "sem fechamento",
+                "sources": ["brapi"], "frequency": "D"}
+
+
+def fake_garch_contracted(q, sec):
+    """A contracted route: the in-process stamp (mocked as a pass-through in these tests) is already in the answer."""
+    return {**fake_garch(q, sec), "contract": "garch.v1", "metadata": dict(QUALITY_META)}
+
+
+QUALITY_KEYS = ["asof", "contract", "currency", "missing_values", "partial", "partial_reason", "stale", "stale_reason", "unit"]
+
+
+class QualityTest(unittest.TestCase):
+    def setUp(self):
+        CALLS.clear()
+        self.patches = patched_routes({GARCH_PATTERN: fake_garch_contracted})
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_contract_metadata_reaches_kpi_chart_table(self):
+        s = spec(blocks=[
+            {"id": "k", "type": "kpi", "source": {"route": "/api/garch/{SEC}"}, "value": "now"},
+            {"id": "c", "type": "chart", "source": {"route": "/api/garch/{SEC}"}, "chart_type": "line", "x": "dates", "y": ["vol"]},
+            {"id": "t", "type": "table", "source": {"route": "/api/garch/{SEC}", "rows": "forecast"},
+             "columns": [{"key": "h", "type": "number"}, {"key": "vol", "type": "number"}]},
+            {"id": "u", "type": "table", "source": {"route": "/api/div/{SEC}", "rows": "items"}, "columns": [{"key": "kind"}]}])
+        b = aipanels.resolve(s, allow_portfolio=False)["blocks"]
+        want = {"stale": True, "stale_reason": "cache servido após falha", "partial": True, "partial_reason": "faltam 2 datas",
+                "missing_values": 2, "currency": "BRL", "unit": "%", "asof": "2026-11-12", "contract": "garch.v1"}
+        for bid in ("k", "c", "t"):
+            self.assertEqual(b[bid]["quality"], want, bid)
+            self.assertEqual(sorted(b[bid]["quality"]), QUALITY_KEYS, bid)
+            self.assertEqual(b[bid]["asof"], "2026-11-12", bid)  # the contract's as-of wins over the payload's as_of
+        self.assertEqual(b["k"]["value"], 34.0)  # data untouched
+        self.assertNotIn("quality", b["u"])  # an uncontracted route states nothing: no invented quality
+        self.assertEqual(b["u"]["rows"][0]["kind"], "DIV")
+
+    def test_clean_when_the_contract_is_silent(self):
+        def quiet(q, sec):
+            return {**fake_garch(q, sec), "contract": "garch.v1",
+                    "metadata": {"asof": "2026-11-11", "stale": False, "missing_values": "x", "currency": None, "stale_reason": None}}
+        with mock.patch.object(app, "ROUTES_GET", [(p, quiet if p == GARCH_PATTERN else fn) for p, fn in app.ROUTES_GET]):
+            k = aipanels.resolve(spec(), allow_portfolio=False)["blocks"]["vol_now"]
+        self.assertEqual(k["quality"], {"stale": False, "stale_reason": None, "partial": False, "partial_reason": None,
+                                        "missing_values": None, "currency": None, "unit": None, "asof": "2026-11-11",
+                                        "contract": "garch.v1"})
+
+    def test_sql_blocks_carry_the_ask_sql_contract(self):
+        s = spec(blocks=[{"id": "n", "type": "kpi", "source": {"sql": "SELECT 7 AS n"}, "value": "n"}])
+        k = aipanels.resolve(s, allow_portfolio=False)["blocks"]["n"]
+        self.assertEqual(k["value"], 7)
+        self.assertEqual(sorted(k["quality"]), QUALITY_KEYS)
+        self.assertEqual(k["quality"]["contract"], "ask_sql.v1")
+
+    def test_refresh_costs_nothing_and_says_so(self):
+        res = aipanels.resolve(spec(), allow_portfolio=False)
+        self.assertEqual((res["panel"]["refresh_cost_usd"], res["panel"]["ai_redo_available"]), (0.0, True))
+        self.assertEqual(res["panel"]["data_asof"], "2026-11-12")
+        self.assertIsNone(aipanels.resolve(spec(blocks=[{"id": "n", "type": "text", "markdown": "x"}]),
+                                           allow_portfolio=False)["panel"]["data_asof"])
+        with mock.patch.object(ai, "open_stream", side_effect=AssertionError("a refresh must never call the model")):
+            aipanels.resolve(spec(), allow_portfolio=False)
+
+
+class NarrativeTest(unittest.TestCase):
+    def setUp(self):
+        self.patches = patched_routes({GARCH_PATTERN: fake_garch_contracted})  # data as-of 2026-11-12
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def panel(self, **text):
+        return spec(blocks=[{"id": "k", "type": "kpi", "source": {"route": "/api/garch/{SEC}"}, "value": "now"},
+                            {"id": "n", "type": "text", "markdown": "A vol subiu.", **text}])
+
+    def test_spec_fields(self):
+        out = aipanels.clean_spec(self.panel(generated_at="2026-11-01T10:00:00Z", based_on_asof="2026-10-30"))
+        n = out["blocks"][1]
+        self.assertEqual((n["generated_at"], n["based_on_asof"]), ("2026-11-01T10:00:00Z", "2026-10-30"))
+        self.assertEqual(aipanels.clean_spec(out), out)  # idempotent
+        self.assertNotIn("generated_at", aipanels.clean_spec(self.panel())["blocks"][1])  # optional
+        for bad, word in (({"generated_at": "ontem"}, "generated_at deve ser uma data ISO"),
+                          ({"based_on_asof": "11/11/2026"}, "based_on_asof deve ser uma data ISO"),
+                          ({"generated_at": "2026-11-01T10:00:00Z+0000zzz"}, "generated_at"),
+                          ({"based_on_asof": "2026-11-01T10:00:00.123Z"}, "based_on_asof longo demais"),
+                          ({"generated_at": "2026-11-01T10:00:00Z" + "x" * 30}, "generated_at longo demais"),
+                          ({"generated_at": [1]}, "generated_at")):
+            with self.assertRaises(ValueError, msg=bad) as cm:
+                aipanels.clean_spec(self.panel(**bad))
+            self.assertIn(word, str(cm.exception))
+        with self.assertRaises(ValueError):  # a dated field is only for text blocks
+            aipanels.clean_spec(spec(blocks=[{"id": "k", "type": "kpi", "source": {"route": "/api/garch/{SEC}"},
+                                              "value": "now", "generated_at": "2026-11-01"}]))
+
+    def test_stale_when_data_is_newer_than_the_text(self):
+        n = aipanels.resolve(self.panel(generated_at="2026-11-01T10:00:00Z", based_on_asof="2026-10-30"),
+                             allow_portfolio=False)["blocks"]["n"]
+        self.assertEqual((n["markdown"], n["generated_at"], n["based_on_asof"], n["narrative_stale"]),
+                         ("A vol subiu.", "2026-11-01T10:00:00Z", "2026-10-30", True))
+        pt, en = n["narrative_note"].split(" / ")
+        self.assertIn("Texto analítico gerado em 2026-11-01T10:00:00Z", pt)
+        self.assertIn("Refazer análise com IA", pt)
+        self.assertIn("Analytical text generated on 2026-11-01T10:00:00Z", en)
+        self.assertIn("Redo AI analysis", en)
+        # only generated_at: the day of generation is the reference
+        for gen, stale in (("2026-11-01", True), ("2026-11-11T23:59:59Z", True), ("2026-11-12T08:00:00Z", False), ("2026-11-20", False)):
+            n = aipanels.resolve(self.panel(generated_at=gen), allow_portfolio=False)["blocks"]["n"]
+            self.assertEqual((n["narrative_stale"], "narrative_note" in n), (stale, stale), gen)
+            self.assertIsNone(n["based_on_asof"])
+        # based_on_asof wins over generated_at
+        n = aipanels.resolve(self.panel(generated_at="2026-11-30", based_on_asof="2026-11-12"), allow_portfolio=False)["blocks"]["n"]
+        self.assertFalse(n["narrative_stale"])
+        n = aipanels.resolve(self.panel(generated_at="2026-11-30", based_on_asof="2026-11-11"), allow_portfolio=False)["blocks"]["n"]
+        self.assertTrue(n["narrative_stale"])
+
+    def test_undated_text_and_no_data_stay_as_they_were(self):
+        res = aipanels.resolve(self.panel(), allow_portfolio=False)
+        self.assertEqual(res["blocks"]["n"], {"markdown": "A vol subiu."})  # no claim either way
+        only_text = spec(blocks=[{"id": "n", "type": "text", "markdown": "x", "generated_at": "2026-01-01"}])
+        n = aipanels.resolve(only_text, allow_portfolio=False)["blocks"]["n"]
+        self.assertFalse(n["narrative_stale"])  # nothing newer to compare with
+        broken = spec(blocks=[{"id": "k", "type": "kpi", "source": {"route": "/api/does-not-exist"}, "value": "x"},
+                              {"id": "n", "type": "text", "markdown": "x", "generated_at": "2026-01-01"}])
+        self.assertFalse(aipanels.resolve(broken, allow_portfolio=False)["blocks"]["n"]["narrative_stale"])  # failed blocks have no as-of
+
+
+class MigrationTest(unittest.TestCase):
+    def test_migrate_spec(self):
+        v1 = spec()
+        out, notes = aipanels.migrate_spec(v1)
+        self.assertIs(out, v1)
+        self.assertEqual(notes, [])
+        legacy = {"title": "antigo", "blocks": [{"id": "n", "type": "text", "markdown": "x"}]}
+        out, notes = aipanels.migrate_spec(legacy)
+        self.assertEqual((out["v"], out["title"], out["blocks"]), (1, "antigo", legacy["blocks"]))
+        self.assertNotIn("v", legacy)  # the stored dict is not mutated
+        self.assertEqual(len(notes), 1)
+        self.assertIn("anterior à v1", notes[0])
+        self.assertIn("pre-v1", notes[0])
+        self.assertEqual(aipanels.clean_spec(out)["title"], "antigo")
+        self.assertEqual(aipanels.migrate_spec(json.dumps(legacy))[0]["v"], 1)
+        with self.assertRaises(aipanels.IncompatibleSpecError) as cm:
+            aipanels.migrate_spec({**v1, "v": 2})
+        self.assertEqual(cm.exception.code, "incompatible_version")
+        self.assertEqual(str(cm.exception), "versão de especificação incompatível (v2 > v1) / incompatible spec version (v2 > v1)")
+        self.assertIsInstance(cm.exception, ValueError)
+        for bad in ({"title": "sem blocks"}, {**v1, "v": 0}, {**v1, "v": "1"}, {**v1, "v": True}, [], "not json", None):
+            with self.assertRaises(ValueError, msg=bad) as cm:
+                aipanels.migrate_spec(bad)
+            self.assertNotIsInstance(cm.exception, aipanels.IncompatibleSpecError)
+        self.assertIn("contract_removed", aipanels.REASONS)
+        self.assertIn("incompatible_version", aipanels.REASONS)
+
+
+def _store_raw(raw_spec: dict, title: str = "bruto") -> str:
+    """A saved panel whose stored spec is exactly `raw_spec` (as an older or newer app version could have written it)."""
+    pid = "0123456789abcdef"
+    conn = aipanels._db()
+    conn.execute("DELETE FROM ai_panel WHERE id=?", (pid,))
+    conn.execute("INSERT INTO ai_panel (id, title, spec, version, created, updated, conv_id) VALUES (?,?,?,?,?,?,?)",
+                 (pid, title, json.dumps(raw_spec), 1, "2026-11-01T00:00:00Z", "2026-11-01T00:00:00Z", None))
+    conn.commit()
+    return pid
+
+
+class RecoveryTest(unittest.TestCase):
+    def setUp(self):
+        conn = aipanels._db()
+        conn.execute("DELETE FROM ai_panel")
+        conn.execute("DELETE FROM ai_panel_version")
+        conn.commit()
+        store.kv_set("ai:settings", json.dumps({}))
+        self.patches = patched_routes()
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_removed_contract_fails_one_block_only(self):
+        s = spec(blocks=[
+            {"id": "vol", "type": "kpi", "source": {"route": "/api/garch/{SEC}"}, "value": "now"},
+            {"id": "gone", "type": "chart", "source": {"route": "/api/old-thing/{SEC}?x=1"}, "chart_type": "line", "x": "d", "y": ["v"]},
+            {"id": "gone2", "type": "kpi", "source": {"route": "/api/old-thing/{SEC}?x=1"}, "value": "v"},
+            {"id": "divs", "type": "table", "source": {"route": "/api/div/{SEC}", "rows": "items"}, "columns": [{"key": "kind"}]},
+            {"id": "note", "type": "text", "markdown": "ok"}])
+        pid = aipanels.save({"spec": s})["id"]
+        res = aipanels.data({}, pid)
+        b = res["blocks"]
+        for bid in ("gone", "gone2"):
+            self.assertEqual(b[bid]["reason"], "contract_removed", bid)
+            self.assertIn("/api/old-thing/PETR4", b[bid]["error"])
+            self.assertNotIn("x=1", b[bid]["error"])  # the route without its query
+            pt, _, en = b[bid]["error"].partition(" / ")
+            self.assertIn("não existe mais", pt)
+            self.assertIn("no longer exists", en)
+            self.assertEqual(sorted(b[bid]["repair_hint"]), ["en", "pt"])
+            self.assertIn("removida", b[bid]["repair_hint"]["pt"])
+            self.assertIn("removed", b[bid]["repair_hint"]["en"])
+        self.assertEqual(b["vol"]["value"], 34.0)  # the healthy blocks resolve normally
+        self.assertEqual(b["divs"]["rows"][0]["kind"], "DIV")
+        self.assertEqual(b["note"], {"markdown": "ok"})
+        self.assertNotIn("repair_hint", b["vol"])
+        # not a permission problem: a personal route keeps its own reason
+        t = spec(blocks=[{"id": "p", "type": "kpi", "source": {"route": "/api/ledger", "rows": "positions"}, "value": "qty"}])
+        self.assertEqual(aipanels.resolve(t, allow_portfolio=False, panel={"id": pid, "version": 1})["blocks"]["p"]["reason"], "personal")
+        # a draft being written still gets the plain not_found (ASK corrects it)
+        draft = aipanels.resolve(s, allow_portfolio=False)["blocks"]
+        self.assertEqual((draft["gone"]["reason"], "repair_hint" in draft["gone"]), ("not_found", False))
+
+    def test_newer_spec_is_not_guessed_at(self):
+        pid = _store_raw({**spec(), "v": 2, "blocks": [{"id": "x", "type": "hologram"}]})
+        res = aipanels.data({}, pid)
+        self.assertEqual(res["blocks"], {})
+        p = res["panel"]
+        self.assertEqual((p["id"], p["saved"], p["reason"], p["refresh_cost_usd"]), (pid, True, "incompatible_version", 0.0))
+        self.assertIn("incompatível (v2 > v1)", p["error"])
+        self.assertIn("incompatible spec version (v2 > v1)", p["error"])
+        self.assertEqual(sorted(p["repair_hint"]), ["en", "pt"])
+        self.assertEqual(res["spec"]["v"], 2)  # the stored spec is shown as it is, untouched
+        self.assertEqual(aipanels.get({}, pid)["spec"]["v"], 2)
+
+    def test_legacy_spec_without_version_resolves_with_a_note(self):
+        legacy = {k: v for k, v in spec().items() if k != "v"}
+        pid = _store_raw(legacy)
+        res = aipanels.data({}, pid)
+        self.assertEqual(res["blocks"]["vol_now"]["value"], 34.0)
+        self.assertEqual(res["spec"]["v"], 1)
+        self.assertEqual(len(res["panel"]["migration"]), 1)
+        aipanels.save({"spec": spec(), "id": pid})  # saving rewrites it as v1
+        self.assertNotIn("migration", aipanels.data({}, pid)["panel"])
+
+    def test_versions_route(self):
+        pid = aipanels.save({"spec": spec(title="A")})["id"]
+        self.assertEqual(aipanels.versions_get({}, pid), {"id": pid, "items": []})
+        aipanels.save({"spec": spec(title="B"), "id": pid})
+        aipanels.save({"spec": spec(title="C"), "id": pid})
+        out = aipanels.versions_get({}, pid)
+        self.assertEqual(out["id"], pid)
+        self.assertEqual([(v["version"], v["spec"]["title"]) for v in out["items"]], [(2, "B"), (1, "A")])
+        self.assertEqual(sorted(out["items"][0]), ["saved", "spec", "version"])
+        with self.assertRaises(LookupError):
+            aipanels.versions_get({}, "ffffffffffffffff")
+
+    def test_restore_is_a_new_version_and_loses_nothing(self):
+        pid = aipanels.save({"spec": spec(title="A")})["id"]
+        aipanels.save({"spec": spec(title="B"), "id": pid})
+        aipanels.save({"spec": spec(title="C"), "id": pid})
+        out = aipanels.restore({"version": 1}, pid)
+        self.assertEqual(out, {"id": pid, "version": 4, "restored_from": 1})
+        now = aipanels.get({}, pid)
+        self.assertEqual((now["version"], now["title"], now["spec"]["title"]), (4, "A", "A"))
+        self.assertEqual([(v["version"], v["spec"]["title"]) for v in aipanels.versions(pid)], [(3, "C"), (2, "B"), (1, "A")])
+        self.assertEqual(aipanels.restore({"version": "3"}, pid)["restored_from"], 3)  # digits as text are fine
+        self.assertEqual(aipanels.get({}, pid)["title"], "C")
+        for body, exc in (({"version": 99}, aipanels.Gone), ({"version": 5}, aipanels.Gone), ({}, ValueError),
+                          ({"version": True}, ValueError), ({"version": 1.5}, ValueError), ({"version": "x"}, ValueError)):
+            with self.assertRaises(exc, msg=body):
+                aipanels.restore(body, pid)
+        with self.assertRaises(aipanels.Gone) as cm:
+            aipanels.restore({"version": 999}, pid)
+        self.assertEqual(cm.exception.status, 404)
+        with self.assertRaises(LookupError):
+            aipanels.restore({"version": 1}, "ffffffffffffffff")
+
+    def test_routes_are_registered(self):
+        import re
+        pid = "0123456789abcdef"
+        self.assertIs(next(fn for p, fn in aipanels.ROUTES_GET if re.match(p, f"/api/aipanel/{pid}/versions")), aipanels.versions_get)
+        self.assertIs(next(fn for p, fn in aipanels.ROUTES_POST if re.match(p, f"/api/aipanel/{pid}/restore")), aipanels.restore)
+        self.assertIs(next(fn for p, fn in aipanels.ROUTES_GET if re.match(p, f"/api/aipanel/{pid}/data")), aipanels.data)
+        self.assertIsNone(next((fn for p, fn in aipanels.ROUTES_GET if re.match(p, f"/api/aipanel/{pid}/restore")), None))
+
+
 class AskTest(unittest.TestCase):
     def setUp(self):
+        # The consent gate stays on: record the user's consent in the test database (as POST /api/ai/consent does)
+        # so the module also passes run alone, and put the earlier state back in tearDown.
+        self._consent = store.kv_get(ai.CONSENT_KEY)
+        ai_consent()
         CALLS.clear()
         ai._db().execute("DELETE FROM ai_usage")
         ai._db().commit()
@@ -401,6 +693,7 @@ class AskTest(unittest.TestCase):
             p.start()
 
     def tearDown(self):
+        store.kv_set(ai.CONSENT_KEY, self._consent if self._consent is not None else "null")
         for p in self.patches:
             p.stop()
 

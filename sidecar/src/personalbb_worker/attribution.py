@@ -108,12 +108,21 @@ def holdings_by_day(entries: list[dict], days: list[str]) -> list[dict[str, floa
 
 
 def attribute(days: list[str], holdings: list[dict[str, float]], closes: dict[str, dict[str, float]],
-              bench_weights: dict[str, float] | None, sector_of) -> dict:
+              bench_weights: dict[str, float] | None, sector_of,
+              historical_weights_by_date: dict[str, dict[str, float]] | None = None) -> dict:
     """Daily Brinson–Fachler over days[1:], linked. bench_weights = today's index weights (None: no sector benchmark)."""
     on = {t: carry_forward(c) for t, c in closes.items() if c}
     px = lambda t, d: on[t](date.fromisoformat(d)) if t in on else None
     last = days[-1]
     bw_now = {t: w for t, w in (bench_weights or {}).items() if px(t, last)}
+    # Weights are beginning-of-day weights keyed by the preceding close. Require a complete,
+    # normalised, priceable daily series before claiming historical constituent support.
+    historical = bool(historical_weights_by_date) and all(
+        (w := historical_weights_by_date.get(days[i - 1])) and
+        all(isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 for v in w.values()) and
+        abs(sum(w.values()) - 1.0) < 1e-6 and
+        all(px(t, days[i - 1]) and px(t, days[i]) for t, v in w.items() if v > 0)
+        for i in range(1, len(days)))
     res, wsum_p, wsum_b, chain_p, chain_b, missing = [], {}, {}, {}, {}, set()
     for i in range(1, len(days)):
         d0, d1 = days[i - 1], days[i]
@@ -128,10 +137,11 @@ def attribute(days: list[str], holdings: list[dict[str, float]], closes: dict[st
             continue  # nothing held (or priced) at the start of this day
         wp, rp = sector_mix(vals, rets, sector_of)
         bvals, brets = {}, {}
-        for t, w in bw_now.items():
+        weights = historical_weights_by_date[d0] if historical else bw_now
+        for t, w in weights.items():
             a, b = px(t, d0), px(t, d1)
             if a and b:
-                bvals[t], brets[t] = w * a / px(t, last), b / a - 1  # constant quantities: weight ∝ today's weight × P_t / P_last
+                bvals[t], brets[t] = (w if historical else w * a / px(t, last)), b / a - 1
         if bvals:
             wb, rb = sector_mix(bvals, brets, sector_of)
         else:
@@ -157,8 +167,16 @@ def attribute(days: list[str], holdings: list[dict[str, float]], closes: dict[st
                      "allocation": e[0] if e else None, "selection": e[1] if e else None, "interaction": e[2] if e else None,
                      "total": sum(e) if e else None})
     tot = {k: sum(r[k] for r in rows if r[k] is not None) if eff else None for k in ("allocation", "selection", "interaction", "total")}
+    from .portfx import reconcile_notes
+    mode = "historical_constituents" if historical else "approximate_current_constituents"
+    reconstruction = {"mode": mode, "approximate": not historical, "rebalancing_omitted": not historical,
+                      "reconstructed_bench_ret": Rb, "published_bench_ret": None, "approximation_gap": None,
+                      "universe_label": "Ibovespa (B3)",
+                      "caveat_pt": "Pesos históricos diários informados; compare com o índice publicado." if historical else "Carteira atual retroprojetada; rebalanceamentos históricos não são reproduzidos.",
+                      "caveat_en": "Supplied daily historical weights; compare with the published index." if historical else "Current constituents projected backwards; historical rebalancing is omitted."}
     return {"rows": sorted(rows, key=lambda r: -(r["wp"] + r["wb"])), "totals": tot, "port_ret": Rp, "bench_ret": Rb,
-            "active": Rp - Rb if Rb is not None else None, "n_days": n, "missing_prices": sorted(missing)}
+            "active": Rp - Rb if Rb is not None else None, "n_days": n, "missing_prices": sorted(missing),
+            "benchmark_reconstruction": reconstruction, "reconciliation_notes": reconcile_notes("brl_only", ["BRL"], attr_mode=mode)}
 
 
 # ---------------------------------------------------------------- data
@@ -261,6 +279,10 @@ def h_attr(q):
         on = carry_forward(ibov)
         a, b = on(date.fromisoformat(days[0])), on(date.fromisoformat(days[-1]))
         published = b / a - 1 if a and b else None
+    reconstruction = res["benchmark_reconstruction"]
+    reconstruction["published_bench_ret"] = published
+    reconstructed = reconstruction["reconstructed_bench_ret"]
+    reconstruction["approximation_gap"] = reconstructed - published if reconstructed is not None and published is not None else None
     if res["bench_ret"] is None:
         res["bench_ret"] = published
         res["active"] = res["port_ret"] - published if published is not None else None

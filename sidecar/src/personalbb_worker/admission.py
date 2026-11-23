@@ -548,7 +548,7 @@ STREAM_EXEMPT = frozenset({"/api/ai/settings", "/api/ai/consent", "/api/ai/workf
                            "/api/ai/workflows/import", "/api/ai/memory",  # memory: AF-5.1 (deletes end in /delete)
                            "/api/ai/report/quote",  # AF-5.2: a quote makes no model call (the report itself does)
                            "/api/ai/watch"})  # AF-5.4: watcher settings; everything under /api/ai/watch/ too (below)
-STREAM_EXEMPT_PREFIXES = ("/api/ai/watch/",)  # AF-5.4: inbox, schedules, Run now (its run goes on in a worker thread)
+STREAM_EXEMPT_PREFIXES = ("/api/ai/watch/", "/api/ai/telemetry/", "/api/ai/workspace/")  # AF-5.4 / PBB-01 / PBB-10: bookkeeping & workspace diff ops, not LLM streams
 # CPU lane: simulations, optimisers and model fits (PORTOPT, BTST, OBT, RBT, DCFMC, PLAN, GARCH/VOLS, REGM, RMAP,
 # FCST, REG, PAIR scan, HYPO run, TSCR, FACT, VTGT). A judgement list: add a route when it computes for seconds.
 CPU_PATHS = frozenset({"/api/portopt", "/api/btst", "/api/plan/run", "/api/rmap", "/api/fcst", "/api/reg",

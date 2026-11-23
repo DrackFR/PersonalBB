@@ -2,15 +2,11 @@ import _isolation  # noqa: F401  (must precede personalbb_worker imports)
 
 import json
 import os
-import subprocess
-import sys
 import unittest
-from pathlib import Path
 
 from personalbb_worker import config, connectors
 
-HERE = Path(__file__).resolve().parent
-SRC = HERE.parent / "src"
+import _subproc
 
 # What a developer shell may still export after running the fixtures worker or the installed app's launcher.
 HOSTILE = {
@@ -36,9 +32,9 @@ class IsolationEnvTest(unittest.TestCase):
 
     def test_hostile_shell_is_neutralised(self):
         env = {k: v for k, v in os.environ.items() if k != "PERSONALBB_TEST_TMP"} | HOSTILE
-        env["PYTHONPATH"] = str(SRC)
-        out = subprocess.run([sys.executable, "-c", PROBE], cwd=HERE, env=env, capture_output=True, text=True,
-                             timeout=120)
+        # _subproc puts sidecar/src and sidecar/tests on the child's sys.path (`import _isolation` in the probe; the
+        # bundled Python ignores PYTHONPATH) and keeps SYSTEMROOT / SYSTEMDRIVE; the hostile variables stay as set above
+        out = _subproc.run_python(PROBE, env=env, tests=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         got = json.loads(out.stdout.strip().splitlines()[-1])
         self.assertEqual(got["mode"], "live")

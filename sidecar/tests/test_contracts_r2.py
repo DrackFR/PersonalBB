@@ -524,13 +524,16 @@ class LedgerTest(unittest.TestCase):
                 mock.patch.object(stats_api, "closes", side_effect=LookupError("sem ^BVSP")), \
                 mock.patch.object(stats_api, "label", return_value="Ibovespa"), self.last({}):
             out = strict("/api/perf", performance.h_perf({"period": "ALL"}))
+            brl_only = strict("/api/perf", performance.h_perf({"period": "ALL", "currency_mode": "brl_only"}))
         m = out["metadata"]
         self.assertEqual(out["contract"], "perf.v1")
         self.assertEqual(m["usage"]["ai_class"], "personal")
         self.assertEqual(m["portfolio"]["returns"]["metrics.twr"], "TWR")
         self.assertEqual(m["portfolio"]["returns"]["metrics.mwr"], "MWR")
         self.assertIn("NOPX3", m["partial_reason"])  # valued at its trade price: said, not silent
-        self.assertIn("AAPL.US", m["portfolio"]["excluded"])  # USD entry: no FX conversion in PERF
+        self.assertIn("USD", m["portfolio"]["currencies"])  # multi-currency converts USD via PTAX
+        self.assertNotIn("AAPL.US", m["portfolio"]["excluded"])
+        self.assertIn("AAPL.US", brl_only["metadata"]["portfolio"]["excluded"])  # brl_only mode excludes USD entries
         self.assertTrue(any("não contam como retorno" in n for n in m["notes"]))
         self.assertEqual(m["asof"], out["dates"][-1])
         # USD flows converted at PTAX (lead decision 1); without prices the MWR is below the search range, not a rate gap
