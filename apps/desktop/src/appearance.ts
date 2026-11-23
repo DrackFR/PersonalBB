@@ -91,6 +91,37 @@ const isDefault = (th: ColorTheme) => th.id === "default";
 const root = () => document.documentElement;
 let styleEl: HTMLStyleElement | null = null;
 
+type Rgba = [number, number, number, number];
+/** "#rgb" / "#rrggbb" / "rgb(…)" / "rgba(…)" / "transparent" → [r, g, b, a]; null for anything else (var(), names…). */
+function parseColor(s: string): Rgba | null {
+  const x = s.trim().toLowerCase();
+  if (x === "transparent") return [0, 0, 0, 0];
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(x);
+  if (h) {
+    const n = parseInt(h[1].length === 3 ? [...h[1]].map((d) => d + d).join("") : h[1], 16);
+    return [n >> 16, (n >> 8) & 255, n & 255, 1];
+  }
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(x);
+  if (!m) return null;
+  const a = m[4] === undefined ? 1 : Number(m[4]) / (m[5] ? 100 : 1);
+  return [Number(m[1]), Number(m[2]), Number(m[3]), Math.min(1, Math.max(0, a))];
+}
+
+/** CSS `color-mix(in srgb, a pa%, b)` worked out to a plain colour (#rrggbb when opaque, else rgba()), with the same
+ *  premultiplied-alpha arithmetic as the browser; falls back to the color-mix() string when an input is not a literal
+ *  colour. Plain values are what lightweight-charts can parse (see themeCss). */
+export function mixColor(a: string, pa: number, b: string): string {
+  const ca = parseColor(a), cb = parseColor(b);
+  if (!ca || !cb) return `color-mix(in srgb, ${a} ${pa}%, ${b})`;
+  const p = pa / 100, q = 1 - p;
+  const alpha = ca[3] * p + cb[3] * q;
+  if (alpha <= 0) return "rgba(0, 0, 0, 0)";
+  const ch = (i: number) => Math.round(Math.min(255, Math.max(0, (ca[i] * ca[3] * p + cb[i] * cb[3] * q) / alpha)));
+  const [r, g, bl] = [ch(0), ch(1), ch(2)];
+  if (alpha >= 0.9995) return `#${[r, g, bl].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  return `rgba(${r}, ${g}, ${bl}, ${Math.round(alpha * 1000) / 1000})`;
+}
+
 /** CSS for a colour theme: the edited tokens and the ones that follow them, scoped to the theme's base (a page that
  *  forces the other theme, such as a tear sheet, keeps the plain tokens). Up / down yield to the colour-blind palette. */
 function themeCss(th: ColorTheme): string {
@@ -98,50 +129,59 @@ function themeCss(th: ColorTheme): string {
   if (isDefault(th) || !Object.keys(c).length) return "";
   const v: string[] = [], dir: string[] = [];
   const set = (tok: string, val: string, list = v) => list.push(`${tok}: ${val};`);
-  const mix = (a: string, pa: number, b: string) => `color-mix(in srgb, ${a} ${pa}%, ${b})`;
   const light = th.base === "light";
+  // The derived tokens are written as plain #rrggbb / rgba() whenever both inputs are known colours: lightweight-charts
+  // parses every colour it is given through getComputedStyle, which turns color-mix() into "color(srgb …)" — a string
+  // it rejects ("Failed to parse color"), so a theme that fed it --chart-volume-up / --text-secondary / --border-strong
+  // as color-mix() left every price chart black. A colour the theme does not set stays a var() and keeps color-mix().
+  const panel = c.panel ?? "var(--bg-panel)", text = c.text ?? "var(--text-primary)";
+  const border = c.border ?? "var(--border)", base = c.base ?? "var(--bg-base)";
   if (c.desk) set("--bg-desk", c.desk);
-  if (c.base) { set("--bg-base", c.base); set("--bg-topbar", mix("var(--bg-base)", 55, "var(--bg-panel)")); }
+  if (c.base) { set("--bg-base", c.base); set("--bg-topbar", mixColor(base, 55, panel)); }
   if (c.panel) {
     set("--bg-panel", c.panel); set("--chart-bg", c.panel); set("--field-bg", c.panel);
-    set("--bg-sunken", mix("var(--bg-panel)", 70, "var(--bg-base)"));
+    set("--bg-sunken", mixColor(panel, 70, base));
   }
   if (c.panel || c.text) {
-    set("--bg-hover", mix("var(--bg-panel)", 93, "var(--text-primary)"));
-    set("--bg-active", mix("var(--bg-panel)", 86, "var(--text-primary)"));
-    set("--btn", mix("var(--bg-panel)", 92, "var(--text-primary)"));
-    set("--btn-hover", mix("var(--bg-panel)", 85, "var(--text-primary)"));
-    set("--seg", mix("var(--bg-panel)", 88, "var(--text-primary)"));
+    set("--bg-hover", mixColor(panel, 93, text));
+    set("--bg-active", mixColor(panel, 86, text));
+    set("--btn", mixColor(panel, 92, text));
+    set("--btn-hover", mixColor(panel, 85, text));
+    set("--seg", mixColor(panel, 88, text));
   }
   if (c.raised) { set("--bg-raised", c.raised); set("--hdr", c.raised); }
   if (c.border) {
     set("--border", c.border); set("--chart-grid", c.border);
-    set("--border-faint", mix("var(--border)", 55, "var(--bg-panel)"));
-    set("--border-strong", mix("var(--border)", 78, "var(--text-primary)"));
-    set("--field-border", "var(--border-strong)"); set("--switch-off", "var(--border-strong)");
+    set("--border-faint", mixColor(border, 55, panel));
+    const strong = mixColor(border, 78, text);
+    set("--border-strong", strong);
+    set("--field-border", strong); set("--switch-off", strong);
   }
   if (c.text) {
     set("--text-primary", c.text); set("--chart-line", c.text); set("--field-text", c.text);
-    set("--text-secondary", mix("var(--text-primary)", 74, "var(--bg-panel)"));
-    set("--seg-text", "var(--text-secondary)"); set("--btn-text", mix("var(--text-primary)", 92, "var(--bg-panel)"));
+    const secondary = mixColor(text, 74, panel);
+    set("--text-secondary", secondary);
+    set("--seg-text", secondary); set("--btn-text", mixColor(text, 92, panel));
   }
   if (c.muted) {
     set("--text-muted", c.muted); set("--hdr-text", c.muted); set("--chart-axis", c.muted);
-    set("--text-faint", mix("var(--text-muted)", 60, "var(--bg-panel)")); set("--field-ph", "var(--text-faint)");
+    const faint = mixColor(c.muted, 60, panel);
+    set("--text-faint", faint); set("--field-ph", faint);
   }
   if (c.accent) {
     set("--accent", c.accent); set("--focus", c.accent); set("--info", c.accent); set("--chart-accent", c.accent);
-    set("--accent-fill", light ? c.accent : mix(c.accent, 72, "#000"));
-    set("--accent-fill-hover", mix("var(--accent-fill)", 86, light ? "#000" : "#fff"));
-    set("--accent-soft", mix(c.accent, 14, "transparent"));
+    const fill = light ? c.accent : mixColor(c.accent, 72, "#000");
+    set("--accent-fill", fill);
+    set("--accent-fill-hover", mixColor(fill, 86, light ? "#000" : "#fff"));
+    set("--accent-soft", mixColor(c.accent, 14, "transparent"));
   }
   if (c.up) {
-    set("--up", c.up, dir); set("--up-soft", mix(c.up, 16, "transparent"), dir); set("--chart-candle-up", c.up, dir);
-    set("--heat-up", mix(c.up, 72, "#000"), dir); set("--chart-volume-up", mix(c.up, 70, "transparent"), dir);
+    set("--up", c.up, dir); set("--up-soft", mixColor(c.up, 16, "transparent"), dir); set("--chart-candle-up", c.up, dir);
+    set("--heat-up", mixColor(c.up, 72, "#000"), dir); set("--chart-volume-up", mixColor(c.up, 70, "transparent"), dir);
   }
   if (c.down) {
-    set("--down", c.down, dir); set("--down-soft", mix(c.down, 16, "transparent"), dir);
-    set("--heat-down", mix(c.down, 76, "#000"), dir);
+    set("--down", c.down, dir); set("--down-soft", mixColor(c.down, 16, "transparent"), dir);
+    set("--heat-down", mixColor(c.down, 76, "#000"), dir);
     if (light) set("--chart-candle-down", c.down, dir);
   }
   const sel = `html:root[data-theme="${th.base}"]`;
